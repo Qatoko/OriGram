@@ -6,7 +6,7 @@
                 <path android:fillColor="#352821" android:pathData="M160,80 A80,80 0,1 1,160,240 A80,80 0,1 1,160,80 Z"/>
                 <group android:name="bird" android:pivotX="160" android:pivotY="160" android:rotation="-9" android:translateX="-10" android:translateY="10">
                     <group android:scaleX="0.64" android:scaleY="0.64" android:translateX="78.08" android:translateY="78.08">
-                        <path android:fillColor="#A76D48" android:pathData="M95.5 150.5L129.25 161.75L110.5 185.5L64.25 211.75L76.75 180.5L41.75 186.75L95.5 150.5Z" />
+                        <path android:fillColor="#A76D48" android:pathData="M95.5 150.5L129.25 161.75L110.5 185.5L64.25 211.75L95.5 150.5Z" />
                         <path android:fillColor="#F8E7C8" android:pathData="M80.5 38L156.75 143L129.25 161.75L95.5 150.5L53 120.5L80.5 38Z" />
                         <path android:fillColor="#DDB48A" android:pathData="M129.25 161.75L156.75 143L173 100.5L188 88L223 85.5L196.75 104.25L181.75 135.5L158 168L110.5 185.5L129.25 161.75Z" />
                         <path android:fillColor="#B88658" android:pathData="M95.5 150.5L129.25 161.75L156.75 143L158 168L110.5 185.5L95.5 150.5Z" />
