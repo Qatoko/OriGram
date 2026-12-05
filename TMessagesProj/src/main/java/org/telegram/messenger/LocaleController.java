@@ -4795,24 +4795,101 @@ public class LocaleController {
         if (BuildVars.USE_CLOUD_STRINGS) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
             if (value != null) {
-                return value;
+                return applyOriGramBranding(context, key, stringRes, value);
             }
 
             value = localizationExternal.getByResName(fallback);
             if (value != null) {
-                return value;
+                return applyOriGramBranding(context, key, stringRes, value);
             }
         }
 
         checkLocalizationInternal();
         value = localizationInternal.getByResNameOrResId(context, key, stringRes);
         if (value != null) {
-            return value;
+            return applyOriGramBranding(context, key, stringRes, value);
         }
 
-        return localizationInternal.getByResName(fallback);
+        return applyOriGramBranding(context, fallback, 0, localizationInternal.getByResName(fallback));
     }
 
+
+    // Only rebrand strings about this installation. Service names, account names,
+    // legal text and official Telegram update/download actions must stay intact.
+    private static String applyOriGramBranding(Context context, String key, @StringRes int res, String value) {
+        if (value == null || !value.contains("Telegram")) {
+            return value;
+        }
+        if (key == null && res != 0) {
+            key = context.getResources().getResourceEntryName(res);
+        }
+        if (key == null) {
+            return value;
+        }
+        switch (key) {
+            case "NotificationsPermissionAlertSubtitle":
+            case "ImportImportingInfo":
+            case "NotificationHiddenName":
+            case "NotificationHiddenChatName":
+            case "UpdateContactsMessage":
+            case "CreateNewThemeAlert":
+            case "ProfilePopupNotificationInfo":
+            case "UseProxySponsorInfo":
+            case "LowDiskSpaceMessage":
+            case "ClearingCacheDescription":
+            case "QRCodePermissionNoCameraWithHint":
+            case "LocalDatabaseInfo":
+            case "ChangePasscodeInfo":
+            case "EnterYourPasscodeInfo":
+            case "EnterYourTelegramPasscode":
+            case "ScreenCaptureAlert":
+            case "LiveLocationPausedText":
+            case "StorageUsageTelegram":
+            case "StorageUsageTelegramLess":
+            case "IncomingCallsSystemSettingDescription":
+            case "AllowReadCall":
+            case "AllowReadCallAndLog":
+            case "AllowReadCallLog":
+            case "AllowFillNumber":
+            case "PermissionStorageWithHint":
+            case "PermissionNoAudioWithHint":
+            case "PermissionNoBluetoothWithHint":
+            case "PermissionNoAudioVideoWithHint":
+            case "PermissionNoCameraWithHint":
+            case "PermissionNoCameraMicVideo":
+            case "PermissionNoLocation":
+            case "PermissionNoLocationStory":
+            case "PermissionNoLocationFriends":
+            case "PermissionNoLocationNavigation":
+            case "PermissionNoContactsSharing":
+            case "PermissionNoContactsSaving":
+            case "PermissionNoStorageAvatar":
+            case "PermissionNoAudioStorageStory":
+            case "PermissionDrawAboveOtherApps":
+            case "PermissionDrawAboveOtherAppsGroupCall":
+            case "PermissionXiaomiLockscreen":
+            case "PermissionFSILockscreen":
+            case "PermissionBackgroundLocation":
+            case "ClearTelegramCache":
+            case "TelegramCacheSize":
+            case "LocalDatabaseSize":
+            case "VoipNeedMicPermissionWithHint":
+            case "VoipNeedMicCameraPermissionWithHint":
+            case "VoipNeedCameraPermission":
+            case "OptimizingTelegram":
+            case "CreatePasscodeInfoPIN":
+            case "CreatePasscodeInfoPassword":
+            case "SdCardAlert":
+            case "SdCardErrorDescription":
+            case "BrowserSettingsCustomTabs":
+            case "BrowserSettingsNoCustomTabsInfo":
+            case "BrowserSettingsEnableInfo":
+            case "BrowserSettingsCookiesInfo":
+                return value.replace("Telegram", "OriGram");
+            default:
+                return value;
+        }
+    }
 
     /* */
 
