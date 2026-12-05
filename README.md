@@ -1,7 +1,14 @@
-## Telegram messenger for Android
+# OriGram
 
-[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+OriGram is an unofficial Telegram client for Android, focused on user experience and functionality. It is based on the [Telegram Android source code](https://github.com/TelegramMessenger/Telegram-Android) and was previously developed under the name SlopGram.
+
+The project is currently in development. It is not affiliated with Telegram. The existing application ID and local signing/build configuration are retained during the initial rebrand to keep existing installations and the development build pipeline working.
+
+## Development
+
+The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local and must not be committed.
+
+## Upstream documentation
 
 ## Creating your Telegram Application
 

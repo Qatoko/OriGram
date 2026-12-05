@@ -6135,7 +6135,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private boolean firstAppUpdateCheck = true;
     public void checkAppUpdate(boolean force, Browser.Progress progress) {
-        // SlopGram uses its own distribution channel.
+        // OriGram uses its own distribution channel.
         if ("org.slopgram.messenger".equals(getPackageName())) {
             if (progress != null) {
                 progress.end();

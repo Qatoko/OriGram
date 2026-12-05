@@ -123,9 +123,9 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
-def slopgramApiFile = new File(System.getProperty("user.home"), ".slopgram/api.json")
-def slopgramApi = slopgramApiFile.exists() ?
-        new groovy.json.JsonSlurper().parse(slopgramApiFile) : [:]
+def origramApiFile = new File(System.getProperty("user.home"), ".slopgram/api.json")
+def origramApi = origramApiFile.exists() ?
+        new groovy.json.JsonSlurper().parse(origramApiFile) : [:]
 
 android {
     compileSdk 36
@@ -157,8 +157,8 @@ android {
     }
 
     defaultConfig {
-        buildConfigField "int", "SLOPGRAM_API_ID", (slopgramApi.api_id ?: 0).toString()
-        buildConfigField "String", "SLOPGRAM_API_HASH", groovy.json.JsonOutput.toJson(slopgramApi.api_hash ?: "")
+        buildConfigField "int", "ORIGRAM_API_ID", (origramApi.api_id ?: 0).toString()
+        buildConfigField "String", "ORIGRAM_API_HASH", groovy.json.JsonOutput.toJson(origramApi.api_hash ?: "")
 
         minSdk 23
 

@@ -24,7 +24,7 @@ dependencies {
 }
 
 def signingFile = new File(System.getProperty("user.home"), ".slopgram/signing.json")
-def slopgramSigning = signingFile.exists() ?
+def origramSigning = signingFile.exists() ?
         new groovy.json.JsonSlurper().parse(signingFile) : [:]
 
 android {
@@ -54,17 +54,17 @@ android {
         debug {
             storeFile new File(System.getProperty("user.home"), ".slopgram/signing.p12")
             storeType "PKCS12"
-            storePassword slopgramSigning.password
+            storePassword origramSigning.password
             keyAlias "slopgram"
-            keyPassword slopgramSigning.password
+            keyPassword origramSigning.password
         }
 
         release {
             storeFile new File(System.getProperty("user.home"), ".slopgram/signing.p12")
             storeType "PKCS12"
-            storePassword slopgramSigning.password
+            storePassword origramSigning.password
             keyAlias "slopgram"
-            keyPassword slopgramSigning.password
+            keyPassword origramSigning.password
         }
     }
 
@@ -111,7 +111,7 @@ android {
     productFlavors {
         afat {
             ndk {
-                if (project.hasProperty("slopgramArm64")) {
+                if ((project.hasProperty("origramArm64") || project.hasProperty("slopgramArm64"))) {
                     abiFilters "arm64-v8a"
                 } else {
                     abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
