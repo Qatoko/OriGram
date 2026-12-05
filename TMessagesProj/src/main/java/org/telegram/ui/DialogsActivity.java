@@ -393,6 +393,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private int slopgramAnchorHeaderOffset;
         private int slopgramRestoreLoadAttempts;
         private long slopgramNextRestoreLoad;
+        private boolean slopgramScrollDirty;
+        private long slopgramLastScrollSave;
+        private int slopgramRestoreTarget = RecyclerView.NO_POSITION;
+        private int slopgramRestoreRetries;
 
         private RecyclerListView animationSupportListView;
         private DialogsAdapter animationSupportDialogsAdapter;
@@ -408,6 +412,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         boolean updating;
 
         Runnable saveScrollPositionRunnable = () -> {
+            // The native diff callback must not replace an in-flight persistent anchor.
+            if (slopgramRestorePending || slopgramRestoreLayoutPending) {
+                return;
+            }
             if (listView != null && listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && listView.getChildCount() > 0 && listView.getLayoutManager() != null) {
                 boolean hasHiddenArchive = dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN;
                 float tabsTranslation = scrollYOffset;
@@ -816,9 +824,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private VelocityTracker velocityTracker;
         private boolean globalIgnoreLayout;
         private int[] pos = new int[2];
-        private boolean slopgramFolderTransition;
-        private float slopgramFirstHeader;
-        private float slopgramSecondHeader;
+
 
         private boolean prepareForMoving(MotionEvent ev, boolean forward) {
             int id = filterTabsView.getNextPageId(forward);
@@ -920,12 +926,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 final boolean doNotClip = child == topPanelLayout || child == filterTabsView;
                 if (!doNotClip) {
                     canvas.clipRect(0, -getY() + getActionBarTop() + getActionBarFullHeight(), getMeasuredWidth(), getMeasuredHeight());
-                    if (slopgramFolderTransition) {
-                        // Both pages meet the same moving header, even when their
-                        // saved vertical scroll positions differ.
-                        float ownHeader = child == viewPages[0] ? slopgramFirstHeader : slopgramSecondHeader;
-                        canvas.translate(0, scrollYOffset - ownHeader);
-                    }
                 }
                 if (slideFragmentProgress != 1f) {
                     if (slideFragmentLite) {
@@ -978,22 +978,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         protected void dispatchDraw(Canvas canvas) {
             glassEngine.invalidate();
-            boolean wasFolderTransition = slopgramFolderTransition;
-            slopgramFolderTransition = viewPages != null && viewPages.length > 1
-                    && viewPages[1].getVisibility() == View.VISIBLE
-                    && viewPages[0].slopgramScrollKey != null && viewPages[1].slopgramScrollKey != null
-                    && !searching && !searchIsShowed && progressToActionMode == 0
-                    && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
-                    && (startedTracking || tabsAnimationInProgress
-                        || filterTabsView != null && filterTabsView.isAnimatingIndicator());
-            if (slopgramFolderTransition) {
-                slopgramFirstHeader = slopgramPageHeader(viewPages[0]);
-                slopgramSecondHeader = slopgramPageHeader(viewPages[1]);
-                float progress = MathUtils.clamp(Math.abs(viewPages[0].getTranslationX())
-                        / Math.max(1f, viewPages[0].getWidth()), 0f, 1f);
-                DialogsActivity.this.setScrollY(lerp(slopgramFirstHeader, slopgramSecondHeader, progress));
-            }
-            if (!slopgramFolderTransition && (invalidateScrollY || wasFolderTransition) && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment()) && progressToActionMode == 0) {
+            // The search/stories header is shared across the folder tabs.
+            // A layout or a horizontal swipe must never infer its state from another list.
+            if (slopgramIndependentHeader()) {
+                invalidateScrollY = false;
+            } else if (invalidateScrollY && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment()) && progressToActionMode == 0) {
                 invalidateScrollY = false;
                 int firstItemPosition = hasHiddenArchive() && viewPages[0].dialogsType == DIALOGS_TYPE_DEFAULT ? 1 : 0;
                 DialogsRecyclerView recyclerView = viewPages[0].listView;
@@ -1021,10 +1010,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 RecyclerView.ViewHolder holder = recyclerView.findViewHolderForLayoutPosition(firstItemPosition);
-                ViewPage currentPage = viewPages[0];
-                if (currentPage.slopgramRestoreLayoutPending) {
-                    DialogsActivity.this.setScrollY(slopgramPageHeader(currentPage));
-                } else if (holder != null) {
+                if (holder != null) {
                     // getTop, not getY: while rows above are animated away the first row carries a translation,
                     // and the header must follow its final place (it expanded over a still scrolled list)
                     float visiblePartAfterScroll = recyclerView.getPaddingTop() - holder.itemView.getTop();
@@ -1041,8 +1027,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         DialogsActivity.this.setScrollY(0);
                     }
                 } else {
-                    DialogsActivity.this.setScrollY(recyclerView.getChildCount() == 0
-                            && currentPage.slopgramScrollKey != null ? 0 : -getMaxScrollYOffset());
+                    DialogsActivity.this.setScrollY(-getMaxScrollYOffset());
                 }
             }
             final int actionBarHeight = getActionBarFullHeight();
@@ -2116,7 +2101,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else if (pos == RecyclerView.NO_POSITION && firstLayout
                     && !parentPage.slopgramRestorePending && !parentPage.slopgramRestoreLayoutPending) {
                 parentPage.layoutManager.scrollToPositionWithOffset(parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0,
-                        parentPage.slopgramScrollKey != null ? 0 : (int) scrollYOffset);
+                        (int) scrollYOffset);
             }
 
             ignoreLayout = true;
@@ -2167,7 +2152,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()) {
                     ignoreLayout = true;
                     LinearLayoutManager layoutManager = (LinearLayoutManager) getLayoutManager();
-                    layoutManager.scrollToPositionWithOffset(1, parentPage.slopgramScrollKey != null ? 0 : (int) scrollYOffset);
+                    layoutManager.scrollToPositionWithOffset(1, (int) scrollYOffset);
                     ignoreLayout = false;
                 }
                 firstLayout = false;
@@ -4492,6 +4477,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                     if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                         slopgramCancelScrollRestore(viewPage);
+                        viewPage.slopgramScrollDirty = true;
                         wasManualScroll = true;
                         scrollingManually = true;
                         viewPages[0].scroller.cancel();
@@ -4523,6 +4509,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                    if (dy != 0 && viewPages[0] == viewPage && !slopgramSwitchingFolders()
+                            && !viewPage.slopgramRestorePending && !viewPage.slopgramRestoreLayoutPending
+                            && !searching && !searchIsShowed && progressToActionMode == 0
+                            && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
+                            && (recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || viewPage.scroller.isRunning())) {
+                        if (slopgramIndependentHeader()) {
+                            setScrollY(MathUtils.clamp(scrollYOffset - dy, -getMaxScrollYOffset(), 0f));
+                        }
+                        viewPage.slopgramScrollDirty = true;
+                        if (android.os.SystemClock.uptimeMillis() - viewPage.slopgramLastScrollSave >= 250) {
+                            slopgramSaveScrollPosition(viewPage);
+                        }
+                    }
                     if (contentView != null) {
                         contentView.updateBlurContent();
                     }
@@ -5520,7 +5519,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     transitionPage.animationSupportListView.setAdapter(transitionPage.animationSupportDialogsAdapter);
                     transitionPage.addView(transitionPage.animationSupportListView);
                 }
-                if (!open) {
+                if (!open && !slopgramIndependentHeader()) {
                     invalidateScrollY = false;
                     int firstItemPosition = hasHiddenArchive() && transitionPage.dialogsType == DIALOGS_TYPE_DEFAULT ? 1 : 0;
                     RecyclerView.ViewHolder holder = transitionPage.listView.findViewHolderForLayoutPosition(firstItemPosition);
@@ -6839,6 +6838,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     // Persist the anchor by actual account and filter identity, not adapter slot
     // (DIALOGS_TYPE_FOLDER1/2) or the tab's mutable index.
+    private boolean slopgramIndependentHeader() {
+        return initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0
+                && communityId == 0 && TextUtils.isEmpty(searchString);
+    }
+
+    private boolean slopgramSwitchingFolders() {
+        return startedTracking || tabsAnimationInProgress
+                || filterTabsView != null && filterTabsView.isAnimatingIndicator();
+    }
+
     private String slopgramFolderScrollKey(ViewPage page) {
         if (page == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || onlySelect
                 || communityId != 0 || !TextUtils.isEmpty(searchString)) {
@@ -6870,6 +6879,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.slopgramScrollKey = key;
         page.slopgramRestorePending = false;
         page.slopgramRestoreLayoutPending = false;
+        page.slopgramScrollDirty = false;
+        page.slopgramRestoreRetries = 0;
+        page.slopgramRestoreTarget = RecyclerView.NO_POSITION;
         if (key == null) {
             return;
         }
@@ -6887,7 +6899,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         int defaultHeader = page.slopgramAnchorPosition > firstPosition
                 ? -getMaxScrollYOffset() : Math.min(0, page.slopgramAnchorOffset);
         page.slopgramAnchorHeaderOffset = prefs.getInt(key + ":header", defaultHeader);
-        page.slopgramRestoreDeadline = android.os.SystemClock.uptimeMillis() + 6000;
+        page.slopgramRestoreDeadline = android.os.SystemClock.uptimeMillis() + 15000;
         page.slopgramRestorePending = true;
         // A missing anchor may appear after the initial cache/network load.
         final long deadline = page.slopgramRestoreDeadline;
@@ -6897,19 +6909,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     page.listView.requestLayout();
                 }
             }
-        }, 6100);
-    }
-
-    private float slopgramPageHeader(ViewPage page) {
-        if (page.slopgramRestoreLayoutPending) {
-            return MathUtils.clamp(page.slopgramAnchorHeaderOffset, -getMaxScrollYOffset(), 0);
-        }
-        int first = page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0;
-        RecyclerView.ViewHolder holder = page.listView.findViewHolderForLayoutPosition(first);
-        if (holder != null) {
-            return MathUtils.clamp(holder.itemView.getTop() - page.listView.getPaddingTop(), -getMaxScrollYOffset(), 0);
-        }
-        return page.listView.getChildCount() == 0 ? 0 : -getMaxScrollYOffset();
+        }, 15100);
     }
 
     private void slopgramCancelScrollRestore(ViewPage page) {
@@ -6932,8 +6932,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void slopgramOnDialogsLayout(ViewPage page) {
         if (page.slopgramRestoreLayoutPending) {
+            View anchor = page.layoutManager.findViewByPosition(page.slopgramRestoreTarget);
+            boolean valid = anchor != null && !page.listView.hasPendingAdapterUpdates();
             page.slopgramRestoreLayoutPending = false;
+            if (!valid && page.slopgramRestoreRetries++ < 3) {
+                page.slopgramRestorePending = true;
+                page.listView.post(() -> {
+                    if (page.slopgramRestorePending && slopgramIsVisibleScrollPage(page)) {
+                        page.listView.requestLayout();
+                    }
+                });
+            }
             invalidateScrollY = true;
+        }
+        if (page.slopgramScrollDirty && page.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+            page.listView.post(() -> slopgramSaveScrollPosition(page));
         }
     }
 
@@ -6950,8 +6963,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int count = page.dialogsAdapter.getItemCount();
             // The folder may initially contain only a small cached prefix.
             // Ask the native loader for more rows, with a bounded retry budget.
-            if (now < page.slopgramRestoreDeadline && (count == 0 || page.slopgramAnchorPosition >= count - 2)
-                    && page.slopgramRestoreLoadAttempts < 4 && now >= page.slopgramNextRestoreLoad) {
+            if (now < page.slopgramRestoreDeadline
+                    && page.slopgramRestoreLoadAttempts < 12 && now >= page.slopgramNextRestoreLoad) {
                 page.slopgramRestoreLoadAttempts++;
                 page.slopgramNextRestoreLoad = now + 900;
                 final String key = page.slopgramScrollKey;
@@ -6960,8 +6973,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     if (page.slopgramRestorePending && page.slopgramRestoreDeadline == deadline
                             && TextUtils.equals(key, slopgramFolderScrollKey(page))
                             && slopgramIsVisibleScrollPage(page)) {
-                        int last = page.dialogsAdapter.getItemCount() - 1;
-                        checkListLoad(page, Math.max(0, last - 1), last);
+                        if (!slopgramSwitchingFolders() && page == viewPages[0]) {
+                            int last = page.dialogsAdapter.getItemCount() - 1;
+                            checkListLoad(page, Math.max(0, last - 1), last);
+                        } else {
+                            page.slopgramRestoreLoadAttempts--;
+                        }
                         page.listView.postDelayed(() -> {
                             if (page.slopgramRestorePending && page.slopgramRestoreDeadline == deadline
                                     && slopgramIsVisibleScrollPage(page)) {
@@ -6992,19 +7009,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         invalidateScrollY = true;
         if (position >= 0 && position < page.dialogsAdapter.getItemCount()) {
             page.slopgramRestoreLayoutPending = true;
-            page.layoutManager.scrollToPositionWithOffset(position, page.slopgramAnchorOffset);
+            page.slopgramRestoreTarget = position;
+            int offset = page.slopgramAnchorOffset;
+            if (slopgramIndependentHeader()) {
+                // Stored offset is relative to the header at save time. Rebase it
+                // onto the shared header, not the header of the saved folder.
+                offset += (int) scrollYOffset - page.slopgramAnchorHeaderOffset;
+            }
+            page.layoutManager.scrollToPositionWithOffset(position, offset);
         }
     }
 
     private void slopgramSaveScrollPosition(ViewPage page) {
         if (viewPages == null || viewPages.length == 0 || page != viewPages[0]
                 || !slopgramIsVisibleScrollPage(page) || page.slopgramScrollKey == null
-                || page.slopgramRestorePending || page.slopgramRestoreLayoutPending
+                || !page.slopgramScrollDirty || page.slopgramRestorePending || page.slopgramRestoreLayoutPending
                 || !TextUtils.equals(page.slopgramScrollKey, slopgramFolderScrollKey(page))
                 || searching || searchIsShowed || dialogsListFrozen) {
             return;
         }
-        int viewportTop = page.listView.getPaddingTop() + (int) slopgramPageHeader(page);
+        int viewportTop = page.listView.getPaddingTop() + (int) scrollYOffset;
         View anchor = null;
         long anchorId = 0;
         int anchorPosition = -1;
@@ -7016,6 +7040,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 continue;
             }
             int position = page.listView.getChildAdapterPosition(child);
+            if (position == RecyclerView.NO_POSITION) {
+                position = page.listView.getChildLayoutPosition(child);
+            }
             long id = ((DialogCell) child).getDialogId();
             if (id == 0 || DialogObject.isFolderDialogId(id)) {
                 continue;
@@ -7033,17 +7060,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         String key = page.slopgramScrollKey;
         int offset = anchor.getTop() - page.listView.getPaddingTop();
-        int firstPosition = page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0;
-        View first = page.layoutManager.findViewByPosition(firstPosition);
-        int header = first == null ? -getMaxScrollYOffset()
-                : Math.max(-getMaxScrollYOffset(), Math.min(0, first.getTop() - page.listView.getPaddingTop()));
+        int header = (int) scrollYOffset;
         SharedPreferences prefs = slopgramFolderScrollPreferences();
+        page.slopgramLastScrollSave = android.os.SystemClock.uptimeMillis();
+        if (page.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+            page.slopgramScrollDirty = false;
+        }
         if (prefs.getLong(key + ":id", 0) == anchorId
                 && prefs.getInt(key + ":position", -1) == anchorPosition
                 && prefs.getInt(key + ":offset", 0) == offset
                 && prefs.getInt(key + ":header", Integer.MAX_VALUE) == header) {
             return;
         }
+        // Persist immediately in memory and queue a disk write even during a fling.
         prefs.edit().putLong(key + ":id", anchorId)
                 .putInt(key + ":position", anchorPosition).putInt(key + ":offset", offset)
                 .putInt(key + ":header", header).apply();
@@ -7085,7 +7114,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (!sameFolder || animated) {
             slopgramPrepareScrollRestore(page);
             page.layoutManager.scrollToPositionWithOffset(page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && page.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0,
-                    newKey != null ? 0 : (int) scrollYOffset);
+                    (int) scrollYOffset);
             slopgramTryRestoreScroll(page);
         }
         invalidateScrollY = true;
@@ -10211,10 +10240,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
+        slopgramCancelScrollRestore(viewPages[0]);
+        viewPages[0].slopgramScrollDirty = true;
         int position = viewPages[0].dialogsType == 0 && hasHiddenArchive() && viewPages[0].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0;
         int offset = 0;
         if (hasStories && !expandStories && !dialogStoriesCell.isExpanded()) {
             offset = -dp(DialogStoriesCell.HEIGHT_IN_DP);
+        }
+        if (slopgramIndependentHeader()) {
+            setScrollY(offset);
         }
         if (animated) {
             viewPages[0].scrollHelper.setScrollDirection(RecyclerAnimationScrollHelper.SCROLL_DIRECTION_UP);
@@ -10967,7 +11001,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (viewPage.dialogsAdapter.isDataSetChanged() || newMessage) {
             viewPage.dialogsAdapter.updateHasHints();
             int newItemCount = viewPage.dialogsAdapter.getItemCount();
-            if (newItemCount == 1 && oldItemCount == 1 && viewPage.dialogsAdapter.getItemViewType(0) == 5) {
+            if (viewPage.slopgramRestorePending || viewPage.slopgramRestoreLayoutPending) {
+                // Rebuild synchronously while restoring, avoiding stale diff anchors.
+                viewPage.dialogsAdapter.notifyDataSetChanged();
+                viewPage.listView.requestLayout();
+            } else if (newItemCount == 1 && oldItemCount == 1 && viewPage.dialogsAdapter.getItemViewType(0) == 5) {
                 viewPage.updateList(true);
             } else {
                 viewPage.updateList(false);
