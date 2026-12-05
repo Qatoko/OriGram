@@ -34,8 +34,8 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
 
     <application
-        android:icon="@mipmap/ic_launcher_sa"
-        android:roundIcon="@mipmap/ic_launcher_sa"
+        android:icon="@mipmap/origram_dark_launcher"
+        android:roundIcon="@mipmap/origram_dark_launcher"
         android:label="OriGram"
         android:theme="@style/Theme.TMessages.Start"
         android:hardwareAccelerated="true"
@@ -48,8 +48,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.VintageIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_6_launcher_sa"
-            android:roundIcon="@mipmap/icon_6_launcher_sa"
+            android:icon="@mipmap/origram_light_launcher"
+            android:roundIcon="@mipmap/origram_light_launcher"
             android:exported="true"
             tools:node="replace">
 
