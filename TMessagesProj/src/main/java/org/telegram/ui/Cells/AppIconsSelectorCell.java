@@ -135,6 +135,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             linearLayoutManager.startSmoothScroll(smoothScroller);
 
             LauncherIconController.setIcon(icon);
+            LauncherIconController.updateSplashScreenTheme(fragment.getParentActivity());
             holderView.setSelected(true, true);
 
             for (int i = 0; i < getChildCount(); i++) {

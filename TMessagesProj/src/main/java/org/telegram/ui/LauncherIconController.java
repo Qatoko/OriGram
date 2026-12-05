@@ -1,10 +1,13 @@
 package org.telegram.ui;
 
+import android.app.Activity;
+import android.os.Build;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 
 public class LauncherIconController {
@@ -30,6 +33,19 @@ public class LauncherIconController {
         for (LauncherIcon i : LauncherIcon.values()) {
             pm.setComponentEnabledSetting(i.getComponentName(ctx), i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        }
+    }
+
+    // Android persists this theme for future starting windows, before our process is created.
+    public static void updateSplashScreenTheme(Activity activity) {
+        if (activity == null || Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+        try {
+            activity.getSplashScreen().setSplashScreenTheme(
+                    isEnabled(LauncherIcon.VINTAGE) ? R.style.OriGramSplashLight : R.style.OriGramSplashDark);
+        } catch (Exception e) {
+            FileLog.e(e);
         }
     }
 
