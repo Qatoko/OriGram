@@ -2190,8 +2190,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     int gap = firstRow.getTop() - getPaddingTop() - (int) scrollYOffset;
                     if (gap > dp(2)) {
                         parentPage.layoutManager.offsetChildrenVertical(-gap);
-                        android.util.Log.println(android.util.Log.WARN, "OriGramScroll",
-                                "fixed top gap " + origramLogFolder(parentPage.origramScrollKey) + " px=" + gap);
                     }
                 }
             }
@@ -6927,10 +6925,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return filter == null ? null : userId + ":filter:" + filter.id;
     }
 
-    private String origramLogFolder(String key) {
-        return key == null ? "none" : key.substring(key.indexOf(':') + 1);
-    }
-
     private SharedPreferences origramFolderScrollPreferences() {
         return ApplicationLoader.applicationContext.getSharedPreferences("slopgram_folder_scroll", Context.MODE_PRIVATE);
     }
@@ -6959,8 +6953,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.origramNextRestoreLoad = 0;
         page.origramRestoreLoadPosted = false;
         long anchorId = prefs.getLong(key + ":id", 0);
-        android.util.Log.println(android.util.Log.WARN, "OriGramScroll", "restore " + origramLogFolder(key)
-                + " saved=" + (anchorId != 0) + " pos=" + prefs.getInt(key + ":position", -1));
         if (anchorId == 0) {
             return;
         }
@@ -7040,9 +7032,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     continue;
                 }
                 boolean cache = !controller.isDialogsEndReached(source);
-                android.util.Log.println(android.util.Log.WARN, "OriGramScroll", "load " + origramLogFolder(key)
-                        + " source=" + source + " cache=" + cache
-                        + " rows=" + page.dialogsAdapter.getItemCount());
                 // Native pagination and deduplication, without the UI animation
                 // guard in checkListLoad. Limit network requests to 100 dialogs.
                 controller.loadDialogs(source, -1, cache ? 500 : 100, cache);
@@ -7083,8 +7072,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             boolean valid = anchor instanceof DialogCell
                     && ((DialogCell) anchor).getDialogId() == page.origramRestoreTargetId;
             page.origramRestoreLayoutPending = false;
-            android.util.Log.println(android.util.Log.WARN, "OriGramScroll", "layout " + origramLogFolder(page.origramScrollKey)
-                    + " target=" + page.origramRestoreTarget + " visible=" + valid);
             if (!valid && page.origramRestoreRetries++ < 6) {
                 page.origramRestorePending = true;
                 page.listView.post(() -> {
@@ -7120,8 +7107,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 origramRequestAnchorLoad(page);
                 return;
             }
-            android.util.Log.println(android.util.Log.WARN, "OriGramScroll", "anchor unavailable " + origramLogFolder(page.origramScrollKey)
-                    + " rows=" + count + " exhausted=" + exhausted);
             // If the original dialog has disappeared, use the nearest loaded chat
             // instead of resetting every folder to row zero.
             for (int fallback = Math.min(page.origramAnchorPosition, count - 1); fallback >= 0; fallback--) {
@@ -7218,7 +7203,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .putInt(key + ":header", header);
         if (page.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
             editor.commit();
-            android.util.Log.println(android.util.Log.WARN, "OriGramScroll", "saved " + origramLogFolder(key) + " pos=" + anchorPosition);
         } else {
             editor.apply();
         }
@@ -13280,8 +13264,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 fragmentView.requestLayout();
                 fragmentView.invalidate();
             }
-            android.util.Log.println(android.util.Log.WARN, "OriGramScroll",
-                    "stories available=" + newVisibility + " header=" + oldHeader + "->" + newHeader);
             return;
         }
         if (animated && !isInPreviewMode()) {
