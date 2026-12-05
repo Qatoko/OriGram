@@ -382,6 +382,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private boolean isLocked;
         public boolean animateStoriesView;
 
+        // SlopGram: the two ViewPages are reused for different folder tabs.
+        private String slopgramScrollKey;
+        private long slopgramAnchorId;
+        private int slopgramAnchorPosition;
+        private int slopgramAnchorOffset;
+        private long slopgramRestoreDeadline;
+        private boolean slopgramRestorePending;
+        private boolean slopgramRestoreLayoutPending;
+        private boolean slopgramRestorePosted;
+
         private RecyclerListView animationSupportListView;
         private DialogsAdapter animationSupportDialogsAdapter;
 
@@ -2140,6 +2150,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             lastTop = t;
             scrollAdditionalOffset = 0;
             parentPage.pageAdditionalOffset = 0;
+            slopgramOnDialogsLayout(parentPage);
         }
 
         @Override
@@ -2997,6 +3008,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        if (viewPages != null && viewPages.length > 0) {
+            slopgramSaveScrollPosition(viewPages[0]);
+            for (ViewPage page : viewPages) {
+                slopgramCancelScrollRestore(page);
+            }
+        }
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
         endListViews();
         super.onFragmentDestroy();
@@ -3545,6 +3562,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onSamePageSelected() {
+                    slopgramCancelScrollRestore(viewPages[0]);
                     scrollToTop(true, false);
                 }
 
@@ -4428,6 +4446,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 @Override
                 public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                     if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        slopgramCancelScrollRestore(viewPage);
                         wasManualScroll = true;
                         scrollingManually = true;
                         viewPages[0].scroller.cancel();
@@ -4452,6 +4471,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             viewPage.dialogsAdapter.notifyDataSetChanged();
                         }
                         checkAutoscrollToStories(viewPage);
+                        slopgramSaveScrollPosition(viewPage);
                     }
                     if (!isPaused) listViewTick(); // a standstill ends at the scroll's start and begins at its stop
                 }
@@ -6772,7 +6792,168 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    // Persist the anchor by actual account and filter identity, not adapter slot
+    // (DIALOGS_TYPE_FOLDER1/2) or the tab's mutable index.
+    private String slopgramFolderScrollKey(ViewPage page) {
+        if (page == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || onlySelect
+                || communityId != 0 || !TextUtils.isEmpty(searchString)) {
+            return null;
+        }
+        long userId = getUserConfig().getClientUserId();
+        if (userId == 0) {
+            return null;
+        }
+        if (page.dialogsType == DIALOGS_TYPE_DEFAULT) {
+            return userId + ":folder:" + folderId;
+        }
+        MessagesController.DialogFilter filter = getPageFilter(page);
+        return filter == null ? null : userId + ":filter:" + filter.id;
+    }
+
+    private SharedPreferences slopgramFolderScrollPreferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("slopgram_folder_scroll", Context.MODE_PRIVATE);
+    }
+
+    private boolean slopgramIsVisibleScrollPage(ViewPage page) {
+        return viewPages != null && viewPages.length > 0
+                && (page == viewPages[0] || viewPages.length > 1 && page == viewPages[1])
+                && page.getVisibility() == View.VISIBLE && page.listView.isAttachedToWindow();
+    }
+
+    private void slopgramPrepareScrollRestore(ViewPage page) {
+        String key = slopgramFolderScrollKey(page);
+        page.slopgramScrollKey = key;
+        page.slopgramRestorePending = false;
+        page.slopgramRestoreLayoutPending = false;
+        if (key == null) {
+            return;
+        }
+        SharedPreferences prefs = slopgramFolderScrollPreferences();
+        long anchorId = prefs.getLong(key + ":id", 0);
+        if (anchorId == 0) {
+            return;
+        }
+        page.slopgramAnchorId = anchorId;
+        page.slopgramAnchorPosition = prefs.getInt(key + ":position", -1);
+        page.slopgramAnchorOffset = prefs.getInt(key + ":offset", 0);
+        page.slopgramRestoreDeadline = android.os.SystemClock.uptimeMillis() + 3000;
+        page.slopgramRestorePending = true;
+        // A missing anchor may appear after the initial cache/network load.
+        final long deadline = page.slopgramRestoreDeadline;
+        page.listView.postDelayed(() -> {
+            if (page.slopgramRestoreDeadline == deadline && key.equals(page.slopgramScrollKey)) {
+                slopgramTryRestoreScroll(page);
+            }
+        }, 3100);
+    }
+
+    private void slopgramCancelScrollRestore(ViewPage page) {
+        if (page != null) {
+            page.slopgramRestorePending = false;
+            page.slopgramRestoreLayoutPending = false;
+        }
+    }
+
+    private void slopgramOnDialogsLayout(ViewPage page) {
+        if (!slopgramIsVisibleScrollPage(page)) {
+            return;
+        }
+        String key = slopgramFolderScrollKey(page);
+        if (key == null) {
+            return;
+        }
+        if (!key.equals(page.slopgramScrollKey)) {
+            slopgramPrepareScrollRestore(page);
+        } else if (page.slopgramRestoreLayoutPending) {
+            page.slopgramRestoreLayoutPending = false;
+        }
+        if (page.slopgramRestorePending && !page.slopgramRestorePosted) {
+            page.slopgramRestorePosted = true;
+            page.listView.post(() -> {
+                page.slopgramRestorePosted = false;
+                slopgramTryRestoreScroll(page);
+            });
+        }
+    }
+
+    private void slopgramTryRestoreScroll(ViewPage page) {
+        if (!page.slopgramRestorePending || !slopgramIsVisibleScrollPage(page)
+                || !TextUtils.equals(page.slopgramScrollKey, slopgramFolderScrollKey(page))
+                || searching || searchIsShowed || page.listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+            return;
+        }
+        int position = page.dialogsAdapter.findDialogPosition(page.slopgramAnchorId);
+        if (position < 0) {
+            if (android.os.SystemClock.uptimeMillis() < page.slopgramRestoreDeadline) {
+                return;
+            }
+            // Only use the old index if it now points to a real chat, not a hint,
+            // loading row or hidden archive. Never force-load pages just to restore.
+            int fallback = page.slopgramAnchorPosition;
+            Object item = page.dialogsAdapter.getItem(fallback);
+            if (item instanceof TLRPC.Dialog && !DialogObject.isFolderDialogId(((TLRPC.Dialog) item).id)) {
+                position = fallback;
+            }
+        }
+        page.slopgramRestorePending = false;
+        if (position >= 0 && position < page.dialogsAdapter.getItemCount()) {
+            page.slopgramRestoreLayoutPending = true;
+            page.layoutManager.scrollToPositionWithOffset(position, page.slopgramAnchorOffset);
+            invalidateScrollY = true;
+        }
+    }
+
+    private void slopgramSaveScrollPosition(ViewPage page) {
+        if (viewPages == null || viewPages.length == 0 || page != viewPages[0]
+                || !slopgramIsVisibleScrollPage(page) || page.slopgramScrollKey == null
+                || page.slopgramRestorePending || page.slopgramRestoreLayoutPending
+                || !TextUtils.equals(page.slopgramScrollKey, slopgramFolderScrollKey(page))
+                || searching || searchIsShowed || dialogsListFrozen) {
+            return;
+        }
+        int viewportTop = page.listView.getPaddingTop() + (int) scrollYOffset;
+        View anchor = null;
+        long anchorId = 0;
+        int anchorPosition = -1;
+        for (int i = 0; i < page.listView.getChildCount(); i++) {
+            View child = page.listView.getChildAt(i);
+            if (!(child instanceof DialogCell) || child.getBottom() <= viewportTop
+                    || child.getTop() >= page.listView.getHeight()
+                    || anchor != null && child.getTop() >= anchor.getTop()) {
+                continue;
+            }
+            int position = page.listView.getChildAdapterPosition(child);
+            long id = ((DialogCell) child).getDialogId();
+            if (id == 0 || DialogObject.isFolderDialogId(id)) {
+                continue;
+            }
+            Object item = page.dialogsAdapter.getItem(position);
+            if (!(item instanceof TLRPC.Dialog) || ((TLRPC.Dialog) item).id != id) {
+                continue;
+            }
+            anchor = child;
+            anchorId = id;
+            anchorPosition = position;
+        }
+        if (anchor == null) {
+            return;
+        }
+        String key = page.slopgramScrollKey;
+        int offset = anchor.getTop() - page.listView.getPaddingTop();
+        SharedPreferences prefs = slopgramFolderScrollPreferences();
+        if (prefs.getLong(key + ":id", 0) == anchorId
+                && prefs.getInt(key + ":position", -1) == anchorPosition
+                && prefs.getInt(key + ":offset", 0) == offset) {
+            return;
+        }
+        prefs.edit().putLong(key + ":id", anchorId)
+                .putInt(key + ":position", anchorPosition).putInt(key + ":offset", offset).apply();
+    }
+
     public void switchToCurrentSelectedMode(boolean animated) {
+        if (viewPages != null && viewPages.length > 0) {
+            slopgramSaveScrollPosition(viewPages[0]);
+        }
         for (int a = 0; a < viewPages.length; a++) {
             viewPages[a].listView.stopScroll();
         }
@@ -6800,6 +6981,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         viewPages[a].dialogsAdapter.setDialogsType(viewPages[a].dialogsType);
         viewPages[a].layoutManager.scrollToPositionWithOffset(viewPages[a].dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && viewPages[a].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0, (int) scrollYOffset);
+        slopgramPrepareScrollRestore(viewPages[a]);
         checkListLoad(viewPages[a]);
     }
 
@@ -7264,6 +7446,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        if (viewPages != null && viewPages.length > 0) {
+            slopgramSaveScrollPosition(viewPages[0]);
+        }
         super.onPause();
         endListViews();
         if (storiesBulletin != null) {
