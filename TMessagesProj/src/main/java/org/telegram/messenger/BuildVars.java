@@ -25,6 +25,7 @@ public class BuildVars {
     public static boolean CHECK_UPDATES = true;
     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
+    public static final String ORIGRAM_VERSION = BuildConfig.ORIGRAM_VERSION;
 
     public static int APP_ID = BuildConfig.ORIGRAM_API_ID;
     public static String APP_HASH = BuildConfig.ORIGRAM_API_HASH;

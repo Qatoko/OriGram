@@ -4781,6 +4781,14 @@ public class LocaleController {
 
     @Nullable
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
+        // Branding belongs to the client, not Telegram's downloadable language packs.
+        if (stringRes == R.string.AppName || "AppName".equals(key) ||
+                stringRes == R.string.Page1Title || "Page1Title".equals(key)) {
+            return "OriGram";
+        }
+        if (stringRes == R.string.AppNameBeta || "AppNameBeta".equals(key)) {
+            return "OriGram Beta";
+        }
         final Context context = ApplicationLoader.applicationContext;
         String value;
 
