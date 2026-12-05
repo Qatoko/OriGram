@@ -393,6 +393,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private int slopgramAnchorHeaderOffset;
         private int slopgramRestoreLoadAttempts;
         private long slopgramNextRestoreLoad;
+        private boolean slopgramRestoreLoadPosted;
         private boolean slopgramScrollDirty;
         private long slopgramLastScrollSave;
         private int slopgramRestoreTarget = RecyclerView.NO_POSITION;
@@ -4481,7 +4482,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 @Override
                 public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                     if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                        slopgramCancelScrollRestore(viewPage);
+                        // Only a vertical gesture on the active page cancels
+                        // restoration; a horizontal swipe may briefly drag a list.
+                        if (viewPage == viewPages[0] && !slopgramSwitchingFolders()) {
+                            slopgramCancelScrollRestore(viewPage);
+                        }
                         viewPage.slopgramScrollDirty = true;
                         viewPage.slopgramHasUserScroll = true;
                         wasManualScroll = true;
@@ -4515,6 +4520,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                    if (dy != 0 && viewPages[0] == viewPage && !slopgramSwitchingFolders()
+                            && recyclerView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING
+                            && viewPage.slopgramRestorePending) {
+                        slopgramCancelScrollRestore(viewPage);
+                    }
                     if (dy != 0 && viewPages[0] == viewPage && !slopgramSwitchingFolders()
                             && !viewPage.slopgramRestorePending && !viewPage.slopgramRestoreLayoutPending
                             && !searching && !searchIsShowed && progressToActionMode == 0
@@ -6935,6 +6945,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         SharedPreferences prefs = slopgramFolderScrollPreferences();
         page.slopgramRestoreLoadAttempts = 0;
         page.slopgramNextRestoreLoad = 0;
+        page.slopgramRestoreLoadPosted = false;
         long anchorId = prefs.getLong(key + ":id", 0);
         android.util.Log.d("SlopGramScroll", "restore " + slopgramLogFolder(key)
                 + " saved=" + (anchorId != 0) + " pos=" + prefs.getInt(key + ":position", -1));
@@ -6959,6 +6970,81 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }, 15100);
+        // Start loading as soon as the folder is selected, rather than waiting
+        // for its first layout or the end of the horizontal animation.
+        slopgramRequestAnchorLoad(page);
+    }
+
+    private boolean slopgramAnchorSourceExhausted(int sourceFolder) {
+        return !getMessagesController().isLoadingDialogs(sourceFolder)
+                && getMessagesController().isDialogsEndReached(sourceFolder)
+                && getMessagesController().isServerDialogsEndReached(sourceFolder);
+    }
+
+    private boolean slopgramRestoreIncludesArchive(ViewPage page) {
+        MessagesController.DialogFilter filter = getPageFilter(page);
+        return filter != null && (filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0;
+    }
+
+    private void slopgramRequestAnchorLoad(ViewPage page) {
+        if (!page.slopgramRestorePending || page.slopgramRestoreLoadPosted
+                || page.slopgramRestoreLoadAttempts >= 16
+                || page.dialogsAdapter == null
+                || page.dialogsAdapter.findDialogPosition(page.slopgramAnchorId) >= 0) {
+            return;
+        }
+        page.slopgramRestoreLoadPosted = true;
+        final String key = page.slopgramScrollKey;
+        final long deadline = page.slopgramRestoreDeadline;
+        long delay = Math.max(0, page.slopgramNextRestoreLoad - android.os.SystemClock.uptimeMillis());
+        page.listView.postDelayed(() -> {
+            if (page.slopgramRestoreDeadline != deadline || !TextUtils.equals(key, page.slopgramScrollKey)) {
+                return;
+            }
+            page.slopgramRestoreLoadPosted = false;
+            if (!page.slopgramRestorePending || !slopgramIsVisibleScrollPage(page)
+                    || !TextUtils.equals(key, slopgramFolderScrollKey(page))) {
+                return;
+            }
+            if (page.dialogsAdapter.findDialogPosition(page.slopgramAnchorId) >= 0) {
+                page.listView.requestLayout();
+                return;
+            }
+            if (android.os.SystemClock.uptimeMillis() >= deadline) {
+                page.listView.requestLayout();
+                return;
+            }
+            MessagesController controller = getMessagesController();
+            boolean archived = slopgramRestoreIncludesArchive(page);
+            int[] sources = archived ? new int[] {folderId, 1} : new int[] {folderId};
+            boolean requested = false;
+            boolean loading = false;
+            for (int source : sources) {
+                if (controller.isLoadingDialogs(source)) {
+                    loading = true;
+                    continue;
+                }
+                if (slopgramAnchorSourceExhausted(source)) {
+                    continue;
+                }
+                boolean cache = !controller.isDialogsEndReached(source);
+                android.util.Log.d("SlopGramScroll", "load " + slopgramLogFolder(key)
+                        + " source=" + source + " cache=" + cache
+                        + " rows=" + page.dialogsAdapter.getItemCount());
+                // Native pagination and deduplication, without the UI animation
+                // guard in checkListLoad. Limit network requests to 100 dialogs.
+                controller.loadDialogs(source, -1, cache ? 500 : 100, cache);
+                requested = true;
+            }
+            if (requested) {
+                page.slopgramRestoreLoadAttempts++;
+            }
+            page.slopgramNextRestoreLoad = android.os.SystemClock.uptimeMillis() + 400;
+            page.listView.requestLayout();
+            if (requested || loading) {
+                slopgramRequestAnchorLoad(page);
+            }
+        }, delay);
     }
 
     private void slopgramCancelScrollRestore(ViewPage page) {
@@ -7013,36 +7099,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (position < 0) {
             long now = android.os.SystemClock.uptimeMillis();
             int count = page.dialogsAdapter.getItemCount();
-            // The folder may initially contain only a small cached prefix.
-            // Ask the native loader for more rows, with a bounded retry budget.
-            if (now < page.slopgramRestoreDeadline
-                    && page.slopgramRestoreLoadAttempts < 12 && now >= page.slopgramNextRestoreLoad) {
-                page.slopgramRestoreLoadAttempts++;
-                page.slopgramNextRestoreLoad = now + 900;
-                final String key = page.slopgramScrollKey;
-                final long deadline = page.slopgramRestoreDeadline;
-                page.listView.post(() -> {
-                    if (page.slopgramRestorePending && page.slopgramRestoreDeadline == deadline
-                            && TextUtils.equals(key, slopgramFolderScrollKey(page))
-                            && slopgramIsVisibleScrollPage(page)) {
-                        if (!slopgramSwitchingFolders() && page == viewPages[0]) {
-                            int last = page.dialogsAdapter.getItemCount() - 1;
-                            checkListLoad(page, Math.max(0, last - 1), last);
-                        } else {
-                            page.slopgramRestoreLoadAttempts--;
-                        }
-                        page.listView.postDelayed(() -> {
-                            if (page.slopgramRestorePending && page.slopgramRestoreDeadline == deadline
-                                    && slopgramIsVisibleScrollPage(page)) {
-                                page.listView.requestLayout();
-                            }
-                        }, 950);
-                    }
-                });
-            }
-            if (now < page.slopgramRestoreDeadline) {
+            // The first folder can be opened before its cached rows arrive.
+            // Unlike regular scrolling, restoration needs loading even while
+            // the tab animation is running.
+            boolean exhausted = slopgramAnchorSourceExhausted(folderId)
+                    && (!slopgramRestoreIncludesArchive(page) || slopgramAnchorSourceExhausted(1));
+            if (now < page.slopgramRestoreDeadline && !exhausted) {
+                slopgramRequestAnchorLoad(page);
                 return;
             }
+            android.util.Log.d("SlopGramScroll", "anchor unavailable " + slopgramLogFolder(page.slopgramScrollKey)
+                    + " rows=" + count + " exhausted=" + exhausted);
             // If the original dialog has disappeared, use the nearest loaded chat
             // instead of resetting every folder to row zero.
             for (int fallback = Math.min(page.slopgramAnchorPosition, count - 1); fallback >= 0; fallback--) {
@@ -7173,11 +7240,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ViewPage page = viewPages[a];
         String newKey = slopgramFolderScrollKey(page);
         boolean sameFolder = newKey != null && TextUtils.equals(newKey, page.slopgramScrollKey);
+        // Invalidate the recycled page's native pending scroll before binding
+        // new rows, then read the saved anchor for the actual destination.
         page.dialogsAdapter.setDialogsType(page.dialogsType);
         if (!sameFolder || animated) {
             slopgramPrepareScrollRestore(page);
-            page.layoutManager.scrollToPositionWithOffset(page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && page.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0,
-                    (int) scrollYOffset);
+            if (page.slopgramRestorePending) {
+                // Set the known anchor immediately if already in the adapter;
+                // the final layout pass reapplies it if the list changes.
+                slopgramTryRestoreScroll(page);
+            } else {
+                page.layoutManager.scrollToPositionWithOffset(page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && page.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0,
+                        (int) scrollYOffset);
+            }
         }
         invalidateScrollY = true;
         page.listView.requestLayout();
