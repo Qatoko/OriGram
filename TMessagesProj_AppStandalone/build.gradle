@@ -23,11 +23,15 @@ dependencies {
     implementation files('../TMessagesProj/libs/libgsaverification-client.aar')
 }
 
+def signingFile = new File(System.getProperty("user.home"), ".slopgram/signing.json")
+def slopgramSigning = signingFile.exists() ?
+        new groovy.json.JsonSlurper().parse(signingFile) : [:]
+
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
 
-    defaultConfig.applicationId = APP_PACKAGE
+    defaultConfig.applicationId = "org.slopgram.messenger"
 
 
     lint {
@@ -48,17 +52,19 @@ android {
 
     signingConfigs {
         debug {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            storeFile new File(System.getProperty("user.home"), ".slopgram/signing.p12")
+            storeType "PKCS12"
+            storePassword slopgramSigning.password
+            keyAlias "slopgram"
+            keyPassword slopgramSigning.password
         }
 
         release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            storeFile new File(System.getProperty("user.home"), ".slopgram/signing.p12")
+            storeType "PKCS12"
+            storePassword slopgramSigning.password
+            keyAlias "slopgram"
+            keyPassword slopgramSigning.password
         }
     }
 
@@ -73,7 +79,7 @@ android {
             debuggable true
             jniDebuggable true
             signingConfig signingConfigs.debug
-            applicationIdSuffix ".web"
+
             minifyEnabled false
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
@@ -84,7 +90,7 @@ android {
             debuggable false
             jniDebuggable false
             signingConfig signingConfigs.release
-            applicationIdSuffix ".web"
+
             minifyEnabled true
             shrinkResources true
             multiDexEnabled true

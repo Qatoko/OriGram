@@ -123,6 +123,10 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
+def slopgramApiFile = new File(System.getProperty("user.home"), ".slopgram/api.json")
+def slopgramApi = slopgramApiFile.exists() ?
+        new groovy.json.JsonSlurper().parse(slopgramApiFile) : [:]
+
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
@@ -153,6 +157,9 @@ android {
     }
 
     defaultConfig {
+        buildConfigField "int", "SLOPGRAM_API_ID", (slopgramApi.api_id ?: 0).toString()
+        buildConfigField "String", "SLOPGRAM_API_HASH", groovy.json.JsonOutput.toJson(slopgramApi.api_hash ?: "")
+
         minSdk 23
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
