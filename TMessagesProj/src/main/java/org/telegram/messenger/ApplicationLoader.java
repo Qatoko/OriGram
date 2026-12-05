@@ -304,6 +304,9 @@ public class ApplicationLoader extends Application {
             return;
         }
 
+        // Temporary folder-scroll diagnostics must also work in release builds.
+        android.util.Log.println(android.util.Log.WARN, "SlopGramScroll", "startup diagnostics=2");
+
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
 

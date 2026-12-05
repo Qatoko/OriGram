@@ -6947,7 +6947,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.slopgramNextRestoreLoad = 0;
         page.slopgramRestoreLoadPosted = false;
         long anchorId = prefs.getLong(key + ":id", 0);
-        android.util.Log.d("SlopGramScroll", "restore " + slopgramLogFolder(key)
+        android.util.Log.println(android.util.Log.WARN, "SlopGramScroll", "restore " + slopgramLogFolder(key)
                 + " saved=" + (anchorId != 0) + " pos=" + prefs.getInt(key + ":position", -1));
         if (anchorId == 0) {
             return;
@@ -7028,7 +7028,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     continue;
                 }
                 boolean cache = !controller.isDialogsEndReached(source);
-                android.util.Log.d("SlopGramScroll", "load " + slopgramLogFolder(key)
+                android.util.Log.println(android.util.Log.WARN, "SlopGramScroll", "load " + slopgramLogFolder(key)
                         + " source=" + source + " cache=" + cache
                         + " rows=" + page.dialogsAdapter.getItemCount());
                 // Native pagination and deduplication, without the UI animation
@@ -7071,7 +7071,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             boolean valid = anchor instanceof DialogCell
                     && ((DialogCell) anchor).getDialogId() == page.slopgramRestoreTargetId;
             page.slopgramRestoreLayoutPending = false;
-            android.util.Log.d("SlopGramScroll", "layout " + slopgramLogFolder(page.slopgramScrollKey)
+            android.util.Log.println(android.util.Log.WARN, "SlopGramScroll", "layout " + slopgramLogFolder(page.slopgramScrollKey)
                     + " target=" + page.slopgramRestoreTarget + " visible=" + valid);
             if (!valid && page.slopgramRestoreRetries++ < 6) {
                 page.slopgramRestorePending = true;
@@ -7108,7 +7108,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 slopgramRequestAnchorLoad(page);
                 return;
             }
-            android.util.Log.d("SlopGramScroll", "anchor unavailable " + slopgramLogFolder(page.slopgramScrollKey)
+            android.util.Log.println(android.util.Log.WARN, "SlopGramScroll", "anchor unavailable " + slopgramLogFolder(page.slopgramScrollKey)
                     + " rows=" + count + " exhausted=" + exhausted);
             // If the original dialog has disappeared, use the nearest loaded chat
             // instead of resetting every folder to row zero.
@@ -7202,7 +7202,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .putInt(key + ":header", header);
         if (page.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
             editor.commit();
-            android.util.Log.d("SlopGramScroll", "saved " + slopgramLogFolder(key) + " pos=" + anchorPosition);
+            android.util.Log.println(android.util.Log.WARN, "SlopGramScroll", "saved " + slopgramLogFolder(key) + " pos=" + anchorPosition);
         } else {
             editor.apply();
         }
