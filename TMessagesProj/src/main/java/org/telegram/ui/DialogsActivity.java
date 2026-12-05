@@ -2176,6 +2176,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
+            // Repair a stale top inset left by cold-start stories or a
+            // recycled folder. Do not move rows during a deliberate overscroll.
+            if (slopgramIndependentHeader() && !searching && !searchIsShowed
+                    && progressToActionMode == 0 && storiesOverscroll == 0
+                    && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
+                    && getScrollState() == RecyclerView.SCROLL_STATE_IDLE
+                    && !parentPage.slopgramRestorePending
+                    && (parentPage.dialogsType != DIALOGS_TYPE_DEFAULT || !hasHiddenArchive()
+                        || parentPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN)) {
+                int first = parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0;
+                View firstRow = parentPage.layoutManager.findViewByPosition(first);
+                if (firstRow != null) {
+                    int gap = firstRow.getTop() - getPaddingTop() - (int) scrollYOffset;
+                    if (gap > dp(2)) {
+                        parentPage.layoutManager.offsetChildrenVertical(-gap);
+                        android.util.Log.println(android.util.Log.WARN, "SlopGramScroll",
+                                "fixed top gap " + slopgramLogFolder(parentPage.slopgramScrollKey) + " px=" + gap);
+                    }
+                }
+            }
             lastListPadding = getPaddingTop();
             lastTop = t;
             scrollAdditionalOffset = 0;
@@ -7135,7 +7155,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (slopgramIndependentHeader()) {
                 // Stored offset is relative to the header at save time. Rebase it
                 // onto the shared header, not the header of the saved folder.
-                offset += (int) scrollYOffset - page.slopgramAnchorHeaderOffset;
+                offset = (int) scrollYOffset + Math.min(0,
+                        page.slopgramAnchorOffset - page.slopgramAnchorHeaderOffset);
             }
             page.layoutManager.scrollToPositionWithOffset(position, offset);
         }
@@ -7183,8 +7204,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         String key = page.slopgramScrollKey;
-        int offset = anchor.getTop() - page.listView.getPaddingTop();
         int header = (int) scrollYOffset;
+        int offset = anchor.getTop() - page.listView.getPaddingTop();
+        if (slopgramIndependentHeader()) {
+            offset = Math.min(offset, header);
+        }
         SharedPreferences prefs = slopgramFolderScrollPreferences();
         page.slopgramLastScrollSave = android.os.SystemClock.uptimeMillis();
         if (page.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
@@ -13240,6 +13264,33 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (newVisibility) {
             dialogStoriesCell.setProgressToCollapse(1f, false);
+        }
+        if (slopgramIndependentHeader() && viewPages != null) {
+            // The header belongs to the whole tab strip. Availability changes
+            // must update both pages atomically, not scroll whichever page
+            // happens to be active at the end of the stories animation.
+            float oldHeader = scrollYOffset;
+            int storyHeight = dp(DialogStoriesCell.HEIGHT_IN_DP);
+            hasStories = newVisibility;
+            progressToShowStories = newVisibility ? 1f : 0f;
+            dialogStoriesCell.setVisibility((hasStories || hasOnlySlefStories) && !isInPreviewMode() ? View.VISIBLE : View.GONE);
+            float newHeader = MathUtils.clamp(oldHeader + (newVisibility ? -storyHeight : storyHeight),
+                    -getMaxScrollYOffset(), 0f);
+            scrollAdditionalOffset = 0;
+            setScrollY(newHeader);
+            for (ViewPage page : viewPages) {
+                if (page != null && page.listView != null) {
+                    page.pageAdditionalOffset += newHeader - oldHeader;
+                    page.listView.requestLayout();
+                }
+            }
+            if (fragmentView != null) {
+                fragmentView.requestLayout();
+                fragmentView.invalidate();
+            }
+            android.util.Log.println(android.util.Log.WARN, "SlopGramScroll",
+                    "stories available=" + newVisibility + " header=" + oldHeader + "->" + newHeader);
+            return;
         }
         if (animated && !isInPreviewMode()) {
             dialogStoriesCell.setVisibility(View.VISIBLE);
