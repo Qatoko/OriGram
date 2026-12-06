@@ -115,11 +115,11 @@ public class LauncherIconController {
 
     public enum LauncherIcon {
         DEFAULT("DefaultIcon", R.drawable.origram_icon_sky_background, R.drawable.origram_icon_sky_foreground, R.string.OriGramIconSky, R.style.OriGramSplashSky),
-        KRAFT("AquaIcon", R.drawable.origram_icon_dark_background, R.drawable.origram_icon_dark_foreground, R.string.OriGramIconKraft, R.style.OriGramSplashDark),
-        VINTAGE("VintageIcon", R.drawable.origram_icon_light_background, R.drawable.origram_icon_light_foreground, R.string.OriGramIconPaper, R.style.OriGramSplashLight),
         SHADOW("NoxIcon", R.drawable.origram_icon_shadow_background, R.drawable.origram_icon_shadow_foreground, R.string.OriGramIconShadow, R.style.OriGramSplashShadow),
         RETRO("PremiumIcon", R.drawable.origram_icon_retro_background, R.drawable.origram_icon_retro_foreground, R.string.OriGramIconRetro, R.style.OriGramSplashRetro),
         ORIGRAM_VINTAGE("TurboIcon", R.drawable.origram_icon_vintage_background, R.drawable.origram_icon_vintage_foreground, R.string.OriGramIconVintage, R.style.OriGramSplashVintage),
+        VINTAGE("VintageIcon", R.drawable.origram_icon_light_background, R.drawable.origram_icon_light_foreground, R.string.OriGramIconPaper, R.style.OriGramSplashLight),
+        KRAFT("AquaIcon", R.drawable.origram_icon_dark_background, R.drawable.origram_icon_dark_foreground, R.string.OriGramIconKraft, R.style.OriGramSplashDark),
         AQUA("TelegramAquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua, R.style.OriGramSplashSky, false),
         PREMIUM("TelegramPremiumIcon", R.drawable.icon_3_background_sa, R.mipmap.icon_3_foreground_sa, R.string.AppIconPremium, R.style.OriGramSplashSky, true),
         TURBO("TelegramTurboIcon", R.drawable.icon_5_background_sa, R.mipmap.icon_5_foreground_sa, R.string.AppIconTurbo, R.style.OriGramSplashSky, true),
