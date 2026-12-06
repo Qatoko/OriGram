@@ -142,9 +142,12 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--system-icon', choices=ALIASES, action='append', help='Publish selected signed system-icon variants after the normal build')
     modes.add_argument('--all-system-icons', action='store_true', help='Publish every signed system-icon variant (large uploads)')
+    modes.add_argument('--test-system-icons', action='store_true', help='Publish three test system-icon variants: sky, kraft, Telegram')
     args = parser.parse_args()
-    publish_all = args.all_system_icons or (not args.system_icon and (BASE / 'publish-system-icons').is_file())
-    icons = list(ALIASES) if publish_all else list(dict.fromkeys(args.system_icon or []))
+    publish_all = args.all_system_icons or (not args.system_icon and not args.test_system_icons and (BASE / 'publish-system-icons').is_file())
+    icons = list(ALIASES) if publish_all else (
+        ['sky', 'kraft', 'telegram-default'] if args.test_system_icons else list(dict.fromkeys(args.system_icon or []))
+    )
     os.environ.setdefault('ANDROID_HOME', str(SDK))
     os.environ.setdefault('ANDROID_SDK_ROOT', str(SDK))
     version, commit, subject = '?', '?', ''
