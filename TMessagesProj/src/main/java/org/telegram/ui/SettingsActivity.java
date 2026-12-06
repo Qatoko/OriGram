@@ -181,7 +181,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
     }
 
-    private ActionBarMenuItem searchItem, devicesItem;
+    private ActionBarMenuItem searchItem, giftItem;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -296,8 +296,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     } else {
                         finishFragment();
                     }
-                } else if (id == 1) {
-                    presentSettingFragment(new SessionsActivity(0));
+                } else if (id == 1 && !getMessagesController().premiumPurchaseBlocked()) {
+                    GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
                 }
             }
         });
@@ -328,8 +328,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
 
-        devicesItem = menu.addItem(1, R.drawable.menu_devices);
-        devicesItem.setContentDescription(getString(R.string.SettingsDevices));
+        // Keep the registered native search handler, but use the central glass prompt as its entry point.
+        searchItem.setVisibility(View.GONE);
+        giftItem = menu.addItem(1, R.drawable.menu_gift);
+        giftItem.setContentDescription(getString(R.string.SendAGift));
+        giftItem.setVisibility(getMessagesController().premiumPurchaseBlocked() ? View.GONE : View.VISIBLE);
+        simpleActionBar.setCenteredSearchPrompt(getString(R.string.Search), R.drawable.outline_header_search);
 
         search = new ProfileActivity.SearchAdapter(this, context) {
             @Override
@@ -568,7 +572,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
-        devicesItem.updateColor();
+        if (giftItem != null) giftItem.updateColor();
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
@@ -631,6 +635,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onResume() {
         super.onResume();
         origramStatusVisible = true;
+        if (giftItem != null) giftItem.setVisibility(getMessagesController().premiumPurchaseBlocked() ? View.GONE : View.VISIBLE);
         OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
@@ -857,6 +862,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
+        items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
         items.add(SettingCell.Factory.of(7, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.SettingsFolders), getString(R.string.SettingsFoldersInfo)));
@@ -886,9 +892,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         if (!getMessagesController().premiumFeaturesBlocked()) {
             items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_business, getString(R.string.TelegramBusiness)));
-        }
-        if (!getMessagesController().premiumPurchaseBlocked()) {
-            items.add(SettingCell.Factory.of(16, 0xFFF38B31, 0xFFE26314, R.drawable.settings_gift, getString(R.string.SendAGift)));
         }
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
@@ -999,6 +1002,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             case 7:
                 presentSettingFragment(new FiltersSetupActivity());
                 break;
+            case 8:
+                presentSettingFragment(new SessionsActivity(0));
+                break;
             case 9:
                 presentSettingFragment(new LiteModeSettingsActivity());
                 break;
@@ -1020,9 +1026,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 15:
                 presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
-                break;
-            case 16:
-                GiftRecipientSheet.open(BirthdayController.getInstance(UserConfig.selectedAccount).getState());
                 break;
 
             case 17:

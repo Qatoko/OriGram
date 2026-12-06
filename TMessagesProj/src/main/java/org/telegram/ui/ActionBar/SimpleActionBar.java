@@ -82,6 +82,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private SimpleActionBarDoneButton doneButton;
 
     private FrameLayout searchLayout;
+    // Opt-in settings header: a persistent search pill between the two side actions.
+    private TextView centeredSearchPrompt;
     private EditTextBoldCursor searchField;
     private ImageView searchClearButton;
     private TextView searchCaptionView;
@@ -574,7 +576,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         if (glassSearchClose != null && computeSearchCloseGlass(searchCloseRect)) {
             glassSearchClose.setBounds((int) searchCloseRect.left - p, (int) searchCloseRect.top - p, (int) searchCloseRect.right + p, (int) searchCloseRect.bottom + p);
-            glassSearchClose.setAlpha(255);
+            glassSearchClose.setAlpha(centeredSearchPrompt != null && !searchCloseCircle ? (int) (255 * centeredActionAlpha()) : 255);
             glassSearchClose.draw(canvas);
         }
 
@@ -660,6 +662,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      */
     private float computeMenuPill(RectF rect) {
         final int p = dp(6);
+        if (centeredSearchPrompt != null && getActionModeFactor() == 0f) {
+            final float cy = getRowTop() + getRowHeight() / 2f;
+            final float s = getSearchFactor();
+            rect.set(getSearchPillLeft(), cy - dp(23),
+                    lerp(getWidth() - dp(58), getWidth() - p, s), cy + dp(23));
+            return 1f;
+        }
         final float half = dp(23);
         final float cy = getRowTop() + getRowHeight() / 2f;
         final float s = getSearchFactor();
@@ -733,7 +742,21 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     /** The glass of the search's own close button, growing out of the anchor's glass. Returns false when not shown. */
+    private float centeredActionAlpha() {
+        return (1f - getSearchFactor()) * (1f - getActionModeFactor())
+                * (menu == null || menu.getVisibility() == GONE ? 0f : Math.min(1f, menu.getPillWidth() / dp(46)));
+    }
+
     private boolean computeSearchCloseGlass(RectF rect) {
+        if (centeredSearchPrompt != null && !searchCloseCircle) {
+            final float alpha = centeredActionAlpha();
+            if (alpha <= 0f) return false;
+            final float cx = getWidth() - dp(29);
+            final float cy = getRowTop() + getRowHeight() / 2f;
+            final float half = dp(23) * lerp(0.7f, 1f, 1f - getSearchFactor());
+            rect.set(cx - half, cy - half, cx + half, cy + half);
+            return true;
+        }
         final float s = getSearchFactor() * (1f - getActionModeFactor());
         if (!searchCloseCircle || s <= 0) {
             return false;
@@ -856,6 +879,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 actionModeTitle.getLayoutParams().height = rowHeight;
             }
         }
+        if (centeredSearchPrompt != null) {
+            setMargins(centeredSearchPrompt, (int) getSearchPillLeft(), buttonTop, dp(58));
+        }
         if (searchLayout != null) {
             setMargins(searchLayout, (int) getSearchPillLeft(), buttonTop, dp(6) + (searchCloseCircle ? dp(46 + 6) : 0));
         }
@@ -870,7 +896,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private boolean isOwnChild(View child) {
-        return child == backButton || child == titleLayout || child == menu || child == actionMode || child == actionModeTitle || child == actionModeSubtitle || child == searchLayout || child == doneButton || child == searchCloseButton;
+        return child == backButton || child == titleLayout || child == menu || child == actionMode || child == actionModeTitle || child == actionModeSubtitle || child == searchLayout || child == centeredSearchPrompt || child == doneButton || child == searchCloseButton;
     }
 
     @Override
@@ -964,6 +990,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (searchField != null) {
             updateSearchColors();
         }
+        updateCenteredSearchPromptColors();
+        if (centeredSearchPrompt != null && glassSearchClose != null) glassSearchClose.updateColors();
         if (glassBack != null) {
             glassBack.updateColors();
         }
@@ -1445,6 +1473,39 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     /* Search */
+
+    /** Use the native search flow, with a persistent, full-width tap target in the middle of the header. */
+    public void setCenteredSearchPrompt(CharSequence hint, int icon) {
+        if (centeredSearchPrompt == null) {
+            centeredSearchPrompt = new TextView(getContext());
+            centeredSearchPrompt.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            centeredSearchPrompt.setSingleLine(true);
+            centeredSearchPrompt.setEllipsize(TextUtils.TruncateAt.END);
+            centeredSearchPrompt.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            centeredSearchPrompt.setPadding(dp(14), 0, dp(12), 0);
+            centeredSearchPrompt.setCompoundDrawablePadding(dp(8));
+            centeredSearchPrompt.setOnClickListener(v -> openSearchField(true, true));
+            centeredSearchPrompt.setFocusable(true);
+            addView(centeredSearchPrompt, indexOfChild(backButton),
+                    LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 46, Gravity.TOP | Gravity.LEFT));
+        }
+        centeredSearchPrompt.setText(hint);
+        centeredSearchPrompt.setContentDescription(hint);
+        centeredSearchPrompt.setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0);
+        updateCenteredSearchPromptColors();
+        setSearchFieldHint(hint);
+        applyFactors();
+        requestLayout();
+    }
+
+    private void updateCenteredSearchPromptColors() {
+        if (centeredSearchPrompt == null) return;
+        final int color = getThemedColor(Theme.key_windowBackgroundWhiteHintText);
+        centeredSearchPrompt.setTextColor(color);
+        for (Drawable drawable : centeredSearchPrompt.getCompoundDrawables()) {
+            if (drawable != null) drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        }
+    }
 
     void setSearchItem(@Nullable SimpleActionBarMenuItem item) {
         if (item == null && searchItem != null && searchFieldVisible) {
@@ -1933,7 +1994,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float a = getActionModeFactor();
         final float sk = s * (1f - a);
 
-        final float titleAlpha = (1f - s) * (1f - a) * titlesAlpha;
+        final float titleAlpha = centeredSearchPrompt != null ? 0f : (1f - s) * (1f - a) * titlesAlpha;
+        if (centeredSearchPrompt != null) {
+            setAlphaAndVisibility(centeredSearchPrompt, (1f - s) * (1f - a));
+            centeredSearchPrompt.setEnabled(!searchFieldVisible && !actionModeVisible);
+        }
         final float titleScale = lerp(1f, 0.94f, Math.max(s, a));
         setAlphaAndVisibility(titleLayout, titleAlpha);
         titleLayout.setScaleX(titleScale);
