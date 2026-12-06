@@ -6136,7 +6136,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private boolean firstAppUpdateCheck = true;
     public void checkAppUpdate(boolean force, Browser.Progress progress) {
-        // OriGram uses its own distribution channel.
+        // OriGram must never request or install official Telegram updates.
+        if ("org.origram.messenger".equals(getPackageName())) {
+            if (progress != null) progress.end();
+            if (force) OriGramSystemIconInstaller.checkUpdate(getLastFragment(), UserConfig.selectedAccount);
+            return;
+        }
         if ("org.slopgram.messenger".equals(getPackageName())) {
             if (progress != null) {
                 progress.end();
@@ -7302,7 +7307,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         StoryRecorder.onResume();
         if (UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService != null) {
             showTosActivity(UserConfig.selectedAccount, UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService);
-        } else if (!"org.slopgram.messenger".equals(getPackageName()) && SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
+        } else if (!"org.origram.messenger".equals(getPackageName()) && !"org.slopgram.messenger".equals(getPackageName()) && SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
         checkAppUpdate(false, null);

@@ -12164,4 +12164,10 @@
     <string name="OriGramSystemIconNoChannel">The build channel is not available to the current account.</string>
     <string name="OriGramSystemIconInvalid">The APK does not match the installed app, version, signature or selected icon. Installation cancelled.</string>
     <string name="OriGramSystemIconDownloadFailed">Could not download or open the APK. Try again.</string>
+    <string name="OriGramUpdateCheck">Check for updates</string>
+    <string name="OriGramUpdateTitle">OriGram update</string>
+    <string name="OriGramUpdateNotAvailable">No newer compatible build found</string>
+    <string name="OriGramUpdateCheckFailed">Could not check for updates. Try again</string>
+    <string name="OriGramUpdatePreserve">The installed system icon and your launcher icon will be preserved</string>
+    <string name="OriGramUpdateFallback">This test build has no APK with your current system icon. Update with Sky instead? Your launcher icon will be preserved</string>
 </resources>

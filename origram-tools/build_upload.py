@@ -157,6 +157,7 @@ def main():
         if not re.fullmatch(r'\d+\.\d+\.\d+', version):
             raise RuntimeError('Invalid ORIGRAM_VERSION')
         commit = command('git', 'rev-parse', '--short=12', 'HEAD')
+        build_time = command('git', 'show', '-s', '--format=%ct', 'HEAD')
         subject = redact(command('git', 'log', '-1', '--format=%s'))[:240]
         expected_cert = signing_fingerprint()
         if not FIREBASE.is_file():
@@ -170,7 +171,7 @@ def main():
         with LOG.open('w') as log:
             result = subprocess.run([
                 './gradlew', ':TMessagesProj_AppStandalone:assembleAfatDebug',
-                '-PorigramArm64', '-PorigramBuildCommit=' + commit, '-Pandroid.injected.build.api=36',
+                '-PorigramArm64', '-PorigramBuildCommit=' + commit, '-PorigramBuildTime=' + build_time, '-Pandroid.injected.build.api=36',
                 '-Pandroid.injected.build.abi=arm64-v8a', '-Pandroid.injected.testOnly=false',
                 '--build-cache', '--console=plain'
             ], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
@@ -187,7 +188,10 @@ def main():
                    f'Размер: {APK.stat().st_size / 1048576:.1f} МиБ\n'
                    'ARM64 • Android 16 • тестовая сборка')
         filename = f'OriGram-v{version}-{commit}.apk'
-        asyncio.run(publish(filename, caption, APK))
+        # Publish the base APK last: its catalog advertises only variants
+        # that were actually uploaded successfully. The base is already Sky.
+        available_icons = ['sky']
+        icons = [icon for icon in icons if icon != 'sky']
         if icons:
             with tempfile.TemporaryDirectory(prefix='origram-icon-') as directory:
                 for icon in icons:
@@ -197,7 +201,11 @@ def main():
                     make_variant(APK, variant, icon)
                     stage = 'system icon upload: ' + icon
                     asyncio.run(publish(variant_name, caption + '\nСистемная иконка: ' + icon, variant))
+                    available_icons.append(icon)
                     variant.unlink()
+        stage = 'upload'
+        catalog = 'OriGramUpdateV1 ' + build_time + ' ' + ','.join(available_icons)
+        asyncio.run(publish(filename, caption + '\n' + catalog, APK))
         return 0
     except Exception as error:
         detail = redact(str(error))[:1800 if stage.startswith('system icon') else 500]

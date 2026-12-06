@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.ActivityInfo;
+import android.os.Bundle;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
@@ -28,6 +30,8 @@ import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class OriGramSystemIconInstaller implements NotificationCenter.NotificationCenterDelegate {
     // Same private build channel as origram-tools/build_upload.py.
@@ -37,7 +41,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private final BaseFragment fragment;
     private final int account;
     private final LauncherIconController.LauncherIcon icon;
-    private final String filename;
+    private String filename;
+    private final boolean update;
+    private String updateCommit;
+    private long updateTime;
+    private String updateVersion;
+    private LauncherIconController.LauncherIcon downloadIcon;
     private AlertDialog progress;
     private TLRPC.Document document;
     private String attachName;
@@ -51,6 +60,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         this.account = account;
         this.icon = icon;
         this.filename = filename;
+        this.update = filename == null;
+        this.downloadIcon = icon;
     }
 
     private static SharedPreferences prefs() {
@@ -107,7 +118,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             message(fragment, R.string.OriGramSystemIconUnavailable);
             return;
         }
-        String filename = "OriGram-v" + BuildVars.ORIGRAM_VERSION + "-" + commit + "-icon-" + variant(icon) + ".apk";
+        String filename = apkName(BuildVars.ORIGRAM_VERSION, commit, icon);
         fragment.showDialog(new AlertDialog.Builder(activity)
                 .setTitle(text(icon.title))
                 .setMessage(text(R.string.OriGramSystemIconConfirm))
@@ -120,24 +131,152 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }).create());
     }
 
-    private void start() {
+    private static String apkName(String version, String commit, LauncherIconController.LauncherIcon icon) {
+        return "OriGram-v" + version + "-" + commit
+                + (icon == LauncherIconController.LauncherIcon.DEFAULT ? "" : "-icon-" + variant(icon)) + ".apk";
+    }
+
+    private static final Pattern BASE_NAME = Pattern.compile("^OriGram-v([0-9]+\\.[0-9]+\\.[0-9]+)-([0-9a-f]{12})\\.apk$");
+    private static final Pattern CATALOG = Pattern.compile("(?m)^OriGramUpdateV1 ([0-9]{1,12}) ([a-z0-9,-]+)$");
+
+    public static void checkUpdate(BaseFragment fragment, int account) {
+        if (fragment == null || fragment.getParentActivity() == null || active != null) return;
+        LauncherIconController.LauncherIcon installedIcon = LauncherIconController.getSystemIcon();
+        if (installedIcon == null) {
+            message(fragment, R.string.OriGramSystemIconInvalid);
+            return;
+        }
+        active = new OriGramSystemIconInstaller(fragment, account, installedIcon, null);
+        active.start();
+    }
+
+    private static long installedBuildTime() {
+        try {
+            Context ctx = ApplicationLoader.applicationContext;
+            Bundle data = ctx.getPackageManager().getApplicationInfo(ctx.getPackageName(), PackageManager.GET_META_DATA).metaData;
+            String value = data == null ? null : data.getString("org.origram.BUILD_TIME");
+            return value == null ? 0 : Long.parseLong(value.substring(1));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int compareVersions(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        if (x.length != 3 || y.length != 3) throw new IllegalArgumentException("Invalid version");
+        for (int i = 0; i < 3; i++) {
+            int c = Long.compare(Long.parseLong(x[i]), Long.parseLong(y[i]));
+            if (c != 0) return c;
+        }
+        return 0;
+    }
+
+    private void checkCatalog(TLRPC.InputPeer peer) {
+        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        req.peer = peer;
+        req.limit = 100;
+        requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
+                AndroidUtilities.runOnUIThread(() -> {
+                    requestId = 0;
+                    if (closed) return;
+                    if (!(response instanceof TLRPC.messages_Messages)) {
+                        fail(R.string.OriGramUpdateCheckFailed);
+                        return;
+                    }
+                    long currentTime = installedBuildTime();
+                    TLRPC.Message newest = null;
+                    String[] available = null;
+                    for (TLRPC.Message item : ((TLRPC.messages_Messages) response).messages) {
+                        if (item.peer_id == null || item.peer_id.channel_id != BUILD_CHANNEL) continue;
+                        TLRPC.Document doc = MessageObject.getDocument(item);
+                        if (doc == null || item.message == null) continue;
+                        String name = FileLoader.getDocumentFileName(doc);
+                        if (name == null) continue;
+                        Matcher base = BASE_NAME.matcher(name);
+                        Matcher catalog = CATALOG.matcher(item.message);
+                        if (!base.matches() || !catalog.find()) continue;
+                        try {
+                            String ver = base.group(1), commit = base.group(2);
+                            long time = Long.parseLong(catalog.group(1));
+                            int relation = compareVersions(ver, BuildVars.ORIGRAM_VERSION);
+                            if (commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT) || relation < 0
+                                    || (relation == 0 && (currentTime == 0 || time <= currentTime))) continue;
+                            if (newest != null && (compareVersions(ver, updateVersion) < 0
+                                    || (ver.equals(updateVersion) && time <= updateTime))) continue;
+                            newest = item;
+                            updateVersion = ver;
+                            updateCommit = commit;
+                            updateTime = time;
+                            available = catalog.group(2).split(",");
+                        } catch (RuntimeException ignored) {
+                            // Ignore malformed catalog entries.
+                        }
+                    }
+                    if (newest == null) {
+                        fail(R.string.OriGramUpdateNotAvailable);
+                        return;
+                    }
+                    boolean matching = available != null && Arrays.asList(available).contains(variant(icon));
+                    final boolean preserve = matching;
+                    final LauncherIconController.LauncherIcon target = matching ? icon : LauncherIconController.LauncherIcon.DEFAULT;
+                    final TLRPC.Message baseMessage = newest;
+                    final String selectedName = apkName(updateVersion, updateCommit, target);
+                    // End the search dialog before asking for explicit installation consent.
+                    if (progress != null) {
+                        progress.setOnDismissListener(null);
+                        progress.dismiss();
+                        progress = null;
+                    }
+                    Activity activity = fragment.getParentActivity();
+                    if (activity == null || activity.isFinishing()) {
+                        close(false);
+                        return;
+                    }
+                    AlertDialog confirm = new AlertDialog.Builder(activity)
+                            .setTitle(text(R.string.OriGramUpdateTitle))
+                            .setMessage("OriGram v" + updateVersion + " (" + updateCommit + ")\n\n"
+                                    + text(preserve ? R.string.OriGramUpdatePreserve : R.string.OriGramUpdateFallback))
+                            .setNegativeButton(text(R.string.Cancel), (dialog, which) -> close(false))
+                            .setPositiveButton(text(R.string.OriGramSystemIconDownload), (dialog, which) -> {
+                                // Let the confirmation dialog dismiss before showing progress.
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (closed) return;
+                                    downloadIcon = target;
+                                    filename = selectedName;
+                                    if (!showProgress()) return;
+                                    if (target == LauncherIconController.LauncherIcon.DEFAULT) {
+                                        load(baseMessage, MessageObject.getDocument(baseMessage));
+                                    } else {
+                                        search(peer);
+                                    }
+                                }, 100);
+                            }).create();
+                    confirm.setOnCancelListener(dialog -> close(false));
+                    if (fragment.showDialog(confirm) == null) close(false);
+                }));
+    }
+
+    private boolean showProgress() {
         Activity activity = fragment.getParentActivity();
         if (activity == null || activity.isFinishing()) {
             close(false);
-            return;
+            return false;
         }
         progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_LOADING);
-        progress.setTitle(text(R.string.OriGramSystemIcon));
+        progress.setTitle(text(update ? R.string.OriGramUpdateTitle : R.string.OriGramSystemIcon));
         progress.setMessage(text(R.string.OriGramSystemIconSearching));
         progress.setNegativeButton(text(R.string.Cancel), (dialog, which) -> close(true));
-        progress.setCanceledOnTouchOutside(false);
         progress.setOnCancelListener(dialog -> close(true));
-        // A modal progress dialog owns this request. Dismissing it cancels
-        // the search/download, but a completed download is kept in the cache.
         if (fragment.showDialog(progress, dialog -> close(true)) == null) {
             close(false);
-            return;
+            return false;
         }
+        progress.setCanceledOnTouchOutside(false);
+        return true;
+    }
+
+    private void start() {
+        if (!showProgress()) return;
         Utilities.globalQueue.postRunnable(() -> {
             TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
             if (chat == null) {
@@ -151,7 +290,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     return;
                 }
                 MessagesController.getInstance(account).putChat(found, true);
-                search(MessagesController.getInputPeer(found));
+                TLRPC.InputPeer peer = MessagesController.getInputPeer(found);
+                if (update) checkCatalog(peer); else search(peer);
             });
         });
     }
@@ -192,13 +332,20 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             TLRPC.Document candidate = MessageObject.getDocument(item);
             if (item.peer_id == null || item.peer_id.channel_id != BUILD_CHANNEL || candidate == null
                     || !filename.equals(FileLoader.getDocumentFileName(candidate))) continue;
+            load(item, candidate);
+            return true;
+        }
+        return false;
+    }
+
+    private void load(TLRPC.Message item, TLRPC.Document candidate) {
             document = candidate;
             attachName = FileLoader.getAttachFileName(document);
             FileLoader loader = FileLoader.getInstance(account);
             File cached = loader.getPathToAttach(document, true);
             if (cached.isFile() && cached.length() == document.size) {
                 verify(cached);
-                return true;
+                return;
             }
             NotificationCenter center = NotificationCenter.getInstance(account);
             center.addObserver(this, NotificationCenter.fileLoaded);
@@ -207,9 +354,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             observing = true;
             progress.setMessage(text(R.string.OriGramSystemIconDownloading));
             loader.loadFile(document, new MessageObject(account, item, false, false), FileLoader.PRIORITY_HIGH, 1);
-            return true;
-        }
-        return false;
     }
 
     @Override
@@ -240,13 +384,29 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 PackageManager pm = ctx.getPackageManager();
                 int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
                 PackageInfo installed = pm.getPackageInfo(ctx.getPackageName(), flags);
-                PackageInfo archive = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
-                int expectedIcon = pm.getActivityInfo(icon.getComponentName(ctx), PackageManager.MATCH_DISABLED_COMPONENTS).icon;
+                PackageInfo archive = pm.getPackageArchiveInfo(file.getAbsolutePath(),
+                        flags | PackageManager.GET_ACTIVITIES | PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.GET_META_DATA);
+                // Resource IDs can change between builds; compare against the
+                // alias from the downloaded APK itself, not the installed APK.
+                int expectedIcon = 0;
+                if (archive != null && archive.activities != null) {
+                    for (ActivityInfo alias : archive.activities) {
+                        if (downloadIcon.getComponentName(ctx).getClassName().equals(alias.name)) {
+                            expectedIcon = alias.icon;
+                            break;
+                        }
+                    }
+                }
+                Bundle meta = archive == null || archive.applicationInfo == null ? null : archive.applicationInfo.metaData;
+                boolean buildMatches = !update || (meta != null
+                        && ("c" + updateCommit).equals(meta.getString("org.origram.BUILD_COMMIT"))
+                        && ("t" + updateTime).equals(meta.getString("org.origram.BUILD_TIME"))
+                        && ("v" + updateVersion).equals(meta.getString("org.origram.BUILD_VERSION")));
                 if (archive != null && archive.applicationInfo != null
                         && file.isFile() && file.length() == document.size
                         && installed.packageName.equals(archive.packageName)
-                        && version(installed) == version(archive)
-                        && expectedIcon != 0 && archive.applicationInfo.icon == expectedIcon) {
+                        && (update ? version(archive) >= version(installed) : version(installed) == version(archive))
+                        && buildMatches && expectedIcon != 0 && archive.applicationInfo.icon == expectedIcon) {
                     Signature[] a = signers(installed), b = signers(archive);
                     valid = a != null && a.length > 0 && b != null && Arrays.equals(a, b);
                 }

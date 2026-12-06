@@ -32,6 +32,11 @@ android {
     buildToolsVersion '36.0.0'
 
     defaultConfig.applicationId = "org.origram.messenger"
+    defaultConfig.manifestPlaceholders += [
+        origramBuildCommit: "c" + (project.findProperty("origramBuildCommit") ?: ""),
+        origramBuildTime: "t" + (project.findProperty("origramBuildTime") ?: "0"),
+        origramBuildVersion: "v" + rootProject.file("ORIGRAM_VERSION").text.trim()
+    ]
 
 
     lint {

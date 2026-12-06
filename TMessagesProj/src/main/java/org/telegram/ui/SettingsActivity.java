@@ -835,6 +835,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
 
+        items.add(UItem.asHeader("OriGram"));
+        items.add(SettingCell.Factory.of(2801, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, 0,
+                OriGramSystemIconInstaller.text(R.string.OriGramUpdateCheck)));
+        items.add(UItem.asShadow(null));
+
         items.add(UItem.asHeader(getString(R.string.SettingsHelp)));
         items.add(SettingCell.Factory.of(17, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_ask, getString(R.string.AskAQuestion)));
         items.add(SettingCell.Factory.of(18, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.TelegramFAQ)));
@@ -916,6 +921,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         switch (item.id) {
+            case 2801:
+                OriGramSystemIconInstaller.checkUpdate(this, currentAccount);
+                break;
             case 1:
                 presentSettingFragment(new UserInfoActivity());
                 break;

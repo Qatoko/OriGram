@@ -292,4 +292,10 @@
     <string name="OriGramSystemIconNoChannel">Канал сборок недоступен текущему аккаунту.</string>
     <string name="OriGramSystemIconInvalid">APK не соответствует установленному приложению, версии, подписи или выбранной иконке. Установка отменена.</string>
     <string name="OriGramSystemIconDownloadFailed">Не удалось загрузить или открыть APK. Попробуйте ещё раз.</string>
+    <string name="OriGramUpdateCheck">Проверить обновления</string>
+    <string name="OriGramUpdateTitle">Обновление OriGram</string>
+    <string name="OriGramUpdateNotAvailable">Новая подходящая сборка не найдена</string>
+    <string name="OriGramUpdateCheckFailed">Не удалось проверить обновления. Попробуйте ещё раз</string>
+    <string name="OriGramUpdatePreserve">Системная иконка и выбранная иконка лаунчера сохранятся</string>
+    <string name="OriGramUpdateFallback">В этой тестовой сборке нет APK с вашей системной иконкой. Обновиться с иконкой «Небо»? Выбор иконки лаунчера сохранится</string>
 </resources>

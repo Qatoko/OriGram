@@ -44,6 +44,10 @@
         android:requestLegacyExternalStorage="true"
         tools:replace="android:supportsRtl">
 
+        <meta-data android:name="org.origram.BUILD_COMMIT" android:value="${origramBuildCommit}" />
+        <meta-data android:name="org.origram.BUILD_TIME" android:value="${origramBuildTime}" />
+        <meta-data android:name="org.origram.BUILD_VERSION" android:value="${origramBuildVersion}" />
+
         <activity-alias
             android:enabled="false"
             android:name="org.telegram.messenger.VintageIcon"

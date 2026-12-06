@@ -45,17 +45,25 @@ public class LauncherIconController {
         Context ctx = ApplicationLoader.applicationContext;
         android.content.SharedPreferences prefs = ctx.getSharedPreferences("origram_launcher_icon", Context.MODE_PRIVATE);
         LauncherIcon systemIcon = getSystemIcon();
+        String previousCommit = prefs.getString("installed_build_commit", null);
+        String currentCommit = org.telegram.messenger.BuildVars.ORIGRAM_BUILD_COMMIT;
+        boolean sameBuild = previousCommit == null || previousCommit.equals(currentCommit);
         if (systemIcon != null) {
             String previous = prefs.getString("installed_system_icon", null);
             // On migration, preserve existing ordinary launcher selections on
             // the standard APK, but adopt a nonstandard packaged system icon.
             boolean changed = previous == null ? systemIcon != LauncherIcon.DEFAULT : !systemIcon.key.equals(previous);
-            if (changed) {
+            // An APK update must not overwrite an independently selected
+            // launcher icon. Same-build icon installs deliberately synchronize.
+            if (changed && sameBuild) {
                 setIcon(systemIcon);
             }
             if (!systemIcon.key.equals(previous)) {
                 prefs.edit().putString("installed_system_icon", systemIcon.key).apply();
             }
+        }
+        if (currentCommit != null && !currentCommit.isEmpty()) {
+            prefs.edit().putString("installed_build_commit", currentCommit).apply();
         }
         LauncherIcon active = null;
         int enabledCount = 0;
