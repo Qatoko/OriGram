@@ -48,6 +48,16 @@ public class FileLoadOperation {
     public static ImmutableByteArrayOutputStream filesQueueByteBuffer;
     private boolean forceSmallChunk;
     private boolean useDownloadByteBudget;
+
+    // Temporary A/B experiment. Only ordinary large document downloads participate.
+    // Keep the native per-DC byte budget, chunk size and all retry/integrity logic intact.
+    private static final String DOWNLOAD_TEST_TAG = "OriGramDownload";
+    private boolean downloadTestInitialized, downloadTestActive, downloadTestAdaptive;
+    private int downloadTestBaseline, downloadTestMax, downloadTestChunk;
+    private long downloadTestStart, downloadTestStartBytes, downloadTestWindow, downloadTestBytes;
+    private long downloadTestLatency, downloadTestLastSample, downloadTestProbeAfter;
+    private int downloadTestSamples, downloadTestPreviousLimit;
+    private double downloadTestPreviousRate, downloadTestStableRate;
     private int downloadConnectionsCount = 2;
     private boolean paceDocumentRequests;
     private DownloadRequestPacer downloadRequestPacer;
@@ -113,6 +123,7 @@ public class FileLoadOperation {
     protected static class RequestInfo {
         public int requestToken;
         public long requestStartTime;
+        public long downloadTestSentAt;
         public int chunkSize;
         public int connectionType;
         private long offset;
@@ -1590,6 +1601,7 @@ public class FileLoadOperation {
         if (state != stateDownloading && state != stateCancelling) {
             return;
         }
+        finishDownloadTest("finished");
         state = stateFinished;
         notifyStreamListeners();
         cleanup();
@@ -2165,6 +2177,7 @@ public class FileLoadOperation {
     }
 
     protected void onFail(boolean thread, final int reason) {
+        finishDownloadTest("failed_" + reason);
         cleanup();
         state = reason == 1 ? stateCanceled : stateFailed;
         if (delegate != null) {
@@ -2288,6 +2301,164 @@ public class FileLoadOperation {
         FileRefController.getInstance(currentAccount).requestReference(parentObject, location, this, requestInfo);
     }
 
+    private boolean eligibleForDownloadTest() {
+        return useDownloadByteBudget && paceDocumentRequests && allowDisordererFileSave
+                && totalBytesCount >= 32L * 1024 * 1024 && currentDownloadChunkSize > 0
+                && !forceSmallChunk && !isStory && !isStream && stream == null
+                && !isPreloadVideoOperation && preloadPrefixSize == 0
+                && key == null && !encryptFile;
+    }
+
+    private void downloadTestLog(String message) {
+        android.util.Log.i(DOWNLOAD_TEST_TAG, "id=" + Integer.toHexString(System.identityHashCode(this))
+                + " " + message);
+    }
+
+    private void resetDownloadTestWindow(long now) {
+        downloadTestWindow = now;
+        downloadTestBytes = 0;
+        downloadTestLatency = 0;
+        downloadTestSamples = 0;
+    }
+
+    private void prepareDownloadTest() {
+        if (downloadTestInitialized) {
+            if (downloadTestActive && (!eligibleForDownloadTest() || currentDownloadChunkSize != downloadTestChunk)) {
+                if (!forceSmallChunk && currentDownloadChunkSize == downloadTestChunk) {
+                    currentMaxDownloadRequests = downloadTestBaseline;
+                }
+                finishDownloadTest("excluded");
+            }
+            return;
+        }
+        if (!eligibleForDownloadTest()) {
+            return;
+        }
+        downloadTestInitialized = true;
+        try {
+            File dir = ApplicationLoader.applicationContext.getFilesDir();
+            if (!new File(dir, "origram-download-test").exists()) {
+                return;
+            }
+            downloadTestAdaptive = new File(dir, "origram-adaptive-download").exists();
+        } catch (Exception ignored) {
+            return;
+        }
+        downloadTestActive = true;
+        downloadTestBaseline = currentMaxDownloadRequests;
+        downloadTestChunk = currentDownloadChunkSize;
+        downloadTestMax = Math.max(1, Math.min(32, downloadTestBaseline));
+        if (downloadTestAdaptive) {
+            currentMaxDownloadRequests = Math.min(4, downloadTestMax);
+        }
+        long now = SystemClock.elapsedRealtime();
+        downloadTestStart = now;
+        downloadTestStartBytes = downloadedBytes;
+        downloadTestLastSample = now;
+        resetDownloadTestWindow(now);
+        downloadTestLog("start mode=" + (downloadTestAdaptive ? "adaptive" : "baseline")
+                + " bytes=" + totalBytesCount + " alreadyDownloaded=" + downloadedBytes
+                + " chunkKiB=" + downloadTestChunk / 1024
+                + " limit=" + currentMaxDownloadRequests + " nativeLimit=" + downloadTestBaseline
+                + " max=" + downloadTestMax + " connections=" + downloadConnectionsCount);
+    }
+
+    private void sampleDownloadTest(RequestInfo info, int bytes) {
+        if (!downloadTestActive || paused || state != stateDownloading || info.downloadTestSentAt == 0
+                || info.cancelling || info.cancelled || !eligibleForDownloadTest()
+                || currentDownloadChunkSize != downloadTestChunk) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - downloadTestLastSample > 10000) {
+            downloadTestLog("gapMs=" + (now - downloadTestLastSample) + " limit=" + currentMaxDownloadRequests);
+            downloadTestPreviousLimit = 0;
+            downloadTestStableRate = 0;
+            downloadTestProbeAfter = 0;
+            resetDownloadTestWindow(now);
+        }
+        downloadTestLastSample = now;
+        downloadTestBytes += bytes;
+        downloadTestLatency += Math.max(0, now - info.downloadTestSentAt);
+        downloadTestSamples++;
+        long duration = now - downloadTestWindow;
+        if (duration < 3000 || downloadTestSamples < 2) {
+            return;
+        }
+        double rate = downloadTestBytes * 1000.0 / Math.max(1, duration);
+        int oldLimit = currentMaxDownloadRequests;
+        int nextLimit = oldLimit;
+        String reason = "measure";
+        if (downloadTestAdaptive && totalBytesCount - downloadedBytes > (long) downloadTestChunk * downloadTestMax * 2) {
+            int minLimit = Math.min(2, downloadTestMax);
+            if (downloadTestPreviousLimit != 0) {
+                boolean increasing = oldLimit > downloadTestPreviousLimit;
+                boolean keep = increasing ? rate >= downloadTestPreviousRate * 1.10
+                        : rate >= downloadTestPreviousRate * 0.90;
+                if (keep) {
+                    reason = "probe_kept";
+                    downloadTestStableRate = rate;
+                    downloadTestProbeAfter = now + (increasing ? 0 : 12000);
+                } else {
+                    nextLimit = downloadTestPreviousLimit;
+                    reason = "probe_reverted";
+                    downloadTestStableRate = downloadTestPreviousRate;
+                    downloadTestProbeAfter = now + 12000;
+                }
+                downloadTestPreviousLimit = 0;
+            } else if (now >= downloadTestProbeAfter) {
+                if (downloadTestStableRate > 0 && rate < downloadTestStableRate * 0.65 && oldLimit > minLimit) {
+                    nextLimit = Math.max(minLimit, oldLimit / 2);
+                    reason = "probe_down";
+                } else if (oldLimit < downloadTestMax) {
+                    nextLimit = Math.min(downloadTestMax, oldLimit + Math.max(1, oldLimit / 2));
+                    reason = "probe_up";
+                }
+                if (nextLimit != oldLimit) {
+                    downloadTestPreviousLimit = oldLimit;
+                    downloadTestPreviousRate = rate;
+                }
+                downloadTestStableRate = rate;
+            }
+            currentMaxDownloadRequests = nextLimit;
+        }
+        downloadTestLog("sample elapsedMs=" + (now - downloadTestStart)
+                + " windowMs=" + duration + " bytes=" + downloadTestBytes
+                + " KiBps=" + Math.round(rate / 1024) + " avgRequestMs=" + downloadTestLatency / downloadTestSamples
+                + " samples=" + downloadTestSamples + " active=" + requestInfos.size()
+                + " delayed=" + delayedRequestInfos.size() + " limit=" + oldLimit + " next=" + nextLimit
+                + " chunkKiB=" + downloadTestChunk / 1024 + " reason=" + reason);
+        resetDownloadTestWindow(now);
+    }
+
+    private void downloadTestError(RequestInfo info, TLRPC.TL_error error) {
+        if (!downloadTestActive || info.downloadTestSentAt == 0 || info.cancelling || info.cancelled
+                || error.code == -2000 || paused || state != stateDownloading) {
+            return;
+        }
+        int oldLimit = currentMaxDownloadRequests;
+        if (downloadTestAdaptive && eligibleForDownloadTest() && (error.code < 0 || error.code == 420 || error.code >= 500)) {
+            currentMaxDownloadRequests = Math.max(Math.min(2, downloadTestMax), oldLimit / 2);
+            long now = SystemClock.elapsedRealtime();
+            downloadTestPreviousLimit = 0;
+            downloadTestStableRate = 0;
+            downloadTestProbeAfter = now + 12000;
+            resetDownloadTestWindow(now);
+        }
+        downloadTestLog("error code=" + error.code + " limit=" + oldLimit + " next=" + currentMaxDownloadRequests);
+    }
+
+    private void finishDownloadTest(String result) {
+        if (!downloadTestActive) {
+            return;
+        }
+        downloadTestActive = false;
+        long duration = Math.max(1, SystemClock.elapsedRealtime() - downloadTestStart);
+        long bytes = Math.max(0, downloadedBytes - downloadTestStartBytes);
+        downloadTestLog("end result=" + result + " elapsedMs=" + duration + " bytes=" + bytes
+                + " totalDownloaded=" + downloadedBytes + " avgKiBps=" + Math.round(bytes * 1000.0 / duration / 1024));
+    }
+
     protected void startDownloadRequest(int useConnectionType) {
         Utilities.stageQueue.cancelRunnable(pacedDownloadRequest);
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
@@ -2300,6 +2471,9 @@ public class FileLoadOperation {
         }
         if (state == stateCancelling) {
             state = stateDownloading;
+        }
+        if (state == stateDownloading && !paused) {
+            prepareDownloadTest();
         }
         if (paused || reuploadingCdn || state != stateDownloading || requestingReference ||
                 (!isStory && streamPriorityStartOffset == 0 && (!nextPartWasPreloaded && (requestInfos.size() + delayedRequestInfos.size() >= currentMaxDownloadRequests))) ||
@@ -2517,6 +2691,9 @@ public class FileLoadOperation {
                 }
             }
             requestInfo.forceSmallChunk = forceSmallChunk;
+            if (downloadTestActive) {
+                requestInfo.downloadTestSentAt = SystemClock.elapsedRealtime();
+            }
             if (BuildVars.LOGS_ENABLED) {
                 requestInfo.requestStartTime = System.currentTimeMillis();
             }
@@ -2569,6 +2746,7 @@ public class FileLoadOperation {
                     priorityRequestInfo = null;
                 }
                 if (error != null) {
+                    downloadTestError(requestInfo, error);
                     if (requestInfo.whenCancelled != null) {
                         requestInfo.whenCancelled.run();
                     }
@@ -2682,6 +2860,7 @@ public class FileLoadOperation {
                     }
                     if (error == null && response != null) {
                         measureSpeed(response.getObjectSize());
+                        sampleDownloadTest(requestInfo, response.getObjectSize());
                     }
                     processRequestResult(requestInfo, error);
                     if (requestInfo.whenCancelled != null) {
