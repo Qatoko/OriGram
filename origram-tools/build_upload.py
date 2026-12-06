@@ -6,11 +6,15 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
 from pathlib import Path
 
+# The legacy watcher executes this file with runpy.run_path, which does not
+# put the script's parent directory on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from system_icon_apk import ALIASES, make_variant
 
 os.umask(0o077)
