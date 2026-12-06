@@ -298,4 +298,7 @@
     <string name="OriGramUpdateCheckFailed">Не удалось проверить обновления. Попробуйте ещё раз</string>
     <string name="OriGramUpdatePreserve">Системная иконка и выбранная иконка лаунчера сохранятся</string>
     <string name="OriGramUpdateFallback">В этой тестовой сборке нет APK с вашей системной иконкой. Обновиться с иконкой «Небо»? Выбор иконки лаунчера сохранится</string>
+    <string name="OriGramCustomIcon">Своя</string>
+    <string name="OriGramCustomIconNotImplemented">Установка своей иконки пока не реализована</string>
+    <string name="OriGramCustomIconPickerFailed">Не удалось открыть выбор изображений</string>
 </resources>

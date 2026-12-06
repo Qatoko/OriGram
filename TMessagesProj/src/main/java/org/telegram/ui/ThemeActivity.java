@@ -130,6 +130,44 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class ThemeActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
+    private static final int REQUEST_CUSTOM_APP_ICON = 28731;
+
+    public void chooseCustomAppIcon() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        try {
+            startActivityForResult(intent, REQUEST_CUSTOM_APP_ICON);
+        } catch (Exception e) {
+            FileLog.e(e);
+            try {
+                intent.setAction(Intent.ACTION_GET_CONTENT);
+                startActivityForResult(intent, REQUEST_CUSTOM_APP_ICON);
+            } catch (Exception fallback) {
+                FileLog.e(fallback);
+                showCustomIconMessage(R.string.OriGramCustomIconPickerFailed);
+            }
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQUEST_CUSTOM_APP_ICON && resultCode == Activity.RESULT_OK
+                && data != null && data.getData() != null) {
+            showCustomIconMessage(R.string.OriGramCustomIconNotImplemented);
+        }
+    }
+
+    private void showCustomIconMessage(int res) {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        showDialog(new AlertDialog.Builder(activity)
+                .setTitle(OriGramSystemIconInstaller.text(R.string.OriGramCustomIcon))
+                .setMessage(OriGramSystemIconInstaller.text(res))
+                .setPositiveButton(getString(R.string.OK), null).create());
+    }
+
     public final static int THEME_TYPE_BASIC = 0;
     public final static int THEME_TYPE_NIGHT = 1;
     public final static int THEME_TYPE_OTHER = 2;
