@@ -80,7 +80,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             @Override
             public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
                 IconHolderView holderView = (IconHolderView) holder.itemView;
-                LauncherIconController.LauncherIcon icon = position < availableIcons.size() ? availableIcons.get(position) : null;
+                LauncherIconController.LauncherIcon icon = position > 0 && position <= availableIcons.size() ? availableIcons.get(position - 1) : null;
                 holderView.bind(icon);
                 ThemeBind.selectorBackground(holderView.iconView, Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(ICONS_ROUND_RADIUS), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector), Color.BLACK), null, ThemeBind.of(Theme.key_listSelector));
                 holderView.iconView.setForeground(icon == null ? 0 : icon.foreground);
@@ -111,15 +111,15 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             }
         });
         setOnItemClickListener((view, position) -> {
-            if (position == availableIcons.size()) {
+            if (position == 0) {
                 if (fragment instanceof ThemeActivity) {
                     ((ThemeActivity) fragment).chooseCustomAppIcon();
                 }
                 return;
             }
-            if (position < 0 || position >= availableIcons.size()) return;
+            if (position < 1 || position > availableIcons.size()) return;
             IconHolderView holderView = (IconHolderView) view;
-            LauncherIconController.LauncherIcon icon = availableIcons.get(position);
+            LauncherIconController.LauncherIcon icon = availableIcons.get(position - 1);
             if (icon.premium && !UserConfig.hasPremiumOnAccounts()) {
                 fragment.showDialog(new PremiumFeatureBottomSheet(fragment, PremiumPreviewFragment.PREMIUM_FEATURE_APPLICATION_ICONS, true));
                 return;
@@ -194,7 +194,8 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         for (int i = 0; i < availableIcons.size(); i++) {
             LauncherIconController.LauncherIcon icon = availableIcons.get(i);
             if (isSelectedIcon(icon)) {
-                linearLayoutManager.scrollToPositionWithOffset(i, AndroidUtilities.dp(16));
+                // Include the preceding tile, so Sky also shows the new plus tile.
+                linearLayoutManager.scrollToPositionWithOffset(i, i == 0 ? 0 : AndroidUtilities.dp(16));
                 break;
             }
         }

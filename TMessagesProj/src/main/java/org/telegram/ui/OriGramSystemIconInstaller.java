@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
+import android.os.SystemClock;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -54,6 +55,27 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private boolean closed;
     private boolean observing;
     private boolean verifying;
+
+    private long downloadedBytes = -1;
+    private long totalBytes;
+    private long sampleBytes;
+    private long sampleTime;
+    private long lastAdvanceTime;
+    private double downloadSpeed;
+    private boolean speedMeasured;
+    private final Runnable speedTick = new Runnable() {
+        @Override
+        public void run() {
+            if (closed || verifying || !observing || progress == null) return;
+            updateDownloadStats();
+            AndroidUtilities.runOnUIThread(this, 1000);
+        }
+    };
+    private final Runnable catalogTimeout = this::onCatalogTimeout;
+
+    private void onCatalogTimeout() {
+        if (!closed && update && filename == null) fail(R.string.OriGramUpdateCheckFailed);
+    }
 
     private OriGramSystemIconInstaller(BaseFragment fragment, int account, LauncherIconController.LauncherIcon icon, String filename) {
         this.fragment = fragment;
@@ -102,10 +124,14 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private static void message(BaseFragment fragment, int res) {
+        message(fragment, R.string.OriGramSystemIcon, res);
+    }
+
+    private static void message(BaseFragment fragment, int title, int res) {
         Activity activity = fragment.getParentActivity();
         if (activity == null || activity.isFinishing()) return;
         fragment.showDialog(new AlertDialog.Builder(activity)
-                .setTitle(text(R.string.OriGramSystemIcon))
+                .setTitle(text(title))
                 .setMessage(text(res))
                 .setPositiveButton(text(R.string.OK), null).create());
     }
@@ -179,6 +205,11 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 AndroidUtilities.runOnUIThread(() -> {
                     requestId = 0;
                     if (closed) return;
+                    AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
+                    if (fragment.isPaused()) {
+                        close(false);
+                        return;
+                    }
                     if (!(response instanceof TLRPC.messages_Messages)) {
                         fail(R.string.OriGramUpdateCheckFailed);
                         return;
@@ -276,7 +307,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void start() {
-        if (!showProgress()) return;
+        // Checking the catalog is silent; only show the result or a download.
+        if (update) {
+            AndroidUtilities.runOnUIThread(catalogTimeout, 20000);
+        } else if (!showProgress()) {
+            return;
+        }
         Utilities.globalQueue.postRunnable(() -> {
             TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
             if (chat == null) {
@@ -285,7 +321,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             final TLRPC.Chat found = chat;
             AndroidUtilities.runOnUIThread(() -> {
                 if (closed) return;
-                if (!ChatObject.isChannel(found) || ChatObject.isNotInChat(found)) {
+                if (found == null || !ChatObject.isChannel(found) || ChatObject.isNotInChat(found)) {
                     fail(R.string.OriGramSystemIconNoChannel);
                     return;
                 }
@@ -353,6 +389,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             center.addObserver(this, NotificationCenter.fileLoadProgressChanged);
             observing = true;
             progress.setMessage(text(R.string.OriGramSystemIconDownloading));
+            downloadedBytes = -1;
+            totalBytes = document.size;
+            sampleTime = 0;
+            downloadSpeed = 0;
+            speedMeasured = false;
+            AndroidUtilities.runOnUIThread(speedTick, 1000);
             loader.loadFile(document, new MessageObject(account, item, false, false), FileLoader.PRIORITY_HIGH, 1);
     }
 
@@ -368,13 +410,57 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         } else if (id == NotificationCenter.fileLoadProgressChanged && args.length >= 3) {
             long loaded = ((Number) args[1]).longValue();
             long total = ((Number) args[2]).longValue();
-            if (total > 0) progress.setProgress((int) Math.min(100, loaded * 100.0 / total));
+            if (total > 0) {
+                long now = SystemClock.elapsedRealtime();
+                loaded = Math.max(0, Math.min(loaded, total));
+                if (downloadedBytes < 0 || loaded < downloadedBytes) {
+                    // A resumed/cached partial file is not newly downloaded traffic.
+                    sampleBytes = loaded;
+                    sampleTime = now;
+                    downloadSpeed = 0;
+                    speedMeasured = false;
+                    lastAdvanceTime = now;
+                } else if (loaded > downloadedBytes) {
+                    lastAdvanceTime = now;
+                }
+                downloadedBytes = loaded;
+                totalBytes = total;
+                progress.setProgress((int) Math.min(100, loaded * 100.0 / total));
+            }
         }
+    }
+
+    private void updateDownloadStats() {
+        if (downloadedBytes < 0 || sampleTime == 0 || totalBytes <= 0) return;
+        long now = SystemClock.elapsedRealtime();
+        long elapsed = now - sampleTime;
+        if (elapsed < 500) return;
+        double instant = Math.max(0, downloadedBytes - sampleBytes) * 1000.0 / elapsed;
+        if (instant > 0) {
+            downloadSpeed = speedMeasured ? downloadSpeed * 0.65 + instant * 0.35 : instant;
+            speedMeasured = true;
+        } else {
+            downloadSpeed *= 0.65;
+            if (now - lastAdvanceTime >= 3000) downloadSpeed = 0;
+        }
+        sampleBytes = downloadedBytes;
+        sampleTime = now;
+
+        String speed = speedMeasured
+                ? String.format(text(R.string.OriGramDownloadSpeed), AndroidUtilities.formatFileSize(Math.round(downloadSpeed)))
+                : "—";
+        String remaining = downloadSpeed >= 1
+                ? AndroidUtilities.formatDuration((int) Math.min(864000, Math.ceil((totalBytes - downloadedBytes) / downloadSpeed)), true)
+                : "—";
+        progress.setMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
+                + AndroidUtilities.formatFileSize(downloadedBytes) + " / " + AndroidUtilities.formatFileSize(totalBytes) + "\n"
+                + speed + "  •  " + String.format(text(R.string.OriGramDownloadRemaining), remaining));
     }
 
     private void verify(File file) {
         if (closed || verifying) return;
         verifying = true;
+        AndroidUtilities.cancelRunOnUIThread(speedTick);
         removeObservers();
         progress.setMessage(text(R.string.OriGramSystemIconChecking));
         Utilities.globalQueue.postRunnable(() -> {
@@ -463,13 +549,16 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void fail(int res) {
+        boolean show = !update || progress != null || !fragment.isPaused();
         close(false);
-        message(fragment, res);
+        if (show) message(fragment, update ? R.string.OriGramUpdateTitle : R.string.OriGramSystemIcon, res);
     }
 
     private void close(boolean cancel) {
         if (closed) return;
         closed = true;
+        AndroidUtilities.cancelRunOnUIThread(speedTick);
+        AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         if (active == this) active = null;
         removeObservers();
         if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);

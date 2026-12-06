@@ -301,4 +301,6 @@
     <string name="OriGramCustomIcon">Своя</string>
     <string name="OriGramCustomIconNotImplemented">Установка своей иконки пока не реализована</string>
     <string name="OriGramCustomIconPickerFailed">Не удалось открыть выбор изображений</string>
+    <string name="OriGramDownloadSpeed">%1$s/с</string>
+    <string name="OriGramDownloadRemaining">Осталось ≈ %1$s</string>
 </resources>

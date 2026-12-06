@@ -12173,4 +12173,6 @@
     <string name="OriGramCustomIcon">Custom</string>
     <string name="OriGramCustomIconNotImplemented">Custom app icons are not implemented yet</string>
     <string name="OriGramCustomIconPickerFailed">Could not open the image picker</string>
+    <string name="OriGramDownloadSpeed">%1$s/s</string>
+    <string name="OriGramDownloadRemaining">About %1$s left</string>
 </resources>
