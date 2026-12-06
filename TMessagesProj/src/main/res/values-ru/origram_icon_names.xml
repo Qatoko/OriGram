@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramIconSky">Небо</string>
+    <string name="OriGramIconKraft">Крафт</string>
+    <string name="OriGramIconPaper">Бумага</string>
+    <string name="OriGramIconShadow">Тень</string>
+    <string name="OriGramIconRetro">Ретро</string>
+    <string name="OriGramIconVintage">Винтаж</string>
+</resources>

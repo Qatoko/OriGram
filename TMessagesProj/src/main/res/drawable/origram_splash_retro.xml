@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="320dp" android:height="320dp" android:viewportWidth="320" android:viewportHeight="320">
+            <group android:name="badge" android:pivotX="160" android:pivotY="160" android:scaleX="0.84" android:scaleY="0.84">
+                <path android:fillColor="#577FA8" android:pathData="M160,80 A80,80 0,1 1,160,240 A80,80 0,1 1,160,80 Z"/>
+                <group android:name="bird" android:pivotX="160" android:pivotY="160" android:rotation="-9" android:translateX="-10" android:translateY="10">
+                    <group android:scaleX="0.64" android:scaleY="0.64" android:translateX="78.08" android:translateY="78.08">
+                        <path android:fillColor="#B5C9DA" android:pathData="M95.5 150.5L129.25 161.75L110.5 185.5L64.25 211.75L95.5 150.5Z" />
+                        <path android:fillColor="#FFFFFF" android:pathData="M80.5 38L156.75 143L129.25 161.75L95.5 150.5L53 120.5L80.5 38Z" />
+                        <path android:fillColor="#E8F0F7" android:pathData="M129.25 161.75L156.75 143L173 100.5L188 88L223 85.5L196.75 104.25L181.75 135.5L158 168L110.5 185.5L129.25 161.75Z" />
+                        <path android:fillColor="#D9E5EF" android:pathData="M95.5 150.5L129.25 161.75L156.75 143L158 168L110.5 185.5L95.5 150.5Z" />
+                    </group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="badge">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.84" android:valueTo="1" android:valueType="floatType" android:duration="320" android:interpolator="@android:interpolator/decelerate_cubic"/>
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.84" android:valueTo="1" android:valueType="floatType" android:duration="320" android:interpolator="@android:interpolator/decelerate_cubic"/>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="bird">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-9" android:valueTo="0" android:valueType="floatType" android:duration="320" android:interpolator="@android:interpolator/decelerate_cubic"/>
+                <objectAnimator android:propertyName="translateX" android:valueFrom="-10" android:valueTo="0" android:valueType="floatType" android:duration="320" android:interpolator="@android:interpolator/decelerate_cubic"/>
+                <objectAnimator android:propertyName="translateY" android:valueFrom="10" android:valueTo="0" android:valueType="floatType" android:duration="320" android:interpolator="@android:interpolator/decelerate_cubic"/>
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

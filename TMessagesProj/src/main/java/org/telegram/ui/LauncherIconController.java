@@ -42,26 +42,33 @@ public class LauncherIconController {
             return;
         }
         try {
-            activity.getSplashScreen().setSplashScreenTheme(
-                    isEnabled(LauncherIcon.VINTAGE) ? R.style.OriGramSplashLight : R.style.OriGramSplashDark);
+            LauncherIcon selected = LauncherIcon.DEFAULT;
+            for (LauncherIcon icon : LauncherIcon.values()) {
+                if (isEnabled(icon)) {
+                    selected = icon;
+                    break;
+                }
+            }
+            activity.getSplashScreen().setSplashScreenTheme(selected.splashTheme);
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
     public enum LauncherIcon {
-        DEFAULT("DefaultIcon", R.drawable.origram_icon_dark_background, R.drawable.origram_icon_dark_foreground, R.string.OriGramIconDark),
-        VINTAGE("VintageIcon", R.drawable.origram_icon_light_background, R.drawable.origram_icon_light_foreground, R.string.OriGramIconLight),
-        AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),
-        PREMIUM("PremiumIcon", R.drawable.icon_3_background_sa, R.mipmap.icon_3_foreground_sa, R.string.AppIconPremium, true),
-        TURBO("TurboIcon", R.drawable.icon_5_background_sa, R.mipmap.icon_5_foreground_sa, R.string.AppIconTurbo, true),
-        NOX("NoxIcon", R.mipmap.icon_2_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconNox, true);
+        DEFAULT("DefaultIcon", R.drawable.origram_icon_sky_background, R.drawable.origram_icon_sky_foreground, R.string.OriGramIconSky, R.style.OriGramSplashSky),
+        AQUA("AquaIcon", R.drawable.origram_icon_dark_background, R.drawable.origram_icon_dark_foreground, R.string.OriGramIconKraft, R.style.OriGramSplashDark),
+        VINTAGE("VintageIcon", R.drawable.origram_icon_light_background, R.drawable.origram_icon_light_foreground, R.string.OriGramIconPaper, R.style.OriGramSplashLight),
+        NOX("NoxIcon", R.drawable.origram_icon_shadow_background, R.drawable.origram_icon_shadow_foreground, R.string.OriGramIconShadow, R.style.OriGramSplashShadow),
+        PREMIUM("PremiumIcon", R.drawable.origram_icon_retro_background, R.drawable.origram_icon_retro_foreground, R.string.OriGramIconRetro, R.style.OriGramSplashRetro),
+        TURBO("TurboIcon", R.drawable.origram_icon_vintage_background, R.drawable.origram_icon_vintage_foreground, R.string.OriGramIconVintage, R.style.OriGramSplashVintage);
 
         public final String key;
         public final int background;
         public final int foreground;
         public final int title;
         public final boolean premium;
+        public final int splashTheme;
 
         private ComponentName componentName;
 
@@ -72,16 +79,13 @@ public class LauncherIconController {
             return componentName;
         }
 
-        LauncherIcon(String key, int background, int foreground, int title) {
-            this(key, background, foreground, title, false);
-        }
-
-        LauncherIcon(String key, int background, int foreground, int title, boolean premium) {
+        LauncherIcon(String key, int background, int foreground, int title, int splashTheme) {
             this.key = key;
             this.background = background;
             this.foreground = foreground;
             this.title = title;
-            this.premium = premium;
+            this.splashTheme = splashTheme;
+            this.premium = false;
         }
     }
 }

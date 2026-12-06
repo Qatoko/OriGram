@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramIconSky">Sky</string>
+    <string name="OriGramIconKraft">Kraft</string>
+    <string name="OriGramIconPaper">Paper</string>
+    <string name="OriGramIconShadow">Shadow</string>
+    <string name="OriGramIconRetro">Retro</string>
+    <string name="OriGramIconVintage">Vintage</string>
+</resources>

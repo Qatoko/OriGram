@@ -8,4 +8,20 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_light</item>
         <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
+    <style name="OriGramSplashSky" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_sky</item>
+        <item name="android:windowSplashScreenAnimationDuration">320</item>
+    </style>
+    <style name="OriGramSplashShadow" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_shadow</item>
+        <item name="android:windowSplashScreenAnimationDuration">320</item>
+    </style>
+    <style name="OriGramSplashRetro" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_retro</item>
+        <item name="android:windowSplashScreenAnimationDuration">320</item>
+    </style>
+    <style name="OriGramSplashVintage" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_vintage</item>
+        <item name="android:windowSplashScreenAnimationDuration">320</item>
+    </style>
 </resources>
