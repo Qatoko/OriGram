@@ -266,4 +266,10 @@
     <string name="OriGramIconDark">Тёмная</string>
     <string name="OriGramIconLight">Светлая</string>
     <string name="OriGramIntroMessage">Неофициальный клиент Telegram.</string>
+    <string name="OriGramPushProvider">Способ доставки уведомлений</string>
+    <string name="OriGramPushNoDistributor">Сначала установите провайдер UnifiedPush, например ntfy.</string>
+    <string name="OriGramPushDistributor">Провайдер UnifiedPush</string>
+    <string name="OriGramPushGateway">Шлюз Web Push</string>
+    <string name="OriGramPushGatewayInfo">Укажите доверенный HTTPS-шлюз aesgcm-proxy. Шлюз получает адрес провайдера и зашифрованные данные уведомлений. OriGram не выбирает шлюз автоматически.</string>
+    <string name="OriGramPushInvalidGateway">Введите корректный HTTPS-адрес шлюза.</string>
 </resources>

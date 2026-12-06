@@ -12138,4 +12138,10 @@
     <string name="OriGramIconDark">Dark</string>
     <string name="OriGramIconLight">Light</string>
     <string name="OriGramIntroMessage">An unofficial Telegram client.</string>
+    <string name="OriGramPushProvider">Push provider</string>
+    <string name="OriGramPushNoDistributor">Install a UnifiedPush distributor first, such as ntfy.</string>
+    <string name="OriGramPushDistributor">UnifiedPush distributor</string>
+    <string name="OriGramPushGateway">Web Push gateway</string>
+    <string name="OriGramPushGatewayInfo">Enter a trusted HTTPS aesgcm-proxy gateway. The gateway receives the distributor endpoint and encrypted notification data. OriGram does not select a gateway automatically.</string>
+    <string name="OriGramPushInvalidGateway">Enter a valid HTTPS gateway address.</string>
 </resources>

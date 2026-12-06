@@ -14244,7 +14244,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void unregistedPush() {
-        if (getUserConfig().registeredForPush && SharedConfig.pushString.length() == 0) {
+        if (getUserConfig().registeredForPush && !TextUtils.isEmpty(SharedConfig.pushString)) {
             TL_account.unregisterDevice req = new TL_account.unregisterDevice();
             req.token = SharedConfig.pushString;
             req.token_type = SharedConfig.pushType;
@@ -14350,7 +14350,8 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         if (TextUtils.isEmpty(regid) || registeringForPush || getUserConfig().getClientUserId() == 0
-                || pushType != SharedConfig.pushType || !TextUtils.equals(regid, SharedConfig.pushString)) {
+                || pushType != SharedConfig.pushType || pushType != ApplicationLoader.getPushProvider().getPushType()
+                || !TextUtils.equals(regid, SharedConfig.pushString)) {
             return;
         }
         if (!TextUtils.equals(pushRegisterRetryToken, regid) || pushRegisterRetryType != pushType) {

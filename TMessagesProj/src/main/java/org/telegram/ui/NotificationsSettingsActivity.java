@@ -44,6 +44,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
+import org.telegram.messenger.OriGramUnifiedPush;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -103,6 +104,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     private int accountsAllRow;
     private int accountsInfoRow;
 
+    private int pushProviderRow;
     private int notificationsServiceRow;
     private int notificationsServiceConnectionRow;
 
@@ -215,6 +217,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         otherSection2Row = rowCount++;
 
         otherSectionRow = rowCount++;
+        pushProviderRow = rowCount++;
         notificationsServiceRow = rowCount++;
         notificationsServiceConnectionRow = rowCount++;
         androidAutoAlertRow = -1;
@@ -731,6 +734,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 editor.putBoolean("badgeNumberMessages", getNotificationsController().showBadgeMessages);
                 editor.commit();
                 getNotificationsController().updateBadge();
+            } else if (position == pushProviderRow) {
+                showPushProviderPicker();
+                return;
             } else if (position == notificationsServiceConnectionRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                 enabled = preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get());
@@ -1158,7 +1164,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 case 5: {
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                    if (position == callsRingtoneRow) {
+                    if (position == pushProviderRow) {
+                        textCell.setTextAndValue(getString(R.string.OriGramPushProvider),
+                                OriGramUnifiedPush.isEnabled() ? "UnifiedPush" : "FCM", false, true);
+                    } else if (position == callsRingtoneRow) {
                         String value = preferences.getString("CallsRingtone", getString("DefaultRingtone", R.string.DefaultRingtone));
                         if (value.equals("NoSound")) {
                             value = getString("NoSound", R.string.NoSound);
@@ -1230,6 +1239,79 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 return 5;
             }
         }
+    }
+
+    private void showPushProviderPicker() {
+        if (getParentActivity() == null) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(getString(R.string.OriGramPushProvider));
+        builder.setItems(new CharSequence[]{"FCM", "UnifiedPush"}, (dialog, which) -> {
+            if (which == 0) {
+                OriGramUnifiedPush.disable();
+                adapter.notifyItemChanged(pushProviderRow);
+            } else {
+                chooseUnifiedPushDistributor();
+            }
+        });
+        showDialog(builder.create());
+    }
+
+    private void chooseUnifiedPushDistributor() {
+        if (getParentActivity() == null) return;
+        java.util.List<String> distributors = OriGramUnifiedPush.getDistributors();
+        if (distributors.isEmpty()) {
+            showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setTitle("UnifiedPush")
+                    .setMessage(getString(R.string.OriGramPushNoDistributor))
+                    .setPositiveButton(getString(R.string.OK), null).create());
+            return;
+        }
+        CharSequence[] labels = new CharSequence[distributors.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = distributors.get(i);
+            try {
+                android.content.pm.PackageManager pm = getParentActivity().getPackageManager();
+                labels[i] = pm.getApplicationLabel(pm.getApplicationInfo(distributors.get(i), 0));
+            } catch (Exception ignored) {}
+        }
+        showDialog(new AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.OriGramPushDistributor))
+                .setItems(labels, (dialog, which) -> {
+                    String distributor = distributors.get(which);
+                    if (OriGramUnifiedPush.isSimpleDistributor(distributor)) {
+                        OriGramUnifiedPush.enable(distributor, "");
+                        adapter.notifyItemChanged(pushProviderRow);
+                    } else {
+                        showUnifiedPushGateway(distributor);
+                    }
+                }).create());
+    }
+
+    private void showUnifiedPushGateway(String distributor) {
+        if (getParentActivity() == null) return;
+        android.widget.EditText field = new android.widget.EditText(getParentActivity());
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setHint("https://");
+        field.setText(OriGramUnifiedPush.getGateway());
+        FrameLayout layout = new FrameLayout(getParentActivity());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
+        lp.setMargins(dp(24), dp(8), dp(24), dp(8));
+        layout.addView(field, lp);
+        showDialog(new AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.OriGramPushGateway))
+                .setMessage(getString(R.string.OriGramPushGatewayInfo))
+                .setView(layout)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.OK), (dialog, which) -> {
+                    String gateway = field.getText().toString().trim();
+                    if (!OriGramUnifiedPush.isValidGateway(gateway)) {
+                        Toast.makeText(getParentActivity(), getString(R.string.OriGramPushInvalidGateway), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    OriGramUnifiedPush.enable(distributor, gateway);
+                    adapter.notifyItemChanged(pushProviderRow);
+                }).create());
     }
 
     @Override

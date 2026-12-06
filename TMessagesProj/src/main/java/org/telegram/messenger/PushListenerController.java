@@ -23,6 +23,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tgnet.tl.TL_account;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -35,11 +36,15 @@ import java.util.concurrent.TimeUnit;
 @Keep
 public class PushListenerController {
     public static final int PUSH_TYPE_FIREBASE = 2,
+        PUSH_TYPE_SIMPLE = 4,
+        PUSH_TYPE_WEB = 10,
         PUSH_TYPE_HUAWEI = 13;
 
     @Retention(RetentionPolicy.SOURCE)
     @IntDef({
             PUSH_TYPE_FIREBASE,
+            PUSH_TYPE_SIMPLE,
+            PUSH_TYPE_WEB,
             PUSH_TYPE_HUAWEI
     })
     public @interface PushType {}
@@ -48,6 +53,28 @@ public class PushListenerController {
 
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
         Utilities.stageQueue.postRunnable(() -> {
+            if (pushType != ApplicationLoader.getPushProvider().getPushType()) {
+                return;
+            }
+            if (token != null && !TextUtils.isEmpty(SharedConfig.pushString)
+                    && (SharedConfig.pushType != pushType
+                        || ((pushType == PUSH_TYPE_WEB || pushType == PUSH_TYPE_SIMPLE)
+                            && !token.equals(SharedConfig.pushString)))) {
+                final String oldToken = SharedConfig.pushString;
+                final int oldType = SharedConfig.pushType;
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    if (!UserConfig.getInstance(account).isClientActivated()) continue;
+                    TL_account.unregisterDevice req = new TL_account.unregisterDevice();
+                    req.token = oldToken;
+                    req.token_type = oldType;
+                    for (int other = 0; other < UserConfig.MAX_ACCOUNT_COUNT; other++) {
+                        if (other != account && UserConfig.getInstance(other).isClientActivated()) {
+                            req.other_uids.add(UserConfig.getInstance(other).getClientUserId());
+                        }
+                    }
+                    ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {});
+                }
+            }
             ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
             if (token == null) {
                 return;
@@ -59,6 +86,7 @@ public class PushListenerController {
             }
             SharedConfig.pushString = token;
             SharedConfig.pushType = pushType;
+            SharedConfig.saveConfig();
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 UserConfig userConfig = UserConfig.getInstance(a);
                 userConfig.registeredForPush = false;
@@ -66,7 +94,7 @@ public class PushListenerController {
                 if (userConfig.getClientUserId() != 0) {
                     final int currentAccount = a;
                     if (sendStat) {
-                        String tag = pushType == PUSH_TYPE_FIREBASE ? "fcm" : "hcm";
+                        String tag = pushType == PUSH_TYPE_FIREBASE ? "fcm" : pushType == PUSH_TYPE_HUAWEI ? "hcm" : "up";
                         TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
                         TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
                         event.time = SharedConfig.pushStringGetTimeStart;
@@ -95,7 +123,7 @@ public class PushListenerController {
 
     public static void processRemoteMessage(@PushType int pushType, String data, long time) {
         final CountDownLatch countDownLatch = new CountDownLatch(1);
-        String tag = pushType == PUSH_TYPE_FIREBASE ? "FCM" : "HCM";
+        String tag = pushType == PUSH_TYPE_FIREBASE ? "FCM" : pushType == PUSH_TYPE_HUAWEI ? "HCM" : "UP";
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(tag + " PRE START PROCESSING");
         }
@@ -1830,7 +1858,7 @@ public class PushListenerController {
         }
 
         private void requestToken() {
-            if (tokenRequestInFlight) {
+            if (OriGramUnifiedPush.isEnabled() || tokenRequestInFlight) {
                 return;
             }
             tokenRequestInFlight = true;
@@ -1864,6 +1892,9 @@ public class PushListenerController {
             }
             tokenRequestInFlight = false;
             AndroidUtilities.cancelRunOnUIThread(tokenTimeout);
+            if (OriGramUnifiedPush.isEnabled()) {
+                return;
+            }
             if (TextUtils.isEmpty(SharedConfig.pushString) || SharedConfig.pushType != PUSH_TYPE_FIREBASE) {
                 SharedConfig.pushStringStatus = "__FIREBASE_FAILED__";
                 PushListenerController.sendRegistrationToServer(getPushType(), null);
@@ -1889,6 +1920,9 @@ public class PushListenerController {
             tokenRetryIndex = 0;
             AndroidUtilities.cancelRunOnUIThread(tokenTimeout);
             AndroidUtilities.cancelRunOnUIThread(tokenRetry);
+            if (OriGramUnifiedPush.isEnabled()) {
+                return;
+            }
             SharedConfig.pushStringStatus = "";
             PushListenerController.sendRegistrationToServer(getPushType(), token);
         }

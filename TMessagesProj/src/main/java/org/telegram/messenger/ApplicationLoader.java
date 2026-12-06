@@ -107,6 +107,9 @@ public class ApplicationLoader extends Application {
     }
 
     public static PushListenerController.IPushListenerServiceProvider getPushProvider() {
+        if (OriGramUnifiedPush.isEnabled()) {
+            return OriGramUnifiedPush.INSTANCE;
+        }
         if (pushProvider == null) {
             pushProvider = applicationLoaderInstance.onCreatePushProvider();
         }
@@ -420,7 +423,8 @@ public class ApplicationLoader extends Application {
 
     public static void maybeFinishAutomaticPushFallback() {
         if (!isAutomaticPushFallbackEnabled() || !"".equals(SharedConfig.pushStringStatus)
-                || android.text.TextUtils.isEmpty(SharedConfig.pushString)) {
+                || android.text.TextUtils.isEmpty(SharedConfig.pushString)
+                || SharedConfig.pushType != getPushProvider().getPushType()) {
             return;
         }
         boolean hasActive = false;
@@ -493,7 +497,7 @@ public class ApplicationLoader extends Application {
         }
     }
 
-    private void initPushServices() {
+    public static void requestCurrentPushProvider() {
         AndroidUtilities.runOnUIThread(() -> {
             if (getPushProvider().hasServices()) {
                 getPushProvider().onRequestPushToken();
@@ -506,6 +510,10 @@ public class ApplicationLoader extends Application {
                 setAutomaticPushFallback(true);
             }
         }, 1000);
+    }
+
+    private void initPushServices() {
+        requestCurrentPushProvider();
     }
 
     private boolean checkPlayServices() {

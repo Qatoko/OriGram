@@ -517,6 +517,11 @@
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
         />
+        <service android:name=".OriGramUnifiedPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <service
             android:name=".NotificationsService"
             android:enabled="true"
