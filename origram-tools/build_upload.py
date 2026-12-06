@@ -12,8 +12,8 @@ from pathlib import Path
 os.umask(0o077)
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
-BASE = HOME / '.slopgram'
-LOG = HOME / 'slopgram-build.log'
+BASE = HOME / '.origram'
+LOG = HOME / 'origram-build.log'
 APK = ROOT / 'TMessagesProj_AppStandalone/build/intermediates/apk/afat/debug/app.apk'
 SDK = Path(os.environ.get('ANDROID_HOME') or HOME / 'android-sdk')
 TOOLS = SDK / 'build-tools/36.0.0'

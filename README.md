@@ -6,7 +6,7 @@ The project is currently in development. It is not affiliated with Telegram. The
 
 ## Development
 
-The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local and must not be committed.
+The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local in `~/.origram/` and must not be committed. The build log is written to `~/origram-build.log`. The Android application ID and existing signing key alias are deliberately preserved for update compatibility.
 
 ## Upstream documentation
 
