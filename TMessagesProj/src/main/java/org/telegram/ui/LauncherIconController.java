@@ -11,14 +11,65 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 
 public class LauncherIconController {
+    /**
+     * The APK can have a different application icon after an in-place install.
+     * Component enabled states survive that install, so synchronize once when
+     * the packaged icon changes, not on every launch (ordinary launcher-only
+     * selections must remain independent).
+     */
+    public static LauncherIcon getSystemIcon() {
+        Context ctx = ApplicationLoader.applicationContext;
+        PackageManager pm = ctx.getPackageManager();
+        try {
+            int systemIcon = pm.getApplicationInfo(ctx.getPackageName(), 0).icon;
+            if (systemIcon != 0) {
+                for (LauncherIcon icon : LauncherIcon.values()) {
+                    try {
+                        int aliasIcon = pm.getActivityInfo(icon.getComponentName(ctx),
+                                PackageManager.MATCH_DISABLED_COMPONENTS).icon;
+                        if (aliasIcon == systemIcon) {
+                            return icon;
+                        }
+                    } catch (PackageManager.NameNotFoundException e) {
+                        FileLog.e(e);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
     public static void tryFixLauncherIconIfNeeded() {
-        for (LauncherIcon icon : LauncherIcon.values()) {
-            if (isEnabled(icon)) {
-                return;
+        Context ctx = ApplicationLoader.applicationContext;
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences("origram_launcher_icon", Context.MODE_PRIVATE);
+        LauncherIcon systemIcon = getSystemIcon();
+        if (systemIcon != null) {
+            String previous = prefs.getString("installed_system_icon", null);
+            // On migration, preserve existing ordinary launcher selections on
+            // the standard APK, but adopt a nonstandard packaged system icon.
+            boolean changed = previous == null ? systemIcon != LauncherIcon.DEFAULT : !systemIcon.key.equals(previous);
+            if (changed) {
+                setIcon(systemIcon);
+            }
+            if (!systemIcon.key.equals(previous)) {
+                prefs.edit().putString("installed_system_icon", systemIcon.key).apply();
             }
         }
-
-        setIcon(LauncherIcon.DEFAULT);
+        LauncherIcon active = null;
+        int enabledCount = 0;
+        for (LauncherIcon icon : LauncherIcon.values()) {
+            if (isEnabled(icon)) {
+                if (active == null) {
+                    active = icon;
+                }
+                enabledCount++;
+            }
+        }
+        if (enabledCount != 1) {
+            setIcon(active != null ? active : systemIcon != null ? systemIcon : LauncherIcon.DEFAULT);
+        }
     }
 
     public static boolean isEnabled(LauncherIcon icon) {
@@ -30,9 +81,16 @@ public class LauncherIconController {
     public static void setIcon(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
         PackageManager pm = ctx.getPackageManager();
+        // Enable the destination first, so there is always a launcher entry.
+        if (!isEnabled(icon)) {
+            pm.setComponentEnabledSetting(icon.getComponentName(ctx),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        }
         for (LauncherIcon i : LauncherIcon.values()) {
-            pm.setComponentEnabledSetting(i.getComponentName(ctx), i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            if (i != icon && isEnabled(i)) {
+                pm.setComponentEnabledSetting(i.getComponentName(ctx),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            }
         }
     }
 
