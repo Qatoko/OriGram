@@ -542,6 +542,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean storyHintShown;
     private FragmentFloatingButton floatingButton3;
     private FragmentFloatingButton floatingButtonStories;
+    private FragmentFloatingButton origramUpdateButton;
+    private final Runnable origramUpdatePoll = new Runnable() {
+        @Override
+        public void run() {
+            if (isPaused() || origramUpdateButton == null || !hasMainTabs) return;
+            refreshOrigramUpdateButton(true);
+            OriGramSystemIconInstaller.pollUpdate(DialogsActivity.this, currentAccount,
+                    () -> refreshOrigramUpdateButton(true));
+            AndroidUtilities.runOnUIThread(this, 60000);
+        }
+    };
+
+    private boolean canShowOrigramUpdateButton() {
+        return hasMainTabs && !onlySelect && folderId == 0 && communityId == 0
+                && !inPreviewMode && !searching && OriGramSystemIconInstaller.hasVisibleUpdate(currentAccount);
+    }
+
+    private void refreshOrigramUpdateButton(boolean animated) {
+        if (origramUpdateButton == null) return;
+        origramUpdateButton.setButtonVisible(canShowOrigramUpdateButton(), animated);
+        updateFloatingButtonOffset();
+    }
     private ButtonWithCounterView addChatsToCommunityButton;
     private ChatActivityFadeView communityBottomFadeView;
     private ChatAvatarContainer avatarContainer;
@@ -3055,6 +3077,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(origramUpdatePoll);
         if (viewPages != null && viewPages.length > 0) {
             origramSaveScrollPosition(viewPages[0]);
             for (ViewPage page : viewPages) {
@@ -4774,6 +4797,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             addSearchFilter(filtersView.getFilterAt(position));
         });
         searchTabsAndFiltersLayout.addView(filtersView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP));
+
+        if (hasMainTabs && !onlySelect && folderId == 0 && communityId == 0) {
+            origramUpdateButton = new FragmentFloatingButton(context, resourceProvider, true);
+            origramUpdateButton.setImageResource(R.drawable.msg_download);
+            origramUpdateButton.setContentDescription(OriGramSystemIconInstaller.text(R.string.OriGramUpdateTitle));
+            origramUpdateButton.setOnClickListener(v -> OriGramSystemIconInstaller.openAvailableUpdate(
+                    DialogsActivity.this, currentAccount, () -> refreshOrigramUpdateButton(true)));
+            contentView.addView(origramUpdateButton, FragmentFloatingButton.createSubButtonLayoutParams());
+            origramUpdateButton.setButtonVisible(false, false);
+        }
 
         floatingButtonStories = new FragmentFloatingButton(context, resourceProvider, true);
         floatingButtonStories.setContentDescription(getString(R.string.StoryPrivacyButtonPost));
@@ -7493,6 +7526,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        AndroidUtilities.cancelRunOnUIThread(origramUpdatePoll);
+        if (hasMainTabs && !onlySelect && folderId == 0 && communityId == 0) {
+            AndroidUtilities.runOnUIThread(origramUpdatePoll, 500);
+        }
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -7723,6 +7760,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        AndroidUtilities.cancelRunOnUIThread(origramUpdatePoll);
         if (viewPages != null && viewPages.length > 0) {
             origramSaveScrollPosition(viewPages[0]);
             // Wait for any already queued preference write before suspension.
@@ -9357,6 +9395,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (floatingButtonStories != null) {
             floatingButtonStories.setButtonVisible(isVisible, animated);
         }
+        refreshOrigramUpdateButton(animated);
     }
 
     private void updateFloatingButtonOffset() {
@@ -9364,6 +9403,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float baseTranslationY = top
             - floatingButtonPanOffset;
 
+        if (origramUpdateButton != null) {
+            float offset = 0;
+            if (floatingButton3 != null && floatingButton3.getButtonVisible()) offset += dp(52);
+            if (floatingButtonStories != null && floatingButtonStories.getButtonVisible()) offset += dp(52);
+            origramUpdateButton.setTranslationY(baseTranslationY - offset);
+        }
         if (floatingButton3 != null) {
             floatingButton3.setTranslationY(baseTranslationY);
         }
@@ -15044,6 +15089,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (floatingButtonStories != null) {
                         floatingButtonStories.updateColors();
+                    }
+                    if (origramUpdateButton != null) {
+                        origramUpdateButton.updateColors();
                     }
 
                     iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));

@@ -1,0 +1,160 @@
+package org.telegram.ui;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.LineProgressView;
+
+public final class OriGramUpdateSheet extends BottomSheet {
+    private final Theme.ResourcesProvider resources;
+    private final LinearLayout content;
+    private final LinearLayout actions;
+    private final LinearLayout download;
+    private final TextView updateButton, hideButton, allButton, status, percent, cancelButton;
+    private final LineProgressView line;
+
+    private static int dp(float value) {
+        return AndroidUtilities.dp(value);
+    }
+
+    private static String text(int id) {
+        return OriGramSystemIconInstaller.text(id);
+    }
+
+    public OriGramUpdateSheet(Context context, Theme.ResourcesProvider resources, String version,
+                              String commit, String changes, boolean fallback) {
+        super(context, false, resources);
+        this.resources = resources;
+        setApplyTopPadding(false);
+        setApplyBottomPadding(true);
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(R.drawable.msg_download);
+        icon.setColorFilter(color(Theme.key_windowBackgroundWhiteValueText), PorterDuff.Mode.SRC_IN);
+        icon.setScaleType(ImageView.ScaleType.CENTER);
+        icon.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(60),
+                color(Theme.key_windowBackgroundGray), color(Theme.key_windowBackgroundGray)));
+        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+        TextView title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
+        title.setGravity(Gravity.CENTER);
+        content.addView(title, LayoutHelper.createLinear(-1, -2));
+        String versionText = BuildVars.ORIGRAM_VERSION.equals(version)
+                ? "OriGram v" + version + " · " + commit
+                : BuildVars.ORIGRAM_VERSION + " → " + version;
+        TextView subtitle = label(versionText, 14, Theme.key_dialogTextGray2, false);
+        subtitle.setGravity(Gravity.CENTER);
+        content.addView(subtitle, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
+
+        if (changes != null && !changes.isEmpty()) {
+            content.addView(label(text(R.string.OriGramUpdateChanges), 16, Theme.key_dialogTextBlack, true),
+                    LayoutHelper.createLinear(-1, -2));
+            content.addView(label(changes, 14, Theme.key_dialogTextGray2, false),
+                    LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 5, 0, 16));
+        }
+        if (fallback) {
+            content.addView(label(text(R.string.OriGramUpdateFallback), 14, Theme.key_dialogTextGray2, false),
+                    LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 16));
+        }
+
+        actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        content.addView(actions, LayoutHelper.createLinear(-1, -2));
+        allButton = button(text(R.string.OriGramUpdateAllVersions), false);
+        actions.addView(allButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 0, 0, 10));
+        allButton.setOnClickListener(v -> android.widget.Toast.makeText(context,
+                text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show());
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        actions.addView(row, LayoutHelper.createLinear(-1, 48));
+        hideButton = button(text(R.string.OriGramUpdateHide), false);
+        updateButton = button(text(R.string.OriGramUpdateInstall), true);
+        row.addView(hideButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 2f);
+        right.leftMargin = dp(10);
+        row.addView(updateButton, right);
+
+        download = new LinearLayout(context);
+        download.setOrientation(LinearLayout.VERTICAL);
+        download.setVisibility(View.GONE);
+        content.addView(download, LayoutHelper.createLinear(-1, -2));
+        status = label("", 14, Theme.key_dialogTextGray2, false);
+        download.addView(status, LayoutHelper.createLinear(-1, -2));
+        line = new LineProgressView(context);
+        line.setProgressColor(color(Theme.key_windowBackgroundWhiteValueText));
+        line.setBackColor(color(Theme.key_windowBackgroundGray));
+        line.setProgress(0, false);
+        download.addView(line, LayoutHelper.createLinear(-1, 4, Gravity.TOP, 0, 12, 0, 6));
+        percent = label("0%", 13, Theme.key_dialogTextGray2, false);
+        percent.setGravity(Gravity.RIGHT);
+        download.addView(percent, LayoutHelper.createLinear(-1, -2));
+        cancelButton = button(text(R.string.Cancel), false);
+        download.addView(cancelButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 10, 0, 0));
+        setCustomView(scroll);
+    }
+
+    private int color(int key) {
+        return Theme.getColor(key, resources);
+    }
+
+    private TextView label(String value, int size, int key, boolean bold) {
+        TextView view = new TextView(getContext());
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color(key));
+        if (bold) view.setTypeface(AndroidUtilities.bold());
+        return view;
+    }
+
+    private TextView button(String value, boolean primary) {
+        TextView view = label(value, 16, primary ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteValueText, true);
+        int normal = color(primary ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray);
+        int pressed = color(primary ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector);
+        view.setGravity(Gravity.CENTER);
+        view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), normal, pressed, Color.BLACK));
+        return view;
+    }
+
+    public void setActions(Runnable update, Runnable hide) {
+        updateButton.setOnClickListener(v -> update.run());
+        hideButton.setOnClickListener(v -> hide.run());
+    }
+
+    public void showDownloading(String value, Runnable cancel) {
+        actions.setVisibility(View.GONE);
+        download.setVisibility(View.VISIBLE);
+        setCanDismissWithSwipe(false);
+        setCanDismissWithTouchOutside(false);
+        cancelButton.setOnClickListener(v -> cancel.run());
+        status.setText(value);
+    }
+
+    public void setDownloadMessage(String value) {
+        status.setText(value);
+    }
+
+    public void setDownloadProgress(int value) {
+        line.setProgress(value / 100f, true);
+        percent.setText(value + "%");
+    }
+}

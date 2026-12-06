@@ -54,6 +54,8 @@ import java.util.List;
 
 public class AppIconsSelectorCell extends RecyclerListView implements NotificationCenter.NotificationCenterDelegate {
     public final static float ICONS_ROUND_RADIUS = 18;
+    // Hidden until a trusted custom-icon APK signing service is available.
+    private static final int CUSTOM_ICON_COUNT = 0;
 
     private List<LauncherIconController.LauncherIcon> availableIcons = new ArrayList<>();
     private LinearLayoutManager linearLayoutManager;
@@ -80,7 +82,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             @Override
             public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
                 IconHolderView holderView = (IconHolderView) holder.itemView;
-                LauncherIconController.LauncherIcon icon = position > 0 && position <= availableIcons.size() ? availableIcons.get(position - 1) : null;
+                LauncherIconController.LauncherIcon icon = position >= CUSTOM_ICON_COUNT ? availableIcons.get(position - CUSTOM_ICON_COUNT) : null;
                 holderView.bind(icon);
                 ThemeBind.selectorBackground(holderView.iconView, Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(ICONS_ROUND_RADIUS), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector), Color.BLACK), null, ThemeBind.of(Theme.key_listSelector));
                 holderView.iconView.setForeground(icon == null ? 0 : icon.foreground);
@@ -88,7 +90,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
 
             @Override
             public int getItemCount() {
-                return availableIcons.size() + 1;
+                return availableIcons.size() + CUSTOM_ICON_COUNT;
             }
         });
         addItemDecoration(new ItemDecoration() {
@@ -111,15 +113,15 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             }
         });
         setOnItemClickListener((view, position) -> {
-            if (position == 0) {
+            if (position >= 0 && position < CUSTOM_ICON_COUNT) {
                 if (fragment instanceof ThemeActivity) {
                     ((ThemeActivity) fragment).chooseCustomAppIcon();
                 }
                 return;
             }
-            if (position < 1 || position > availableIcons.size()) return;
+            if (position < CUSTOM_ICON_COUNT || position >= availableIcons.size() + CUSTOM_ICON_COUNT) return;
             IconHolderView holderView = (IconHolderView) view;
-            LauncherIconController.LauncherIcon icon = availableIcons.get(position - 1);
+            LauncherIconController.LauncherIcon icon = availableIcons.get(position - CUSTOM_ICON_COUNT);
             if (icon.premium && !UserConfig.hasPremiumOnAccounts()) {
                 fragment.showDialog(new PremiumFeatureBottomSheet(fragment, PremiumPreviewFragment.PREMIUM_FEATURE_APPLICATION_ICONS, true));
                 return;
@@ -194,8 +196,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         for (int i = 0; i < availableIcons.size(); i++) {
             LauncherIconController.LauncherIcon icon = availableIcons.get(i);
             if (isSelectedIcon(icon)) {
-                // Include the preceding tile, so Sky also shows the new plus tile.
-                linearLayoutManager.scrollToPositionWithOffset(i, i == 0 ? 0 : AndroidUtilities.dp(16));
+                linearLayoutManager.scrollToPositionWithOffset(i + CUSTOM_ICON_COUNT, AndroidUtilities.dp(16));
                 break;
             }
         }

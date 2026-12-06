@@ -12175,4 +12175,9 @@
     <string name="OriGramCustomIconPickerFailed">Could not open the image picker</string>
     <string name="OriGramDownloadSpeed">%1$s/s</string>
     <string name="OriGramDownloadRemaining">About %1$s left</string>
+    <string name="OriGramUpdateChanges">What\'s new</string>
+    <string name="OriGramUpdateAllVersions">All versions</string>
+    <string name="OriGramUpdateVersionsSoon">Version selection is not implemented yet</string>
+    <string name="OriGramUpdateHide">Hide</string>
+    <string name="OriGramUpdateInstall">Update</string>
 </resources>

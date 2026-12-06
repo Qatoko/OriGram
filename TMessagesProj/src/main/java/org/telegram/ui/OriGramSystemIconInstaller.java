@@ -39,6 +39,65 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     // Access is through the user's existing Telegram account, never bot credentials.
     private static final long BUILD_CHANNEL = 4324232598L;
     private static OriGramSystemIconInstaller active;
+    private static final java.util.HashMap<Integer, UpdateOffer> offers = new java.util.HashMap<>();
+    private boolean backgroundCheck;
+    private Runnable onCheckDone;
+    private OriGramUpdateSheet updateSheet;
+
+    private static final class UpdateOffer {
+        final String version, commit, changes;
+        final long time;
+        final String[] icons;
+        final TLRPC.Message message;
+        final TLRPC.InputPeer peer;
+
+        UpdateOffer(String version, String commit, long time, String[] icons, TLRPC.Message message, TLRPC.InputPeer peer) {
+            this.version = version;
+            this.commit = commit;
+            this.time = time;
+            this.icons = icons;
+            this.message = message;
+            this.peer = peer;
+            String caption = message.message == null ? "" : message.message;
+            String change = "";
+            for (String line : caption.split("\n")) {
+                if (line.startsWith("Изменения: ")) {
+                    change = line.substring("Изменения: ".length());
+                    break;
+                }
+            }
+            this.changes = change;
+        }
+    }
+
+    public static boolean hasVisibleUpdate(int account) {
+        UpdateOffer offer = offers.get(account);
+        return offer != null && !offer.commit.equals(prefs().getString("hidden_update_commit", ""));
+    }
+
+    public static void pollUpdate(BaseFragment fragment, int account, Runnable done) {
+        if (active != null || fragment == null || fragment.isPaused() || fragment.getParentActivity() == null) return;
+        LauncherIconController.LauncherIcon installed = LauncherIconController.getSystemIcon();
+        if (installed == null) return;
+        active = new OriGramSystemIconInstaller(fragment, account, installed, null);
+        active.backgroundCheck = true;
+        active.onCheckDone = done;
+        active.start();
+    }
+
+    public static void openAvailableUpdate(BaseFragment fragment, int account, Runnable done) {
+        if (active != null && active.backgroundCheck) active.close(true);
+        if (active != null || fragment == null || fragment.getParentActivity() == null) return;
+        UpdateOffer offer = offers.get(account);
+        LauncherIconController.LauncherIcon installed = LauncherIconController.getSystemIcon();
+        if (offer == null || installed == null) {
+            checkUpdate(fragment, account);
+            return;
+        }
+        active = new OriGramSystemIconInstaller(fragment, account, installed, null);
+        active.onCheckDone = done;
+        active.showOffer(offer);
+    }
     private final BaseFragment fragment;
     private final int account;
     private final LauncherIconController.LauncherIcon icon;
@@ -66,7 +125,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private final Runnable speedTick = new Runnable() {
         @Override
         public void run() {
-            if (closed || verifying || !observing || progress == null) return;
+            if (closed || verifying || !observing || (progress == null && updateSheet == null)) return;
             updateDownloadStats();
             AndroidUtilities.runOnUIThread(this, 1000);
         }
@@ -166,6 +225,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private static final Pattern CATALOG = Pattern.compile("(?m)^OriGramUpdateV1 ([0-9]{1,12}) ([a-z0-9,-]+)$");
 
     public static void checkUpdate(BaseFragment fragment, int account) {
+        if (active != null && active.backgroundCheck) active.close(true);
         if (fragment == null || fragment.getParentActivity() == null || active != null) return;
         LauncherIconController.LauncherIcon installedIcon = LauncherIconController.getSystemIcon();
         if (installedIcon == null) {
@@ -206,7 +266,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     requestId = 0;
                     if (closed) return;
                     AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
-                    if (fragment.isPaused()) {
+                    if (!backgroundCheck && fragment.isPaused()) {
                         close(false);
                         return;
                     }
@@ -244,47 +304,58 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                         }
                     }
                     if (newest == null) {
+                        offers.remove(account);
                         fail(R.string.OriGramUpdateNotAvailable);
                         return;
                     }
-                    boolean matching = available != null && Arrays.asList(available).contains(variant(icon));
-                    final boolean preserve = matching;
-                    final LauncherIconController.LauncherIcon target = matching ? icon : LauncherIconController.LauncherIcon.DEFAULT;
-                    final TLRPC.Message baseMessage = newest;
-                    final String selectedName = apkName(updateVersion, updateCommit, target);
-                    // End the search dialog before asking for explicit installation consent.
-                    if (progress != null) {
-                        progress.setOnDismissListener(null);
-                        progress.dismiss();
-                        progress = null;
-                    }
-                    Activity activity = fragment.getParentActivity();
-                    if (activity == null || activity.isFinishing()) {
+                    UpdateOffer offer = new UpdateOffer(updateVersion, updateCommit, updateTime, available, newest, peer);
+                    offers.put(account, offer);
+                    if (backgroundCheck) {
                         close(false);
-                        return;
+                    } else {
+                        showOffer(offer);
                     }
-                    AlertDialog confirm = new AlertDialog.Builder(activity)
-                            .setTitle(text(R.string.OriGramUpdateTitle))
-                            .setMessage("OriGram v" + updateVersion + " (" + updateCommit + ")\n\n"
-                                    + text(preserve ? R.string.OriGramUpdatePreserve : R.string.OriGramUpdateFallback))
-                            .setNegativeButton(text(R.string.Cancel), (dialog, which) -> close(false))
-                            .setPositiveButton(text(R.string.OriGramSystemIconDownload), (dialog, which) -> {
-                                // Let the confirmation dialog dismiss before showing progress.
-                                AndroidUtilities.runOnUIThread(() -> {
-                                    if (closed) return;
-                                    downloadIcon = target;
-                                    filename = selectedName;
-                                    if (!showProgress()) return;
-                                    if (target == LauncherIconController.LauncherIcon.DEFAULT) {
-                                        load(baseMessage, MessageObject.getDocument(baseMessage));
-                                    } else {
-                                        search(peer);
-                                    }
-                                }, 100);
-                            }).create();
-                    confirm.setOnCancelListener(dialog -> close(false));
-                    if (fragment.showDialog(confirm) == null) close(false);
                 }));
+    }
+
+    private void showOffer(UpdateOffer offer) {
+        updateVersion = offer.version;
+        updateCommit = offer.commit;
+        updateTime = offer.time;
+        final boolean matching = offer.icons != null && Arrays.asList(offer.icons).contains(variant(icon));
+        final LauncherIconController.LauncherIcon target = matching ? icon : LauncherIconController.LauncherIcon.DEFAULT;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null || activity.isFinishing()) {
+            close(false);
+            return;
+        }
+        updateSheet = new OriGramUpdateSheet(activity, fragment.getResourceProvider(),
+                offer.version, offer.commit, offer.changes, !matching);
+        updateSheet.setActions(() -> {
+            if (closed || filename != null) return;
+            downloadIcon = target;
+            filename = apkName(updateVersion, updateCommit, target);
+            updateSheet.showDownloading(text(R.string.OriGramSystemIconSearching), () -> close(true));
+            if (target == LauncherIconController.LauncherIcon.DEFAULT) {
+                load(offer.message, MessageObject.getDocument(offer.message));
+            } else {
+                search(offer.peer);
+            }
+        }, () -> {
+            prefs().edit().putString("hidden_update_commit", offer.commit).apply();
+            close(false);
+        });
+        if (fragment.showDialog(updateSheet, dialog -> close(true)) == null) close(false);
+    }
+
+    private void setProgressMessage(String value) {
+        if (updateSheet != null) updateSheet.setDownloadMessage(value);
+        else if (progress != null) progress.setMessage(value);
+    }
+
+    private void setDownloadProgress(int value) {
+        if (updateSheet != null) updateSheet.setDownloadProgress(value);
+        else if (progress != null) progress.setProgress(value);
     }
 
     private boolean showProgress() {
@@ -388,7 +459,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             center.addObserver(this, NotificationCenter.fileLoadFailed);
             center.addObserver(this, NotificationCenter.fileLoadProgressChanged);
             observing = true;
-            progress.setMessage(text(R.string.OriGramSystemIconDownloading));
+            setProgressMessage(text(R.string.OriGramSystemIconDownloading));
             downloadedBytes = -1;
             totalBytes = document.size;
             sampleTime = 0;
@@ -425,7 +496,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }
                 downloadedBytes = loaded;
                 totalBytes = total;
-                progress.setProgress((int) Math.min(100, loaded * 100.0 / total));
+                setDownloadProgress((int) Math.min(100, loaded * 100.0 / total));
             }
         }
     }
@@ -452,7 +523,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         String remaining = downloadSpeed >= 1
                 ? AndroidUtilities.formatDuration((int) Math.min(864000, Math.ceil((totalBytes - downloadedBytes) / downloadSpeed)), true)
                 : "—";
-        progress.setMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
+        setProgressMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
                 + AndroidUtilities.formatFileSize(downloadedBytes) + " / " + AndroidUtilities.formatFileSize(totalBytes) + "\n"
                 + speed + "  •  " + String.format(text(R.string.OriGramDownloadRemaining), remaining));
     }
@@ -462,7 +533,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         verifying = true;
         AndroidUtilities.cancelRunOnUIThread(speedTick);
         removeObservers();
-        progress.setMessage(text(R.string.OriGramSystemIconChecking));
+        setDownloadProgress(100);
+        setProgressMessage(text(R.string.OriGramSystemIconChecking));
         Utilities.globalQueue.postRunnable(() -> {
             boolean valid = false;
             try {
@@ -549,7 +621,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void fail(int res) {
-        boolean show = !update || progress != null || !fragment.isPaused();
+        boolean show = !backgroundCheck && (!update || progress != null || updateSheet != null || !fragment.isPaused());
         close(false);
         if (show) message(fragment, update ? R.string.OriGramUpdateTitle : R.string.OriGramSystemIcon, res);
     }
@@ -564,5 +636,11 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
         if (cancel && document != null && !verifying) FileLoader.getInstance(account).cancelLoadFile(document);
         if (progress != null && progress.isShowing()) progress.dismiss();
+        if (updateSheet != null && updateSheet.isShowing()) updateSheet.dismiss();
+        if (onCheckDone != null) {
+            Runnable done = onCheckDone;
+            onCheckDone = null;
+            done.run();
+        }
     }
 }
