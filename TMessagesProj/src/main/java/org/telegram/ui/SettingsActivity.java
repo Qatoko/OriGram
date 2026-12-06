@@ -181,7 +181,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
     }
 
-    private ActionBarMenuItem searchItem, otherItem;
+    private ActionBarMenuItem searchItem, devicesItem;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -296,8 +296,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     } else {
                         finishFragment();
                     }
-                } else if (id == 2) {
-                    presentSettingFragment(new LogoutActivity());
+                } else if (id == 1) {
+                    presentSettingFragment(new SessionsActivity(0));
                 }
             }
         });
@@ -328,9 +328,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
 
-        otherItem = menu.addItem(1, R.drawable.ic_ab_other);
-        otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
-        otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
+        devicesItem = menu.addItem(1, R.drawable.menu_devices);
+        devicesItem.setContentDescription(getString(R.string.SettingsDevices));
 
         search = new ProfileActivity.SearchAdapter(this, context) {
             @Override
@@ -569,6 +568,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
+        devicesItem.updateColor();
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
@@ -860,7 +860,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
         items.add(SettingCell.Factory.of(7, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.SettingsFolders), getString(R.string.SettingsFoldersInfo)));
-        items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
 
@@ -912,14 +911,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(27, 0xFF3D8BEB, 0xFF2A6FD9, 0, getString(R.string.HeaderSettings)));
         }
 
-        if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
-            items.add(UItem.asShadow(null));
-            items.add(UItem.asHeader(getString(R.string.SettingsDebug)));
-            items.add(SettingCell.Factory.of(20, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLogs)));
-            items.add(SettingCell.Factory.of(21, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLastLogs)));
-            items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs)));
-        }
-
+        items.add(UItem.asShadow(null));
+        UItem logout = UItem.asButton(2802, R.drawable.msg_leave, getString(R.string.LogOut));
+        logout.red = true;
+        items.add(logout);
         items.add(UItem.asCustomShadow(versionView));
     }
 
@@ -1004,9 +999,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             case 7:
                 presentSettingFragment(new FiltersSetupActivity());
                 break;
-            case 8:
-                presentSettingFragment(new SessionsActivity(0));
-                break;
             case 9:
                 presentSettingFragment(new LiteModeSettingsActivity());
                 break;
@@ -1043,14 +1035,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
                 break;
 
-            case 20:
-                ProfileActivity.sendLogs(getParentActivity(), false);
-                break;
-            case 21:
-                ProfileActivity.sendLogs(getParentActivity(), true);
-                break;
-            case 22:
-                FileLog.cleanupLogs();
+            case 2802:
+                LogoutActivity.showLogOutDialog(this);
                 break;
             case 23: {
                 if (MessagesController.getInstance(currentAccount).isFrozen()) {
