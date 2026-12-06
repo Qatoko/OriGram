@@ -30,6 +30,7 @@ ALIASES = {
     "shadow": "NoxIcon",
     "retro": "PremiumIcon",
     "vintage": "TurboIcon",
+    "telegram-default": "TelegramDefaultIcon",
     "telegram-aqua": "TelegramAquaIcon",
     "telegram-premium": "TelegramPremiumIcon",
     "telegram-turbo": "TelegramTurboIcon",

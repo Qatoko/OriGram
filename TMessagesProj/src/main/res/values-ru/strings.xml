@@ -280,4 +280,5 @@
     <string name="OriGramIconShadow">Тень</string>
     <string name="OriGramIconRetro">Ретро</string>
     <string name="OriGramIconVintage">Винтаж</string>
+    <string name="OriGramIconTelegram">Telegram</string>
 </resources>
