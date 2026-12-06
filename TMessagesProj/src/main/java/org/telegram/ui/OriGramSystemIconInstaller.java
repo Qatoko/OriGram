@@ -398,10 +398,19 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     }
                 }
                 Bundle meta = archive == null || archive.applicationInfo == null ? null : archive.applicationInfo.metaData;
-                boolean buildMatches = !update || (meta != null
-                        && ("c" + updateCommit).equals(meta.getString("org.origram.BUILD_COMMIT"))
-                        && ("t" + updateTime).equals(meta.getString("org.origram.BUILD_TIME"))
-                        && ("v" + updateVersion).equals(meta.getString("org.origram.BUILD_VERSION")));
+                boolean buildMatches;
+                if (update) {
+                    buildMatches = meta != null
+                            && ("c" + updateCommit).equals(meta.getString("org.origram.BUILD_COMMIT"))
+                            && ("t" + updateTime).equals(meta.getString("org.origram.BUILD_TIME"))
+                            && ("v" + updateVersion).equals(meta.getString("org.origram.BUILD_VERSION"));
+                } else {
+                    // New builds carry their signed identity; legacy builds
+                    // used only a filename and Android package version.
+                    buildMatches = installedBuildTime() == 0 || (meta != null
+                            && ("c" + BuildVars.ORIGRAM_BUILD_COMMIT).equals(meta.getString("org.origram.BUILD_COMMIT"))
+                            && ("v" + BuildVars.ORIGRAM_VERSION).equals(meta.getString("org.origram.BUILD_VERSION")));
+                }
                 if (archive != null && archive.applicationInfo != null
                         && file.isFile() && file.length() == document.size
                         && installed.packageName.equals(archive.packageName)

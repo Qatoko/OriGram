@@ -47,7 +47,7 @@ public class LauncherIconController {
         LauncherIcon systemIcon = getSystemIcon();
         String previousCommit = prefs.getString("installed_build_commit", null);
         String currentCommit = org.telegram.messenger.BuildVars.ORIGRAM_BUILD_COMMIT;
-        boolean sameBuild = previousCommit == null || previousCommit.equals(currentCommit);
+        boolean sameBuild = previousCommit != null && previousCommit.equals(currentCommit);
         if (systemIcon != null) {
             String previous = prefs.getString("installed_system_icon", null);
             // On migration, preserve existing ordinary launcher selections on
@@ -55,7 +55,7 @@ public class LauncherIconController {
             boolean changed = previous == null ? systemIcon != LauncherIcon.DEFAULT : !systemIcon.key.equals(previous);
             // An APK update must not overwrite an independently selected
             // launcher icon. Same-build icon installs deliberately synchronize.
-            if (changed && sameBuild) {
+            if (changed && (sameBuild || previous == null && previousCommit == null)) {
                 setIcon(systemIcon);
             }
             if (!systemIcon.key.equals(previous)) {
@@ -75,8 +75,21 @@ public class LauncherIconController {
                 enabledCount++;
             }
         }
-        if (enabledCount != 1) {
-            setIcon(active != null ? active : systemIcon != null ? systemIcon : LauncherIcon.DEFAULT);
+        String saved = prefs.getString("selected_launcher_icon", null);
+        LauncherIcon preferred = null;
+        for (LauncherIcon icon : LauncherIcon.values()) {
+            if (icon.key.equals(saved)) {
+                preferred = icon;
+                break;
+            }
+        }
+        if (preferred == null) {
+            preferred = active != null ? active : systemIcon != null ? systemIcon : LauncherIcon.DEFAULT;
+        }
+        if (enabledCount != 1 || active != preferred) {
+            setIcon(preferred);
+        } else if (saved == null) {
+            prefs.edit().putString("selected_launcher_icon", preferred.key).apply();
         }
     }
 
@@ -115,6 +128,8 @@ public class LauncherIconController {
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
             }
         }
+        ctx.getSharedPreferences("origram_launcher_icon", Context.MODE_PRIVATE).edit()
+                .putString("selected_launcher_icon", icon.key).apply();
     }
 
     // Android persists this theme for future starting windows, before our process is created.
