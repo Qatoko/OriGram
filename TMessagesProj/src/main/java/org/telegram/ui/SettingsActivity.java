@@ -208,6 +208,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private BackupImageView personalChannelAvatar;
     private AvatarDrawable personalChannelDrawable;
     private long personalChannelId;
+    private long requestedPersonalChannelId;
     private static final String HIDE_PROFILE_PHONE = "origram_settings_hide_phone";
     private TextView birthdayView;
     private TextView personalChannelView;
@@ -245,6 +246,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.userInfoDidLoad)
+            .add(NotificationCenter.chatInfoDidLoad)
             .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.starBalanceUpdated)
             .add(NotificationCenter.newSuggestionsAvailable);
@@ -389,20 +391,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         avatarTouchView = new FrameLayout(context);
         profileRow.addView(avatarTouchView, LayoutHelper.createLinear(94, 94, Gravity.CENTER_VERTICAL));
-        avatarTouchView.setOnClickListener(v -> {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
-            if (user == null) {
-                user = UserConfig.getInstance(currentAccount).getCurrentUser();
-            }
-            if (user == null) {
-                return;
-            }
-            imageUpdater.openMenu(user.photo != null && user.photo.photo_big != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty), () -> {
-                MessagesController.getInstance(currentAccount).deleteUserPhoto(null);
-            }, dialog -> {
-
-            }, 0);
-        });
+        avatarTouchView.setOnClickListener(v -> showAvatarMenu(v));
         ScaleStateListAnimator.apply(avatarTouchView);
         avatarContainer = new FrameLayout(context);
         avatarTouchView.addView(avatarContainer, LayoutHelper.createFrame(94, 94, Gravity.TOP | Gravity.LEFT));
@@ -484,6 +473,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         birthdayView.setOnClickListener(v -> showBirthdayMenu(v));
 
         personalChannelView = newProfileDetail(context);
+        personalChannelView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         additionalText.addView(personalChannelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
         personalChannelView.setVisibility(View.GONE);
         personalChannelView.setOnClickListener(v -> showPersonalChannelMenu(v));
@@ -575,6 +565,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         } else if (id == NotificationCenter.updateInterfaces || id == NotificationCenter.mainUserInfoChanged
                 || id == NotificationCenter.userInfoDidLoad) {
             setInfo();
+        } else if (id == NotificationCenter.chatInfoDidLoad) {
+            if (args.length > 0 && args[0] instanceof TLRPC.ChatFull && ((TLRPC.ChatFull) args[0]).id == personalChannelId) setInfo();
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             if (listView != null) {
                 listView.adapter.update(true);
@@ -628,12 +620,55 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }).show();
     }
 
-    // The native scrim redraws only the selected field above the dimmed
-    // background. Its rounded background disappears with the popup.
+    // Keep the touch target wide, but size the lifted capsule to the rendered text.
     private ItemOptions profileFieldOptions(View anchor) {
+        int left = dp(6), right = dp(6), vertical = dp(3);
+        if (anchor instanceof TextView) {
+            TextView text = (TextView) anchor;
+            android.text.Layout layout = text.getLayout();
+            if (layout != null && layout.getLineCount() > 0) {
+                float min = Float.MAX_VALUE, max = 0;
+                for (int i = 0; i < layout.getLineCount(); i++) {
+                    min = Math.min(min, layout.getLineLeft(i));
+                    max = Math.max(max, layout.getLineRight(i));
+                }
+                int visibleLeft = Math.max(0, text.getTotalPaddingLeft() + (int) Math.floor(min));
+                int visibleRight = Math.min(anchor.getWidth(), text.getTotalPaddingLeft() + (int) Math.ceil(max));
+                if (visibleRight > visibleLeft) {
+                    left -= visibleLeft;
+                    right -= anchor.getWidth() - visibleRight;
+                }
+            }
+        }
+        final boolean avatar = anchor == avatarTouchView || anchor == personalChannelAvatar;
+        if (avatar) left = right = vertical = dp(3);
         return ItemOptions.makeOptions(this, anchor)
-                .setScrimViewBackground(Theme.createRoundRectDrawable(dp(12),
+                .setViewAdditionalOffsets(left, vertical, right, vertical)
+                .setScrimViewBackground(Theme.createRoundRectDrawable(avatar ? anchor.getWidth() / 2 + dp(3) : dp(12),
                         getThemedColor(Theme.key_windowBackgroundWhite)));
+    }
+
+    private void showAvatarMenu(View anchor) {
+        profileFieldOptions(anchor)
+                .add(R.drawable.msg_edit, getString(R.string.SetProfilePhoto), () -> AndroidUtilities.runOnUIThread(this::editProfileAvatar, 120))
+                .add(R.drawable.menu_profile_colors, getString(R.string.ProfileColorEdit), () ->
+                        presentSettingFragment(new PeerColorActivity(0).startOnProfile().setOnApplied(this)))
+                .show();
+    }
+
+    private void editProfileAvatar() {
+        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        if (user == null) {
+            user = UserConfig.getInstance(currentAccount).getCurrentUser();
+        }
+        if (user == null) {
+            return;
+        }
+        imageUpdater.openMenu(user.photo != null && user.photo.photo_big != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty), () -> {
+            MessagesController.getInstance(currentAccount).deleteUserPhoto(null);
+        }, dialog -> {
+
+        }, 0);
     }
 
     private void showPersonalChannelMenu(View anchor) {
@@ -864,8 +899,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 : (TextUtils.isEmpty(number) ? "" : " • ") + "@" + username);
 
         final TLRPC.UserFull full = getMessagesController().getUserFull(user.id);
-        setOptionalProfileDetail(birthdayView, full != null && full.birthday != null
-                ? getString(R.string.ContactBirthday) + ": " + UserInfoActivity.birthdayString(full.birthday) : null);
+        String birthdayText = null;
+        if (full != null && full.birthday != null) {
+            birthdayText = UserInfoActivity.birthdayString(full.birthday);
+            if ((full.birthday.flags & 1) != 0) {
+                java.util.Calendar now = java.util.Calendar.getInstance();
+                int age = now.get(java.util.Calendar.YEAR) - full.birthday.year;
+                int month = now.get(java.util.Calendar.MONTH) + 1;
+                if (month < full.birthday.month || month == full.birthday.month && now.get(java.util.Calendar.DAY_OF_MONTH) < full.birthday.day) age--;
+                if (age >= 0) birthdayText = LocaleController.formatPluralString("ProfileBirthdayValueYear", age, birthdayText);
+            }
+        }
+        setOptionalProfileDetail(birthdayView, birthdayText);
         personalChannelId = full != null ? full.personal_channel_id : 0;
         final TLRPC.Chat channel = personalChannelId != 0 ? getMessagesController().getChat(personalChannelId) : null;
         personalChannelAvatar.setVisibility(channel == null ? View.GONE : View.VISIBLE);
@@ -874,8 +919,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             personalChannelAvatar.setForUserOrChat(channel, personalChannelDrawable);
             personalChannelAvatar.setContentDescription(channel.title);
         }
-        setOptionalProfileDetail(personalChannelView, full != null && full.personal_channel_id != 0
-                ? getString(R.string.EditProfileChannelTitle) + (channel != null && !TextUtils.isEmpty(channel.title) ? ": " + channel.title : "") : null);
+        if (personalChannelId == 0) requestedPersonalChannelId = 0;
+        CharSequence channelText = null;
+        if (channel != null) {
+            final TLRPC.ChatFull channelFull = getMessagesController().getChatFull(personalChannelId);
+            final int count = channelFull != null && (channelFull.flags & 1) != 0
+                    ? channelFull.participants_count : channel.participants_count;
+            String value = channel.title;
+            if (count > 0 || channelFull != null && (channelFull.flags & 1) != 0) {
+                value += " · " + LocaleController.formatPluralString("Subscribers", count);
+            }
+            channelText = Emoji.replaceEmoji(value, personalChannelView.getPaint().getFontMetricsInt(), false);
+            if (requestedPersonalChannelId != personalChannelId) {
+                requestedPersonalChannelId = personalChannelId;
+                getMessagesController().loadFullChat(personalChannelId, classGuid, true);
+            }
+        }
+        setOptionalProfileDetail(personalChannelView, channelText);
         if (bioEditor.getVisibility() != View.VISIBLE) {
             setOptionalProfileDetail(bioView, full != null && !TextUtils.isEmpty(full.about)
                     ? Emoji.replaceEmoji(full.about, bioView.getPaint().getFontMetricsInt(), false) : null);
