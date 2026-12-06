@@ -4821,7 +4821,11 @@ public class LocaleController {
             return value;
         }
         if (key == null && res != 0) {
-            key = context.getResources().getResourceEntryName(res);
+            try {
+                key = context.getResources().getResourceEntryName(res);
+            } catch (android.content.res.Resources.NotFoundException ignored) {
+                return value;
+            }
         }
         if (key == null) {
             return value;
@@ -4874,6 +4878,15 @@ public class LocaleController {
             case "ClearTelegramCache":
             case "TelegramCacheSize":
             case "LocalDatabaseSize":
+            case "VoipInCallBranding":
+            case "VoipInVideoCallBranding":
+            case "VoipInConferenceCallBranding":
+            case "VoipOutgoingCall":
+            case "VoipInCallBrandingWithName":
+            case "VoipInVideoCallBrandingWithName":
+            case "CallViaTelegram":
+            case "VideoCallViaTelegram":
+            case "VoiceCallViaTelegram":
             case "VoipNeedMicPermissionWithHint":
             case "VoipNeedMicCameraPermissionWithHint":
             case "VoipNeedCameraPermission":
