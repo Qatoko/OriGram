@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Build and publish a private Android 16 development build; keep credentials local."""
+import argparse
 import asyncio
 import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 import zipfile
 from pathlib import Path
+
+from system_icon_apk import ALIASES, make_variant
 
 os.umask(0o077)
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,6 +134,12 @@ def verify(expected_cert):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--system-icon', choices=ALIASES, action='append', help='Publish selected signed system-icon variants after the normal build')
+    modes.add_argument('--all-system-icons', action='store_true', help='Publish every signed system-icon variant (large uploads)')
+    args = parser.parse_args()
+    icons = list(ALIASES) if args.all_system_icons else list(dict.fromkeys(args.system_icon or []))
     os.environ.setdefault('ANDROID_HOME', str(SDK))
     os.environ.setdefault('ANDROID_SDK_ROOT', str(SDK))
     version, commit, subject = '?', '?', ''
@@ -170,6 +180,16 @@ def main():
                    'ARM64 • Android 16 • тестовая сборка')
         filename = f'OriGram-v{version}-{commit}.apk'
         asyncio.run(publish(filename, caption, APK))
+        if icons:
+            with tempfile.TemporaryDirectory(prefix='origram-icon-') as directory:
+                for icon in icons:
+                    stage = 'system icon packaging: ' + icon
+                    variant_name = f'OriGram-v{version}-{commit}-icon-{icon}.apk'
+                    variant = Path(directory) / variant_name
+                    make_variant(APK, variant, icon)
+                    stage = 'system icon upload: ' + icon
+                    asyncio.run(publish(variant_name, caption + '\nСистемная иконка: ' + icon, variant))
+                    variant.unlink()
         return 0
     except Exception as error:
         detail = redact(str(error))[:500]
