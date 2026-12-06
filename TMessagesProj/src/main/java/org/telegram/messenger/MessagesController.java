@@ -361,6 +361,12 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean firstGettingTask;
     public boolean registeringForPush;
     private long lastPushRegisterSendTime;
+    private static final long[] PUSH_REGISTER_RETRY_DELAYS = {15_000L, 60_000L, 180_000L};
+    private Runnable pushRegisterRetry;
+    private int pushRegisterRetryIndex;
+    private String pushRegisterRetryToken;
+    private int pushRegisterRetryType;
+    private int pushRegisterGeneration;
     private boolean resetingDialogs;
     private TLRPC.TL_messages_peerDialogs resetDialogsPinned;
     private TLRPC.messages_Dialogs resetDialogsAll;
@@ -4537,6 +4543,9 @@ public class MessagesController extends BaseController implements NotificationCe
         lastStatusUpdateTime = 0;
         offlineSent = false;
         registeringForPush = false;
+        pushRegisterGeneration++;
+        clearPushRegisterRetry();
+        lastPushRegisterSendTime = 0;
         getDifferenceFirstSync = true;
         uploadingAvatar = null;
         uploadingWallpaper = null;
@@ -14304,13 +14313,38 @@ public class MessagesController extends BaseController implements NotificationCe
         getContactsController().deleteUnknownAppAccounts();
     }
 
+    private void clearPushRegisterRetry() {
+        if (pushRegisterRetry != null) {
+            AndroidUtilities.cancelRunOnUIThread(pushRegisterRetry);
+            pushRegisterRetry = null;
+        }
+        pushRegisterRetryIndex = 0;
+        pushRegisterRetryToken = null;
+    }
+
     public void registerForPush(@PushListenerController.PushType int pushType, String regid) {
-        if (TextUtils.isEmpty(regid) || registeringForPush || getUserConfig().getClientUserId() == 0) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            AndroidUtilities.runOnUIThread(() -> registerForPush(pushType, regid));
             return;
         }
-        if (getUserConfig().registeredForPush && regid.equals(SharedConfig.pushString)) {
+        if (TextUtils.isEmpty(regid) || registeringForPush || getUserConfig().getClientUserId() == 0
+                || pushType != SharedConfig.pushType || !TextUtils.equals(regid, SharedConfig.pushString)) {
             return;
         }
+        if (!TextUtils.equals(pushRegisterRetryToken, regid) || pushRegisterRetryType != pushType) {
+            clearPushRegisterRetry();
+            pushRegisterRetryToken = regid;
+            pushRegisterRetryType = pushType;
+        }
+        if (getUserConfig().registeredForPush) {
+            clearPushRegisterRetry();
+            return;
+        }
+        if (pushRegisterRetry != null) {
+            return;
+        }
+        final long pushUserId = getUserConfig().getClientUserId();
+        final int generation = ++pushRegisterGeneration;
         registeringForPush = true;
         lastPushRegisterSendTime = SystemClock.elapsedRealtime();
         if (SharedConfig.pushAuthKey == null) {
@@ -14333,18 +14367,50 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
         }
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (generation != pushRegisterGeneration) {
+                return;
+            }
+            registeringForPush = false;
+            if (pushUserId != getUserConfig().getClientUserId()) {
+                clearPushRegisterRetry();
+                return;
+            }
+            if (pushType != SharedConfig.pushType || !TextUtils.equals(regid, SharedConfig.pushString)) {
+                // A refreshed token supersedes the request that was in flight.
+                clearPushRegisterRetry();
+                getUserConfig().registeredForPush = false;
+                registerForPush(SharedConfig.pushType, SharedConfig.pushString);
+                return;
+            }
             if (response instanceof TLRPC.TL_boolTrue) {
+                clearPushRegisterRetry();
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("account " + currentAccount + " registered for push, push type: " + pushType);
                 }
                 getUserConfig().registeredForPush = true;
-                SharedConfig.pushString = regid;
-                SharedConfig.pushType = pushType;
                 getUserConfig().saveConfig(false);
+                return;
             }
-            AndroidUtilities.runOnUIThread(() -> registeringForPush = false);
-        });
+            // Only retry transient transport/server errors, not authentication or flood-wait errors.
+            final boolean retryable = error == null || error.code <= 0 || (error.code >= 500 && error.code < 600);
+            if (retryable && pushRegisterRetryIndex < PUSH_REGISTER_RETRY_DELAYS.length) {
+                final long delay = PUSH_REGISTER_RETRY_DELAYS[pushRegisterRetryIndex++];
+                pushRegisterRetry = () -> {
+                    pushRegisterRetry = null;
+                    if (pushUserId == getUserConfig().getClientUserId()
+                            && pushType == SharedConfig.pushType
+                            && TextUtils.equals(regid, SharedConfig.pushString)) {
+                        registerForPush(pushType, regid);
+                    } else {
+                        clearPushRegisterRetry();
+                    }
+                };
+                AndroidUtilities.runOnUIThread(pushRegisterRetry, delay);
+            } else {
+                clearPushRegisterRetry();
+            }
+        }));
     }
 
     public void loadCurrentState() {
