@@ -36,7 +36,7 @@ public class GcmPushListenerService extends FirebaseMessagingService {
                 FileLog.d("FCM token refreshed");
             }
             ApplicationLoader.postInitApplication();
-            PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_FIREBASE, token);
+            PushListenerController.GooglePushListenerServiceProvider.INSTANCE.onTokenRefreshed(token);
         });
     }
 }

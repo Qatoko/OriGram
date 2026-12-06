@@ -1808,42 +1808,88 @@ public class PushListenerController {
             return PUSH_TYPE_FIREBASE;
         }
 
+        // All request state is confined to the main thread.
+        private static final long TOKEN_TIMEOUT_MS = 60_000L;
+        private static final long[] TOKEN_RETRY_DELAYS_MS = {15_000L, 60_000L, 180_000L};
+        private int tokenRequestGeneration;
+        private int tokenRetryIndex;
+        private boolean tokenRequestInFlight;
+        private final Runnable tokenTimeout = () -> failTokenRequest(tokenRequestGeneration);
+        private final Runnable tokenRetry = this::requestToken;
+
         @Override
         public void onRequestPushToken() {
-            String currentPushString = SharedConfig.pushString;
-            if (!TextUtils.isEmpty(currentPushString)) {
-                if (BuildVars.DEBUG_PRIVATE_VERSION && BuildVars.LOGS_ENABLED) {
-                    FileLog.d("FCM registration token is present");
+            AndroidUtilities.runOnUIThread(() -> {
+                if (tokenRequestInFlight) {
+                    return;
                 }
-            } else {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("FCM Registration not found.");
-                }
+                AndroidUtilities.cancelRunOnUIThread(tokenRetry);
+                tokenRetryIndex = 0;
+                requestToken();
+            });
+        }
+
+        private void requestToken() {
+            if (tokenRequestInFlight) {
+                return;
             }
+            tokenRequestInFlight = true;
+            final int generation = ++tokenRequestGeneration;
+            SharedConfig.pushStringGetTimeStart = SystemClock.elapsedRealtime();
+            AndroidUtilities.runOnUIThread(tokenTimeout, TOKEN_TIMEOUT_MS);
             Utilities.globalQueue.postRunnable(() -> {
                 try {
-                    SharedConfig.pushStringGetTimeStart = SystemClock.elapsedRealtime();
                     FirebaseApp.initializeApp(ApplicationLoader.applicationContext);
-                    FirebaseMessaging.getInstance().getToken()
-                            .addOnCompleteListener(task -> {
-                                SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
-                                if (!task.isSuccessful()) {
-                                    if (BuildVars.LOGS_ENABLED) {
-                                        FileLog.d("Failed to get regid");
-                                    }
-                                    SharedConfig.pushStringStatus = "__FIREBASE_FAILED__";
-                                    PushListenerController.sendRegistrationToServer(getPushType(), null);
+                    FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task ->
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (!tokenRequestInFlight || generation != tokenRequestGeneration) {
                                     return;
                                 }
-                                String token = task.getResult();
-                                if (!TextUtils.isEmpty(token)) {
-                                    PushListenerController.sendRegistrationToServer(getPushType(), token);
+                                if (!task.isSuccessful() || TextUtils.isEmpty(task.getResult())) {
+                                    failTokenRequest(generation);
+                                    return;
                                 }
-                            });
-                } catch (Throwable e) {
-                    FileLog.e(e);
+                                SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
+                                acceptToken(task.getResult());
+                            }));
+                } catch (Exception e) {
+                    AndroidUtilities.runOnUIThread(() -> failTokenRequest(generation));
                 }
             });
+        }
+
+        private void failTokenRequest(int generation) {
+            if (!tokenRequestInFlight || generation != tokenRequestGeneration) {
+                return;
+            }
+            tokenRequestInFlight = false;
+            AndroidUtilities.cancelRunOnUIThread(tokenTimeout);
+            if (TextUtils.isEmpty(SharedConfig.pushString) || SharedConfig.pushType != PUSH_TYPE_FIREBASE) {
+                SharedConfig.pushStringStatus = "__FIREBASE_FAILED__";
+                PushListenerController.sendRegistrationToServer(getPushType(), null);
+            }
+            // Never invalidate a previously working FCM token just because refresh failed.
+            if (tokenRetryIndex < TOKEN_RETRY_DELAYS_MS.length) {
+                AndroidUtilities.runOnUIThread(tokenRetry, TOKEN_RETRY_DELAYS_MS[tokenRetryIndex++]);
+            }
+        }
+
+        public void onTokenRefreshed(String token) {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!TextUtils.isEmpty(token)) {
+                    acceptToken(token);
+                }
+            });
+        }
+
+        private void acceptToken(String token) {
+            tokenRequestGeneration++;
+            tokenRequestInFlight = false;
+            tokenRetryIndex = 0;
+            AndroidUtilities.cancelRunOnUIThread(tokenTimeout);
+            AndroidUtilities.cancelRunOnUIThread(tokenRetry);
+            SharedConfig.pushStringStatus = "";
+            PushListenerController.sendRegistrationToServer(getPushType(), token);
         }
 
         @Override
