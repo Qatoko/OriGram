@@ -4800,7 +4800,7 @@ public class LocaleController {
 
             value = localizationExternal.getByResName(fallback);
             if (value != null) {
-                return applyOriGramBranding(context, key, stringRes, value);
+                return applyOriGramBranding(context, fallback, 0, value);
             }
         }
 
@@ -4827,6 +4827,7 @@ public class LocaleController {
             return value;
         }
         switch (key) {
+            case "NoChats":
             case "NotificationsPermissionAlertSubtitle":
             case "ImportImportingInfo":
             case "NotificationHiddenName":
@@ -4886,6 +4887,9 @@ public class LocaleController {
             case "BrowserSettingsEnableInfo":
             case "BrowserSettingsCookiesInfo":
                 return value.replace("Telegram", "OriGram");
+            case "ContactsPermissionAlert":
+                // The permission belongs to OriGram; the cloud still belongs to Telegram.
+                return value.replace("**Telegram**", "**OriGram**");
             default:
                 return value;
         }

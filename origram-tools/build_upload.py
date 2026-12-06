@@ -120,7 +120,7 @@ def main():
                 './gradlew', ':TMessagesProj_AppStandalone:assembleAfatDebug',
                 '-PorigramArm64', '-Pandroid.injected.build.api=36',
                 '-Pandroid.injected.build.abi=arm64-v8a', '-Pandroid.injected.testOnly=false',
-                '--build-cache', '--max-workers=2', '--console=plain'
+                '--build-cache', '--console=plain'
             ], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         if result.returncode:
             raise RuntimeError(f'Gradle exit code {result.returncode}')
