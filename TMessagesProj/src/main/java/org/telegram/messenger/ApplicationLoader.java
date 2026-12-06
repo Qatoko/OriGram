@@ -416,7 +416,9 @@ public class ApplicationLoader extends Application {
 
     private void initPushServices() {
         AndroidUtilities.runOnUIThread(() -> {
-            if (getPushProvider().hasServices()) {
+            final boolean pushServicesAvailable = getPushProvider().hasServices();
+            android.util.Log.i("OriGramFCM", "provider=" + getPushProvider().getLogTitle() + " available=" + pushServicesAvailable);
+            if (pushServicesAvailable) {
                 getPushProvider().onRequestPushToken();
             } else {
                 if (BuildVars.LOGS_ENABLED) {

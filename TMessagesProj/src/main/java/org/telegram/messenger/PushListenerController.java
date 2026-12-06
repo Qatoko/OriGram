@@ -1815,10 +1815,15 @@ public class PushListenerController {
                 try {
                     SharedConfig.pushStringGetTimeStart = SystemClock.elapsedRealtime();
                     FirebaseApp.initializeApp(ApplicationLoader.applicationContext);
+                    android.util.Log.i("OriGramFCM", "token request project=" + FirebaseApp.getInstance().getOptions().getProjectId() + " sender=" + FirebaseApp.getInstance().getOptions().getGcmSenderId());
                     FirebaseMessaging.getInstance().getToken()
                             .addOnCompleteListener(task -> {
                                 SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
                                 if (!task.isSuccessful()) {
+                                    Exception failure = task.getException();
+                                    String message = failure == null ? null : failure.getMessage();
+                                    String reason = message != null && message.matches("[A-Z_]{1,80}") ? message : "unknown";
+                                    android.util.Log.w("OriGramFCM", "token failed: " + (failure == null ? "unknown" : failure.getClass().getSimpleName()) + " reason=" + reason);
                                     if (BuildVars.LOGS_ENABLED) {
                                         FileLog.d("Failed to get regid");
                                     }
@@ -1827,11 +1832,13 @@ public class PushListenerController {
                                     return;
                                 }
                                 String token = task.getResult();
+                                android.util.Log.i("OriGramFCM", "token received=" + !TextUtils.isEmpty(token));
                                 if (!TextUtils.isEmpty(token)) {
                                     PushListenerController.sendRegistrationToServer(getPushType(), token);
                                 }
                             });
                 } catch (Throwable e) {
+                    android.util.Log.w("OriGramFCM", "token request exception=" + e.getClass().getSimpleName());
                     FileLog.e(e);
                 }
             });
