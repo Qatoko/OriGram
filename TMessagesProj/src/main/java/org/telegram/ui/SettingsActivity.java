@@ -205,6 +205,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView titleView;
     private SpoilersTextView phoneView;
     private TextView usernameView;
+    private TextView contactsSeparator;
     private BackupImageView personalChannelAvatar;
     private AvatarDrawable personalChannelDrawable;
     private long personalChannelId;
@@ -360,11 +361,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 updateActionBarVisible();
-                if (listView.scrollingByUser && (bioEditor == null || bioEditor.getVisibility() != View.VISIBLE)) {
+            }
+
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING
+                        && simpleActionBar.isSearchFieldVisible()
+                        && (bioEditor == null || bioEditor.getVisibility() != View.VISIBLE)) {
                     AndroidUtilities.hideKeyboard(fragmentView);
                 }
             }
-
         });
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
@@ -445,17 +451,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         phoneView = new SpoilersTextView(context, false, getResourceProvider());
         phoneView.allowClickSpoilers = false;
-        phoneView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        phoneView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         phoneView.setSingleLine(true);
         phoneView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         phoneView.setEllipsize(TextUtils.TruncateAt.END);
         contactsRow.addView(phoneView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
         phoneView.setOnClickListener(v -> showProfileFieldMenu(v, 1));
 
+        // A separate non-clickable separator is not part of either menu scrim.
+        contactsSeparator = newProfileDetail(context);
+        contactsSeparator.setText("•");
+        contactsSeparator.setGravity(Gravity.CENTER);
+        contactsSeparator.setPadding(dp(7), 0, dp(7), 0);
+        contactsSeparator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        contactsSeparator.setVisibility(View.GONE);
+        contactsRow.addView(contactsSeparator, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
+
         usernameView = newProfileDetail(context);
-        if (Build.VERSION.SDK_INT >= 26) {
-            usernameView.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-        }
         contactsRow.addView(usernameView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
         usernameView.setOnClickListener(v -> showProfileFieldMenu(v, 2));
 
@@ -533,13 +545,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         navigationBar = new View(context);
 //        fragmentView.addView(navigationBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
-        updateActionBarVisible(true, false);
+        updateActionBarVisible();
         listView.adapter.update(false);
         setInfo();
         updateColors();
         simpleActionBar.setBackground(null);
         updateActionBarFadeHeight(mSystemInsets.top);
-        updateActionBarVisible(true, false);
+        updateActionBarVisible();
 
         ViewCompat.setOnApplyWindowInsetsListener(contentView, this::onApplyWindowInsets);
         return fragmentView = contentView;
@@ -895,8 +907,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setOptionalProfileDetail(phoneView, number);
             phoneView.setContentDescription(null);
         }
-        setOptionalProfileDetail(usernameView, TextUtils.isEmpty(username) ? null
-                : (TextUtils.isEmpty(number) ? "" : " • ") + "@" + username);
+        setOptionalProfileDetail(usernameView, TextUtils.isEmpty(username) ? null : "@" + username);
+        contactsSeparator.setVisibility(!TextUtils.isEmpty(number) && !TextUtils.isEmpty(username) ? View.VISIBLE : View.GONE);
 
         final TLRPC.UserFull full = getMessagesController().getUserFull(user.id);
         String birthdayText = null;
@@ -951,6 +963,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         phoneView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         usernameView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        contactsSeparator.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         birthdayView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         personalChannelView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         bioView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -971,52 +984,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.invalidate();
     }
 
-    private boolean actionBarVisible;
-    private ValueAnimator actionBarVisibleAnimator;
-    private float top() {
-        if (listView.getChildCount() > 0) {
-            final View firstChild = listView.getChildAt(0);
-            if (listView.getChildAdapterPosition(firstChild) > 0)
-                return 0;
-            return Math.max(0, firstChild.getY() + firstChild.getHeight());
-        }
-        return 0;
-    }
     private void updateActionBarVisible() {
-        updateActionBarVisible(false, true);
-    }
-    private void updateActionBarVisible(boolean force, boolean animated) {
-        final boolean visible;
-        if (searchItem.isSearchFieldVisible2()) {
-            visible = true;
-        } else if (listView.getChildCount() > 0) {
-            final View firstChild = listView.getChildAt(0);
-            visible = (
-                listView.getChildAdapterPosition(firstChild) > 0 ||
-                firstChild.getY() + firstChild.getHeight() < simpleActionBar.getHeight()
-            );
+        if (listView == null || actionBarFadeView == null) return;
+        final float factor;
+        if (simpleActionBar.isSearchFieldVisible()) {
+            factor = 1f;
+        } else if (listView.getChildCount() == 0) {
+            factor = 0f;
         } else {
-            visible = false;
+            // Derive the fade from the actual header position, not a threshold
+            // that starts a new animation whenever the scroll direction changes.
+            final RecyclerView.ViewHolder header = listView.findViewHolderForAdapterPosition(0);
+            final float bottom = header == null ? 0f : header.itemView.getY() + header.itemView.getHeight();
+            factor = Math.max(0f, Math.min(1f, 1f - (bottom - simpleActionBar.getHeight()) / dp(48)));
         }
-        if (actionBarVisible == visible && !force) return;
-
-        actionBarVisible = visible;
-        if (actionBarVisibleAnimator != null) {
-            actionBarVisibleAnimator.cancel();
-            actionBarVisibleAnimator = null;
-        }
-        if (!animated) {
-            setActionBarVisibilityFactor(visible ? 1f : 0f);
-        } else {
-            actionBarVisibleAnimator = ValueAnimator.ofFloat(simpleActionBar.getTitlesAlpha(), visible ? 1.0f : 0.0f);
-            actionBarVisibleAnimator.addUpdateListener(a -> {
-                final float t = (float) a.getAnimatedValue();
-                setActionBarVisibilityFactor(t);
-            });
-            actionBarVisibleAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            actionBarVisibleAnimator.setDuration(420);
-            actionBarVisibleAnimator.start();
-        }
+        if (actionBarFadeView.getAlpha() != factor) actionBarFadeView.setAlpha(factor);
+        // The centered search prompt is permanent; no title animation is needed.
     }
 
     @Override
@@ -1068,13 +1051,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
         }
         return SettingCell.Factory.of(2801, top, bottom, icon, OriGramSystemIconInstaller.text(title), subtitle);
-    }
-
-    private void setActionBarVisibilityFactor(float factor) {
-        simpleActionBar.setTitlesAlpha(factor);
-        if (actionBarFadeView != null) {
-            actionBarFadeView.setAlpha(factor);
-        }
     }
 
     private void updateActionBarFadeHeight(int insetTop) {
@@ -1449,6 +1425,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         navigationBarHeight = systemInsets.bottom;
         updateActionBarFadeHeight(systemInsets.top);
         BaseFragmentSimpleGlass.setListViewParams(listView, systemInsets.top, systemInsets.bottom, dp(12), additionNavigationBarHeight);
+        listView.post(this::updateActionBarVisible);
         return WindowInsetsCompat.CONSUMED;
     }
 
