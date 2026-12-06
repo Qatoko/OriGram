@@ -2,6 +2,7 @@
 """Build and publish a private Android 16 development build; keep credentials local."""
 import argparse
 import asyncio
+import fcntl
 import json
 import os
 import re
@@ -82,7 +83,7 @@ def diagnostics():
     return summary[:3250]
 
 
-async def publish(filename, message, file=None):
+async def publish(filename, message, file=None, edit_id=None):
     from telethon import TelegramClient
     api = json.loads((BASE / 'api.json').read_text())
     token = (BASE / 'bot_token').read_text().strip()
@@ -93,7 +94,9 @@ async def publish(filename, message, file=None):
         if not me.bot or me.id != int(token.split(':')[0]):
             raise RuntimeError('Unexpected bot account')
         chat = await client.get_input_entity(CHAT)
-        if file is None:
+        if edit_id is not None:
+            sent = await client.edit_message(chat, edit_id, message[:1000], parse_mode=None)
+        elif file is None:
             sent = await client.send_message(chat, message[:3900], parse_mode=None)
         else:
             last = -10
@@ -106,6 +109,7 @@ async def publish(filename, message, file=None):
             document = await client.upload_file(str(file), file_name=filename, progress_callback=progress)
             sent = await client.send_file(chat, document, force_document=True, caption=message[:1000], parse_mode=None)
         print(f'Telegram message: {sent.id}', flush=True)
+        return sent.id
     finally:
         await client.disconnect()
 
@@ -137,16 +141,29 @@ def verify(expected_cert):
         raise RuntimeError('Unexpected APK architectures: ' + ', '.join(sorted(abis)))
 
 
+def save_receipt(path, receipt):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(receipt))
+    temporary.replace(path)
+
+
 def main():
+    BASE.mkdir(parents=True, exist_ok=True)
+    with (BASE / 'build-upload.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return run_build()
+
+
+def run_build():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--system-icon', choices=ALIASES, action='append', help='Publish selected signed system-icon variants after the normal build')
     modes.add_argument('--all-system-icons', action='store_true', help='Publish every signed system-icon variant (large uploads)')
-    modes.add_argument('--test-system-icons', action='store_true', help='Publish two test system-icon variants: sky and kraft')
+    modes.add_argument('--test-system-icons', action='store_true', help='Publish only Kraft and edit the existing base APK catalog')
     args = parser.parse_args()
     publish_all = args.all_system_icons or (not args.system_icon and not args.test_system_icons and (BASE / 'publish-system-icons').is_file())
     icons = list(ALIASES) if publish_all else (
-        ['sky', 'kraft'] if args.test_system_icons else list(dict.fromkeys(args.system_icon or []))
+        ['kraft'] if args.test_system_icons else list(dict.fromkeys(args.system_icon or []))
     )
     os.environ.setdefault('ANDROID_HOME', str(SDK))
     os.environ.setdefault('ANDROID_SDK_ROOT', str(SDK))
@@ -158,6 +175,22 @@ def main():
             raise RuntimeError('Invalid ORIGRAM_VERSION')
         commit = command('git', 'rev-parse', '--short=12', 'HEAD')
         build_time = command('git', 'show', '-s', '--format=%ct', 'HEAD')
+        receipt_dir = BASE / 'build-receipts'
+        receipt_dir.mkdir(exist_ok=True)
+        receipt_path = receipt_dir / (commit + '.json')
+        receipt = json.loads(receipt_path.read_text()) if receipt_path.is_file() else None
+        if args.test_system_icons and receipt is None:
+            raise RuntimeError('Wait for the automatic base APK publication for this commit (no local publication receipt yet)')
+        if receipt is not None and receipt.get('version') != version:
+            raise RuntimeError('Build receipt version mismatch')
+        if receipt is not None and all(icon in receipt['icons'] for icon in icons):
+            if receipt['icons'] != receipt['advertised_icons']:
+                catalog = 'OriGramUpdateV1 ' + build_time + ' ' + ','.join(receipt['icons'])
+                asyncio.run(publish(None, receipt['caption'] + '\n' + catalog, edit_id=receipt['message_id']))
+                receipt['advertised_icons'] = list(receipt['icons'])
+                save_receipt(receipt_path, receipt)
+            print('All requested APKs already published', flush=True)
+            return 0
         subject = redact(command('git', 'log', '-1', '--format=%s'))[:240]
         expected_cert = signing_fingerprint()
         if not FIREBASE.is_file():
@@ -178,6 +211,8 @@ def main():
         if result.returncode:
             raise RuntimeError(f'Gradle exit code {result.returncode}')
         elapsed = round(time.monotonic() - start)
+        if command('git', 'rev-parse', '--short=12', 'HEAD') != commit:
+            raise RuntimeError('Repository changed during compilation; retry for the current commit')
         stage = 'APK verification'
         verify(expected_cert)
         stage = 'upload'
@@ -190,8 +225,8 @@ def main():
         filename = f'OriGram-v{version}-{commit}.apk'
         # Publish the base APK last: its catalog advertises only variants
         # that were actually uploaded successfully. The base is already Sky.
-        available_icons = ['sky']
-        icons = [icon for icon in icons if icon != 'sky']
+        available_icons = list(receipt['icons']) if receipt else ['sky']
+        icons = [icon for icon in icons if icon not in available_icons]
         if icons:
             with tempfile.TemporaryDirectory(prefix='origram-icon-') as directory:
                 for icon in icons:
@@ -202,10 +237,20 @@ def main():
                     stage = 'system icon upload: ' + icon
                     asyncio.run(publish(variant_name, caption + '\nСистемная иконка: ' + icon, variant))
                     available_icons.append(icon)
+                    if receipt is not None:
+                        receipt['icons'] = list(available_icons)
+                        save_receipt(receipt_path, receipt)
                     variant.unlink()
         stage = 'upload'
         catalog = 'OriGramUpdateV1 ' + build_time + ' ' + ','.join(available_icons)
-        asyncio.run(publish(filename, caption + '\n' + catalog, APK))
+        if receipt is None:
+            message_id = asyncio.run(publish(filename, caption + '\n' + catalog, APK))
+            receipt = {'version': version, 'message_id': message_id, 'caption': caption,
+                       'icons': list(available_icons), 'advertised_icons': list(available_icons)}
+        elif available_icons != receipt['advertised_icons']:
+            asyncio.run(publish(None, receipt['caption'] + '\n' + catalog, edit_id=receipt['message_id']))
+            receipt['advertised_icons'] = list(available_icons)
+        save_receipt(receipt_path, receipt)
         return 0
     except Exception as error:
         detail = redact(str(error))[:1800 if stage.startswith('system icon') else 500]
