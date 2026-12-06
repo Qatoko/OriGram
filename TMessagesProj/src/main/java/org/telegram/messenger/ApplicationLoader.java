@@ -457,6 +457,9 @@ public class ApplicationLoader extends Application {
             Intent intent = new Intent(applicationContext, NotificationsService.class);
             try {
                 if (isPushServiceEnabled()) {
+                    if (NotificationsService.isForegroundRunning()) {
+                        return;
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         applicationContext.startForegroundService(intent);
                     } else {

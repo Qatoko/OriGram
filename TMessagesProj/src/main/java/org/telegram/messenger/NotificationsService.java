@@ -26,6 +26,11 @@ public class NotificationsService extends Service {
 
     private static final String CHANNEL_ID = "origram_keep_alive";
     private static final int NOTIFICATION_ID = 9999;
+    private static volatile boolean foregroundRunning;
+
+    public static boolean isForegroundRunning() {
+        return foregroundRunning;
+    }
 
     @Override
     public void onCreate() {
@@ -61,6 +66,7 @@ public class NotificationsService extends Service {
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }
+            foregroundRunning = true;
         } catch (Exception e) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("Keep-alive foreground promotion failed: " + e.getClass().getSimpleName());
@@ -87,6 +93,7 @@ public class NotificationsService extends Service {
 
     @Override
     public void onDestroy() {
+        foregroundRunning = false;
         stopForeground(true);
         super.onDestroy();
     }

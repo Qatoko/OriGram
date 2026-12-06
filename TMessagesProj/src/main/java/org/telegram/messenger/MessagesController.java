@@ -360,7 +360,8 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean updatingState;
     public boolean firstGettingTask;
     public boolean registeringForPush;
-    private long lastPushRegisterSendTime;
+    private volatile long lastPushRegisterSendTime;
+    private static final long PUSH_REGISTER_REFRESH_INTERVAL = 3 * 60 * 60 * 1000L;
     private static final long[] PUSH_REGISTER_RETRY_DELAYS = {15_000L, 60_000L, 180_000L};
     private Runnable pushRegisterRetry;
     private int pushRegisterRetryIndex;
@@ -8893,8 +8894,10 @@ public class MessagesController extends BaseController implements NotificationCe
             AndroidUtilities.runOnUIThread(passwordCheckRunnable);
             lastPasswordCheckTime = currentTime;
         }
-        if (lastPushRegisterSendTime != 0 && Math.abs(SystemClock.elapsedRealtime() - lastPushRegisterSendTime) >= 3 * 60 * 60 * 1000) {
-            PushListenerController.sendRegistrationToServer(SharedConfig.pushType, SharedConfig.pushString);
+        if (lastPushRegisterSendTime != 0
+                && SystemClock.elapsedRealtime() - lastPushRegisterSendTime >= PUSH_REGISTER_REFRESH_INTERVAL
+                && !TextUtils.isEmpty(SharedConfig.pushString)) {
+            AndroidUtilities.runOnUIThread(this::refreshPushRegistrationIfDue);
         }
         getLocationController().update();
         checkPromoInfoInternal(false);
@@ -14315,6 +14318,21 @@ public class MessagesController extends BaseController implements NotificationCe
             ApplicationLoader.maybeFinishAutomaticPushFallback();
             ApplicationLoader.startPushService();
         }
+    }
+
+    private void refreshPushRegistrationIfDue() {
+        // Refresh only this account; the token is already installed in the native layer.
+        if (registeringForPush || pushRegisterRetry != null || lastPushRegisterSendTime == 0
+                || SystemClock.elapsedRealtime() - lastPushRegisterSendTime < PUSH_REGISTER_REFRESH_INTERVAL
+                || !getUserConfig().isClientActivated() || TextUtils.isEmpty(SharedConfig.pushString)) {
+            return;
+        }
+        lastPushRegisterSendTime = SystemClock.elapsedRealtime();
+        if (getUserConfig().registeredForPush) {
+            getUserConfig().registeredForPush = false;
+            getUserConfig().saveConfig(false);
+        }
+        registerForPush(SharedConfig.pushType, SharedConfig.pushString);
     }
 
     private void clearPushRegisterRetry() {
