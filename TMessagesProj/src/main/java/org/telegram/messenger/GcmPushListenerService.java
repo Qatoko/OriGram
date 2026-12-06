@@ -19,13 +19,11 @@ public class GcmPushListenerService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
-        String from = message.getFrom();
         Map<String, String> data = message.getData();
         long time = message.getSentTime();
-        android.util.Log.i("OriGramFCM", "incoming FCM message, encrypted payload=" + data.containsKey("p"));
 
         if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("FCM received data: " + data + " from: " + from);
+            FileLog.d("FCM message received, encrypted payload present: " + data.containsKey("p"));
         }
 
         PushListenerController.processRemoteMessage(PushListenerController.PUSH_TYPE_FIREBASE, data.get("p"), time);
@@ -33,10 +31,9 @@ public class GcmPushListenerService extends FirebaseMessagingService {
 
     @Override
     public void onNewToken(@NonNull String token) {
-        android.util.Log.i("OriGramFCM", "FCM token refreshed");
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("Refreshed FCM token: " + token);
+                FileLog.d("FCM token refreshed");
             }
             ApplicationLoader.postInitApplication();
             PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_FIREBASE, token);

@@ -14312,7 +14312,6 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         registeringForPush = true;
-        android.util.Log.i("OriGramFCM", "Telegram registerDevice requested type=" + pushType);
         lastPushRegisterSendTime = SystemClock.elapsedRealtime();
         if (SharedConfig.pushAuthKey == null) {
             SharedConfig.pushAuthKey = new byte[256];
@@ -14344,11 +14343,6 @@ public class MessagesController extends BaseController implements NotificationCe
                 SharedConfig.pushType = pushType;
                 getUserConfig().saveConfig(false);
             }
-            String errorName = error == null ? null : error.text;
-            if (errorName != null && !errorName.matches("[A-Z0-9_]{1,80}")) {
-                errorName = "redacted";
-            }
-            android.util.Log.i("OriGramFCM", "Telegram registerDevice success=" + (response instanceof TLRPC.TL_boolTrue) + " errorCode=" + (error == null ? 0 : error.code) + " error=" + errorName);
             AndroidUtilities.runOnUIThread(() -> registeringForPush = false);
         });
     }
