@@ -295,10 +295,10 @@
     <string name="OriGramSystemIconDownloadFailed">Не удалось загрузить или открыть APK. Попробуйте ещё раз.</string>
     <string name="OriGramUpdateCheck">Проверить обновления</string>
     <string name="OriGramUpdateTitle">Обновление OriGram</string>
-    <string name="OriGramUpdateNotAvailable">Новая подходящая сборка не найдена</string>
+    <string name="OriGramUpdateNotAvailable">У вас установлена последняя версия OriGram (%1$s). Обновлений пока нет.</string>
     <string name="OriGramUpdateCheckFailed">Не удалось проверить обновления. Попробуйте ещё раз</string>
     <string name="OriGramUpdatePreserve">Системная иконка и выбранная иконка лаунчера сохранятся</string>
-    <string name="OriGramUpdateFallback">В этой тестовой сборке нет APK с вашей системной иконкой. Обновиться с иконкой «Небо»? Выбор иконки лаунчера сохранится</string>
+    <string name="OriGramUpdateFallback">В этой тестовой сборке нет APK с вашей системной иконкой. Обновиться с иконкой «Небо»? Если иконка лаунчера совпадает с системной, она тоже изменится на «Небо».</string>
     <string name="OriGramCustomIcon">Своя</string>
     <string name="OriGramCustomIconNotImplemented">Установка своей иконки пока не реализована</string>
     <string name="OriGramCustomIconPickerFailed">Не удалось открыть выбор изображений</string>

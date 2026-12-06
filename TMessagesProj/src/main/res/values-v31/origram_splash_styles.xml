@@ -24,4 +24,24 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_vintage</item>
         <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
+    <style name="OriGramSplashTelegramDefault" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/tg_splash_320</item>
+        <item name="android:windowSplashScreenAnimationDuration">320</item>
+    </style>
+    <style name="OriGramSplashTelegramAqua" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_4_launcher</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+    <style name="OriGramSplashTelegramPremium" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_3_launcher</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+    <style name="OriGramSplashTelegramTurbo" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_5_launcher</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+    <style name="OriGramSplashTelegramNox" parent="Theme.TMessages.Start">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_2_launcher</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
 </resources>

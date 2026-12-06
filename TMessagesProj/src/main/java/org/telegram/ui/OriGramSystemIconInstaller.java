@@ -191,7 +191,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         if (activity == null || activity.isFinishing()) return;
         fragment.showDialog(new AlertDialog.Builder(activity)
                 .setTitle(text(title))
-                .setMessage(text(res))
+                .setMessage(res == R.string.OriGramUpdateNotAvailable
+                        ? String.format(text(res), BuildVars.ORIGRAM_VERSION)
+                        : text(res))
                 .setPositiveButton(text(R.string.OK), null).create());
     }
 

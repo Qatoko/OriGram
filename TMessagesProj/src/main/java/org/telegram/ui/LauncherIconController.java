@@ -53,11 +53,25 @@ public class LauncherIconController {
             // On migration, preserve existing ordinary launcher selections on
             // the standard APK, but adopt a nonstandard packaged system icon.
             boolean changed = previous == null ? systemIcon != LauncherIcon.DEFAULT : !systemIcon.key.equals(previous);
-            // An APK update must not overwrite an independently selected
-            // launcher icon. Same-build icon installs deliberately synchronize.
-            if (changed && (sameBuild || previous == null && previousCommit == null)) {
+            // If the launcher followed the old system icon, it should follow
+            // the new packaged icon as well. Independent launcher choices survive.
+            String selected = prefs.getString("selected_launcher_icon", null);
+            boolean followedPrevious = previous != null && previous.equals(selected);
+            if (previous != null && selected == null) {
+                for (LauncherIcon candidate : LauncherIcon.values()) {
+                    if (candidate.key.equals(previous) && isEnabled(candidate)) {
+                        followedPrevious = true;
+                        break;
+                    }
+                }
+            }
+            boolean migrateMismatch = !prefs.getBoolean("system_icon_sync_v2", false)
+                    && prefs.getBoolean("system_mode", false);
+            if (changed && (sameBuild || followedPrevious || previous == null && previousCommit == null)
+                    || migrateMismatch) {
                 setIcon(systemIcon);
             }
+            prefs.edit().putBoolean("system_icon_sync_v2", true).apply();
             if (!systemIcon.key.equals(previous)) {
                 prefs.edit().putString("installed_system_icon", systemIcon.key).apply();
             }
@@ -158,11 +172,11 @@ public class LauncherIconController {
         ORIGRAM_VINTAGE("TurboIcon", R.drawable.origram_icon_vintage_background, R.drawable.origram_icon_vintage_foreground, R.string.OriGramIconVintage, R.style.OriGramSplashVintage),
         KRAFT("AquaIcon", R.drawable.origram_icon_dark_background, R.drawable.origram_icon_dark_foreground, R.string.OriGramIconKraft, R.style.OriGramSplashDark),
         VINTAGE("VintageIcon", R.drawable.origram_icon_light_background, R.drawable.origram_icon_light_foreground, R.string.OriGramIconPaper, R.style.OriGramSplashLight),
-        TELEGRAM_DEFAULT("TelegramDefaultIcon", R.drawable.icon_background_sa, R.mipmap.icon_foreground_sa, R.string.OriGramIconTelegram, R.style.OriGramSplashSky),
-        AQUA("TelegramAquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua, R.style.OriGramSplashSky, false),
-        PREMIUM("TelegramPremiumIcon", R.drawable.icon_3_background_sa, R.mipmap.icon_3_foreground_sa, R.string.AppIconPremium, R.style.OriGramSplashSky, true),
-        TURBO("TelegramTurboIcon", R.drawable.icon_5_background_sa, R.mipmap.icon_5_foreground_sa, R.string.AppIconTurbo, R.style.OriGramSplashSky, true),
-        NOX("TelegramNoxIcon", R.mipmap.icon_2_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconNox, R.style.OriGramSplashSky, true);
+        TELEGRAM_DEFAULT("TelegramDefaultIcon", R.drawable.icon_background_sa, R.mipmap.icon_foreground_sa, R.string.OriGramIconTelegram, R.style.OriGramSplashTelegramDefault),
+        AQUA("TelegramAquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua, R.style.OriGramSplashTelegramAqua, false),
+        PREMIUM("TelegramPremiumIcon", R.drawable.icon_3_background_sa, R.mipmap.icon_3_foreground_sa, R.string.AppIconPremium, R.style.OriGramSplashTelegramPremium, true),
+        TURBO("TelegramTurboIcon", R.drawable.icon_5_background_sa, R.mipmap.icon_5_foreground_sa, R.string.AppIconTurbo, R.style.OriGramSplashTelegramTurbo, true),
+        NOX("TelegramNoxIcon", R.mipmap.icon_2_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconNox, R.style.OriGramSplashTelegramNox, true);
 
         public final String key;
         public final int background;
