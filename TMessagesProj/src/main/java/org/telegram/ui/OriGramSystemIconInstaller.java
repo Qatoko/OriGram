@@ -41,6 +41,59 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private static OriGramSystemIconInstaller active;
     private static final java.util.HashMap<Integer, UpdateOffer> offers = new java.util.HashMap<>();
     private boolean backgroundCheck;
+    private boolean checkingCatalog;
+    public static final int UPDATE_UNKNOWN = 0, UPDATE_CHECKING = 1, UPDATE_CURRENT = 2,
+            UPDATE_AVAILABLE = 3, UPDATE_ERROR = 4;
+    private static final long UPDATE_CACHE_MS = 60000;
+    private static final java.util.HashMap<Integer, Integer> lastCheckResults = new java.util.HashMap<>();
+    private static final java.util.HashMap<Integer, Long> lastCheckTimes = new java.util.HashMap<>();
+    private static final java.util.HashSet<Runnable> updateListeners = new java.util.HashSet<>();
+
+    // All catalog state and observers are owned by the UI thread.
+    public static void addUpdateListener(Runnable listener) {
+        updateListeners.add(listener);
+    }
+
+    public static void removeUpdateListener(Runnable listener) {
+        updateListeners.remove(listener);
+    }
+
+    private static void notifyUpdateListeners() {
+        for (Runnable listener : new java.util.ArrayList<>(updateListeners)) {
+            listener.run();
+        }
+    }
+
+    public static int getUpdateState(int account) {
+        if (offers.containsKey(account)) return UPDATE_AVAILABLE;
+        if (active != null && active.account == account && active.checkingCatalog) return UPDATE_CHECKING;
+        Integer result = lastCheckResults.get(account);
+        return result == null ? UPDATE_UNKNOWN : result;
+    }
+
+    public static String getAvailableVersion(int account) {
+        UpdateOffer offer = offers.get(account);
+        return offer == null ? null : offer.version;
+    }
+
+    public static void refreshUpdateStatus(BaseFragment fragment, int account, boolean force) {
+        if (active != null) return;
+        Long checked = lastCheckTimes.get(account);
+        if (!force && checked != null && SystemClock.elapsedRealtime() - checked < UPDATE_CACHE_MS) return;
+        if (LauncherIconController.getSystemIcon() == null) {
+            lastCheckResults.put(account, UPDATE_ERROR);
+            lastCheckTimes.put(account, SystemClock.elapsedRealtime());
+            notifyUpdateListeners();
+            return;
+        }
+        pollUpdate(fragment, account, null);
+    }
+
+    private void completeCatalog(int result) {
+        checkingCatalog = false;
+        lastCheckResults.put(account, result);
+        lastCheckTimes.put(account, SystemClock.elapsedRealtime());
+    }
     private Runnable onCheckDone;
     private OriGramUpdateSheet updateSheet;
 
@@ -307,11 +360,14 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     }
                     if (newest == null) {
                         offers.remove(account);
+                        completeCatalog(UPDATE_CURRENT);
                         fail(R.string.OriGramUpdateNotAvailable);
                         return;
                     }
                     UpdateOffer offer = new UpdateOffer(updateVersion, updateCommit, updateTime, available, newest, peer);
                     offers.put(account, offer);
+                    completeCatalog(UPDATE_AVAILABLE);
+                    notifyUpdateListeners();
                     if (backgroundCheck) {
                         close(false);
                     } else {
@@ -382,6 +438,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private void start() {
         // Checking the catalog is silent; only show the result or a download.
         if (update) {
+            checkingCatalog = true;
+            notifyUpdateListeners();
             AndroidUtilities.runOnUIThread(catalogTimeout, 20000);
         } else if (!showProgress()) {
             return;
@@ -634,6 +692,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void fail(int res) {
+        if (checkingCatalog) {
+            completeCatalog(UPDATE_ERROR);
+        }
         boolean show = !backgroundCheck && (!update || progress != null || updateSheet != null || !fragment.isPaused());
         close(false);
         if (show) message(fragment, update ? R.string.OriGramUpdateTitle : R.string.OriGramSystemIcon, res);
@@ -645,11 +706,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         AndroidUtilities.cancelRunOnUIThread(speedTick);
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         if (active == this) active = null;
+        checkingCatalog = false;
         removeObservers();
         if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
         if (cancel && document != null && !verifying) FileLoader.getInstance(account).cancelLoadFile(document);
         if (progress != null && progress.isShowing()) progress.dismiss();
         if (updateSheet != null && updateSheet.isShowing()) updateSheet.dismiss();
+        if (update) notifyUpdateListeners();
         if (onCheckDone != null) {
             Runnable done = onCheckDone;
             onCheckDone = null;

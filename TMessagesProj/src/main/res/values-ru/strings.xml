@@ -294,6 +294,11 @@
     <string name="OriGramSystemIconInvalid">APK не соответствует установленному приложению, версии, подписи или выбранной иконке. Установка отменена.</string>
     <string name="OriGramSystemIconDownloadFailed">Не удалось загрузить или открыть APK. Попробуйте ещё раз.</string>
     <string name="OriGramUpdateCheck">Проверить обновления</string>
+    <string name="OriGramUpdateCurrent">Установлена последняя версия</string>
+    <string name="OriGramUpdateAvailable">Доступно обновление</string>
+    <string name="OriGramUpdateChecking">Проверка обновлений…</string>
+    <string name="OriGramUpdateStatusError">Не удалось проверить обновления</string>
+    <string name="OriGramUpdateInstalledVersion">Версия %1$s</string>
     <string name="OriGramUpdateTitle">Обновление OriGram</string>
     <string name="OriGramUpdateNotAvailable">У вас установлена последняя версия OriGram (%1$s). Обновлений пока нет.</string>
     <string name="OriGramUpdateCheckFailed">Не удалось проверить обновления. Попробуйте ещё раз</string>

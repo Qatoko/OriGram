@@ -160,6 +160,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private SizeNotifierFrameLayout contentView;
     private UniversalRecyclerView listView;
+    private boolean origramStatusVisible;
+    private final Runnable origramStatusChanged = () -> {
+        if (origramStatusVisible && listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    };
+    private final Runnable origramStatusPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!origramStatusVisible) return;
+            OriGramSystemIconInstaller.refreshUpdateStatus(SettingsActivity.this, currentAccount, false);
+            AndroidUtilities.runOnUIThread(this, 60000);
+        }
+    };
+
+    private void stopOrigramStatus() {
+        origramStatusVisible = false;
+        OriGramSystemIconInstaller.removeUpdateListener(origramStatusChanged);
+        AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
+    }
 
     private ActionBarMenuItem searchItem, otherItem;
     private String query;
@@ -494,6 +514,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFragmentDestroy() {
+        stopOrigramStatus();
         super.onFragmentDestroy();
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -609,9 +630,47 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
-        if (listView.adapter != null) {
+        origramStatusVisible = true;
+        OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
+        if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
         }
+        AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
+        AndroidUtilities.runOnUIThread(origramStatusPoll);
+    }
+
+    @Override
+    public void onPause() {
+        stopOrigramStatus();
+        super.onPause();
+    }
+
+    private UItem origramUpdateItem() {
+        int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
+        int title = R.string.OriGramUpdateCheck;
+        int icon = R.drawable.msg_retry;
+        int top = IconBackgroundColors.BLUE.top, bottom = IconBackgroundColors.BLUE.bottom;
+        String subtitle = String.format(OriGramSystemIconInstaller.text(R.string.OriGramUpdateInstalledVersion), BuildVars.ORIGRAM_VERSION);
+        switch (state) {
+            case OriGramSystemIconInstaller.UPDATE_CURRENT:
+                title = R.string.OriGramUpdateCurrent;
+                icon = R.drawable.msg_check_s;
+                top = IconBackgroundColors.GREEN.top;
+                bottom = IconBackgroundColors.GREEN.bottom;
+                break;
+            case OriGramSystemIconInstaller.UPDATE_AVAILABLE:
+                title = R.string.OriGramUpdateAvailable;
+                icon = R.drawable.msg_download;
+                subtitle = BuildVars.ORIGRAM_VERSION + " → " + OriGramSystemIconInstaller.getAvailableVersion(currentAccount);
+                break;
+            case OriGramSystemIconInstaller.UPDATE_CHECKING:
+                title = R.string.OriGramUpdateChecking;
+                break;
+            case OriGramSystemIconInstaller.UPDATE_ERROR:
+                title = R.string.OriGramUpdateStatusError;
+                break;
+        }
+        return SettingCell.Factory.of(2801, top, bottom, icon, OriGramSystemIconInstaller.text(title), subtitle);
     }
 
     private void setActionBarVisibilityFactor(float factor) {
@@ -836,8 +895,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("OriGram"));
-        items.add(SettingCell.Factory.of(2801, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, 0,
-                OriGramSystemIconInstaller.text(R.string.OriGramUpdateCheck)));
+        items.add(origramUpdateItem());
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.SettingsHelp)));
@@ -922,7 +980,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         switch (item.id) {
             case 2801:
-                OriGramSystemIconInstaller.checkUpdate(this, currentAccount);
+                if (OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
+                    OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged);
+                } else {
+                    OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, true);
+                }
                 break;
             case 1:
                 presentSettingFragment(new UserInfoActivity());
