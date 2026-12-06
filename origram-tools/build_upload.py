@@ -52,9 +52,26 @@ def diagnostics():
         lines = LOG.read_text(errors='replace').splitlines()
     except OSError:
         return ''
+    # Keep Gradle's explanation, not just the task name. AAR metadata and
+    # dependency errors often appear as indented paragraphs without "error:".
+    blocks = []
+    for i, line in enumerate(lines):
+        if line.strip() == '* What went wrong:':
+            block = []
+            for item in lines[i + 1:]:
+                if item.strip().startswith(('* Try:', '* Exception is:', '* Get more help')):
+                    break
+                if item.startswith('BUILD FAILED'):
+                    break
+                block.append(item)
+            blocks.append('\n'.join(block).strip())
     pattern = re.compile(r'(?i)(\berror:|^e: |^FAILURE:|^> Task .* FAILED$|^Execution failed for task|^Could not |^Caused by:|^BUILD FAILED|^APK CHECK:|^> Compilation failed)')
     selected = list(dict.fromkeys(redact(line.strip())[:400] for line in lines if pattern.search(line)))
-    return '\n'.join(selected[:15])[:2300]
+    details = '\n\n'.join(redact(block) for block in blocks if block)
+    summary = '\n'.join(selected[:15])
+    if details:
+        return (details[:2800] + '\n\n' + summary[:450])[:3250]
+    return summary[:3250]
 
 
 async def publish(filename, message, file=None):
