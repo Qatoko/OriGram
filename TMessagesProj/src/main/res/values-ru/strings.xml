@@ -274,4 +274,10 @@
     <string name="OriGramPushInvalidGateway">Введите корректный HTTPS-адрес шлюза.</string>
     <string name="OriGramDisableNotificationDelay">Отключить задержку уведомлений</string>
     <string name="OriGramDisableNotificationDelayInfo">Показывать уведомления сразу после получения сообщений, не дожидаясь их группировки.</string>
+    <string name="OriGramIconSky">Небо</string>
+    <string name="OriGramIconKraft">Крафт</string>
+    <string name="OriGramIconPaper">Бумага</string>
+    <string name="OriGramIconShadow">Тень</string>
+    <string name="OriGramIconRetro">Ретро</string>
+    <string name="OriGramIconVintage">Винтаж</string>
 </resources>
