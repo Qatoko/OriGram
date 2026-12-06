@@ -37,6 +37,8 @@ import android.media.MediaCodecList;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.util.TypedValue;
@@ -93,6 +95,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -209,6 +212,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView birthdayView;
     private TextView personalChannelView;
     private TextView bioView;
+    private LinearLayout bioEditor;
+    private EditText bioEdit;
+    private TextView bioSave, bioCancel;
+    private boolean bioSaving, birthdaySaving, channelSaving;
     private TextView versionView;
     public boolean hasMainTabs;
 
@@ -312,6 +319,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             @Override
             public void onSearchExpand() {
+                if (!bioSaving) closeBioEditor();
                 animatorSearchPageVisible.setValue(true, true);
                 search.search(query = "");
                 updateActionBarVisible();
@@ -350,7 +358,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 updateActionBarVisible();
-                if (listView.scrollingByUser) {
+                if (listView.scrollingByUser && (bioEditor == null || bioEditor.getVisibility() != View.VISIBLE)) {
                     AndroidUtilities.hideKeyboard(fragmentView);
                 }
             }
@@ -473,23 +481,45 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         birthdayView = newProfileDetail(context);
         additionalText.addView(birthdayView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         birthdayView.setVisibility(View.GONE);
+        birthdayView.setOnClickListener(v -> showBirthdayMenu(v));
 
         personalChannelView = newProfileDetail(context);
         additionalText.addView(personalChannelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
         personalChannelView.setVisibility(View.GONE);
-        personalChannelView.setOnClickListener(v -> openPersonalChannel());
+        personalChannelView.setOnClickListener(v -> showPersonalChannelMenu(v));
         personalChannelDrawable = new AvatarDrawable();
         personalChannelAvatar = new BackupImageView(context);
         personalChannelAvatar.setRoundRadius(dp(20));
         additionalRow.addView(personalChannelAvatar, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
         personalChannelAvatar.setVisibility(View.GONE);
-        personalChannelAvatar.setOnClickListener(v -> openPersonalChannel());
+        personalChannelAvatar.setOnClickListener(v -> showPersonalChannelMenu(v));
 
         bioView = new TextView(context);
         bioView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         bioView.setGravity(Gravity.LEFT | Gravity.TOP);
         bioView.setVisibility(View.GONE);
         topView.addView(bioView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 10, 0, 0));
+        bioView.setOnClickListener(v -> showBioMenu(v));
+
+        bioEditor = new LinearLayout(context);
+        bioEditor.setOrientation(LinearLayout.VERTICAL);
+        bioEditor.setVisibility(View.GONE);
+        topView.addView(bioEditor, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 10, 0, 0));
+        bioEdit = new EditText(context);
+        bioEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        bioEdit.setGravity(Gravity.TOP | Gravity.LEFT);
+        bioEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        bioEdit.setHint(getString(R.string.EditProfileBioHint2));
+        bioEdit.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bioEdit.setMaxLines(6);
+        bioEditor.addView(bioEdit, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        LinearLayout bioActions = new LinearLayout(context);
+        bioActions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        bioEditor.addView(bioActions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        bioCancel = newBioAction(context, R.string.Cancel, () -> closeBioEditor());
+        bioSave = newBioAction(context, R.string.Save, () -> saveBio());
+        bioActions.addView(bioCancel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
+        bioActions.addView(bioSave, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -578,7 +608,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         final String value = field == 0 ? UserObject.getUserName(user)
                 : field == 1 ? PhoneFormat.getInstance().format("+" + user.phone)
                 : TextUtils.isEmpty(username) ? "" : "@" + username;
-        ItemOptions options = ItemOptions.makeOptions(this, anchor).setDrawScrim(false);
+        ItemOptions options = profileFieldOptions(anchor);
         if (field == 1) {
             options.add(R.drawable.formatting_spoiler, getString(isProfilePhoneHidden() ? R.string.Show : R.string.Hide), () -> {
                 MessagesController.getMainSettings(currentAccount).edit()
@@ -596,6 +626,191 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         presentSettingFragment(new UserInfoActivity());
                     }
                 }).show();
+    }
+
+    // The native scrim redraws only the selected field above the dimmed
+    // background. Its rounded background disappears with the popup.
+    private ItemOptions profileFieldOptions(View anchor) {
+        return ItemOptions.makeOptions(this, anchor)
+                .setScrimViewBackground(Theme.createRoundRectDrawable(dp(12),
+                        getThemedColor(Theme.key_windowBackgroundWhite)));
+    }
+
+    private void showPersonalChannelMenu(View anchor) {
+        if (personalChannelId == 0) return;
+        profileFieldOptions(anchor)
+                .add(R.drawable.msg_openin, getString(R.string.Open), this::openPersonalChannel)
+                .add(R.drawable.msg_edit, getString(R.string.Edit), this::editPersonalChannel)
+                .show();
+    }
+
+    private void editPersonalChannel() {
+        if (channelSaving) return;
+        presentSettingFragment(new ChooseChannelFragment(new UserInfoActivity.AdminedChannelsFetcher(currentAccount, true),
+                personalChannelId, channel -> {
+            final long id = channel == null ? 0 : channel.id;
+            if (channelSaving || id == personalChannelId) return;
+            final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+            if (full == null) return;
+            TL_account.updatePersonalChannel req = new TL_account.updatePersonalChannel();
+            req.channel = channel == null ? new TLRPC.TL_inputChannelEmpty() : MessagesController.getInputChannel(channel);
+            channelSaving = true;
+            getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                channelSaving = false;
+                if (!(res instanceof TLRPC.TL_boolTrue)) {
+                    showProfileUpdateError(err);
+                    return;
+                }
+                final TLRPC.UserFull latest = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+                if (latest != null) {
+                    if (latest.personal_channel_id != id) latest.personal_channel_message = 0;
+                    latest.personal_channel_id = id;
+                    latest.flags2 = id == 0 ? latest.flags2 & ~64 : latest.flags2 | 64;
+                    publishProfileUpdate(latest);
+                }
+            }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
+        }));
+    }
+
+    private void showBirthdayMenu(View anchor) {
+        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        if (full == null || full.birthday == null) return;
+        profileFieldOptions(anchor)
+                .add(R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(UserInfoActivity.birthdayString(full.birthday)))
+                .add(R.drawable.msg_edit, getString(R.string.Edit), this::editBirthday)
+                .show();
+    }
+
+    private void editBirthday() {
+        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        if (full == null || birthdaySaving || getContext() == null) return;
+        showDialog(AlertsCreator.createBirthdayPickerDialog(getContext(),
+                getString(R.string.EditProfileBirthdayTitle), getString(R.string.EditProfileBirthdayButton),
+                full.birthday, birthday -> {
+                    if (birthdaySaving || UserInfoActivity.birthdaysEqual(full.birthday, birthday)) return;
+                    TL_account.updateBirthday req = new TL_account.updateBirthday();
+                    if (birthday != null) {
+                        req.flags |= 1;
+                        req.birthday = birthday;
+                    }
+                    birthdaySaving = true;
+                    getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                        birthdaySaving = false;
+                        if (!(res instanceof TLRPC.TL_boolTrue)) {
+                            if (err != null && err.text != null && err.text.startsWith("FLOOD_WAIT_") && getContext() != null) {
+                                showDialog(new AlertDialog.Builder(getContext(), resourceProvider)
+                                        .setTitle(getString(R.string.PrivacyBirthdayTooOftenTitle))
+                                        .setMessage(getString(R.string.PrivacyBirthdayTooOftenMessage))
+                                        .setPositiveButton(getString(R.string.OK), null).create());
+                            } else {
+                                showProfileUpdateError(err);
+                            }
+                            return;
+                        }
+                        final TLRPC.UserFull latest = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+                        if (latest != null) {
+                            latest.birthday = birthday;
+                            latest.flags2 = birthday == null ? latest.flags2 & ~32 : latest.flags2 | 32;
+                            getMessagesController().invalidateContentSettings();
+                            publishProfileUpdate(latest);
+                            getNotificationCenter().postNotificationName(NotificationCenter.premiumPromoUpdated);
+                        }
+                    }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
+                }, null, false, full.birthday != null, getResourceProvider()).create());
+    }
+
+    private void showBioMenu(View anchor) {
+        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        if (full == null) return;
+        profileFieldOptions(anchor)
+                .addIf(!TextUtils.isEmpty(full.about), R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(full.about))
+                .add(R.drawable.msg_edit, getString(R.string.Edit), () -> AndroidUtilities.runOnUIThread(this::openBioEditor, 120))
+                .show();
+    }
+
+    private TextView newBioAction(Context context, int label, Runnable action) {
+        TextView view = new TextView(context);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        view.setTypeface(AndroidUtilities.bold());
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(12), 0, dp(12), 0);
+        view.setText(getString(label));
+        view.setOnClickListener(v -> action.run());
+        return view;
+    }
+
+    private void openBioEditor() {
+        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        if (full == null || bioEditor == null || bioSaving || !topView.isAttachedToWindow()) return;
+        bioView.setVisibility(View.GONE);
+        bioEditor.setVisibility(View.VISIBLE);
+        bioEdit.setFilters(new InputFilter[] { new InputFilter.LengthFilter(getMessagesController().getAboutLimit()) });
+        bioEdit.setText(full.about == null ? "" : full.about);
+        bioEdit.setSelection(bioEdit.length());
+        bioEdit.requestFocus();
+        bioEdit.post(() -> {
+            if (bioEditor.getVisibility() == View.VISIBLE && bioEdit.hasFocus()) AndroidUtilities.showKeyboard(bioEdit);
+        });
+    }
+
+    private void closeBioEditor() {
+        if (bioEditor == null || bioSaving || bioEditor.getVisibility() != View.VISIBLE) return;
+        AndroidUtilities.hideKeyboard(bioEdit);
+        bioEdit.clearFocus();
+        bioEditor.setVisibility(View.GONE);
+        setInfo();
+    }
+
+    private void saveBio() {
+        if (bioSaving || bioEditor.getVisibility() != View.VISIBLE) return;
+        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        if (full == null) return;
+        final String value = bioEdit.getText().toString();
+        if (TextUtils.equals(value, full.about == null ? "" : full.about)) {
+            closeBioEditor();
+            return;
+        }
+        TL_account.updateProfile req = new TL_account.updateProfile();
+        req.flags = 4;
+        req.about = value;
+        bioSaving = true;
+        bioEdit.setEnabled(false);
+        bioSave.setEnabled(false);
+        bioCancel.setEnabled(false);
+        bioSave.setAlpha(.5f);
+        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            bioSaving = false;
+            if (bioEdit != null) {
+                bioEdit.setEnabled(true);
+                bioSave.setEnabled(true);
+                bioCancel.setEnabled(true);
+                bioSave.setAlpha(1f);
+            }
+            if (!(res instanceof TLRPC.User)) {
+                showProfileUpdateError(err);
+                return;
+            }
+            final TLRPC.UserFull latest = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+            if (latest != null) {
+                latest.about = value;
+                latest.flags = TextUtils.isEmpty(value) ? latest.flags & ~2 : latest.flags | 2;
+                publishProfileUpdate(latest);
+            }
+            closeBioEditor();
+        }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
+    }
+
+    private void publishProfileUpdate(TLRPC.UserFull full) {
+        getMessagesStorage().updateUserInfo(full, false);
+        setInfo();
+        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+        getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+    }
+
+    private void showProfileUpdateError(TLRPC.TL_error error) {
+        if (getParentActivity() == null) return;
+        if (error != null) BulletinFactory.showError(error);
+        else BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnknownError)).show();
     }
 
     private void openPersonalChannel() {
@@ -661,8 +876,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         setOptionalProfileDetail(personalChannelView, full != null && full.personal_channel_id != 0
                 ? getString(R.string.EditProfileChannelTitle) + (channel != null && !TextUtils.isEmpty(channel.title) ? ": " + channel.title : "") : null);
-        setOptionalProfileDetail(bioView, full != null && !TextUtils.isEmpty(full.about)
-                ? Emoji.replaceEmoji(full.about, bioView.getPaint().getFontMetricsInt(), false) : null);
+        if (bioEditor.getVisibility() != View.VISIBLE) {
+            setOptionalProfileDetail(bioView, full != null && !TextUtils.isEmpty(full.about)
+                    ? Emoji.replaceEmoji(full.about, bioView.getPaint().getFontMetricsInt(), false) : null);
+        }
 
         versionView.setText(getVersionName());
     }
@@ -677,6 +894,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         birthdayView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         personalChannelView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         bioView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        bioEdit.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        bioEdit.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
+        bioEdit.setBackground(Theme.createRoundRectDrawable(dp(12), getThemedColor(Theme.key_windowBackgroundWhite)));
+        bioSave.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
+        bioCancel.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
         if (profileMenuItem != null) profileMenuItem.updateColor();
 
@@ -1355,6 +1577,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (bioEditor != null && bioEditor.getVisibility() == View.VISIBLE && !simpleActionBar.isSearchFieldVisible()) {
+            if (invoked && !bioSaving) closeBioEditor();
+            return false;
+        }
         if (simpleActionBar.isSearchFieldVisible()) {
             if (invoked) simpleActionBar.closeSearchField();
             return false;
