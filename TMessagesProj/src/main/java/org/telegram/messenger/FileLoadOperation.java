@@ -66,6 +66,15 @@ public class FileLoadOperation {
     private static final long DOWNLOAD_TEST_PEER_HOLD_MS = 6000;
     private boolean downloadTestSkipWarmupWindow;
     private int downloadTestPeers;
+    private boolean downloadTestShared;
+    // V8 experiment: coordinate only eligible ordinary downloads on the same account/DC.
+    // The native byte budget remains authoritative; never cancel existing requests.
+    private static final HashMap<String, SharedDownloadStats> sharedDownloadStats = new HashMap<>();
+    private static final class SharedDownloadStats {
+        int peers;
+        long signature, budget, started, lastActivity, bytes, latency, samples;
+    }
+    private int sharedDownloadLastQuota = -1;
     // stageQueue only. Weak keys avoid retaining completed or abandoned operations.
     // Track large operations even if they are excluded from the experiment.
     private static final java.util.WeakHashMap<FileLoadOperation, Boolean> downloadTestLargeOperations
@@ -396,7 +405,7 @@ public class FileLoadOperation {
     private File storePath;
     private File tempPath;
     private boolean isForceRequest;
-    private int priority;
+    private volatile int priority;
     private FilePathDatabase.FileMeta fileMetadata;
 
     private volatile boolean writingToFilePartsStream, closeFilePartsStreamOnWriteEnd;
@@ -2601,6 +2610,157 @@ public class FileLoadOperation {
         return true;
     }
 
+    private String sharedDownloadKey() {
+        return currentAccount + ":" + (isCdn ? cdnDatacenterId : datacenterId);
+    }
+
+    private boolean sharedDownloadEligible() {
+        return downloadTestShared && downloadTestActive && eligibleForDownloadTest()
+                && state == stateDownloading && !paused && !preFinished
+                && !requestingReference && !reuploadingCdn
+                && requestInfos != null && delayedRequestInfos != null;
+    }
+
+    private int sharedDownloadWeight() {
+        int weight = priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX ? 4
+                : priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL ? 2 : 1;
+        if (totalBytesCount - downloadedBytes <= 4L * 1024 * 1024) {
+            weight *= 2;
+        }
+        return weight;
+    }
+
+    private int sharedDownloadDemand() {
+        long remaining = Math.max(0, totalBytesCount - downloadedBytes);
+        return (int) Math.min(currentMaxDownloadRequests,
+                Math.max(1, (remaining + currentDownloadChunkSize - 1) / currentDownloadChunkSize));
+    }
+
+    private SharedDownloadStats updateSharedDownloadStats(String key, int peers, long signature, long budget) {
+        long now = SystemClock.elapsedRealtime();
+        SharedDownloadStats stats = sharedDownloadStats.get(key);
+        if (stats == null) {
+            if (sharedDownloadStats.size() >= 64) {
+                sharedDownloadStats.clear();
+            }
+            stats = new SharedDownloadStats();
+            sharedDownloadStats.put(key, stats);
+        }
+        if (stats.peers != peers || stats.signature != signature || stats.budget != budget
+                || now - stats.lastActivity > 10000) {
+            stats.peers = peers;
+            stats.signature = signature;
+            stats.budget = budget;
+            stats.started = now;
+            stats.bytes = stats.latency = stats.samples = 0;
+            downloadTestLog("sharedGroup dc=" + key + " peers=" + peers + " budgetKiB=" + budget / 1024);
+        }
+        stats.lastActivity = now;
+        return stats;
+    }
+
+    // Weighted, work-conserving allocation of complete chunk slots. Every participating
+    // file gets one slot first; unused demand is redistributed instead of reserved.
+    // Only new requests are gated; old windows are allowed to drain naturally.
+    private int sharedDownloadAllowance(int nativeCount) {
+        if (!sharedDownloadEligible()) {
+            return nativeCount;
+        }
+        final String key = sharedDownloadKey();
+        final ArrayList<FileLoadOperation> members = new ArrayList<>();
+        long signature = 0, budget = 0, inFlight = 0, minimum = 0;
+        for (FileLoadOperation other : downloadTestLargeOperations.keySet()) {
+            if (other == null || !other.sharedDownloadEligible() || !key.equals(other.sharedDownloadKey())) {
+                continue;
+            }
+            members.add(other);
+            signature += System.identityHashCode(other);
+            budget = Math.max(budget, (long) other.downloadTestMax * other.downloadTestChunk);
+            minimum += other.currentDownloadChunkSize;
+            for (RequestInfo request : other.requestInfos) {
+                inFlight += request.chunkSize;
+            }
+        }
+        updateSharedDownloadStats(key, members.size(), signature, budget);
+        if (members.size() < 2 || minimum > budget) {
+            sharedDownloadLastQuota = -1;
+            return nativeCount;
+        }
+        // Stable tie-breaking makes all callers compute the same allocation.
+        members.sort((a, b) -> Integer.compare(System.identityHashCode(a), System.identityHashCode(b)));
+        int index = members.indexOf(this);
+        if (index < 0) {
+            return nativeCount;
+        }
+        int n = members.size();
+        int[] quota = new int[n], demand = new int[n], weights = new int[n], chunks = new int[n];
+        long unassigned = budget - minimum;
+        for (int i = 0; i < n; i++) {
+            FileLoadOperation other = members.get(i);
+            quota[i] = 1;
+            demand[i] = other.sharedDownloadDemand();
+            weights[i] = other.sharedDownloadWeight();
+            chunks[i] = other.currentDownloadChunkSize;
+        }
+        while (unassigned > 0) {
+            int best = -1;
+            for (int i = 0; i < n; i++) {
+                if (quota[i] >= demand[i] || chunks[i] > unassigned) {
+                    continue;
+                }
+                if (best < 0 || (long) (quota[i] + 1) * chunks[i] * weights[best]
+                        < (long) (quota[best] + 1) * chunks[best] * weights[i]) {
+                    best = i;
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            quota[best]++;
+            unassigned -= chunks[best];
+        }
+        int target = quota[index];
+        if (sharedDownloadLastQuota != target) {
+            sharedDownloadLastQuota = target;
+            downloadTestLog("sharedQuota peers=" + n + " weight=" + weights[index] + " slots=" + target
+                    + " quotaKiB=" + (long) target * currentDownloadChunkSize / 1024
+                    + " budgetKiB=" + budget / 1024);
+        }
+        int ownAvailable = Math.max(0, target - requestInfos.size() - delayedRequestInfos.size());
+        int groupAvailable = (int) (Math.max(0, budget - inFlight) / currentDownloadChunkSize);
+        return Math.min(nativeCount, Math.min(ownAvailable, groupAvailable));
+    }
+
+    private void sampleSharedDownload(RequestInfo info, int bytes) {
+        if (!sharedDownloadEligible() || info.downloadTestSentAt == 0 || info.cancelling || info.cancelled) {
+            return;
+        }
+        String key = sharedDownloadKey();
+        SharedDownloadStats stats = sharedDownloadStats.get(key);
+        if (stats == null || stats.peers < 2) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - stats.lastActivity > 10000) {
+            stats.started = now;
+            stats.bytes = stats.latency = stats.samples = 0;
+        }
+        stats.lastActivity = now;
+        stats.bytes += bytes;
+        stats.latency += Math.max(0, now - info.downloadTestSentAt);
+        stats.samples++;
+        long duration = now - stats.started;
+        if (duration >= 6000 && stats.samples >= 3) {
+            downloadTestLog("sharedSample dc=" + key + " peers=" + stats.peers
+                    + " windowMs=" + duration + " bytes=" + stats.bytes
+                    + " totalKiBps=" + Math.round(stats.bytes * 1000.0 / duration / 1024)
+                    + " avgRequestMs=" + stats.latency / stats.samples
+                    + " budgetKiB=" + stats.budget / 1024 + " samples=" + stats.samples);
+            stats.started = now;
+            stats.bytes = stats.latency = stats.samples = 0;
+        }
+    }
+
     private boolean downloadTestFreshHistory(long now, double rate) {
         long[] remembered = downloadTestHistory.get(downloadTestHistoryKey());
         return remembered != null && remembered.length >= 3
@@ -2775,6 +2935,11 @@ public class FileLoadOperation {
                 downloadTestAdaptive = true;
             }
             downloadTestSweep = new File(dir, "origram-download-sweep").exists();
+            downloadTestShared = !downloadTestAuto && !downloadTestSweep
+                    && new File(dir, "origram-download-v8").exists();
+            if (downloadTestShared) {
+                downloadTestAdaptive = true;
+            }
             if (downloadTestSweep) {
                 downloadTestAdaptive = false;
                 downloadTestAuto = false;
@@ -2790,7 +2955,7 @@ public class FileLoadOperation {
         downloadTestStart = now;
         downloadTestStartBytes = downloadedBytes;
         downloadTestNetwork = currentDownloadTestNetwork();
-        downloadTestLog("start v=7 mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
+        downloadTestLog("start v=" + (downloadTestShared ? 8 : 7) + " mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
                 + " bytes=" + totalBytesCount + " alreadyDownloaded=" + downloadedBytes
                 + " chunkKiB=" + downloadTestChunk / 1024
                 + " nativeLimit=" + downloadTestBaseline + " max=" + downloadTestMax
@@ -2801,6 +2966,7 @@ public class FileLoadOperation {
     }
 
     private void sampleDownloadTest(RequestInfo info, int bytes) {
+        sampleSharedDownload(info, bytes);
         if (!downloadTestActive || paused || state != stateDownloading || info.downloadTestSentAt == 0
                 || info.cancelling || info.cancelled || !eligibleForDownloadTest()
                 || currentDownloadChunkSize != downloadTestChunk) {
@@ -3073,6 +3239,16 @@ public class FileLoadOperation {
             if (streamPriorityStartOffset == 0 && !nextPartWasPreloaded && (!isPreloadVideoOperation || moovFound != 0) && totalBytesCount > 0) {
                 count = Math.max(0, currentMaxDownloadRequests - requestInfos.size() -
                         (useDownloadByteBudget ? delayedRequestInfos.size() : 0));
+            }
+        }
+
+        if (downloadTestShared && count > 0) {
+            count = sharedDownloadAllowance(count);
+            if (count == 0) {
+                // A completion on another operation does not wake this operation.
+                // Retry gently; the runnable already guards pause/cancellation.
+                Utilities.stageQueue.postRunnable(pacedDownloadRequest, 120);
+                return;
             }
         }
 
