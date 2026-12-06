@@ -292,6 +292,9 @@ public class ConnectionsManager extends BaseController {
     }
 
     public boolean isPushConnectionEnabled() {
+        if (ApplicationLoader.isAutomaticPushFallbackEnabled() && UserConfig.getInstance(currentAccount).isClientActivated()) {
+            return true;
+        }
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         if (preferences.contains("pushConnection")) {
             return preferences.getBoolean("pushConnection", true);

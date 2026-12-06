@@ -14311,6 +14311,10 @@ public class MessagesController extends BaseController implements NotificationCe
         getMessagesStorage().cleanup(false);
         cleanup();
         getContactsController().deleteUnknownAppAccounts();
+        if (ApplicationLoader.isAutomaticPushFallbackEnabled()) {
+            ApplicationLoader.maybeFinishAutomaticPushFallback();
+            ApplicationLoader.startPushService();
+        }
     }
 
     private void clearPushRegisterRetry() {
@@ -14390,6 +14394,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 getUserConfig().registeredForPush = true;
                 getUserConfig().saveConfig(false);
+                ApplicationLoader.maybeFinishAutomaticPushFallback();
                 return;
             }
             // Only retry transient transport/server errors, not authentication or flood-wait errors.

@@ -1867,6 +1867,7 @@ public class PushListenerController {
             if (TextUtils.isEmpty(SharedConfig.pushString) || SharedConfig.pushType != PUSH_TYPE_FIREBASE) {
                 SharedConfig.pushStringStatus = "__FIREBASE_FAILED__";
                 PushListenerController.sendRegistrationToServer(getPushType(), null);
+                ApplicationLoader.setAutomaticPushFallback(true);
             }
             // Never invalidate a previously working FCM token just because refresh failed.
             if (tokenRetryIndex < TOKEN_RETRY_DELAYS_MS.length) {

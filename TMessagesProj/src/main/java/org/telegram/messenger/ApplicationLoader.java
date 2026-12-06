@@ -379,7 +379,69 @@ public class ApplicationLoader extends Application {
         NotificationCenter.sanitize();
     });
 
+    private static SharedPreferences automaticPushPreferences() {
+        return applicationContext.getSharedPreferences("origram_push", Context.MODE_PRIVATE);
+    }
+
+    public static boolean isAutomaticPushFallbackEnabled() {
+        return applicationContext != null
+                && automaticPushPreferences().getBoolean("automatic_fallback", false);
+    }
+
+    private static boolean hasActivePushAccount() {
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            UserConfig config = UserConfig.getInstance(account);
+            config.loadConfig();
+            if (config.isClientActivated()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Called on the main thread after push initialization or a registration response.
+    public static void setAutomaticPushFallback(boolean enabled) {
+        if (isAutomaticPushFallbackEnabled() == enabled) {
+            return;
+        }
+        automaticPushPreferences().edit().putBoolean("automatic_fallback", enabled).apply();
+        refreshAutomaticPushConnections();
+        startPushService();
+    }
+
+    public static void refreshAutomaticPushConnections() {
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (UserConfig.getInstance(account).isClientActivated()) {
+                ConnectionsManager connection = ConnectionsManager.getInstance(account);
+                connection.setPushConnectionEnabled(connection.isPushConnectionEnabled());
+            }
+        }
+    }
+
+    public static void maybeFinishAutomaticPushFallback() {
+        if (!isAutomaticPushFallbackEnabled() || !"".equals(SharedConfig.pushStringStatus)
+                || android.text.TextUtils.isEmpty(SharedConfig.pushString)) {
+            return;
+        }
+        boolean hasActive = false;
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            UserConfig config = UserConfig.getInstance(account);
+            if (config.isClientActivated()) {
+                hasActive = true;
+                if (!config.registeredForPush) {
+                    return;
+                }
+            }
+        }
+        if (hasActive) {
+            setAutomaticPushFallback(false);
+        }
+    }
+
     public static boolean isPushServiceEnabled() {
+        if (isAutomaticPushFallbackEnabled() && hasActivePushAccount()) {
+            return true;
+        }
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         boolean enabled;
         if (preferences.contains("pushService")) {
@@ -438,6 +500,7 @@ public class ApplicationLoader extends Application {
                 }
                 SharedConfig.pushStringStatus = "__NO_GOOGLE_PLAY_SERVICES__";
                 PushListenerController.sendRegistrationToServer(getPushProvider().getPushType(), null);
+                setAutomaticPushFallback(true);
             }
         }, 1000);
     }

@@ -265,6 +265,12 @@ public class UserConfig extends BaseController {
             currentUser = user;
             clientUserId = user.id;
             checkPremiumSelf(oldUser, user);
+            if (oldUser == null && ApplicationLoader.isAutomaticPushFallbackEnabled()) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    ApplicationLoader.refreshAutomaticPushConnections();
+                    ApplicationLoader.startPushService();
+                });
+            }
         }
     }
 
