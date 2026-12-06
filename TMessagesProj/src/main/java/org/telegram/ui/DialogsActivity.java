@@ -4816,6 +4816,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         floatingButton3 = new FragmentFloatingButton(context, resourceProvider);
         contentView.addView(floatingButton3, FragmentFloatingButton.createDefaultLayoutParams());
+        if (origramUpdateButton != null) {
+            floatingButton3.setButtonVisibilityFactorListener(this::updateFloatingButtonOffset);
+            floatingButtonStories.setButtonVisibilityFactorListener(this::updateFloatingButtonOffset);
+        }
         floatingButton3.setOnClickListener(v -> {
             if (parentLayout != null && parentLayout.isInPreviewMode()) {
                 finishPreviewFragment();
@@ -9405,8 +9409,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (origramUpdateButton != null) {
             float offset = 0;
-            if (floatingButton3 != null && floatingButton3.getButtonVisible()) offset += dp(52);
-            if (floatingButtonStories != null && floatingButtonStories.getButtonVisible()) offset += dp(52);
+            // Follow the existing visibility animation rather than its boolean target.
+            // Base offsets (navigation bar, pan and other moving UI) remain immediate.
+            if (floatingButton3 != null) offset += dp(52) * floatingButton3.getButtonVisibilityFactor();
+            if (floatingButtonStories != null) offset += dp(52) * floatingButtonStories.getButtonVisibilityFactor();
             origramUpdateButton.setTranslationY(baseTranslationY - offset);
         }
         if (floatingButton3 != null) {

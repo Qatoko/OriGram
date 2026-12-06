@@ -12159,6 +12159,7 @@
     <string name="OriGramSystemIconDownload">Download APK</string>
     <string name="OriGramSystemIconSearching">Looking for this build…</string>
     <string name="OriGramSystemIconDownloading">Downloading APK…</string>
+    <string name="OriGramUpdateDownloading">Downloading update…</string>
     <string name="OriGramSystemIconChecking">Checking the APK signature…</string>
     <string name="OriGramSystemIconUnavailable">This icon variant is not available for the installed build yet.</string>
     <string name="OriGramSystemIconNoChannel">The build channel is not available to the current account.</string>

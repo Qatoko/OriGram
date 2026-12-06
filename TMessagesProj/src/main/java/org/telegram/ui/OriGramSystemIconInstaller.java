@@ -459,9 +459,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             center.addObserver(this, NotificationCenter.fileLoadFailed);
             center.addObserver(this, NotificationCenter.fileLoadProgressChanged);
             observing = true;
-            setProgressMessage(text(R.string.OriGramSystemIconDownloading));
+            setProgressMessage(text(updateSheet != null ? R.string.OriGramUpdateDownloading : R.string.OriGramSystemIconDownloading));
             downloadedBytes = -1;
             totalBytes = document.size;
+            if (updateSheet != null) {
+                updateSheet.setDownloadAmount(AndroidUtilities.formatFileSize(0) + " / " + AndroidUtilities.formatFileSize(totalBytes));
+                updateSheet.setDownloadStats("—", "—");
+            }
             sampleTime = 0;
             downloadSpeed = 0;
             speedMeasured = false;
@@ -497,6 +501,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 downloadedBytes = loaded;
                 totalBytes = total;
                 setDownloadProgress((int) Math.min(100, loaded * 100.0 / total));
+                if (updateSheet != null) {
+                    updateSheet.setDownloadAmount(AndroidUtilities.formatFileSize(loaded) + " / " + AndroidUtilities.formatFileSize(total));
+                }
             }
         }
     }
@@ -523,9 +530,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         String remaining = downloadSpeed >= 1
                 ? AndroidUtilities.formatDuration((int) Math.min(864000, Math.ceil((totalBytes - downloadedBytes) / downloadSpeed)), true)
                 : "—";
-        setProgressMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
-                + AndroidUtilities.formatFileSize(downloadedBytes) + " / " + AndroidUtilities.formatFileSize(totalBytes) + "\n"
-                + speed + "  •  " + String.format(text(R.string.OriGramDownloadRemaining), remaining));
+        if (updateSheet != null) {
+            updateSheet.setDownloadStats(speed, "—".equals(remaining) ? remaining : "≈ " + remaining);
+        } else {
+            setProgressMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
+                    + AndroidUtilities.formatFileSize(downloadedBytes) + " / " + AndroidUtilities.formatFileSize(totalBytes) + "\n"
+                    + speed + "  •  " + String.format(text(R.string.OriGramDownloadRemaining), remaining));
+        }
     }
 
     private void verify(File file) {

@@ -48,6 +48,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     private final Theme.ResourcesProvider resourcesProvider;
     private ArrayList<View> additionalContentViews;
     private final boolean isSubButton;
+    private Runnable buttonVisibilityFactorListener;
 
     public FragmentFloatingButton(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
         this(context, resourcesProvider, false);
@@ -115,6 +116,14 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         return animatorButtonVisible.getValue();
     }
 
+    public float getButtonVisibilityFactor() {
+        return animatorButtonVisible.getFloatValue();
+    }
+
+    public void setButtonVisibilityFactorListener(Runnable listener) {
+        buttonVisibilityFactorListener = listener;
+    }
+
     public boolean getProgressVisible() {
         return animatorProgressVisible.getValue();
     }
@@ -125,6 +134,9 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             setAnimatedVisibility(this, factor);
             setClickable(factor >= 0.99f);
             setAdditionalTranslationY(dp(isSubButton ? 64 : 40) * (1f - factor));
+            if (buttonVisibilityFactorListener != null) {
+                buttonVisibilityFactorListener.run();
+            }
         } else if (id == ANIMATOR_ID_PROGRESS_VISIBLE) {
             setAnimatedVisibility(progressView, factor);
             setAnimatedVisibility(imageView, 1f - factor);

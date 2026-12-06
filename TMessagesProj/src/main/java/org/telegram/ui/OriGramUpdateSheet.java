@@ -1,9 +1,9 @@
 package org.telegram.ui;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -25,6 +25,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final LinearLayout actions;
     private final LinearLayout download;
     private final TextView updateButton, hideButton, allButton, status, percent, cancelButton;
+    private final TextView amount, speed, remaining;
+    private final LinearLayout progressTop, progressBottom;
     private final LineProgressView line;
 
     private static int dp(float value) {
@@ -59,22 +61,31 @@ public final class OriGramUpdateSheet extends BottomSheet {
         TextView title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
         content.addView(title, LayoutHelper.createLinear(-1, -2));
-        String versionText = BuildVars.ORIGRAM_VERSION.equals(version)
-                ? "OriGram v" + version + " · " + commit
-                : BuildVars.ORIGRAM_VERSION + " → " + version;
-        TextView subtitle = label(versionText, 14, Theme.key_dialogTextGray2, false);
-        subtitle.setGravity(Gravity.CENTER);
-        content.addView(subtitle, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
+        String currentVersion = displayVersion(BuildVars.ORIGRAM_VERSION);
+        String targetVersion = displayVersion(version);
+        LinearLayout versions = new LinearLayout(context);
+        versions.setGravity(Gravity.CENTER);
+        versions.setOrientation(LinearLayout.HORIZONTAL);
+        if (!currentVersion.equals(targetVersion)) {
+            versions.addView(label(currentVersion, 14, Theme.key_dialogTextGray2, false));
+            TextView arrow = label("→", 14, Theme.key_dialogTextGray2, false);
+            versions.addView(arrow, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL, 8, 0, 8, 0));
+        }
+        versions.addView(label(targetVersion, 14, Theme.key_windowBackgroundWhiteValueText, true));
+        content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
 
         if (changes != null && !changes.isEmpty()) {
-            content.addView(label(text(R.string.OriGramUpdateChanges), 16, Theme.key_dialogTextBlack, true),
-                    LayoutHelper.createLinear(-1, -2));
-            content.addView(label(changes, 14, Theme.key_dialogTextGray2, false),
-                    LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 5, 0, 16));
+            TextView changesTitle = label(text(R.string.OriGramUpdateChanges), 16, Theme.key_dialogTextBlack, true);
+            changesTitle.setGravity(Gravity.CENTER);
+            content.addView(changesTitle, LayoutHelper.createLinear(-1, -2));
+            TextView changesText = label(changes, 14, Theme.key_dialogTextGray2, false);
+            changesText.setGravity(Gravity.CENTER);
+            content.addView(changesText, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 5, 0, 16));
         }
         if (fallback) {
-            content.addView(label(text(R.string.OriGramUpdateFallback), 14, Theme.key_dialogTextGray2, false),
-                    LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 16));
+            TextView fallbackText = label(text(R.string.OriGramUpdateFallback), 14, Theme.key_dialogTextGray2, false);
+            fallbackText.setGravity(Gravity.CENTER);
+            content.addView(fallbackText, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 16));
         }
 
         actions = new LinearLayout(context);
@@ -99,18 +110,50 @@ public final class OriGramUpdateSheet extends BottomSheet {
         download.setVisibility(View.GONE);
         content.addView(download, LayoutHelper.createLinear(-1, -2));
         status = label("", 14, Theme.key_dialogTextGray2, false);
+        status.setGravity(Gravity.CENTER);
         download.addView(status, LayoutHelper.createLinear(-1, -2));
+
+        amount = metric("—", false, false);
+        percent = metric("0%", true, true);
+        progressTop = metricRow(amount, percent);
+        download.addView(progressTop, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 10, 0, 0));
+
         line = new LineProgressView(context);
         line.setProgressColor(color(Theme.key_windowBackgroundWhiteValueText));
         line.setBackColor(color(Theme.key_windowBackgroundGray));
         line.setProgress(0, false);
-        download.addView(line, LayoutHelper.createLinear(-1, 4, Gravity.TOP, 0, 12, 0, 6));
-        percent = label("0%", 13, Theme.key_dialogTextGray2, false);
-        percent.setGravity(Gravity.RIGHT);
-        download.addView(percent, LayoutHelper.createLinear(-1, -2));
+        download.addView(line, LayoutHelper.createLinear(-1, 4, Gravity.TOP, 0, 6, 0, 6));
+
+        speed = metric("—", false, false);
+        remaining = metric("—", true, false);
+        progressBottom = metricRow(speed, remaining);
+        download.addView(progressBottom, LayoutHelper.createLinear(-1, -2));
         cancelButton = button(text(R.string.Cancel), false);
         download.addView(cancelButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 10, 0, 0));
         setCustomView(scroll);
+    }
+
+    private static String displayVersion(String value) {
+        if (value == null || value.isEmpty()) return "—";
+        return value.startsWith("v") || value.startsWith("V") ? value : "v" + value;
+    }
+
+    private TextView metric(String value, boolean right, boolean bold) {
+        TextView view = label(value, 13, Theme.key_dialogTextGray2, bold);
+        view.setGravity((right ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setFontFeatureSettings("tnum");
+        return view;
+    }
+
+    private LinearLayout metricRow(TextView left, TextView right) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+        return row;
     }
 
     private int color(int key) {
@@ -146,11 +189,27 @@ public final class OriGramUpdateSheet extends BottomSheet {
         setCanDismissWithSwipe(false);
         setCanDismissWithTouchOutside(false);
         cancelButton.setOnClickListener(v -> cancel.run());
-        status.setText(value);
+        setDownloadMessage(value);
     }
 
     public void setDownloadMessage(String value) {
         status.setText(value);
+        boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
+        progressTop.setVisibility(downloading ? View.VISIBLE : View.GONE);
+        progressBottom.setVisibility(downloading ? View.VISIBLE : View.GONE);
+        if (!downloading) {
+            speed.setText("—");
+            remaining.setText("—");
+        }
+    }
+
+    public void setDownloadAmount(String value) {
+        if (!TextUtils.equals(amount.getText(), value)) amount.setText(value);
+    }
+
+    public void setDownloadStats(String speedText, String remainingText) {
+        speed.setText(speedText);
+        remaining.setText(remainingText);
     }
 
     public void setDownloadProgress(int value) {

@@ -287,6 +287,7 @@
     <string name="OriGramSystemIconDownload">Скачать APK</string>
     <string name="OriGramSystemIconSearching">Поиск сборки…</string>
     <string name="OriGramSystemIconDownloading">Загрузка APK…</string>
+    <string name="OriGramUpdateDownloading">Загрузка обновления…</string>
     <string name="OriGramSystemIconChecking">Проверка подписи APK…</string>
     <string name="OriGramSystemIconUnavailable">APK с этой иконкой для установленной сборки пока недоступен.</string>
     <string name="OriGramSystemIconNoChannel">Канал сборок недоступен текущему аккаунту.</string>
