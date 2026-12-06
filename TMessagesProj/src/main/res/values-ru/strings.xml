@@ -272,4 +272,6 @@
     <string name="OriGramPushGateway">Шлюз Web Push</string>
     <string name="OriGramPushGatewayInfo">Укажите доверенный HTTPS-шлюз aesgcm-proxy. Шлюз получает адрес провайдера и зашифрованные данные уведомлений. OriGram не выбирает шлюз автоматически.</string>
     <string name="OriGramPushInvalidGateway">Введите корректный HTTPS-адрес шлюза.</string>
+    <string name="OriGramDisableNotificationDelay">Отключить задержку уведомлений</string>
+    <string name="OriGramDisableNotificationDelayInfo">Показывать уведомления сразу после получения сообщений, не дожидаясь их группировки.</string>
 </resources>

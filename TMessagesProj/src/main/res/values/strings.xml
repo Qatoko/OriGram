@@ -12144,4 +12144,6 @@
     <string name="OriGramPushGateway">Web Push gateway</string>
     <string name="OriGramPushGatewayInfo">Enter a trusted HTTPS aesgcm-proxy gateway. The gateway receives the distributor endpoint and encrypted notification data. OriGram does not select a gateway automatically.</string>
     <string name="OriGramPushInvalidGateway">Enter a valid HTTPS gateway address.</string>
+    <string name="OriGramDisableNotificationDelay">Disable notification delay</string>
+    <string name="OriGramDisableNotificationDelayInfo">Show notifications immediately without waiting to group incoming messages.</string>
 </resources>

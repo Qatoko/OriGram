@@ -3456,6 +3456,11 @@ public class NotificationsController extends BaseController implements Notificat
 
     private void scheduleNotificationDelay(boolean onlineReason) {
         try {
+            if (getAccountInstance().getNotificationsSettings().getBoolean("OriGramDisableNotificationDelay", true)) {
+                notificationsQueue.cancelRunnable(notificationDelayRunnable);
+                notificationDelayRunnable.run();
+                return;
+            }
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("delay notification start, onlineReason = " + onlineReason);
             }

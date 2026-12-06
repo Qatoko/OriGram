@@ -105,6 +105,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     private int accountsInfoRow;
 
     private int pushProviderRow;
+    private int disableNotificationDelayRow;
     private int notificationsServiceRow;
     private int notificationsServiceConnectionRow;
 
@@ -217,6 +218,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         otherSection2Row = rowCount++;
 
         otherSectionRow = rowCount++;
+        disableNotificationDelayRow = rowCount++;
         pushProviderRow = rowCount++;
         notificationsServiceRow = rowCount++;
         notificationsServiceConnectionRow = rowCount++;
@@ -734,6 +736,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 editor.putBoolean("badgeNumberMessages", getNotificationsController().showBadgeMessages);
                 editor.commit();
                 getNotificationsController().updateBadge();
+            } else if (position == disableNotificationDelayRow) {
+                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
+                enabled = preferences.getBoolean("OriGramDisableNotificationDelay", true);
+                preferences.edit().putBoolean("OriGramDisableNotificationDelay", !enabled).apply();
             } else if (position == pushProviderRow) {
                 showPushProviderPicker();
                 return;
@@ -1034,6 +1040,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         checkCell.setTextAndCheck(getString("PinnedMessages", R.string.PinnedMessages), preferences.getBoolean("PinnedMessages", true), false);
                     } else if (position == androidAutoAlertRow) {
                         checkCell.setTextAndCheck("Android Auto", preferences.getBoolean("EnableAutoNotifications", false), true);
+                    } else if (position == disableNotificationDelayRow) {
+                        checkCell.setTextAndValueAndCheck(getString(R.string.OriGramDisableNotificationDelay), getString(R.string.OriGramDisableNotificationDelayInfo), preferences.getBoolean("OriGramDisableNotificationDelay", true), true, true);
                     } else if (position == notificationsServiceRow) {
                         checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get()), true, true);
                     } else if (position == notificationsServiceConnectionRow) {
@@ -1223,7 +1231,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     position == inappPreviewRow || position == contactJoinedRow || position == pinnedMessageRow ||
                     position == notificationsServiceRow || position == badgeNumberMutedRow || position == badgeNumberMessagesRow ||
                     position == badgeNumberShowRow || position == inappPriorityRow || position == inchatSoundRow ||
-                    position == androidAutoAlertRow || position == accountsAllRow) {
+                    position == androidAutoAlertRow || position == accountsAllRow || position == disableNotificationDelayRow) {
                 return 1;
             } else if (position == resetNotificationsRow) {
                 return 2;
