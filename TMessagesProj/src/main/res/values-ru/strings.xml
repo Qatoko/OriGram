@@ -282,7 +282,7 @@
     <string name="OriGramIconVintage">Винтаж</string>
     <string name="OriGramIconTelegram">Telegram</string>
     <string name="OriGramSystemIcon">Системная иконка</string>
-    <string name="OriGramSystemIconInfo">Изменять иконку во всей системе через установку APK.</string>
+    <string name="OriGramSystemIconInfo">Изменять иконку во всей системе через установку APK</string>
     <string name="OriGramSystemIconConfirm">Скачать и установить APK с этой иконкой? Аккаунты и настройки сохранятся.</string>
     <string name="OriGramSystemIconDownload">Скачать APK</string>
     <string name="OriGramSystemIconSearching">Поиск сборки…</string>
