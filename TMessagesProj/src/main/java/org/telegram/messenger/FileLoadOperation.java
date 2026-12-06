@@ -61,6 +61,13 @@ public class FileLoadOperation {
     private int downloadTestSamples, downloadTestPreviousLimit, downloadTestEpoch;
     private double downloadTestPreviousRate, downloadTestStableRate;
     private boolean downloadTestWasPaused;
+    private boolean downloadTestSweep;
+    private int downloadTestSweepIndex;
+    private long downloadTestPhaseMeasuredBytes, downloadTestPhaseMeasuredMs, downloadTestPhaseLatency, downloadTestPhaseSamples;
+    // Alternate fixed byte windows, including full-budget references. The native budget
+    // remains the upper bound even on accounts with a smaller allowance.
+    private static final int[] DOWNLOAD_TEST_SWEEP_MIB = {16, 4, 8, 2, 16, 8, 4, 2};
+    private static final long DOWNLOAD_TEST_SWEEP_MS = 40000;
     private boolean downloadTestPreferDown, downloadTestDirectChunks;
     private String downloadTestNetwork = "unknown";
     private int downloadTestStableWindows, downloadTestProbeWindows;
@@ -96,9 +103,13 @@ public class FileLoadOperation {
                     downloadTestSettleUntil = now + 2000;
                 }
             }
-            if (downloadTestAuto && now - downloadTestPhaseStart >= DOWNLOAD_TEST_PHASE_MS) {
+            if ((downloadTestSweep || downloadTestAuto) && now - downloadTestPhaseStart
+                    >= (downloadTestSweep ? DOWNLOAD_TEST_SWEEP_MS : DOWNLOAD_TEST_PHASE_MS)) {
                 logDownloadTestPhase("switch", now);
-                beginDownloadTestPhase(!downloadTestAdaptive, now);
+                if (downloadTestSweep) {
+                    downloadTestSweepIndex = (downloadTestSweepIndex + 1) % DOWNLOAD_TEST_SWEEP_MIB.length;
+                }
+                beginDownloadTestPhase(downloadTestSweep ? false : !downloadTestAdaptive, now);
                 // Only fill newly available slots. Never cancel existing requests.
                 if (requestInfos.size() < currentMaxDownloadRequests) {
                     startDownloadRequest(-1);
@@ -2500,8 +2511,8 @@ public class FileLoadOperation {
         if (remembered != null && now - remembered[1] < 600000) {
             return Math.max(Math.min(2, downloadTestMax), Math.min(downloadTestMax, (int) remembered[0]));
         }
-        // About 1.5 MiB outstanding at first, bounded by the native budget.
-        return Math.max(1, Math.min(downloadTestMax, Math.max(4, 1536 * 1024 / downloadTestChunk)));
+        // Start at 4 MiB rather than underfilling the pipe with 1.5 MiB.
+        return Math.max(1, Math.min(downloadTestMax, Math.max(4, 4 * 1024 * 1024 / downloadTestChunk)));
     }
 
     private void rememberDownloadTestLimit(long now) {
@@ -2546,27 +2557,51 @@ public class FileLoadOperation {
         resetDownloadTestWindow(now);
     }
 
+    private String downloadTestMode() {
+        return downloadTestSweep ? "fixed" : downloadTestAdaptive ? "adaptive" : "baseline";
+    }
+
+    private int downloadTestSweepLimit() {
+        return Math.max(1, Math.min(downloadTestBaseline,
+                DOWNLOAD_TEST_SWEEP_MIB[downloadTestSweepIndex] * 1024 * 1024 / downloadTestChunk));
+    }
+
     private void beginDownloadTestPhase(boolean adaptive, long now) {
-        downloadTestAdaptive = adaptive;
+        downloadTestAdaptive = adaptive && !downloadTestSweep;
         downloadTestPhase++;
         downloadTestPhaseStart = now;
         downloadTestPhaseBytes = downloadedBytes;
+        downloadTestPhaseMeasuredBytes = 0;
+        downloadTestPhaseMeasuredMs = 0;
+        downloadTestPhaseLatency = 0;
+        downloadTestPhaseSamples = 0;
         downloadTestLastSample = now;
         downloadTestLastStall = now;
         clearDownloadTestProbe(now);
-        setDownloadTestLimit(adaptive ? initialDownloadTestLimit(now) : downloadTestBaseline, now);
-        downloadTestLog("phase=" + downloadTestPhase + " mode=" + (adaptive ? "adaptive" : "baseline")
+        setDownloadTestLimit(downloadTestSweep ? downloadTestSweepLimit()
+                : downloadTestAdaptive ? initialDownloadTestLimit(now) : downloadTestBaseline, now);
+        downloadTestLog("phase=" + downloadTestPhase + " mode=" + downloadTestMode()
                 + " limit=" + currentMaxDownloadRequests + " active=" + requestInfos.size()
-                + " network=" + downloadTestNetwork + " chunkKiB=" + downloadTestChunk / 1024);
+                + " network=" + downloadTestNetwork + " chunkKiB=" + downloadTestChunk / 1024
+                + " windowKiB=" + (long) currentMaxDownloadRequests * downloadTestChunk / 1024);
     }
 
     private void logDownloadTestPhase(String result, long now) {
         long duration = Math.max(1, now - downloadTestPhaseStart);
         long bytes = Math.max(0, downloadedBytes - downloadTestPhaseBytes);
         downloadTestLog("phaseEnd phase=" + downloadTestPhase + " mode="
-                + (downloadTestAdaptive ? "adaptive" : "baseline") + " result=" + result
+                + downloadTestMode() + " result=" + result
                 + " elapsedMs=" + duration + " bytes=" + bytes
-                + " avgKiBps=" + Math.round(bytes * 1000.0 / duration / 1024));
+                + " avgKiBps=" + Math.round(bytes * 1000.0 / duration / 1024)
+                + " limit=" + currentMaxDownloadRequests + " chunkKiB=" + downloadTestChunk / 1024
+                + " windowKiB=" + (long) currentMaxDownloadRequests * downloadTestChunk / 1024
+                + " measuredMs=" + downloadTestPhaseMeasuredMs
+                + " measuredBytes=" + downloadTestPhaseMeasuredBytes
+                + " settledKiBps=" + (downloadTestPhaseMeasuredMs == 0 ? 0
+                    : Math.round(downloadTestPhaseMeasuredBytes * 1000.0 / downloadTestPhaseMeasuredMs / 1024))
+                + " settledRequestMs=" + (downloadTestPhaseSamples == 0 ? 0
+                    : downloadTestPhaseLatency / downloadTestPhaseSamples)
+                + " measuredSamples=" + downloadTestPhaseSamples);
     }
 
     private void stopExcludedDownloadTest() {
@@ -2600,6 +2635,11 @@ public class FileLoadOperation {
             }
             downloadTestAdaptive = new File(dir, "origram-adaptive-download").exists();
             downloadTestAuto = new File(dir, "origram-download-auto").exists();
+            downloadTestSweep = new File(dir, "origram-download-sweep").exists();
+            if (downloadTestSweep) {
+                downloadTestAdaptive = false;
+                downloadTestAuto = false;
+            }
         } catch (Exception ignored) {
             return;
         }
@@ -2611,7 +2651,7 @@ public class FileLoadOperation {
         downloadTestStart = now;
         downloadTestStartBytes = downloadedBytes;
         downloadTestNetwork = currentDownloadTestNetwork();
-        downloadTestLog("start v=3 mode=" + (downloadTestAuto ? "auto" : downloadTestAdaptive ? "adaptive" : "baseline")
+        downloadTestLog("start v=4 mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
                 + " bytes=" + totalBytesCount + " alreadyDownloaded=" + downloadedBytes
                 + " chunkKiB=" + downloadTestChunk / 1024
                 + " nativeLimit=" + downloadTestBaseline + " max=" + downloadTestMax
@@ -2645,9 +2685,13 @@ public class FileLoadOperation {
         downloadTestLatency += Math.max(0, now - info.downloadTestSentAt);
         downloadTestSamples++;
         long duration = now - downloadTestWindow;
-        if (duration < 6000 || downloadTestSamples < 3) {
+        if (duration < (downloadTestAdaptive ? 4000 : 6000) || downloadTestSamples < 3) {
             return;
         }
+        downloadTestPhaseMeasuredBytes += downloadTestBytes;
+        downloadTestPhaseMeasuredMs += duration;
+        downloadTestPhaseLatency += downloadTestLatency;
+        downloadTestPhaseSamples += downloadTestSamples;
         double rate = downloadTestBytes * 1000.0 / Math.max(1, duration);
         long latency = downloadTestLatency / downloadTestSamples;
         int oldLimit = currentMaxDownloadRequests;
@@ -2660,26 +2704,29 @@ public class FileLoadOperation {
                 downloadTestProbeRate += rate;
                 downloadTestProbeLatency += latency;
                 reason = "probe_measuring";
-                if (downloadTestProbeWindows >= 2) {
+                boolean increasing = oldLimit > downloadTestPreviousLimit;
+                boolean earlyGain = increasing && downloadTestProbeWindows == 1
+                        && rate > downloadTestPreviousRate * 1.15;
+                if (downloadTestProbeWindows >= 2 || earlyGain) {
                     double probeRate = downloadTestProbeRate / downloadTestProbeWindows;
                     long probeLatency = Math.round(downloadTestProbeLatency / downloadTestProbeWindows);
-                    boolean increasing = oldLimit > downloadTestPreviousLimit;
+                    // Throughput is the primary objective; latency breaks near ties.
                     boolean keep = increasing
                             ? probeRate > downloadTestPreviousRate * 1.05
-                                && (probeLatency <= downloadTestPreviousLatency * 1.5 + 80
-                                    || probeRate > downloadTestPreviousRate * 1.20)
-                            : probeRate >= downloadTestPreviousRate * 0.95
+                            : probeRate >= downloadTestPreviousRate * 0.97
                                 && probeLatency <= downloadTestPreviousLatency * 1.10 + 50;
                     if (keep) {
                         reason = "probe_kept";
                         downloadTestStableRate = probeRate;
                         downloadTestStableLatency = probeLatency;
-                        downloadTestStableWindows = 2;
-                        // After an accepted increase, try decreasing next; after an accepted
-                        // decrease, keep searching downward until throughput actually suffers.
-                        downloadTestPreferDown = true;
-                        downloadTestProbeAfter = now + 6000;
-                        rememberDownloadTestLimit(now);
+                        downloadTestStableWindows = downloadTestProbeWindows;
+                        // Keep climbing when bandwidth improves; search downward once
+                        // growth stalls. A successful decrease may be followed by another.
+                        downloadTestPreferDown = !increasing;
+                        downloadTestProbeAfter = now + (increasing ? 0 : 8000);
+                        if (downloadTestStableWindows >= 2) {
+                            rememberDownloadTestLimit(now);
+                        }
                     } else {
                         nextLimit = downloadTestPreviousLimit;
                         reason = "probe_reverted";
@@ -2687,7 +2734,7 @@ public class FileLoadOperation {
                         downloadTestStableLatency = downloadTestPreviousLatency;
                         downloadTestStableWindows = 0;
                         downloadTestPreferDown = increasing;
-                        downloadTestProbeAfter = now + 12000;
+                        downloadTestProbeAfter = now + (increasing ? 8000 : 12000);
                     }
                     downloadTestLog("probeResult from=" + downloadTestPreviousLimit + " tested=" + oldLimit
                             + " referenceKiBps=" + Math.round(downloadTestPreviousRate / 1024)
@@ -2703,13 +2750,12 @@ public class FileLoadOperation {
                 boolean degraded = downloadTestStableLatency > 0
                         && latency > Math.max(800, downloadTestStableLatency * 1.5)
                         && rate < downloadTestStableRate * 0.85;
-                if (downloadTestStableWindows >= 2 && now >= downloadTestProbeAfter) {
-                    if (oldLimit > minLimit && (degraded || (latency > 1200 && rate < 1024 * 1024)
-                            || downloadTestPreferDown || oldLimit == downloadTestMax)) {
+                if (downloadTestStableWindows >= 1 && now >= downloadTestProbeAfter) {
+                    if (oldLimit > minLimit && (degraded || downloadTestPreferDown || oldLimit == downloadTestMax)) {
                         nextLimit = Math.max(minLimit, oldLimit - Math.max(1, oldLimit / 4));
                         reason = degraded ? "probe_down_congestion" : "probe_down";
                     } else if (oldLimit < downloadTestMax) {
-                        nextLimit = Math.min(downloadTestMax, oldLimit + Math.max(1, oldLimit / 3));
+                        nextLimit = Math.min(downloadTestMax, oldLimit + Math.max(1, oldLimit / 2));
                         reason = "probe_up";
                     }
                     if (nextLimit != oldLimit) {
@@ -2732,12 +2778,13 @@ public class FileLoadOperation {
                 }
             }
         }
-        downloadTestLog("sample phase=" + downloadTestPhase + " mode=" + (downloadTestAdaptive ? "adaptive" : "baseline")
+        downloadTestLog("sample phase=" + downloadTestPhase + " mode=" + downloadTestMode()
                 + " elapsedMs=" + (now - downloadTestStart) + " windowMs=" + duration + " bytes=" + downloadTestBytes
                 + " KiBps=" + Math.round(rate / 1024) + " avgRequestMs=" + latency
                 + " samples=" + downloadTestSamples + " active=" + requestInfos.size()
                 + " delayed=" + delayedRequestInfos.size() + " limit=" + oldLimit + " next=" + nextLimit
-                + " chunkKiB=" + downloadTestChunk / 1024 + " reason=" + reason);
+                + " chunkKiB=" + downloadTestChunk / 1024
+                + " windowKiB=" + (long) oldLimit * downloadTestChunk / 1024 + " reason=" + reason);
         if (nextLimit != oldLimit) {
             setDownloadTestLimit(nextLimit, now);
         } else {
