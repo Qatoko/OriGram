@@ -8,6 +8,10 @@ The project is currently in development. It is not affiliated with Telegram. The
 
 The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local in `~/.origram/` and must not be committed. The build log is written to `~/origram-build.log`. Run `python3 origram-tools/create_signing_key.py` once on the build machine to create the permanent OriGram PKCS#12 key (alias `origram`) and local certificate fingerprint. Keep `~/.origram/signing-origram.p12` and `~/.origram/signing-origram.json` private. The old signing files are not modified. Register the new package in the existing Firebase project and save its `google-services.json` to the ignored path `TMessagesProj_AppStandalone/src/afat/google-services.json` before building. The uploader checks the package and the locally pinned certificate before upload.
 
+### Local build performance
+
+The default Gradle heap is 6 GiB with at most 12 workers, parallel execution and build caching. These defaults are tuned for the current 10 GiB WSL development builder; override them locally for other machines. Native C/C++ compilation uses ccache when it is installed on the host. On Ubuntu, install it with `sudo apt install ccache`, then optionally set a cache size with `ccache --max-size=10G` and inspect hits with `ccache --show-stats`. The first cached build may be slower; subsequent recompilations can reuse cached objects. Set the CMake option `ORIGRAM_USE_CCACHE=OFF` to disable automatic detection. No cache is required to build the project.
+
 ## Upstream documentation
 
 ## Creating your Telegram Application

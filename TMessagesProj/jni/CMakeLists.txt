@@ -1,5 +1,20 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Optional host compiler cache. Preserve explicitly configured launchers and
+# keep ordinary builds working when ccache is not installed.
+option(ORIGRAM_USE_CCACHE "Use ccache for native C/C++ compilation when available" ON)
+if(ORIGRAM_USE_CCACHE)
+    find_program(ORIGRAM_CCACHE NAMES ccache NO_CMAKE_FIND_ROOT_PATH)
+    if(ORIGRAM_CCACHE)
+        if(NOT DEFINED CMAKE_C_COMPILER_LAUNCHER)
+            set(CMAKE_C_COMPILER_LAUNCHER "${ORIGRAM_CCACHE}")
+        endif()
+        if(NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
+            set(CMAKE_CXX_COMPILER_LAUNCHER "${ORIGRAM_CCACHE}")
+        endif()
+    endif()
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
