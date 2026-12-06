@@ -62,6 +62,14 @@ public class FileLoadOperation {
     private static final long DOWNLOAD_TEST_RECHECK_MS = 120000;
     private static final long DOWNLOAD_TEST_UNSTABLE_HOLD_MS = 20000;
     private static final long DOWNLOAD_TEST_HISTORY_MS = 15 * 60 * 1000;
+    private static final long DOWNLOAD_TEST_FRESH_HISTORY_MS = 120000;
+    private static final long DOWNLOAD_TEST_PEER_HOLD_MS = 6000;
+    private boolean downloadTestSkipWarmupWindow;
+    private int downloadTestPeers;
+    // stageQueue only. Weak keys avoid retaining completed or abandoned operations.
+    // Track large operations even if they are excluded from the experiment.
+    private static final java.util.WeakHashMap<FileLoadOperation, Boolean> downloadTestLargeOperations
+            = new java.util.WeakHashMap<>();
     private static final double DOWNLOAD_TEST_STABLE_RATIO = 0.75;
     private double downloadTestCalibrationMinRate, downloadTestCalibrationMaxRate;
     private double downloadTestProbeMinRate, downloadTestProbeMaxRate;
@@ -104,6 +112,7 @@ public class FileLoadOperation {
                         + " new=" + network);
                 downloadTestNetwork = network;
                 clearDownloadTestProbe(now);
+                downloadTestSkipWarmupWindow = true;
                 downloadTestHoldUntil = now + DOWNLOAD_TEST_UNSTABLE_HOLD_MS;
                 downloadTestLastSample = now;
                 downloadTestLastStall = now;
@@ -115,6 +124,11 @@ public class FileLoadOperation {
                 } else {
                     downloadTestEpoch++;
                     downloadTestSettleUntil = now + 2000;
+                }
+            }
+            if (updateDownloadTestPeers(now) && downloadTestAdaptive) {
+                if (requestInfos.size() < currentMaxDownloadRequests) {
+                    startDownloadRequest(-1);
                 }
             }
             if ((downloadTestSweep || downloadTestAuto) && now - downloadTestPhaseStart
@@ -134,7 +148,8 @@ public class FileLoadOperation {
                 downloadTestLastStall = now;
                 int old = currentMaxDownloadRequests;
                 if (downloadTestAdaptive) {
-                    downloadTestHistory.remove(downloadTestHistoryKey());
+                    // A stall invalidates the measurement, not necessarily a previously
+                    // validated hint. It must still be rechecked against a fresh reference.
                     clearDownloadTestProbe(now);
                     downloadTestHoldUntil = now + DOWNLOAD_TEST_UNSTABLE_HOLD_MS;
                     if (old != downloadTestMax) {
@@ -2559,23 +2574,69 @@ public class FileLoadOperation {
                 + ":" + downloadTestNetwork + ":" + downloadTestDirectChunks;
     }
 
+    private boolean updateDownloadTestPeers(long now) {
+        int peers = 0;
+        for (FileLoadOperation other : downloadTestLargeOperations.keySet()) {
+            if (other != null && other != this && other.state == stateDownloading
+                    && !other.paused && !other.preFinished
+                    && other.requestInfos != null && !other.requestInfos.isEmpty()) {
+                peers++;
+            }
+        }
+        if (peers == downloadTestPeers) {
+            return false;
+        }
+        downloadTestLog("peersChanged phase=" + downloadTestPhase + " old=" + downloadTestPeers
+                + " new=" + peers + " mode=" + downloadTestMode());
+        downloadTestPeers = peers;
+        if (downloadTestAdaptive) {
+            // Competing large transfers share the physical link, even across DCs.
+            // Avoid attributing their activity to a change in network capacity.
+            clearDownloadTestProbe(now);
+            downloadTestHoldUntil = Math.max(downloadTestHoldUntil, now + DOWNLOAD_TEST_PEER_HOLD_MS);
+            if (currentMaxDownloadRequests != downloadTestMax) {
+                setDownloadTestLimit(downloadTestMax, now);
+            }
+        }
+        return true;
+    }
+
+    private boolean downloadTestFreshHistory(long now, double rate) {
+        long[] remembered = downloadTestHistory.get(downloadTestHistoryKey());
+        return remembered != null && remembered.length >= 3
+                && now - remembered[1] < DOWNLOAD_TEST_FRESH_HISTORY_MS
+                && rate >= remembered[2] * 0.80 && rate <= remembered[2] * 1.20;
+    }
+
     private int firstDownloadTestCandidate(long now) {
         long[] remembered = downloadTestHistory.get(downloadTestHistoryKey());
-        if (remembered != null && now - remembered[1] < DOWNLOAD_TEST_HISTORY_MS
-                && remembered[0] < downloadTestMax) {
+        if (remembered != null && remembered.length >= 3
+                && now - remembered[1] < DOWNLOAD_TEST_HISTORY_MS
+                && remembered[0] < downloadTestMax
+                && downloadTestReferenceRate >= remembered[2] * 0.80
+                && downloadTestReferenceRate <= remembered[2] * 1.20) {
             return Math.max(Math.min(2, downloadTestMax), (int) remembered[0]);
         }
-        // Try the experimentally promising 4 MiB, or half of the native allowance
-        // on smaller budgets. Never assume a Premium-sized budget.
-        return Math.max(Math.min(2, downloadTestMax),
-                Math.min(Math.max(1, downloadTestMax / 2), 4 * 1024 * 1024 / downloadTestChunk));
+        // A 4 MiB trial worked well on the measured moderate-speed connection.
+        // On faster links choose a more conservative half-budget first trial.
+        // This is a starting guess, never a throughput-based hard cap.
+        int candidate = Math.max(1, downloadTestMax / 2);
+        if (downloadTestReferenceRate <= 5.5 * 1024 * 1024) {
+            candidate = Math.min(candidate, 4 * 1024 * 1024 / downloadTestChunk);
+        }
+        return Math.max(Math.min(2, downloadTestMax), candidate);
+    }
+
+    private boolean downloadTestHasProbeTime(long now) {
+        return !downloadTestAuto || now - downloadTestPhaseStart <= DOWNLOAD_TEST_PHASE_MS - 22000;
     }
 
     private void rememberDownloadTestLimit(long now, int limit) {
         if (downloadTestHistory.size() >= 64 && !downloadTestHistory.containsKey(downloadTestHistoryKey())) {
             downloadTestHistory.clear();
         }
-        downloadTestHistory.put(downloadTestHistoryKey(), new long[]{limit, now});
+        downloadTestHistory.put(downloadTestHistoryKey(),
+                new long[]{limit, now, Math.round(downloadTestReferenceRate)});
     }
 
     private void resetDownloadTestProbeStats() {
@@ -2644,8 +2705,15 @@ public class FileLoadOperation {
         downloadTestLastSample = now;
         downloadTestLastStall = now;
         clearDownloadTestProbe(now);
-        setDownloadTestLimit(downloadTestSweep ? downloadTestSweepLimit()
-                : downloadTestBaseline, now);
+        int targetLimit = downloadTestSweep ? downloadTestSweepLimit() : downloadTestBaseline;
+        if (downloadTestPhase == 1 || downloadTestWasPaused) {
+            downloadTestSkipWarmupWindow = true;
+            setDownloadTestLimit(targetLimit, now);
+        } else if (currentMaxDownloadRequests != targetLimit) {
+            setDownloadTestLimit(targetLimit, now);
+        }
+        // A phase boundary with the same window is not a request-window transition:
+        // do not discard outstanding completions or impose a fresh settling delay.
         downloadTestLog("phase=" + downloadTestPhase + " mode=" + downloadTestMode()
                 + " limit=" + currentMaxDownloadRequests + " active=" + requestInfos.size()
                 + " network=" + downloadTestNetwork + " chunkKiB=" + downloadTestChunk / 1024
@@ -2682,10 +2750,10 @@ public class FileLoadOperation {
             if (downloadTestActive && (!eligibleForDownloadTest() || currentDownloadChunkSize != downloadTestChunk)) {
                 stopExcludedDownloadTest();
             } else if (downloadTestActive && downloadTestWasPaused) {
-                downloadTestWasPaused = false;
                 long now = SystemClock.elapsedRealtime();
                 logDownloadTestPhase("paused", now);
                 beginDownloadTestPhase(downloadTestAdaptive, now);
+                downloadTestWasPaused = false;
                 scheduleDownloadTestTick();
             }
             return;
@@ -2722,7 +2790,7 @@ public class FileLoadOperation {
         downloadTestStart = now;
         downloadTestStartBytes = downloadedBytes;
         downloadTestNetwork = currentDownloadTestNetwork();
-        downloadTestLog("start v=6 mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
+        downloadTestLog("start v=7 mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
                 + " bytes=" + totalBytesCount + " alreadyDownloaded=" + downloadedBytes
                 + " chunkKiB=" + downloadTestChunk / 1024
                 + " nativeLimit=" + downloadTestBaseline + " max=" + downloadTestMax
@@ -2779,7 +2847,13 @@ public class FileLoadOperation {
         String reason = "measure";
         if (downloadTestAdaptive && totalBytesCount - downloadedBytes > (long) downloadTestChunk * oldLimit * 2) {
             int minLimit = Math.min(2, downloadTestMax);
-            if (now < downloadTestHoldUntil) {
+            if (downloadTestPeers > 0) {
+                nextLimit = downloadTestMax;
+                reason = "peer_hold";
+            } else if (downloadTestSkipWarmupWindow) {
+                downloadTestSkipWarmupWindow = false;
+                reason = "warmup";
+            } else if (now < downloadTestHoldUntil) {
                 nextLimit = downloadTestMax;
                 reason = "unstable_hold";
             } else if (downloadTestCalibrating) {
@@ -2795,8 +2869,12 @@ public class FileLoadOperation {
                     downloadTestCalibrationMinRate = Math.min(downloadTestCalibrationMinRate, rate);
                     downloadTestCalibrationMaxRate = Math.max(downloadTestCalibrationMaxRate, rate);
                     reason = "reference_measuring";
-                    if (downloadTestCalibrationWindows >= 3 && downloadTestCalibrationMs >= 18000) {
-                        double ratio = downloadTestCalibrationMinRate / Math.max(1, downloadTestCalibrationMaxRate);
+                    double ratio = downloadTestCalibrationMinRate / Math.max(1, downloadTestCalibrationMaxRate);
+                    double calibrationRate = downloadTestCalibrationBytes * 1000.0 / downloadTestCalibrationMs;
+                    boolean quickReference = downloadTestCalibrationWindows >= 2
+                            && downloadTestCalibrationMs >= 12000 && ratio >= 0.85
+                            && downloadTestFreshHistory(now, calibrationRate);
+                    if (quickReference || (downloadTestCalibrationWindows >= 3 && downloadTestCalibrationMs >= 18000)) {
                         if (ratio < DOWNLOAD_TEST_STABLE_RATIO) {
                             downloadTestLog("unstable referenceMinKiBps=" + Math.round(downloadTestCalibrationMinRate / 1024)
                                     + " referenceMaxKiBps=" + Math.round(downloadTestCalibrationMaxRate / 1024)
@@ -2812,7 +2890,7 @@ public class FileLoadOperation {
                             downloadTestAcceptedLimit = downloadTestMax;
                             downloadTestCalibrating = false;
                             downloadTestNextCheck = now + DOWNLOAD_TEST_RECHECK_MS;
-                            nextLimit = firstDownloadTestCandidate(now);
+                            nextLimit = downloadTestHasProbeTime(now) ? firstDownloadTestCandidate(now) : oldLimit;
                             downloadTestProbing = nextLimit < oldLimit;
                             resetDownloadTestProbeStats();
                             reason = downloadTestProbing ? "reference_ready_probe" : "reference_ready";
@@ -2820,7 +2898,8 @@ public class FileLoadOperation {
                                     + " avgRequestMs=" + downloadTestReferenceLatency + " limit=" + oldLimit
                                     + " targetKiBps=" + Math.round(downloadTestReferenceRate * DOWNLOAD_TEST_TARGET / 1024)
                                     + " minKiBps=" + Math.round(downloadTestCalibrationMinRate / 1024)
-                                    + " maxKiBps=" + Math.round(downloadTestCalibrationMaxRate / 1024));
+                                    + " maxKiBps=" + Math.round(downloadTestCalibrationMaxRate / 1024)
+                                    + " quick=" + quickReference);
                         }
                     }
                 }
@@ -2855,6 +2934,12 @@ public class FileLoadOperation {
                         reason = "probe_unstable_restore";
                     } else {
                         downloadTestRejectedLimit = Math.max(downloadTestRejectedLimit, oldLimit);
+                        long[] remembered = downloadTestHistory.get(downloadTestHistoryKey());
+                        if (remembered != null && remembered[0] == oldLimit) {
+                            // A stable rejection is evidence against this hint; an
+                            // unstable network or a stall alone is not.
+                            downloadTestHistory.remove(downloadTestHistoryKey());
+                        }
                         nextLimit = downloadTestAcceptedLimit;
                         downloadTestProbeAfter = now + 20000;
                         reason = "probe_reverted";
@@ -2890,6 +2975,7 @@ public class FileLoadOperation {
                     }
                     nextLimit = downloadTestMax;
                 } else if (now >= downloadTestProbeAfter && oldLimit > minLimit
+                        && downloadTestHasProbeTime(now)
                         && downloadTestLowWindows == 0 && downloadTestHighWindows == 0) {
                     int candidate = downloadTestRejectedLimit == 0
                             ? Math.max(minLimit, oldLimit - Math.max(1, oldLimit / 4))
@@ -2909,7 +2995,8 @@ public class FileLoadOperation {
                 + " samples=" + sampleCount + " active=" + requestInfos.size()
                 + " delayed=" + delayedRequestInfos.size() + " limit=" + oldLimit + " next=" + nextLimit
                 + " chunkKiB=" + downloadTestChunk / 1024
-                + " windowKiB=" + (long) oldLimit * downloadTestChunk / 1024 + " reason=" + reason);
+                + " windowKiB=" + (long) oldLimit * downloadTestChunk / 1024
+                + " peers=" + downloadTestPeers + " reason=" + reason);
         if (nextLimit != oldLimit) {
             setDownloadTestLimit(nextLimit, now);
         } else {
@@ -2966,6 +3053,9 @@ public class FileLoadOperation {
             state = stateDownloading;
         }
         if (state == stateDownloading && !paused) {
+            if (totalBytesCount > 20L * 1024 * 1024) {
+                downloadTestLargeOperations.put(this, Boolean.TRUE);
+            }
             prepareDownloadTest();
         }
         if (paused || reuploadingCdn || state != stateDownloading || requestingReference ||
