@@ -248,7 +248,7 @@ public final class FingerprintManagerCompat {
         public void authenticate(Context context, CryptoObject crypto, int flags,
                                  CancellationSignal cancel, AuthenticationCallback callback, Handler handler) {
             FingerprintManagerCompatApi23.authenticate(context, wrapCryptoObject(crypto), flags,
-                    cancel != null ? cancel.getCancellationSignalObject() : null,
+                    cancel,
                     wrapCallback(callback), handler);
         }
 

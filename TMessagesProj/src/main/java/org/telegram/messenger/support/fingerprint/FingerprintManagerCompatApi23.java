@@ -18,7 +18,8 @@ package org.telegram.messenger.support.fingerprint;
 
 import android.annotation.TargetApi;
 import android.content.Context;
-import android.hardware.fingerprint.FingerprintManager;
+import androidx.core.hardware.fingerprint.FingerprintManagerCompat;
+import androidx.core.os.CancellationSignal;
 import android.os.Handler;
 
 import org.telegram.messenger.FileLog;
@@ -31,13 +32,13 @@ import javax.crypto.Mac;
 @TargetApi(23)
 public final class FingerprintManagerCompatApi23 {
 
-    private static FingerprintManager getFingerprintManager(Context ctx) {
-        return (FingerprintManager) ctx.getSystemService(Context.FINGERPRINT_SERVICE);
+    private static FingerprintManagerCompat getFingerprintManager(Context ctx) {
+        return FingerprintManagerCompat.from(ctx);
     }
 
     public static boolean hasEnrolledFingerprints(Context context) {
         try {
-            FingerprintManager fingerprintManager = getFingerprintManager(context);
+            FingerprintManagerCompat fingerprintManager = getFingerprintManager(context);
             if (fingerprintManager == null) {
                 return false;
             }
@@ -50,7 +51,7 @@ public final class FingerprintManagerCompatApi23 {
 
     public static boolean isHardwareDetected(Context context) {
         try {
-            FingerprintManager fingerprintManager = getFingerprintManager(context);
+            FingerprintManagerCompat fingerprintManager = getFingerprintManager(context);
             if (fingerprintManager == null) {
                 return false;
             }
@@ -61,32 +62,32 @@ public final class FingerprintManagerCompatApi23 {
         return false;
     }
 
-    public static void authenticate(Context context, CryptoObject crypto, int flags, Object cancel,
+    public static void authenticate(Context context, CryptoObject crypto, int flags, CancellationSignal cancel,
                                     AuthenticationCallback callback, Handler handler) {
         try {
             getFingerprintManager(context).authenticate(wrapCryptoObject(crypto),
-                    (android.os.CancellationSignal) cancel, flags,
+                    flags, cancel,
                     wrapCallback(callback), handler);
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
-    private static FingerprintManager.CryptoObject wrapCryptoObject(CryptoObject cryptoObject) {
+    private static FingerprintManagerCompat.CryptoObject wrapCryptoObject(CryptoObject cryptoObject) {
         if (cryptoObject == null) {
             return null;
         } else if (cryptoObject.getCipher() != null) {
-            return new FingerprintManager.CryptoObject(cryptoObject.getCipher());
+            return new FingerprintManagerCompat.CryptoObject(cryptoObject.getCipher());
         } else if (cryptoObject.getSignature() != null) {
-            return new FingerprintManager.CryptoObject(cryptoObject.getSignature());
+            return new FingerprintManagerCompat.CryptoObject(cryptoObject.getSignature());
         } else if (cryptoObject.getMac() != null) {
-            return new FingerprintManager.CryptoObject(cryptoObject.getMac());
+            return new FingerprintManagerCompat.CryptoObject(cryptoObject.getMac());
         } else {
             return null;
         }
     }
 
-    private static CryptoObject unwrapCryptoObject(FingerprintManager.CryptoObject cryptoObject) {
+    private static CryptoObject unwrapCryptoObject(FingerprintManagerCompat.CryptoObject cryptoObject) {
         if (cryptoObject == null) {
             return null;
         } else if (cryptoObject.getCipher() != null) {
@@ -100,9 +101,9 @@ public final class FingerprintManagerCompatApi23 {
         }
     }
 
-    private static FingerprintManager.AuthenticationCallback wrapCallback(
+    private static FingerprintManagerCompat.AuthenticationCallback wrapCallback(
             final AuthenticationCallback callback) {
-        return new FingerprintManager.AuthenticationCallback() {
+        return new FingerprintManagerCompat.AuthenticationCallback() {
             @Override
             public void onAuthenticationError(int errMsgId, CharSequence errString) {
                 callback.onAuthenticationError(errMsgId, errString);
@@ -114,7 +115,7 @@ public final class FingerprintManagerCompatApi23 {
             }
 
             @Override
-            public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult result) {
+            public void onAuthenticationSucceeded(FingerprintManagerCompat.AuthenticationResult result) {
                 callback.onAuthenticationSucceeded(new AuthenticationResultInternal(
                         unwrapCryptoObject(result.getCryptoObject())));
             }
