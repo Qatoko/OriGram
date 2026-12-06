@@ -281,4 +281,15 @@
     <string name="OriGramIconRetro">Ретро</string>
     <string name="OriGramIconVintage">Винтаж</string>
     <string name="OriGramIconTelegram">Telegram</string>
+    <string name="OriGramSystemIcon">Системная иконка</string>
+    <string name="OriGramSystemIconInfo">Изменять иконку во всей системе через установку APK.</string>
+    <string name="OriGramSystemIconConfirm">Скачать и установить APK с этой иконкой? Аккаунты и настройки сохранятся.</string>
+    <string name="OriGramSystemIconDownload">Скачать APK</string>
+    <string name="OriGramSystemIconSearching">Поиск сборки…</string>
+    <string name="OriGramSystemIconDownloading">Загрузка APK…</string>
+    <string name="OriGramSystemIconChecking">Проверка подписи APK…</string>
+    <string name="OriGramSystemIconUnavailable">APK с этой иконкой для установленной сборки пока недоступен.</string>
+    <string name="OriGramSystemIconNoChannel">Канал сборок недоступен текущему аккаунту.</string>
+    <string name="OriGramSystemIconInvalid">APK не соответствует установленному приложению, версии, подписи или выбранной иконке. Установка отменена.</string>
+    <string name="OriGramSystemIconDownloadFailed">Не удалось загрузить или открыть APK. Попробуйте ещё раз.</string>
 </resources>

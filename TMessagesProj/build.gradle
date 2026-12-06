@@ -159,6 +159,7 @@ android {
 
     defaultConfig {
         buildConfigField "String", "ORIGRAM_VERSION", groovy.json.JsonOutput.toJson(rootProject.file("ORIGRAM_VERSION").text.trim())
+        buildConfigField "String", "ORIGRAM_BUILD_COMMIT", groovy.json.JsonOutput.toJson((project.findProperty("origramBuildCommit") ?: "").toString())
         buildConfigField "int", "ORIGRAM_API_ID", (origramApi.api_id ?: 0).toString()
         buildConfigField "String", "ORIGRAM_API_HASH", groovy.json.JsonOutput.toJson(origramApi.api_hash ?: "")
 

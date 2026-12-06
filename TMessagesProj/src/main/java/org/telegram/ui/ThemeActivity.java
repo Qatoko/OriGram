@@ -243,6 +243,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Keep
     private int appIconSelectorRow;
     private int appIconShadowRow;
+    private int appIconSystemRow;
 
     private int rowCount;
 
@@ -716,6 +717,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editThemeRow = -1;
         createNewThemeRow = -1;
 
+        appIconSystemRow = -1;
         appIconHeaderRow = -1;
         appIconSelectorRow = -1;
         appIconShadowRow = -1;
@@ -782,6 +784,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatListInfoRow = rowCount++;
 
             appIconHeaderRow = rowCount++;
+            appIconSystemRow = rowCount++;
             appIconSelectorRow = rowCount++;
             appIconShadowRow = rowCount++;
 
@@ -1218,7 +1221,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (position == enableAnimationsRow) {
+            if (position == appIconSystemRow) {
+                boolean enabled = !OriGramSystemIconInstaller.isSystemMode();
+                OriGramSystemIconInstaller.setSystemMode(enabled);
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(enabled);
+                }
+                if (appIconSelectorRow >= 0) {
+                    RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(appIconSelectorRow);
+                    if (holder != null && holder.itemView instanceof AppIconsSelectorCell) {
+                        ((AppIconsSelectorCell) holder.itemView).refreshIconSelection();
+                    } else {
+                        listAdapter.notifyItemChanged(appIconSelectorRow);
+                    }
+                }
+            } else if (position == enableAnimationsRow) {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                 boolean animations = preferences.getBoolean("view_animations", true);
                 SharedPreferences.Editor editor = preferences.edit();
@@ -2708,7 +2725,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_CHECK: {
                     TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
-                    if (position == scheduleLocationRow) {
+                    if (position == appIconSystemRow) {
+                        textCheckCell.setTextAndValueAndCheck(
+                                OriGramSystemIconInstaller.text(R.string.OriGramSystemIcon),
+                                OriGramSystemIconInstaller.text(R.string.OriGramSystemIconInfo),
+                                OriGramSystemIconInstaller.isSystemMode(), true, false);
+                    } else if (position == scheduleLocationRow) {
                         textCheckCell.setTextAndCheck(getString("AutoNightLocation", R.string.AutoNightLocation), Theme.autoNightScheduleByLocation, true);
                     } else if (position == enableAnimationsRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
@@ -2871,7 +2893,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_HEADER;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
-            } else if (position == scheduleLocationRow || position == sendByEnterRow ||
+            } else if (position == appIconSystemRow || position == scheduleLocationRow || position == sendByEnterRow ||
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
                     position == directShareRow || position == chatBlurRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow) {
                 return TYPE_TEXT_CHECK;

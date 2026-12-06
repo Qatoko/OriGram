@@ -12153,4 +12153,15 @@
     <string name="OriGramIconRetro">Retro</string>
     <string name="OriGramIconVintage">Vintage</string>
     <string name="OriGramIconTelegram">Telegram</string>
+    <string name="OriGramSystemIcon">System icon</string>
+    <string name="OriGramSystemIconInfo">Change the icon throughout Android by installing a signed APK.</string>
+    <string name="OriGramSystemIconConfirm">Download and install the signed APK with this icon? Your accounts and settings will be kept.</string>
+    <string name="OriGramSystemIconDownload">Download APK</string>
+    <string name="OriGramSystemIconSearching">Looking for this build…</string>
+    <string name="OriGramSystemIconDownloading">Downloading APK…</string>
+    <string name="OriGramSystemIconChecking">Checking the APK signature…</string>
+    <string name="OriGramSystemIconUnavailable">This icon variant is not available for the installed build yet.</string>
+    <string name="OriGramSystemIconNoChannel">The build channel is not available to the current account.</string>
+    <string name="OriGramSystemIconInvalid">The APK does not match the installed app, version, signature or selected icon. Installation cancelled.</string>
+    <string name="OriGramSystemIconDownloadFailed">Could not download or open the APK. Try again.</string>
 </resources>

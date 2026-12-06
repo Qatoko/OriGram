@@ -44,6 +44,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.LauncherIconController;
+import org.telegram.ui.OriGramSystemIconInstaller;
 import org.telegram.ui.PremiumPreviewFragment;
 
 import java.util.ArrayList;
@@ -116,6 +117,13 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
                 return;
             }
 
+            if (OriGramSystemIconInstaller.isSystemMode()) {
+                if (LauncherIconController.getSystemIcon() != icon) {
+                    OriGramSystemIconInstaller.request(fragment, currentAccount, icon);
+                    return;
+                }
+                // The system icon is already correct; only align the launcher.
+            }
             if (LauncherIconController.isEnabled(icon)) {
                 return;
             }
@@ -150,6 +158,16 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         updateIconsVisibility();
     }
 
+    public void refreshIconSelection() {
+        updateIconsVisibility();
+    }
+
+    private static boolean isSelectedIcon(LauncherIconController.LauncherIcon icon) {
+        return OriGramSystemIconInstaller.isSystemMode()
+                ? LauncherIconController.getSystemIcon() == icon
+                : LauncherIconController.isEnabled(icon);
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     private void updateIconsVisibility() {
         availableIcons.clear();
@@ -167,7 +185,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
 
         for (int i = 0; i < availableIcons.size(); i++) {
             LauncherIconController.LauncherIcon icon = availableIcons.get(i);
-            if (LauncherIconController.isEnabled(icon)) {
+            if (isSelectedIcon(icon)) {
                 linearLayoutManager.scrollToPositionWithOffset(i, AndroidUtilities.dp(16));
                 break;
             }
@@ -305,7 +323,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
                 params.rightMargin = 0;
                 titleView.setText(LocaleController.getString(icon.title));
             }
-            setSelected(LauncherIconController.isEnabled(icon), false);
+            setSelected(isSelectedIcon(icon), false);
         }
     }
 

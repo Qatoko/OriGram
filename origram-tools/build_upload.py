@@ -143,7 +143,8 @@ def main():
     modes.add_argument('--system-icon', choices=ALIASES, action='append', help='Publish selected signed system-icon variants after the normal build')
     modes.add_argument('--all-system-icons', action='store_true', help='Publish every signed system-icon variant (large uploads)')
     args = parser.parse_args()
-    icons = list(ALIASES) if args.all_system_icons else list(dict.fromkeys(args.system_icon or []))
+    publish_all = args.all_system_icons or (not args.system_icon and (BASE / 'publish-system-icons').is_file())
+    icons = list(ALIASES) if publish_all else list(dict.fromkeys(args.system_icon or []))
     os.environ.setdefault('ANDROID_HOME', str(SDK))
     os.environ.setdefault('ANDROID_SDK_ROOT', str(SDK))
     version, commit, subject = '?', '?', ''
@@ -166,7 +167,7 @@ def main():
         with LOG.open('w') as log:
             result = subprocess.run([
                 './gradlew', ':TMessagesProj_AppStandalone:assembleAfatDebug',
-                '-PorigramArm64', '-Pandroid.injected.build.api=36',
+                '-PorigramArm64', '-PorigramBuildCommit=' + commit, '-Pandroid.injected.build.api=36',
                 '-Pandroid.injected.build.abi=arm64-v8a', '-Pandroid.injected.testOnly=false',
                 '--build-cache', '--console=plain'
             ], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
