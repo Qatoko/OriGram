@@ -46,6 +46,18 @@ public class FileLoaderPriorityQueue {
             if (!ordinaryA) {
                 return Integer.compare(b.getPriority(), a.getPriority());
             }
+            // Keep the selected downloads stable within their priority band.
+            // New files compete only for a free slot, smallest first.
+            boolean activeA = v9PreviousActive.contains(a), activeB = v9PreviousActive.contains(b);
+            if (activeA != activeB) {
+                return activeA ? -1 : 1;
+            }
+            if (!activeA) {
+                int size = Long.compare(a.totalBytesCount, b.totalBytesCount);
+                if (size != 0) {
+                    return size;
+                }
+            }
             return Long.compare(v9Arrival.get(a), v9Arrival.get(b));
         });
     }
@@ -110,6 +122,10 @@ public class FileLoaderPriorityQueue {
             v9Arrival.remove(operation);
             v9PreviousActive.remove(operation);
             operation.cancel();
+            // The async failure callback cannot advance the queue: cancel() already
+            // removed the operation, so FileLoader.checkDownloadQueue sees false.
+            // Coalesce batch cancellations, then refill the newly freed slot(s).
+            checkLoadingOperations();
         }
     }
 
@@ -202,13 +218,25 @@ public class FileLoaderPriorityQueue {
             }
             android.util.Log.i("OriGramDownload", "queue v=9 account=" + currentAccount + " name=" + name
                     + " active=" + tmpListOperations.size() + " waiting=" + Math.max(0, allOperations.size() - tmpListOperations.size())
-                    + " retained=" + retained);
+                    + " retained=" + retained
+                    + " activeBytes=" + v9ActiveSizes(tmpListOperations));
             v9PreviousActive.clear();
             v9PreviousActive.addAll(tmpListOperations);
         }
         for (int i = 0; i < tmpListOperations.size(); i++) {
             tmpListOperations.get(i).start();
         }
+    }
+
+    private static String v9ActiveSizes(ArrayList<FileLoadOperation> operations) {
+        StringBuilder sizes = new StringBuilder();
+        for (FileLoadOperation operation : operations) {
+            if (sizes.length() != 0) {
+                sizes.append(',');
+            }
+            sizes.append(operation.totalBytesCount);
+        }
+        return sizes.toString();
     }
 
     public boolean remove(FileLoadOperation operation) {
