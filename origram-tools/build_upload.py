@@ -196,7 +196,7 @@ def main():
                     variant.unlink()
         return 0
     except Exception as error:
-        detail = redact(str(error))[:500]
+        detail = redact(str(error))[:1800 if stage.startswith('system icon') else 500]
         if stage == 'APK verification':
             with LOG.open('a') as log:
                 log.write('\nAPK CHECK: ' + detail + '\n')

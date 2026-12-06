@@ -168,11 +168,17 @@ def patch_manifest(data, icon):
 
 
 def command(*args, env=None):
-    return subprocess.check_output([str(x) for x in args], stderr=subprocess.STDOUT, text=True, env=env)
+    try:
+        return subprocess.check_output([str(x) for x in args], stderr=subprocess.STDOUT, text=True, env=env)
+    except subprocess.CalledProcessError as error:
+        detail = (error.output or "").strip()
+        if env and env.get("ORIGRAM_APK_SIGN_PASSWORD"):
+            detail = detail.replace(env["ORIGRAM_APK_SIGN_PASSWORD"], "[redacted]")
+        raise RuntimeError(f"{Path(args[0]).name} {args[1]} exited {error.returncode}: {detail[:1800]}") from None
 
 
 def certificate(apk):
-    result = command(TOOLS / "apksigner", "verify", "--print-certs", apk)
+    result = command(TOOLS / "apksigner", "verify", "--print-certs", "--min-sdk-version", "36", apk)
     digests = re.findall(r"certificate SHA-256 digest:\s*([0-9a-f]{64})\b", result, re.I)
     if len(digests) != 1:
         raise RuntimeError("Expected exactly one APK signer")
