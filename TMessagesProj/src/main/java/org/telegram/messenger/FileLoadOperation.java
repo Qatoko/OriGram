@@ -40,7 +40,7 @@ public class FileLoadOperation {
     private final static int FINISH_CODE_FILE_ALREADY_EXIST = 1;
     public boolean preFinished;
 
-    FileLoadOperationStream stream;
+    volatile FileLoadOperationStream stream;
     boolean streamPriority;
     long streamOffset;
 
@@ -67,6 +67,87 @@ public class FileLoadOperation {
     private boolean downloadTestSkipWarmupWindow;
     private int downloadTestPeers;
     private boolean downloadTestShared;
+    private static volatile Boolean downloadV9Enabled;
+    // Test flags are snapshotted for the process. Restart after changing flags.
+    static boolean isDownloadV9Enabled() {
+        Boolean enabled = downloadV9Enabled;
+        if (enabled == null) {
+            boolean value = false;
+            try {
+                File dir = ApplicationLoader.applicationContext.getFilesDir();
+                value = new File(dir, "origram-download-test").exists()
+                        && new File(dir, "origram-download-v9").exists()
+                        && !new File(dir, "origram-download-auto").exists()
+                        && !new File(dir, "origram-download-sweep").exists();
+            } catch (Exception ignored) {
+            }
+            downloadV9Enabled = enabled = value;
+        }
+        return enabled;
+    }
+
+    // Global response accounting, stageQueue only. Includes excluded V7/V8 operations.
+    private static long v9WindowStart, v9LastResponse, v9BackgroundBytes, v9PlaybackBytes,
+            v9OtherBytes, v9BackgroundLatency, v9PlaybackLatency, v9OtherLatency,
+            v9BackgroundSamples, v9PlaybackSamples, v9OtherSamples;
+
+    private static void resetV9Traffic(long now) {
+        v9WindowStart = now;
+        v9BackgroundBytes = v9PlaybackBytes = v9OtherBytes = 0;
+        v9BackgroundLatency = v9PlaybackLatency = v9OtherLatency = 0;
+        v9BackgroundSamples = v9PlaybackSamples = v9OtherSamples = 0;
+    }
+
+    private void sampleV9Traffic(RequestInfo info, int bytes) {
+        if (info.v9SentAt == 0 || info.cancelled || info.cancelling || bytes <= 0) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (v9WindowStart == 0 || now - v9LastResponse > 30000) {
+            resetV9Traffic(now);
+        }
+        v9LastResponse = now;
+        long latency = Math.max(0, now - info.v9SentAt);
+        if (info.v9TrafficClass == 2) {
+            v9PlaybackBytes += bytes;
+            v9PlaybackLatency += latency;
+            v9PlaybackSamples++;
+        } else if (info.v9TrafficClass == 1) {
+            v9BackgroundBytes += bytes;
+            v9BackgroundLatency += latency;
+            v9BackgroundSamples++;
+        } else {
+            v9OtherBytes += bytes;
+            v9OtherLatency += latency;
+            v9OtherSamples++;
+        }
+        long duration = now - v9WindowStart;
+        if (duration >= 6000) {
+            android.util.Log.i(DOWNLOAD_TEST_TAG, "traffic v=9 windowMs=" + duration
+                    + " totalKiBps=" + Math.round((v9BackgroundBytes + v9PlaybackBytes + v9OtherBytes) * 1000.0 / duration / 1024)
+                    + " backgroundKiBps=" + Math.round(v9BackgroundBytes * 1000.0 / duration / 1024)
+                    + " playbackKiBps=" + Math.round(v9PlaybackBytes * 1000.0 / duration / 1024)
+                    + " otherKiBps=" + Math.round(v9OtherBytes * 1000.0 / duration / 1024)
+                    + " backgroundRequestMs=" + (v9BackgroundSamples == 0 ? 0 : v9BackgroundLatency / v9BackgroundSamples)
+                    + " playbackRequestMs=" + (v9PlaybackSamples == 0 ? 0 : v9PlaybackLatency / v9PlaybackSamples)
+                    + " otherRequestMs=" + (v9OtherSamples == 0 ? 0 : v9OtherLatency / v9OtherSamples)
+                    + " samples=" + v9BackgroundSamples + "/" + v9PlaybackSamples + "/" + v9OtherSamples);
+            resetV9Traffic(now);
+        }
+    }
+
+    // Queue-side classification: do not pin interactive media, preloads or stories.
+    boolean isV9OrdinaryLargeDownload() {
+        return totalBytesCount >= 32L * 1024 * 1024 && paceDocumentRequests
+                && !isStory && !isStream && stream == null && !isPreloadVideoOperation
+                && preloadPrefixSize == 0 && key == null && !encryptFile
+                && priority != Integer.MAX_VALUE;
+    }
+
+    private boolean isV9PlaybackRequest() {
+        return stream != null || (streamListeners != null && !streamListeners.isEmpty())
+                || (isVideoDocument && priority == Integer.MAX_VALUE);
+    }
     // V8 experiment: coordinate only eligible ordinary downloads on the same account/DC.
     // The native byte budget remains authoritative; never cancel existing requests.
     private static final HashMap<String, SharedDownloadStats> sharedDownloadStats = new HashMap<>();
@@ -241,6 +322,8 @@ public class FileLoadOperation {
         public int requestToken;
         public long requestStartTime;
         public long downloadTestSentAt;
+        long v9SentAt;
+        int v9TrafficClass;
         public int downloadTestEpoch;
         public int chunkSize;
         public int connectionType;
@@ -2693,6 +2776,12 @@ public class FileLoadOperation {
             return nativeCount;
         }
         int n = members.size();
+        long largest = 0;
+        if (isDownloadV9Enabled()) {
+            for (FileLoadOperation other : members) {
+                largest = Math.max(largest, other.totalBytesCount);
+            }
+        }
         int[] quota = new int[n], demand = new int[n], weights = new int[n], chunks = new int[n];
         long unassigned = budget - minimum;
         for (int i = 0; i < n; i++) {
@@ -2700,6 +2789,10 @@ public class FileLoadOperation {
             quota[i] = 1;
             demand[i] = other.sharedDownloadDemand();
             weights[i] = other.sharedDownloadWeight();
+            // Prefer a much smaller already-active file without reordering the queue.
+            if (isDownloadV9Enabled() && other.totalBytesCount <= largest / 2) {
+                weights[i] *= 2;
+            }
             chunks[i] = other.currentDownloadChunkSize;
         }
         while (unassigned > 0) {
@@ -2936,7 +3029,7 @@ public class FileLoadOperation {
             }
             downloadTestSweep = new File(dir, "origram-download-sweep").exists();
             downloadTestShared = !downloadTestAuto && !downloadTestSweep
-                    && new File(dir, "origram-download-v8").exists();
+                    && (new File(dir, "origram-download-v8").exists() || isDownloadV9Enabled());
             if (downloadTestShared) {
                 downloadTestAdaptive = true;
             }
@@ -2955,7 +3048,7 @@ public class FileLoadOperation {
         downloadTestStart = now;
         downloadTestStartBytes = downloadedBytes;
         downloadTestNetwork = currentDownloadTestNetwork();
-        downloadTestLog("start v=" + (downloadTestShared ? 8 : 7) + " mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
+        downloadTestLog("start v=" + (downloadTestShared ? (isDownloadV9Enabled() ? 9 : 8) : 7) + " mode=" + (downloadTestSweep ? "sweep" : downloadTestAuto ? "auto" : downloadTestMode())
                 + " bytes=" + totalBytesCount + " alreadyDownloaded=" + downloadedBytes
                 + " chunkKiB=" + downloadTestChunk / 1024
                 + " nativeLimit=" + downloadTestBaseline + " max=" + downloadTestMax
@@ -3450,6 +3543,10 @@ public class FileLoadOperation {
                 }
             }
             requestInfo.forceSmallChunk = forceSmallChunk;
+            if (isDownloadV9Enabled()) {
+                requestInfo.v9SentAt = SystemClock.elapsedRealtime();
+                requestInfo.v9TrafficClass = isV9PlaybackRequest() ? 2 : isV9OrdinaryLargeDownload() ? 1 : 0;
+            }
             if (downloadTestActive) {
                 requestInfo.downloadTestSentAt = SystemClock.elapsedRealtime();
                 requestInfo.downloadTestEpoch = downloadTestEpoch;
@@ -3626,6 +3723,7 @@ public class FileLoadOperation {
                     }
                     if (error == null && response != null) {
                         measureSpeed(response.getObjectSize());
+                        sampleV9Traffic(requestInfo, response.getObjectSize());
                         sampleDownloadTest(requestInfo, response.getObjectSize());
                     }
                     processRequestResult(requestInfo, error);
