@@ -22,6 +22,9 @@ import android.content.pm.ConfigurationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
+import android.graphics.RectF;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -60,6 +63,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.collection.LongSparseArray;
 import androidx.core.graphics.Insets;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
@@ -108,6 +112,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.SettingsSearchCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Stars.StarGiftPatterns;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
@@ -197,7 +202,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TLRPC.FileLocation avatarBig;
     private ImageLocation uploadingImageLocation;
 
-    private LinearLayout topView;
+    private SettingsProfileHeader topView;
+    private int profileHeaderTopColor, profileHeaderCenterColor, profileHeaderBaseColor;
+    private boolean hasPersonalHeader;
+    private int profileCapsuleColor, profileCapsulePressedColor;
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
     private AvatarDrawable avatarDrawable;
@@ -205,7 +213,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView titleView;
     private SpoilersTextView phoneView;
     private TextView usernameView;
-    private TextView contactsSeparator;
     private BackupImageView personalChannelAvatar;
     private AvatarDrawable personalChannelDrawable;
     private long personalChannelId;
@@ -350,7 +357,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         search.loadFaqWebPage();
 
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
+        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
+            private final Paint profileTopPaint = new Paint();
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                // Extend the scrolling header into the inset behind the glass search bar.
+                if (hasPersonalHeader && topView != null && topView.isAttachedToWindow()
+                        && !simpleActionBar.isSearchFieldVisible()) {
+                    final RecyclerView.ViewHolder holder = findViewHolderForAdapterPosition(0);
+                    if (holder != null && topView.getParent() == holder.itemView) {
+                        final float y = holder.itemView.getY();
+                        if (y > 0) {
+                            profileTopPaint.setColor(profileHeaderTopColor);
+                            canvas.drawRect(0, Math.max(0, y - getPaddingTop()), getWidth(), y, profileTopPaint);
+                        }
+                    }
+                }
+                super.dispatchDraw(canvas);
+            }
+        };
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
         listView.setSections();
@@ -386,7 +412,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         // A single, naturally scrolling profile header. The old cutout animation
         // assumed a centered avatar and conflicts with a left-aligned profile.
-        topView = new LinearLayout(context);
+        topView = new SettingsProfileHeader(context);
         topView.setOrientation(LinearLayout.VERTICAL);
         topView.setPadding(dp(18), Math.max(0, ActionBar.getCurrentActionBarHeight() - dp(4)), dp(18), dp(14));
 
@@ -440,14 +466,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        profileDetails.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        profileDetails.addView(titleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
         titleView.setOnClickListener(v -> showProfileFieldMenu(v, 0));
 
         LinearLayout contactsRow = new LinearLayout(context);
         contactsRow.setOrientation(LinearLayout.HORIZONTAL);
         contactsRow.setGravity(Gravity.CENTER_VERTICAL);
-        profileDetails.addView(contactsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 20, Gravity.TOP, 0, 3, 0, 0));
+        profileDetails.addView(contactsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 3, 0, 0));
 
         phoneView = new SpoilersTextView(context, false, getResourceProvider());
         phoneView.allowClickSpoilers = false;
@@ -455,20 +481,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         phoneView.setSingleLine(true);
         phoneView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         phoneView.setEllipsize(TextUtils.TruncateAt.END);
-        contactsRow.addView(phoneView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
+        contactsRow.addView(phoneView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         phoneView.setOnClickListener(v -> showProfileFieldMenu(v, 1));
 
-        // A separate non-clickable separator is not part of either menu scrim.
-        contactsSeparator = newProfileDetail(context);
-        contactsSeparator.setText("•");
-        contactsSeparator.setGravity(Gravity.CENTER);
-        contactsSeparator.setPadding(dp(7), 0, dp(7), 0);
-        contactsSeparator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        contactsSeparator.setVisibility(View.GONE);
-        contactsRow.addView(contactsSeparator, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
-
         usernameView = newProfileDetail(context);
-        contactsRow.addView(usernameView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
+        contactsRow.addView(usernameView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 5, 0, 0, 0));
         usernameView.setOnClickListener(v -> showProfileFieldMenu(v, 2));
 
         LinearLayout additionalRow = new LinearLayout(context);
@@ -480,13 +497,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         additionalText.setOrientation(LinearLayout.VERTICAL);
         additionalRow.addView(additionalText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
         birthdayView = newProfileDetail(context);
-        additionalText.addView(birthdayView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        additionalText.addView(birthdayView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         birthdayView.setVisibility(View.GONE);
         birthdayView.setOnClickListener(v -> showBirthdayMenu(v));
 
         personalChannelView = newProfileDetail(context);
         personalChannelView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        additionalText.addView(personalChannelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
+        additionalText.addView(personalChannelView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
         personalChannelView.setVisibility(View.GONE);
         personalChannelView.setOnClickListener(v -> showPersonalChannelMenu(v));
         personalChannelDrawable = new AvatarDrawable();
@@ -500,8 +517,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         bioView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         bioView.setGravity(Gravity.LEFT | Gravity.TOP);
         bioView.setVisibility(View.GONE);
-        topView.addView(bioView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 10, 0, 0));
+        topView.addView(bioView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 10, 0, 0));
         bioView.setOnClickListener(v -> showBioMenu(v));
+        for (TextView field : new TextView[] { titleView, phoneView, usernameView, birthdayView, personalChannelView, bioView }) {
+            field.setPadding(dp(6), dp(2), dp(6), dp(2));
+        }
 
         bioEditor = new LinearLayout(context);
         bioEditor.setOrientation(LinearLayout.VERTICAL);
@@ -632,32 +652,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }).show();
     }
 
-    // Keep the touch target wide, but size the lifted capsule to the rendered text.
     private ItemOptions profileFieldOptions(View anchor) {
-        int left = dp(6), right = dp(6), vertical = dp(3);
-        if (anchor instanceof TextView) {
-            TextView text = (TextView) anchor;
-            android.text.Layout layout = text.getLayout();
-            if (layout != null && layout.getLineCount() > 0) {
-                float min = Float.MAX_VALUE, max = 0;
-                for (int i = 0; i < layout.getLineCount(); i++) {
-                    min = Math.min(min, layout.getLineLeft(i));
-                    max = Math.max(max, layout.getLineRight(i));
-                }
-                int visibleLeft = Math.max(0, text.getTotalPaddingLeft() + (int) Math.floor(min));
-                int visibleRight = Math.min(anchor.getWidth(), text.getTotalPaddingLeft() + (int) Math.ceil(max));
-                if (visibleRight > visibleLeft) {
-                    left -= visibleLeft;
-                    right -= anchor.getWidth() - visibleRight;
-                }
-            }
-        }
         final boolean avatar = anchor == avatarTouchView || anchor == personalChannelAvatar;
-        if (avatar) left = right = vertical = dp(3);
+        final int offset = avatar ? dp(3) : 0;
+        final int color = avatar || !hasPersonalHeader || anchor == bioView
+                ? getThemedColor(Theme.key_windowBackgroundWhite)
+                : ColorUtils.compositeColors(profileCapsuleColor, profileHeaderCenterColor);
         return ItemOptions.makeOptions(this, anchor)
-                .setViewAdditionalOffsets(left, vertical, right, vertical)
-                .setScrimViewBackground(Theme.createRoundRectDrawable(avatar ? anchor.getWidth() / 2 + dp(3) : dp(12),
-                        getThemedColor(Theme.key_windowBackgroundWhite)));
+                .setViewAdditionalOffsets(offset, offset, offset, offset)
+                .setScrimViewBackground(Theme.createRoundRectDrawable(
+                        avatar ? anchor.getWidth() / 2 + dp(3) : dp(12), color));
     }
 
     private void showAvatarMenu(View anchor) {
@@ -908,7 +912,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             phoneView.setContentDescription(null);
         }
         setOptionalProfileDetail(usernameView, TextUtils.isEmpty(username) ? null : "@" + username);
-        contactsSeparator.setVisibility(!TextUtils.isEmpty(number) && !TextUtils.isEmpty(username) ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams usernameParams = (LinearLayout.LayoutParams) usernameView.getLayoutParams();
+        final int gap = TextUtils.isEmpty(number) ? 0 : dp(5);
+        if (usernameParams.leftMargin != gap) {
+            usernameParams.leftMargin = gap;
+            usernameView.setLayoutParams(usernameParams);
+        }
+        updateProfileHeaderAppearance(user);
 
         final TLRPC.UserFull full = getMessagesController().getUserFull(user.id);
         String birthdayText = null;
@@ -957,16 +967,131 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
 
+    private void updateProfileHeaderAppearance(TLRPC.User user) {
+        if (topView == null || bioView == null) return;
+        final TLRPC.EmojiStatus status = user == null || getMessagesController().isSuspiciousPeer(user.id)
+                ? null : user.emoji_status;
+        MessagesController.PeerColor color = MessagesController.PeerColor.fromCollectible(status);
+        if (color == null && user != null && getMessagesController().profilePeerColors != null) {
+            color = getMessagesController().profilePeerColors.getColor(UserObject.getProfileColorId(user));
+        }
+        final long pattern = status instanceof TLRPC.TL_emojiStatusCollectible
+                ? ((TLRPC.TL_emojiStatusCollectible) status).pattern_document_id
+                : user == null ? 0 : UserObject.getOnlyProfileEmojiId(user);
+        hasPersonalHeader = color != null || pattern > 0;
+        profileHeaderBaseColor = getThemedColor(Theme.key_windowBackgroundGray);
+        profileHeaderTopColor = color != null ? color.getBgColor1(Theme.isCurrentThemeDark())
+                : hasPersonalHeader ? getThemedColor(Theme.key_actionBarDefault) : profileHeaderBaseColor;
+        profileHeaderCenterColor = color != null ? color.getBgColor2(Theme.isCurrentThemeDark()) : profileHeaderTopColor;
+        final int patternColor = color != null && color.patternColor != 0 ? color.patternColor
+                : PeerColorActivity.adaptProfileEmojiColor(profileHeaderTopColor);
+        final boolean bright = AndroidUtilities.computePerceivedBrightness(profileHeaderCenterColor) > .65f;
+        final int foreground = hasPersonalHeader ? (bright ? 0xff17212b : 0xffffffff)
+                : getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        final int detail = hasPersonalHeader ? ColorUtils.blendARGB(foreground, profileHeaderCenterColor, .18f)
+                : getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        final boolean lightCapsules = AndroidUtilities.computePerceivedBrightness(
+                hasPersonalHeader ? profileHeaderCenterColor : profileHeaderBaseColor) < .35f;
+        profileCapsuleColor = lightCapsules ? 0x18ffffff : 0x14000000;
+        profileCapsulePressedColor = lightCapsules ? 0x30ffffff : 0x26000000;
+
+        titleView.setTextColor(foreground);
+        phoneView.setTextColor(detail);
+        usernameView.setTextColor(detail);
+        birthdayView.setTextColor(detail);
+        personalChannelView.setTextColor(detail);
+        // The lower bio sits in the ordinary settings color at the end of the fade.
+        bioView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        for (TextView field : new TextView[] { titleView, phoneView, usernameView, birthdayView, personalChannelView, bioView }) {
+            final boolean bio = field == bioView;
+            final boolean bioDark = AndroidUtilities.computePerceivedBrightness(profileHeaderBaseColor) < .35f;
+            final int fill = bio ? (bioDark ? 0x18ffffff : 0x14000000) : profileCapsuleColor;
+            final int pressed = bio ? (bioDark ? 0x30ffffff : 0x26000000) : profileCapsulePressedColor;
+            field.setBackground(new RippleDrawable(ColorStateList.valueOf(pressed),
+                    Theme.createRoundRectDrawable(dp(12), fill),
+                    Theme.createRoundRectDrawable(dp(12), 0xffffffff)));
+            field.setPadding(dp(6), dp(2), dp(6), dp(2));
+        }
+        topView.setPattern(pattern, patternColor);
+        topView.invalidate();
+        if (listView != null) listView.invalidate();
+    }
+
+    private class SettingsProfileHeader extends LinearLayout {
+        private final Paint profilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF patternAnchor = new RectF();
+        private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable pattern =
+                new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, false, dp(20),
+                        AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
+        private long patternId;
+        private int cachedWidth, cachedHeight, cachedEnd, cachedTop, cachedCenter, cachedBase;
+
+        SettingsProfileHeader(Context context) {
+            super(context);
+            setWillNotDraw(false);
+        }
+
+        void setPattern(long id, int color) {
+            id = Math.max(0, id);
+            if (patternId != id) {
+                patternId = id;
+                pattern.set(id, false);
+            }
+            pattern.setColor(color);
+            invalidate();
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            pattern.attach();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            pattern.detach();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!hasPersonalHeader || getWidth() <= 0 || getHeight() <= 0) return;
+            final int w = getWidth(), h = getHeight();
+            // Complete the transition just before the bio (or at the bottom if absent).
+            final View lower = bioEditor != null && bioEditor.getVisibility() == View.VISIBLE ? bioEditor : bioView;
+            final int end = lower != null && lower.getVisibility() == View.VISIBLE
+                    ? Math.max(dp(1), lower.getTop()) : h;
+            if (cachedWidth != w || cachedHeight != h || cachedEnd != end
+                    || cachedTop != profileHeaderTopColor || cachedCenter != profileHeaderCenterColor
+                    || cachedBase != profileHeaderBaseColor) {
+                cachedWidth = w;
+                cachedHeight = h;
+                cachedEnd = end;
+                cachedTop = profileHeaderTopColor;
+                cachedCenter = profileHeaderCenterColor;
+                cachedBase = profileHeaderBaseColor;
+                profilePaint.setShader(new LinearGradient(0, 0, 0, end,
+                        new int[] { cachedTop, cachedCenter }, null, Shader.TileMode.CLAMP));
+                fadePaint.setShader(new LinearGradient(0, 0, 0, end,
+                        new int[] { cachedBase & 0x00ffffff, cachedBase & 0x00ffffff, cachedBase },
+                        new float[] { 0f, .52f, 1f }, Shader.TileMode.CLAMP));
+            }
+            canvas.drawRect(0, 0, w, h, profilePaint);
+            if (patternId > 0 && pattern.getDrawable() != null) {
+                final float center = w / 2f, y = getPaddingTop() + dp(32);
+                patternAnchor.set(center - dp(48), y - dp(48), center + dp(48), y + dp(48));
+                StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern, w, end, 1f, patternAnchor, .8f);
+            }
+            canvas.drawRect(0, 0, w, h, fadePaint);
+        }
+    }
+
     private int lastNavigationBarColor;
 
     public void updateColors() {
-        titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        phoneView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-        usernameView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-        contactsSeparator.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-        birthdayView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-        personalChannelView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-        bioView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        updateProfileHeaderAppearance(getUserConfig().getCurrentUser());
         bioEdit.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         bioEdit.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
         bioEdit.setBackground(Theme.createRoundRectDrawable(dp(12), getThemedColor(Theme.key_windowBackgroundWhite)));
