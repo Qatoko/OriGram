@@ -18,7 +18,9 @@ APK = ROOT / 'TMessagesProj_AppStandalone/build/intermediates/apk/afat/debug/app
 SDK = Path(os.environ.get('ANDROID_HOME') or HOME / 'android-sdk')
 TOOLS = SDK / 'build-tools/36.0.0'
 CHAT = -1004324232598
-EXPECTED_CERT = 'a567aa681d813a4d13a2771252aa75980acac064cbbba0f85f9490c58c6ca8b1'
+PACKAGE = 'org.origram.messenger'
+SIGNING = BASE / 'signing-origram.json'
+FIREBASE = ROOT / 'TMessagesProj_AppStandalone/src/afat/google-services.json'
 
 
 def command(*args):
@@ -26,7 +28,7 @@ def command(*args):
 
 
 def redact(text):
-    for path, key in [(BASE / 'api.json', 'api_hash'), (BASE / 'signing.json', 'password')]:
+    for path, key in [(BASE / 'api.json', 'api_hash'), (SIGNING, 'password'), (BASE / 'signing.json', 'password')]:
         try:
             value = str(json.loads(path.read_text())[key])
             if value:
@@ -83,14 +85,23 @@ async def publish(filename, message, file=None):
         await client.disconnect()
 
 
-def verify():
+def signing_fingerprint():
+    if not SIGNING.is_file() or not (BASE / 'signing-origram.p12').is_file():
+        raise RuntimeError('Run origram-tools/create_signing_key.py first')
+    digest = str(json.loads(SIGNING.read_text())['certificate_sha256']).lower()
+    if not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise RuntimeError('Invalid local signing certificate fingerprint')
+    return digest
+
+
+def verify(expected_cert):
     if not APK.is_file():
         raise RuntimeError('APK not found')
     cert = command(str(TOOLS / 'apksigner'), 'verify', '--print-certs', '--min-sdk-version', '36', str(APK))
-    if not re.search(r'certificate SHA-256 digest:\s*' + EXPECTED_CERT + r'\b', cert, re.I):
+    if not re.search(r'certificate SHA-256 digest:\s*' + re.escape(expected_cert) + r'\b', cert, re.I):
         raise RuntimeError('Unexpected APK signing certificate')
     badging = command(str(TOOLS / 'aapt'), 'dump', 'badging', str(APK))
-    if not re.search(r"^package: name='org\.slopgram\.messenger'", badging, re.M):
+    if not re.search(r"^package: name='" + re.escape(PACKAGE) + r"'", badging, re.M):
         raise RuntimeError('Incorrect APK package')
     manifest = command(str(TOOLS / 'aapt'), 'dump', 'xmltree', str(APK), 'AndroidManifest.xml')
     if re.search(r'(?im)^.*android:testOnly.*(?:0xffffffff|=true)\s*$', manifest):
@@ -112,6 +123,12 @@ def main():
             raise RuntimeError('Invalid ORIGRAM_VERSION')
         commit = command('git', 'rev-parse', '--short=12', 'HEAD')
         subject = redact(command('git', 'log', '-1', '--format=%s'))[:240]
+        expected_cert = signing_fingerprint()
+        if not FIREBASE.is_file():
+            raise RuntimeError('Missing local Firebase google-services.json for ' + PACKAGE)
+        clients = json.loads(FIREBASE.read_text()).get('client', [])
+        if not any(c.get('client_info', {}).get('android_client_info', {}).get('package_name') == PACKAGE for c in clients):
+            raise RuntimeError('Register ' + PACKAGE + ' in the existing Firebase project and replace the local google-services.json')
         stage = 'compilation'
         start = time.monotonic()
         print(f'Building OriGram {version} ({commit})', flush=True)
@@ -126,7 +143,7 @@ def main():
             raise RuntimeError(f'Gradle exit code {result.returncode}')
         elapsed = round(time.monotonic() - start)
         stage = 'APK verification'
-        verify()
+        verify(expected_cert)
         stage = 'upload'
         caption = (f'OriGram v{version}\n'
                    f'Коммит: {commit}\n'

@@ -2,11 +2,11 @@
 
 OriGram is an unofficial Telegram client for Android, focused on user experience and functionality. It is based on the [Telegram Android source code](https://github.com/TelegramMessenger/Telegram-Android) and was previously developed under the name SlopGram.
 
-The project is currently in development. It is not affiliated with Telegram. The existing application ID and local signing/build configuration are retained during the initial rebrand to keep existing installations and the development build pipeline working.
+The project is currently in development. It is not affiliated with Telegram. The Android application ID is `org.origram.messenger`. Builds before 0.1.20 used `org.slopgram.messenger` and are separate installations.
 
 ## Development
 
-The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local in `~/.origram/` and must not be committed. The build log is written to `~/origram-build.log`. The Android application ID and existing signing key alias are deliberately preserved for update compatibility.
+The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local in `~/.origram/` and must not be committed. The build log is written to `~/origram-build.log`. Run `python3 origram-tools/create_signing_key.py` once on the build machine to create the permanent OriGram PKCS#12 key (alias `origram`) and local certificate fingerprint. Keep `~/.origram/signing-origram.p12` and `~/.origram/signing-origram.json` private. The old signing files are not modified. Register the new package in the existing Firebase project and save its `google-services.json` to the ignored path `TMessagesProj_AppStandalone/src/afat/google-services.json` before building. The uploader checks the package and the locally pinned certificate before upload.
 
 ## Upstream documentation
 

@@ -23,7 +23,7 @@ dependencies {
     implementation files('../TMessagesProj/libs/libgsaverification-client.aar')
 }
 
-def signingFile = new File(System.getProperty("user.home"), ".origram/signing.json")
+def signingFile = new File(System.getProperty("user.home"), ".origram/signing-origram.json")
 def origramSigning = signingFile.exists() ?
         new groovy.json.JsonSlurper().parse(signingFile) : [:]
 
@@ -31,7 +31,7 @@ android {
     compileSdk 36
     buildToolsVersion '36.0.0'
 
-    defaultConfig.applicationId = "org.slopgram.messenger"
+    defaultConfig.applicationId = "org.origram.messenger"
 
 
     lint {
@@ -52,18 +52,18 @@ android {
 
     signingConfigs {
         debug {
-            storeFile new File(System.getProperty("user.home"), ".origram/signing.p12")
+            storeFile new File(System.getProperty("user.home"), ".origram/signing-origram.p12")
             storeType "PKCS12"
             storePassword origramSigning.password
-            keyAlias "slopgram"
+            keyAlias "origram"
             keyPassword origramSigning.password
         }
 
         release {
-            storeFile new File(System.getProperty("user.home"), ".origram/signing.p12")
+            storeFile new File(System.getProperty("user.home"), ".origram/signing-origram.p12")
             storeType "PKCS12"
             storePassword origramSigning.password
-            keyAlias "slopgram"
+            keyAlias "origram"
             keyPassword origramSigning.password
         }
     }
