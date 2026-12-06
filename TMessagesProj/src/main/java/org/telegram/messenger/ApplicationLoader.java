@@ -351,6 +351,7 @@ public class ApplicationLoader extends Application {
                 super.onActivityStarted(activity);
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
+                    startPushService();
                 }
             }
         };
@@ -378,7 +379,7 @@ public class ApplicationLoader extends Application {
         NotificationCenter.sanitize();
     });
 
-    public static void startPushService() {
+    public static boolean isPushServiceEnabled() {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         boolean enabled;
         if (preferences.contains("pushService")) {
@@ -386,15 +387,28 @@ public class ApplicationLoader extends Application {
         } else {
             enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
         }
-        if (enabled) {
-            try {
-                applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
-            } catch (Throwable ignore) {
+        return enabled;
+    }
 
+    public static void startPushService() {
+        AndroidUtilities.runOnUIThread(() -> {
+            Intent intent = new Intent(applicationContext, NotificationsService.class);
+            try {
+                if (isPushServiceEnabled()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        applicationContext.startForegroundService(intent);
+                    } else {
+                        applicationContext.startService(intent);
+                    }
+                } else {
+                    applicationContext.stopService(intent);
+                }
+            } catch (Exception e) {
+                if (BuildVars.LOGS_ENABLED) {
+                    FileLog.d("Keep-alive service state change failed: " + e.getClass().getSimpleName());
+                }
             }
-        } else {
-            applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
-        }
+        });
     }
 
     @Override
