@@ -37,6 +37,8 @@ import android.media.MediaCodecList;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -122,6 +124,8 @@ import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.TextHelper;
+import org.telegram.ui.Components.TextStyleSpan;
+import org.telegram.ui.Components.spoilers.SpoilersTextView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
@@ -179,7 +183,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
     }
 
-    private ActionBarMenuItem searchItem, giftItem;
+    private ActionBarMenuItem searchItem, profileMenuItem;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -195,11 +199,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private FrameLayout avatarTouchView;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
-    private FrameLayout cameraButton;
-    private FrameLayout cameraBackground;
-    private ImageView cameraImageView;
     private TextView titleView;
-    private TextView subtitleView;
+    private SpoilersTextView phoneView;
+    private TextView usernameView;
+    private BackupImageView personalChannelAvatar;
+    private AvatarDrawable personalChannelDrawable;
+    private long personalChannelId;
+    private static final String HIDE_PROFILE_PHONE = "origram_settings_hide_phone";
     private TextView birthdayView;
     private TextView personalChannelView;
     private TextView bioView;
@@ -280,24 +286,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
 
-        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        leftButtonIsBack = true; // the view may be rebuilt (theme, language): checkUi_menuItems swaps it to QR again
+        simpleActionBar.setBackButtonImage(hasMainTabs ? 0 : R.drawable.ic_ab_back);
         simpleActionBar.setTitle(getString(R.string.Settings));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    if (hasMainTabs) {
-                        // no back on the main tab: the left button opens the QR code (with the search open, the action bar closes it instead)
-                        final Bundle args = new Bundle();
-                        args.putLong("user_id", getUserConfig().getClientUserId());
-                        args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
-                        presentFragment(new QrShareActivity(args));
-                    } else {
-                        finishFragment();
-                    }
-                } else if (id == 1 && !getMessagesController().premiumPurchaseBlocked()) {
-                    GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+                    if (!hasMainTabs) finishFragment();
+                } else if (id == 1) {
+                    showProfileHeaderMenu();
                 }
             }
         });
@@ -330,9 +327,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         // Keep the registered native search handler, but use the central glass prompt as its entry point.
         searchItem.setVisibility(View.GONE);
-        giftItem = menu.addItem(1, R.drawable.menu_gift);
-        giftItem.setContentDescription(getString(R.string.SendAGift));
-        giftItem.setVisibility(getMessagesController().premiumPurchaseBlocked() ? View.GONE : View.VISIBLE);
+        profileMenuItem = menu.addItem(1, R.drawable.ic_ab_other);
+        profileMenuItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         simpleActionBar.setCenteredSearchPrompt(getString(R.string.Search), R.drawable.outline_header_search);
 
         search = new ProfileActivity.SearchAdapter(this, context) {
@@ -384,7 +380,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         topView.addView(profileRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         avatarTouchView = new FrameLayout(context);
-        profileRow.addView(avatarTouchView, LayoutHelper.createLinear(100, 100, Gravity.CENTER_VERTICAL));
+        profileRow.addView(avatarTouchView, LayoutHelper.createLinear(94, 94, Gravity.CENTER_VERTICAL));
         avatarTouchView.setOnClickListener(v -> {
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
             if (user == null) {
@@ -430,18 +426,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer.addView(avatarProgressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         showAvatarProgress(false, false);
 
-        cameraButton = new FrameLayout(context);
-        ThemeBind.fillBackground(cameraButton, Theme.createCircleDrawable(dp(32), getThemedColor(Theme.key_windowBackgroundGray)), ThemeBind.of(Theme.key_windowBackgroundGray), getResourceProvider());
-        cameraButton.setPadding(dp(2), dp(2), dp(2), dp(2));
-        cameraBackground = new FrameLayout(context);
-        ThemeBind.fillBackground(cameraBackground, Theme.createCircleDrawable(dp(30), getThemedColor(Theme.key_featuredStickers_addButton)), ThemeBind.of(Theme.key_featuredStickers_addButton), getResourceProvider());
-        cameraImageView = new ImageView(context);
-        cameraImageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        cameraImageView.setImageResource(R.drawable.filled_premium_camera);
-        cameraBackground.addView(cameraImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
-        cameraButton.addView(cameraBackground, LayoutHelper.createFrame(30, 30));
-        avatarTouchView.addView(cameraButton, LayoutHelper.createFrame(34, 34, Gravity.RIGHT | Gravity.BOTTOM));
-
         LinearLayout profileDetails = new LinearLayout(context);
         profileDetails.setOrientation(LinearLayout.VERTICAL);
         profileDetails.setGravity(Gravity.CENTER_VERTICAL);
@@ -455,20 +439,51 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         profileDetails.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        subtitleView = newProfileDetail(context);
-        // Keep phone and username together even on a narrow portrait screen.
-        if (Build.VERSION.SDK_INT >= 26) {
-            subtitleView.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-        }
-        profileDetails.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 20, Gravity.TOP, 0, 3, 0, 0));
+        titleView.setOnClickListener(v -> showProfileFieldMenu(v, 0));
 
+        LinearLayout contactsRow = new LinearLayout(context);
+        contactsRow.setOrientation(LinearLayout.HORIZONTAL);
+        contactsRow.setGravity(Gravity.CENTER_VERTICAL);
+        profileDetails.addView(contactsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 20, Gravity.TOP, 0, 3, 0, 0));
+
+        phoneView = new SpoilersTextView(context, false, getResourceProvider());
+        phoneView.allowClickSpoilers = false;
+        phoneView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        phoneView.setSingleLine(true);
+        phoneView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        phoneView.setEllipsize(TextUtils.TruncateAt.END);
+        contactsRow.addView(phoneView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
+        phoneView.setOnClickListener(v -> showProfileFieldMenu(v, 1));
+
+        usernameView = newProfileDetail(context);
+        if (Build.VERSION.SDK_INT >= 26) {
+            usernameView.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+        }
+        contactsRow.addView(usernameView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
+        usernameView.setOnClickListener(v -> showProfileFieldMenu(v, 2));
+
+        LinearLayout additionalRow = new LinearLayout(context);
+        additionalRow.setOrientation(LinearLayout.HORIZONTAL);
+        additionalRow.setGravity(Gravity.CENTER_VERTICAL);
+        profileDetails.addView(additionalRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
+
+        LinearLayout additionalText = new LinearLayout(context);
+        additionalText.setOrientation(LinearLayout.VERTICAL);
+        additionalRow.addView(additionalText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
         birthdayView = newProfileDetail(context);
-        profileDetails.addView(birthdayView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
+        additionalText.addView(birthdayView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         birthdayView.setVisibility(View.GONE);
 
         personalChannelView = newProfileDetail(context);
-        profileDetails.addView(personalChannelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
+        additionalText.addView(personalChannelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
         personalChannelView.setVisibility(View.GONE);
+        personalChannelView.setOnClickListener(v -> openPersonalChannel());
+        personalChannelDrawable = new AvatarDrawable();
+        personalChannelAvatar = new BackupImageView(context);
+        personalChannelAvatar.setRoundRadius(dp(20));
+        additionalRow.addView(personalChannelAvatar, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
+        personalChannelAvatar.setVisibility(View.GONE);
+        personalChannelAvatar.setOnClickListener(v -> openPersonalChannel());
 
         bioView = new TextView(context);
         bioView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -502,8 +517,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.adapter.update(false);
         setInfo();
         updateColors();
-        checkUi_menuItems();
-
         simpleActionBar.setBackground(null);
         updateActionBarFadeHeight(mSystemInsets.top);
         updateActionBarVisible(true, false);
@@ -539,6 +552,59 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void showProfileHeaderMenu() {
+        ItemOptions.makeOptions(this, profileMenuItem)
+                .setGravity(Gravity.RIGHT)
+                .setDrawScrim(false)
+                .add(R.drawable.outline_header_qr_24, getString(R.string.QrCode), () -> {
+                    Bundle args = new Bundle();
+                    args.putLong("user_id", getUserConfig().getClientUserId());
+                    args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
+                    presentFragment(new QrShareActivity(args));
+                })
+                .addIf(!getMessagesController().premiumPurchaseBlocked(), R.drawable.menu_gift,
+                        getString(R.string.SendAGift), () -> GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState()))
+                .show();
+    }
+
+    private boolean isProfilePhoneHidden() {
+        return MessagesController.getMainSettings(currentAccount).getBoolean(HIDE_PROFILE_PHONE, false);
+    }
+
+    private void showProfileFieldMenu(View anchor, int field) {
+        final TLRPC.User user = getUserConfig().getCurrentUser();
+        if (user == null) return;
+        final String username = UserObject.getPublicUsername(user);
+        final String value = field == 0 ? UserObject.getUserName(user)
+                : field == 1 ? PhoneFormat.getInstance().format("+" + user.phone)
+                : TextUtils.isEmpty(username) ? "" : "@" + username;
+        ItemOptions options = ItemOptions.makeOptions(this, anchor).setDrawScrim(false);
+        if (field == 1) {
+            options.add(R.drawable.formatting_spoiler, getString(isProfilePhoneHidden() ? R.string.Show : R.string.Hide), () -> {
+                MessagesController.getMainSettings(currentAccount).edit()
+                        .putBoolean(HIDE_PROFILE_PHONE, !isProfilePhoneHidden()).apply();
+                setInfo();
+            });
+        }
+        options.add(R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(value))
+                .add(R.drawable.msg_edit, getString(R.string.Edit), () -> {
+                    if (field == 1) {
+                        presentSettingFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
+                    } else if (field == 2) {
+                        presentSettingFragment(new ChangeUsernameActivity());
+                    } else {
+                        presentSettingFragment(new UserInfoActivity());
+                    }
+                }).show();
+    }
+
+    private void openPersonalChannel() {
+        if (personalChannelId == 0 || getMessagesController().getChat(personalChannelId) == null) return;
+        Bundle args = new Bundle();
+        args.putLong("chat_id", personalChannelId);
+        presentFragment(new ChatActivity(args));
+    }
+
     private TextView newProfileDetail(Context context) {
         TextView view = new TextView(context);
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
@@ -564,22 +630,35 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             avatarView.setForUserOrChat(user, avatarDrawable);
         }
         titleView.setText(UserObject.getUserName(user));
-        final StringBuilder sb = new StringBuilder();
-        if (!TextUtils.isEmpty(user.phone)) {
-            sb.append(PhoneFormat.getInstance().format("+" + user.phone));
-        }
+        final String number = TextUtils.isEmpty(user.phone) ? "" : PhoneFormat.getInstance().format("+" + user.phone);
         final String username = UserObject.getPublicUsername(user);
-        if (!TextUtils.isEmpty(username)) {
-            if (sb.length() > 0) sb.append(" • ");
-            sb.append("@").append(username);
+        if (isProfilePhoneHidden() && !TextUtils.isEmpty(number)) {
+            // Mask the actual digits before creating the spoiler: neither accessibility
+            // nor an intermediate text layout contains the real phone number.
+            SpannableString mask = new SpannableString(number.replaceAll("[0-9]", "•"));
+            TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+            run.flags = TextStyleSpan.FLAG_STYLE_SPOILER;
+            mask.setSpan(new TextStyleSpan(run), 0, mask.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            setOptionalProfileDetail(phoneView, mask);
+            phoneView.setContentDescription(getString(R.string.PhoneNumber));
+        } else {
+            setOptionalProfileDetail(phoneView, number);
+            phoneView.setContentDescription(null);
         }
-        setOptionalProfileDetail(subtitleView, sb);
+        setOptionalProfileDetail(usernameView, TextUtils.isEmpty(username) ? null
+                : (TextUtils.isEmpty(number) ? "" : " • ") + "@" + username);
 
         final TLRPC.UserFull full = getMessagesController().getUserFull(user.id);
         setOptionalProfileDetail(birthdayView, full != null && full.birthday != null
                 ? getString(R.string.ContactBirthday) + ": " + UserInfoActivity.birthdayString(full.birthday) : null);
-        final TLRPC.Chat channel = full != null && full.personal_channel_id != 0
-                ? getMessagesController().getChat(full.personal_channel_id) : null;
+        personalChannelId = full != null ? full.personal_channel_id : 0;
+        final TLRPC.Chat channel = personalChannelId != 0 ? getMessagesController().getChat(personalChannelId) : null;
+        personalChannelAvatar.setVisibility(channel == null ? View.GONE : View.VISIBLE);
+        if (channel != null) {
+            personalChannelDrawable.setInfo(channel);
+            personalChannelAvatar.setForUserOrChat(channel, personalChannelDrawable);
+            personalChannelAvatar.setContentDescription(channel.title);
+        }
         setOptionalProfileDetail(personalChannelView, full != null && full.personal_channel_id != 0
                 ? getString(R.string.EditProfileChannelTitle) + (channel != null && !TextUtils.isEmpty(channel.title) ? ": " + channel.title : "") : null);
         setOptionalProfileDetail(bioView, full != null && !TextUtils.isEmpty(full.about)
@@ -593,12 +672,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     public void updateColors() {
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        phoneView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        usernameView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         birthdayView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         personalChannelView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         bioView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
-        if (giftItem != null) giftItem.updateColor();
+        if (profileMenuItem != null) profileMenuItem.updateColor();
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
@@ -666,7 +746,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             getMessagesController().loadUserInfo(self, true, getClassGuid());
         }
         origramStatusVisible = true;
-        if (giftItem != null) giftItem.setVisibility(getMessagesController().premiumPurchaseBlocked() ? View.GONE : View.VISIBLE);
         OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
@@ -1752,27 +1831,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
-        if (id == ANIMATOR_ID_SEARCH_PAGE_VISIBLE) {
-            checkUi_menuItems();
-        }
+        // Search transitions are managed by SimpleActionBar.
     }
-
-    private boolean leftButtonIsBack = true;
-
-    private void checkUi_menuItems() {
-        if (!hasMainTabs) {
-            return;
-        }
-        // the main tab has no back: the left button is the QR code, turning into back while the search is open
-        // (the bar swaps the icons inside the glass circle, so the title does not move)
-        final boolean back = simpleActionBar.isSearchFieldVisible();
-        if (back != leftButtonIsBack) {
-            leftButtonIsBack = back;
-            simpleActionBar.setBackButtonImageAnimated(back ? R.drawable.ic_ab_back : R.drawable.outline_header_qr_24);
-            simpleActionBar.setBackButtonContentDescription(getString(back ? R.string.AccDescrGoBack : R.string.QrCode));
-        }
-    }
-
 
     /* Blur */
 

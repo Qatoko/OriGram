@@ -576,7 +576,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         if (glassSearchClose != null && computeSearchCloseGlass(searchCloseRect)) {
             glassSearchClose.setBounds((int) searchCloseRect.left - p, (int) searchCloseRect.top - p, (int) searchCloseRect.right + p, (int) searchCloseRect.bottom + p);
-            glassSearchClose.setAlpha(centeredSearchPrompt != null && !searchCloseCircle ? (int) (255 * centeredActionAlpha()) : 255);
+            glassSearchClose.setAlpha(centeredSearchPrompt != null && hasBackButton() && !searchCloseCircle ? (int) (255 * centeredActionAlpha()) : 255);
             glassSearchClose.draw(canvas);
         }
 
@@ -666,7 +666,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final float cy = getRowTop() + getRowHeight() / 2f;
             final float s = getSearchFactor();
             rect.set(getSearchPillLeft(), cy - dp(23),
-                    lerp(getWidth() - dp(58), getWidth() - p, s), cy + dp(23));
+                    hasBackButton() ? lerp(getWidth() - dp(58), getWidth() - p, s) : getWidth() - dp(58), cy + dp(23));
             return 1f;
         }
         final float half = dp(23);
@@ -748,6 +748,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private boolean computeSearchCloseGlass(RectF rect) {
+        if (centeredSearchPrompt != null && !hasBackButton() && getActionModeFactor() == 0f) {
+            final float cy = getRowTop() + getRowHeight() / 2f;
+            rect.set(getWidth() - dp(52), cy - dp(23), getWidth() - dp(6), cy + dp(23));
+            return true;
+        }
         if (centeredSearchPrompt != null && !searchCloseCircle) {
             final float alpha = centeredActionAlpha();
             if (alpha <= 0f) return false;
@@ -1571,7 +1576,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             }
         }
         createSearchLayout();
-        setSearchCloseCircle(searchCloseAnchor != null && !hasMenuPill());
+        setSearchCloseCircle(centeredSearchPrompt != null && !hasBackButton()
+                || searchCloseAnchor != null && !hasMenuPill());
         searchFieldVisible = true;
         clearSearchFilters();
         if (menu != null) {
