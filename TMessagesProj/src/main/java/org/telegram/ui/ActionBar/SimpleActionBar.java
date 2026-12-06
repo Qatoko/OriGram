@@ -32,6 +32,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -84,6 +85,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private FrameLayout searchLayout;
     // Opt-in settings header: a persistent search pill between the two side actions.
     private TextView centeredSearchPrompt;
+    private float centeredProfileGlass = 1f;
+    private int centeredProfileFill, centeredProfileText;
+    private final Paint centeredProfilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private EditTextBoldCursor searchField;
     private ImageView searchClearButton;
     private TextView searchCaptionView;
@@ -569,14 +573,19 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                     glassMenu.setRadius(radius);
                 }
                 glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
-                glassMenu.setAlpha(getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)));
+                final float glass = centeredProfileGlassFactor();
+                drawCenteredProfileFill(canvas, menuPillRect, alpha * menuPillAlpha, glass);
+                glassMenu.setAlpha(getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha * glass)));
                 glassMenu.draw(canvas);
             }
         }
 
         if (glassSearchClose != null && computeSearchCloseGlass(searchCloseRect)) {
             glassSearchClose.setBounds((int) searchCloseRect.left - p, (int) searchCloseRect.top - p, (int) searchCloseRect.right + p, (int) searchCloseRect.bottom + p);
-            glassSearchClose.setAlpha(centeredSearchPrompt != null && hasBackButton() && !searchCloseCircle ? (int) (255 * centeredActionAlpha()) : 255);
+            final float alpha = centeredSearchPrompt != null && hasBackButton() && !searchCloseCircle ? centeredActionAlpha() : 1f;
+            final float glass = centeredProfileGlassFactor();
+            drawCenteredProfileFill(canvas, searchCloseRect, alpha, glass);
+            glassSearchClose.setAlpha((int) (255 * alpha * glass));
             glassSearchClose.draw(canvas);
         }
 
@@ -1503,9 +1512,31 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         requestLayout();
     }
 
+    /** Opt-in profile tint; the default leaves every other screen's glass unchanged. */
+    public void setCenteredSearchProfileStyle(float glass, int fill, int text) {
+        glass = Math.max(0f, Math.min(1f, glass));
+        if (centeredProfileGlass == glass && centeredProfileFill == fill && centeredProfileText == text) return;
+        centeredProfileGlass = glass;
+        centeredProfileFill = fill;
+        centeredProfileText = text;
+        updateCenteredSearchPromptColors();
+        invalidate();
+    }
+
+    private float centeredProfileGlassFactor() {
+        return centeredSearchPrompt == null ? 1f : Math.max(centeredProfileGlass, Math.max(getSearchFactor(), getActionModeFactor()));
+    }
+
+    private void drawCenteredProfileFill(Canvas canvas, RectF bounds, float alpha, float glass) {
+        if (glass >= 1f || alpha <= 0f) return;
+        centeredProfilePaint.setColor(centeredProfileFill);
+        centeredProfilePaint.setAlpha(Math.round((centeredProfileFill >>> 24) * alpha * (1f - glass)));
+        canvas.drawRoundRect(bounds, bounds.height() / 2f, bounds.height() / 2f, centeredProfilePaint);
+    }
+
     private void updateCenteredSearchPromptColors() {
         if (centeredSearchPrompt == null) return;
-        final int color = getThemedColor(Theme.key_windowBackgroundWhiteHintText);
+        final int color = ColorUtils.blendARGB(centeredProfileText, getThemedColor(Theme.key_windowBackgroundWhiteHintText), centeredProfileGlass);
         centeredSearchPrompt.setTextColor(color);
         for (Drawable drawable : centeredSearchPrompt.getCompoundDrawables()) {
             if (drawable != null) drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));

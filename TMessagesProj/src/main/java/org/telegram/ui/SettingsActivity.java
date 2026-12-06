@@ -214,6 +214,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
     private TextView titleView;
+    private ProfileCapsuleRow nameRow;
+    private LinearLayout nameEditor;
+    private EditText firstNameEdit, lastNameEdit;
+    private TextView nameSave, nameCancel;
+    private boolean nameSaving;
     private SpoilersTextView phoneView;
     private TextView usernameView;
     private BackupImageView personalChannelAvatar;
@@ -338,6 +343,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onSearchExpand() {
                 if (!bioSaving) closeBioEditor();
+                if (!nameSaving) closeNameEditor();
                 animatorSearchPageVisible.setValue(true, true);
                 search.search(query = "");
                 updateActionBarVisible();
@@ -422,7 +428,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         // assumed a centered avatar and conflicts with a left-aligned profile.
         topView = new SettingsProfileHeader(context);
         topView.setOrientation(LinearLayout.VERTICAL);
-        topView.setPadding(dp(18), Math.max(0, ActionBar.getCurrentActionBarHeight() - dp(4)), dp(18), dp(38));
+        topView.setPadding(dp(18), Math.max(0, ActionBar.getCurrentActionBarHeight() - dp(4)), dp(18), dp(52));
 
         LinearLayout profileRow = new LinearLayout(context);
         profileRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -474,7 +480,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        ProfileCapsuleRow nameRow = new ProfileCapsuleRow(context, true, false);
+        nameRow = new ProfileCapsuleRow(context, true, false);
         profileDetails.addView(nameRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         nameRow.addView(titleView);
         titleView.setOnClickListener(v -> showProfileFieldMenu(v, 0));
@@ -515,6 +521,42 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
         automationButton.addView(automationPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        nameEditor = new LinearLayout(context);
+        nameEditor.setOrientation(LinearLayout.VERTICAL);
+        nameEditor.setVisibility(View.GONE);
+        profileDetails.addView(nameEditor, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        LinearLayout nameFields = new LinearLayout(context);
+        nameFields.setOrientation(LinearLayout.HORIZONTAL);
+        nameEditor.addView(nameFields, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        firstNameEdit = newNameField(context, R.string.EditProfileFirstName);
+        lastNameEdit = newNameField(context, R.string.EditProfileLastName);
+        nameFields.addView(firstNameEdit, LayoutHelper.createLinear(0, 40, 1f));
+        LinearLayout.LayoutParams lastParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        lastParams.leftMargin = dp(5);
+        nameFields.addView(lastNameEdit, lastParams);
+        firstNameEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        lastNameEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        firstNameEdit.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) return false;
+            lastNameEdit.requestFocus();
+            lastNameEdit.setSelection(lastNameEdit.length());
+            return true;
+        });
+        lastNameEdit.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            saveName();
+            return true;
+        });
+        LinearLayout nameActions = new LinearLayout(context);
+        nameActions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        nameEditor.addView(nameActions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        nameCancel = newBioAction(context, R.string.Cancel, this::closeNameEditor);
+        nameSave = newBioAction(context, R.string.Save, this::saveName);
+        nameCancel.setPadding(dp(4), 0, dp(4), 0);
+        nameSave.setPadding(dp(4), 0, dp(4), 0);
+        nameActions.addView(nameCancel, LayoutHelper.createLinear(0, 36, 1f));
+        nameActions.addView(nameSave, LayoutHelper.createLinear(0, 36, 1f));
 
         ProfileCapsuleRow contactsRow = new ProfileCapsuleRow(context, false, false);
         profileDetails.addView(contactsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 3, 0, 0));
@@ -686,13 +728,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 : field == 1 ? PhoneFormat.getInstance().format("+" + user.phone)
                 : TextUtils.isEmpty(username) ? "" : "@" + username;
         ItemOptions options = profileFieldOptions(anchor);
-        if (field == 1) {
-            options.add(R.drawable.formatting_spoiler, getString(isProfilePhoneHidden() ? R.string.Show : R.string.Hide), () -> {
-                MessagesController.getMainSettings(currentAccount).edit()
-                        .putBoolean(HIDE_PROFILE_PHONE, !isProfilePhoneHidden()).apply();
-                setInfo();
-            });
-        }
         options.add(R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(value))
                 .add(R.drawable.msg_edit, getString(R.string.Edit), () -> {
                     if (field == 1) {
@@ -700,9 +735,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     } else if (field == 2) {
                         presentSettingFragment(new ChangeUsernameActivity());
                     } else {
-                        presentSettingFragment(new UserInfoActivity());
+                        AndroidUtilities.runOnUIThread(this::openNameEditor, 120);
                     }
-                }).show();
+                });
+        if (field == 1) {
+            options.add(R.drawable.formatting_spoiler, getString(isProfilePhoneHidden() ? R.string.Show : R.string.Hide), () -> {
+                MessagesController.getMainSettings(currentAccount).edit()
+                        .putBoolean(HIDE_PROFILE_PHONE, !isProfilePhoneHidden()).apply();
+                setInfo();
+            });
+        }
+        options.show();
     }
 
     private ItemOptions profileFieldOptions(View anchor) {
@@ -843,9 +886,98 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return view;
     }
 
+    private EditText newNameField(Context context, int hint) {
+        EditText field = new EditText(context);
+        field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        field.setFilters(new InputFilter[] { new InputFilter.LengthFilter(64) });
+        field.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        field.setHint(getString(hint));
+        field.setPadding(dp(8), dp(2), dp(8), dp(2));
+        return field;
+    }
+
+    private void openNameEditor() {
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        if (user == null || nameEditor == null || nameSaving || bioSaving
+                || !topView.isAttachedToWindow() || simpleActionBar.isSearchFieldVisible()) return;
+        closeBioEditor();
+        firstNameEdit.setText(user.first_name == null ? "" : user.first_name);
+        lastNameEdit.setText(user.last_name == null ? "" : user.last_name);
+        nameRow.setVisibility(View.GONE);
+        nameEditor.setVisibility(View.VISIBLE);
+        firstNameEdit.requestFocus();
+        firstNameEdit.setSelection(firstNameEdit.length());
+        firstNameEdit.post(() -> {
+            if (nameEditor.getVisibility() == View.VISIBLE && firstNameEdit.hasFocus())
+                AndroidUtilities.showKeyboard(firstNameEdit);
+        });
+    }
+
+    private void closeNameEditor() {
+        if (nameEditor == null || nameSaving || nameEditor.getVisibility() != View.VISIBLE) return;
+        AndroidUtilities.hideKeyboard(firstNameEdit);
+        firstNameEdit.clearFocus();
+        lastNameEdit.clearFocus();
+        nameEditor.setVisibility(View.GONE);
+        nameRow.setVisibility(View.VISIBLE);
+        setInfo();
+    }
+
+    private void saveName() {
+        if (nameSaving || nameEditor == null || nameEditor.getVisibility() != View.VISIBLE) return;
+        final TLRPC.User user = getUserConfig().getCurrentUser();
+        if (user == null) return;
+        final String first = firstNameEdit.getText().toString().trim();
+        final String last = lastNameEdit.getText().toString().trim();
+        if (TextUtils.isEmpty(first)) {
+            firstNameEdit.requestFocus();
+            firstNameEdit.setError(getString(R.string.EditProfileFirstName));
+            return;
+        }
+        if (TextUtils.equals(first, user.first_name == null ? "" : user.first_name)
+                && TextUtils.equals(last, user.last_name == null ? "" : user.last_name)) {
+            closeNameEditor();
+            return;
+        }
+        TL_account.updateProfile req = new TL_account.updateProfile();
+        req.flags = 3;
+        req.first_name = first;
+        req.last_name = last;
+        nameSaving = true;
+        firstNameEdit.setEnabled(false);
+        lastNameEdit.setEnabled(false);
+        nameSave.setEnabled(false);
+        nameCancel.setEnabled(false);
+        nameSave.setAlpha(.5f);
+        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            nameSaving = false;
+            firstNameEdit.setEnabled(true);
+            lastNameEdit.setEnabled(true);
+            nameSave.setEnabled(true);
+            nameCancel.setEnabled(true);
+            nameSave.setAlpha(1f);
+            if (!(res instanceof TLRPC.User)) {
+                showProfileUpdateError(err);
+                return;
+            }
+            final TLRPC.User updated = (TLRPC.User) res;
+            // Keep the self user and controller cache consistent with the server.
+            getMessagesController().putUser(updated, false);
+            getUserConfig().setCurrentUser(updated);
+            getUserConfig().saveConfig(true);
+            closeNameEditor();
+            setInfo();
+            getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+            getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+        }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
+    }
+
     private void openBioEditor() {
         final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        if (full == null || bioEditor == null || bioSaving || !topView.isAttachedToWindow()) return;
+        if (full == null || bioEditor == null || bioSaving || nameSaving || !topView.isAttachedToWindow()) return;
+        closeNameEditor();
         bioView.setVisibility(View.GONE);
         bioEditor.setVisibility(View.VISIBLE);
         bioEdit.setFilters(new InputFilter[] { new InputFilter.LengthFilter(getMessagesController().getAboutLimit()) });
@@ -1256,6 +1388,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     Theme.createRoundRectDrawable(dp(12), 0xffffffff)));
             field.setPadding(dp(6), dp(2), dp(6), dp(2));
         }
+        if (firstNameEdit != null) {
+            for (EditText field : new EditText[] { firstNameEdit, lastNameEdit }) {
+                field.setTextColor(foreground);
+                field.setHintTextColor(detail);
+                field.setBackground(Theme.createRoundRectDrawable(dp(12), profileCapsuleColor));
+                field.setPadding(dp(8), dp(2), dp(8), dp(2));
+            }
+            nameSave.setTextColor(foreground);
+            nameCancel.setTextColor(detail);
+        }
+        updateActionBarVisible();
         topView.setPattern(pattern, patternColor);
         topView.invalidate();
         if (listView != null) listView.invalidate();
@@ -1304,7 +1447,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (!hasPersonalHeader || getWidth() <= 0 || getHeight() <= 0) return;
             final int w = getWidth(), h = getHeight();
             // Keep the entire profile, including the bio, in its own color.
-            final int end = Math.max(0, h - getPaddingBottom());
+            final int end = Math.max(1, h - getPaddingBottom() + dp(14));
             if (cachedWidth != w || cachedHeight != h || cachedEnd != end
                     || cachedTop != profileHeaderTopColor || cachedCenter != profileHeaderCenterColor
                     || cachedBase != profileHeaderBaseColor) {
@@ -1341,6 +1484,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         bioCancel.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
         if (profileMenuItem != null) profileMenuItem.updateColor();
+        updateActionBarVisible();
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
@@ -1366,7 +1510,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             factor = Math.max(0f, Math.min(1f, 1f - (bottom - simpleActionBar.getHeight()) / dp(48)));
         }
         if (actionBarFadeView.getAlpha() != factor) actionBarFadeView.setAlpha(factor);
-        // The centered search prompt is permanent; no title animation is needed.
+        // Match the profile capsules until the ordinary settings reach the action bar.
+        final float glass = hasPersonalHeader ? factor : 1f;
+        final int detail = usernameView == null ? getThemedColor(Theme.key_windowBackgroundWhiteHintText) : usernameView.getCurrentTextColor();
+        simpleActionBar.setCenteredSearchProfileStyle(glass, profileCapsuleColor, detail);
+        if (profileMenuItem != null) {
+            final int foreground = titleView == null ? getThemedColor(Theme.key_windowBackgroundWhiteBlackText) : titleView.getCurrentTextColor();
+            profileMenuItem.setIconColor(ColorUtils.blendARGB(foreground, getThemedColor(Theme.key_windowBackgroundWhiteBlackText), glass));
+        }
     }
 
     @Override
@@ -1981,6 +2132,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (nameEditor != null && nameEditor.getVisibility() == View.VISIBLE && !simpleActionBar.isSearchFieldVisible()) {
+            if (invoked && !nameSaving) closeNameEditor();
+            return false;
+        }
         if (bioEditor != null && bioEditor.getVisibility() == View.VISIBLE && !simpleActionBar.isSearchFieldVisible()) {
             if (invoked && !bioSaving) closeBioEditor();
             return false;
