@@ -34,8 +34,8 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
 
     <application
-        android:icon="@mipmap/origram_dark_launcher"
-        android:roundIcon="@mipmap/origram_dark_launcher"
+        android:icon="@mipmap/origram_launcher_sky"
+        android:roundIcon="@mipmap/origram_launcher_sky_round"
         android:label="OriGram"
         android:theme="@style/Theme.TMessages.Start"
         android:hardwareAccelerated="true"
@@ -48,8 +48,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.VintageIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/origram_light_launcher"
-            android:roundIcon="@mipmap/origram_light_launcher"
+            android:icon="@mipmap/origram_launcher_paper"
+            android:roundIcon="@mipmap/origram_launcher_paper_round"
             android:exported="true"
             tools:node="replace">
 
@@ -64,8 +64,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.AquaIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_4_launcher_sa"
-            android:roundIcon="@mipmap/icon_4_launcher_sa"
+            android:icon="@mipmap/origram_launcher_kraft"
+            android:roundIcon="@mipmap/origram_launcher_kraft_round"
             android:exported="true"
             tools:node="replace">
 
@@ -80,8 +80,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.PremiumIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_3_launcher_sa"
-            android:roundIcon="@mipmap/icon_3_launcher_sa"
+            android:icon="@mipmap/origram_launcher_retro"
+            android:roundIcon="@mipmap/origram_launcher_retro_round"
             android:exported="true"
             tools:node="replace">
 
@@ -96,8 +96,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.TurboIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_5_launcher_sa"
-            android:roundIcon="@mipmap/icon_5_launcher_sa"
+            android:icon="@mipmap/origram_launcher_vintage"
+            android:roundIcon="@mipmap/origram_launcher_vintage_round"
             android:exported="true"
             tools:node="replace">
 
@@ -112,8 +112,8 @@
             android:enabled="false"
             android:name="org.telegram.messenger.NoxIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_2_launcher_sa"
-            android:roundIcon="@mipmap/icon_2_launcher_sa"
+            android:icon="@mipmap/origram_launcher_shadow"
+            android:roundIcon="@mipmap/origram_launcher_shadow_round"
             android:exported="true"
             tools:node="replace">
 
