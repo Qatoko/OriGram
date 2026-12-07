@@ -4133,9 +4133,9 @@ public class ChatActivity extends BaseFragment implements
                     openTopicsPanel();
                 } else if (id == chat_menu_topic_create) {
                     presentFragment(TopicCreateFragment.create(-dialog_id, 0).setOpenInChatActivity(ChatActivity.this));
-                } else if (id == 888) {
+                } else if (id == 888 && SharedConfig.isOriGramDeveloperMode()) {
                     dumpCanvas();
-                } else if (id == 889) {
+                } else if (id == 889 && SharedConfig.isOriGramDeveloperMode()) {
                     sendDebugRichMessage();
                 }
             }
@@ -4603,7 +4603,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
 
-        if (BuildConfig.DEBUG_PRIVATE_VERSION && headerItem != null) {
+        if (SharedConfig.isOriGramDeveloperMode() && headerItem != null) {
             headerItem.lazilyAddSubItem(888, R.drawable.menu_download_round, "Dump Canvas");
         }
 

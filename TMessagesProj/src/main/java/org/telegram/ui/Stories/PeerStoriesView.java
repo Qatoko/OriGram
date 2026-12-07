@@ -4231,7 +4231,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             isSelf = false;
             isChannel = true;
 
-            if (storiesController.canEditStories(dialogId) || BuildVars.DEBUG_PRIVATE_VERSION) {
+            if (storiesController.canEditStories(dialogId) || (BuildVars.DEBUG_PRIVATE_VERSION && SharedConfig.isOriGramDeveloperMode())) {
                 userCanSeeViews = true;
             }
             final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);

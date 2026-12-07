@@ -11647,16 +11647,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 questionRow = rowCount++;
                 faqRow = rowCount++;
                 policyRow = rowCount++;
-                if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
+                if (SharedConfig.isOriGramDeveloperMode() && (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION)) {
                     helpSectionCell = rowCount++;
                     debugHeaderRow = rowCount++;
                 }
-                if (BuildVars.LOGS_ENABLED) {
+                if (SharedConfig.isOriGramDeveloperMode() && BuildVars.LOGS_ENABLED) {
                     sendLogsRow = rowCount++;
                     sendLastLogsRow = rowCount++;
                     clearLogsRow = rowCount++;
                 }
-                if (BuildVars.DEBUG_VERSION) {
+                if (SharedConfig.isOriGramDeveloperMode() && BuildVars.DEBUG_VERSION) {
                     switchBackendRow = rowCount++;
                 }
                 versionRow = rowCount++;

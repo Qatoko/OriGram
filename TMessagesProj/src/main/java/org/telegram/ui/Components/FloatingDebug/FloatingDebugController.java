@@ -32,6 +32,9 @@ public class FloatingDebugController {
 
     @SuppressLint("WrongConstant")
     public static void setActive(LaunchActivity activity, boolean active, boolean saveConfig) {
+        if (active && !SharedConfig.isOriGramDeveloperMode()) {
+            return;
+        }
         if (active == (debugView != null)) {
             return;
         }

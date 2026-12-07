@@ -859,11 +859,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     public void checkFrameMetrics() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            if (frameMetricsOverlayView == null && SharedConfig.frameMetricsEnabled) {
+            final boolean showFrameMetrics = SharedConfig.isOriGramDeveloperMode() && SharedConfig.frameMetricsEnabled;
+            if (frameMetricsOverlayView == null && showFrameMetrics) {
                 frameMetricsOverlayView = FrameMetricsOverlayView.attachToActivityCorner(this,
                         Gravity.CENTER_VERTICAL | Gravity.START, 12, frameLayout);
             }
-            if (frameMetricsOverlayView != null && !SharedConfig.frameMetricsEnabled) {
+            if (frameMetricsOverlayView != null && !showFrameMetrics) {
                 frameMetricsOverlayView.detach();
                 frameMetricsOverlayView = null;
             }

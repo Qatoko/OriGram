@@ -188,7 +188,7 @@ public class DebugSettingsActivity extends UniversalFragment {
             items.add(UItem.asButton(ID_PERFORMANCE_CLASS, "Force performance class"));
         }
         items.add(UItem.asButton(ID_MEMORY_DUMP, "Make Memory Dump"));
-        if (BuildVars.DEBUG_PRIVATE_VERSION) {
+        if (SharedConfig.isOriGramDeveloperMode()) {
             items.add(UItem.asCheck(ID_FLOATING_DEBUG, getString(R.string.FloatingDebugEnable)).setChecked(SharedConfig.isFloatingDebugActive));
         }
         items.add(UItem.asCheck(ID_EXPERIMENTAL, "Experimental settings").setChecked(SharedSettings.experimentalSettingsAllowed.get()));
@@ -208,9 +208,11 @@ public class DebugSettingsActivity extends UniversalFragment {
             items.add(UItem.asCheck(ID_PHOTOVIEWER_BLUR, "Blur in photoviewer").setChecked(SharedConfig.photoViewerBlur));
         }
         items.add(UItem.asCheck(ID_FORCE_FORUM_TABS, "Force Forum Tabs").setChecked(SharedConfig.forceForumTabs));
-        items.add(UItem.asCheck(ID_FRAME_METRICS, "Frame metrics").setChecked(SharedConfig.frameMetricsEnabled));
-        if (BuildVars.DEBUG_PRIVATE_VERSION) {
+        if (SharedConfig.isOriGramDeveloperMode()) {
+            items.add(UItem.asCheck(ID_FRAME_METRICS, "Frame metrics").setChecked(SharedConfig.frameMetricsEnabled));
             items.add(UItem.asCheck(ID_VIEW_METRICS, "Debug view metrics").setChecked(SharedConfig.debugViewMetrics));
+        }
+        if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_WIDGET_STATIC_LAYERS, "Widget static layers").setChecked(SharedConfig.widgetStaticLayers));
         }
         items.add(UItem.asCheck(ID_COMPACT_MODE, getString(R.string.CompactMode)).setChecked(SharedConfig.compactMode));
@@ -502,9 +504,19 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_ORIGRAM_JANK_REPORT:
                 shareJankReport();
                 break;
-            case ID_ORIGRAM_DEVELOPER_MODE:
-                SharedConfig.setOriGramDeveloperMode(!SharedConfig.isOriGramDeveloperMode());
+            case ID_ORIGRAM_DEVELOPER_MODE: {
+                final boolean enabled = !SharedConfig.isOriGramDeveloperMode();
+                SharedConfig.setOriGramDeveloperMode(enabled);
+                if (!enabled && SharedConfig.debugViewMetrics) {
+                    ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
+                        .edit().putBoolean("debugViewMetrics", SharedConfig.debugViewMetrics = false).apply();
+                }
+                if (LaunchActivity.instance != null) {
+                    FloatingDebugController.setActive(LaunchActivity.instance, enabled && SharedConfig.isFloatingDebugActive, false);
+                    LaunchActivity.instance.checkFrameMetrics();
+                }
                 break;
+            }
             case ID_EXPERIMENTAL:
                 SharedSettings.experimentalSettingsAllowed.toggle();
                 break;
