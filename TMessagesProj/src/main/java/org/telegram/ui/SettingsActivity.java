@@ -277,16 +277,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (mosaicProfile && topView != null && topView.isAttachedToWindow()
                     && listView != null && searchItem != null && !searchItem.isSearchFieldVisible2()) {
                     float y = listView.getTop() + getListItemTop(topView);
-                    if (y > 0) topView.drawUpperBackground(canvas, getWidth(), y);
+                    topView.drawProfileBackground(canvas, getWidth(), y);
                 }
                 super.dispatchDraw(canvas);
-                // The list begins below the system inset. Continue its profile color
-                // behind the status bar, without painting over the search controls.
-                if (mosaicProfile && topView != null && topView.isAttachedToWindow()
-                    && listView != null && searchItem != null && !searchItem.isSearchFieldVisible2()) {
-                    float y = listView.getTop() + getListItemTop(topView);
-                    if (y > 0) topView.drawUpperBackground(canvas, getWidth(), Math.min(y, mosaicStatusBarInset));
-                }
                 glassEngine.invalidate();
                 if (!hasMainTabs) {
                     AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
@@ -304,26 +297,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
 
-        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        simpleActionBar.setBackButtonContentDescription(getString(R.string.AccDescrGoBack));
+        simpleActionBar.setBackButtonImage(0);
+        simpleActionBar.setForceSkipTouches(true);
         simpleActionBar.setTitle("");
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                } else if (id == 2) {
-                    presentSettingFragment(new LogoutActivity());
-                } else if (id == 3) {
-                    final Bundle args = new Bundle();
-                    args.putLong("user_id", getUserConfig().getClientUserId());
-                    args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
-                    presentFragment(new QrShareActivity(args));
-                } else if (id == 4) {
-                    GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-                } else if (id >= MOSAIC_COLORS && id <= MOSAIC_PROFILE) {
-                    changeMosaicAppearance(id);
-                }
+                handleSettingsMenu(id);
             }
         });
         simpleActionBar.setBackground(null);
@@ -352,19 +332,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
-        simpleActionBar.setWideSearchItem(searchItem);
-        searchItem.getIconView().setLayoutParams(LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
-        TextView searchPlaceholder = new TextView(context);
-        searchPlaceholder.setText(getString(R.string.Search));
-        searchPlaceholder.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        searchPlaceholder.setSingleLine(true);
-        searchPlaceholder.setEllipsize(TextUtils.TruncateAt.END);
-        searchPlaceholder.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        searchPlaceholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        ThemeBind.textColor(searchPlaceholder, Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
-        searchItem.addView(searchPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 48, 0, 12, 0));
-
-        otherItem = menu.addItem(1, R.drawable.ic_ab_other);
+        otherItem = new ActionBarMenuItem(context, null, 0,
+            getThemedColor(Theme.key_windowBackgroundWhiteBlackText), getResourceProvider());
+        otherItem.getIconView().setImageResource(R.drawable.ic_ab_other);
+        otherItem.setSubMenuOpenSide(1);
+        otherItem.setDelegate(this::handleSettingsMenu);
+        otherItem.setOnClickListener(v -> otherItem.toggleSubMenu());
+        simpleActionBar.addView(otherItem, LayoutHelper.createFrame(46, 46, Gravity.LEFT | Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
@@ -389,7 +363,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PremiumPreviewFragment("settings")),
             () -> presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings")),
             () -> presentSettingFragment(new StarsIntroActivity()),
-            () -> presentSettingFragment(new SessionsActivity(0)));
+            () -> presentSettingFragment(new SessionsActivity(0)),
+            () -> presentSettingFragment(new PrivacySettingsActivity()),
+            () -> presentSettingFragment(new LiteModeSettingsActivity()),
+            this::openOrigramUpdate, this::openMosaicHelp);
         oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
@@ -438,7 +415,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 updateAvatarHide();
             }
         };
-        topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12 + 36, 0, 0));
+        topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
         avatarTouchView.setContentDescription(getString(R.string.MainTabsProfile));
         avatarTouchView.setOnClickListener(v -> {
             Bundle args = new Bundle();
@@ -495,7 +472,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12 + 36, 16, 0));
+        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12, 16, 0));
 
         LinearLayout identityRow = new LinearLayout(context);
         identityRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -506,7 +483,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         LinearLayout.LayoutParams usernameParams = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f);
         usernameParams.setMarginStart(dp(5));
         identityRow.addView(usernameView, usernameParams);
-        topView.addView(identityRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 26, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 164 - 12 + 36, 16, 0));
+        topView.addView(identityRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 26, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 164 - 12, 16, 0));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -621,6 +598,61 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateMosaicProfileBackground();
     }
 
+    private void handleSettingsMenu(int id) {
+        if (id == -1) {
+            finishFragment();
+        } else if (id == 2) {
+            presentSettingFragment(new LogoutActivity());
+        } else if (id == 3) {
+            Bundle args = new Bundle();
+            args.putLong("user_id", getUserConfig().getClientUserId());
+            args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
+            presentFragment(new QrShareActivity(args));
+        } else if (id == 4) {
+            GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+        } else if (id >= MOSAIC_COLORS && id <= MOSAIC_PROFILE) {
+            changeMosaicAppearance(id);
+        }
+    }
+
+    private void openOrigramUpdate() {
+        if (OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
+            OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged);
+        } else {
+            OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, true);
+        }
+    }
+
+    private void openMosaicHelp() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(getString(R.string.SettingsHelp));
+        builder.setItems(new CharSequence[] {
+            getString(R.string.AskAQuestion), getString(R.string.TelegramFAQ),
+            getString(R.string.TelegramFeatures), getString(R.string.PrivacyPolicy)
+        }, new int[] { R.drawable.settings_ask, R.drawable.settings_faq,
+            R.drawable.settings_features, R.drawable.settings_policy }, (dialog, which) -> {
+            switch (which) {
+                case 0:
+                    showDialog(AlertsCreator.createSupportAlert(this, resourceProvider));
+                    break;
+                case 1:
+                    Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.TelegramFaqUrl));
+                    break;
+                case 2:
+                    if (MessagesController.getInstance(currentAccount).isFrozen()) {
+                        AccountFrozenAlert.show(currentAccount);
+                    } else {
+                        Browser.openUrl(getContext(), LocaleController.getString(R.string.TelegramFeaturesUrl));
+                    }
+                    break;
+                case 3:
+                    Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
+                    break;
+            }
+        });
+        showDialog(builder.create());
+    }
+
     private boolean mosaicRussian() {
         Locale locale = LocaleController.getInstance().getCurrentLocale();
         return locale != null && "ru".equals(locale.getLanguage());
@@ -668,7 +700,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (topView == null || oriSettingsMosaic == null) return;
         if (!mosaicProfile) {
             topView.setProfile(false, 0, 0, 0, 0);
-            oriSettingsMosaic.setProfileTint(0);
             return;
         }
         int color1 = getThemedColor(Theme.key_actionBarDefault);
@@ -692,7 +723,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 : UserObject.getOnlyProfileEmojiId(user);
         }
         topView.setProfile(true, color1, color2, patternColor, emojiId);
-        oriSettingsMosaic.setProfileTint(Theme.multAlpha(color1 | 0xFF000000, dark ? .24f : .19f));
     }
 
     private final class MosaicProfileHeader extends FrameLayout {
@@ -703,7 +733,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
         private int color1, color2;
-        private final Paint upperPaint = new Paint();
         private long emojiId;
 
         MosaicProfileHeader(Context context) {
@@ -723,18 +752,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (contentView != null) contentView.invalidate();
         }
 
-        private int upperColor() {
-            boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
-            return OriSettingsMosaic.mix(getThemedColor(Theme.key_windowBackgroundGray),
-                color1 | 0xFF000000, dark ? .65f : .45f);
-        }
-
-        void drawUpperBackground(Canvas canvas, int width, float height) {
-            if (!enabled || height <= 0) return;
-            upperPaint.setColor(upperColor());
-            canvas.drawRect(0, 0, width, height, upperPaint);
-        }
-
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
@@ -747,27 +764,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             super.onDetachedFromWindow();
         }
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (!enabled || getWidth() == 0 || getHeight() == 0) return;
+        void drawProfileBackground(Canvas canvas, int width, float headerY) {
+            if (!enabled || width == 0 || getHeight() == 0) return;
+            final float start = headerY - mosaicStatusBarInset - dp(12);
+            final float end = headerY + getHeight() + dp(180);
+            if (end <= 0) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
-            final int top = upperColor();
+            final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .65f : .45f);
             final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .55f : .36f);
-            final int bottom = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .24f : .19f);
-            backgroundPaint.setShader(new LinearGradient(0, 0, 0, getHeight(),
-                new int[] {top, center, bottom}, new float[] {0f, .52f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
+            backgroundPaint.setShader(new LinearGradient(0, start, 0, end,
+                new int[] {top, center, base & 0x00FFFFFF}, new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
             if (emojiId != 0 && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
-                float cy = avatarTouchView.getTop() + avatarTouchView.getHeight() / 2f;
+                float cy = avatarTouchView.getTop() + avatarTouchView.getHeight() / 2f + headerY;
                 float half = dp(45);
                 avatarRect.set(cx - half, cy - half, cx + half, cy + half);
                 canvas.save();
-                canvas.clipRect(0, 0, getWidth(), getHeight());
+                canvas.clipRect(0, 0, width, Math.max(0, headerY + getHeight()));
                 org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern,
-                    getWidth(), cy * 2f, 1f, avatarRect, .75f);
+                    width, cy * 2f, 1f, avatarRect, .75f);
                 canvas.restore();
             }
         }
@@ -781,9 +798,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         final int identitySurface = getThemedColor(Theme.key_windowBackgroundWhite);
         for (TextView view : new TextView[] { subtitleView, usernameView }) {
             view.setTextColor(identityText);
-            view.setBackground(OriSettingsMosaic.round(identitySurface, 13));
+            view.setBackground(null);
+            view.setPadding(dp(3), 0, dp(3), 0);
         }
         searchItem.updateColor();
+        if (otherItem != null) {
+            otherItem.updateColor();
+            otherItem.getIconView().setColorFilter(identityText, android.graphics.PorterDuff.Mode.SRC_IN);
+            otherItem.setBackground(OriSettingsMosaic.flatRipple(identitySurface, (identityText & 0x00FFFFFF) | 0x24000000, 23));
+        }
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.setAppearance(mosaicColors, mosaicCapsule);
             updateMosaicProfileBackground();
@@ -871,34 +894,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onPause() {
         stopOrigramStatus();
         super.onPause();
-    }
-
-    private UItem origramUpdateItem() {
-        int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
-        int title = R.string.OriGramUpdateCheck;
-        int icon = R.drawable.msg_retry;
-        int top = IconBackgroundColors.BLUE.top, bottom = IconBackgroundColors.BLUE.bottom;
-        String subtitle = String.format(OriGramSystemIconInstaller.text(R.string.OriGramUpdateInstalledVersion), BuildVars.ORIGRAM_VERSION);
-        switch (state) {
-            case OriGramSystemIconInstaller.UPDATE_CURRENT:
-                title = R.string.OriGramUpdateCurrent;
-                icon = R.drawable.msg_check_s;
-                top = IconBackgroundColors.GREEN.top;
-                bottom = IconBackgroundColors.GREEN.bottom;
-                break;
-            case OriGramSystemIconInstaller.UPDATE_AVAILABLE:
-                title = R.string.OriGramUpdateAvailable;
-                icon = R.drawable.msg_download;
-                subtitle = BuildVars.ORIGRAM_VERSION + " → " + OriGramSystemIconInstaller.getAvailableVersion(currentAccount);
-                break;
-            case OriGramSystemIconInstaller.UPDATE_CHECKING:
-                title = R.string.OriGramUpdateChecking;
-                break;
-            case OriGramSystemIconInstaller.UPDATE_ERROR:
-                title = R.string.OriGramUpdateStatusError;
-                break;
-        }
-        return SettingCell.Factory.of(2801, top, bottom, icon, OriGramSystemIconInstaller.text(title), subtitle);
     }
 
     private void setActionBarVisibilityFactor(float factor) {
@@ -1002,7 +997,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, 200 - 12 + 36));
+        items.add(UItem.asCustomShadow(topView, 200 - 12));
         oriSettingsMosaic.updateVersionStatus(currentAccount);
         oriSettingsMosaic.refreshStars(currentAccount);
         items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
@@ -1081,9 +1076,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
-        items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
-        items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
-        items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
 
         items.add(UItem.asShadow(null));
         if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
@@ -1100,16 +1092,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
-
-        items.add(UItem.asHeader("OriGram"));
-        items.add(origramUpdateItem());
-        items.add(UItem.asShadow(null));
-
-        items.add(UItem.asHeader(getString(R.string.SettingsHelp)));
-        items.add(SettingCell.Factory.of(17, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_ask, getString(R.string.AskAQuestion)));
-        items.add(SettingCell.Factory.of(18, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.TelegramFAQ)));
-        items.add(SettingCell.Factory.of(23, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, getString(R.string.TelegramFeatures)));
-        items.add(SettingCell.Factory.of(19, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_policy, getString(R.string.PrivacyPolicy)));
 
         if (SharedSettings.experimentalSettingsAllowed.get()) {
             items.add(UItem.asShadow(null));
@@ -1179,11 +1161,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         switch (item.id) {
             case 2801:
-                if (OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
-                    OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged);
-                } else {
-                    OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, true);
-                }
+                openOrigramUpdate();
                 break;
             case 1:
                 presentSettingFragment(new UserInfoActivity());
@@ -1375,12 +1353,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final boolean russian;
         private int colorMode = 1;
         private boolean showCapsule = false;
-        private int profileTint;
-        private final Paint profilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
-                          Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices) {
+                          Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
+                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openHelp) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
@@ -1419,10 +1396,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile dataTile = tile("Данные и память", "Data & storage", 9, 0xFF8599CB, false);
             dataTile.setOnClickListener(v -> openData.run());
             addWeighted(fourth, dataTile, 3f, true);
-            addWeighted(fourth, securityGroup(tile("Безопасность", "Security", 4, 0xFF62A583, false)), 2.25f, false);
+            Tile securityTile = tile("Безопасность", "Security", 4, 0xFF62A583, false);
+            securityTile.setOnClickListener(v -> openPrivacy.run());
+            addWeighted(fourth, securityGroup(securityTile), 2.25f, false);
 
             LinearLayout fifth = row(84);
-            addWeighted(fifth, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3.2f, true);
+            Tile performanceTile = tile("Производительность", "Performance", 7, 0xFF4CA9A3, false);
+            performanceTile.setOnClickListener(v -> openPerformance.run());
+            addWeighted(fifth, performanceTile, 3.2f, true);
             Tile languageTile = tile("Язык", "Language", 11, 0xFF70AE94, false);
             languageTile.setOnClickListener(v -> openLanguage.run());
             addWeighted(fifth, languageTile, 1.8f, false);
@@ -1441,8 +1422,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             heading("Приложение и поддержка", "App & support");
             LinearLayout seventh = row(64);
-            addWeighted(seventh, tile("OriGram", "OriGram", 13, 0xFF659FCB, true), 3f, true);
-            addWeighted(seventh, tile("Помощь", "Help", 15, 0xFF8DA8BA, true), 2f, false);
+            Tile origramTile = tile("OriGram", "OriGram", 13, 0xFF659FCB, true);
+            origramTile.setOnClickListener(v -> openUpdate.run());
+            addWeighted(seventh, origramTile, 3f, true);
+            Tile helpTile = tile("Помощь", "Help", 15, 0xFF8DA8BA, true);
+            helpTile.setOnClickListener(v -> openHelp.run());
+            addWeighted(seventh, helpTile, 2f, false);
             refreshStorage();
             updateColors();
         }
@@ -1552,22 +1537,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             updateColors();
         }
 
-        void setProfileTint(int tint) {
-            if (profileTint == tint) return;
-            profileTint = tint;
-            profilePaint.setShader(tint == 0 ? null : new LinearGradient(0, 0, 0, dp(160),
-                tint, tint & 0x00FFFFFF, Shader.TileMode.CLAMP));
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (profileTint != 0) {
-                canvas.drawRect(0, 0, getWidth(), Math.min(getHeight(), dp(160)), profilePaint);
-            }
-        }
-
         private int tileSurface(int hue, int background, int capsule, int text, boolean dark) {
             switch (colorMode) {
                 case 0: return background;
@@ -1591,7 +1560,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setPadding(dp(18), dp(10), dp(18), dp(14));
             for (TextView heading : headings) {
                 heading.setTextColor(text);
-                heading.setBackground(round(surface, 14));
+                heading.setBackground(null);
                 heading.setPadding(dp(12), 0, dp(12), 0);
             }
             for (Tile tile : tiles) tile.updateColors(tileSurface(tile.hue, background, capsule, text, dark), text, dark);
@@ -1770,7 +1739,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.CENTER_VERTICAL, 10, 0, 10, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, LocaleController.isRTL ? 8 : 42, 4, LocaleController.isRTL ? 42 : 8, 4));
                 } else {
-                    addView(glyph, LayoutHelper.createFrame(type == 0 ? 44 : 34, type == 0 ? 44 : 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
+                    addView(glyph, LayoutHelper.createFrame(type == 0 ? 38 : 34, type == 0 ? 38 : 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 7));
                 }
             }
