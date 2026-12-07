@@ -198,17 +198,10 @@ public class LogoutActivity extends BaseFragment {
     }
 
     public void showLogOutDialog() {
-        showLogOutDialog(this);
-    }
-
-    public static void showLogOutDialog(BaseFragment fragment) {
-        if (fragment.getParentActivity() == null || fragment.getParentActivity().isFinishing()) return;
-        final int currentAccount = fragment.getCurrentAccount();
-        final AlertDialog progressDialog = new AlertDialog(fragment.getContext(), AlertDialog.ALERT_TYPE_SPINNER);
+        final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(500);
         GramWallet.ensureLocalWalletBalances(currentAccount, () -> {
             progressDialog.dismiss();
-            if (fragment.getParentActivity() == null || fragment.getParentActivity().isFinishing() || fragment.isPaused()) return;
             long localGramBalance = 0L;
             if (MessagesController.getInstance(currentAccount).config.walletAvailable.get()) {
                 final GramWallet wallet = GramWallet.getInstance(currentAccount);
@@ -221,17 +214,12 @@ public class LogoutActivity extends BaseFragment {
                     }
                 }
             }
-            showLogOutDialog(fragment, localGramBalance);
+            showLogOutDialog(localGramBalance);
         });
     }
 
     public void showLogOutDialog(long grams) {
-        showLogOutDialog(this, grams);
-    }
-
-    private static void showLogOutDialog(BaseFragment fragment, long grams) {
-        final int currentAccount = fragment.getCurrentAccount();
-        fragment.showDialog(new AlertDialog.Builder(fragment.getContext())
+        new AlertDialog.Builder(getContext())
             .setTitle(getString(R.string.LogOut))
             .setMessage(AndroidUtilities.replaceTags(grams > 0 ? formatString(R.string.AreYouSureLogoutGrams, GramWallet.formatGramsWithUnit(grams)) : getString(R.string.AreYouSureLogout)))
             .setPositiveButton(getString(R.string.LogOut), (dialogInterface, i) -> {
@@ -239,7 +227,7 @@ public class LogoutActivity extends BaseFragment {
             })
             .setNegativeButton(getString(R.string.Cancel), null)
             .makeRed(DialogInterface.BUTTON_POSITIVE)
-            .create());
+            .show();
     }
 
     @Override

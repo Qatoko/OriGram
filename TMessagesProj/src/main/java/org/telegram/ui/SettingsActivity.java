@@ -22,9 +22,6 @@ import android.content.pm.ConfigurationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
-import android.graphics.RectF;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -40,16 +37,11 @@ import android.media.MediaCodecList;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
-import android.text.InputFilter;
-import android.text.InputType;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewConfiguration;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
@@ -64,7 +56,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.collection.LongSparseArray;
 import androidx.core.graphics.Insets;
-import androidx.core.graphics.ColorUtils;
+import androidx.core.math.MathUtils;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
@@ -100,7 +92,6 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -111,11 +102,8 @@ import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.SettingsSearchCell;
-import org.telegram.ui.Business.BusinessChatbotController;
-import org.telegram.ui.Business.ChatbotsActivity;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
-import org.telegram.ui.Stars.StarGiftPatterns;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
@@ -129,14 +117,13 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
 import org.telegram.ui.Gifts.GiftRecipientSheet;
+import org.telegram.ui.Components.ProfileGooeyView;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.TextHelper;
-import org.telegram.ui.Components.TextStyleSpan;
-import org.telegram.ui.Components.spoilers.SpoilersTextView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
@@ -194,7 +181,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
     }
 
-    private ActionBarMenuItem searchItem, profileMenuItem;
+    private ActionBarMenuItem searchItem, otherItem;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -205,38 +192,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TLRPC.FileLocation avatarBig;
     private ImageLocation uploadingImageLocation;
 
-    private SettingsProfileHeader topView;
-    private int profileHeaderTopColor, profileHeaderCenterColor, profileHeaderBaseColor;
-    private boolean hasPersonalHeader;
-    private int profileCapsuleColor, profileCapsulePressedColor;
+    private FrameLayout topView;
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
+    private ProfileGooeyView avatarGooey;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
+    private FrameLayout cameraButton;
+    private FrameLayout cameraBackground;
+    private ImageView cameraImageView;
     private TextView titleView;
-    private ProfileCapsuleRow nameRow;
-    private LinearLayout nameEditor;
-    private EditText firstNameEdit, lastNameEdit;
-    private TextView nameSave, nameCancel;
-    private boolean nameSaving;
-    private SpoilersTextView phoneView;
-    private TextView usernameView;
-    private BackupImageView personalChannelAvatar;
-    private AvatarDrawable personalChannelDrawable;
-    private long personalChannelId;
-    private long requestedPersonalChannelId;
-    private static final String HIDE_PROFILE_PHONE = "origram_settings_hide_phone";
-    private TextView birthdayView;
-    private TextView personalChannelView, personalChannelCount, automationUsername;
-    private FrameLayout automationButton;
-    private BackupImageView automationAvatar;
-    private AvatarDrawable automationDrawable;
-    private View automationPlaceholder;
-    private TextView bioView;
-    private LinearLayout bioEditor;
-    private EditText bioEdit;
-    private TextView bioSave, bioCancel;
-    private boolean bioSaving, birthdaySaving, channelSaving;
+    private TextView subtitleView;
     private TextView versionView;
     public boolean hasMainTabs;
 
@@ -265,10 +231,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         observersGroup = getNotificationCenter()
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
-            .add(NotificationCenter.userInfoDidLoad)
-            .add(NotificationCenter.chatInfoDidLoad)
-            .add(NotificationCenter.updatedChatbot)
-            .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.starBalanceUpdated)
             .add(NotificationCenter.newSuggestionsAvailable);
 
@@ -298,6 +260,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
+                // the place of the avatar in the list also changes without scroll: item animations, adapter updates
+                updateAvatarHide();
                 super.dispatchDraw(canvas);
                 glassEngine.invalidate();
                 if (!hasMainTabs) {
@@ -316,15 +280,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
 
-        simpleActionBar.setBackButtonImage(hasMainTabs ? 0 : R.drawable.ic_ab_back);
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        leftButtonIsBack = true; // the view may be rebuilt (theme, language): checkUi_menuItems swaps it to QR again
         simpleActionBar.setTitle(getString(R.string.Settings));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    if (!hasMainTabs) finishFragment();
-                } else if (id == 1) {
-                    showProfileHeaderMenu();
+                    if (hasMainTabs) {
+                        // no back on the main tab: the left button opens the QR code (with the search open, the action bar closes it instead)
+                        final Bundle args = new Bundle();
+                        args.putLong("user_id", getUserConfig().getClientUserId());
+                        args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
+                        presentFragment(new QrShareActivity(args));
+                    } else {
+                        finishFragment();
+                    }
+                } else if (id == 2) {
+                    presentSettingFragment(new LogoutActivity());
                 }
             }
         });
@@ -342,8 +315,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             @Override
             public void onSearchExpand() {
-                if (!bioSaving) closeBioEditor();
-                if (!nameSaving) closeNameEditor();
                 animatorSearchPageVisible.setValue(true, true);
                 search.search(query = "");
                 updateActionBarVisible();
@@ -357,11 +328,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
 
-        // Keep the registered native search handler, but use the central glass prompt as its entry point.
-        searchItem.setVisibility(View.GONE);
-        profileMenuItem = menu.addItem(1, R.drawable.ic_ab_other);
-        profileMenuItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
-        simpleActionBar.setCenteredSearchPrompt(getString(R.string.Search), R.drawable.outline_header_search);
+        otherItem = menu.addItem(1, R.drawable.ic_ab_other);
+        otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
 
         search = new ProfileActivity.SearchAdapter(this, context) {
             @Override
@@ -371,76 +340,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         search.loadFaqWebPage();
 
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
-            private final Paint profileTopPaint = new Paint();
-
-            @Override
-            protected void dispatchDraw(Canvas canvas) {
-                // Extend the scrolling header into the inset behind the glass search bar.
-                if (hasPersonalHeader && topView != null && topView.isAttachedToWindow()
-                        && !simpleActionBar.isSearchFieldVisible()) {
-                    final RecyclerView.ViewHolder holder = findViewHolderForAdapterPosition(0);
-                    if (holder != null && topView.getParent() == holder.itemView) {
-                        final float y = holder.itemView.getY();
-                        if (y > 0) {
-                            profileTopPaint.setColor(profileHeaderTopColor);
-                            canvas.drawRect(0, Math.max(0, y - getPaddingTop()), getWidth(), y, profileTopPaint);
-                        }
-                    }
-                }
-                super.dispatchDraw(canvas);
-            }
-        };
+        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
-        // Tint the real settings surface, after its section decoration but before
-        // text and icons. This extends the profile gradient without adding a spacer.
-        listView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private int cachedColor, cachedLength;
-            private LinearGradient gradient;
-
-            @Override
-            public void onDraw(@NonNull Canvas canvas, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                if (!hasPersonalHeader || simpleActionBar.isSearchFieldVisible()) return;
-                RecyclerView.ViewHolder header = parent.findViewHolderForAdapterPosition(0);
-                if (header == null || topView == null || topView.getParent() != header.itemView) return;
-                final float start = header.itemView.getY() + header.itemView.getHeight();
-                RecyclerView.ViewHolder first = parent.findViewHolderForAdapterPosition(1);
-                final int length = first != null
-                        ? Math.max(dp(48), Math.round(first.itemView.getY() + first.itemView.getHeight() - start))
-                        : dp(70);
-                if (start >= parent.getHeight() || start + length <= 0) return;
-                if (gradient == null || cachedColor != profileHeaderCenterColor || cachedLength != length) {
-                    cachedColor = profileHeaderCenterColor;
-                    cachedLength = length;
-                    gradient = new LinearGradient(0, 0, 0, length,
-                            new int[] { cachedColor, ColorUtils.setAlphaComponent(cachedColor, 0) },
-                            null, Shader.TileMode.CLAMP);
-                    paint.setShader(gradient);
-                }
-                canvas.save();
-                canvas.translate(0, start);
-                canvas.drawRect(0, 0, parent.getWidth(), length, paint);
-                canvas.restore();
-            }
-        });
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 updateActionBarVisible();
+                updateAvatarHide();
+                if (listView.scrollingByUser) {
+                    AndroidUtilities.hideKeyboard(fragmentView);
+                }
             }
 
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING
-                        && simpleActionBar.isSearchFieldVisible()
-                        && (bioEditor == null || bioEditor.getVisibility() != View.VISIBLE)) {
-                    AndroidUtilities.hideKeyboard(fragmentView);
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    snapAvatarHide();
                 }
             }
         });
@@ -456,23 +376,46 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         imageUpdater.parentFragment = this;
         imageUpdater.setDelegate(this);
 
-        // A single, naturally scrolling profile header. The old cutout animation
-        // assumed a centered avatar and conflicts with a left-aligned profile.
-        topView = new SettingsProfileHeader(context);
-        topView.setOrientation(LinearLayout.VERTICAL);
-        topView.setPadding(dp(18), Math.max(0, ActionBar.getCurrentActionBarHeight() - dp(4)), dp(18), dp(12));
+        topView = new FrameLayout(context);
 
-        LinearLayout profileRow = new LinearLayout(context);
-        profileRow.setOrientation(LinearLayout.HORIZONTAL);
-        profileRow.setGravity(Gravity.CENTER_VERTICAL);
-        topView.addView(profileRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        // the avatar is drawn above the list, where it can hide into the camera cutout as in the profile;
+        // this view in the list takes its touches, its place and its press scale
+        avatarTouchView = new FrameLayout(context) {
+            @Override
+            public void setScaleX(float scaleX) {
+                super.setScaleX(scaleX);
+                updateAvatarHide();
+            }
+        };
+        topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
+        avatarTouchView.setOnClickListener(v -> {
+            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+            if (user == null) {
+                user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            }
+            if (user == null) {
+                return;
+            }
+            imageUpdater.openMenu(user.photo != null && user.photo.photo_big != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty), () -> {
+                MessagesController.getInstance(currentAccount).deleteUserPhoto(null);
+            }, dialog -> {
 
-        avatarTouchView = new FrameLayout(context);
-        profileRow.addView(avatarTouchView, LayoutHelper.createLinear(94, 94, Gravity.CENTER_VERTICAL));
-        avatarTouchView.setOnClickListener(v -> showAvatarMenu(v));
+            }, 0);
+        });
         ScaleStateListAnimator.apply(avatarTouchView);
+        topView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateAvatarHide());
+
+        avatarGooey = new ProfileGooeyView(context) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                return false;
+            }
+        };
         avatarContainer = new FrameLayout(context);
-        avatarTouchView.addView(avatarContainer, LayoutHelper.createFrame(94, 94, Gravity.TOP | Gravity.LEFT));
+        avatarContainer.setPivotX(0);
+        avatarContainer.setPivotY(0);
+        avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(90, 90, Gravity.TOP | Gravity.LEFT));
+        contentView.addView(avatarGooey, contentView.indexOfChild(listView) + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarDrawable = new AvatarDrawable();
         avatarView = new BackupImageView(context);
@@ -501,171 +444,37 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer.addView(avatarProgressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         showAvatarProgress(false, false);
 
-        LinearLayout profileDetails = new LinearLayout(context);
-        profileDetails.setOrientation(LinearLayout.VERTICAL);
-        profileDetails.setGravity(Gravity.CENTER_VERTICAL);
-        profileRow.addView(profileDetails, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+        cameraButton = new FrameLayout(context);
+        ThemeBind.fillBackground(cameraButton, Theme.createCircleDrawable(dp(32), getThemedColor(Theme.key_windowBackgroundGray)), ThemeBind.of(Theme.key_windowBackgroundGray), getResourceProvider());
+        cameraButton.setPadding(dp(2), dp(2), dp(2), dp(2));
+        cameraBackground = new FrameLayout(context);
+        ThemeBind.fillBackground(cameraBackground, Theme.createCircleDrawable(dp(30), getThemedColor(Theme.key_featuredStickers_addButton)), ThemeBind.of(Theme.key_featuredStickers_addButton), getResourceProvider());
+        cameraImageView = new ImageView(context);
+        cameraImageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        cameraImageView.setImageResource(R.drawable.filled_premium_camera);
+        cameraBackground.addView(cameraImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
+        cameraButton.addView(cameraBackground, LayoutHelper.createFrame(30, 30));
+        // over the avatar, so it scales and hides with it; its touches go to the place of the avatar in the list
+        // over the avatar layer, not in it: the goo is made of the avatar only. It follows the avatar
+        // (at its bottom right, past its edge), its touches go to the place of the avatar in the list
+        cameraButton.setPivotX(0);
+        cameraButton.setPivotY(0);
+        contentView.addView(cameraButton, contentView.indexOfChild(avatarGooey) + 1, LayoutHelper.createFrame(34, 34, Gravity.LEFT | Gravity.TOP));
 
         titleView = new TextView(context);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         titleView.setTypeface(AndroidUtilities.bold());
-        titleView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        nameRow = new ProfileCapsuleRow(context, true, false);
-        profileDetails.addView(nameRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        nameRow.addView(titleView);
-        titleView.setOnClickListener(v -> showProfileFieldMenu(v, 0));
+        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 138.333f - 12, 16, 0));
 
-        automationUsername = newProfileDetail(context);
-        automationUsername.setVisibility(View.GONE);
-        automationUsername.setOnClickListener(v -> openChatAutomation());
-        nameRow.addView(automationUsername);
-        automationButton = new FrameLayout(context);
-        automationButton.setContentDescription(getString(R.string.EditProfileChatAutomation));
-        automationButton.setOnClickListener(v -> openChatAutomation());
-        ScaleStateListAnimator.apply(automationButton);
-        nameRow.addView(automationButton, new ViewGroup.LayoutParams(dp(40), dp(40)));
-        automationDrawable = new AvatarDrawable();
-        automationAvatar = new BackupImageView(context);
-        automationAvatar.setRoundRadius(dp(20));
-        automationAvatar.setVisibility(View.GONE);
-        automationButton.addView(automationAvatar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        automationPlaceholder = new View(context) {
-            private final Paint robotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override
-            protected void onDraw(Canvas canvas) {
-                super.onDraw(canvas);
-                final float cx = getWidth() / 2f, cy = getHeight() / 2f;
-                robotPaint.setColor(automationUsername.getCurrentTextColor());
-                robotPaint.setStrokeWidth(dp(1.5f));
-                robotPaint.setStrokeCap(Paint.Cap.ROUND);
-                robotPaint.setStrokeJoin(Paint.Join.ROUND);
-                robotPaint.setStyle(Paint.Style.STROKE);
-                canvas.drawRoundRect(cx - dp(9), cy - dp(6), cx + dp(9), cy + dp(7), dp(3), dp(3), robotPaint);
-                canvas.drawLine(cx, cy - dp(6), cx, cy - dp(10), robotPaint);
-                canvas.drawLine(cx - dp(12), cy - dp(2), cx - dp(12), cy + dp(3), robotPaint);
-                canvas.drawLine(cx + dp(12), cy - dp(2), cx + dp(12), cy + dp(3), robotPaint);
-                robotPaint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx - dp(3.5f), cy, dp(1.3f), robotPaint);
-                canvas.drawCircle(cx + dp(3.5f), cy, dp(1.3f), robotPaint);
-                canvas.drawCircle(cx, cy - dp(11), dp(1.3f), robotPaint);
-            }
-        };
-        automationButton.addView(automationPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-
-        nameEditor = new LinearLayout(context);
-        nameEditor.setOrientation(LinearLayout.VERTICAL);
-        nameEditor.setVisibility(View.GONE);
-        profileDetails.addView(nameEditor, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        LinearLayout nameFields = new LinearLayout(context);
-        nameFields.setOrientation(LinearLayout.HORIZONTAL);
-        nameEditor.addView(nameFields, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        firstNameEdit = newNameField(context, R.string.EditProfileFirstName);
-        lastNameEdit = newNameField(context, R.string.EditProfileLastName);
-        nameFields.addView(firstNameEdit, LayoutHelper.createLinear(0, 40, 1f));
-        LinearLayout.LayoutParams lastParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        lastParams.leftMargin = dp(5);
-        nameFields.addView(lastNameEdit, lastParams);
-        firstNameEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
-        lastNameEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        firstNameEdit.setOnEditorActionListener((v, action, event) -> {
-            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) return false;
-            lastNameEdit.requestFocus();
-            lastNameEdit.setSelection(lastNameEdit.length());
-            return true;
-        });
-        lastNameEdit.setOnEditorActionListener((v, action, event) -> {
-            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
-            saveName();
-            return true;
-        });
-        LinearLayout nameActions = new LinearLayout(context);
-        nameActions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        nameEditor.addView(nameActions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        nameCancel = newBioAction(context, R.string.Cancel, this::closeNameEditor);
-        nameSave = newBioAction(context, R.string.Save, this::saveName);
-        nameCancel.setPadding(dp(4), 0, dp(4), 0);
-        nameSave.setPadding(dp(4), 0, dp(4), 0);
-        nameActions.addView(nameCancel, LayoutHelper.createLinear(0, 36, 1f));
-        nameActions.addView(nameSave, LayoutHelper.createLinear(0, 36, 1f));
-
-        ProfileCapsuleRow contactsRow = new ProfileCapsuleRow(context, false, false);
-        profileDetails.addView(contactsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 3, 0, 0));
-
-        phoneView = new SpoilersTextView(context, false, getResourceProvider());
-        phoneView.allowClickSpoilers = false;
-        phoneView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        phoneView.setSingleLine(true);
-        phoneView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        phoneView.setEllipsize(TextUtils.TruncateAt.END);
-        contactsRow.addView(phoneView);
-        phoneView.setOnClickListener(v -> showProfileFieldMenu(v, 1));
-
-        usernameView = newProfileDetail(context);
-        contactsRow.addView(usernameView);
-        usernameView.setOnClickListener(v -> showProfileFieldMenu(v, 2));
-
-        LinearLayout additionalRow = new LinearLayout(context);
-        additionalRow.setOrientation(LinearLayout.HORIZONTAL);
-        additionalRow.setGravity(Gravity.CENTER_VERTICAL);
-        profileDetails.addView(additionalRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
-
-        LinearLayout additionalText = new LinearLayout(context);
-        additionalText.setOrientation(LinearLayout.VERTICAL);
-        additionalRow.addView(additionalText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-        birthdayView = newProfileDetail(context);
-        additionalText.addView(birthdayView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-        birthdayView.setVisibility(View.GONE);
-        birthdayView.setOnClickListener(v -> showBirthdayMenu(v));
-
-        ProfileCapsuleRow channelRow = new ProfileCapsuleRow(context, false, true);
-        additionalText.addView(channelRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 4, 0, 0));
-        personalChannelView = newProfileDetail(context);
-        channelRow.addView(personalChannelView);
-        personalChannelView.setVisibility(View.GONE);
-        personalChannelView.setOnClickListener(v -> showPersonalChannelMenu(v));
-        personalChannelCount = newProfileDetail(context);
-        personalChannelCount.setVisibility(View.GONE);
-        personalChannelCount.setOnClickListener(v -> showPersonalChannelMenu(v));
-        channelRow.addView(personalChannelCount);
-        personalChannelDrawable = new AvatarDrawable();
-        personalChannelAvatar = new BackupImageView(context);
-        personalChannelAvatar.setRoundRadius(dp(20));
-        additionalRow.addView(personalChannelAvatar, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
-        personalChannelAvatar.setVisibility(View.GONE);
-        personalChannelAvatar.setOnClickListener(v -> showPersonalChannelMenu(v));
-
-        bioView = new TextView(context);
-        bioView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        bioView.setGravity(Gravity.LEFT | Gravity.TOP);
-        bioView.setVisibility(View.GONE);
-        topView.addView(bioView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 10, 0, 0));
-        bioView.setOnClickListener(v -> showBioMenu(v));
-        for (TextView field : new TextView[] { titleView, phoneView, usernameView, birthdayView, personalChannelView, personalChannelCount, automationUsername, bioView }) {
-            field.setPadding(dp(6), dp(2), dp(6), dp(2));
-            if (field != bioView) enableCapsuleScrolling(field);
-        }
-
-        bioEditor = new LinearLayout(context);
-        bioEditor.setOrientation(LinearLayout.VERTICAL);
-        bioEditor.setVisibility(View.GONE);
-        topView.addView(bioEditor, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 10, 0, 0));
-        bioEdit = new EditText(context);
-        bioEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        bioEdit.setGravity(Gravity.TOP | Gravity.LEFT);
-        bioEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        bioEdit.setHint(getString(R.string.EditProfileBioHint2));
-        bioEdit.setPadding(dp(10), dp(8), dp(10), dp(8));
-        bioEdit.setMaxLines(6);
-        bioEditor.addView(bioEdit, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        LinearLayout bioActions = new LinearLayout(context);
-        bioActions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        bioEditor.addView(bioActions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        bioCancel = newBioAction(context, R.string.Cancel, () -> closeBioEditor());
-        bioSave = newBioAction(context, R.string.Save, () -> saveBio());
-        bioActions.addView(bioCancel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
-        bioActions.addView(bioSave, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
+        subtitleView = new TextView(context);
+        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        subtitleView.setGravity(Gravity.CENTER);
+        subtitleView.setSingleLine();
+        subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+        topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -689,13 +498,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         navigationBar = new View(context);
 //        fragmentView.addView(navigationBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
-        updateActionBarVisible();
+        updateActionBarVisible(true, false);
         listView.adapter.update(false);
         setInfo();
         updateColors();
+        checkUi_menuItems();
+
         simpleActionBar.setBackground(null);
         updateActionBarFadeHeight(mSystemInsets.top);
-        updateActionBarVisible();
+        updateActionBarVisible(true, false);
 
         ViewCompat.setOnApplyWindowInsetsListener(contentView, this::onApplyWindowInsets);
         return fragmentView = contentView;
@@ -718,13 +529,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (listView != null) {
                 listView.adapter.update(true);
             }
-        } else if (id == NotificationCenter.updateInterfaces || id == NotificationCenter.mainUserInfoChanged
-                || id == NotificationCenter.userInfoDidLoad) {
+        } else if (id == NotificationCenter.updateInterfaces) {
             setInfo();
-        } else if (id == NotificationCenter.updatedChatbot) {
-            updateAutomationBot();
-        } else if (id == NotificationCenter.chatInfoDidLoad) {
-            if (args.length > 0 && args[0] instanceof TLRPC.ChatFull && ((TLRPC.ChatFull) args[0]).id == personalChannelId) setInfo();
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             if (listView != null) {
                 listView.adapter.update(true);
@@ -732,829 +538,37 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private void showProfileHeaderMenu() {
-        ItemOptions.makeOptions(this, profileMenuItem)
-                .setGravity(Gravity.RIGHT)
-                .setDrawScrim(false)
-                .add(R.drawable.settings_account, getString(R.string.SettingsAccount), () -> presentSettingFragment(new UserInfoActivity()))
-                .add(R.drawable.outline_header_qr_24, getString(R.string.QrCode), () -> {
-                    Bundle args = new Bundle();
-                    args.putLong("user_id", getUserConfig().getClientUserId());
-                    args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
-                    presentFragment(new QrShareActivity(args));
-                })
-                .addIf(!getMessagesController().premiumPurchaseBlocked(), R.drawable.menu_gift,
-                        getString(R.string.SendAGift), () -> GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState()))
-                .show();
-    }
-
-    private boolean isProfilePhoneHidden() {
-        return MessagesController.getMainSettings(currentAccount).getBoolean(HIDE_PROFILE_PHONE, false);
-    }
-
-    private void showProfileFieldMenu(View anchor, int field) {
-        final TLRPC.User user = getUserConfig().getCurrentUser();
-        if (user == null) return;
-        final String username = UserObject.getPublicUsername(user);
-        final String value = field == 0 ? UserObject.getUserName(user)
-                : field == 1 ? PhoneFormat.getInstance().format("+" + user.phone)
-                : TextUtils.isEmpty(username) ? "" : "@" + username;
-        if (field == 2 && TextUtils.isEmpty(username)) {
-            presentSettingFragment(new ChangeUsernameActivity());
-            return;
-        }
-        ItemOptions options = profileFieldOptions(anchor);
-        options.add(R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(value))
-                .add(R.drawable.msg_edit, getString(R.string.Edit), () -> {
-                    if (field == 1) {
-                        presentSettingFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
-                    } else if (field == 2) {
-                        presentSettingFragment(new ChangeUsernameActivity());
-                    } else {
-                        AndroidUtilities.runOnUIThread(this::openNameEditor, 120);
-                    }
-                });
-        if (field == 1) {
-            options.add(R.drawable.formatting_spoiler, getString(isProfilePhoneHidden() ? R.string.Show : R.string.Hide), () -> {
-                MessagesController.getMainSettings(currentAccount).edit()
-                        .putBoolean(HIDE_PROFILE_PHONE, !isProfilePhoneHidden()).apply();
-                setInfo();
-            });
-        }
-        options.show();
-    }
-
-    private ItemOptions profileFieldOptions(View anchor) {
-        final boolean avatar = anchor == avatarTouchView || anchor == personalChannelAvatar;
-        final int offset = avatar ? dp(3) : 0;
-        final int color = avatar || !hasPersonalHeader
-                ? getThemedColor(Theme.key_windowBackgroundWhite)
-                : ColorUtils.compositeColors(profileCapsuleColor, profileHeaderCenterColor);
-        return ItemOptions.makeOptions(this, anchor)
-                .setViewAdditionalOffsets(offset, offset, offset, offset)
-                .setScrimViewBackground(Theme.createRoundRectDrawable(
-                        avatar ? anchor.getWidth() / 2 + dp(3) : dp(12), color));
-    }
-
-    private void showAvatarMenu(View anchor) {
-        profileFieldOptions(anchor)
-                .add(R.drawable.msg_edit, getString(R.string.SetProfilePhoto), () -> AndroidUtilities.runOnUIThread(this::editProfileAvatar, 120))
-                .add(R.drawable.menu_profile_colors, getString(R.string.ProfileColorEdit), () ->
-                        presentSettingFragment(new PeerColorActivity(0).startOnProfile().setOnApplied(this)))
-                .show();
-    }
-
-    private void editProfileAvatar() {
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
-        if (user == null) {
-            user = UserConfig.getInstance(currentAccount).getCurrentUser();
-        }
-        if (user == null) {
-            return;
-        }
-        imageUpdater.openMenu(user.photo != null && user.photo.photo_big != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty), () -> {
-            MessagesController.getInstance(currentAccount).deleteUserPhoto(null);
-        }, dialog -> {
-
-        }, 0);
-    }
-
-    private void showPersonalChannelMenu(View anchor) {
-        if (personalChannelId == 0) {
-            editPersonalChannel();
-            return;
-        }
-        profileFieldOptions(anchor)
-                .add(R.drawable.msg_openin, getString(R.string.Open), this::openPersonalChannel)
-                .add(R.drawable.msg_edit, getString(R.string.Edit), this::editPersonalChannel)
-                .show();
-    }
-
-    private void editPersonalChannel() {
-        if (channelSaving) return;
-        presentSettingFragment(new ChooseChannelFragment(new UserInfoActivity.AdminedChannelsFetcher(currentAccount, true),
-                personalChannelId, channel -> {
-            final long id = channel == null ? 0 : channel.id;
-            if (channelSaving || id == personalChannelId) return;
-            final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-            if (full == null) return;
-            TL_account.updatePersonalChannel req = new TL_account.updatePersonalChannel();
-            req.channel = channel == null ? new TLRPC.TL_inputChannelEmpty() : MessagesController.getInputChannel(channel);
-            channelSaving = true;
-            getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                channelSaving = false;
-                if (!(res instanceof TLRPC.TL_boolTrue)) {
-                    showProfileUpdateError(err);
-                    return;
-                }
-                final TLRPC.UserFull latest = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-                if (latest != null) {
-                    if (latest.personal_channel_id != id) latest.personal_channel_message = 0;
-                    latest.personal_channel_id = id;
-                    latest.flags2 = id == 0 ? latest.flags2 & ~64 : latest.flags2 | 64;
-                    publishProfileUpdate(latest);
-                }
-            }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
-        }));
-    }
-
-    private void showBirthdayMenu(View anchor) {
-        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        if (full == null) return;
-        if (full.birthday == null) {
-            editBirthday();
-            return;
-        }
-        profileFieldOptions(anchor)
-                .add(R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(UserInfoActivity.birthdayString(full.birthday)))
-                .add(R.drawable.msg_edit, getString(R.string.Edit), this::editBirthday)
-                .show();
-    }
-
-    private void editBirthday() {
-        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        if (full == null || birthdaySaving || getContext() == null) return;
-        showDialog(AlertsCreator.createBirthdayPickerDialog(getContext(),
-                getString(R.string.EditProfileBirthdayTitle), getString(R.string.EditProfileBirthdayButton),
-                full.birthday, birthday -> {
-                    if (birthdaySaving || UserInfoActivity.birthdaysEqual(full.birthday, birthday)) return;
-                    TL_account.updateBirthday req = new TL_account.updateBirthday();
-                    if (birthday != null) {
-                        req.flags |= 1;
-                        req.birthday = birthday;
-                    }
-                    birthdaySaving = true;
-                    getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                        birthdaySaving = false;
-                        if (!(res instanceof TLRPC.TL_boolTrue)) {
-                            if (err != null && err.text != null && err.text.startsWith("FLOOD_WAIT_") && getContext() != null) {
-                                showDialog(new AlertDialog.Builder(getContext(), resourceProvider)
-                                        .setTitle(getString(R.string.PrivacyBirthdayTooOftenTitle))
-                                        .setMessage(getString(R.string.PrivacyBirthdayTooOftenMessage))
-                                        .setPositiveButton(getString(R.string.OK), null).create());
-                            } else {
-                                showProfileUpdateError(err);
-                            }
-                            return;
-                        }
-                        final TLRPC.UserFull latest = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-                        if (latest != null) {
-                            latest.birthday = birthday;
-                            latest.flags2 = birthday == null ? latest.flags2 & ~32 : latest.flags2 | 32;
-                            getMessagesController().invalidateContentSettings();
-                            publishProfileUpdate(latest);
-                            getNotificationCenter().postNotificationName(NotificationCenter.premiumPromoUpdated);
-                        }
-                    }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
-                }, null, false, full.birthday != null, getResourceProvider()).create());
-    }
-
-    private void showBioMenu(View anchor) {
-        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        if (full == null) return;
-        if (TextUtils.isEmpty(full.about)) {
-            openBioEditor();
-            return;
-        }
-        profileFieldOptions(anchor)
-                .addIf(!TextUtils.isEmpty(full.about), R.drawable.msg_copy, getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(full.about))
-                .add(R.drawable.msg_edit, getString(R.string.Edit), () -> AndroidUtilities.runOnUIThread(this::openBioEditor, 120))
-                .show();
-    }
-
-    private TextView newBioAction(Context context, int label, Runnable action) {
-        TextView view = new TextView(context);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        view.setTypeface(AndroidUtilities.bold());
-        view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(12), 0, dp(12), 0);
-        view.setText(getString(label));
-        view.setOnClickListener(v -> action.run());
-        return view;
-    }
-
-    private EditText newNameField(Context context, int hint) {
-        EditText field = new EditText(context);
-        field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        field.setSingleLine(true);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        field.setFilters(new InputFilter[] { new InputFilter.LengthFilter(64) });
-        field.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        field.setHint(getString(hint));
-        field.setPadding(dp(8), dp(2), dp(8), dp(2));
-        return field;
-    }
-
-    private void openNameEditor() {
-        TLRPC.User user = getUserConfig().getCurrentUser();
-        if (user == null || nameEditor == null || nameSaving || bioSaving
-                || !topView.isAttachedToWindow() || simpleActionBar.isSearchFieldVisible()) return;
-        closeBioEditor();
-        firstNameEdit.setText(user.first_name == null ? "" : user.first_name);
-        lastNameEdit.setText(user.last_name == null ? "" : user.last_name);
-        nameRow.setVisibility(View.GONE);
-        nameEditor.setVisibility(View.VISIBLE);
-        firstNameEdit.requestFocus();
-        firstNameEdit.setSelection(firstNameEdit.length());
-        firstNameEdit.post(() -> {
-            if (nameEditor.getVisibility() == View.VISIBLE && firstNameEdit.hasFocus())
-                AndroidUtilities.showKeyboard(firstNameEdit);
-        });
-    }
-
-    private void closeNameEditor() {
-        if (nameEditor == null || nameSaving || nameEditor.getVisibility() != View.VISIBLE) return;
-        AndroidUtilities.hideKeyboard(firstNameEdit);
-        firstNameEdit.clearFocus();
-        lastNameEdit.clearFocus();
-        nameEditor.setVisibility(View.GONE);
-        nameRow.setVisibility(View.VISIBLE);
-        setInfo();
-    }
-
-    private void saveName() {
-        if (nameSaving || nameEditor == null || nameEditor.getVisibility() != View.VISIBLE) return;
-        final TLRPC.User user = getUserConfig().getCurrentUser();
-        if (user == null) return;
-        final String first = firstNameEdit.getText().toString().trim();
-        final String last = lastNameEdit.getText().toString().trim();
-        if (TextUtils.isEmpty(first)) {
-            firstNameEdit.requestFocus();
-            firstNameEdit.setError(getString(R.string.EditProfileFirstName));
-            return;
-        }
-        if (TextUtils.equals(first, user.first_name == null ? "" : user.first_name)
-                && TextUtils.equals(last, user.last_name == null ? "" : user.last_name)) {
-            closeNameEditor();
-            return;
-        }
-        TL_account.updateProfile req = new TL_account.updateProfile();
-        req.flags = 3;
-        req.first_name = first;
-        req.last_name = last;
-        nameSaving = true;
-        firstNameEdit.setEnabled(false);
-        lastNameEdit.setEnabled(false);
-        nameSave.setEnabled(false);
-        nameCancel.setEnabled(false);
-        nameSave.setAlpha(.5f);
-        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            nameSaving = false;
-            firstNameEdit.setEnabled(true);
-            lastNameEdit.setEnabled(true);
-            nameSave.setEnabled(true);
-            nameCancel.setEnabled(true);
-            nameSave.setAlpha(1f);
-            if (!(res instanceof TLRPC.User)) {
-                showProfileUpdateError(err);
-                return;
-            }
-            final TLRPC.User updated = (TLRPC.User) res;
-            // Keep the self user and controller cache consistent with the server.
-            getMessagesController().putUser(updated, false);
-            getUserConfig().setCurrentUser(updated);
-            getUserConfig().saveConfig(true);
-            closeNameEditor();
-            setInfo();
-            getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
-            getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
-        }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
-    }
-
-    private void openBioEditor() {
-        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        if (full == null || bioEditor == null || bioSaving || nameSaving || !topView.isAttachedToWindow()) return;
-        closeNameEditor();
-        bioView.setVisibility(View.GONE);
-        bioEditor.setVisibility(View.VISIBLE);
-        bioEdit.setFilters(new InputFilter[] { new InputFilter.LengthFilter(getMessagesController().getAboutLimit()) });
-        bioEdit.setText(full.about == null ? "" : full.about);
-        bioEdit.setSelection(bioEdit.length());
-        bioEdit.requestFocus();
-        bioEdit.post(() -> {
-            if (bioEditor.getVisibility() == View.VISIBLE && bioEdit.hasFocus()) AndroidUtilities.showKeyboard(bioEdit);
-        });
-    }
-
-    private void closeBioEditor() {
-        if (bioEditor == null || bioSaving || bioEditor.getVisibility() != View.VISIBLE) return;
-        AndroidUtilities.hideKeyboard(bioEdit);
-        bioEdit.clearFocus();
-        bioEditor.setVisibility(View.GONE);
-        setInfo();
-    }
-
-    private void saveBio() {
-        if (bioSaving || bioEditor.getVisibility() != View.VISIBLE) return;
-        final TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        if (full == null) return;
-        final String value = bioEdit.getText().toString();
-        if (TextUtils.equals(value, full.about == null ? "" : full.about)) {
-            closeBioEditor();
-            return;
-        }
-        TL_account.updateProfile req = new TL_account.updateProfile();
-        req.flags = 4;
-        req.about = value;
-        bioSaving = true;
-        bioEdit.setEnabled(false);
-        bioSave.setEnabled(false);
-        bioCancel.setEnabled(false);
-        bioSave.setAlpha(.5f);
-        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            bioSaving = false;
-            if (bioEdit != null) {
-                bioEdit.setEnabled(true);
-                bioSave.setEnabled(true);
-                bioCancel.setEnabled(true);
-                bioSave.setAlpha(1f);
-            }
-            if (!(res instanceof TLRPC.User)) {
-                showProfileUpdateError(err);
-                return;
-            }
-            final TLRPC.UserFull latest = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-            if (latest != null) {
-                latest.about = value;
-                latest.flags = TextUtils.isEmpty(value) ? latest.flags & ~2 : latest.flags | 2;
-                publishProfileUpdate(latest);
-            }
-            closeBioEditor();
-        }), ConnectionsManager.RequestFlagDoNotWaitFloodWait);
-    }
-
-    private void publishProfileUpdate(TLRPC.UserFull full) {
-        getMessagesStorage().updateUserInfo(full, false);
-        setInfo();
-        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
-        getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
-    }
-
-    private void showProfileUpdateError(TLRPC.TL_error error) {
-        if (getParentActivity() == null) return;
-        if (error != null) BulletinFactory.showError(error);
-        else BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnknownError)).show();
-    }
-
-    private void openPersonalChannel() {
-        if (personalChannelId == 0 || getMessagesController().getChat(personalChannelId) == null) return;
-        Bundle args = new Bundle();
-        args.putLong("chat_id", personalChannelId);
-        presentFragment(new ChatActivity(args));
-    }
-
-    private void openChatAutomation() {
-        presentSettingFragment(new ChatbotsActivity());
-    }
-
-    private void updateAutomationBot() {
-        if (automationAvatar == null) return;
-        final TL_account.connectedBots bots = BusinessChatbotController.getInstance(currentAccount).getValue();
-        TLRPC.User bot = null;
-        if (bots != null && bots.connected_bots != null) {
-            for (TL_account.TL_connectedBot connected : bots.connected_bots) {
-                bot = getMessagesController().getUser(connected.bot_id);
-                if (bot != null) break;
-            }
-        }
-        automationAvatar.setVisibility(bot == null ? View.GONE : View.VISIBLE);
-        automationPlaceholder.setVisibility(bot == null ? View.VISIBLE : View.GONE);
-        if (bot != null) {
-            automationDrawable.setInfo(bot);
-            automationAvatar.setForUserOrChat(bot, automationDrawable);
-            final String username = UserObject.getPublicUsername(bot);
-            setOptionalProfileDetail(automationUsername, TextUtils.isEmpty(username)
-                    ? UserObject.getUserName(bot) : "@" + username);
-            automationButton.setContentDescription(getString(R.string.EditProfileChatAutomation) + ", " + UserObject.getUserName(bot));
-        } else {
-            setOptionalProfileDetail(automationUsername, null);
-            automationButton.setContentDescription(getString(R.string.EditProfileChatAutomation));
-        }
-    }
-
-    // A horizontal gesture pans just the text; a tap still opens the native menu.
-    private void enableCapsuleScrolling(TextView view) {
-        view.setHorizontallyScrolling(true);
-        view.setEllipsize(null);
-        view.setOnTouchListener(new View.OnTouchListener() {
-            private final int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
-            private float downX, downY;
-            private int startScroll;
-            private boolean dragging;
-
-            private int maxScroll() {
-                android.text.Layout layout = view.getLayout();
-                return layout == null || layout.getLineCount() == 0 ? 0 :
-                        Math.max(0, (int) Math.ceil(layout.getLineWidth(0))
-                                - view.getWidth() + view.getTotalPaddingLeft() + view.getTotalPaddingRight());
-            }
-
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        dragging = false;
-                        downX = event.getX();
-                        downY = event.getY();
-                        startScroll = Math.min(view.getScrollX(), maxScroll());
-                        break;
-                    case MotionEvent.ACTION_MOVE:
-                        final float dx = event.getX() - downX;
-                        final float dy = event.getY() - downY;
-                        if (!dragging && maxScroll() > 0 && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
-                            dragging = true;
-                            view.getParent().requestDisallowInterceptTouchEvent(true);
-                            MotionEvent cancel = MotionEvent.obtain(event);
-                            cancel.setAction(MotionEvent.ACTION_CANCEL);
-                            view.onTouchEvent(cancel);
-                            cancel.recycle();
-                            view.setPressed(false);
-                        }
-                        if (dragging) {
-                            view.scrollTo(Math.max(0, Math.min(maxScroll(), startScroll - Math.round(dx))), 0);
-                            return true;
-                        }
-                        break;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        if (dragging) {
-                            dragging = false;
-                            view.getParent().requestDisallowInterceptTouchEvent(false);
-                            return true;
-                        }
-                        break;
-                }
-                return false;
-            }
-        });
-        view.addOnLayoutChangeListener((v, l, t, right, bottom, oldL, oldT, oldRight, oldBottom) -> {
-            android.text.Layout layout = view.getLayout();
-            if (layout != null && layout.getLineCount() > 0) {
-                final int max = Math.max(0, (int) Math.ceil(layout.getLineWidth(0))
-                        - view.getWidth() + view.getTotalPaddingLeft() + view.getTotalPaddingRight());
-                if (view.getScrollX() > max || view.getScrollX() < 0) {
-                    view.scrollTo(Math.max(0, Math.min(max, view.getScrollX())), 0);
-                }
-            }
-        });
-    }
-
-    // Measure both capsules at their natural width, then share only the overflow.
-    // The optional third child (bot avatar) is pinned at the trailing edge.
-    private static class ProfileCapsuleRow extends ViewGroup {
-        private final boolean alignSecondRight, prioritizeSecond;
-
-        ProfileCapsuleRow(Context context, boolean alignSecondRight, boolean prioritizeSecond) {
-            super(context);
-            this.alignSecondRight = alignSecondRight;
-            this.prioritizeSecond = prioritizeSecond;
-        }
-
-        @Override
-        protected ViewGroup.LayoutParams generateDefaultLayoutParams() {
-            return new ViewGroup.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        }
-
-        private boolean visible(View child) {
-            return child != null && child.getVisibility() != GONE;
-        }
-
-        private void measureCapsule(View child, int width, int heightSpec) {
-            if (visible(child)) child.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.AT_MOST),
-                    getChildMeasureSpec(heightSpec, 0, LayoutParams.WRAP_CONTENT));
-        }
-
-        @Override
-        protected void onMeasure(int widthSpec, int heightSpec) {
-            final int width = MeasureSpec.getSize(widthSpec);
-            final View first = getChildAt(0), second = getChildAt(1), avatar = getChildAt(2);
-            final boolean hasFirst = visible(first), hasSecond = visible(second), hasAvatar = visible(avatar);
-            final int gap = dp(5);
-            int room = width;
-            if (hasAvatar) {
-                final int avatarSize = Math.min(width, dp(40));
-                avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
-                room -= avatarSize + (hasFirst || hasSecond ? gap : 0);
-            }
-            if (hasFirst && hasSecond) room -= gap;
-            room = Math.max(0, room);
-            measureCapsule(first, room, heightSpec);
-            measureCapsule(second, room, heightSpec);
-            if (hasFirst && hasSecond && first.getMeasuredWidth() + second.getMeasuredWidth() > room) {
-                if (prioritizeSecond) {
-                    final int secondWidth = Math.min(second.getMeasuredWidth(), room / 2);
-                    measureCapsule(second, secondWidth, heightSpec);
-                    measureCapsule(first, room - second.getMeasuredWidth(), heightSpec);
-                } else {
-                    final int preferred = Math.min(first.getMeasuredWidth(), alignSecondRight ? room / 2 : room * 2 / 3);
-                    final int firstWidth = Math.max(preferred, room - second.getMeasuredWidth());
-                    measureCapsule(first, firstWidth, heightSpec);
-                    measureCapsule(second, room - first.getMeasuredWidth(), heightSpec);
-                }
-            }
-            int height = 0;
-            for (int i = 0; i < getChildCount(); i++) {
-                final View child = getChildAt(i);
-                if (visible(child)) height = Math.max(height, child.getMeasuredHeight());
-            }
-            setMeasuredDimension(resolveSize(width, widthSpec), resolveSize(height, heightSpec));
-        }
-
-        private void place(View child, int x, int height) {
-            if (!visible(child)) return;
-            final int top = (height - child.getMeasuredHeight()) / 2;
-            child.layout(x, top, x + child.getMeasuredWidth(), top + child.getMeasuredHeight());
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            final int width = r - l, height = b - t, gap = dp(5);
-            final View first = getChildAt(0), second = getChildAt(1), avatar = getChildAt(2);
-            int end = width;
-            if (visible(avatar)) {
-                end -= avatar.getMeasuredWidth();
-                place(avatar, end, height);
-                end -= gap;
-            }
-            place(first, 0, height);
-            if (visible(second)) {
-                final int x = alignSecondRight ? end - second.getMeasuredWidth()
-                        : visible(first) ? first.getMeasuredWidth() + gap : 0;
-                place(second, Math.max(0, x), height);
-            }
-        }
-    }
-
-    private TextView newProfileDetail(Context context) {
-        TextView view = new TextView(context);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        view.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        return view;
-    }
-
-    private void setOptionalProfileDetail(TextView view, CharSequence value) {
-        if (!TextUtils.equals(view.getText(), value)) {
-            view.setText(value);
-            view.scrollTo(0, 0);
-        }
-        final int visibility = TextUtils.isEmpty(value) ? View.GONE : View.VISIBLE;
-        if (view.getVisibility() != visibility) view.setVisibility(visibility);
-    }
-
-    private void setEditableProfileDetail(TextView view, CharSequence value, int hint) {
-        final boolean empty = TextUtils.isEmpty(value);
-        setOptionalProfileDetail(view, empty ? "+ " + getString(hint) : value);
-        final float alpha = empty ? .68f : 1f;
-        if (view.getAlpha() != alpha) view.setAlpha(alpha);
-    }
-
     public void setInfo() {
         setInfo(getUserConfig().getCurrentUser());
     }
 
     public void setInfo(TLRPC.User user) {
-        if (avatarView == null || user == null) return;
-        if (avatarUploadingRequest == -1) {
-            avatarDrawable.setInfo(user);
-            avatarView.setForUserOrChat(user, avatarDrawable);
-        }
-        if (!TextUtils.equals(titleView.getText(), UserObject.getUserName(user))) {
-            titleView.setText(UserObject.getUserName(user));
-            titleView.scrollTo(0, 0);
-        }
-        final String number = TextUtils.isEmpty(user.phone) ? "" : PhoneFormat.getInstance().format("+" + user.phone);
-        final String username = UserObject.getPublicUsername(user);
-        if (isProfilePhoneHidden() && !TextUtils.isEmpty(number)) {
-            // Mask the actual digits before creating the spoiler: neither accessibility
-            // nor an intermediate text layout contains the real phone number.
-            SpannableString mask = new SpannableString(number.replaceAll("[0-9]", "•"));
-            TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
-            run.flags = TextStyleSpan.FLAG_STYLE_SPOILER;
-            mask.setSpan(new TextStyleSpan(run), 0, mask.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            setOptionalProfileDetail(phoneView, mask);
-            phoneView.setContentDescription(getString(R.string.PhoneNumber));
-        } else {
-            setOptionalProfileDetail(phoneView, number);
-            phoneView.setContentDescription(null);
-        }
-        setEditableProfileDetail(usernameView, TextUtils.isEmpty(username) ? null : "@" + username, R.string.Username);
-        updateAutomationBot();
-        updateProfileHeaderAppearance(user);
+        if (avatarView == null) return;
+        if (avatarUploadingRequest != -1) return;
 
-        final TLRPC.UserFull full = getMessagesController().getUserFull(user.id);
-        String birthdayText = null;
-        if (full != null && full.birthday != null) {
-            birthdayText = UserInfoActivity.birthdayString(full.birthday);
-            if ((full.birthday.flags & 1) != 0) {
-                java.util.Calendar now = java.util.Calendar.getInstance();
-                int age = now.get(java.util.Calendar.YEAR) - full.birthday.year;
-                int month = now.get(java.util.Calendar.MONTH) + 1;
-                if (month < full.birthday.month || month == full.birthday.month && now.get(java.util.Calendar.DAY_OF_MONTH) < full.birthday.day) age--;
-                if (age >= 0) birthdayText = LocaleController.formatPluralString("ProfileBirthdayValueYear", age, birthdayText);
-            }
+        avatarDrawable.setInfo(user);
+        avatarView.setForUserOrChat(user, avatarDrawable);
+        titleView.setText(UserObject.getUserName(user));
+        final StringBuilder sb = new StringBuilder();
+        if (user != null) {
+            sb.append(PhoneFormat.getInstance().format("+" + user.phone));
         }
-        if (full != null) setEditableProfileDetail(birthdayView, birthdayText, R.string.ContactBirthday);
-        else setOptionalProfileDetail(birthdayView, null);
-        personalChannelId = full != null ? full.personal_channel_id : 0;
-        final TLRPC.Chat channel = personalChannelId != 0 ? getMessagesController().getChat(personalChannelId) : null;
-        personalChannelAvatar.setVisibility(channel == null ? View.GONE : View.VISIBLE);
-        if (channel != null) {
-            personalChannelDrawable.setInfo(channel);
-            personalChannelAvatar.setForUserOrChat(channel, personalChannelDrawable);
-            personalChannelAvatar.setContentDescription(channel.title);
+        final String username = UserObject.getPublicUsername(user);
+        if (username != null) {
+            sb.append(" • @").append(username);
         }
-        if (personalChannelId == 0) requestedPersonalChannelId = 0;
-        CharSequence channelText = null, countText = null;
-        int channelCount = 0;
-        if (channel != null) {
-            final TLRPC.ChatFull channelFull = getMessagesController().getChatFull(personalChannelId);
-            final int count = channelFull != null && (channelFull.flags & 1) != 0
-                    ? channelFull.participants_count : channel.participants_count;
-            channelCount = count;
-            if (count > 0 || channelFull != null && (channelFull.flags & 1) != 0) {
-                countText = java.text.NumberFormat.getIntegerInstance().format(count);
-            }
-            channelText = Emoji.replaceEmoji(channel.title, personalChannelView.getPaint().getFontMetricsInt(), false);
-            if (requestedPersonalChannelId != personalChannelId) {
-                requestedPersonalChannelId = personalChannelId;
-                getMessagesController().loadFullChat(personalChannelId, classGuid, true);
-            }
-        }
-        if (full != null) {
-            if (personalChannelId != 0 && channelText == null) channelText = getString(R.string.Loading);
-            setEditableProfileDetail(personalChannelView, channelText, R.string.EditProfileChannelTitle);
-        } else {
-            setOptionalProfileDetail(personalChannelView, null);
-        }
-        setOptionalProfileDetail(personalChannelCount, countText);
-        personalChannelCount.setContentDescription(countText == null ? null : LocaleController.formatPluralString("Subscribers", channelCount));
-        if (bioEditor.getVisibility() != View.VISIBLE) {
-            if (full != null) {
-                setEditableProfileDetail(bioView, !TextUtils.isEmpty(full.about)
-                        ? Emoji.replaceEmoji(full.about, bioView.getPaint().getFontMetricsInt(), false) : null, R.string.UserBio);
-            } else {
-                setOptionalProfileDetail(bioView, null);
-            }
-        }
+        subtitleView.setText(sb);
 
         versionView.setText(getVersionName());
     }
 
 
-    private void updateProfileHeaderAppearance(TLRPC.User user) {
-        if (topView == null || bioView == null) return;
-        final TLRPC.EmojiStatus status = user == null || getMessagesController().isSuspiciousPeer(user.id)
-                ? null : user.emoji_status;
-        MessagesController.PeerColor color = MessagesController.PeerColor.fromCollectible(status);
-        if (color == null && user != null && getMessagesController().profilePeerColors != null) {
-            color = getMessagesController().profilePeerColors.getColor(UserObject.getProfileColorId(user));
-        }
-        final long pattern = status instanceof TLRPC.TL_emojiStatusCollectible
-                ? ((TLRPC.TL_emojiStatusCollectible) status).pattern_document_id
-                : user == null ? 0 : UserObject.getOnlyProfileEmojiId(user);
-        hasPersonalHeader = color != null || pattern > 0;
-        profileHeaderBaseColor = getThemedColor(Theme.key_windowBackgroundGray);
-        profileHeaderTopColor = color != null ? color.getBgColor1(Theme.isCurrentThemeDark())
-                : hasPersonalHeader ? getThemedColor(Theme.key_actionBarDefault) : profileHeaderBaseColor;
-        profileHeaderCenterColor = color != null ? color.getBgColor2(Theme.isCurrentThemeDark()) : profileHeaderTopColor;
-        final int patternColor = color != null && color.patternColor != 0 ? color.patternColor
-                : PeerColorActivity.adaptProfileEmojiColor(profileHeaderTopColor);
-        final boolean bright = AndroidUtilities.computePerceivedBrightness(profileHeaderCenterColor) > .65f;
-        final int foreground = hasPersonalHeader ? (bright ? 0xff17212b : 0xffffffff)
-                : getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-        final int detail = hasPersonalHeader ? ColorUtils.blendARGB(foreground, profileHeaderCenterColor, .18f)
-                : getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
-        final boolean lightCapsules = AndroidUtilities.computePerceivedBrightness(
-                hasPersonalHeader ? profileHeaderCenterColor : profileHeaderBaseColor) < .35f;
-        // Use the same profile-color recipe as ProfileActivity's large action buttons.
-        final int nativeTint = color != null && color.patternColor != 0
-                ? Theme.multAlpha(color.patternColor, .45f)
-                : Theme.multAlpha(PeerColorActivity.adaptProfileEmojiColor(profileHeaderTopColor), .15f);
-        if (hasPersonalHeader) {
-            final int shaded = ColorUtils.compositeColors(nativeTint, profileHeaderCenterColor);
-            profileCapsuleColor = AndroidUtilities.computePerceivedBrightness(shaded)
-                    < AndroidUtilities.computePerceivedBrightness(profileHeaderCenterColor) ? nativeTint : 0x30000000;
-            profileCapsulePressedColor = lightCapsules ? 0x30ffffff : 0x26000000;
-        } else {
-            profileCapsuleColor = lightCapsules ? 0x18ffffff : 0x14000000;
-            profileCapsulePressedColor = lightCapsules ? 0x30ffffff : 0x26000000;
-        }
-
-        titleView.setTextColor(foreground);
-        phoneView.setTextColor(detail);
-        usernameView.setTextColor(detail);
-        birthdayView.setTextColor(detail);
-        personalChannelView.setTextColor(detail);
-        personalChannelCount.setTextColor(detail);
-        automationUsername.setTextColor(detail);
-        bioView.setTextColor(detail);
-        automationButton.setBackground(new RippleDrawable(ColorStateList.valueOf(profileCapsulePressedColor),
-                Theme.createRoundRectDrawable(dp(20), profileCapsuleColor),
-                Theme.createRoundRectDrawable(dp(20), 0xffffffff)));
-        automationPlaceholder.invalidate();
-        for (TextView field : new TextView[] { titleView, phoneView, usernameView, birthdayView, personalChannelView, personalChannelCount, automationUsername, bioView }) {
-            final int fill = profileCapsuleColor;
-            final int pressed = profileCapsulePressedColor;
-            field.setBackground(new RippleDrawable(ColorStateList.valueOf(pressed),
-                    Theme.createRoundRectDrawable(dp(12), fill),
-                    Theme.createRoundRectDrawable(dp(12), 0xffffffff)));
-            field.setPadding(dp(6), dp(2), dp(6), dp(2));
-        }
-        if (firstNameEdit != null) {
-            for (EditText field : new EditText[] { firstNameEdit, lastNameEdit }) {
-                field.setTextColor(foreground);
-                field.setHintTextColor(detail);
-                field.setBackground(Theme.createRoundRectDrawable(dp(12), profileCapsuleColor));
-                field.setPadding(dp(8), dp(2), dp(8), dp(2));
-            }
-            nameSave.setTextColor(foreground);
-            nameCancel.setTextColor(detail);
-        }
-        updateActionBarVisible();
-        topView.setPattern(pattern, patternColor);
-        topView.invalidate();
-        if (listView != null) listView.invalidate();
-    }
-
-    private class SettingsProfileHeader extends LinearLayout {
-        private final Paint profilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF patternAnchor = new RectF();
-        private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable pattern =
-                new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, false, dp(20),
-                        AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
-        private long patternId;
-        private int cachedWidth, cachedHeight, cachedEnd, cachedTop, cachedCenter, cachedBase;
-
-        SettingsProfileHeader(Context context) {
-            super(context);
-            setWillNotDraw(false);
-        }
-
-        void setPattern(long id, int color) {
-            id = Math.max(0, id);
-            if (patternId != id) {
-                patternId = id;
-                pattern.set(id, false);
-            }
-            pattern.setColor(color);
-            invalidate();
-        }
-
-        @Override
-        protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            pattern.attach();
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            pattern.detach();
-            super.onDetachedFromWindow();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (!hasPersonalHeader || getWidth() <= 0 || getHeight() <= 0) return;
-            final int w = getWidth(), h = getHeight();
-            // Keep the entire profile, including the bio, in its own color.
-            final int end = Math.max(1, h - getPaddingBottom());
-            if (cachedWidth != w || cachedHeight != h || cachedEnd != end
-                    || cachedTop != profileHeaderTopColor || cachedCenter != profileHeaderCenterColor
-                    || cachedBase != profileHeaderBaseColor) {
-                cachedWidth = w;
-                cachedHeight = h;
-                cachedEnd = end;
-                cachedTop = profileHeaderTopColor;
-                cachedCenter = profileHeaderCenterColor;
-                cachedBase = profileHeaderBaseColor;
-                profilePaint.setShader(new LinearGradient(0, 0, 0, Math.max(1, end),
-                        new int[] { cachedTop, cachedCenter }, null, Shader.TileMode.CLAMP));
-            }
-            canvas.drawRect(0, 0, w, h, profilePaint);
-            if (patternId > 0 && pattern.getDrawable() != null) {
-                final float center = w / 2f, y = getPaddingTop() + dp(32);
-                patternAnchor.set(center - dp(48), y - dp(48), center + dp(48), y + dp(48));
-                StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern, w, end, 1f, patternAnchor, .8f);
-            }
-        }
-    }
-
     private int lastNavigationBarColor;
 
     public void updateColors() {
-        updateProfileHeaderAppearance(getUserConfig().getCurrentUser());
-        bioEdit.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        bioEdit.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
-        bioEdit.setBackground(Theme.createRoundRectDrawable(dp(12), getThemedColor(Theme.key_windowBackgroundWhite)));
-        bioSave.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
-        bioCancel.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
-        if (profileMenuItem != null) profileMenuItem.updateColor();
-        updateActionBarVisible();
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
@@ -1565,46 +579,57 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.invalidate();
     }
 
-    private void updateActionBarVisible() {
-        if (listView == null || actionBarFadeView == null) return;
-        final float factor;
-        if (simpleActionBar.isSearchFieldVisible()) {
-            factor = 1f;
-        } else if (listView.getChildCount() == 0) {
-            factor = 0f;
-        } else {
-            // Derive the fade from the actual header position, not a threshold
-            // that starts a new animation whenever the scroll direction changes.
-            final RecyclerView.ViewHolder header = listView.findViewHolderForAdapterPosition(0);
-            final float bottom = header == null ? 0f : header.itemView.getY() + header.itemView.getHeight();
-            factor = Math.max(0f, Math.min(1f, 1f - (bottom - simpleActionBar.getHeight()) / dp(48)));
+    private boolean actionBarVisible;
+    private ValueAnimator actionBarVisibleAnimator;
+    private float top() {
+        if (listView.getChildCount() > 0) {
+            final View firstChild = listView.getChildAt(0);
+            if (listView.getChildAdapterPosition(firstChild) > 0)
+                return 0;
+            return Math.max(0, firstChild.getY() + firstChild.getHeight());
         }
-        // Start switching as soon as the profile moves toward the search controls.
-        final RecyclerView.ViewHolder header = listView.findViewHolderForAdapterPosition(0);
-        final float scrolled = simpleActionBar.isSearchFieldVisible() ? 1f
-                : header == null ? (listView.getChildCount() == 0 ? 0f : 1f)
-                : Math.max(0f, Math.min(1f, (listView.getPaddingTop() - header.itemView.getY()) / dp(28)));
-        final float glass = hasPersonalHeader ? Math.max(factor, scrolled) : 1f;
-        final float fade = hasPersonalHeader ? glass : factor;
-        if (actionBarFadeView.getAlpha() != fade) actionBarFadeView.setAlpha(fade);
-        final int detail = usernameView == null ? getThemedColor(Theme.key_windowBackgroundWhiteHintText) : usernameView.getCurrentTextColor();
-        final int searchFill = ColorUtils.compositeColors(profileCapsuleColor, profileHeaderTopColor);
-        simpleActionBar.setCenteredSearchProfileStyle(glass, searchFill, detail);
-        if (profileMenuItem != null) {
-            final int foreground = titleView == null ? getThemedColor(Theme.key_windowBackgroundWhiteBlackText) : titleView.getCurrentTextColor();
-            profileMenuItem.setIconColor(ColorUtils.blendARGB(foreground, getThemedColor(Theme.key_windowBackgroundWhiteBlackText), glass));
+        return 0;
+    }
+    private void updateActionBarVisible() {
+        updateActionBarVisible(false, true);
+    }
+    private void updateActionBarVisible(boolean force, boolean animated) {
+        final boolean visible;
+        if (searchItem.isSearchFieldVisible2()) {
+            visible = true;
+        } else if (listView.getChildCount() > 0) {
+            final View firstChild = listView.getChildAt(0);
+            visible = (
+                listView.getChildAdapterPosition(firstChild) > 0 ||
+                firstChild.getY() + firstChild.getHeight() < simpleActionBar.getHeight()
+            );
+        } else {
+            visible = false;
+        }
+        if (actionBarVisible == visible && !force) return;
+
+        actionBarVisible = visible;
+        if (actionBarVisibleAnimator != null) {
+            actionBarVisibleAnimator.cancel();
+            actionBarVisibleAnimator = null;
+        }
+        if (!animated) {
+            setActionBarVisibilityFactor(visible ? 1f : 0f);
+        } else {
+            actionBarVisibleAnimator = ValueAnimator.ofFloat(simpleActionBar.getTitlesAlpha(), visible ? 1.0f : 0.0f);
+            actionBarVisibleAnimator.addUpdateListener(a -> {
+                final float t = (float) a.getAnimatedValue();
+                setActionBarVisibilityFactor(t);
+            });
+            actionBarVisibleAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            actionBarVisibleAnimator.setDuration(420);
+            actionBarVisibleAnimator.start();
         }
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        setInfo();
-        BusinessChatbotController.getInstance(currentAccount).load(null);
-        TLRPC.User self = getUserConfig().getCurrentUser();
-        if (self != null && getMessagesController().getUserFull(self.id) == null) {
-            getMessagesController().loadUserInfo(self, true, getClassGuid());
-        }
         origramStatusVisible = true;
         OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
         if (listView != null && listView.adapter != null) {
@@ -1648,6 +673,95 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return SettingCell.Factory.of(2801, top, bottom, icon, OriGramSystemIconInstaller.text(title), subtitle);
     }
 
+    private void setActionBarVisibilityFactor(float factor) {
+        simpleActionBar.setTitlesAlpha(factor);
+        if (actionBarFadeView != null) {
+            actionBarFadeView.setAlpha(factor);
+        }
+    }
+
+    /**
+     * Moves the avatar after its place in the list and hides it into the camera cutout while the list
+     * scrolls it up, as the profile does with its collapsing header.
+     */
+    private void updateAvatarHide() {
+        if (avatarGooey == null || avatarContainer == null) {
+            return;
+        }
+        float y = avatarTouchView.getHeight() / 2f;
+        float alpha = 1f;
+        View view = avatarTouchView;
+        while (view != null && view != fragmentView && view.getParent() instanceof View) {
+            y += view.getY();
+            alpha *= view.getAlpha();
+            view = (View) view.getParent();
+        }
+        if (view != fragmentView || !avatarTouchView.isAttachedToWindow() || avatarTouchView.getHeight() == 0) {
+            if (avatarHideShown != 0) {
+                avatarHideShown = 0;
+                avatarGooey.setHideProgress(1f);
+                cameraButton.setAlpha(0f);
+            }
+            return;
+        }
+        // the center of the avatar: with the list at its top, and in the cutout
+        final float shownY = y - getListItemTop(topView) + listView.getPaddingTop();
+        final float hiddenY = avatarGooey.getHiddenAvatarCenterY(-dp(16));
+        // the avatar goes with the list, it must not run into the name below it
+        final float shown = MathUtils.clamp((y - hiddenY) / Math.max(1, shownY - hiddenY), 0f, 1f);
+        final float centerY = Math.max(y, hiddenY);
+        avatarListY = y;
+        avatarShownY = shownY;
+        avatarHiddenY = hiddenY;
+
+        final float size = dp(90);
+        final float scale = AndroidUtilities.lerp(dp(avatarGooey.getHiddenAvatarSizeDp()), size, shown) / size * avatarTouchView.getScaleX();
+        final float translationX = avatarGooey.getWidth() / 2f - size * scale / 2f;
+        if (centerY == avatarHideCenterY && scale == avatarHideScale && shown == avatarHideShown && alpha == avatarGooey.getAlpha() && translationX == avatarContainer.getTranslationX()) {
+            return; // called on each draw: no invalidation without changes
+        }
+        avatarHideCenterY = centerY;
+        avatarHideScale = scale;
+        avatarHideShown = shown;
+        avatarGooey.setAlpha(alpha);
+        avatarContainer.setScaleX(scale);
+        avatarContainer.setScaleY(scale);
+        avatarContainer.setTranslationX(translationX);
+        avatarContainer.setTranslationY(centerY - size * scale / 2f);
+        cameraButton.setAlpha(alpha * MathUtils.clamp(AndroidUtilities.ilerp(shown, 0.75f, 1f), 0f, 1f));
+        cameraButton.setScaleX(scale);
+        cameraButton.setScaleY(scale);
+        cameraButton.setTranslationX(translationX + dp(60) * scale);
+        cameraButton.setTranslationY(centerY - size * scale / 2f + dp(60) * scale);
+        avatarGooey.setHideProgress(1f - shown);
+    }
+
+    private float avatarHideCenterY, avatarHideScale, avatarHideShown = -1;
+    /** The center of the avatar in the list, at the top of the list and in the cutout, from the last update. */
+    private float avatarListY, avatarShownY, avatarHiddenY;
+
+    /** The list does not stop with the avatar half hidden: it scrolls on to the shown or the hidden avatar. */
+    private void snapAvatarHide() {
+        if (avatarGooey == null || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
+            return;
+        }
+        if (avatarHideShown >= 0.5f) {
+            listView.smoothScrollBy(0, (int) -(avatarShownY - avatarListY), CubicBezierInterpolator.EASE_OUT_QUINT);
+        } else {
+            listView.smoothScrollBy(0, (int) Math.ceil(avatarListY - avatarHiddenY), CubicBezierInterpolator.EASE_OUT_QUINT);
+        }
+    }
+
+    /** Top of the list item holding {@code view}, in the list. */
+    private float getListItemTop(View view) {
+        float top = 0;
+        while (view != null && view != listView && view.getParent() instanceof View) {
+            top += view.getY();
+            view = (View) view.getParent();
+        }
+        return top;
+    }
+
     private void updateActionBarFadeHeight(int insetTop) {
         if (actionBarFadeView == null) return;
         int height = insetTop + ActionBar.getCurrentActionBarHeight();
@@ -1666,7 +780,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, LayoutHelper.WRAP_CONTENT));
+        items.add(UItem.asCustomShadow(topView, 200 - 12));
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -1740,12 +854,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
+        items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
-        items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
         items.add(SettingCell.Factory.of(7, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.SettingsFolders), getString(R.string.SettingsFoldersInfo)));
+        items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
 
@@ -1773,6 +888,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (!getMessagesController().premiumFeaturesBlocked()) {
             items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_business, getString(R.string.TelegramBusiness)));
         }
+        if (!getMessagesController().premiumPurchaseBlocked()) {
+            items.add(SettingCell.Factory.of(16, 0xFFF38B31, 0xFFE26314, R.drawable.settings_gift, getString(R.string.SendAGift)));
+        }
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
 
@@ -1794,10 +912,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(27, 0xFF3D8BEB, 0xFF2A6FD9, 0, getString(R.string.HeaderSettings)));
         }
 
-        items.add(UItem.asShadow(null));
-        UItem logout = UItem.asButton(2802, R.drawable.msg_leave, getString(R.string.LogOut));
-        logout.red = true;
-        items.add(logout);
+        if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asShadow(null));
+            items.add(UItem.asHeader(getString(R.string.SettingsDebug)));
+            items.add(SettingCell.Factory.of(20, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLogs)));
+            items.add(SettingCell.Factory.of(21, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLastLogs)));
+            items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs)));
+        }
+
         items.add(UItem.asCustomShadow(versionView));
     }
 
@@ -1907,6 +1029,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             case 15:
                 presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
                 break;
+            case 16:
+                GiftRecipientSheet.open(BirthdayController.getInstance(UserConfig.selectedAccount).getState());
+                break;
 
             case 17:
                 showDialog(AlertsCreator.createSupportAlert(this, resourceProvider));
@@ -1918,8 +1043,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
                 break;
 
-            case 2802:
-                LogoutActivity.showLogOutDialog(this);
+            case 20:
+                ProfileActivity.sendLogs(getParentActivity(), false);
+                break;
+            case 21:
+                ProfileActivity.sendLogs(getParentActivity(), true);
+                break;
+            case 22:
+                FileLog.cleanupLogs();
                 break;
             case 23: {
                 if (MessagesController.getInstance(currentAccount).isFrozen()) {
@@ -2019,7 +1150,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         navigationBarHeight = systemInsets.bottom;
         updateActionBarFadeHeight(systemInsets.top);
         BaseFragmentSimpleGlass.setListViewParams(listView, systemInsets.top, systemInsets.bottom, dp(12), additionNavigationBarHeight);
-        listView.post(this::updateActionBarVisible);
         return WindowInsetsCompat.CONSUMED;
     }
 
@@ -2208,14 +1338,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (nameEditor != null && nameEditor.getVisibility() == View.VISIBLE && !simpleActionBar.isSearchFieldVisible()) {
-            if (invoked && !nameSaving) closeNameEditor();
-            return false;
-        }
-        if (bioEditor != null && bioEditor.getVisibility() == View.VISIBLE && !simpleActionBar.isSearchFieldVisible()) {
-            if (invoked && !bioSaving) closeBioEditor();
-            return false;
-        }
         if (simpleActionBar.isSearchFieldVisible()) {
             if (invoked) simpleActionBar.closeSearchField();
             return false;
@@ -2692,8 +1814,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
-        // Search transitions are managed by SimpleActionBar.
+        if (id == ANIMATOR_ID_SEARCH_PAGE_VISIBLE) {
+            checkUi_menuItems();
+        }
     }
+
+    private boolean leftButtonIsBack = true;
+
+    private void checkUi_menuItems() {
+        if (!hasMainTabs) {
+            return;
+        }
+        // the main tab has no back: the left button is the QR code, turning into back while the search is open
+        // (the bar swaps the icons inside the glass circle, so the title does not move)
+        final boolean back = simpleActionBar.isSearchFieldVisible();
+        if (back != leftButtonIsBack) {
+            leftButtonIsBack = back;
+            simpleActionBar.setBackButtonImageAnimated(back ? R.drawable.ic_ab_back : R.drawable.outline_header_qr_24);
+            simpleActionBar.setBackButtonContentDescription(getString(back ? R.string.AccDescrGoBack : R.string.QrCode));
+        }
+    }
+
 
     /* Blur */
 

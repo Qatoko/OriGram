@@ -21,7 +21,6 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
@@ -129,13 +128,7 @@ class ChooseChannelFragment extends UniversalFragment {
             items.add(UItem.asFilterChat(true, -chat.id).setChecked(selectedChannel == chat.id));
         }
         if (TextUtils.isEmpty(query) && count == 0) {
-            if (!channels.loaded) {
-                for (int i = 0; i < 3; i++) {
-                    items.add(UItem.asFlicker(100 + i, FlickerLoadingView.USERS_TYPE));
-                }
-            } else {
-                items.add(UItem.asButton(BUTTON_CREATE, R.drawable.msg_channel_create, getString(R.string.EditProfileChannelStartNew)).accent());
-            }
+            items.add(UItem.asButton(BUTTON_CREATE, R.drawable.msg_channel_create, getString(R.string.EditProfileChannelStartNew)).accent());
         }
         items.add(UItem.asShadow(null));
         if (searchItem != null) {
@@ -157,9 +150,6 @@ class ChooseChannelFragment extends UniversalFragment {
             });
             invalidateAfterPause = false;
         }
-        // The picker is also opened directly from the settings header, where
-        // there is no UserInfoActivity to start the request on its behalf.
-        channels.fetch();
     }
 
     @Override
