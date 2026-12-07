@@ -186,7 +186,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         MOSAIC_PROFILE = 104;
     private SharedPreferences mosaicPrefs;
     private int mosaicColors = 1;
-    private boolean mosaicCapsule = false, mosaicProfile = false;
+    private boolean mosaicCapsule = false, mosaicProfile = true;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -204,6 +204,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private OriSettingsMosaic oriSettingsMosaic;
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
+    private AccountCarousel accountCarousel;
     private ProfileGooeyView avatarGooey;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
@@ -268,7 +269,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         mosaicPrefs = context.getSharedPreferences("origram_settings_mosaic", Context.MODE_PRIVATE);
         mosaicColors = Math.max(0, Math.min(3, mosaicPrefs.getInt("colors", 1)));
         mosaicCapsule = mosaicPrefs.getBoolean("capsule", false);
-        mosaicProfile = mosaicPrefs.getBoolean("profile", false);
+        // Restore the profile backdrop once for this header revision; keep later user choices.
+        if (!mosaicPrefs.getBoolean("profile_carousel_initialized", false)) {
+            mosaicPrefs.edit().putBoolean("profile", true).putBoolean("profile_carousel_initialized", true).apply();
+        }
+        mosaicProfile = mosaicPrefs.getBoolean("profile", true);
         contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
@@ -417,14 +422,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
         avatarTouchView.setContentDescription(getString(R.string.MainTabsProfile));
-        avatarTouchView.setOnClickListener(v -> {
-            Bundle args = new Bundle();
-            args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-            args.putBoolean("my_profile", true);
-            // Keep Settings on the navigation stack so Back restores this exact screen.
-            presentFragment(new ProfileActivity(args));
-        });
+        avatarTouchView.setOnClickListener(v -> openCurrentProfile());
         ScaleStateListAnimator.apply(avatarTouchView);
+        accountCarousel = new AccountCarousel(context);
+        topView.addView(accountCarousel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 120, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 23 - 12, 0, 0));
+        accountCarousel.refreshAccounts();
         topView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateAvatarHide());
 
         avatarGooey = new ProfileGooeyView(context) {
@@ -437,6 +439,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer.setPivotX(0);
         avatarContainer.setPivotY(0);
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(90, 90, Gravity.TOP | Gravity.LEFT));
+        avatarGooey.setVisibility(accountCarousel.hasMultipleAccounts() ? View.INVISIBLE : View.VISIBLE);
         contentView.addView(avatarGooey, contentView.indexOfChild(listView) + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarDrawable = new AvatarDrawable();
@@ -595,7 +598,280 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(TextUtils.isEmpty(phone) ? 0 : dp(5));
 
         versionView.setText(getVersionName());
+        if (accountCarousel != null) accountCarousel.refreshAccounts();
         updateMosaicProfileBackground();
+    }
+
+    private void openCurrentProfile() {
+        Bundle args = new Bundle();
+        args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
+        args.putBoolean("my_profile", true);
+        presentFragment(new ProfileActivity(args));
+    }
+
+    private void switchFromCarousel(int account) {
+        if (account == currentAccount || !UserConfig.getInstance(account).isClientActivated()) return;
+        LaunchActivity launch = LaunchActivity.instance;
+        if (launch == null) return;
+        launch.switchToAccount(account, true);
+        if (UserConfig.selectedAccount == account) {
+            launch.presentFragment(new SettingsActivity(), false, true);
+        }
+    }
+
+    private final class AccountCarousel extends FrameLayout {
+        private final ArrayList<Integer> accounts = new ArrayList<>();
+        private final ArrayList<BackupImageView> avatars = new ArrayList<>();
+        private final int touchSlop;
+        private int currentIndex;
+        private float position, downX, downY, downPosition;
+        private boolean dragging, vertical, settling;
+        private android.view.VelocityTracker velocityTracker;
+        private ValueAnimator settleAnimator;
+
+        AccountCarousel(Context context) {
+            super(context);
+            touchSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        boolean hasMultipleAccounts() {
+            return accounts.size() > 1;
+        }
+
+        void refreshAccounts() {
+            ArrayList<Integer> next = new ArrayList<>();
+            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (UserConfig.getInstance(a).isClientActivated()) next.add(a);
+            }
+            if (!next.contains(currentAccount)) next.add(currentAccount);
+            Collections.sort(next, (a, b) -> {
+                int order = Long.compare(UserConfig.getInstance(a).loginTime, UserConfig.getInstance(b).loginTime);
+                return order != 0 ? order : Integer.compare(a, b);
+            });
+            if (accounts.equals(next)) {
+                if (!dragging && !settling) updateImages();
+                return;
+            }
+            cancelSettle();
+            dragging = vertical = false;
+            accounts.clear();
+            accounts.addAll(next);
+            currentIndex = accounts.indexOf(currentAccount);
+            position = currentIndex;
+            removeAllViews();
+            avatars.clear();
+            for (int i = 0; i < accounts.size(); i++) {
+                final int index = i;
+                BackupImageView avatar = new BackupImageView(getContext());
+                avatar.setRoundRadius(dp(45));
+                avatar.setClickable(true);
+                avatar.setFocusable(true);
+                avatar.setOnClickListener(v -> {
+                    if (index == currentIndex) openCurrentProfile();
+                    else settleTo(index, true);
+                });
+                avatars.add(avatar);
+                addView(avatar, LayoutHelper.createFrame(90, 90, Gravity.CENTER));
+            }
+            updateImages();
+            setVisibility(hasMultipleAccounts() ? VISIBLE : GONE);
+            if (avatarGooey != null) {
+                avatarGooey.setVisibility(hasMultipleAccounts() ? INVISIBLE : VISIBLE);
+            }
+            applyPosition();
+        }
+
+        private void updateImages() {
+            for (int i = 0; i < accounts.size(); i++) {
+                int account = accounts.get(i);
+                TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                if (user == null) continue;
+                BackupImageView avatar = avatars.get(i);
+                AvatarDrawable fallback = new AvatarDrawable();
+                fallback.setInfo(account, user);
+                avatar.getImageReceiver().setCurrentAccount(account);
+                avatar.setForUserOrChat(user, fallback);
+                avatar.setContentDescription(UserObject.getUserName(user));
+            }
+        }
+
+        private float slot(float distance) {
+            if (distance <= 1f) return 82f * distance;
+            if (distance <= 2f) return 82f + 59f * (distance - 1f);
+            return 141f + 46f * (distance - 2f);
+        }
+
+        private float slotScale(float distance) {
+            if (distance <= 1f) return AndroidUtilities.lerp(1f, .65f, distance);
+            if (distance <= 2f) return AndroidUtilities.lerp(.65f, .50f, distance - 1f);
+            return AndroidUtilities.lerp(.50f, .45f, Math.min(1f, distance - 2f));
+        }
+
+        private float slotAlpha(float distance) {
+            if (distance <= 1f) return AndroidUtilities.lerp(1f, .75f, distance);
+            if (distance <= 2f) return AndroidUtilities.lerp(.75f, .50f, distance - 1f);
+            if (distance <= 3f) return AndroidUtilities.lerp(.50f, .30f, distance - 2f);
+            return Math.max(0, .30f * (4f - distance));
+        }
+
+        private float spacingFactor() {
+            return Math.max(.80f, getWidth() / (float) dp(360));
+        }
+
+        private void applyPosition() {
+            float spacing = spacingFactor();
+            for (int i = 0; i < avatars.size(); i++) {
+                BackupImageView avatar = avatars.get(i);
+                float delta = i - position;
+                float distance = Math.abs(delta);
+                float scale = slotScale(distance);
+                avatar.setTranslationX(Math.signum(delta) * dp(slot(distance)) * spacing);
+                avatar.setScaleX(scale);
+                avatar.setScaleY(scale);
+                avatar.setAlpha(slotAlpha(distance));
+                avatar.setTranslationZ(4f - Math.min(4f, distance));
+                avatar.setVisibility(distance < 4f ? VISIBLE : INVISIBLE);
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            applyPosition();
+        }
+
+        private void cancelSettle() {
+            if (settleAnimator != null) {
+                settleAnimator.removeAllListeners();
+                settleAnimator.cancel();
+                settleAnimator = null;
+            }
+            settling = false;
+        }
+
+        private void settleTo(int index, boolean commit) {
+            cancelSettle();
+            final int target = Math.max(0, Math.min(accounts.size() - 1, index));
+            settling = true;
+            settleAnimator = ValueAnimator.ofFloat(position, target);
+            settleAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            settleAnimator.setDuration((long) Math.min(360, 170 + Math.abs(target - position) * 55));
+            settleAnimator.addUpdateListener(a -> {
+                position = (float) a.getAnimatedValue();
+                applyPosition();
+            });
+            settleAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    settleAnimator = null;
+                    settling = false;
+                    position = target;
+                    applyPosition();
+                    if (commit && target != currentIndex && isAttachedToWindow()) {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                        switchFromCarousel(accounts.get(target));
+                    }
+                }
+            });
+            settleAnimator.start();
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (velocityTracker != null) velocityTracker.recycle();
+                velocityTracker = android.view.VelocityTracker.obtain();
+            }
+            if (velocityTracker != null) velocityTracker.addMovement(event);
+            boolean handled = super.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (velocityTracker != null) {
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                }
+            }
+            return handled;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getX();
+                    downY = event.getY();
+                    downPosition = position;
+                    dragging = vertical = false;
+                    if (settling) return true;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = event.getX() - downX;
+                    float dy = event.getY() - downY;
+                    if (!vertical && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                        dragging = true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        return true;
+                    }
+                    if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx)) vertical = true;
+                    break;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (settling) return true;
+                    float dx = event.getX() - downX;
+                    float dy = event.getY() - downY;
+                    if (!dragging && !vertical && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                        dragging = true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) {
+                        position = MathUtils.clamp(downPosition - dx / (dp(82) * spacingFactor()), 0f, accounts.size() - 1f);
+                        applyPosition();
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (dragging) {
+                        float velocity = 0f;
+                        if (velocityTracker != null) {
+                            velocityTracker.computeCurrentVelocity(1000);
+                            velocity = velocityTracker.getXVelocity();
+                        }
+                        float projected = position - MathUtils.clamp(velocity * .12f / (dp(82) * spacingFactor()), -2f, 2f);
+                        settleTo(Math.round(projected), true);
+                    }
+                    dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) settleTo(currentIndex, false);
+                    dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+            }
+            return true;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            cancelSettle();
+            dragging = false;
+            position = currentIndex;
+            if (velocityTracker != null) {
+                velocityTracker.recycle();
+                velocityTracker = null;
+            }
+            super.onDetachedFromWindow();
+        }
     }
 
     private void handleSettingsMenu(int id) {
@@ -771,10 +1047,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (end <= 0) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
-            final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .65f : .45f);
-            final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .55f : .36f);
+            final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .85f : .55f);
+            final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .70f : .46f);
             backgroundPaint.setShader(new LinearGradient(0, start, 0, end,
-                new int[] {top, center, base & 0x00FFFFFF}, new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP));
+                new int[] {top, center, base}, new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
             if (emojiId != 0 && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
@@ -872,6 +1148,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        if (accountCarousel != null) accountCarousel.refreshAccounts();
+        updateMosaicProfileBackground();
         origramStatusVisible = true;
         refreshMosaicDevices();
         if (oriSettingsMosaic != null) {
@@ -909,6 +1187,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
      */
     private void updateAvatarHide() {
         if (avatarGooey == null || avatarContainer == null) {
+            return;
+        }
+        if (accountCarousel != null && accountCarousel.hasMultipleAccounts()) {
+            avatarHideShown = -1;
             return;
         }
         float y = avatarTouchView.getHeight() / 2f;
@@ -959,7 +1241,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     /** The list does not stop with the avatar half hidden: it scrolls on to the shown or the hidden avatar. */
     private void snapAvatarHide() {
-        if (avatarGooey == null || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
+        if (avatarGooey == null || accountCarousel != null && accountCarousel.hasMultipleAccounts() || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
             return;
         }
         if (avatarHideShown >= 0.5f) {
@@ -1333,8 +1615,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // 24 padding + 670 row heights + 42 row gaps + 140 headings + 40 section gaps.
-        static final int HEIGHT_DP = 916;
+        // 24 padding + 670 row heights + 22 row gaps + 120 headings + 40 section gaps.
+        static final int HEIGHT_DP = 876;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1446,7 +1728,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 heading.setAccessibilityHeading(true);
                 heading.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(28));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(24));
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             if (getChildCount() > 0) lp.topMargin = dp(10);
             addView(heading, lp);
@@ -1457,7 +1739,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             LinearLayout row = new LinearLayout(getContext());
             row.setOrientation(HORIZONTAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(height));
-            if (getChildCount() > 0) lp.topMargin = dp(GAP);
+            if (getChildCount() > 0) lp.topMargin = getChildAt(getChildCount() - 1) instanceof TextView ? dp(2) : dp(GAP);
             addView(row, lp);
             return row;
         }
