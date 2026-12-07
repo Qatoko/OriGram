@@ -448,6 +448,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int lastMeasuredContentWidth;
     private int lastMeasuredContentHeight;
+    private boolean lastMeasuredContentUsedMediaBound;
     private int listContentHeight;
     private boolean openingAvatar;
     private boolean fragmentViewAttached;
@@ -3546,6 +3547,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                final long timing = OriGramJankProfiler.beginOperation();
+                try {
+                    measureProfile(widthMeasureSpec, heightMeasureSpec);
+                } finally {
+                    OriGramJankProfiler.endOperation("profile.rootMeasure", timing);
+                }
+            }
+
+            private void measureProfile(int widthMeasureSpec, int heightMeasureSpec) {
                 final int actionBarHeight = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
                 if (listView != null) {
                     LayoutParams layoutParams = (LayoutParams) listView.getLayoutParams();
@@ -3564,31 +3574,58 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
 
                 boolean changed = false;
-                if (lastMeasuredContentWidth != getMeasuredWidth() || lastMeasuredContentHeight != getMeasuredHeight()) {
+                // This height is only used to determine whether bottom padding is
+                // necessary, and the sole consumer of positionToOffset is expandAvatar
+                // for adapter position zero (whose offset is always zero).
+                // If the full-height media row alone fills the remaining viewport,
+                // measuring every other row cannot change the padding result.
+                final int mediaHeight = listView.getMeasuredHeight();
+                final boolean useMediaHeightBound = hasMainTabs && myProfile && sharedMediaRow >= 0
+                        && sharedMediaRow < listAdapter.getItemCount() && mediaHeight > 0
+                        && listAdapter.getItemViewType(sharedMediaRow) == ListAdapter.VIEW_TYPE_SHARED_MEDIA
+                        && mediaHeight + getHeaderExtraHeight() + actionBarHeight >= getMeasuredHeight();
+                if (lastMeasuredContentWidth != getMeasuredWidth() || lastMeasuredContentHeight != getMeasuredHeight()
+                        || lastMeasuredContentUsedMediaBound != useMediaHeightBound) {
                     changed = lastMeasuredContentWidth != 0 && lastMeasuredContentWidth != getMeasuredWidth();
                     listContentHeight = 0;
                     int count = listAdapter.getItemCount();
                     lastMeasuredContentWidth = getMeasuredWidth();
                     lastMeasuredContentHeight = getMeasuredHeight();
-                    int ws = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
-                    int hs = MeasureSpec.makeMeasureSpec(listView.getMeasuredHeight(), MeasureSpec.UNSPECIFIED);
+                    lastMeasuredContentUsedMediaBound = useMediaHeightBound;
                     positionToOffset.clear();
-                    for (int i = 0; i < count; i++) {
-                        int type = listAdapter.getItemViewType(i);
-                        positionToOffset.put(i, listContentHeight);
-                        if (type == ListAdapter.VIEW_TYPE_SHARED_MEDIA) {
-                            listContentHeight += listView.getMeasuredHeight();
+                    final long rowTiming = OriGramJankProfiler.beginOperation();
+                    try {
+                        if (useMediaHeightBound) {
+                            // A lower bound suffices: the bottom padding is zero.
+                            listContentHeight = mediaHeight;
+                            if (count > 0) positionToOffset.put(0, 0);
                         } else {
-                            RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, type);
-                            listAdapter.onBindViewHolder(holder, i);
-                            holder.itemView.measure(ws, hs);
-                            listContentHeight += holder.itemView.getMeasuredHeight();
+                            int ws = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
+                            int hs = MeasureSpec.makeMeasureSpec(mediaHeight, MeasureSpec.UNSPECIFIED);
+                            for (int i = 0; i < count; i++) {
+                                int type = listAdapter.getItemViewType(i);
+                                positionToOffset.put(i, listContentHeight);
+                                if (type == ListAdapter.VIEW_TYPE_SHARED_MEDIA) {
+                                    listContentHeight += mediaHeight;
+                                } else {
+                                    RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, type);
+                                    listAdapter.onBindViewHolder(holder, i);
+                                    holder.itemView.measure(ws, hs);
+                                    listContentHeight += holder.itemView.getMeasuredHeight();
+                                }
+                            }
                         }
+                    } finally {
+                        OriGramJankProfiler.endOperation("profile.measureRows", rowTiming);
                     }
 
                     if (emptyView != null) {
                         ((LayoutParams) emptyView.getLayoutParams()).topMargin = getHeaderExtraHeight() + AndroidUtilities.statusBarHeight;
                     }
+                }
+
+                if (useMediaHeightBound) {
+                    listContentHeight = mediaHeight;
                 }
 
                 if (!fragmentOpened && (expandPhoto || openAnimationInProgress && playProfileAnimation == 2)) {
