@@ -21,6 +21,8 @@ import org.telegram.ui.Components.LineProgressView;
 
 public final class OriGramUpdateSheet extends BottomSheet {
     private final Theme.ResourcesProvider resources;
+    private final boolean iconChange;
+    private final String iconName;
     private final LinearLayout content;
     private final LinearLayout actions;
     private final LinearLayout download;
@@ -39,8 +41,16 @@ public final class OriGramUpdateSheet extends BottomSheet {
 
     public OriGramUpdateSheet(Context context, Theme.ResourcesProvider resources, String version,
                               String commit, String changes, boolean fallback) {
+        this(context, resources, version, commit, changes, fallback, null, 0);
+    }
+
+    public OriGramUpdateSheet(Context context, Theme.ResourcesProvider resources, String version,
+                              String commit, String changes, boolean fallback,
+                              LauncherIconController.LauncherIcon selectedIcon, long apkSize) {
         super(context, false, resources);
         this.resources = resources;
+        iconChange = selectedIcon != null;
+        iconName = iconChange ? text(selectedIcon.title) : "";
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
         ScrollView scroll = new ScrollView(context);
@@ -57,8 +67,15 @@ public final class OriGramUpdateSheet extends BottomSheet {
         icon.setScaleType(ImageView.ScaleType.CENTER);
         icon.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(60),
                 color(Theme.key_windowBackgroundGray), color(Theme.key_windowBackgroundGray)));
-        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
-        title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
+        if (iconChange) {
+            org.telegram.ui.Cells.AppIconsSelectorCell.AdaptiveIconImageView preview =
+                new org.telegram.ui.Cells.AppIconsSelectorCell.AdaptiveIconImageView(context);
+            preview.setImageResource(selectedIcon.background);
+            preview.setForeground(selectedIcon.foreground);
+            preview.setPadding(dp(10));
+            content.addView(preview, LayoutHelper.createLinear(88, 88, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+        } else content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+        title = label(iconChange ? iconName : text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
         content.addView(title, LayoutHelper.createLinear(-1, -2));
         String currentVersion = displayVersion(BuildVars.ORIGRAM_VERSION);
@@ -72,7 +89,22 @@ public final class OriGramUpdateSheet extends BottomSheet {
             versions.addView(arrow, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL, 8, 0, 8, 0));
         }
         versions.addView(label(targetVersion, 14, Theme.key_windowBackgroundWhiteValueText, true));
-        content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
+        if (!iconChange || !BuildVars.ORIGRAM_VERSION.equals(version)) {
+            content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
+        }
+        if (iconChange) {
+            boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+            TextView explanation = label(ru
+                ? "Скачать и установить OriGram с этой иконкой? Все аккаунты, настройки и данные сохранятся при установке поверх текущей версии."
+                : "Download and install OriGram with this icon? All accounts, settings and data will be preserved when installing over the current version.",
+                14, Theme.key_dialogTextGray2, false);
+            explanation.setGravity(Gravity.CENTER);
+            content.addView(explanation, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 8, 0, 10));
+            TextView size = label((ru ? "Размер APK: " : "APK size: ") + AndroidUtilities.formatFileSize(apkSize),
+                14, Theme.key_dialogTextBlack, true);
+            size.setGravity(Gravity.CENTER);
+            content.addView(size, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 16));
+        }
 
         if (changes != null && !changes.isEmpty()) {
             TextView changesTitle = label(text(R.string.OriGramUpdateChanges), 16, Theme.key_dialogTextBlack, true);
@@ -100,7 +132,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
         updateButton = button(text(R.string.OriGramUpdateInstall), true);
         row.addView(allButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        right.leftMargin = dp(10);
+        right.leftMargin = iconChange ? 0 : dp(10);
+        if (iconChange) allButton.setVisibility(View.GONE);
         row.addView(updateButton, right);
 
         download = new LinearLayout(context);
@@ -186,7 +219,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         setCanDismissWithSwipe(true);
         setCanDismissWithTouchOutside(true);
         boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
-        String nextTitle = ru ? "Загружаем обновление" : "Downloading update";
+        String nextTitle = iconChange ? (ru ? "Загружаем иконку" : "Downloading icon") : (ru ? "Загружаем обновление" : "Downloading update");
         if (!TextUtils.equals(title.getText(), nextTitle)) {
             title.animate().cancel();
             title.setText(nextTitle);
@@ -200,7 +233,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         title.animate().cancel();
         title.setAlpha(1f);
         boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
-        title.setText(ru ? "Обновление готово" : "Update ready");
+        title.setText(iconChange ? (ru ? "Готово к установке" : "Ready to install") : (ru ? "Обновление готово" : "Update ready"));
         download.setVisibility(View.GONE);
         actions.setVisibility(View.VISIBLE);
         allButton.setVisibility(View.GONE);

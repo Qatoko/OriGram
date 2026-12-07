@@ -60,6 +60,9 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
     private List<LauncherIconController.LauncherIcon> availableIcons = new ArrayList<>();
     private LinearLayoutManager linearLayoutManager;
     private int currentAccount;
+    private final Runnable iconProgressChanged = () -> {
+        for (int i = 0; i < getChildCount(); i++) getChildAt(i).invalidate();
+    };
 
     public AppIconsSelectorCell(Context context, BaseFragment fragment, int currentAccount) {
         super(context);
@@ -120,50 +123,8 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
                 return;
             }
             if (position < CUSTOM_ICON_COUNT || position >= availableIcons.size() + CUSTOM_ICON_COUNT) return;
-            IconHolderView holderView = (IconHolderView) view;
             LauncherIconController.LauncherIcon icon = availableIcons.get(position - CUSTOM_ICON_COUNT);
-            if (icon.premium && !UserConfig.hasPremiumOnAccounts()) {
-                fragment.showDialog(new PremiumFeatureBottomSheet(fragment, PremiumPreviewFragment.PREMIUM_FEATURE_APPLICATION_ICONS, true));
-                return;
-            }
-
-            if (OriGramSystemIconInstaller.isSystemMode()) {
-                if (LauncherIconController.getSystemIcon() != icon) {
-                    OriGramSystemIconInstaller.request(fragment, currentAccount, icon);
-                    return;
-                }
-                // The system icon is already correct; only align the launcher.
-            }
-            if (LauncherIconController.isEnabled(icon)) {
-                return;
-            }
-
-            LinearSmoothScroller smoothScroller = new LinearSmoothScroller(context) {
-                @Override
-                public int calculateDtToFit(int viewStart, int viewEnd, int boxStart, int boxEnd, int snapPreference) {
-                    return boxStart - viewStart + AndroidUtilities.dp(16);
-                }
-
-                @Override
-                protected float calculateSpeedPerPixel(DisplayMetrics displayMetrics) {
-                    return super.calculateSpeedPerPixel(displayMetrics) * 3f;
-                }
-            };
-            smoothScroller.setTargetPosition(position);
-            linearLayoutManager.startSmoothScroll(smoothScroller);
-
-            LauncherIconController.setIcon(icon);
-            LauncherIconController.updateSplashScreenTheme(fragment.getParentActivity());
-            holderView.setSelected(true, true);
-
-            for (int i = 0; i < getChildCount(); i++) {
-                IconHolderView otherView = (IconHolderView) getChildAt(i);
-                if (otherView != holderView) {
-                    otherView.setSelected(false, true);
-                }
-            }
-
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_APP_ICON, icon);
+            OriGramSystemIconInstaller.request(fragment, currentAccount, icon);
         });
         updateIconsVisibility();
     }
@@ -173,23 +134,19 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
     }
 
     private static boolean isSelectedIcon(LauncherIconController.LauncherIcon icon) {
-        return OriGramSystemIconInstaller.isSystemMode()
-                ? LauncherIconController.getSystemIcon() == icon
-                : LauncherIconController.isEnabled(icon);
+        return LauncherIconController.getSystemIcon() == icon;
     }
 
     @SuppressLint("NotifyDataSetChanged")
     private void updateIconsVisibility() {
         availableIcons.clear();
-        availableIcons.addAll(Arrays.asList(LauncherIconController.LauncherIcon.values()));
-        if (MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
-            for (int i = 0; i < availableIcons.size(); i++) {
-                if (availableIcons.get(i).premium) {
-                    availableIcons.remove(i);
-                    i--;
-                }
-            }
-        }
+        availableIcons.addAll(Arrays.asList(
+            LauncherIconController.LauncherIcon.DEFAULT,
+            LauncherIconController.LauncherIcon.SHADOW,
+            LauncherIconController.LauncherIcon.RETRO,
+            LauncherIconController.LauncherIcon.ORIGRAM_VINTAGE,
+            LauncherIconController.LauncherIcon.VINTAGE,
+            LauncherIconController.LauncherIcon.KRAFT));
         getAdapter().notifyDataSetChanged();
         invalidateItemDecorations();
 
@@ -219,6 +176,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         super.onAttachedToWindow();
 
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.premiumStatusChangedGlobal);
+        OriGramSystemIconInstaller.addUpdateListener(iconProgressChanged);
     }
 
     @Override
@@ -226,6 +184,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         super.onDetachedFromWindow();
 
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.premiumStatusChangedGlobal);
+        OriGramSystemIconInstaller.removeUpdateListener(iconProgressChanged);
     }
 
     @Override
@@ -240,6 +199,11 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         private Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint plusPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean custom;
+        private LauncherIconController.LauncherIcon boundIcon;
+        private final Paint downloadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF downloadBounds = new android.graphics.RectF();
+        private final Path downloadPath = new Path(), downloadSegment = new Path();
+        private final android.graphics.PathMeasure downloadMeasure = new android.graphics.PathMeasure();
         private ValueAnimator selectionAnimator;
 
         private AdaptiveIconImageView iconView;
@@ -279,6 +243,52 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
 
             AndroidUtilities.rectTmp.set(iconView.getLeft() + stroke, iconView.getTop() + stroke, iconView.getRight() - stroke, iconView.getBottom() - stroke);
             canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(ICONS_ROUND_RADIUS), AndroidUtilities.dp(ICONS_ROUND_RADIUS), outlinePaint);
+            if (boundIcon != null && OriGramSystemIconInstaller.isIconDownloading(boundIcon)) {
+                float inset = AndroidUtilities.dp(2);
+                downloadBounds.set(iconView.getLeft() + inset, iconView.getTop() + inset, iconView.getRight() - inset, iconView.getBottom() - inset);
+                float r = AndroidUtilities.dp(ICONS_ROUND_RADIUS);
+                downloadPaint.setStyle(Paint.Style.FILL);
+                downloadPaint.setColor(0xAA000000);
+                canvas.drawRoundRect(downloadBounds, r, r, downloadPaint);
+                downloadPath.reset();
+                float l = downloadBounds.left, t = downloadBounds.top, rr = downloadBounds.right, bb = downloadBounds.bottom;
+                downloadPath.moveTo(downloadBounds.centerX(), t);
+                downloadPath.lineTo(rr-r,t);
+                downloadPath.quadTo(rr,t,rr,t+r);
+                downloadPath.lineTo(rr,bb-r);
+                downloadPath.quadTo(rr,bb,rr-r,bb);
+                downloadPath.lineTo(l+r,bb);
+                downloadPath.quadTo(l,bb,l,bb-r);
+                downloadPath.lineTo(l,t+r);
+                downloadPath.quadTo(l,t,l+r,t);
+                downloadPath.close();
+                downloadPaint.setStyle(Paint.Style.STROKE);
+                downloadPaint.setStrokeWidth(AndroidUtilities.dp(2.5f));
+                downloadPaint.setStrokeCap(Paint.Cap.ROUND);
+                downloadPaint.setColor(0x55FFFFFF);
+                canvas.drawPath(downloadPath, downloadPaint);
+                downloadMeasure.setPath(downloadPath, true);
+                downloadSegment.reset();
+                int pct = OriGramSystemIconInstaller.getIconProgress(boundIcon);
+                downloadMeasure.getSegment(0, downloadMeasure.getLength() * pct / 100f, downloadSegment, true);
+                downloadPaint.setColor(Color.WHITE);
+                canvas.drawPath(downloadSegment, downloadPaint);
+                downloadPaint.setStyle(Paint.Style.FILL);
+                downloadPaint.setTypeface(AndroidUtilities.bold());
+                if (OriGramSystemIconInstaller.isIconReady(boundIcon)) {
+                    float cx = downloadBounds.centerX(), cy = downloadBounds.centerY();
+                    downloadPaint.setStyle(Paint.Style.STROKE);
+                    downloadPaint.setStrokeWidth(AndroidUtilities.dp(2.5f));
+                    canvas.drawLine(cx, cy-AndroidUtilities.dp(9), cx, cy+AndroidUtilities.dp(5), downloadPaint);
+                    canvas.drawLine(cx-AndroidUtilities.dp(5),cy,cx,cy+AndroidUtilities.dp(5),downloadPaint);
+                    canvas.drawLine(cx+AndroidUtilities.dp(5),cy,cx,cy+AndroidUtilities.dp(5),downloadPaint);
+                    canvas.drawLine(cx-AndroidUtilities.dp(9),cy+AndroidUtilities.dp(10),cx+AndroidUtilities.dp(9),cy+AndroidUtilities.dp(10),downloadPaint);
+                } else {
+                    downloadPaint.setTextSize(AndroidUtilities.dp(14));
+                    downloadPaint.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText(pct + "%", downloadBounds.centerX(), downloadBounds.centerY() - (downloadPaint.ascent()+downloadPaint.descent())/2f, downloadPaint);
+                }
+            }
             if (custom) {
                 plusPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
                 plusPaint.setStrokeWidth(AndroidUtilities.dp(2.5f));
@@ -336,6 +346,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         }
 
         private void bind(LauncherIconController.LauncherIcon icon) {
+            boundIcon = icon;
             custom = icon == null;
             MarginLayoutParams params = (MarginLayoutParams) titleView.getLayoutParams();
             if (custom) {

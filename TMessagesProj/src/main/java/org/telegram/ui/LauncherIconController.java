@@ -42,82 +42,24 @@ public class LauncherIconController {
     }
 
     public static LauncherIcon getSelectedIcon() {
-        for (LauncherIcon icon : LauncherIcon.values()) {
-            if (isEnabled(icon)) return icon;
-        }
         LauncherIcon system = getSystemIcon();
-        return system == null ? LauncherIcon.DEFAULT : system;
+        return system == null || system.key.startsWith("Telegram") ? LauncherIcon.DEFAULT : system;
     }
 
     public static void tryFixLauncherIconIfNeeded() {
         Context ctx = ApplicationLoader.applicationContext;
         android.content.SharedPreferences prefs = ctx.getSharedPreferences("origram_launcher_icon", Context.MODE_PRIVATE);
         LauncherIcon systemIcon = getSystemIcon();
-        String previousCommit = prefs.getString("installed_build_commit", null);
-        String currentCommit = org.telegram.messenger.BuildVars.ORIGRAM_BUILD_COMMIT;
-        boolean sameBuild = previousCommit != null && previousCommit.equals(currentCommit);
-        if (systemIcon != null) {
-            String previous = prefs.getString("installed_system_icon", null);
-            // On migration, preserve existing ordinary launcher selections on
-            // the standard APK, but adopt a nonstandard packaged system icon.
-            boolean changed = previous == null ? systemIcon != LauncherIcon.DEFAULT : !systemIcon.key.equals(previous);
-            // If the launcher followed the old system icon, it should follow
-            // the new packaged icon as well. Independent launcher choices survive.
-            String selected = prefs.getString("selected_launcher_icon", null);
-            boolean followedPrevious = previous != null && previous.equals(selected);
-            if (previous != null && selected == null) {
-                for (LauncherIcon candidate : LauncherIcon.values()) {
-                    if (candidate.key.equals(previous) && isEnabled(candidate)) {
-                        followedPrevious = true;
-                        break;
-                    }
-                }
-            }
-            boolean migrateMismatch = !prefs.getBoolean("system_icon_sync_v2", false)
-                    && prefs.getBoolean("system_mode", false);
-            boolean updateInstalled = currentCommit != null && currentCommit.equals(prefs.getString("pending_global_icon_commit", ""));
-            boolean newBuild = previousCommit != null && !sameBuild;
-            if (updateInstalled || newBuild || changed && (sameBuild || followedPrevious || previous == null && previousCommit == null)
-                    || migrateMismatch) {
-                setIcon(systemIcon);
-                if (updateInstalled || newBuild) {
-                    prefs.edit().putBoolean("system_mode", true).remove("pending_global_icon_commit").apply();
-                }
-            }
-            prefs.edit().putBoolean("system_icon_sync_v2", true).apply();
-            if (!systemIcon.key.equals(previous)) {
-                prefs.edit().putString("installed_system_icon", systemIcon.key).apply();
-            }
+        LauncherIcon target = systemIcon == null || systemIcon.key.startsWith("Telegram") ? LauncherIcon.DEFAULT : systemIcon;
+        try {
+            setIcon(target);
+        } catch (Exception e) {
+            FileLog.e(e);
         }
-        if (currentCommit != null && !currentCommit.isEmpty()) {
-            prefs.edit().putString("installed_build_commit", currentCommit).apply();
-        }
-        LauncherIcon active = null;
-        int enabledCount = 0;
-        for (LauncherIcon icon : LauncherIcon.values()) {
-            if (isEnabled(icon)) {
-                if (active == null) {
-                    active = icon;
-                }
-                enabledCount++;
-            }
-        }
-        String saved = prefs.getString("selected_launcher_icon", null);
-        LauncherIcon preferred = null;
-        for (LauncherIcon icon : LauncherIcon.values()) {
-            if (icon.key.equals(saved)) {
-                preferred = icon;
-                break;
-            }
-        }
-        if (preferred == null) {
-            preferred = active != null ? active : systemIcon != null ? systemIcon : LauncherIcon.DEFAULT;
-        }
-        if (enabledCount != 1 || active != preferred) {
-            setIcon(preferred);
-        } else if (saved == null) {
-            prefs.edit().putString("selected_launcher_icon", preferred.key).apply();
-        }
+        prefs.edit().putBoolean("system_mode", true)
+            .putString("installed_system_icon", target.key)
+            .putString("installed_build_commit", org.telegram.messenger.BuildVars.ORIGRAM_BUILD_COMMIT)
+            .remove("pending_global_icon_commit").apply();
     }
 
     public static boolean isEnabled(LauncherIcon icon) {
@@ -129,15 +71,6 @@ public class LauncherIconController {
     // The small status-bar notification icon follows the actual launcher
     // choice, not the APK's application icon or the current settings mode.
     public static int getNotificationIcon() {
-        try {
-            for (LauncherIcon icon : LauncherIcon.values()) {
-                if (isEnabled(icon)) {
-                    return icon.key.startsWith("Telegram") ? R.drawable.notification_telegram : R.drawable.notification;
-                }
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
         return R.drawable.notification;
     }
 

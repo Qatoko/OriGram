@@ -157,12 +157,15 @@ def main():
 def run_build():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument('--system-icon', choices=ALIASES, action='append', help='Publish selected signed system-icon variants after the normal build')
+    origram_icons = [icon for icon in ALIASES if not icon.startswith('telegram-')]
+    modes.add_argument('--system-icon', choices=origram_icons, action='append', help='Publish selected signed system-icon variants after the normal build')
     modes.add_argument('--all-system-icons', action='store_true', help='Publish every signed system-icon variant (large uploads)')
     modes.add_argument('--test-system-icons', action='store_true', help='Publish only Kraft and edit the existing base APK catalog')
     args = parser.parse_args()
-    publish_all = args.all_system_icons or (not args.system_icon and not args.test_system_icons and (BASE / 'publish-system-icons').is_file())
-    icons = list(ALIASES) if publish_all else (
+    # System APKs are now the only icon selection mechanism. Publish every
+    # OriGram palette by default, while preserving explicit single-variant tests.
+    publish_all = args.all_system_icons or (not args.system_icon and not args.test_system_icons)
+    icons = origram_icons if publish_all else (
         ['kraft'] if args.test_system_icons else list(dict.fromkeys(args.system_icon or []))
     )
     os.environ.setdefault('ANDROID_HOME', str(SDK))
