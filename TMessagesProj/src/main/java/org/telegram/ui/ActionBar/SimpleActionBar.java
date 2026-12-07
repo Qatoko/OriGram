@@ -102,6 +102,23 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private BlurredBackgroundDrawable glassBack;
     private View leftGlassAnchor;
+    private boolean opaqueButtonBackgrounds;
+    private final Paint opaqueButtonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF opaqueButtonRect = new RectF();
+
+    /** Opt-in solid surfaces for the settings header; other screens keep native glass. */
+    public void setOpaqueButtonBackgrounds(boolean opaque) {
+        opaqueButtonBackgrounds = opaque;
+        invalidate();
+    }
+
+    private void drawOpaqueButton(Canvas canvas, RectF bounds, float alpha) {
+        if (alpha <= 0f || bounds.isEmpty()) return;
+        opaqueButtonPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider) | 0xFF000000);
+        opaqueButtonPaint.setAlpha(Math.max(0, Math.min(255, Math.round(alpha * 255f))));
+        float radius = bounds.height() / 2f;
+        canvas.drawRoundRect(bounds, radius, radius, opaqueButtonPaint);
+    }
 
     /** An independent left action can reuse the same glass as the native back button. */
     public void setLeftGlassAnchor(@Nullable View anchor) {
@@ -523,7 +540,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final float hw = leftGlassButton.getWidth() / 2f * leftGlassButton.getScaleX(), hh = leftGlassButton.getHeight() / 2f * leftGlassButton.getScaleY();
             glassBack.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
             glassBack.setAlpha((int) (255 * leftGlassButton.getAlpha()));
-            glassBack.draw(canvas);
+            if (opaqueButtonBackgrounds) {
+                opaqueButtonRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                drawOpaqueButton(canvas, opaqueButtonRect, leftGlassButton.getAlpha());
+            } else glassBack.draw(canvas);
         }
 
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
@@ -576,14 +596,16 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 }
                 glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
                 glassMenu.setAlpha(getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)));
-                glassMenu.draw(canvas);
+                if (opaqueButtonBackgrounds) drawOpaqueButton(canvas, menuPillRect, getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)) / 255f);
+                else glassMenu.draw(canvas);
             }
         }
 
         if (glassSearchClose != null && computeSearchCloseGlass(searchCloseRect)) {
             glassSearchClose.setBounds((int) searchCloseRect.left - p, (int) searchCloseRect.top - p, (int) searchCloseRect.right + p, (int) searchCloseRect.bottom + p);
             glassSearchClose.setAlpha(255);
-            glassSearchClose.draw(canvas);
+            if (opaqueButtonBackgrounds) drawOpaqueButton(canvas, searchCloseRect, 1f);
+            else glassSearchClose.draw(canvas);
         }
 
         super.dispatchDraw(canvas);
