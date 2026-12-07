@@ -1852,9 +1852,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Five capsules: 564 row dp, 110 headings, 50 section padding,
+        // Five capsules: 554 row dp, 110 headings, 50 section padding,
         // 16 outer padding, 24 section gaps and 34 row gaps.
-        static final int HEIGHT_DP = 798;
+        static final int HEIGHT_DP = 788;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1916,7 +1916,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(contentRow, withCorners(media, null, albums), 1f, false);
 
             heading("Система и безопасность", "System & security");
-            LinearLayout third = row(88);
+            LinearLayout third = row(78);
             Tile notificationsTile = tile("Оповещения", "Alerts", 10, 0xFFC47992, false);
             notificationsTile.setOnClickListener(v -> openNotifications.run());
             CornerButton sounds = cornerButton(2, 0xFFC47992, "Звуки", "Sounds", true, false,
@@ -1953,7 +1953,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CornerButton business = cornerButton(17, 0xFF85A9D0, "Бизнес", "Business", false, true, openBusiness);
             starsButton = cornerButton(18, 0xFFE0B66A, "Звёзды", "Stars", true, false, openStars);
             FrameLayout premiumGroup = withCorners(premiumTile, business, starsButton);
-            freeFeaturesButton = metric(context, 13);
+            freeFeaturesButton = new TextView(context) {
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        float dy = event.getY() - dp(DEVICE_SIZE) / 2f;
+                        float radius = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
+                        float edge = (float) Math.sqrt(Math.max(0, radius * radius - dy * dy));
+                        if (event.getX() < edge || event.getX() > getWidth() - edge) return false;
+                    }
+                    return super.onTouchEvent(event);
+                }
+            };
+            freeFeaturesButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            freeFeaturesButton.setIncludeFontPadding(false);
+            freeFeaturesButton.setSingleLine(true);
             freeFeaturesButton.setGravity(Gravity.CENTER);
             freeFeaturesButton.setTypeface(AndroidUtilities.bold());
             freeFeaturesButton.setText(russian ? "Без Premium" : "Without Premium");
@@ -1962,9 +1976,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             freeFeaturesButton.setOnClickListener(v -> showFutureSection("Без Premium", "Without Premium",
                 "Здесь появятся дополнительные возможности OriGram, доступные без подписки, например скрытие рекламы в клиенте.",
                 "Additional OriGram features available without a subscription, such as hiding ads in the client, will appear here."));
-            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, DEVICE_SIZE + DEVICE_CLEARANCE + 3, 0,
-                DEVICE_SIZE + DEVICE_CLEARANCE + 3, 0));
+            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEVICE_SIZE,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, DEVICE_SIZE / 2, 0,
+                DEVICE_SIZE / 2, 0));
+            business.bringToFront();
+            starsButton.bringToFront();
             addWeighted(sixth, premiumGroup, 1f, false);
 
             heading("Дополнительно", "Extras");
@@ -2238,8 +2254,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 section.setPadding(dp(6), dp(4), dp(6), dp(6));
             }
             int tileColor = mix(capsule, text, .025f);
+            int secondary = mix(text, tileColor, .30f);
             for (TextView heading : headings) {
-                heading.setTextColor(mix(text, capsule, .20f));
+                heading.setTextColor(secondary);
                 heading.setBackground(null);
                 heading.setPadding(dp(12), 0, dp(12), 0);
             }
@@ -2248,11 +2265,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (freeFeaturesButton != null) {
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 freeFeaturesButton.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(ink), topRounded(tileColor, 20), topRounded(0xFFFFFFFF, 20)));
+                    android.content.res.ColorStateList.valueOf(ink), new FreeFeaturesDrawable(tileColor), new FreeFeaturesDrawable(0xFFFFFFFF)));
                 freeFeaturesButton.setTextColor(text);
             }
             updateBatteryButton();
-            int secondary = mix(text, tileColor, .30f);
             if (notificationsInfo != null) notificationsInfo.setTextColor(secondary);
             if (premiumInfo != null) premiumInfo.setTextColor(secondary);
             if (blockedInfo != null) blockedInfo.setTextColor(secondary);
@@ -2351,12 +2367,52 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return shape;
         }
 
-        private static GradientDrawable topRounded(int color, int radius) {
-            GradientDrawable shape = new GradientDrawable();
-            shape.setColor(color);
-            float r = dp(radius);
-            shape.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
-            return shape;
+        // One connected lower insert. Its concave sides share the circular shortcuts'
+        // clearance, leaving no isolated fragments of the Premium tile between them.
+        private static final class FreeFeaturesDrawable extends Drawable {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path shape = new android.graphics.Path();
+            private final android.graphics.Path cut = new android.graphics.Path();
+
+            FreeFeaturesDrawable(int color) {
+                paint.setColor(color);
+            }
+
+            @Override
+            protected void onBoundsChange(android.graphics.Rect bounds) {
+                super.onBoundsChange(bounds);
+                shape.reset();
+                cut.reset();
+                shape.addRect(bounds.left, bounds.top, bounds.right, bounds.bottom, android.graphics.Path.Direction.CW);
+                float half = dp(DEVICE_SIZE) / 2f;
+                float radius = half + dp(DEVICE_CLEARANCE);
+                float cy = bounds.bottom - half;
+                cut.addCircle(bounds.left, cy, radius, android.graphics.Path.Direction.CW);
+                cut.addCircle(bounds.right, cy, radius, android.graphics.Path.Direction.CW);
+                shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
+            }
+
+            @Override
+            public void draw(Canvas canvas) {
+                canvas.drawPath(shape, paint);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                paint.setAlpha(alpha);
+                invalidateSelf();
+            }
+
+            @Override
+            public void setColorFilter(ColorFilter filter) {
+                paint.setColorFilter(filter);
+                invalidateSelf();
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
         }
 
         private static Drawable flatRipple(int fill, int ink, int radius) {
@@ -2448,7 +2504,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     updateBadge.setBackground(round(0xFFE26363, 10));
                     updateBadge.setVisibility(View.GONE);
                     updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    addView(updateBadge, LayoutHelper.createFrame(19, 19, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 7, 7));
+                    addView(updateBadge, LayoutHelper.createFrame(19, 19, Gravity.TOP | Gravity.RIGHT, 0, 7, 7, 0));
                 } else if (type == 9) {
                     storageInfo = metric(context, 11);
                     if (Build.VERSION.SDK_INT >= 26) {
@@ -2474,10 +2530,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     notificationsInfo = metric(context, 12);
                     notificationsInfo.setSingleLine(false);
                     notificationsInfo.setMaxLines(3);
-                    notificationsInfo.setGravity(Gravity.RIGHT | Gravity.BOTTOM);
+                    notificationsInfo.setGravity(Gravity.LEFT | Gravity.BOTTOM);
                     if (Build.VERSION.SDK_INT >= 26) notificationsInfo.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-                    addView(notificationsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36,
-                        Gravity.BOTTOM | Gravity.RIGHT, 10, 0, 10, 8));
+                    addView(notificationsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 34,
+                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 8));
                 } else if (type == 14) {
                     premiumInfo = metric(context, 12);
                     premiumInfo.setSingleLine(false);
@@ -2551,16 +2607,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 cut.addCircle(cx, top ? bounds.top + half : bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                 if (both) {
                     cut.addCircle(bounds.left + half, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
-                    // The central shortcut is flush with the lower edge and separated by the
-                    // same clearance as the two round shortcuts.
-                    float inset = dp(DEVICE_SIZE + 3);
-                    float radius = dp(20 + DEVICE_CLEARANCE);
-                    if (bounds.width() > inset * 2) {
-                        cut.addRoundRect(bounds.left + inset, bounds.bottom - dp(40 + DEVICE_CLEARANCE),
-                            bounds.right - inset, bounds.bottom + dp(DEVICE_CLEARANCE),
-                            new float[] {radius, radius, radius, radius, 0, 0, 0, 0},
-                            android.graphics.Path.Direction.CW);
-                    }
+                    // Remove the whole central lower band, including the former small
+                    // wedges between the central shortcut and the circular notches.
+                    cut.addRect(bounds.left + half, bounds.bottom - dp(DEVICE_SIZE + DEVICE_CLEARANCE),
+                        bounds.right - half, bounds.bottom, android.graphics.Path.Direction.CW);
                 }
                 shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
             }
