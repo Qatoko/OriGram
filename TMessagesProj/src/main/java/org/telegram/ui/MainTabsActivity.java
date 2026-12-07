@@ -335,6 +335,23 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkReplacedFragments(false);
 
         showAccountChangeHint();
+        OriGramSystemIconInstaller.addUpdateListener(origramBadgeChanged);
+        refreshOrigramBadge(false);
+        AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
+        AndroidUtilities.runOnUIThread(origramBadgePoll, 500);
+    }
+
+    private final Runnable origramBadgeChanged = () -> refreshOrigramBadge(true);
+    private final Runnable origramBadgePoll = new Runnable() {
+        @Override public void run() {
+            if (isPaused() || destroyed) return;
+            OriGramSystemIconInstaller.refreshUpdateStatus(MainTabsActivity.this, currentAccount, false);
+            AndroidUtilities.runOnUIThread(this, 60000);
+        }
+    };
+    private void refreshOrigramBadge(boolean animated) {
+        if (tabs == null || tabs[INDEX_PROFILE] == null) return;
+        tabs[INDEX_PROFILE].setCounter(OriGramSystemIconInstaller.hasVisibleUpdate(currentAccount) ? "!" : null, true, animated);
     }
 
     private void checkContactsTabBadge() {
@@ -359,6 +376,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onPause() {
         super.onPause();
+        OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
+        AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
         if (accountSwitchHint != null) {
             accountSwitchHint.hide();
         }
@@ -1206,6 +1225,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
+        AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
