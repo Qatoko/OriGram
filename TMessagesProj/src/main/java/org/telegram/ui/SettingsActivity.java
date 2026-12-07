@@ -819,12 +819,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage();
             oriSettingsMosaic.refreshStars(currentAccount);
-            if (getMessagesController().starsPurchaseAvailable()) {
-                StarsController controller = StarsController.getInstance(currentAccount);
-                if (!controller.balanceAvailable()) controller.getBalance(() -> {
-                    if (oriSettingsMosaic != null) oriSettingsMosaic.refreshStars(currentAccount);
-                });
-            }
+            StarsController controller = StarsController.getInstance(currentAccount);
+            if (!controller.balanceAvailable()) controller.getBalance(() -> {
+                if (oriSettingsMosaic != null) oriSettingsMosaic.refreshStars(currentAccount);
+            });
         }
         OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
         if (listView != null && listView.adapter != null) {
@@ -1321,8 +1319,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // 24 padding + 734 row heights + 42 row gaps + 110 headings + 40 section gaps.
-        static final int HEIGHT_DP = 950;
+        // 24 padding + 670 row heights + 42 row gaps + 110 headings + 40 section gaps.
+        static final int HEIGHT_DP = 886;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1361,21 +1359,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 66, true);
             addStacked(firstSide, tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true), 66, false);
 
-            LinearLayout second = row(90);
-            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false), 3f, true);
-            addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, false), 2.5f, false);
-
-            heading("Общение и организация", "Communication & organization");
-            LinearLayout third = row(132);
-            Tile notificationsTile = tile("Уведомления", "Notifications", 10, 0xFFC47992, false);
-            notificationsTile.setOnClickListener(v -> openNotifications.run());
-            addWeighted(third, notificationsTile, 2.5f, true);
-            LinearLayout thirdSide = column();
-            addWeighted(third, thirdSide, 3f, false);
-            addStacked(thirdSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true), 63, true);
+            LinearLayout second = row(100);
+            addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, false), 3f, true);
+            LinearLayout secondSide = column();
+            addWeighted(second, secondSide, 2.5f, false);
             Tile foldersTile = tile("Папки", "Folders", 16, 0xFF85A9D0, true);
             foldersTile.setOnClickListener(v -> openFolders.run());
-            addStacked(thirdSide, foldersTile, 63, false);
+            addStacked(secondSide, foldersTile, 47, true);
+            addStacked(secondSide, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, true), 47, false);
+
+            heading("Оповещения", "Alerts");
+            LinearLayout third = row(90);
+            Tile notificationsTile = tile("Уведомления", "Notifications", 10, 0xFFC47992, false);
+            notificationsTile.setOnClickListener(v -> openNotifications.run());
+            addWeighted(third, notificationsTile, 1f, true);
+            addWeighted(third, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, false), 1f, false);
 
             heading("Система и безопасность", "System & security");
             LinearLayout fourth = row(104);
@@ -1384,14 +1382,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(fourth, dataTile, 3f, true);
             addWeighted(fourth, securityGroup(tile("Безопасность", "Security", 4, 0xFF62A583, false)), 2.25f, false);
 
-            LinearLayout fifth = row(116);
+            LinearLayout fifth = row(84);
             addWeighted(fifth, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3.2f, true);
-            LinearLayout fifthSide = column();
-            addWeighted(fifth, fifthSide, 2.3f, false);
-            addStacked(fifthSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 55, true);
-            Tile languageTile = tile("Язык", "Language", 11, 0xFF70AE94, true);
+            Tile languageTile = tile("Язык", "Language", 11, 0xFF70AE94, false);
             languageTile.setOnClickListener(v -> openLanguage.run());
-            addStacked(fifthSide, languageTile, 55, false);
+            addWeighted(fifth, languageTile, 1.8f, false);
 
             heading("Подписки и возможности", "Subscriptions & features");
             LinearLayout sixth = row(90);
@@ -1558,19 +1553,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void refreshStars(int account) {
             if (starsInfo == null) return;
-            MessagesController controllerForAccount = MessagesController.getInstance(account);
-            boolean premiumAllowed = !controllerForAccount.premiumFeaturesBlocked();
-            premiumTile.setEnabled(premiumAllowed);
-            businessTile.setEnabled(premiumAllowed);
-            premiumTile.setAlpha(premiumAllowed ? 1f : .45f);
-            businessTile.setAlpha(premiumAllowed ? 1f : .45f);
-            boolean starsAllowed = controllerForAccount.starsPurchaseAvailable();
-            starsTile.setEnabled(starsAllowed);
-            starsTile.setAlpha(starsAllowed ? 1f : .45f);
-            if (!starsAllowed) {
-                starsInfo.setVisibility(View.GONE);
-                return;
-            }
             StarsController controller = StarsController.getInstance(account);
             TL_stars.StarsAmount balance = controller.getBalance();
             starsInfo.setVisibility(View.VISIBLE);
@@ -1709,7 +1691,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.TOP | Gravity.START, start, 13, end, 0));
                     storageMeter = new StorageMeter(context);
                     addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.TOP | Gravity.START, start, 36, end, 0));
-                } else if (type == 14 || type == 17 || type == 18) {
+                } else if (type == 14 || type == 17 || type == 18 || type == 11 || type == 7 || type == 10 || type == 2) {
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 31, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 5));
                     if (type == 18) {
