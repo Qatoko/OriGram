@@ -775,14 +775,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private BackupImageView reorderAvatar;
         private int reorderOriginalIndex = -1;
         private float reorderX, reorderOffset;
+        private float carouselDirection() {
+            return LocaleController.isRTL ? -1f : 1f;
+        }
         private final Runnable reorderEdgeTick = new Runnable() {
             @Override
             public void run() {
                 if (reorderAvatar == null) return;
                 float edge = dp(38);
                 float next = position;
-                if (reorderX < -getWidth() / 2f + edge) next -= .18f;
-                else if (reorderX > getWidth() / 2f - edge) next += .18f;
+                if (reorderX < -getWidth() / 2f + edge) next -= .18f * carouselDirection();
+                else if (reorderX > getWidth() / 2f - edge) next += .18f * carouselDirection();
                 next = MathUtils.clamp(next, 0f, accounts.size() - 1f);
                 if (next != position) {
                     position = next;
@@ -948,7 +951,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             float delta = index - position;
             float distance = Math.abs(delta);
             float scale = slotScale(distance);
-            child.setTranslationX(Math.signum(delta) * dp(slot(distance)) * spacing);
+            child.setTranslationX(carouselDirection() * Math.signum(delta) * dp(slot(distance)) * spacing);
             child.setScaleX(scale);
             child.setScaleY(scale);
             child.setAlpha(slotAlpha(distance));
@@ -1027,7 +1030,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             float best = Float.MAX_VALUE;
             for (int i = 0; i < accounts.size(); i++) {
                 float delta = i - position;
-                float x = Math.signum(delta) * dp(slot(Math.abs(delta))) * spacingFactor();
+                float x = carouselDirection() * Math.signum(delta) * dp(slot(Math.abs(delta))) * spacingFactor();
                 float distance = Math.abs(reorderX - x);
                 if (distance < best) {
                     best = distance;
@@ -1139,7 +1142,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (dragging) {
-                        position = MathUtils.clamp(downPosition - dx / (dp(82) * spacingFactor()), 0f, accounts.size() - 1f);
+                        position = MathUtils.clamp(downPosition - carouselDirection() * dx / (dp(82) * spacingFactor()), 0f, accounts.size() - 1f);
                         applyPosition();
                     }
                     return true;
@@ -1150,7 +1153,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                             velocityTracker.computeCurrentVelocity(1000);
                             velocity = velocityTracker.getXVelocity();
                         }
-                        float projected = position - MathUtils.clamp(velocity * .12f / (dp(82) * spacingFactor()), -2f, 2f);
+                        float projected = position - MathUtils.clamp(carouselDirection() * velocity * .12f / (dp(82) * spacingFactor()), -2f, 2f);
                         settleTo(Math.round(projected), true);
                     }
                     dragging = false;
@@ -2172,6 +2175,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     .getInt(ICON_COLOR_MODE, ICON_MODE_ACCENT);
             iconColorMode = savedIconMode == ICON_MODE_MONOCHROME ? ICON_MODE_MONOCHROME : ICON_MODE_ACCENT;
             setOrientation(VERTICAL);
+            // Telegram disables platform RTL; keep physical layouts LTR and mirror explicitly.
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             setWillNotDraw(false);
             setPadding(dp(12), dp(10), dp(12), dp(6));
 
@@ -2206,7 +2211,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             sounds.setValue("0");
             FrameLayout notificationGroup = new FrameLayout(context);
             notificationGroup.addView(notificationsTile, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            notificationGroup.addView(sounds, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.TOP | Gravity.RIGHT));
+            notificationGroup.addView(sounds, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
             addWeighted(third, notificationGroup, 1f, false);
 
             LinearLayout fourth = row(88);
@@ -2398,6 +2403,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private LinearLayout row(int height) {
             LinearLayout row = new LinearLayout(getContext());
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             row.setOrientation(HORIZONTAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(height));
             if (currentSection.getChildCount() > 0) {
@@ -2415,8 +2421,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private void addWeighted(LinearLayout row, View view, float weight, boolean gapAfter) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight);
-            if (gapAfter) lp.setMarginEnd(dp(GAP));
-            row.addView(view, lp);
+            if (gapAfter) {
+                if (LocaleController.isRTL) lp.leftMargin = dp(GAP);
+                else lp.rightMargin = dp(GAP);
+            }
+            row.addView(view, LocaleController.isRTL ? 0 : row.getChildCount(), lp);
         }
 
         private void addStacked(LinearLayout column, View view, int height, boolean gapAfter) {
@@ -2431,12 +2440,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return tile;
         }
 
+        // Mirror physical frame gravity and margins together. The arguments describe LTR geometry.
+        private static FrameLayout.LayoutParams logicalFrame(int width, int height, int gravity,
+                int start, int top, int end, int bottom) {
+            if (LocaleController.isRTL) {
+                int horizontal = gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
+                if (horizontal == Gravity.LEFT || horizontal == Gravity.RIGHT) {
+                    gravity = (gravity & ~Gravity.HORIZONTAL_GRAVITY_MASK)
+                        | (horizontal == Gravity.LEFT ? Gravity.RIGHT : Gravity.LEFT);
+                }
+                return LayoutHelper.createFrame(width, height, gravity, end, top, start, bottom);
+            }
+            return LayoutHelper.createFrame(width, height, gravity, start, top, end, bottom);
+        }
+
         // Circular shortcuts are independent hit targets; their notches match the parent tile.
         private FrameLayout withCorners(Tile main, CornerButton left, CornerButton right) {
             FrameLayout group = new FrameLayout(getContext());
             group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            if (left != null) group.addView(left, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.LEFT));
-            if (right != null) group.addView(right, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.RIGHT));
+            if (left != null) group.addView(left, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
+            if (right != null) group.addView(right, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 0, 0));
             return group;
         }
 
@@ -2704,7 +2727,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super(context);
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 setIncludeFontPadding(false);
-                setGravity(Gravity.LEFT | Gravity.BOTTOM);
+                setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.BOTTOM);
+                setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 setMaxLines(2);
                 setEllipsize(TextUtils.TruncateAt.END);
             }
@@ -2854,7 +2878,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private TextView metric(Context context, int size) {
             TextView view = new TextView(context);
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-            view.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            view.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.CENTER_VERTICAL);
+            view.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             view.setSingleLine(true);
             view.setEllipsize(TextUtils.TruncateAt.END);
             view.setIncludeFontPadding(false);
@@ -2888,7 +2913,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 label.setMaxLines(2);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setIncludeFontPadding(false);
-                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                label.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.CENTER_VERTICAL);
+                label.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) {
                     label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
@@ -2898,30 +2924,31 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 // One horizontal layout for every tile: icon, then title and optional metrics.
                 LinearLayout content = new LinearLayout(context);
                 content.setOrientation(HORIZONTAL);
-                content.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                content.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
+                content.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                 int inset = compact ? 9 : 10;
                 int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
                 int topInset = compact ? 0 : 10;
                 int rightInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 28 : inset;
-                addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                addView(content, logicalFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
                     type == 13 ? 48 : inset, topInset, rightInset, compact ? 0 : 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
-                iconParams.setMarginEnd(dp(compact ? 7 : 8));
+                if (LocaleController.isRTL) iconParams.leftMargin = dp(compact ? 7 : 8);
+                else iconParams.rightMargin = dp(compact ? 7 : 8);
                 iconParams.gravity = Gravity.CENTER_VERTICAL;
                 iconParams.topMargin = 0;
                 if (type == 13) {
-                    addView(glyph, LayoutHelper.createFrame(38, 38, Gravity.LEFT | Gravity.CENTER_VERTICAL, 7, 0, 0, 0));
+                    addView(glyph, logicalFrame(38, 38, Gravity.LEFT | Gravity.CENTER_VERTICAL, 7, 0, 0, 0));
                 } else {
                     content.addView(glyph, iconParams);
                 }
                 LinearLayout details = new LinearLayout(context);
                 details.setOrientation(VERTICAL);
-                details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                details.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
+                content.addView(details, LocaleController.isRTL ? 0 : content.getChildCount(), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                 // Compact tiles retain two lines for long localized labels.
-                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                label.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.CENTER_VERTICAL);
                 details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(type == 10 ? 24 : 36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
@@ -2939,7 +2966,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     updateBadge.setBackground(round(0xFFE26363, 10));
                     updateBadge.setVisibility(View.GONE);
                     updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    addView(updateBadge, LayoutHelper.createFrame(19, 19, Gravity.TOP | Gravity.RIGHT, 0, 7, 7, 0));
+                    addView(updateBadge, logicalFrame(19, 19, Gravity.TOP | Gravity.RIGHT, 0, 7, 7, 0));
                 } else if (type == 9) {
                     storageInfo = metric(context, 11);
                     if (Build.VERSION.SDK_INT >= 26) {
@@ -2947,46 +2974,49 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                     storageInfo.setSingleLine(false);
                     storageInfo.setMaxLines(2);
-                    storageInfo.setGravity(Gravity.START | Gravity.BOTTOM);
-                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28,
+                    storageInfo.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.BOTTOM);
+                    addView(storageInfo, logicalFrame(LayoutHelper.MATCH_PARENT, 28,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 19));
                     storageMeter = new StorageMeter(context);
-                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5,
+                    addView(storageMeter, logicalFrame(LayoutHelper.MATCH_PARENT, 5,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 12));
                 } else if (type == 4) {
                     blockedInfo = metric(context, 11);
                     blockedInfo.setSingleLine(true);
-                    blockedInfo.setGravity(Gravity.START | Gravity.BOTTOM);
+                    blockedInfo.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.BOTTOM);
                     if (Build.VERSION.SDK_INT >= 26) blockedInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-                    addView(blockedInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20,
+                    addView(blockedInfo, logicalFrame(LayoutHelper.MATCH_PARENT, 20,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, DEVICE_SIZE + DEVICE_CLEARANCE + 3, 10));
                 } else if (type == 10) {
                     notificationsInfo = new BottomUpNotifications(context);
-                    addView(notificationsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 34,
+                    addView(notificationsInfo, logicalFrame(LayoutHelper.MATCH_PARENT, 34,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 8));
                 } else if (type == 14) {
                     premiumInfo = metric(context, 12);
                     premiumInfo.setSingleLine(false);
                     premiumInfo.setMaxLines(3);
-                    premiumInfo.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                    premiumInfo.setGravity(LayoutHelper.getAbsoluteGravityEnd() | Gravity.CENTER_VERTICAL);
+                    premiumInfo.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     if (Build.VERSION.SDK_INT >= 26) premiumInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, dp(40), 1.7f);
-                    infoParams.setMarginStart(dp(8));
-                    content.addView(premiumInfo, infoParams);
+                    if (LocaleController.isRTL) infoParams.rightMargin = dp(8);
+                    else infoParams.leftMargin = dp(8);
+                    content.addView(premiumInfo, LocaleController.isRTL ? 0 : content.getChildCount(), infoParams);
                 }
             }
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
                 if (cutout && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    float cx = getWidth() - dp(DEVICE_SIZE) / 2f;
+                    float half = dp(DEVICE_SIZE) / 2f;
+                    float cx = LocaleController.isRTL ? half : getWidth() - half;
                     float cy = type == 10 ? dp(DEVICE_SIZE) / 2f : getHeight() - dp(DEVICE_SIZE) / 2f;
                     float dx = event.getX() - cx;
                     float dy = event.getY() - cy;
                     float r = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
                     if (dx * dx + dy * dy < r * r) return false;
                     if (leftCutout) {
-                        dx = event.getX() - dp(DEVICE_SIZE) / 2f;
+                        dx = event.getX() - (getWidth() - cx);
                         if (dx * dx + dy * dy < r * r) return false;
                     }
                 }
@@ -3034,10 +3064,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 shape.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
                     dp(19), dp(19), android.graphics.Path.Direction.CW);
                 float half = dp(DEVICE_SIZE) / 2f;
-                float cx = bounds.right - half;
+                float cx = LocaleController.isRTL ? bounds.left + half : bounds.right - half;
                 cut.addCircle(cx, top ? bounds.top + half : bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                 if (both) {
-                    cut.addCircle(bounds.left + half, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
+                    cut.addCircle(bounds.left + bounds.right - cx, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                     // Remove the whole central lower band, including the former small
                     // wedges between the central shortcut and the circular notches.
                     cut.addRect(bounds.left + half, bounds.bottom - dp(DEVICE_SIZE + DEVICE_CLEARANCE),
