@@ -733,22 +733,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void addAccountFromCarousel() {
-        int freeAccounts = 0;
-        Integer availableAccount = null;
-        for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (!UserConfig.getInstance(a).isClientActivated()) {
-                freeAccounts++;
-                if (availableAccount == null) availableAccount = a;
+                presentFragment(new LoginActivity(a));
+                return;
             }
-        }
-        if (availableAccount == null) return;
-        if (!UserConfig.hasPremiumOnAccounts()) {
-            freeAccounts -= UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT;
-        }
-        if (freeAccounts > 0) {
-            presentFragment(new LoginActivity(availableAccount));
-        } else if (!UserConfig.hasPremiumOnAccounts()) {
-            showDialog(new LimitReachedBottomSheet(this, getContext(), LimitReachedBottomSheet.TYPE_ACCOUNTS, currentAccount, null));
         }
     }
 

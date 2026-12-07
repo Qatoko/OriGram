@@ -198,6 +198,10 @@ public class ConnectionsManager extends BaseController {
     private static int lastClassGuid = 1;
     
     private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
+    public static synchronized boolean isInitialized(int num) {
+        return Instance[num] != null;
+    }
+
     public static ConnectionsManager getInstance(int num) {
         ConnectionsManager localInstance = Instance[num];
         if (localInstance == null) {
@@ -730,6 +734,7 @@ public class ConnectionsManager extends BaseController {
     public static void setLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !isInitialized(a)) continue;
             native_setLangCode(a, langCode);
         }
     }
@@ -747,6 +752,7 @@ public class ConnectionsManager extends BaseController {
             pushString = SharedConfig.pushStringStatus = "__" + tag + "_GENERATING_SINCE_" + getInstance(0).getCurrentTime() + "__";
         }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !isInitialized(a)) continue;
             native_setRegId(a, pushString);
         }
     }
@@ -754,6 +760,7 @@ public class ConnectionsManager extends BaseController {
     public static void setSystemLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !isInitialized(a)) continue;
             native_setSystemLangCode(a, langCode);
         }
     }
@@ -1022,6 +1029,7 @@ public class ConnectionsManager extends BaseController {
         }
 
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !isInitialized(a)) continue;
             if (enabled && settings != null && settings.isValid()) {
                 native_setProxySettings(a, address, port, username, password, secret);
             } else {

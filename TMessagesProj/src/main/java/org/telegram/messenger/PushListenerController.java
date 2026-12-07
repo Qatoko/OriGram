@@ -89,6 +89,7 @@ public class PushListenerController {
             SharedConfig.saveConfig();
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 UserConfig userConfig = UserConfig.getInstance(a);
+                if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !userConfig.isClientActivated()) continue;
                 userConfig.registeredForPush = false;
                 userConfig.saveConfig(false);
                 if (userConfig.getClientUserId() != 0) {

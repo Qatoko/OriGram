@@ -17,6 +17,7 @@
 #include <openssl/rand.h>
 #include <zlib.h>
 #include <memory>
+#include <cstdlib>
 #include <string>
 #include <cinttypes>
 #include "ConnectionsManager.h"
@@ -138,23 +139,92 @@ ConnectionsManager::~ConnectionsManager() {
 }
 
 ConnectionsManager& ConnectionsManager::getInstance(int32_t instanceNum) {
+    // Each slot has a separate MTProto session, including slots beyond the legacy four.
+    static_assert(MAX_ACCOUNT_COUNT == 20, "Update the account singleton table");
     switch (instanceNum) {
-        case 0:
-            static ConnectionsManager instance0(0);
-            return instance0;
-        case 1:
-            static ConnectionsManager instance1(1);
-            return instance1;
-        case 2:
-            static ConnectionsManager instance2(2);
-            return instance2;
-        case 3:
-            static ConnectionsManager instance3(3);
-            return instance3;
-        case 4:
+        case 0: {
+            static ConnectionsManager instance(0);
+            return instance;
+        }
+        case 1: {
+            static ConnectionsManager instance(1);
+            return instance;
+        }
+        case 2: {
+            static ConnectionsManager instance(2);
+            return instance;
+        }
+        case 3: {
+            static ConnectionsManager instance(3);
+            return instance;
+        }
+        case 4: {
+            static ConnectionsManager instance(4);
+            return instance;
+        }
+        case 5: {
+            static ConnectionsManager instance(5);
+            return instance;
+        }
+        case 6: {
+            static ConnectionsManager instance(6);
+            return instance;
+        }
+        case 7: {
+            static ConnectionsManager instance(7);
+            return instance;
+        }
+        case 8: {
+            static ConnectionsManager instance(8);
+            return instance;
+        }
+        case 9: {
+            static ConnectionsManager instance(9);
+            return instance;
+        }
+        case 10: {
+            static ConnectionsManager instance(10);
+            return instance;
+        }
+        case 11: {
+            static ConnectionsManager instance(11);
+            return instance;
+        }
+        case 12: {
+            static ConnectionsManager instance(12);
+            return instance;
+        }
+        case 13: {
+            static ConnectionsManager instance(13);
+            return instance;
+        }
+        case 14: {
+            static ConnectionsManager instance(14);
+            return instance;
+        }
+        case 15: {
+            static ConnectionsManager instance(15);
+            return instance;
+        }
+        case 16: {
+            static ConnectionsManager instance(16);
+            return instance;
+        }
+        case 17: {
+            static ConnectionsManager instance(17);
+            return instance;
+        }
+        case 18: {
+            static ConnectionsManager instance(18);
+            return instance;
+        }
+        case 19: {
+            static ConnectionsManager instance(19);
+            return instance;
+        }
         default:
-            static ConnectionsManager instance4(4);
-            return instance4;
+            // Never silently route an invalid account to another user's session.
+            std::abort();
     }
 }
 
