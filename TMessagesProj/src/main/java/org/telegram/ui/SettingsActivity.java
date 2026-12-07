@@ -636,6 +636,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onResume() {
         super.onResume();
         origramStatusVisible = true;
+        if (oriSettingsMosaic != null) {
+            oriSettingsMosaic.refreshStorage();
+        }
         OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
@@ -786,6 +789,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
+        oriSettingsMosaic.updateVersionStatus(currentAccount);
         items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
 
         accountNumbers.clear();
@@ -1161,7 +1165,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Visual-only prototype. The standard settings items and their routing are untouched.
     private static final class OriSettingsMosaic extends LinearLayout {
-        static final int HEIGHT_DP = 386;
+        static final int HEIGHT_DP = 654;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 8;
         private static final int GAP = 8;
@@ -1169,6 +1173,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<Tile> tiles = new ArrayList<>();
         private FrameLayout deviceButton;
         private Glyph deviceGlyph;
+        private TextView storageInfo;
+        private StorageMeter storageMeter;
+        private TextView versionStatus;
         private final boolean russian;
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -1196,6 +1203,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 58, true);
             addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 58, false);
             addWeighted(third, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3f, false);
+
+            LinearLayout fourth = row(104);
+            addWeighted(fourth, tile("Данные и память", "Data & storage", 9, 0xFF8599CB, false), 3f, true);
+            addWeighted(fourth, tile("Уведомления", "Notifications", 10, 0xFFC47992, false), 2f, false);
+
+            LinearLayout fifth = row(76);
+            addWeighted(fifth, tile("Язык", "Language", 11, 0xFF70AE94, false), 1.8f, true);
+            addWeighted(fifth, tile("Доступность", "Accessibility", 12, 0xFFAD8FCB, false), 3f, false);
+
+            LinearLayout sixth = row(64);
+            addWeighted(sixth, tile("OriGram", "OriGram", 13, 0xFF659FCB, true), 1f, false);
+            refreshStorage();
             updateColors();
         }
 
@@ -1275,6 +1294,65 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         }
 
+        void updateVersionStatus(int account) {
+            if (versionStatus == null) return;
+            String value = (russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION;
+            if (OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
+                String available = OriGramSystemIconInstaller.getAvailableVersion(account);
+                if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
+            }
+            if (!TextUtils.equals(value, versionStatus.getText())) versionStatus.setText(value);
+        }
+
+        void refreshStorage() {
+            if (storageInfo == null || storageMeter == null) return;
+            try {
+                android.os.StatFs stat = new android.os.StatFs(getContext().getFilesDir().getAbsolutePath());
+                long total = stat.getTotalBytes();
+                long free = stat.getAvailableBytes();
+                if (total <= 0) throw new IllegalStateException();
+                storageMeter.setFraction(Math.max(0f, Math.min(1f, 1f - (float) free / total)));
+                storageInfo.setText((russian ? "Свободно " : "Free ") + AndroidUtilities.formatFileSize(free));
+                storageInfo.setVisibility(View.VISIBLE);
+                storageMeter.setVisibility(View.VISIBLE);
+            } catch (Exception e) {
+                storageInfo.setVisibility(View.INVISIBLE);
+                storageMeter.setVisibility(View.INVISIBLE);
+            }
+        }
+
+        private static final class StorageMeter extends View {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private float fraction;
+            private int track, fill;
+
+            StorageMeter(Context context) {
+                super(context);
+            }
+            void setFraction(float fraction) {
+                this.fraction = fraction;
+                invalidate();
+            }
+            void setColors(int track, int fill) {
+                this.track = track;
+                this.fill = fill;
+                invalidate();
+            }
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float r = getHeight() / 2f;
+                paint.setColor(track);
+                canvas.drawRoundRect(0, 0, getWidth(), getHeight(), r, r, paint);
+                paint.setColor(fill);
+                float w = getWidth() * fraction;
+                if (w > 0) {
+                    if (LocaleController.isRTL) canvas.drawRoundRect(getWidth() - w, 0, getWidth(), getHeight(), r, r, paint);
+                    else canvas.drawRoundRect(0, 0, w, getHeight(), r, r, paint);
+                }
+            }
+        }
+
         private static int mix(int a, int b, float t) {
             return androidx.core.graphics.ColorUtils.blendARGB(a, b, t);
         }
@@ -1297,10 +1375,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final TextView label;
             final Glyph glyph;
             final boolean cutout;
+            final int type;
 
             Tile(Context context, String title, int type, int hue, boolean compact) {
                 super(context);
                 this.hue = hue;
+                this.type = type;
                 cutout = type == 4;
                 setClickable(true);
                 setFocusable(true);
@@ -1320,7 +1400,31 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
                 glyph = new Glyph(context, type);
                 glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                if (compact) {
+                if (type == 13) {
+                    addView(glyph, LayoutHelper.createFrame(30, 30, Gravity.START | Gravity.CENTER_VERTICAL, 12, 0, 12, 0));
+                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 23, Gravity.TOP | Gravity.START, LocaleController.isRTL ? 12 : 54, 10, LocaleController.isRTL ? 54 : 12, 0));
+                    versionStatus = new TextView(context);
+                    versionStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    versionStatus.setSingleLine(true);
+                    versionStatus.setEllipsize(TextUtils.TruncateAt.END);
+                    versionStatus.setText((russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
+                    versionStatus.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    addView(versionStatus, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 22, Gravity.TOP | Gravity.START, LocaleController.isRTL ? 12 : 54, 33, LocaleController.isRTL ? 54 : 12, 0));
+                } else if (type == 9) {
+                    addView(glyph, LayoutHelper.createFrame(28, 28, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
+                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30, Gravity.START | Gravity.TOP, 12, 37, 12, 0));
+                    storageInfo = new TextView(context);
+                    storageInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                    storageInfo.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    storageInfo.setSingleLine(true);
+                    storageInfo.setEllipsize(TextUtils.TruncateAt.END);
+                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 17));
+                    storageMeter = new StorageMeter(context);
+                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 9));
+                } else if (type == 11 || type == 12) {
+                    addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
+                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 31, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 5));
+                } else if (compact) {
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.CENTER_VERTICAL, 10, 0, 10, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, LocaleController.isRTL ? 8 : 42, 4, LocaleController.isRTL ? 42 : 8, 4));
                 } else {
@@ -1351,6 +1455,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     new NotchedTileDrawable(0xFFFFFFFF)) : ripple(fill, 19, ink));
                 label.setTextColor(text);
                 glyph.setColor(accent);
+                if (type == 9 && storageInfo != null) {
+                    storageInfo.setTextColor(mix(text, fill, .30f));
+                    storageMeter.setColors(mix(fill, text, .14f), accent);
+                } else if (type == 13 && versionStatus != null) {
+                    versionStatus.setTextColor(mix(text, fill, .30f));
+                }
             }
         }
 
@@ -1504,6 +1614,36 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7");
                         addPath("M7 18h4");
                         addRect(15f, 9f, 22f, 21f, 2f);
+                        break;
+                    case 9: // hard-drive
+                        addPath("M10 16h.01");
+                        addPath("M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z");
+                        addPath("M21.946 12.013H2.054");
+                        addPath("M6 16h.01");
+                        break;
+                    case 10: // bell
+                        addPath("M10.268 21a2 2 0 0 0 3.464 0");
+                        addPath("M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326");
+                        break;
+                    case 11: // languages
+                        addPath("m5 8 6 6");
+                        addPath("m4 14 6-6 2-3");
+                        addPath("M2 5h12");
+                        addPath("M7 2h1");
+                        addPath("m22 22-5-10-5 10");
+                        addPath("M14 18h6");
+                        break;
+                    case 12: // scan-eye
+                        addPath("M3 7V5a2 2 0 0 1 2-2h2");
+                        addPath("M17 3h2a2 2 0 0 1 2 2v2");
+                        addPath("M21 17v2a2 2 0 0 1-2 2h-2");
+                        addPath("M7 21H5a2 2 0 0 1-2-2v-2");
+                        addCircle(12f, 12f, 1f, false);
+                        addPath("M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0");
+                        break;
+                    case 13: // send
+                        addPath("M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z");
+                        addPath("M20.7 3.3 9.34 14.66");
                         break;
                 }
             }
