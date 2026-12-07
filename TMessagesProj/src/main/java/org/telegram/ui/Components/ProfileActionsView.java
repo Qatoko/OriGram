@@ -57,6 +57,13 @@ public class ProfileActionsView extends View {
     private final List<Action> actions = new ArrayList<>();
     private final Paint paint = new Paint();
     private final Paint shaderPaint = new Paint();
+    private final Paint updateBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean settingsUpdateAvailable;
+    public void setSettingsUpdateAvailable(boolean available) {
+        if (settingsUpdateAvailable == available) return;
+        settingsUpdateAvailable = available;
+        invalidate();
+    }
     private float parentExpanded;
 
     public boolean isAnimatingCallAction = false;
@@ -420,6 +427,19 @@ public class ProfileActionsView extends View {
         }
 
         canvas.restore();
+        if (action.key == KEY_SETTINGS && settingsUpdateAvailable) {
+            float bx = action.rect.right - dp(12);
+            float by = action.rect.top + dp(12);
+            updateBadgePaint.setColor(0xFFE26363);
+            updateBadgePaint.setAlpha((int) (255 * alpha));
+            canvas.drawCircle(bx, by, dp(8), updateBadgePaint);
+            updateBadgePaint.setColor(Color.WHITE);
+            updateBadgePaint.setAlpha((int) (255 * alpha));
+            updateBadgePaint.setTextSize(dp(11));
+            updateBadgePaint.setTypeface(AndroidUtilities.bold());
+            updateBadgePaint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("!", bx, by - (updateBadgePaint.ascent() + updateBadgePaint.descent()) / 2f, updateBadgePaint);
+        }
         drawLoading(canvas, action, alpha);
     }
 
