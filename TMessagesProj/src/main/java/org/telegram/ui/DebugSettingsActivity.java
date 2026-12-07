@@ -108,6 +108,8 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_GROUP_CALL_ENGINE = 48;
     private static final int ID_SHOW_MIGRATION_HINT = 49;
     private static final int ID_ORIGRAM_DEVELOPER_MODE = 50;
+    private static final int ID_ORIGRAM_JANK_RECORD = 51;
+    private static final int ID_ORIGRAM_JANK_REPORT = 52;
 
     @Override
     public boolean onFragmentCreate() {
@@ -246,6 +248,14 @@ public class DebugSettingsActivity extends UniversalFragment {
 
         boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
         items.add(UItem.asHeader("OriGram"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            items.add(UItem.asButton(ID_ORIGRAM_JANK_RECORD, OriGramJankProfiler.isRunning()
+                    ? (ru ? "Остановить запись микрофризов" : "Stop jank recording")
+                    : (ru ? "Записать микрофризы" : "Record jank")));
+            if (OriGramJankProfiler.hasReport()) {
+                items.add(UItem.asButton(ID_ORIGRAM_JANK_REPORT, ru ? "Поделиться отчётом о микрофризах" : "Share jank report"));
+            }
+        }
         items.add(UItem.asCheck(ID_ORIGRAM_DEVELOPER_MODE, ru ? "Режим разработчика" : "Developer mode")
             .setChecked(SharedConfig.isOriGramDeveloperMode()));
         items.add(UItem.asShadow(null));
@@ -476,6 +486,22 @@ public class DebugSettingsActivity extends UniversalFragment {
                 prefs.edit().putBoolean("debugViewMetrics", SharedConfig.debugViewMetrics = !SharedConfig.debugViewMetrics).apply();
                 break;
             }
+            case ID_ORIGRAM_JANK_RECORD: {
+                boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+                if (OriGramJankProfiler.isRunning()) {
+                    OriGramJankProfiler.stop();
+                    shareJankReport();
+                } else if (getParentActivity() != null && OriGramJankProfiler.start(getParentActivity())) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, ru
+                            ? "Запись началась. Воспроизведите лаг и вернитесь сюда (до 2 минут)."
+                            : "Recording started. Reproduce the lag and return here (up to 2 minutes).").show();
+                }
+                listView.adapter.update(true);
+                break;
+            }
+            case ID_ORIGRAM_JANK_REPORT:
+                shareJankReport();
+                break;
             case ID_ORIGRAM_DEVELOPER_MODE:
                 SharedConfig.setOriGramDeveloperMode(!SharedConfig.isOriGramDeveloperMode());
                 break;
@@ -499,6 +525,22 @@ public class DebugSettingsActivity extends UniversalFragment {
         if (item.viewType == UniversalAdapter.VIEW_TYPE_CHECK) {
             listView.adapter.update(true);
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (listView != null && listView.adapter != null) listView.adapter.update(true);
+    }
+
+    private void shareJankReport() {
+        String report = OriGramJankProfiler.getReport();
+        Activity activity = getParentActivity();
+        if (activity == null || report == null) return;
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TEXT, report);
+        activity.startActivity(Intent.createChooser(intent, null));
     }
 
     @Override
