@@ -107,6 +107,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.SettingsSearchCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
@@ -705,14 +706,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 clear.run();
                 return;
             }
+            final int previousAccount = currentAccount;
             final int[] previousColors = topView != null ? topView.visibleProfileColors() : null;
             final long previousEmoji = topView != null ? topView.emojiId : 0;
             final String[] previousMetrics = oriSettingsMosaic != null ? oriSettingsMosaic.accountMetrics() : null;
             launch.switchToAccount(account, true);
             SettingsActivity next = new SettingsActivity();
+            next.setCurrentAccount(account);
             next.incomingProfileColors = previousColors;
             next.incomingProfileEmojiId = previousEmoji;
-            next.incomingProfileEmojiAccount = currentAccount;
+            next.incomingProfileEmojiAccount = previousAccount;
             if (UserConfig.selectedAccount != account || !launch.presentFragment(next, false, true)) {
                 clear.run();
                 return;
@@ -1364,7 +1367,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         int color2 = color1;
         int patternColor = PeerColorActivity.adaptProfileEmojiColor(color1);
         long emojiId = 0;
-        TLRPC.User user = getUserConfig().getCurrentUser();
+        // Resolve the same account-scoped user as the native ProfileActivity.
+        TLRPC.User user = getMessagesController().getUser(getUserConfig().getClientUserId());
+        if (user == null) user = getUserConfig().getCurrentUser();
         boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
         if (user != null) {
             MessagesController.PeerColor peerColor = MessagesController.PeerColor.fromCollectible(user.emoji_status);
@@ -1388,7 +1393,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, true, dp(20),
                 AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
         private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable outgoingPattern;
-        private long outgoingEmojiId;
+        private final AnimatedFloat patternReady = new AnimatedFloat(listView, 220, CubicBezierInterpolator.DEFAULT);
+        private boolean transitionRequested;
         private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
@@ -1402,6 +1408,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             super(context);
             setWillNotDraw(false);
             pattern.setCurrentAccount(currentAccount);
+            // The pattern is drawn by the recycler, not by this header view.
+            pattern.setSecondParent(listView);
+            patternReady.force(0f);
         }
 
         void setProfile(boolean enabled, int color1, int color2, int patternColor, long emojiId) {
@@ -1413,20 +1422,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 transitionFrom = incomingProfileColors;
                 incomingProfileColors = null;
                 colorProgress = 0f;
-                outgoingEmojiId = incomingProfileEmojiId;
+                final long outgoingEmojiId = incomingProfileEmojiId;
                 incomingProfileEmojiId = 0;
-                if (outgoingEmojiId != 0 && outgoingEmojiId != emojiId) {
+                if (outgoingEmojiId != 0) {
                     outgoingPattern = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, true, dp(20),
                         AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
                     outgoingPattern.setCurrentAccount(incomingProfileEmojiAccount);
+                    outgoingPattern.setSecondParent(listView);
                     outgoingPattern.set(outgoingEmojiId, false);
                     outgoingPattern.setColor(transitionFrom[2]);
                     if (isAttachedToWindow()) outgoingPattern.attach();
                 }
             }
-            this.emojiId = enabled && emojiId > 0 ? emojiId : 0;
-            pattern.set(this.emojiId, false);
-            pattern.setColor(visibleProfileColors()[2]);
+            final long newEmojiId = enabled && emojiId > 0 ? emojiId : 0;
+            if (this.emojiId != newEmojiId) {
+                this.emojiId = newEmojiId;
+                patternReady.force(0f);
+                if (newEmojiId == 0) pattern.set((Drawable) null, false);
+                else pattern.set(newEmojiId, false);
+            }
+            // Each pattern retains the tint of its own account during the crossfade.
+            pattern.setColor(patternColor);
             invalidate();
             if (listView != null) listView.invalidate();
             if (contentView != null) contentView.invalidate();
@@ -1442,13 +1458,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void animateIncomingProfileColors() {
+            transitionRequested = true;
             if (transitionFrom == null || colorAnimator != null || !isAttachedToWindow()) return;
             colorAnimator = ValueAnimator.ofFloat(colorProgress, 1f);
             colorAnimator.setDuration(420);
-            colorAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             colorAnimator.addUpdateListener(a -> {
                 colorProgress = (float) a.getAnimatedValue();
-                pattern.setColor(visibleProfileColors()[2]);
                 invalidate();
                 if (listView != null) listView.invalidate();
                 if (contentView != null) contentView.invalidate();
@@ -1458,6 +1474,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 public void onAnimationEnd(Animator animation) {
                     colorAnimator = null;
                     transitionFrom = null;
+                    transitionRequested = false;
                     colorProgress = 1f;
                     pattern.setColor(patternColor);
                     releaseOutgoingPattern();
@@ -1473,6 +1490,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             super.onAttachedToWindow();
             pattern.attach();
             if (outgoingPattern != null) outgoingPattern.attach();
+            if (transitionRequested) postOnAnimation(this::animateIncomingProfileColors);
         }
 
         private void releaseOutgoingPattern() {
@@ -1480,7 +1498,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 outgoingPattern.detach();
                 outgoingPattern = null;
             }
-            outgoingEmojiId = 0;
         }
 
         @Override
@@ -1488,13 +1505,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (colorAnimator != null) colorAnimator.cancel();
             releaseOutgoingPattern();
             transitionFrom = null;
+            transitionRequested = false;
             colorProgress = 1f;
             pattern.detach();
             super.onDetachedFromWindow();
         }
 
+        private boolean isPatternReady(AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable drawable) {
+            if (!(drawable.getDrawable() instanceof AnimatedEmojiDrawable)) return false;
+            org.telegram.messenger.ImageReceiver receiver =
+                ((AnimatedEmojiDrawable) drawable.getDrawable()).getImageReceiver();
+            return receiver != null && receiver.hasImageLoaded();
+        }
+
         void drawProfileBackground(Canvas canvas, int width, float headerY) {
             if (!enabled || width == 0 || getHeight() == 0) return;
+            // Recycler attachment can occur after the first reveal callback.
+            if (transitionRequested && transitionFrom != null && colorAnimator == null) {
+                animateIncomingProfileColors();
+            }
             final float start = headerY - mosaicStatusBarInset - dp(12);
             final float end = headerY + getHeight() - dp(8);
             if (end <= 0) return;
@@ -1523,14 +1552,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 avatarRect.set(cx - half, cy - half, cx + half, cy + half);
                 canvas.save();
                 canvas.clipRect(0, 0, width, Math.max(0, headerY + getHeight()));
-                if (outgoingPattern != null && colorProgress < 1f) {
+                if (outgoingPattern != null && colorProgress < 1f && isPatternReady(outgoingPattern)) {
                     org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, outgoingPattern,
                         width, cy * 2f, 1f, avatarRect, .75f * (1f - colorProgress));
                 }
                 if (emojiId != 0) {
-                    float alpha = transitionFrom != null && outgoingEmojiId != emojiId ? colorProgress : 1f;
-                    org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern,
-                        width, cy * 2f, 1f, avatarRect, .75f * alpha);
+                    // A late document/bitmap must fade in, not pop in after the gradient settles.
+                    float alpha = patternReady.set(isPatternReady(pattern)) *
+                        (transitionFrom != null ? colorProgress : 1f);
+                    if (alpha > 0f) {
+                        org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern,
+                            width, cy * 2f, 1f, avatarRect, .75f * alpha);
+                    }
                 }
                 canvas.restore();
             }
@@ -1619,6 +1652,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onResume() {
         super.onResume();
         if (accountCarousel != null) accountCarousel.refreshAccounts();
+        getMessagesController().checkPeerColors(false);
         updateMosaicProfileBackground();
         origramStatusVisible = true;
         refreshMosaicDevices();

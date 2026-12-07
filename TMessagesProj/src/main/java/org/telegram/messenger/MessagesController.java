@@ -22588,15 +22588,15 @@ public class MessagesController extends BaseController implements NotificationCe
             if (profilePeerColors != null && profilePeerColors.needUpdate()) {
                 req.hash = 0;
             }
-            getConnectionsManager().sendRequest(req, (res, err) -> {
+            getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                loadingProfilePeerColors = false;
                 if (res instanceof TLRPC.TL_help_peerColors) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        loadingProfilePeerColors = false;
-                        profilePeerColors = PeerColors.fromTL(PeerColors.TYPE_PROFILE, (TLRPC.TL_help_peerColors) res);
-                        mainPreferences.edit().putString("profilePeerColors", profilePeerColors.toString()).apply();
-                    });
+                    profilePeerColors = PeerColors.fromTL(PeerColors.TYPE_PROFILE, (TLRPC.TL_help_peerColors) res);
+                    mainPreferences.edit().putString("profilePeerColors", profilePeerColors.toString()).apply();
+                    // Refresh this account's profile artwork once its palette is available.
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_EMOJI_STATUS);
                 }
-            });
+            }));
         }
     }
 
