@@ -54,6 +54,18 @@ import java.util.Locale;
 import java.util.Objects;
 
 public class SharedConfig {
+
+    public static boolean isOriGramDeveloperMode() {
+        return ApplicationLoader.applicationContext != null &&
+            ApplicationLoader.applicationContext.getSharedPreferences("origram_developer", android.content.Context.MODE_PRIVATE)
+                .getBoolean("enabled", false);
+    }
+
+    public static void setOriGramDeveloperMode(boolean enabled) {
+        ApplicationLoader.applicationContext.getSharedPreferences("origram_developer", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("enabled", enabled).apply();
+    }
+
     /**
      * V2: Ping and check time serialized
      */

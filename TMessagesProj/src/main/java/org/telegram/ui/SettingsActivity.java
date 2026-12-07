@@ -216,7 +216,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private View navigationBar;
     private View actionBarFadeView;
 
-    private int versionViewPressCount = 0;
 
     public SettingsActivity() {
         this(null);
@@ -510,16 +509,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         versionView.setGravity(Gravity.CENTER);
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
-            versionViewPressCount++;
-            if (versionViewPressCount < 2 && !BuildVars.DEBUG_PRIVATE_VERSION) {
-                try {
-                    Toast.makeText(getParentActivity(), getString(R.string.DebugMenuLongPress), Toast.LENGTH_SHORT).show();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                return;
-            }
-            presentFragment(new DebugSettingsActivity());
+            if (SharedConfig.isOriGramDeveloperMode()) showVersionDeveloperMenu();
+        });
+        versionView.setOnLongClickListener(v -> {
+            showVersionDeveloperMenu();
+            return true;
         });
 
         navigationBar = new View(context);
@@ -645,6 +639,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private boolean carouselSwitchPending;
     private int[] incomingProfileColors;
+    private long incomingProfileEmojiId;
+    private int incomingProfileEmojiAccount;
 
     private void switchFromCarousel(int account) {
         if (carouselSwitchPending || account == currentAccount || !UserConfig.getInstance(account).isClientActivated()) return;
@@ -710,19 +706,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 return;
             }
             final int[] previousColors = topView != null ? topView.visibleProfileColors() : null;
+            final long previousEmoji = topView != null ? topView.emojiId : 0;
+            final String[] previousMetrics = oriSettingsMosaic != null ? oriSettingsMosaic.accountMetrics() : null;
             launch.switchToAccount(account, true);
             SettingsActivity next = new SettingsActivity();
             next.incomingProfileColors = previousColors;
+            next.incomingProfileEmojiId = previousEmoji;
+            next.incomingProfileEmojiAccount = currentAccount;
             if (UserConfig.selectedAccount != account || !launch.presentFragment(next, false, true)) {
                 clear.run();
                 return;
             }
             View nextView = next.getFragmentView();
+            final boolean[] revealed = {false};
             Runnable reveal = () -> {
                 clear.run();
+                if (revealed[0]) return;
+                revealed[0] = true;
                 if (next.topView != null) next.topView.animateIncomingProfileColors();
+                if (next.oriSettingsMosaic != null) next.oriSettingsMosaic.revealAccountMetrics(previousMetrics);
             };
-            // Text and avatars swap instantly; only the new profile's gradient animates.
+            // Identity and layout swap instantly; only profile artwork and changed metrics animate.
             if (nextView != null) nextView.postOnAnimation(reveal);
             else reveal.run();
             if (previous != null) AndroidUtilities.runOnUIThread(reveal, 300);
@@ -1383,6 +1387,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable pattern =
             new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, true, dp(20),
                 AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
+        private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable outgoingPattern;
+        private long outgoingEmojiId;
         private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
@@ -1407,6 +1413,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 transitionFrom = incomingProfileColors;
                 incomingProfileColors = null;
                 colorProgress = 0f;
+                outgoingEmojiId = incomingProfileEmojiId;
+                incomingProfileEmojiId = 0;
+                if (outgoingEmojiId != 0 && outgoingEmojiId != emojiId) {
+                    outgoingPattern = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, true, dp(20),
+                        AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_STATIC);
+                    outgoingPattern.setCurrentAccount(incomingProfileEmojiAccount);
+                    outgoingPattern.set(outgoingEmojiId, false);
+                    outgoingPattern.setColor(transitionFrom[2]);
+                    if (isAttachedToWindow()) outgoingPattern.attach();
+                }
             }
             this.emojiId = enabled && emojiId > 0 ? emojiId : 0;
             pattern.set(this.emojiId, false);
@@ -1444,6 +1460,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     transitionFrom = null;
                     colorProgress = 1f;
                     pattern.setColor(patternColor);
+                    releaseOutgoingPattern();
+                    invalidate();
+                    if (listView != null) listView.invalidate();
                 }
             });
             colorAnimator.start();
@@ -1453,11 +1472,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             pattern.attach();
+            if (outgoingPattern != null) outgoingPattern.attach();
+        }
+
+        private void releaseOutgoingPattern() {
+            if (outgoingPattern != null) {
+                outgoingPattern.detach();
+                outgoingPattern = null;
+            }
+            outgoingEmojiId = 0;
         }
 
         @Override
         protected void onDetachedFromWindow() {
             if (colorAnimator != null) colorAnimator.cancel();
+            releaseOutgoingPattern();
             transitionFrom = null;
             colorProgress = 1f;
             pattern.detach();
@@ -1487,15 +1516,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             backgroundPaint.setDither(true);
             backgroundPaint.setShader(new LinearGradient(0, start, 0, end, colors, positions, Shader.TileMode.CLAMP));
             canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
-            if (emojiId != 0 && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
+            if ((emojiId != 0 || outgoingPattern != null) && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
                 float cy = avatarTouchView.getTop() + avatarTouchView.getHeight() / 2f + headerY;
                 float half = dp(45);
                 avatarRect.set(cx - half, cy - half, cx + half, cy + half);
                 canvas.save();
                 canvas.clipRect(0, 0, width, Math.max(0, headerY + getHeight()));
-                org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern,
-                    width, cy * 2f, 1f, avatarRect, .75f);
+                if (outgoingPattern != null && colorProgress < 1f) {
+                    org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, outgoingPattern,
+                        width, cy * 2f, 1f, avatarRect, .75f * (1f - colorProgress));
+                }
+                if (emojiId != 0) {
+                    float alpha = transitionFrom != null && outgoingEmojiId != emojiId ? colorProgress : 1f;
+                    org.telegram.ui.Stars.StarGiftPatterns.drawProfileAnimatedPattern(canvas, pattern,
+                        width, cy * 2f, 1f, avatarRect, .75f * alpha);
+                }
                 canvas.restore();
             }
         }
@@ -1967,6 +2003,41 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return false;
     }
 
+    private void showVersionDeveloperMenu() {
+        if (getContext() == null) return;
+        final boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        org.telegram.ui.Cells.TextCheckCell developer = new org.telegram.ui.Cells.TextCheckCell(getContext(), getResourceProvider());
+        developer.setTextAndCheck(ru ? "Режим разработчика" : "Developer mode", SharedConfig.isOriGramDeveloperMode(), false);
+        panel.addView(developer, new LinearLayout.LayoutParams(-1, dp(52)));
+        TextView debug = new TextView(getContext());
+        debug.setText(ru ? "Настройки отладки" : "Debug settings");
+        debug.setTextSize(16);
+        debug.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        debug.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        debug.setPadding(dp(21), 0, dp(21), 0);
+        debug.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
+        debug.setVisibility(SharedConfig.isOriGramDeveloperMode() ? View.VISIBLE : View.GONE);
+        panel.addView(debug, new LinearLayout.LayoutParams(-1, dp(48)));
+        AlertDialog dialog = new AlertDialog.Builder(getContext(), getResourceProvider())
+            .setTitle("OriGram")
+            .setView(panel)
+            .setPositiveButton(LocaleController.getString(R.string.OK), null)
+            .create();
+        developer.setOnClickListener(v -> {
+            boolean enabled = !SharedConfig.isOriGramDeveloperMode();
+            SharedConfig.setOriGramDeveloperMode(enabled);
+            developer.setChecked(enabled);
+            debug.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        });
+        debug.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (SharedConfig.isOriGramDeveloperMode()) presentFragment(new DebugSettingsActivity());
+        });
+        showDialog(dialog);
+    }
+
     public String getVersionName() {
         try {
             PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
@@ -2358,6 +2429,38 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void setDeviceCount(int count) {
             if (deviceButton != null) deviceButton.setValue(count < 0 ? "—" : Integer.toString(count));
+        }
+
+        private TextView[] accountMetricViews() {
+            return new TextView[] {
+                foldersButton == null ? null : foldersButton.value,
+                musicButton == null ? null : musicButton.value,
+                deviceButton == null ? null : deviceButton.value,
+                starsButton == null ? null : starsButton.value,
+                blockedInfo, notificationsInfo, premiumInfo, versionStatus
+            };
+        }
+
+        String[] accountMetrics() {
+            TextView[] views = accountMetricViews();
+            String[] values = new String[views.length];
+            for (int i = 0; i < views.length; i++) {
+                if (views[i] != null) values[i] = views[i].getText().toString();
+            }
+            return values;
+        }
+
+        void revealAccountMetrics(String[] old) {
+            if (old == null) return;
+            TextView[] views = accountMetricViews();
+            for (int i = 0; i < views.length && i < old.length; i++) {
+                TextView view = views[i];
+                if (view == null || TextUtils.equals(old[i], view.getText())) continue;
+                view.animate().cancel();
+                // Show only the new account's value; don't overlay stale account data.
+                view.setAlpha(.30f);
+                view.animate().alpha(1f).setDuration(280).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            }
         }
 
         void refreshAccountDetails(int account) {
