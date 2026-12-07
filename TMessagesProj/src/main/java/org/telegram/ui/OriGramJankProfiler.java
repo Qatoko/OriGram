@@ -27,6 +27,9 @@ public final class OriGramJankProfiler {
     private final long[] histogram = new long[501];
     private final ArrayList<SlowFrame> slowest = new ArrayList<>();
     private long frames, slow, severe, droppedCallbacks, totalNs, maxNs;
+    private long systemDeadlineFrames, systemDeadlineMisses, invalidDeadlines;
+    private long minDeadline = Long.MAX_VALUE, maxDeadline = Long.MIN_VALUE;
+    private long over16ms, over33ms, over100ms;
     private boolean closed;
     private final Window.OnFrameMetricsAvailableListener listener = this::onFrame;
     private final Runnable timeout = OriGramJankProfiler::stop;
@@ -78,14 +81,28 @@ public final class OriGramJankProfiler {
         long duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION);
         if (duration < 0) return;
         long deadline = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.DEADLINE) : -1;
-        if (deadline <= 0) deadline = nominalBudgetNs;
+        // A system deadline is not the same as the initial display refresh interval.
+        // Keep both measures independent, and retain the actual value for diagnosis.
+        if (deadline > 0) {
+            minDeadline = Math.min(minDeadline, deadline);
+            maxDeadline = Math.max(maxDeadline, deadline);
+        }
+        if (deadline > 0 && deadline != Long.MAX_VALUE) {
+            systemDeadlineFrames++;
+            if (duration >= deadline) systemDeadlineMisses++;
+        } else {
+            invalidDeadlines++;
+        }
         frames++;
         totalNs += duration;
         maxNs = Math.max(maxNs, duration);
         histogram[(int) Math.min(histogram.length - 1, duration / 1000000)]++;
-        if (duration <= deadline) return;
-        slow++;
-        if (duration >= deadline * 2) severe++;
+        if (duration > nominalBudgetNs) slow++;
+        if (duration >= nominalBudgetNs * 2) severe++;
+        if (duration >= 16666667L) over16ms++;
+        if (duration >= 33333333L) over33ms++;
+        if (duration >= 100000000L) over100ms++;
+        // Always retain the longest frames, even if Android reports no missed deadline.
         if (slowest.size() >= MAX_SLOW && slowest.get(slowest.size() - 1).total >= duration) return;
         slowest.add(new SlowFrame(SystemClock.elapsedRealtime() - startMs, duration, deadline,
                 metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION),
@@ -94,7 +111,10 @@ public final class OriGramJankProfiler {
                 metrics.getMetric(FrameMetrics.DRAW_DURATION),
                 metrics.getMetric(FrameMetrics.SYNC_DURATION),
                 metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION),
-                metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION)));
+                metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION),
+                metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION),
+                Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.GPU_DURATION) : -1,
+                metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP) - metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)));
         slowest.sort(Comparator.comparingLong((SlowFrame frame) -> frame.total).reversed());
         if (slowest.size() > MAX_SLOW) slowest.remove(slowest.size() - 1);
     }
@@ -106,20 +126,30 @@ public final class OriGramJankProfiler {
                 Build.VERSION.SDK_INT, refreshRate, nominalBudgetNs / 1e6));
         out.append(String.format(Locale.US, "Recording %.1f s | measured frames %d | lost metric callbacks %d\n",
                 (SystemClock.elapsedRealtime() - startMs) / 1000d, frames, droppedCallbacks));
-        out.append(String.format(Locale.US, "Over budget %d (%.1f%%) | >=2x budget %d\n",
+        out.append(String.format(Locale.US, "Above initial refresh interval %d (%.1f%%) | >=2x interval %d\n",
                 slow, frames == 0 ? 0d : 100d * slow / frames, severe));
+        out.append(String.format(Locale.US, "Duration >=16.67 ms: %d | >=33.33 ms: %d | >=100 ms: %d\n",
+                over16ms, over33ms, over100ms));
+        out.append(String.format(Locale.US, "System deadline misses %d / %d | unavailable/sentinel %d\n",
+                systemDeadlineMisses, systemDeadlineFrames, invalidDeadlines));
+        if (maxDeadline != Long.MIN_VALUE) {
+            out.append(String.format(Locale.US, "Raw positive system deadline min %.3f ms | max %.3f ms\n",
+                    minDeadline / 1e6, maxDeadline / 1e6));
+        }
         if (frames > 0) {
             out.append(String.format(Locale.US, "Mean %.2f ms | p50 %s ms | p95 %s ms | p99 %s ms | max %.2f ms\n",
                     totalNs / (frames * 1e6), percentile(.50), percentile(.95), percentile(.99), maxNs / 1e6));
         }
         out.append("Slowest frames (callback time from start; all durations in ms):\n");
-        out.append("time | total | budget | input | animation | layout/measure | draw | sync | commands | swap\n");
+        out.append("time | total | raw deadline | input | animation | layout/measure | draw | sync | commands | swap | unknown delay | GPU | vsync delay\n");
         for (SlowFrame frame : slowest) {
-            out.append(String.format(Locale.US, "%.3fs | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f\n",
+            out.append(String.format(Locale.US, "%.3fs | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f\n",
                     frame.time / 1000d, frame.total / 1e6, frame.budget / 1e6,
                     frame.input / 1e6, frame.animation / 1e6, frame.layout / 1e6, frame.draw / 1e6,
-                    frame.sync / 1e6, frame.commands / 1e6, frame.swap / 1e6));
+                    frame.sync / 1e6, frame.commands / 1e6, frame.swap / 1e6,
+                    frame.unknown / 1e6, frame.gpu / 1e6, frame.vsyncDelay / 1e6));
         }
+        out.append("Refresh interval thresholds are indicative, not missed-vsync counts. System deadlines are reported separately.\n");
         out.append("FrameMetrics durations are not an FPS trace or a method-level CPU profile. No personal content collected.\n");
         return out.toString();
     }
@@ -134,12 +164,13 @@ public final class OriGramJankProfiler {
     }
 
     private static final class SlowFrame {
-        final long time, total, budget, input, animation, layout, draw, sync, commands, swap;
+        final long time, total, budget, input, animation, layout, draw, sync, commands, swap, unknown, gpu, vsyncDelay;
         SlowFrame(long time, long total, long budget, long input, long animation, long layout,
-                  long draw, long sync, long commands, long swap) {
+                  long draw, long sync, long commands, long swap, long unknown, long gpu, long vsyncDelay) {
             this.time = time; this.total = total; this.budget = budget;
             this.input = input; this.animation = animation; this.layout = layout;
             this.draw = draw; this.sync = sync; this.commands = commands; this.swap = swap;
+            this.unknown = unknown; this.gpu = gpu; this.vsyncDelay = vsyncDelay;
         }
     }
 }
