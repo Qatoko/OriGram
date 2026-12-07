@@ -162,9 +162,9 @@ def run_build():
     modes.add_argument('--all-system-icons', action='store_true', help='Publish every signed system-icon variant (large uploads)')
     modes.add_argument('--test-system-icons', action='store_true', help='Publish only Kraft and edit the existing base APK catalog')
     args = parser.parse_args()
-    # System APKs are now the only icon selection mechanism. Publish every
-    # OriGram palette by default, while preserving explicit single-variant tests.
-    publish_all = args.all_system_icons or (not args.system_icon and not args.test_system_icons)
+    # Development builds publish only Sky automatically. Kraft is an
+    # explicit test build; all palettes are reserved for an explicit release run.
+    publish_all = args.all_system_icons
     icons = origram_icons if publish_all else (
         ['kraft'] if args.test_system_icons else list(dict.fromkeys(args.system_icon or []))
     )
