@@ -402,6 +402,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private FrameLayout avatarContainer;
     private FrameLayout avatarContainer2;
     private ProfileActionsView actionsView;
+    private final Runnable origramProfileBadge = () -> {
+        if (actionsView != null) actionsView.setSettingsUpdateAvailable(myProfile && OriGramSystemIconInstaller.hasVisibleUpdate(currentAccount));
+    };
     private MessagesController.SavedMusicList savedMusicList;
     private ProfileMusicView musicView;
     private ProfileBalanceView balanceView;
@@ -2366,6 +2369,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onFragmentDestroy();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
@@ -3873,6 +3877,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             });
 
             actionsView = new ProfileActionsView(context, dp(74));
+            origramProfileBadge.run();
             setActionsMode();
             updateNotifications(false);
 
@@ -9830,6 +9835,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onResume() {
+        OriGramSystemIconInstaller.addUpdateListener(origramProfileBadge);
+        origramProfileBadge.run();
         super.onResume();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onResume();
@@ -9879,6 +9886,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onPause();
         if (undoView != null) {
             undoView.hide(true, 0);
