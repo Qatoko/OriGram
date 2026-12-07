@@ -80,28 +80,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
             @Override
             public void bindView(View view, int position, int viewType) {
-                FragmentState state = fragmentsArr.get(position);
-                final BaseFragment fragment;
-                if (state != null) {
-                    fragment = state.fragment;
-                } else {
-                    fragment = createBaseFragmentAt(position);
-
-                    state = new FragmentState(fragment);
-                    fragmentsArr.put(position, state);
-                }
-
-                if (!state.onCreateCalled) {
-                    fragment.onFragmentCreate();
-                    state.onCreateCalled = true;
-                }
-
-                fragment.setParentLayout(getParentLayout());
-                fragment.setSimpleMenuOverlayHost(ViewPagerActivity.this);
-                if (fragment.getFragmentView() == null) {
-                    fragment.performCreateView(context);
-                    fragment.setTitleOverlayText(titleOverlay, titleOverlayId, titleOverlayAction);
-                }
+                final BaseFragment fragment = prepareFragmentAtPosition(context, position);
 
                 FrameLayout container = (FrameLayout) view;
                 container.removeAllViews();
@@ -129,6 +108,36 @@ public abstract class ViewPagerActivity extends BaseFragment {
         fragmentView = contentView;
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
         return fragmentView;
+    }
+
+    /**
+     * Prepare the same account-bound fragment the pager will bind later, without
+     * attaching it, selecting the tab or delivering visible/resume callbacks.
+     * Must run on the UI thread, as with normal bindView.
+     */
+    protected BaseFragment prepareFragmentAtPosition(Context context, int position) {
+        FragmentState state = fragmentsArr.get(position);
+        if (state == null) {
+            state = new FragmentState(createBaseFragmentAt(position));
+            fragmentsArr.put(position, state);
+        }
+        final BaseFragment fragment = state.fragment;
+        if (!state.onCreateCalled) {
+            fragment.onFragmentCreate();
+            state.onCreateCalled = true;
+        }
+        fragment.setParentLayout(getParentLayout());
+        fragment.setSimpleMenuOverlayHost(this);
+        if (fragment.getFragmentView() == null) {
+            fragment.performCreateView(context);
+            fragment.setTitleOverlayText(titleOverlay, titleOverlayId, titleOverlayAction);
+        }
+        return fragment;
+    }
+
+    protected boolean isFragmentPrepared(int position) {
+        FragmentState state = fragmentsArr.get(position);
+        return state != null && state.onCreateCalled && state.fragment.getFragmentView() != null;
     }
 
     protected void putFragmentAtPosition(int position, BaseFragment fragment) {
