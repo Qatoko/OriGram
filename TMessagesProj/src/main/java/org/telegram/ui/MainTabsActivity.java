@@ -486,7 +486,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 // Non-adjacent jumps keep their direct navigation semantics.
                 if (position == positionProfile()
                         && Math.abs(position - viewPager.getCurrentPosition()) == 1) {
-                    viewPager.scrollToPosition(position, true);
+                    final long timing = OriGramJankProfiler.beginOperation();
+                    try {
+                        viewPager.scrollToPosition(position, true);
+                    } finally {
+                        OriGramJankProfiler.endOperation("profile.capsuleTap", timing);
+                    }
                 } else {
                     selectTab(position, true);
                     viewPager.scrollToPosition(position);
@@ -854,6 +859,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected void onViewPagerScrollEnd() {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            onMainTabsScrollEnd();
+        } finally {
+            OriGramJankProfiler.endOperation("pager.mainTabsScrollEnd", timing);
+        }
+    }
+
+    private void onMainTabsScrollEnd() {
         if (tabsView != null) {
             selectTab(viewPager.getCurrentPosition(), true);
             setGestureSelectedOverride(0, false);

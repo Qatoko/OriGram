@@ -2326,6 +2326,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private void finishSwitch(int account) {
+            long timing = OriGramJankProfiler.beginOperation();
+            try {
+                finishSwitchInternal(account);
+            } finally {
+                OriGramJankProfiler.endOperation("profile.accountSwitch", timing);
+            }
+        }
+
+        private void finishSwitchInternal(int account) {
             LaunchActivity launch = LaunchActivity.instance;
             if (launch == null || currentAccount != UserConfig.selectedAccount) {
                 reset();
@@ -2398,6 +2407,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean onFragmentCreate() {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            return createProfileFragment();
+        } finally {
+            OriGramJankProfiler.endOperation("profile.fragmentCreate", timing);
+        }
+    }
+
+    private boolean createProfileFragment() {
         userId = arguments.getLong("user_id", 0);
         chatId = arguments.getLong("chat_id", 0);
         topicId = arguments.getLong("topic_id", 0);
@@ -2673,6 +2691,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            destroyProfile();
+        } finally {
+            OriGramJankProfiler.endOperation("profile.destroy", timing);
+        }
+    }
+
+    private void destroyProfile() {
         cancelProfileReveal();
         if (profileAccountSwipe != null) profileAccountSwipe.reset();
         OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
@@ -2858,6 +2885,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public View createView(Context context) {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            return createProfileView(context);
+        } finally {
+            OriGramJankProfiler.endOperation("profile.createView", timing);
+        }
+    }
+
+    private View createProfileView(Context context) {
         cancelProfileReveal();
         // Keep special expanded-photo and settings entry points on their original path.
         deferProfileDecorations = userId != 0 && !isSettings() && !expandPhoto && playProfileAnimation != 2;
@@ -4006,6 +4042,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             initialTab = SharedMediaLayout.TAB_GROUPUSERS;
         }
         createHeaderBar(context);
+        final long mediaTiming = OriGramJankProfiler.beginOperation();
         sharedMediaLayout = new SharedMediaLayout(context, did, sharedMediaPreloader, userInfo != null ? userInfo.common_chats_count : 0, sortedUsers, chatInfo, userInfo, initialTab, initialStoryAlbum, this, this, SharedMediaLayout.VIEW_TYPE_PROFILE_ACTIVITY, resourcesProvider, getBaseSimpleGlass().factory) {
             @Override
             protected int processColor(int color) {
@@ -4154,6 +4191,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
+        OriGramJankProfiler.endOperation("profile.sharedMediaConstructor", mediaTiming);
         sharedMediaLayout.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.MATCH_PARENT));
 //        sharedMediaLayout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         if (userId == 0 || imageUpdater == null || myProfile) {
@@ -10141,6 +10179,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onResume() {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            resumeProfile();
+        } finally {
+            OriGramJankProfiler.endOperation("profile.resume", timing);
+        }
+    }
+
+    private void resumeProfile() {
         OriGramSystemIconInstaller.addUpdateListener(origramProfileBadge);
         origramProfileBadge.run();
         super.onResume();
@@ -12008,6 +12055,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private MessagesController.PeerColor peerColor;
 
     private void updateProfileData(boolean reload) {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            updateProfileDataInternal(reload);
+        } finally {
+            OriGramJankProfiler.endOperation("profile.updateData", timing);
+        }
+    }
+
+    private void updateProfileDataInternal(boolean reload) {
         if (avatarContainer == null || nameTextView == null || getParentActivity() == null) {
             return;
         }
@@ -16100,6 +16156,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean profileRevealScheduled;
 
     private void createProfileStoryDecoration(Context context) {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            createProfileStoryDecorationInternal(context);
+        } finally {
+            OriGramJankProfiler.endOperation("profile.storyDecoration", timing);
+        }
+    }
+
+    private void createProfileStoryDecorationInternal(Context context) {
         if (storyView != null || avatarContainer2 == null || avatarImage == null) return;
         storyView = new ProfileStoriesView(context, currentAccount, getDialogId(), isTopic, avatarContainer, avatarImage, resourcesProvider) {
             @Override
@@ -16135,6 +16200,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void createProfileGiftDecoration(Context context) {
+        long timing = OriGramJankProfiler.beginOperation();
+        try {
+            createProfileGiftDecorationInternal(context);
+        } finally {
+            OriGramJankProfiler.endOperation("profile.giftDecoration", timing);
+        }
+    }
+
+    private void createProfileGiftDecorationInternal(Context context) {
         if (giftsView != null || avatarContainer2 == null || avatarImage == null) return;
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
         avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));

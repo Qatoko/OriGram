@@ -22,6 +22,11 @@ public final class OriGramJankProfiler {
     private final Window window;
     private final HandlerThread worker;
     private final long startMs = SystemClock.elapsedRealtime();
+    private final long startNs = SystemClock.elapsedRealtimeNanos();
+    private final ArrayList<Operation> operations = new ArrayList<>();
+    private long exactRepeatedMetrics;
+    private long possibleRepeatedMetrics, previousDuration = -1, previousAnimation = -1, previousLayout = -1,
+            previousDraw = -1, previousUnknown = -1, previousGpu = -1, previousVsync = -1, previousIntended = -1;
     private final long nominalBudgetNs;
     private final float refreshRate;
     private final long[] histogram = new long[501];
@@ -46,6 +51,24 @@ public final class OriGramJankProfiler {
     public static boolean isRunning() { return active != null; }
     public static boolean hasReport() { return lastReport != null; }
     public static String getReport() { return lastReport; }
+
+    // Call only from the UI thread, with constant operation names and no user data.
+    public static long beginOperation() {
+        return active == null ? 0 : SystemClock.elapsedRealtimeNanos();
+    }
+
+    public static void endOperation(String name, long start) {
+        OriGramJankProfiler profiler = active;
+        if (start == 0 || profiler == null || start < profiler.startNs) return;
+        long duration = SystemClock.elapsedRealtimeNanos() - start;
+        if (duration < 1000000) return;
+        // Keep only the longest 80 operations, in bounded memory.
+        ArrayList<Operation> list = profiler.operations;
+        if (list.size() == 80 && list.get(79).duration >= duration) return;
+        list.add(new Operation(name, start - profiler.startNs, duration));
+        list.sort(Comparator.comparingLong((Operation op) -> op.duration).reversed());
+        if (list.size() > 80) list.remove(80);
+    }
 
     public static boolean start(Activity activity) {
         if (active != null || activity == null || activity.isFinishing()
@@ -87,12 +110,35 @@ public final class OriGramJankProfiler {
             minDeadline = Math.min(minDeadline, deadline);
             maxDeadline = Math.max(maxDeadline, deadline);
         }
-        if (deadline > 0 && deadline != Long.MAX_VALUE) {
+        // Multi-second deadline values seen on some devices are not a useful
+        // frame budget. Preserve raw extrema but exclude those from miss counts.
+        if (deadline > 0 && deadline <= 1000000000L) {
             systemDeadlineFrames++;
             if (duration >= deadline) systemDeadlineMisses++;
         } else {
             invalidDeadlines++;
         }
+        long animation = metrics.getMetric(FrameMetrics.ANIMATION_DURATION);
+        long layout = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION);
+        long draw = metrics.getMetric(FrameMetrics.DRAW_DURATION);
+        long unknown = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION);
+        long gpu = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.GPU_DURATION) : -1;
+        long vsync = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP);
+        long intended = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP);
+        // Equal consecutive timings may be repeated callbacks. Do not silently
+        // discard frames: distinguish suspicious pairs from exact timestamp matches.
+        if (duration == previousDuration && animation == previousAnimation && layout == previousLayout
+                && draw == previousDraw && unknown == previousUnknown && gpu == previousGpu) {
+            possibleRepeatedMetrics++;
+        }
+        if (vsync > 0 && intended > 0 && vsync == previousVsync && intended == previousIntended
+                && duration == previousDuration && animation == previousAnimation && layout == previousLayout
+                && draw == previousDraw && unknown == previousUnknown && gpu == previousGpu) {
+            exactRepeatedMetrics++;
+        }
+        previousDuration = duration; previousAnimation = animation; previousLayout = layout;
+        previousDraw = draw; previousUnknown = unknown; previousGpu = gpu;
+        previousVsync = vsync; previousIntended = intended;
         frames++;
         totalNs += duration;
         maxNs = Math.max(maxNs, duration);
@@ -130,7 +176,9 @@ public final class OriGramJankProfiler {
                 slow, frames == 0 ? 0d : 100d * slow / frames, severe));
         out.append(String.format(Locale.US, "Duration >=16.67 ms: %d | >=33.33 ms: %d | >=100 ms: %d\n",
                 over16ms, over33ms, over100ms));
-        out.append(String.format(Locale.US, "System deadline misses %d / %d | unavailable/sentinel %d\n",
+        out.append(String.format(Locale.US, "Repeated consecutive timing signatures %d | identical vsync timestamps and timings %d (included in totals)\n",
+                possibleRepeatedMetrics, exactRepeatedMetrics));
+        out.append(String.format(Locale.US, "System deadline misses %d / %d | unavailable/implausible %d\n",
                 systemDeadlineMisses, systemDeadlineFrames, invalidDeadlines));
         if (maxDeadline != Long.MIN_VALUE) {
             out.append(String.format(Locale.US, "Raw positive system deadline min %.3f ms | max %.3f ms\n",
@@ -149,6 +197,11 @@ public final class OriGramJankProfiler {
                     frame.sync / 1e6, frame.commands / 1e6, frame.swap / 1e6,
                     frame.unknown / 1e6, frame.gpu / 1e6, frame.vsyncDelay / 1e6));
         }
+        out.append("Main-thread operation timings (nested durations overlap; sorted by duration):\n");
+        out.append("start | duration | operation\n");
+        for (Operation op : operations) {
+            out.append(String.format(Locale.US, "%.3fs | %.2f ms | %s\n", op.start / 1e9, op.duration / 1e6, op.name));
+        }
         out.append("Refresh interval thresholds are indicative, not missed-vsync counts. System deadlines are reported separately.\n");
         out.append("FrameMetrics durations are not an FPS trace or a method-level CPU profile. No personal content collected.\n");
         return out.toString();
@@ -161,6 +214,16 @@ public final class OriGramJankProfiler {
             if (cumulative >= target) return i == histogram.length - 1 ? "500+" : Integer.toString(i);
         }
         return "n/a";
+    }
+
+    private static final class Operation {
+        final String name;
+        final long start, duration;
+        Operation(String name, long start, long duration) {
+            this.name = name;
+            this.start = start;
+            this.duration = duration;
+        }
     }
 
     private static final class SlowFrame {
