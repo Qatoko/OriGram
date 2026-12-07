@@ -644,6 +644,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private boolean carouselSwitchPending;
+    private int[] incomingProfileColors;
 
     private void switchFromCarousel(int account) {
         if (carouselSwitchPending || account == currentAccount || !UserConfig.getInstance(account).isClientActivated()) return;
@@ -708,19 +709,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 clear.run();
                 return;
             }
+            final int[] previousColors = topView != null ? topView.visibleProfileColors() : null;
             launch.switchToAccount(account, true);
             SettingsActivity next = new SettingsActivity();
+            next.incomingProfileColors = previousColors;
             if (UserConfig.selectedAccount != account || !launch.presentFragment(next, false, true)) {
                 clear.run();
                 return;
             }
-            if (previous != null) {
-                View nextView = next.getFragmentView();
-                // Keep the old frame until the replacement is ready, then swap instantly.
-                if (nextView != null) nextView.postOnAnimation(clear);
-                else clear.run();
-                AndroidUtilities.runOnUIThread(clear, 300);
-            }
+            View nextView = next.getFragmentView();
+            Runnable reveal = () -> {
+                clear.run();
+                if (next.topView != null) next.topView.animateIncomingProfileColors();
+            };
+            // Text and avatars swap instantly; only the new profile's gradient animates.
+            if (nextView != null) nextView.postOnAnimation(reveal);
+            else reveal.run();
+            if (previous != null) AndroidUtilities.runOnUIThread(reveal, 300);
         } catch (RuntimeException e) {
             clear.run();
             FileLog.e(e);
@@ -757,6 +762,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private boolean dragging, vertical, settling;
         private android.view.VelocityTracker velocityTracker;
         private ValueAnimator settleAnimator;
+        private BackupImageView reorderAvatar;
+        private int reorderOriginalIndex = -1;
+        private float reorderX, reorderOffset;
+        private final Runnable reorderEdgeTick = new Runnable() {
+            @Override
+            public void run() {
+                if (reorderAvatar == null) return;
+                float edge = dp(38);
+                float next = position;
+                if (reorderX < -getWidth() / 2f + edge) next -= .18f;
+                else if (reorderX > getWidth() / 2f - edge) next += .18f;
+                next = MathUtils.clamp(next, 0f, accounts.size() - 1f);
+                if (next != position) {
+                    position = next;
+                    moveReorderedAvatar();
+                }
+                postDelayed(this, 32);
+            }
+        };
 
         AccountCarousel(Context context) {
             super(context);
@@ -779,6 +803,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int order = Long.compare(UserConfig.getInstance(a).loginTime, UserConfig.getInstance(b).loginTime);
                 return order != 0 ? order : Integer.compare(a, b);
             });
+            if (reorderAvatar != null) return;
+            ArrayList<String> savedOrder = new ArrayList<>(java.util.Arrays.asList(
+                getContext().getSharedPreferences("origram_account_carousel", Context.MODE_PRIVATE)
+                    .getString("order", "").split(",")));
+            Collections.sort(next, (a, b) -> {
+                int first = savedOrder.indexOf(Long.toString(UserConfig.getInstance(a).getClientUserId()));
+                int second = savedOrder.indexOf(Long.toString(UserConfig.getInstance(b).getClientUserId()));
+                return Integer.compare(first < 0 ? Integer.MAX_VALUE : first, second < 0 ? Integer.MAX_VALUE : second);
+            });
             if (accounts.equals(next)) {
                 if (!dragging && !settling) updateImages();
                 return;
@@ -792,15 +825,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             removeAllViews();
             avatars.clear();
             for (int i = 0; i < accounts.size(); i++) {
-                final int index = i;
                 BackupImageView avatar = new BackupImageView(getContext());
                 avatar.setRoundRadius(dp(45));
                 avatar.setClickable(true);
                 avatar.setFocusable(true);
                 avatar.setOnClickListener(v -> {
+                    int index = avatars.indexOf(avatar);
+                    if (index < 0 || reorderAvatar != null) return;
                     if (index == currentIndex) openCurrentProfile();
                     else settleTo(index, true);
                 });
+                avatar.setOnLongClickListener(v -> beginReorder(avatar));
                 avatars.add(avatar);
                 addView(avatar, LayoutHelper.createFrame(90, 90, Gravity.CENTER));
             }
@@ -882,7 +917,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private void applyPosition() {
             float spacing = spacingFactor();
             for (int i = 0; i < avatars.size(); i++) {
-                applySlot(avatars.get(i), i, spacing);
+                BackupImageView avatar = avatars.get(i);
+                applySlot(avatar, i, spacing);
+                if (avatar == reorderAvatar) {
+                    avatar.setTranslationX(reorderX);
+                    avatar.setScaleX(.88f);
+                    avatar.setScaleY(.88f);
+                    avatar.setAlpha(1f);
+                    avatar.setTranslationZ(10f);
+                    avatar.setVisibility(VISIBLE);
+                }
             }
             if (addAccountButton != null) {
                 applySlot(addAccountButton, accounts.size(), spacing);
@@ -944,9 +988,93 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             settleAnimator.start();
         }
 
+        private boolean beginReorder(BackupImageView avatar) {
+            if (settling || dragging || vertical || carouselSwitchPending || accounts.size() < 2) return false;
+            int index = avatars.indexOf(avatar);
+            if (index < 0) return false;
+            reorderOriginalIndex = index;
+            reorderX = avatar.getTranslationX();
+            reorderOffset = reorderX - (downX - getWidth() / 2f);
+            // Cancel the original child's click gesture before taking over the drag.
+            long now = android.os.SystemClock.uptimeMillis();
+            MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            reorderAvatar = avatar;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            applyPosition();
+            removeCallbacks(reorderEdgeTick);
+            postDelayed(reorderEdgeTick, 32);
+            return true;
+        }
+
+        private void moveReorderedAvatar() {
+            if (reorderAvatar == null) return;
+            int from = avatars.indexOf(reorderAvatar);
+            if (from < 0) return;
+            int target = from;
+            float best = Float.MAX_VALUE;
+            for (int i = 0; i < accounts.size(); i++) {
+                float delta = i - position;
+                float x = Math.signum(delta) * dp(slot(Math.abs(delta))) * spacingFactor();
+                float distance = Math.abs(reorderX - x);
+                if (distance < best) {
+                    best = distance;
+                    target = i;
+                }
+            }
+            if (from != target) {
+                accounts.add(target, accounts.remove(from));
+                avatars.add(target, avatars.remove(from));
+                currentIndex = accounts.indexOf(currentAccount);
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            }
+            applyPosition();
+        }
+
+        private void finishReorder(boolean save) {
+            if (reorderAvatar == null) return;
+            removeCallbacks(reorderEdgeTick);
+            int index = avatars.indexOf(reorderAvatar);
+            if (!save && index >= 0 && reorderOriginalIndex >= 0 && index != reorderOriginalIndex) {
+                accounts.add(reorderOriginalIndex, accounts.remove(index));
+                avatars.add(reorderOriginalIndex, avatars.remove(index));
+            }
+            if (save) {
+                ArrayList<String> ids = new ArrayList<>();
+                for (int account : accounts) ids.add(Long.toString(UserConfig.getInstance(account).getClientUserId()));
+                getContext().getSharedPreferences("origram_account_carousel", Context.MODE_PRIVATE)
+                    .edit().putString("order", TextUtils.join(",", ids)).apply();
+            }
+            reorderAvatar = null;
+            reorderOriginalIndex = -1;
+            currentIndex = accounts.indexOf(currentAccount);
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            if (isAttachedToWindow()) settleTo(currentIndex, false);
+            else {
+                position = currentIndex;
+                applyPosition();
+            }
+        }
+
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
             if (carouselSwitchPending) return true;
+            if (reorderAvatar != null) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_MOVE) {
+                    reorderX = MathUtils.clamp(event.getX() - getWidth() / 2f + reorderOffset, -getWidth() / 2f, getWidth() / 2f);
+                    moveReorderedAvatar();
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    finishReorder(action == MotionEvent.ACTION_UP);
+                    if (velocityTracker != null) {
+                        velocityTracker.recycle();
+                        velocityTracker = null;
+                    }
+                }
+                return true;
+            }
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 if (velocityTracker != null) velocityTracker.recycle();
@@ -1029,6 +1157,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         protected void onDetachedFromWindow() {
+            finishReorder(false);
+            removeCallbacks(reorderEdgeTick);
             cancelSettle();
             dragging = false;
             position = currentIndex;
@@ -1267,7 +1397,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
-        private int color1, color2;
+        private int color1, color2, patternColor;
+        private int[] transitionFrom;
+        private float colorProgress = 1f;
+        private ValueAnimator colorAnimator;
         private long emojiId;
 
         MosaicProfileHeader(Context context) {
@@ -1280,12 +1413,51 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             this.enabled = enabled;
             this.color1 = color1;
             this.color2 = color2;
+            this.patternColor = patternColor;
+            if (incomingProfileColors != null) {
+                transitionFrom = incomingProfileColors;
+                incomingProfileColors = null;
+                colorProgress = 0f;
+            }
             this.emojiId = enabled && emojiId > 0 ? emojiId : 0;
             pattern.set(this.emojiId, false);
-            pattern.setColor(patternColor);
+            pattern.setColor(visibleProfileColors()[2]);
             invalidate();
             if (listView != null) listView.invalidate();
             if (contentView != null) contentView.invalidate();
+        }
+
+        int[] visibleProfileColors() {
+            if (transitionFrom == null || colorProgress >= 1f) return new int[] {color1, color2, patternColor};
+            return new int[] {
+                OriSettingsMosaic.mix(transitionFrom[0] | 0xFF000000, color1 | 0xFF000000, colorProgress),
+                OriSettingsMosaic.mix(transitionFrom[1] | 0xFF000000, color2 | 0xFF000000, colorProgress),
+                OriSettingsMosaic.mix(transitionFrom[2], patternColor, colorProgress)
+            };
+        }
+
+        void animateIncomingProfileColors() {
+            if (transitionFrom == null || colorAnimator != null || !isAttachedToWindow()) return;
+            colorAnimator = ValueAnimator.ofFloat(colorProgress, 1f);
+            colorAnimator.setDuration(420);
+            colorAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            colorAnimator.addUpdateListener(a -> {
+                colorProgress = (float) a.getAnimatedValue();
+                pattern.setColor(visibleProfileColors()[2]);
+                invalidate();
+                if (listView != null) listView.invalidate();
+                if (contentView != null) contentView.invalidate();
+            });
+            colorAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    colorAnimator = null;
+                    transitionFrom = null;
+                    colorProgress = 1f;
+                    pattern.setColor(patternColor);
+                }
+            });
+            colorAnimator.start();
         }
 
         @Override
@@ -1296,6 +1468,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         protected void onDetachedFromWindow() {
+            if (colorAnimator != null) colorAnimator.cancel();
+            transitionFrom = null;
+            colorProgress = 1f;
             pattern.detach();
             super.onDetachedFromWindow();
         }
@@ -1307,8 +1482,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (end <= 0) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
-            final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .85f : .55f);
-            final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .70f : .46f);
+            final int[] visible = visibleProfileColors();
+            final int top = OriSettingsMosaic.mix(base, visible[0] | 0xFF000000, dark ? .85f : .55f);
+            final int center = OriSettingsMosaic.mix(base, visible[1] | 0xFF000000, dark ? .70f : .46f);
             int[] colors = new int[33];
             float[] positions = new float[33];
             for (int i = 0; i < colors.length; i++) {
@@ -1865,7 +2041,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
         private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton, batteryButton;
-        private TextView notificationsInfo, premiumInfo, blockedInfo, freeFeaturesButton;
+        private BottomUpNotifications notificationsInfo;
+        private TextView premiumInfo, blockedInfo, freeFeaturesButton;
         private int batteryPercent = -1;
         private boolean batteryReceiverRegistered;
         private final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
@@ -2222,7 +2399,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_MESSAGES)
                     || controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_STORIES)) enabled.add(russian ? "Реакции" : "Reactions");
                 if (preferences.getBoolean("EnableContactJoined", true)) enabled.add(russian ? "Новые контакты" : "New contacts");
-                notificationsInfo.setText(enabled.isEmpty() ? (russian ? "Выключены" : "Disabled") : TextUtils.join(", ", enabled));
+                if (enabled.isEmpty()) enabled.add(russian ? "Выключены" : "Disabled");
+                notificationsInfo.setCategories(enabled);
             }
             if (premiumInfo != null) {
                 TLRPC.TL_help_premiumPromo promo = MediaDataController.getInstance(account).getPremiumPromo();
@@ -2317,6 +2495,61 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             } catch (Exception e) {
                 storageInfo.setVisibility(View.INVISIBLE);
                 storageMeter.setVisibility(View.INVISIBLE);
+            }
+        }
+
+        private static final class BottomUpNotifications extends TextView {
+            private final ArrayList<String> categories = new ArrayList<>();
+            private final android.text.TextPaint measurePaint = new android.text.TextPaint();
+
+            BottomUpNotifications(Context context) {
+                super(context);
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                setIncludeFontPadding(false);
+                setGravity(Gravity.LEFT | Gravity.BOTTOM);
+                setMaxLines(2);
+                setEllipsize(TextUtils.TruncateAt.END);
+            }
+
+            void setCategories(ArrayList<String> values) {
+                if (categories.equals(values)) return;
+                categories.clear();
+                categories.addAll(values);
+                setContentDescription(TextUtils.join(", ", categories));
+                updateLines(getWidth());
+            }
+
+            @Override
+            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                super.onSizeChanged(w, h, oldw, oldh);
+                if (w != oldw) updateLines(w);
+            }
+
+            private void updateLines(int width) {
+                if (width <= 0 || categories.isEmpty()) return;
+                float available = width - getCompoundPaddingLeft() - getCompoundPaddingRight();
+                ArrayList<String> lines = new ArrayList<>();
+                measurePaint.set(getPaint());
+                int size = 12;
+                for (; size >= 10; size--) {
+                    lines.clear();
+                    measurePaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, getResources().getDisplayMetrics()));
+                    String line = "";
+                    for (String category : categories) {
+                        String candidate = line.isEmpty() ? category : line + ", " + category;
+                        if (!line.isEmpty() && measurePaint.measureText(candidate) > available) {
+                            lines.add(line);
+                            line = category;
+                        } else line = candidate;
+                    }
+                    if (!line.isEmpty()) lines.add(line);
+                    if (lines.size() <= 2 || size == 10) break;
+                }
+                // First categories fill the bottom line; overflow is placed above it.
+                Collections.reverse(lines);
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+                setMaxLines(Math.max(2, lines.size()));
+                setText(TextUtils.join("\n", lines));
             }
         }
 
@@ -2527,11 +2760,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(blockedInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, DEVICE_SIZE + DEVICE_CLEARANCE + 3, 10));
                 } else if (type == 10) {
-                    notificationsInfo = metric(context, 12);
-                    notificationsInfo.setSingleLine(false);
-                    notificationsInfo.setMaxLines(3);
-                    notificationsInfo.setGravity(Gravity.LEFT | Gravity.BOTTOM);
-                    if (Build.VERSION.SDK_INT >= 26) notificationsInfo.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    notificationsInfo = new BottomUpNotifications(context);
                     addView(notificationsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 34,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 8));
                 } else if (type == 14) {
