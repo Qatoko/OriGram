@@ -566,6 +566,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     requestId = 0;
                     if (closed) return;
                     if (response instanceof TLRPC.messages_Messages && find((TLRPC.messages_Messages) response)) return;
+                    if (update && displayedOffer != null && downloadIcon != LauncherIconController.LauncherIcon.DEFAULT) {
+                        downloadIcon = LauncherIconController.LauncherIcon.DEFAULT;
+                        iconFallback = true;
+                        filename = apkName(updateVersion, updateCommit, downloadIcon);
+                        load(displayedOffer.message, MessageObject.getDocument(displayedOffer.message));
+                        return;
+                    }
                     fail(R.string.OriGramSystemIconUnavailable);
                 }));
     }

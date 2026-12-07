@@ -165,8 +165,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private UniversalRecyclerView listView;
     private boolean origramStatusVisible;
     private final Runnable origramStatusChanged = () -> {
-        if (origramStatusVisible && listView != null && listView.adapter != null) {
-            listView.adapter.update(true);
+        if (origramStatusVisible && this.oriSettingsMosaic != null) {
+            this.oriSettingsMosaic.updateVersionStatus(currentAccount);
         }
     };
     private final Runnable origramStatusPoll = new Runnable() {
