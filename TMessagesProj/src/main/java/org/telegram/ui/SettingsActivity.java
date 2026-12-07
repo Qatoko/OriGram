@@ -472,7 +472,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 138.333f - 12 + 36, 16, 0));
+        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12 + 36, 16, 0));
 
         LinearLayout identityRow = new LinearLayout(context);
         identityRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1189,7 +1189,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private static final class OriSettingsMosaic extends LinearLayout {
         static final int HEIGHT_DP = 738;
         private static final int DEVICE_SIZE = 44;
-        private static final int DEVICE_CLEARANCE = 8;
+        private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
@@ -1348,7 +1348,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             TL_stars.StarsAmount balance = controller.getBalance();
             starsInfo.setVisibility(View.VISIBLE);
             starsInfo.setText(controller.balanceAvailable()
-                ? TextUtils.concat(StarsIntroActivity.formatStarsAmount(balance, .85f, ' '), " ★")
+                ? StarsIntroActivity.formatStarsAmount(balance, .85f, ' ')
                 : "—");
         }
 
@@ -1468,14 +1468,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 label = new TextView(context);
                 label.setText(title);
                 label.setTypeface(AndroidUtilities.bold());
-                label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compact || type == 7 ? 14 : 16);
+                label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
                 label.setMaxLines(2);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setIncludeFontPadding(false);
                 label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) {
-                    label.setAutoSizeTextTypeUniformWithConfiguration(11, compact || type == 7 ? 14 : 16, 1, TypedValue.COMPLEX_UNIT_SP);
+                    label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
                 }
                 glyph = new Glyph(context, type);
                 glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
