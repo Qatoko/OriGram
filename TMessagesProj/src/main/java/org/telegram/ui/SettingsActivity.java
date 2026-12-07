@@ -97,6 +97,8 @@ import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -182,11 +184,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private ActionBarMenuItem searchItem, otherItem;
-    private static final int MOSAIC_COLORS = 101, MOSAIC_CAPSULE = 102,
-        MOSAIC_PROFILE = 104;
-    private SharedPreferences mosaicPrefs;
-    private int mosaicColors = 1;
-    private boolean mosaicCapsule = false, mosaicProfile = true;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -266,24 +263,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
-        mosaicPrefs = context.getSharedPreferences("origram_settings_mosaic", Context.MODE_PRIVATE);
-        mosaicColors = Math.max(0, Math.min(3, mosaicPrefs.getInt("colors", 1)));
-        mosaicCapsule = mosaicPrefs.getBoolean("capsule", false);
-        // Restore the profile backdrop once for this header revision; keep later user choices.
-        if (!mosaicPrefs.getBoolean("profile_carousel_initialized", false)) {
-            mosaicPrefs.edit().putBoolean("profile", true).putBoolean("profile_carousel_initialized", true).apply();
-        }
-        mosaicProfile = mosaicPrefs.getBoolean("profile", true);
         contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 // the place of the avatar in the list also changes without scroll: item animations, adapter updates
                 updateAvatarHide();
-                if (mosaicProfile && topView != null && topView.isAttachedToWindow()
-                    && listView != null && searchItem != null && !searchItem.isSearchFieldVisible2()) {
-                    float y = listView.getTop() + getListItemTop(topView);
-                    topView.drawProfileBackground(canvas, getWidth(), y);
-                }
                 super.dispatchDraw(canvas);
                 glassEngine.invalidate();
                 if (!hasMainTabs) {
@@ -347,9 +331,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
-        otherItem.addSubItem(MOSAIC_COLORS, 0, mosaicMenuLabel(MOSAIC_COLORS));
-        otherItem.addSubItem(MOSAIC_CAPSULE, 0, mosaicMenuLabel(MOSAIC_CAPSULE));
-        otherItem.addSubItem(MOSAIC_PROFILE, 0, mosaicMenuLabel(MOSAIC_PROFILE));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
 
         search = new ProfileActivity.SearchAdapter(this, context) {
@@ -373,7 +354,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openMosaicHelp);
         oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
+        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
+            @Override
+            public void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                // Paint over the opaque native sections backdrop, before the list children.
+                if (topView == null || searchItem == null || searchItem.isSearchFieldVisible2()) return;
+                float y;
+                if (topView.isAttachedToWindow()) {
+                    y = getListItemTop(topView);
+                } else if (oriSettingsMosaic != null && oriSettingsMosaic.isAttachedToWindow()) {
+                    y = getListItemTop(oriSettingsMosaic) - dp(200 - 12);
+                } else {
+                    return;
+                }
+                topView.drawProfileBackground(canvas, getWidth(), y);
+            }
+        };
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
         listView.setSections();
@@ -439,7 +436,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer.setPivotX(0);
         avatarContainer.setPivotY(0);
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(90, 90, Gravity.TOP | Gravity.LEFT));
-        avatarGooey.setVisibility(accountCarousel.hasMultipleAccounts() ? View.INVISIBLE : View.VISIBLE);
+        avatarGooey.setVisibility(accountCarousel.isCarouselVisible() ? View.INVISIBLE : View.VISIBLE);
         contentView.addView(avatarGooey, contentView.indexOfChild(listView) + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarDrawable = new AvatarDrawable();
@@ -619,7 +616,28 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void addAccountFromCarousel() {
+        int freeAccounts = 0;
+        Integer availableAccount = null;
+        for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
+            if (!UserConfig.getInstance(a).isClientActivated()) {
+                freeAccounts++;
+                if (availableAccount == null) availableAccount = a;
+            }
+        }
+        if (availableAccount == null) return;
+        if (!UserConfig.hasPremiumOnAccounts()) {
+            freeAccounts -= UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT;
+        }
+        if (freeAccounts > 0) {
+            presentFragment(new LoginActivity(availableAccount));
+        } else if (!UserConfig.hasPremiumOnAccounts()) {
+            showDialog(new LimitReachedBottomSheet(this, getContext(), LimitReachedBottomSheet.TYPE_ACCOUNTS, currentAccount, null));
+        }
+    }
+
     private final class AccountCarousel extends FrameLayout {
+        private View addAccountButton;
         private final ArrayList<Integer> accounts = new ArrayList<>();
         private final ArrayList<BackupImageView> avatars = new ArrayList<>();
         private final int touchSlop;
@@ -636,8 +654,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setClipToPadding(false);
         }
 
-        boolean hasMultipleAccounts() {
-            return accounts.size() > 1;
+        boolean isCarouselVisible() {
+            return accounts.size() > 1 || addAccountButton != null;
         }
 
         void refreshAccounts() {
@@ -675,15 +693,45 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 avatars.add(avatar);
                 addView(avatar, LayoutHelper.createFrame(90, 90, Gravity.CENTER));
             }
+            addAccountButton = null;
+            if (accounts.size() < UserConfig.MAX_ACCOUNT_COUNT) {
+                addAccountButton = new View(getContext()) {
+                    private final Paint plusPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                    @Override
+                    protected void onDraw(Canvas canvas) {
+                        super.onDraw(canvas);
+                        plusPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                        plusPaint.setStrokeWidth(dp(3));
+                        plusPaint.setStrokeCap(Paint.Cap.ROUND);
+                        float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                        float arm = dp(15);
+                        canvas.drawLine(cx - arm, cy, cx + arm, cy, plusPaint);
+                        canvas.drawLine(cx, cy - arm, cx, cy + arm, plusPaint);
+                    }
+                };
+                addAccountButton.setContentDescription(getString(R.string.AddAccount));
+                addAccountButton.setFocusable(true);
+                addAccountButton.setOnClickListener(v -> {
+                    if (!dragging && !settling) addAccountFromCarousel();
+                });
+                addView(addAccountButton, LayoutHelper.createFrame(90, 90, Gravity.CENTER));
+            }
             updateImages();
-            setVisibility(hasMultipleAccounts() ? VISIBLE : GONE);
+            setVisibility(isCarouselVisible() ? VISIBLE : GONE);
             if (avatarGooey != null) {
-                avatarGooey.setVisibility(hasMultipleAccounts() ? INVISIBLE : VISIBLE);
+                avatarGooey.setVisibility(isCarouselVisible() ? INVISIBLE : VISIBLE);
             }
             applyPosition();
         }
 
         private void updateImages() {
+            if (addAccountButton != null) {
+                int ink = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+                int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+                addAccountButton.setBackground(OriSettingsMosaic.flatRipple(surface, (ink & 0x00FFFFFF) | 0x24000000, 45));
+                addAccountButton.invalidate();
+            }
             for (int i = 0; i < accounts.size(); i++) {
                 int account = accounts.get(i);
                 TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
@@ -723,18 +771,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private void applyPosition() {
             float spacing = spacingFactor();
             for (int i = 0; i < avatars.size(); i++) {
-                BackupImageView avatar = avatars.get(i);
-                float delta = i - position;
-                float distance = Math.abs(delta);
-                float scale = slotScale(distance);
-                avatar.setTranslationX(Math.signum(delta) * dp(slot(distance)) * spacing);
-                avatar.setScaleX(scale);
-                avatar.setScaleY(scale);
-                avatar.setAlpha(slotAlpha(distance));
-                avatar.setTranslationZ(4f - Math.min(4f, distance));
-                avatar.setVisibility(distance < 4f ? VISIBLE : INVISIBLE);
+                applySlot(avatars.get(i), i, spacing);
+            }
+            if (addAccountButton != null) {
+                applySlot(addAccountButton, accounts.size(), spacing);
             }
             invalidate();
+        }
+
+        private void applySlot(View child, int index, float spacing) {
+            float delta = index - position;
+            float distance = Math.abs(delta);
+            float scale = slotScale(distance);
+            child.setTranslationX(Math.signum(delta) * dp(slot(distance)) * spacing);
+            child.setScaleX(scale);
+            child.setScaleY(scale);
+            child.setAlpha(slotAlpha(distance));
+            child.setTranslationZ(4f - Math.min(4f, distance));
+            child.setVisibility(distance < 4f ? VISIBLE : INVISIBLE);
         }
 
         @Override
@@ -886,8 +940,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             presentFragment(new QrShareActivity(args));
         } else if (id == 4) {
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-        } else if (id >= MOSAIC_COLORS && id <= MOSAIC_PROFILE) {
-            changeMosaicAppearance(id);
         }
     }
 
@@ -900,7 +952,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicHelp() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
         builder.setTitle(getString(R.string.SettingsHelp));
         builder.setItems(new CharSequence[] {
             getString(R.string.AskAQuestion), getString(R.string.TelegramFAQ),
@@ -929,55 +982,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         showDialog(builder.create());
     }
 
-    private boolean mosaicRussian() {
-        Locale locale = LocaleController.getInstance().getCurrentLocale();
-        return locale != null && "ru".equals(locale.getLanguage());
-    }
-
-    private String mosaicMenuLabel(int id) {
-        boolean ru = mosaicRussian();
-        String on = ru ? "вкл." : "on";
-        String off = ru ? "выкл." : "off";
-        switch (id) {
-            case MOSAIC_COLORS:
-                String[] modes = ru ? new String[] {"фон", "капсула", "отдельный тон", "цветные"}
-                    : new String[] {"background", "capsule", "separate tone", "colored"};
-                return (ru ? "Цвета: " : "Colors: ") + modes[mosaicColors];
-            case MOSAIC_CAPSULE:
-                return (ru ? "Общая капсула: " : "Outer capsule: ") + (mosaicCapsule ? on : off);
-            case MOSAIC_PROFILE:
-                return (ru ? "Фон профиля: " : "Profile background: ") + (mosaicProfile ? on : off);
-        }
-        return "";
-    }
-
-    private void changeMosaicAppearance(int id) {
-        switch (id) {
-            case MOSAIC_COLORS: mosaicColors = (mosaicColors + 1) % 4; break;
-            case MOSAIC_CAPSULE: mosaicCapsule = !mosaicCapsule; break;
-            case MOSAIC_PROFILE: mosaicProfile = !mosaicProfile; break;
-            default: return;
-        }
-        mosaicPrefs.edit().putInt("colors", mosaicColors).putBoolean("capsule", mosaicCapsule)
-            .remove("gradient").putBoolean("profile", mosaicProfile).apply();
-        View item = otherItem.getSubItem(id);
-        if (item instanceof org.telegram.ui.ActionBar.ActionBarMenuSubItem) {
-            ((org.telegram.ui.ActionBar.ActionBarMenuSubItem) item).setText(mosaicMenuLabel(id));
-        }
-        if (oriSettingsMosaic != null) {
-            oriSettingsMosaic.setAppearance(mosaicColors, mosaicCapsule);
-        }
-        updateMosaicProfileBackground();
-        if (listView != null) listView.invalidate();
-        if (contentView != null) contentView.invalidate();
-    }
-
     private void updateMosaicProfileBackground() {
         if (topView == null || oriSettingsMosaic == null) return;
-        if (!mosaicProfile) {
-            topView.setProfile(false, 0, 0, 0, 0);
-            return;
-        }
         int color1 = getThemedColor(Theme.key_actionBarDefault);
         int color2 = color1;
         int patternColor = PeerColorActivity.adaptProfileEmojiColor(color1);
@@ -1025,6 +1031,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             pattern.set(this.emojiId, false);
             pattern.setColor(patternColor);
             invalidate();
+            if (listView != null) listView.invalidate();
             if (contentView != null) contentView.invalidate();
         }
 
@@ -1043,14 +1050,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void drawProfileBackground(Canvas canvas, int width, float headerY) {
             if (!enabled || width == 0 || getHeight() == 0) return;
             final float start = headerY - mosaicStatusBarInset - dp(12);
-            final float end = headerY + getHeight() + dp(180);
+            final float end = headerY + getHeight() + dp(270);
             if (end <= 0) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
             final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .85f : .55f);
             final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .70f : .46f);
             backgroundPaint.setShader(new LinearGradient(0, start, 0, end,
-                new int[] {top, center, base}, new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP));
+                new int[] {top, center, base}, new float[] {0f, .43f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
             if (emojiId != 0 && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
@@ -1084,7 +1091,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             otherItem.setBackground(OriSettingsMosaic.flatRipple(identitySurface, (identityText & 0x00FFFFFF) | 0x24000000, 23));
         }
         if (oriSettingsMosaic != null) {
-            oriSettingsMosaic.setAppearance(mosaicColors, mosaicCapsule);
+            oriSettingsMosaic.updateColors();
             updateMosaicProfileBackground();
         }
 
@@ -1189,7 +1196,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (avatarGooey == null || avatarContainer == null) {
             return;
         }
-        if (accountCarousel != null && accountCarousel.hasMultipleAccounts()) {
+        if (accountCarousel != null && accountCarousel.isCarouselVisible()) {
             avatarHideShown = -1;
             return;
         }
@@ -1241,7 +1248,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     /** The list does not stop with the avatar half hidden: it scrolls on to the shown or the hidden avatar. */
     private void snapAvatarHide() {
-        if (avatarGooey == null || accountCarousel != null && accountCarousel.hasMultipleAccounts() || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
+        if (avatarGooey == null || accountCarousel != null && accountCarousel.isCarouselVisible() || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
             return;
         }
         if (avatarHideShown >= 0.5f) {
@@ -1615,14 +1622,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // 24 padding + 670 row heights + 22 row gaps + 120 headings + 40 section gaps.
-        static final int HEIGHT_DP = 876;
+        // 24 outer padding + 670 rows + 22 row gaps + 120 headings
+        // + 50 section padding + 24 gaps between the five capsules.
+        static final int HEIGHT_DP = 910;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
         private final ArrayList<TextView> headings = new ArrayList<>();
+        private final ArrayList<LinearLayout> sections = new ArrayList<>();
+        private LinearLayout currentSection;
         private Tile premiumTile, businessTile, starsTile;
         private FrameLayout deviceButton;
         private Glyph deviceGlyph;
@@ -1633,8 +1643,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private TextView starsInfo;
         private TextView versionStatus;
         private final boolean russian;
-        private int colorMode = 1;
-        private boolean showCapsule = false;
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
@@ -1647,7 +1655,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             russian = locale != null && "ru".equals(locale.getLanguage());
             setOrientation(VERTICAL);
             setWillNotDraw(false);
-            setPadding(dp(18), dp(10), dp(18), dp(14));
+            setPadding(dp(12), dp(10), dp(12), dp(14));
 
             heading("Внешний вид и взаимодействие", "Appearance & interaction");
             LinearLayout first = row(138);
@@ -1715,6 +1723,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         private void heading(String ru, String en) {
+            currentSection = new LinearLayout(getContext());
+            currentSection.setOrientation(VERTICAL);
+            LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            if (!sections.isEmpty()) sectionParams.topMargin = dp(6);
+            addView(currentSection, sectionParams);
+            sections.add(currentSection);
             TextView heading = new TextView(getContext());
             heading.setText(russian ? ru : en);
             heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -1730,8 +1744,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(24));
             lp.gravity = Gravity.CENTER_HORIZONTAL;
-            if (getChildCount() > 0) lp.topMargin = dp(10);
-            addView(heading, lp);
+            currentSection.addView(heading, lp);
             headings.add(heading);
         }
 
@@ -1739,8 +1752,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             LinearLayout row = new LinearLayout(getContext());
             row.setOrientation(HORIZONTAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(height));
-            if (getChildCount() > 0) lp.topMargin = getChildAt(getChildCount() - 1) instanceof TextView ? dp(2) : dp(GAP);
-            addView(row, lp);
+            if (currentSection.getChildCount() > 0) {
+                lp.topMargin = currentSection.getChildAt(currentSection.getChildCount() - 1) instanceof TextView ? dp(2) : dp(GAP);
+            }
+            currentSection.addView(row, lp);
             return row;
         }
 
@@ -1813,43 +1828,29 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             deviceButton.setContentDescription((russian ? "Устройства" : "Devices") + (count < 0 ? "" : ": " + count));
         }
 
-        void setAppearance(int mode, boolean capsule) {
-            colorMode = mode;
-            showCapsule = capsule;
-            updateColors();
-        }
-
-        private int tileSurface(int hue, int background, int capsule, int text, boolean dark) {
-            switch (colorMode) {
-                case 0: return background;
-                case 1: return capsule;
-                case 3: return mix(mix(capsule, text, dark ? .045f : .035f),
-                    mix(hue, 0xFF8599AE, .38f), dark ? .15f : .10f);
-                default: return mix(capsule, text, dark ? .105f : .09f);
-            }
-        }
-
         void updateColors() {
             int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             // RecyclerListView uses windowBackgroundWhite for its native section capsules.
             int capsule = surface;
-            int background = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
-            setBackground(showCapsule ? new android.graphics.drawable.InsetDrawable(round(capsule, 24),
-                dp(12), dp(4), dp(12), dp(8)) : null);
-            // Drawable changes must not override our fixed mosaic insets.
-            setPadding(dp(18), dp(10), dp(18), dp(14));
+            setBackground(null);
+            setPadding(dp(12), dp(10), dp(12), dp(14));
+            for (LinearLayout section : sections) {
+                section.setBackground(round(capsule, 24));
+                section.setPadding(dp(6), dp(4), dp(6), dp(6));
+            }
+            int tileColor = mix(capsule, text, dark ? .045f : .035f);
             for (TextView heading : headings) {
                 heading.setTextColor(text);
                 heading.setBackground(null);
                 heading.setPadding(dp(12), 0, dp(12), 0);
             }
-            for (Tile tile : tiles) tile.updateColors(tileSurface(tile.hue, background, capsule, text, dark), text, dark);
+            for (Tile tile : tiles) tile.updateColors(tileColor, text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                deviceButton.setBackground(flatRipple(tileSurface(hue, background, capsule, text, dark), ink, DEVICE_SIZE / 2));
+                deviceButton.setBackground(flatRipple(tileColor, ink, DEVICE_SIZE / 2));
                 deviceGlyph.setColor(tileAccent(hue, text, dark));
                 if (deviceCount != null) deviceCount.setTextColor(text);
             }
