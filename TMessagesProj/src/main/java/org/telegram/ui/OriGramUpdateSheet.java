@@ -24,7 +24,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final LinearLayout content;
     private final LinearLayout actions;
     private final LinearLayout download;
-    private final TextView updateButton, hideButton, allButton, status, percent, cancelButton;
+    private final TextView title, updateButton, allButton, status, percent, cancelButton;
     private final TextView amount, speed, remaining;
     private final LinearLayout progressTop, progressBottom;
     private final LineProgressView line;
@@ -58,7 +58,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         icon.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(60),
                 color(Theme.key_windowBackgroundGray), color(Theme.key_windowBackgroundGray)));
         content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
-        TextView title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
+        title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
         content.addView(title, LayoutHelper.createLinear(-1, -2));
         String currentVersion = displayVersion(BuildVars.ORIGRAM_VERSION);
@@ -66,7 +66,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         LinearLayout versions = new LinearLayout(context);
         versions.setGravity(Gravity.CENTER);
         versions.setOrientation(LinearLayout.HORIZONTAL);
-        if (!currentVersion.equals(targetVersion)) {
+        {
             versions.addView(label(currentVersion, 14, Theme.key_dialogTextGray2, false));
             TextView arrow = label("→", 14, Theme.key_dialogTextGray2, false);
             versions.addView(arrow, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL, 8, 0, 8, 0));
@@ -92,16 +92,14 @@ public final class OriGramUpdateSheet extends BottomSheet {
         actions.setOrientation(LinearLayout.VERTICAL);
         content.addView(actions, LayoutHelper.createLinear(-1, -2));
         allButton = button(text(R.string.OriGramUpdateAllVersions), false);
-        actions.addView(allButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 0, 0, 10));
         allButton.setOnClickListener(v -> android.widget.Toast.makeText(context,
                 text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show());
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         actions.addView(row, LayoutHelper.createLinear(-1, 48));
-        hideButton = button(text(R.string.OriGramUpdateHide), false);
         updateButton = button(text(R.string.OriGramUpdateInstall), true);
-        row.addView(hideButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 2f);
+        row.addView(allButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
         right.leftMargin = dp(10);
         row.addView(updateButton, right);
 
@@ -180,21 +178,35 @@ public final class OriGramUpdateSheet extends BottomSheet {
 
     public void setActions(Runnable update, Runnable hide) {
         updateButton.setOnClickListener(v -> update.run());
-        hideButton.setOnClickListener(v -> hide.run());
     }
 
     public void showDownloading(String value, Runnable cancel) {
         actions.setVisibility(View.GONE);
         download.setVisibility(View.VISIBLE);
-        setCanDismissWithSwipe(false);
-        setCanDismissWithTouchOutside(false);
+        setCanDismissWithSwipe(true);
+        setCanDismissWithTouchOutside(true);
+        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+        String nextTitle = ru ? "Загружаем обновление" : "Downloading update";
+        if (!TextUtils.equals(title.getText(), nextTitle)) {
+            title.animate().cancel();
+            if (isShowing()) {
+                title.animate().alpha(0f).setDuration(120).withEndAction(() -> {
+                    title.setText(nextTitle);
+                    title.animate().alpha(1f).setDuration(180).start();
+                }).start();
+            } else {
+                title.setText(nextTitle);
+                title.setAlpha(1f);
+            }
+        }
         cancelButton.setOnClickListener(v -> cancel.run());
         setDownloadMessage(value);
     }
 
     public void setDownloadMessage(String value) {
-        status.setText(value);
         boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
+        status.setText(value);
+        status.setVisibility(downloading || TextUtils.isEmpty(value) ? View.GONE : View.VISIBLE);
         progressTop.setVisibility(downloading ? View.VISIBLE : View.GONE);
         progressBottom.setVisibility(downloading ? View.VISIBLE : View.GONE);
         if (!downloading) {

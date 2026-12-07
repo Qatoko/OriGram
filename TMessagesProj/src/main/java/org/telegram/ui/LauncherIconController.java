@@ -41,6 +41,14 @@ public class LauncherIconController {
         return null;
     }
 
+    public static LauncherIcon getSelectedIcon() {
+        for (LauncherIcon icon : LauncherIcon.values()) {
+            if (isEnabled(icon)) return icon;
+        }
+        LauncherIcon system = getSystemIcon();
+        return system == null ? LauncherIcon.DEFAULT : system;
+    }
+
     public static void tryFixLauncherIconIfNeeded() {
         Context ctx = ApplicationLoader.applicationContext;
         android.content.SharedPreferences prefs = ctx.getSharedPreferences("origram_launcher_icon", Context.MODE_PRIVATE);
@@ -67,9 +75,14 @@ public class LauncherIconController {
             }
             boolean migrateMismatch = !prefs.getBoolean("system_icon_sync_v2", false)
                     && prefs.getBoolean("system_mode", false);
-            if (changed && (sameBuild || followedPrevious || previous == null && previousCommit == null)
+            boolean updateInstalled = currentCommit != null && currentCommit.equals(prefs.getString("pending_global_icon_commit", ""));
+            boolean newBuild = previousCommit != null && !sameBuild;
+            if (updateInstalled || newBuild || changed && (sameBuild || followedPrevious || previous == null && previousCommit == null)
                     || migrateMismatch) {
                 setIcon(systemIcon);
+                if (updateInstalled || newBuild) {
+                    prefs.edit().putBoolean("system_mode", true).remove("pending_global_icon_commit").apply();
+                }
             }
             prefs.edit().putBoolean("system_icon_sync_v2", true).apply();
             if (!systemIcon.key.equals(previous)) {

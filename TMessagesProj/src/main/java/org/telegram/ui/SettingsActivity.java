@@ -1030,6 +1030,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void openOrigramUpdate() {
         if (getParentActivity() == null) return;
+        OriGramSystemIconInstaller.acknowledgeUpdate(currentAccount);
+        if (OriGramSystemIconInstaller.isDownloading(currentAccount)) {
+            OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged);
+            return;
+        }
         Context context = getParentActivity();
         java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
         boolean ru = locale != null && "ru".equals(locale.getLanguage());
@@ -1060,7 +1065,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         check.setTextSize(15);
         check.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
         check.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_windowBackgroundGray), 0x22000000, 12));
-        panel.addView(check, new LinearLayout.LayoutParams(-1, dp(46)));
+        LinearLayout buttons = new LinearLayout(context);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        panel.addView(buttons, new LinearLayout.LayoutParams(-1, dp(46)));
+        buttons.addView(check, new LinearLayout.LayoutParams(0, dp(46), 1f));
         TextView install = new TextView(context);
         install.setGravity(Gravity.CENTER);
         install.setTypeface(AndroidUtilities.bold());
@@ -1068,9 +1076,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         install.setText(ru ? "Обновить" : "Update");
         install.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         install.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_featuredStickers_addButton), 0x22000000, 12));
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, dp(46));
-        ip.topMargin = dp(8);
-        panel.addView(install, ip);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        ip.leftMargin = dp(8);
+        buttons.addView(install, ip);
         android.widget.ScrollView scroll = new android.widget.ScrollView(context);
         scroll.addView(panel);
         builder.setCustomView(scroll);
@@ -1091,12 +1099,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ru ? "Не удалось проверить обновления" : "Could not check for updates";
             else value = ru ? "Обновления ещё не проверены" : "Updates not checked yet";
             status.setText(value);
-            check.setText(ru ? "Проверить обновления" : "Check for updates");
+            check.setText(available ? (ru ? "Все версии" : "All versions") : (ru ? "Проверить обновления" : "Check for updates"));
             check.setEnabled(state != OriGramSystemIconInstaller.UPDATE_CHECKING);
             check.setAlpha(check.isEnabled() ? 1f : .5f);
             install.setVisibility(available ? View.VISIBLE : View.GONE);
         };
         check.setOnClickListener(v -> {
+            if (OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
+                android.widget.Toast.makeText(context, OriGramSystemIconInstaller.text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
             OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, true);
             refresh.run();
         });
@@ -2009,8 +2021,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (premiumInfo != null) {
                 TLRPC.TL_help_premiumPromo promo = MediaDataController.getInstance(account).getPremiumPromo();
                 boolean active = UserConfig.getInstance(account).isPremium();
+                String summary = promo == null ? "" : promo.status_text;
+                if (summary != null) {
+                    summary = summary.replaceAll("(?iu)\\s*(?:Управляйте подпиской|Управлять подпиской|Manage your subscription|Manage subscription)[\\s\\S]*$", "").trim();
+                }
                 premiumInfo.setText(!active ? (russian ? "Нет подписки" : "No subscription")
-                    : promo != null && !TextUtils.isEmpty(promo.status_text) ? promo.status_text
+                    : !TextUtils.isEmpty(summary) ? summary
                     : (russian ? "Подписка активна" : "Subscription active"));
             }
         }
@@ -2047,6 +2063,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
                 String available = OriGramSystemIconInstaller.getAvailableVersion(account);
                 if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
+            }
+            if (OriGramSystemIconInstaller.isDownloading(account)) {
+                value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
             }
             if (!TextUtils.equals(value, versionStatus.getText())) versionStatus.setText(value);
             if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasVisibleUpdate(account) ? View.VISIBLE : View.GONE);
@@ -2169,7 +2188,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 label.setMaxLines(2);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setIncludeFontPadding(false);
-                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                label.setGravity(Gravity.START | Gravity.TOP);
                 label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) {
                     label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
@@ -2189,14 +2208,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
                 iconParams.gravity = Gravity.TOP;
-                iconParams.topMargin = dp(3);
+                iconParams.topMargin = 0;
                 content.addView(glyph, iconParams);
                 LinearLayout details = new LinearLayout(context);
                 details.setOrientation(VERTICAL);
                 details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                 // A fixed two-line measuring box makes autosizing work in the narrow tiles.
-                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                label.setGravity(Gravity.START | Gravity.TOP);
                 details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
