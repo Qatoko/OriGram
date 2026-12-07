@@ -337,6 +337,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setDelegate(this::handleSettingsMenu);
         otherItem.setOnClickListener(v -> otherItem.toggleSubMenu());
         simpleActionBar.addView(otherItem, LayoutHelper.createFrame(46, 46, Gravity.LEFT | Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
+        simpleActionBar.setLeftGlassAnchor(otherItem);
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
@@ -506,7 +507,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         ThemeBind.textColor(versionView, Theme.key_windowBackgroundWhiteGrayText4, getResourceProvider());
-        versionView.setPadding(dp(21), dp(10), dp(21), dp(10));
+        versionView.setPadding(dp(21), dp(2), dp(21), dp(10));
         versionView.setGravity(Gravity.CENTER);
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
@@ -628,6 +629,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openCurrentProfile() {
+        // Reuse the actual tab when Settings is above MainTabs, keeping its navigation capsule.
+        if (getParentLayout() != null) {
+            java.util.List<BaseFragment> stack = getParentLayout().getFragmentStack();
+            int index = stack.indexOf(this);
+            if (index > 0 && stack.get(index - 1) instanceof MainTabsActivity) {
+                ((MainTabsActivity) stack.get(index - 1)).openProfileFromSettings();
+                finishFragment();
+                return;
+            }
+        }
         Bundle args = new Bundle();
         args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
         args.putBoolean("my_profile", true);
@@ -1359,7 +1370,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void updateColors() {
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         final int identityText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-        final int identitySurface = getThemedColor(Theme.key_windowBackgroundWhite);
         for (TextView view : new TextView[] { subtitleView, usernameView }) {
             view.setTextColor(identityText);
             view.setBackground(null);
@@ -1369,7 +1379,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (otherItem != null) {
             otherItem.updateColor();
             otherItem.getIconView().setColorFilter(identityText, android.graphics.PorterDuff.Mode.SRC_IN);
-            otherItem.setBackground(OriSettingsMosaic.flatRipple(identitySurface, (identityText & 0x00FFFFFF) | 0x24000000, 23));
+            otherItem.setBackground(OriSettingsMosaic.flatRipple(0x00000000, (identityText & 0x00FFFFFF) | 0x24000000, 23));
         }
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.updateColors();
@@ -1635,7 +1645,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
         }
 
-        if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
+        if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW &&
+                items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_CUSTOM_SHADOW)
             items.add(UItem.asShadow(null));
 
         items.add(UItem.asCustomShadow(versionView));
@@ -1872,7 +1883,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private static final class OriSettingsMosaic extends LinearLayout {
         // Six capsules: 626 row dp, 132 headings, 60 section padding,
         // 24 outer padding, 30 section gaps and 30 row gaps.
-        static final int HEIGHT_DP = 902;
+        static final int HEIGHT_DP = 894;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1911,7 +1922,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             russian = locale != null && "ru".equals(locale.getLanguage());
             setOrientation(VERTICAL);
             setWillNotDraw(false);
-            setPadding(dp(12), dp(10), dp(12), dp(14));
+            setPadding(dp(12), dp(10), dp(12), dp(6));
 
             heading("Интерфейс и взаимодействие", "Interface & interaction");
             LinearLayout first = row(84);
@@ -2165,7 +2176,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void refreshAccountDetails(int account) {
             if (blockedInfo != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
-                blockedInfo.setText((russian ? "В чёрном списке: " : "Blocked: ") + (count < 0 ? "—" : Integer.toString(count)));
+                blockedInfo.setText((count < 0 ? "—" : Integer.toString(count)) + "\n" + (russian ? "В чёрном списке" : "Blocked"));
             }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
@@ -2199,6 +2210,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (summary != null) {
                     summary = summary.replaceAll("(?iu)\\s*(?:Управляйте подпиской|Управлять подпиской|Manage your subscription|Manage subscription)[\\s\\S]*$", "").trim();
                 }
+                if (summary != null) {
+                    // Preserve the dots separating the digits of a date, remove sentence-ending periods.
+                    summary = summary.replaceAll("\\.(?!\\d)", "");
+                }
                 premiumInfo.setText(!active ? (russian ? "Нет подписки" : "No subscription")
                     : !TextUtils.isEmpty(summary) ? summary
                     : (russian ? "Подписка активна" : "Subscription active"));
@@ -2212,7 +2227,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             // RecyclerListView uses windowBackgroundWhite for its native section capsules.
             int capsule = surface;
             setBackground(null);
-            setPadding(dp(12), dp(10), dp(12), dp(14));
+            setPadding(dp(12), dp(10), dp(12), dp(6));
             for (LinearLayout section : sections) {
                 section.setBackground(round(capsule, 24));
                 section.setPadding(dp(6), dp(4), dp(6), dp(6));

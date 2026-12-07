@@ -148,6 +148,7 @@ class ChooseChannelFragment extends UniversalFragment {
                     listView.adapter.update(true);
                 }
             });
+            channels.fetch();
             invalidateAfterPause = false;
         }
     }

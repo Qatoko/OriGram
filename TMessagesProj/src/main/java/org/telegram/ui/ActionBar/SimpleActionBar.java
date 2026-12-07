@@ -101,6 +101,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private boolean actionModeVisible;
 
     private BlurredBackgroundDrawable glassBack;
+    private View leftGlassAnchor;
+
+    /** An independent left action can reuse the same glass as the native back button. */
+    public void setLeftGlassAnchor(@Nullable View anchor) {
+        leftGlassAnchor = anchor;
+        invalidate();
+    }
     private BlurredBackgroundDrawable glassMenu;
     private BlurredBackgroundDrawable glassDone;
     private BlurredBackgroundDrawable glassSearchClose;
@@ -510,11 +517,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         final int p = dp(6);
 
-        if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
-            final float cx = backButton.getX() + backButton.getWidth() / 2f, cy = backButton.getY() + backButton.getHeight() / 2f;
-            final float hw = backButton.getWidth() / 2f * backButton.getScaleX(), hh = backButton.getHeight() / 2f * backButton.getScaleY();
+        final View leftGlassButton = leftGlassAnchor != null ? leftGlassAnchor : backButton;
+        if (glassBack != null && leftGlassButton.getVisibility() == VISIBLE && leftGlassButton.getAlpha() > 0) {
+            final float cx = leftGlassButton.getX() + leftGlassButton.getWidth() / 2f, cy = leftGlassButton.getY() + leftGlassButton.getHeight() / 2f;
+            final float hw = leftGlassButton.getWidth() / 2f * leftGlassButton.getScaleX(), hh = leftGlassButton.getHeight() / 2f * leftGlassButton.getScaleY();
             glassBack.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
-            glassBack.setAlpha((int) (255 * backButton.getAlpha()));
+            glassBack.setAlpha((int) (255 * leftGlassButton.getAlpha()));
             glassBack.draw(canvas);
         }
 
@@ -608,8 +616,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** The glass pills over the content: the back and done buttons, the menu's pill, and screens' own glass children. */
     @Override
     public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
-        if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
-            addButtonOcclusion(backButton, shapes);
+        final View leftGlassButton = leftGlassAnchor != null ? leftGlassAnchor : backButton;
+        if (glassBack != null && leftGlassButton.getVisibility() == VISIBLE && leftGlassButton.getAlpha() > 0) {
+            addButtonOcclusion(leftGlassButton, shapes);
         }
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
             addButtonOcclusion(doneButton, shapes);

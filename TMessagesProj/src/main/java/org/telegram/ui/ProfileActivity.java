@@ -13696,6 +13696,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 case VIEW_TYPE_TEXT_DETAIL_MULTILINE_2:
                 case VIEW_TYPE_TEXT_DETAIL:
                     TextDetailCell detailCell = (TextDetailCell) holder.itemView;
+                    detailCell.textView.allowClickSpoilers = true;
                     boolean containsQr = false;
                     boolean containsGift = false;
                     if (position == birthdayRow) {
@@ -13740,7 +13741,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             phoneNumber = null;
                         }
                         isFragmentPhoneNumber = phoneNumber != null && phoneNumber.matches("888\\d{8}");
-                        detailCell.setTextAndValue(text, LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), false);
+                        CharSequence phoneDisplay = text;
+                        boolean hidden = isOriPhoneHidden() && phoneNumber != null;
+                        detailCell.textView.allowClickSpoilers = !hidden;
+                        if (hidden) {
+                            // Use placeholder digits beneath the spoiler so accessibility cannot expose the number.
+                            SpannableStringBuilder masked = new SpannableStringBuilder(text.replaceAll("[0-9]", "0"));
+                            org.telegram.ui.Components.TextStyleSpan.TextStyleRun run = new org.telegram.ui.Components.TextStyleSpan.TextStyleRun();
+                            run.flags = org.telegram.ui.Components.TextStyleSpan.FLAG_STYLE_SPOILER;
+                            masked.setSpan(new org.telegram.ui.Components.TextStyleSpan(run), 0, masked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            phoneDisplay = masked;
+                        }
+                        detailCell.setTextAndValue(phoneDisplay, LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), false);
                     } else if (position == noteRow) {
                         final TLRPC.UserFull userInfo = getMessagesController().getUserFull(userId);
                         if (userInfo == null) return;
@@ -16528,6 +16540,47 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return true;
     }
 
+    private boolean isOriPhoneHidden() {
+        return myProfile && getMessagesController().getMainSettings().getBoolean("origram_hide_profile_phone_" + userId, false);
+    }
+
+    private void toggleOriPhoneHidden() {
+        getMessagesController().getMainSettings().edit()
+            .putBoolean("origram_hide_profile_phone_" + userId, !isOriPhoneHidden()).apply();
+        if (listAdapter != null && phoneRow >= 0) listAdapter.notifyItemChanged(phoneRow);
+    }
+
+    private void editOriPersonalChannel(TLRPC.UserFull userFull) {
+        UserInfoActivity.AdminedChannelsFetcher channels = new UserInfoActivity.AdminedChannelsFetcher(currentAccount, true);
+        ChooseChannelFragment picker = new ChooseChannelFragment(channels, userFull.personal_channel_id, chat -> {
+            long selected = chat == null ? 0 : chat.id;
+            if (selected == userFull.personal_channel_id) return;
+            TL_account.updatePersonalChannel req = new TL_account.updatePersonalChannel();
+            req.channel = chat == null ? new TLRPC.TL_inputChannelEmpty() : MessagesController.getInputChannel(chat);
+            getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (err != null) {
+                    BulletinFactory.showError(err);
+                    return;
+                }
+                if (!(res instanceof TLRPC.TL_boolTrue)) {
+                    BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnknownError)).show();
+                    return;
+                }
+                userFull.personal_channel_id = selected;
+                userFull.personal_channel_message = 0;
+                if (selected != 0) userFull.flags2 |= 64;
+                else userFull.flags2 &= ~64;
+                getMessagesStorage().updateUserInfo(userFull, false);
+                profileChannelMessageFetcher = null;
+                getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, userId, userFull);
+                getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+            }));
+        });
+        picker.setCurrentAccount(currentAccount);
+        channels.fetch();
+        presentFragment(picker);
+    }
+
     private boolean editRow(View view, int position) {
         if (!myProfile) return false;
 
@@ -16662,6 +16715,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             itemOptions.add(R.drawable.menu_storage_path, getString(R.string.ProfilePhoneEdit), () -> {
                 presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
             });
+            boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+            itemOptions.add(R.drawable.msg_archive_hide,
+                isOriPhoneHidden() ? (ru ? "Показать номер" : "Show number") : (ru ? "Скрыть номер" : "Hide number"),
+                this::toggleOriPhoneHidden);
         } else if (position == birthdayRow) {
             itemOptions.add(R.drawable.msg_edit, getString(R.string.ProfileBirthdayChange), () -> {
                 showDialog(AlertsCreator.createBirthdayPickerDialog(getContext(), getString(R.string.EditProfileBirthdayTitle), getString(R.string.EditProfileBirthdayButton), userFull.birthday, birthday -> {
@@ -16744,9 +16801,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     AndroidUtilities.addToClipboard("https://" + getMessagesController().linkPrefix + "/" + ChatObject.getPublicUsername(channel));
                 });
             }
-            itemOptions.add(R.drawable.msg_edit, getString(R.string.ProfileChannelChange), () -> {
-                presentFragment(new UserInfoActivity());
-            });
+            itemOptions.add(R.drawable.msg_edit, getString(R.string.ProfileChannelChange), () -> editOriPersonalChannel(userFull));
             itemOptions.add(R.drawable.msg_delete, getString(R.string.Remove), true, () -> {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(LocaleController.getString(R.string.ProfileChannelClearTitle));
