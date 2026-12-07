@@ -2149,7 +2149,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile media = tile("Медиа", "Media", 3, 0xFF5C9CD1, true);
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, "Альбомы", "Albums", true, false,
                 () -> android.widget.Toast.makeText(context, russian ? "Альбомы в разработке" : "Albums coming soon", android.widget.Toast.LENGTH_SHORT).show());
-            albums.setValue("0");
             addWeighted(contentRow, withCorners(media, null, albums), 1f, false);
 
             heading("Система и безопасность", "System & security");
@@ -2160,7 +2159,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 () -> showFutureSection("Звуки", "Sounds",
                     "Здесь появятся пользовательские звуки для звонков, голосовых сообщений и других сценариев.",
                     "Custom sounds for calls, voice messages and other uses will appear here."));
-            sounds.setValue("0");
             FrameLayout notificationGroup = new FrameLayout(context);
             notificationGroup.addView(notificationsTile, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             notificationGroup.addView(sounds, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.TOP | Gravity.RIGHT));
@@ -2187,7 +2185,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             LinearLayout sixth = row(100);
             Tile premiumTile = tile("Premium", "Premium", 14, 0xFFB098E0, false);
             premiumTile.setOnClickListener(v -> openPremium.run());
-            CornerButton business = cornerButton(17, 0xFF85A9D0, "Бизнес", "Business", false, true, openBusiness);
+            CornerButton business = cornerButton(17, 0xFF85A9D0, "Бизнес", "Business", false, false, openBusiness);
             starsButton = cornerButton(18, 0xFFE0B66A, "Звёзды", "Stars", true, false, openStars);
             FrameLayout premiumGroup = withCorners(premiumTile, business, starsButton);
             freeFeaturesButton = new TextView(context) {
@@ -2233,10 +2231,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             LinearLayout seventh = row(48);
             Tile origramTile = tile("OriGram", "OriGram", 13, 0xFF659FCB, true);
             origramTile.setOnClickListener(v -> openUpdate.run());
-            addWeighted(seventh, origramTile, 3f, true);
+            addWeighted(seventh, origramTile, 3.25f, true);
             Tile helpTile = tile("Помощь", "Help", 15, 0xFF8DA8BA, true);
             helpTile.setOnClickListener(v -> openHelp.run());
-            addWeighted(seventh, helpTile, 2f, false);
+            addWeighted(seventh, helpTile, 1.75f, false);
             refreshStorage();
             updateColors();
         }
@@ -2276,7 +2274,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private void updateBatteryButton() {
             if (batteryButton == null) return;
-            batteryButton.setValue(batteryPercent < 0 ? "—" : batteryPercent + "%");
+            batteryButton.setValue(batteryPercent < 0 ? "" : batteryPercent + "%");
             if (batteryPercent < 0) return;
             int color = batteryPercent <= 50
                 ? mix(0xFFE26363, 0xFFE5BA56, batteryPercent / 50f)
@@ -2391,21 +2389,28 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 setContentDescription(name);
                 icon = new Glyph(context, type);
                 icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                addView(icon, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+                boolean hasValue = count || named;
+                if (hasValue) {
+                    addView(icon, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+                } else {
+                    addView(icon, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
+                }
                 value = new TextView(context);
                 value.setTextSize(TypedValue.COMPLEX_UNIT_SP, named ? 8 : 10);
                 value.setTypeface(AndroidUtilities.bold());
                 value.setIncludeFontPadding(false);
                 value.setGravity(Gravity.CENTER);
                 value.setSingleLine(true);
-                value.setText(count ? "—" : named ? name : "");
+                value.setText(named ? name : "");
                 value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, named ? 9 : 11, 1, TypedValue.COMPLEX_UNIT_SP);
-                addView(value, LayoutHelper.createFrame(named ? 34 : 40, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
+                if (hasValue) {
+                    addView(value, LayoutHelper.createFrame(named ? 34 : 40, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
+                }
             }
             void setValue(CharSequence text) {
                 value.setText(text);
-                setContentDescription(name + ": " + text);
+                setContentDescription(TextUtils.isEmpty(text) ? name : name + ": " + text);
             }
             void updateColors(int fill, int text, boolean dark) {
                 setBackground(flatRipple(fill, (text & 0x00FFFFFF) | 0x24000000, DEVICE_SIZE / 2));
@@ -2424,11 +2429,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void setMusicCount(int count) {
-            if (musicButton != null) musicButton.setValue(count < 0 ? "—" : Integer.toString(count));
+            if (musicButton != null) musicButton.setValue(count < 0 ? "" : Integer.toString(count));
         }
 
         void setDeviceCount(int count) {
-            if (deviceButton != null) deviceButton.setValue(count < 0 ? "—" : Integer.toString(count));
+            if (deviceButton != null) deviceButton.setValue(count < 0 ? "" : Integer.toString(count));
         }
 
         private TextView[] accountMetricViews() {
@@ -2466,7 +2471,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void refreshAccountDetails(int account) {
             if (blockedInfo != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
-                blockedInfo.setText((russian ? "В ЧС: " : "Blocked: ") + (count < 0 ? "—" : Integer.toString(count)));
+                blockedInfo.setText(count < 0 ? "" : (russian ? "В ЧС: " : "Blocked: ") + count);
             }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
@@ -2474,11 +2479,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 for (MessagesController.DialogFilter filter : controller.getDialogFilters()) {
                     if (!filter.isDefault()) count++;
                 }
-                foldersButton.setValue(controller.dialogFiltersLoaded ? Integer.toString(count) : count > 0 ? Integer.toString(count) : "—");
+                foldersButton.setValue(controller.dialogFiltersLoaded ? Integer.toString(count) : "");
             }
             if (languageButton != null) {
                 Locale locale = LocaleController.getInstance().getCurrentLocale();
-                languageButton.setValue(locale == null ? "—" : locale.getLanguage().toUpperCase(Locale.ROOT));
+                languageButton.setValue(locale == null ? "" : locale.getLanguage().toUpperCase(Locale.ROOT));
             }
             if (notificationsInfo != null) {
                 NotificationsController controller = NotificationsController.getInstance(account);
@@ -2569,7 +2574,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (starsButton == null) return;
             StarsController controller = StarsController.getInstance(account);
             TL_stars.StarsAmount balance = controller.getBalance();
-            String value = "—";
+            String value = "";
             if (controller.balanceAvailable() && balance != null) {
                 value = java.math.BigDecimal.valueOf(balance.amount)
                     .add(java.math.BigDecimal.valueOf(balance.nanos, 9)).stripTrailingZeros().toPlainString();
@@ -2794,7 +2799,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 label.setMaxLines(2);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setIncludeFontPadding(false);
-                label.setGravity(Gravity.START | Gravity.TOP);
+                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) {
                     label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
@@ -2804,7 +2809,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 // One horizontal layout for every tile: icon, then title and optional metrics.
                 LinearLayout content = new LinearLayout(context);
                 content.setOrientation(HORIZONTAL);
-                content.setGravity((compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.START);
+                content.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 int inset = compact ? 9 : 10;
                 int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
@@ -2815,7 +2820,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     inset, topInset, rightInset, compact ? 0 : 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
-                iconParams.gravity = compact ? Gravity.CENTER_VERTICAL : Gravity.TOP;
+                iconParams.gravity = type == 13 ? Gravity.TOP : Gravity.CENTER_VERTICAL;
                 iconParams.topMargin = 0;
                 content.addView(glyph, iconParams);
                 LinearLayout details = new LinearLayout(context);
@@ -2823,7 +2828,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                 // Compact tiles retain two lines for long localized labels.
-                label.setGravity(Gravity.START | (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP));
+                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(type == 10 ? 24 : 36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
@@ -2832,7 +2837,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     }
                     details.addView(versionStatus, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(16)));
-                    label.getLayoutParams().height = dp(20);
+                    label.getLayoutParams().height = dp(iconSize);
                     updateBadge = metric(context, 12);
                     updateBadge.setText("!");
                     updateBadge.setTypeface(AndroidUtilities.bold());
@@ -2870,7 +2875,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     premiumInfo = metric(context, 12);
                     premiumInfo.setSingleLine(false);
                     premiumInfo.setMaxLines(3);
-                    premiumInfo.setGravity(Gravity.END | Gravity.TOP);
+                    premiumInfo.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                     if (Build.VERSION.SDK_INT >= 26) premiumInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, dp(40), 1.7f);
                     infoParams.setMarginStart(dp(8));
