@@ -1354,6 +1354,119 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
+        // Only a bounded, decoration-only image crosses the account boundary.
+        private Bitmap previousAccountDecoration;
+        private final Paint accountDecorationPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF accountDecorationRect = new RectF();
+        private long decorationInstalledAt, decorationFadeAt;
+        private boolean capturingAccountDecoration;
+        private float accountDecorationAlpha;
+
+        private int decorationHeight() {
+            final int height = ActionBar.getCurrentActionBarHeight()
+                    + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
+            return Math.max(0, Math.min(getHeight(),
+                    (int) ((height + extraHeight + searchTransitionOffset) * (1f - mediaHeaderAnimationProgress))));
+        }
+
+        private Bitmap captureAccountDecoration() {
+            final int width = getWidth(), height = decorationHeight();
+            if (width <= 0 || height <= 0 || !isAttachedToWindow()) return null;
+            final long timing = OriGramJankProfiler.beginOperation();
+            try {
+                final float scale = Math.min(1f, 720f / Math.max(width, height));
+                final Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(width * scale)),
+                        Math.max(1, Math.round(height * scale)), Bitmap.Config.ARGB_8888);
+                final Canvas canvas = new Canvas(bitmap);
+                canvas.scale(bitmap.getWidth() / (float) width, bitmap.getHeight() / (float) height);
+                capturingAccountDecoration = true;
+                final int backgroundSave = canvas.save();
+                try {
+                    onDraw(canvas);
+                } catch (RuntimeException e) {
+                    // Hardware-only images can fail in a software canvas. Keep the gradient.
+                    canvas.restoreToCount(backgroundSave);
+                    bitmap.eraseColor(Color.TRANSPARENT);
+                    final boolean wasCapturing = capturing;
+                    capturing = true;
+                    final int fallbackSave = canvas.save();
+                    try {
+                        onDraw(canvas);
+                    } finally {
+                        canvas.restoreToCount(fallbackSave);
+                        capturing = wasCapturing;
+                    }
+                }
+                if (canvas.getSaveCount() > backgroundSave) canvas.restoreToCount(backgroundSave);
+                if (giftsView != null && giftsView.getWidth() > 0 && giftsView.getHeight() > 0) {
+                    final int[] from = new int[2], to = new int[2];
+                    giftsView.getLocationOnScreen(from);
+                    getLocationOnScreen(to);
+                    final int save = canvas.save();
+                    try {
+                        canvas.translate(from[0] - to[0], from[1] - to[1]);
+                        giftsView.draw(canvas);
+                    } catch (RuntimeException e) {
+                        FileLog.e(e);
+                    } finally {
+                        canvas.restoreToCount(save);
+                    }
+                }
+                return bitmap;
+            } catch (RuntimeException | OutOfMemoryError e) {
+                FileLog.e(e);
+                return null;
+            } finally {
+                capturingAccountDecoration = false;
+                OriGramJankProfiler.endOperation("profile.captureDecoration", timing);
+            }
+        }
+
+        private void installAccountDecoration(Bitmap bitmap) {
+            if (bitmap == null) return;
+            previousAccountDecoration = bitmap;
+            accountDecorationAlpha = 1f;
+            decorationInstalledAt = SystemClock.uptimeMillis();
+            decorationFadeAt = 0;
+            if (giftsView != null) giftsView.setAccountTransitionAlpha(0f);
+            invalidate();
+        }
+
+        private void clearAccountDecoration() {
+            if (previousAccountDecoration == null) return;
+            previousAccountDecoration = null;
+            accountDecorationAlpha = 0f;
+            decorationFadeAt = 0;
+            if (giftsView != null) giftsView.setAccountTransitionAlpha(1f);
+            invalidate();
+        }
+
+        private void drawAccountDecoration(Canvas canvas, int height) {
+            if (previousAccountDecoration == null || height <= 0) return;
+            if (!capturing && !capturingAccountDecoration) {
+                final long now = SystemClock.uptimeMillis();
+                // Wait briefly for staged decorations, but never indefinitely for network images.
+                if (decorationFadeAt == 0 && (((!deferProfileDecorations || profileRevealStage >= 3)
+                        && !hasPendingBackgroundEmoji && (!hasEmoji || isEmojiLoaded()))
+                        || now - decorationInstalledAt >= 240L)) {
+                    decorationFadeAt = now;
+                }
+                if (decorationFadeAt != 0) {
+                    final float progress = Math.min(1f, (now - decorationFadeAt) / 320f);
+                    accountDecorationAlpha = 1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(progress);
+                    if (progress >= 1f) {
+                        clearAccountDecoration();
+                        return;
+                    }
+                }
+                if (giftsView != null) giftsView.setAccountTransitionAlpha(1f - accountDecorationAlpha);
+                postInvalidateOnAnimation();
+            }
+            accountDecorationPaint.setAlpha(Math.round(255f * accountDecorationAlpha));
+            accountDecorationRect.set(0, 0, getWidth(), height);
+            canvas.drawBitmap(previousAccountDecoration, null, accountDecorationRect, accountDecorationPaint);
+        }
+
         private boolean emojiLoaded;
 
         private boolean isEmojiLoaded() {
@@ -1397,7 +1510,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if (!capturing) {
+            if (!capturing && !capturingAccountDecoration) {
                 // the capture records this view's drawing, not its node
                 glassEngine.invalidate();
             }
@@ -1433,7 +1546,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         canvas.restore();
                     }
                 }
-                if (previousTransitionFragment != null) {
+                drawAccountDecoration(canvas, y1);
+                if (!capturingAccountDecoration && previousTransitionFragment != null) {
                     ActionBar actionBar = previousTransitionFragment.getActionBar();
                     ActionBarMenu menu = actionBar.menu;
                     // where the chat shows its menu: the menu is deeper in its header than a child of the action bar
@@ -2342,6 +2456,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             // Rebuild account-bound fragments instead of changing currentAccount on an existing profile.
             final boolean keepTab = hasMainTabs;
+            final Bitmap oldDecoration = topView != null ? topView.captureAccountDecoration() : null;
             try {
                 MainTabsActivity[] tabs = new MainTabsActivity[1];
                 launch.switchToAccount(account, true, ignored -> {
@@ -2352,6 +2467,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (UserConfig.selectedAccount != account) return;
                 if (keepTab && tabs[0] != null) {
                     tabs[0].openProfileFromSettings();
+                    BaseFragment visible = tabs[0].getCurrentVisibleFragment();
+                    if (visible instanceof ProfileActivity) {
+                        ProfileActivity profile = (ProfileActivity) visible;
+                        if (profile.currentAccount == account && profile.topView != null) {
+                            profile.topView.installAccountDecoration(oldDecoration);
+                        }
+                    }
                 } else {
                     Bundle args = new Bundle();
                     args.putLong("user_id", UserConfig.getInstance(account).getClientUserId());
@@ -2359,6 +2481,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     ProfileActivity next = new ProfileActivity(args);
                     next.setCurrentAccount(account);
                     launch.presentFragment(next, false, true);
+                    if (next.currentAccount == account && next.topView != null) {
+                        next.topView.installAccountDecoration(oldDecoration);
+                    }
                 }
             } catch (RuntimeException e) {
                 FileLog.e(e);
@@ -2705,6 +2830,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void destroyProfile() {
         cancelProfileReveal();
+        if (topView != null) topView.clearAccountDecoration();
         if (profileAccountSwipe != null) profileAccountSwipe.reset();
         OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onFragmentDestroy();
@@ -10378,6 +10504,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         super.onBecomeFullyHidden();
         fullyVisible = false;
         cancelProfileReveal();
+        if (topView != null) topView.clearAccountDecoration();
     }
 
     public void setPlayProfileAnimation(int type) {
@@ -16215,6 +16342,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void createProfileGiftDecorationInternal(Context context) {
         if (giftsView != null || avatarContainer2 == null || avatarImage == null) return;
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
+        if (topView != null && topView.previousAccountDecoration != null) {
+            giftsView.setAccountTransitionAlpha(1f - topView.accountDecorationAlpha);
+        }
         avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
 

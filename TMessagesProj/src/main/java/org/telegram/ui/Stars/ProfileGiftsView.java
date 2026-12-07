@@ -48,6 +48,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private final Theme.ResourcesProvider resourcesProvider;
 
     private boolean active = true;
+    private float accountTransitionAlpha = 1f;
+
+    public void setAccountTransitionAlpha(float alpha) {
+        alpha = Utilities.clamp01(alpha);
+        if (Math.abs(accountTransitionAlpha - alpha) > .001f) {
+            accountTransitionAlpha = alpha;
+            invalidate();
+        }
+    }
+
     public void setActive(boolean f) {
         this.active = f;
     }
@@ -403,7 +413,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final Gift gift = gifts.get(i);
             final float enter = gift.animatedFloat.set(1.0f);
             float scale = lerp(0.5f, 1.0f, enter);
-            final float alpha = enter * (1.0f - expandProgress) * (1.0f - actionBarProgress) * (closedAlpha);
+            final float alpha = enter * (1.0f - expandProgress) * (1.0f - actionBarProgress) * closedAlpha * accountTransitionAlpha;
 
             float gx, gy;
             float delayValue;
