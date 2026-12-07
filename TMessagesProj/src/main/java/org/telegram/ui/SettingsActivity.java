@@ -331,7 +331,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
-        otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
+        otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
+            .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
 
         search = new ProfileActivity.SearchAdapter(this, context) {
             @Override
@@ -1022,11 +1023,88 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openOrigramUpdate() {
-        if (OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
-            OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged);
-        } else {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
+        boolean ru = locale != null && "ru".equals(locale.getLanguage());
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        builder.setTitle("OriGram");
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(6), dp(20), dp(16));
+        TextView version = new TextView(context);
+        version.setTextSize(17);
+        version.setTypeface(AndroidUtilities.bold());
+        version.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        version.setText((ru ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
+        panel.addView(version);
+        TextView changes = new TextView(context);
+        changes.setTextSize(14);
+        changes.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
+        changes.setPadding(0, dp(8), 0, dp(12));
+        panel.addView(changes);
+        TextView status = new TextView(context);
+        status.setTextSize(15);
+        status.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        status.setPadding(0, dp(4), 0, dp(12));
+        panel.addView(status);
+        TextView check = new TextView(context);
+        check.setGravity(Gravity.CENTER);
+        check.setTypeface(AndroidUtilities.bold());
+        check.setTextSize(15);
+        check.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
+        check.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_windowBackgroundGray), 0x22000000, 12));
+        panel.addView(check, new LinearLayout.LayoutParams(-1, dp(46)));
+        TextView install = new TextView(context);
+        install.setGravity(Gravity.CENTER);
+        install.setTypeface(AndroidUtilities.bold());
+        install.setTextSize(15);
+        install.setText(ru ? "Обновить" : "Update");
+        install.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
+        install.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_featuredStickers_addButton), 0x22000000, 12));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, dp(46));
+        ip.topMargin = dp(8);
+        panel.addView(install, ip);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.addView(panel);
+        builder.setCustomView(scroll);
+        BottomSheet sheet = builder.create();
+        Runnable refresh = () -> {
+            String notes = OriGramSystemIconInstaller.getInstalledChanges(currentAccount);
+            changes.setText((ru ? "Изменения версии" : "Version changes") + "\n" +
+                (TextUtils.isEmpty(notes) ? (ru ? "Описание пока недоступно" : "Release notes unavailable") : notes));
+            int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
+            boolean available = state == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
+            String value;
+            if (available) {
+                value = (ru ? "Доступно обновление " : "Update available: ") + OriGramSystemIconInstaller.getAvailableVersion(currentAccount);
+                String next = OriGramSystemIconInstaller.getAvailableChanges(currentAccount);
+                if (!TextUtils.isEmpty(next)) value += "\n" + next;
+            } else if (state == OriGramSystemIconInstaller.UPDATE_CHECKING) value = ru ? "Проверка обновлений…" : "Checking for updates…";
+            else if (state == OriGramSystemIconInstaller.UPDATE_CURRENT) value = ru ? "Установлена последняя версия" : "You are up to date";
+            else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ru ? "Не удалось проверить обновления" : "Could not check for updates";
+            else value = ru ? "Обновления ещё не проверены" : "Updates not checked yet";
+            status.setText(value);
+            check.setText(ru ? "Проверить обновления" : "Check for updates");
+            check.setEnabled(state != OriGramSystemIconInstaller.UPDATE_CHECKING);
+            check.setAlpha(check.isEnabled() ? 1f : .5f);
+            install.setVisibility(available ? View.VISIBLE : View.GONE);
+        };
+        check.setOnClickListener(v -> {
             OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, true);
+            refresh.run();
+        });
+        install.setOnClickListener(v -> {
+            sheet.dismiss();
+            AndroidUtilities.runOnUIThread(() -> OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged), 300);
+        });
+        OriGramSystemIconInstaller.addUpdateListener(refresh);
+        if (showDialog(sheet, dialog -> OriGramSystemIconInstaller.removeUpdateListener(refresh)) == null) {
+            OriGramSystemIconInstaller.removeUpdateListener(refresh);
+            return;
         }
+        refresh.run();
+        OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, false);
     }
 
     private void openMosaicHelp() {
@@ -1356,7 +1434,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private ArrayList<Integer> accountNumbers = new ArrayList<>();
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (searchItem.isSearchFieldVisible2()) {
             items.add(UItem.asSpace(ActionBar.getCurrentActionBarHeight()));
@@ -1368,23 +1445,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         oriSettingsMosaic.updateVersionStatus(currentAccount);
         oriSettingsMosaic.refreshStars(currentAccount);
         items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
-
-        accountNumbers.clear();
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (UserConfig.getInstance(a).isClientActivated() && currentAccount != a) {
-                accountNumbers.add(a);
-            }
-        }
-        Collections.sort(accountNumbers, (o1, o2) -> {
-            long l1 = UserConfig.getInstance(o1).loginTime;
-            long l2 = UserConfig.getInstance(o2).loginTime;
-            if (l1 > l2) {
-                return 1;
-            } else if (l1 < l2) {
-                return -1;
-            }
-            return 0;
-        });
 
         final Set<String> suggestions = getMessagesController().pendingSuggestions;
         if (suggestions.contains("PREMIUM_GRACE")) {
@@ -1423,14 +1483,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     getMessagesController().removeSuggestion(0, "VALIDATE_PASSWORD");
                 }
             ));
-            items.add(UItem.asShadow(null));
-        }
-
-        if (accountNumbers.size() > 0) {
-            items.add(UItem.asHeader(getString(R.string.SettingsAccounts)));
-            for (int i = 0; i < accountNumbers.size(); ++i) {
-                items.add(AccountCell.Factory.of(i, accountNumbers.get(i)));
-            }
             items.add(UItem.asShadow(null));
         }
 
@@ -1720,6 +1772,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private StorageMeter storageMeter;
         private TextView starsInfo;
         private TextView versionStatus;
+        private TextView updateBadge;
         private final boolean russian;
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
@@ -1896,7 +1949,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (Build.VERSION.SDK_INT >= 26) deviceCount.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
             deviceButton.addView(deviceCount, LayoutHelper.createFrame(36, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
             group.addView(deviceButton, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE,
-                Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)));
+                Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)));
             return group;
         }
 
@@ -1942,6 +1995,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
             }
             if (!TextUtils.equals(value, versionStatus.getText())) versionStatus.setText(value);
+            if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasVisibleUpdate(account) ? View.VISIBLE : View.GONE);
         }
 
         void refreshStars(int account) {
@@ -2068,23 +2122,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 // One horizontal layout for every tile: icon, then title and optional metrics.
                 LinearLayout content = new LinearLayout(context);
                 content.setOrientation(HORIZONTAL);
-                content.setGravity(Gravity.CENTER_VERTICAL);
+                content.setGravity(Gravity.TOP | Gravity.END);
                 content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 int inset = compact ? 9 : 10;
                 int iconSize = type == 0 ? 34 : (type == 5 || type == 9 || type == 4 ? 29 : 24);
-                int topInset = cutout ? 38 : 4;
-                addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL,
-                    inset, topInset, inset, 4));
+                int topInset = compact ? 5 : 10;
+                addView(content, LayoutHelper.createFrame(type == 9 || type == 13 ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT,
+                    LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, inset, topInset, inset, 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
+                iconParams.gravity = Gravity.TOP;
+                iconParams.topMargin = dp(3);
                 content.addView(glyph, iconParams);
                 LinearLayout details = new LinearLayout(context);
                 details.setOrientation(VERTICAL);
                 details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                content.addView(details, type == 9 || type == 13
+                    ? new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                    : new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
                 // A fixed two-line measuring box makes autosizing work in the narrow tiles.
                 label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(36)));
+                details.addView(label, new LinearLayout.LayoutParams(type == 9 || type == 13 ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT, dp(36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
                     versionStatus.setText((russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
@@ -2093,6 +2151,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                     details.addView(versionStatus, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(16)));
                     label.getLayoutParams().height = dp(24);
+                    updateBadge = metric(context, 12);
+                    updateBadge.setText("!");
+                    updateBadge.setTypeface(AndroidUtilities.bold());
+                    updateBadge.setGravity(Gravity.CENTER);
+                    updateBadge.setTextColor(0xFFFFFFFF);
+                    updateBadge.setBackground(round(0xFFE26363, 10));
+                    updateBadge.setVisibility(View.GONE);
+                    updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    addView(updateBadge, LayoutHelper.createFrame(19, 19, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 7, 7));
                 } else if (type == 9) {
                     storageInfo = metric(context, 11);
                     if (Build.VERSION.SDK_INT >= 26) {
@@ -2117,7 +2184,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             public boolean onTouchEvent(MotionEvent event) {
                 if (cutout && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     float cx = LocaleController.isRTL ? dp(DEVICE_SIZE) / 2f : getWidth() - dp(DEVICE_SIZE) / 2f;
-                    float cy = dp(DEVICE_SIZE) / 2f;
+                    float cy = getHeight() - dp(DEVICE_SIZE) / 2f;
                     float dx = event.getX() - cx;
                     float dy = event.getY() - cy;
                     float r = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
@@ -2163,7 +2230,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     dp(19), dp(19), android.graphics.Path.Direction.CW);
                 float half = dp(DEVICE_SIZE) / 2f;
                 float cx = LocaleController.isRTL ? bounds.left + half : bounds.right - half;
-                cut.addCircle(cx, bounds.top + half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
+                cut.addCircle(cx, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                 shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
             }
 
