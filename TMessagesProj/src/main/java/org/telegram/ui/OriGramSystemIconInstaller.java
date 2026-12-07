@@ -40,6 +40,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private static final long BUILD_CHANNEL = 4324232598L;
     private static OriGramSystemIconInstaller active;
     private static final java.util.HashMap<Integer, UpdateOffer> offers = new java.util.HashMap<>();
+    private static final java.util.HashMap<Integer, String> installedChanges = new java.util.HashMap<>();
+
+    public static String getInstalledChanges(int account) { return installedChanges.get(account); }
+    public static String getAvailableChanges(int account) { UpdateOffer offer = offers.get(account); return offer == null ? null : offer.changes; }
     private boolean backgroundCheck;
     private boolean checkingCatalog;
     public static final int UPDATE_UNKNOWN = 0, UPDATE_CHECKING = 1, UPDATE_CURRENT = 2,
@@ -65,8 +69,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static int getUpdateState(int account) {
-        if (offers.containsKey(account)) return UPDATE_AVAILABLE;
         if (active != null && active.account == account && active.checkingCatalog) return UPDATE_CHECKING;
+        if (offers.containsKey(account)) return UPDATE_AVAILABLE;
         Integer result = lastCheckResults.get(account);
         return result == null ? UPDATE_UNKNOWN : result;
     }
@@ -345,6 +349,11 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                             String ver = base.group(1), commit = base.group(2);
                             long time = Long.parseLong(catalog.group(1));
                             int relation = compareVersions(ver, BuildVars.ORIGRAM_VERSION);
+                            if (commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT)) {
+                                for (String line : item.message.split("\\n")) {
+                                    if (line.startsWith("Изменения: ")) { installedChanges.put(account, line.substring("Изменения: ".length())); break; }
+                                }
+                            }
                             if (commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT) || relation < 0
                                     || (relation == 0 && (currentTime == 0 || time <= currentTime))) continue;
                             if (newest != null && (compareVersions(ver, updateVersion) < 0
