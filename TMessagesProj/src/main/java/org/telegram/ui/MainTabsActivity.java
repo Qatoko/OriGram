@@ -886,7 +886,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
-            return new SettingsActivity(args);
+            SettingsActivity settings = new SettingsActivity(args);
+            settings.setOpenProfileTab(() -> {
+                if (viewPager == null || viewPager.isManualScrolling() || viewPager.isTouch()) return;
+                if (viewPager.getCurrentPosition() != POSITION_PROFILE) {
+                    selectTab(POSITION_PROFILE, true);
+                    viewPager.scrollToPosition(POSITION_PROFILE);
+                }
+            });
+            return settings;
         } else if (position == positionChats()) {
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);

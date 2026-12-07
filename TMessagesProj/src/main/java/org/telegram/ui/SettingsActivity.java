@@ -199,9 +199,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ProfileGooeyView avatarGooey;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
-    private FrameLayout cameraButton;
-    private FrameLayout cameraBackground;
-    private ImageView cameraImageView;
+    private Runnable openProfileTab;
     private TextView titleView;
     private TextView subtitleView;
     private TextView versionView;
@@ -211,6 +209,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private View actionBarFadeView;
 
     private int versionViewPressCount = 0;
+
+    void setOpenProfileTab(Runnable callback) {
+        openProfileTab = callback;
+    }
 
     public SettingsActivity() {
         this(null);
@@ -390,19 +392,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
         topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
+        avatarTouchView.setContentDescription(getString(R.string.MainTabsProfile));
         avatarTouchView.setOnClickListener(v -> {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
-            if (user == null) {
-                user = UserConfig.getInstance(currentAccount).getCurrentUser();
-            }
-            if (user == null) {
+            if (openProfileTab != null) {
+                openProfileTab.run();
                 return;
             }
-            imageUpdater.openMenu(user.photo != null && user.photo.photo_big != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty), () -> {
-                MessagesController.getInstance(currentAccount).deleteUserPhoto(null);
-            }, dialog -> {
-
-            }, 0);
+            Bundle args = new Bundle();
+            args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
+            args.putBoolean("my_profile", true);
+            presentFragment(new ProfileActivity(args));
         });
         ScaleStateListAnimator.apply(avatarTouchView);
         topView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateAvatarHide());
@@ -445,23 +444,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarProgressView.setNoProgress(false);
         avatarContainer.addView(avatarProgressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         showAvatarProgress(false, false);
-
-        cameraButton = new FrameLayout(context);
-        ThemeBind.fillBackground(cameraButton, Theme.createCircleDrawable(dp(32), getThemedColor(Theme.key_windowBackgroundGray)), ThemeBind.of(Theme.key_windowBackgroundGray), getResourceProvider());
-        cameraButton.setPadding(dp(2), dp(2), dp(2), dp(2));
-        cameraBackground = new FrameLayout(context);
-        ThemeBind.fillBackground(cameraBackground, Theme.createCircleDrawable(dp(30), getThemedColor(Theme.key_featuredStickers_addButton)), ThemeBind.of(Theme.key_featuredStickers_addButton), getResourceProvider());
-        cameraImageView = new ImageView(context);
-        cameraImageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        cameraImageView.setImageResource(R.drawable.filled_premium_camera);
-        cameraBackground.addView(cameraImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
-        cameraButton.addView(cameraBackground, LayoutHelper.createFrame(30, 30));
-        // over the avatar, so it scales and hides with it; its touches go to the place of the avatar in the list
-        // over the avatar layer, not in it: the goo is made of the avatar only. It follows the avatar
-        // (at its bottom right, past its edge), its touches go to the place of the avatar in the list
-        cameraButton.setPivotX(0);
-        cameraButton.setPivotY(0);
-        contentView.addView(cameraButton, contentView.indexOfChild(avatarGooey) + 1, LayoutHelper.createFrame(34, 34, Gravity.LEFT | Gravity.TOP));
 
         titleView = new TextView(context);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
@@ -708,7 +690,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (avatarHideShown != 0) {
                 avatarHideShown = 0;
                 avatarGooey.setHideProgress(1f);
-                cameraButton.setAlpha(0f);
             }
             return;
         }
@@ -736,11 +717,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer.setScaleY(scale);
         avatarContainer.setTranslationX(translationX);
         avatarContainer.setTranslationY(centerY - size * scale / 2f);
-        cameraButton.setAlpha(alpha * MathUtils.clamp(AndroidUtilities.ilerp(shown, 0.75f, 1f), 0f, 1f));
-        cameraButton.setScaleX(scale);
-        cameraButton.setScaleY(scale);
-        cameraButton.setTranslationX(translationX + dp(60) * scale);
-        cameraButton.setTranslationY(centerY - size * scale / 2f + dp(60) * scale);
         avatarGooey.setHideProgress(1f - shown);
     }
 
@@ -1165,7 +1141,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Visual-only prototype. The standard settings items and their routing are untouched.
     private static final class OriSettingsMosaic extends LinearLayout {
-        static final int HEIGHT_DP = 654;
+        static final int HEIGHT_DP = 750;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 8;
         private static final int GAP = 8;
@@ -1184,7 +1160,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Locale locale = LocaleController.getInstance().getCurrentLocale();
             russian = locale != null && "ru".equals(locale.getLanguage());
             setOrientation(VERTICAL);
-            setPadding(dp(12), dp(4), dp(12), dp(8));
+            setPadding(dp(18), dp(10), dp(18), dp(14));
 
             LinearLayout first = row(138);
             addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false), 3f, true);
@@ -1212,8 +1188,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(fifth, tile("Язык", "Language", 11, 0xFF70AE94, false), 1.8f, true);
             addWeighted(fifth, tile("Доступность", "Accessibility", 12, 0xFFAD8FCB, false), 3f, false);
 
-            LinearLayout sixth = row(64);
-            addWeighted(sixth, tile("OriGram", "OriGram", 13, 0xFF659FCB, true), 1f, false);
+            LinearLayout sixth = row(76);
+            addWeighted(sixth, tile("Premium", "Premium", 14, 0xFFB098E0, false), 3f, true);
+            addWeighted(sixth, tile("Помощь", "Help", 15, 0xFF8DA8BA, false), 2f, false);
+
+            LinearLayout seventh = row(64);
+            addWeighted(seventh, tile("OriGram", "OriGram", 13, 0xFF659FCB, true), 1f, false);
             refreshStorage();
             updateColors();
         }
@@ -1284,13 +1264,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            for (Tile tile : tiles) tile.updateColors(surface, text, dark);
+            int capsule = mix(surface, text, dark ? .045f : .035f);
+            setBackground(new android.graphics.drawable.InsetDrawable(round(capsule, 24),
+                dp(12), dp(4), dp(12), dp(8)));
+            // Drawable changes must not override our fixed mosaic insets.
+            setPadding(dp(18), dp(10), dp(18), dp(14));
+            for (Tile tile : tiles) tile.updateColors(capsule, text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
-                int fill = mix(surface, hue, dark ? .20f : .13f);
+                int fill = tileFill(capsule, hue, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 deviceButton.setBackground(ripple(fill, DEVICE_SIZE / 2, ink));
-                deviceGlyph.setColor(mix(hue, text, dark ? .33f : .25f));
+                deviceGlyph.setColor(tileAccent(hue, text, dark));
             }
         }
 
@@ -1351,6 +1336,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     else canvas.drawRoundRect(0, 0, w, getHeight(), r, r, paint);
                 }
             }
+        }
+
+        private static int tileFill(int surface, int hue, boolean dark) {
+            return mix(surface, mix(hue, 0xFF8599AE, .24f), dark ? .17f : .115f);
+        }
+
+        private static int tileAccent(int hue, int text, boolean dark) {
+            return mix(mix(hue, 0xFF8599AE, .12f), text, dark ? .33f : .25f);
         }
 
         private static int mix(int a, int b, float t) {
@@ -1421,7 +1414,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 17));
                     storageMeter = new StorageMeter(context);
                     addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 9));
-                } else if (type == 11 || type == 12) {
+                } else if (type == 11 || type == 12 || type == 14 || type == 15) {
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 31, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 5));
                 } else if (compact) {
@@ -1447,8 +1440,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
 
             void updateColors(int surface, int text, boolean dark) {
-                int fill = mix(surface, hue, dark ? .20f : .13f);
-                int accent = mix(hue, text, dark ? .33f : .25f);
+                int fill = tileFill(surface, hue, dark);
+                int accent = tileAccent(hue, text, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill),
@@ -1644,6 +1637,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 13: // send
                         addPath("M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z");
                         addPath("M20.7 3.3 9.34 14.66");
+                        break;
+                    case 14: // star
+                        addPath("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z");
+                        break;
+                    case 15: // life-buoy
+                        addCircle(12f, 12f, 10f, false);
+                        addPath("m4.93 4.93 4.24 4.24");
+                        addPath("m14.83 9.17 4.24-4.24");
+                        addPath("m14.83 14.83 4.24 4.24");
+                        addPath("m9.17 14.83-4.24 4.24");
+                        addCircle(12f, 12f, 4f, false);
                         break;
                 }
             }
