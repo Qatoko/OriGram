@@ -727,6 +727,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private ChatActivityContainer savedMessagesContainer;
     private BotPreviewsEditContainer botPreviewsContainer;
     public ProfileGiftsContainer giftsContainer;
+    private BlurredBackgroundDrawableViewFactory deferredGiftsFactory;
+    private int giftsButtonOffset;
     public ProfileStoriesCollectionTabs storiesContainer;
     private ChatUsersAdapter chatUsersAdapter;
     private ItemTouchHelper storiesReorder;
@@ -2336,19 +2338,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         if (profileActivity instanceof ProfileActivity) {
 
-            giftsContainer = new ProfileGiftsContainer(profileActivity, context, profileActivity.getCurrentAccount(), ((ProfileActivity) profileActivity).getDialogId(), resourcesProvider, iBlur3FactoryLiquidGlass) {
-                @Override
-                protected int processColor(int color) {
-                    return SharedMediaLayout.this.processColor(color);
-                }
-                @Override
-                protected void updatedReordering(boolean reordering) {
-                    setReorderSaveShown(reordering);
-                    updateOptionsSearch(true);
-                    onReorderingChanged();
-                }
-            };
-            updateGiftsPaddingTop();
+            deferredGiftsFactory = iBlur3FactoryLiquidGlass;
+            ProfileActivity profile = (ProfileActivity) profileActivity;
+            // Keep direct gift entry and other profile types on their original path.
+            if (!isSelf() || !isStoriesView() || this.initialTab == TAB_GIFTS
+                    || profile.openGifts || profile.openGiftsUpgradable || profile.openGiftsCollection > 0) {
+                ensureGiftsContainer();
+            }
 
             storiesContainer = new ProfileStoriesCollectionTabs(
                 context,
@@ -3619,6 +3615,51 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (storiesContainer != null && initialStoryAlbumId > 0) {
             storiesContainer.setInitialTabId(initialStoryAlbumId);
         }
+    }
+
+    private void ensureGiftsContainer() {
+        if (giftsContainer != null || deferredGiftsFactory == null || !(profileActivity instanceof ProfileActivity)) return;
+        final long timing = org.telegram.ui.OriGramJankProfiler.beginOperation();
+        try {
+        giftsContainer = new ProfileGiftsContainer(profileActivity, getContext(), profileActivity.getCurrentAccount(), ((ProfileActivity) profileActivity).getDialogId(), resourcesProvider, deferredGiftsFactory) {
+                @Override
+                protected int processColor(int color) {
+                    return SharedMediaLayout.this.processColor(color);
+                }
+                @Override
+                protected void updatedReordering(boolean reordering) {
+                    setReorderSaveShown(reordering);
+                    updateOptionsSearch(true);
+                    onReorderingChanged();
+                }
+        };
+        updateGiftsPaddingTop();
+            giftsContainer.setButtonOffset(giftsButtonOffset);
+            if (pagesFullscreen) giftsContainer.setOverscan(pagesOverscanTop, pagesOverscanBottom);
+            if (pagesGlassEngine != null) giftsContainer.setGlassEngine(pagesGlassEngine);
+            if (lastVisibleHeight > 0) giftsContainer.setVisibleHeight(lastVisibleHeight);
+        } finally {
+            org.telegram.ui.OriGramJankProfiler.endOperation("media.giftsContainer", timing);
+        }
+    }
+
+    public void setGiftsButtonOffset(int offset) {
+        giftsButtonOffset = offset;
+        if (giftsContainer != null) giftsContainer.setButtonOffset(offset);
+    }
+
+    private StarsController.GiftsList cachedProfileGifts() {
+        return StarsController.getInstance(profileActivity.getCurrentAccount()).getProfileGiftsList(dialog_id, false);
+    }
+
+    private long profileGiftEmojisHash() {
+        return giftsContainer != null ? giftsContainer.getLastEmojisHash()
+                : ProfileGiftsContainer.getLastEmojisHash(cachedProfileGifts());
+    }
+
+    private CharSequence profileGiftEmojis() {
+        return giftsContainer != null ? giftsContainer.getLastEmojis(null)
+                : ProfileGiftsContainer.getLastEmojis(cachedProfileGifts(), profileActivity.getCurrentAccount(), dialog_id, null);
     }
 
     protected boolean customTabs() {
@@ -5640,7 +5681,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (mediaPages[0].selectedType == TAB_BOT_PREVIEWS) {
             return botPreviewsContainer.getCurrentListView();
         }
-        if (mediaPages[0].selectedType == TAB_GIFTS) {
+        if (mediaPages[0].selectedType == TAB_GIFTS && giftsContainer != null) {
             return giftsContainer.getCurrentListView();
         }
         if (mediaPages[0].selectedType == TAB_SAVED_MESSAGES && savedMessagesContainer != null) {
@@ -6781,7 +6822,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         boolean hasEditBotPreviews = user != null && user.bot && user.bot_has_main_app && user.bot_can_edit;
         boolean hasBotPreviews = user != null && user.bot && !user.bot_can_edit && (userInfo != null && userInfo.bot_info != null && userInfo.bot_info.has_preview_medias) && !hasEditBotPreviews;
         boolean hasStories = (DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories();
-        boolean hasGifts = giftsContainer != null && (userInfo != null && userInfo.stargifts_count > 0 || info != null && info.stargifts_count > 0);
+        boolean hasGifts = (giftsContainer != null || deferredGiftsFactory != null)
+                && (userInfo != null && userInfo.stargifts_count > 0 || info != null && info.stargifts_count > 0);
         final TLRPC.ProfileTab main_tab = info != null ? info.main_tab : userInfo != null ? userInfo.main_tab : null;
         int changed = 0;
         if (wasReordering != scrollSlidingTextTabStrip.isReordering()) {
@@ -6798,7 +6840,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         if (hasGifts != scrollSlidingTextTabStrip.hasTab(TAB_GIFTS)) {
             changed++;
-        } else if (giftsContainer != null && hasGifts && giftsLastHash != giftsContainer.getLastEmojisHash()) {
+        } else if (hasGifts && giftsLastHash != profileGiftEmojisHash()) {
             changed++;
         }
         if (!isStoriesView()) {
@@ -6906,8 +6948,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
             }
             if (hasGifts) {
-                tabs.add(new Pair(TAB_GIFTS, TextUtils.concat(getString(R.string.ProfileGifts), giftsContainer.getLastEmojis(null))));
-                giftsLastHash = giftsContainer.getLastEmojisHash();
+                tabs.add(new Pair(TAB_GIFTS, TextUtils.concat(getString(R.string.ProfileGifts), profileGiftEmojis())));
+                giftsLastHash = profileGiftEmojisHash();
             }
             if (hasEditBotPreviews) {
                 tabs.add(new Pair(TAB_BOT_PREVIEWS, getString(R.string.ProfileBotPreviewTab)));
@@ -7297,6 +7339,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     setTopMargin(botPreviewsContainer, pagesTabsTop);
                 }
             } else if (mediaPages[a].selectedType == TAB_GIFTS) {
+                ensureGiftsContainer();
                 if (currentAdapter != null) {
                     recycleAdapter(currentAdapter);
                     mediaPages[a].listView.setAdapter(null);

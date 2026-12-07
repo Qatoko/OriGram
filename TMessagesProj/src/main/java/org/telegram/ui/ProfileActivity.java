@@ -17699,9 +17699,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (sharedMediaLayout != null) {
             applyPagesInsets();
 
-            if (sharedMediaLayout.giftsContainer != null) {
-                sharedMediaLayout.giftsContainer.setButtonOffset(navigationBarHeight + additionFloatingButtonOffset);
-            }
+            sharedMediaLayout.setGiftsButtonOffset(navigationBarHeight + additionFloatingButtonOffset);
         }
 
         // listView.setPadding(0, 0, 0, navigationBarHeight + additionNavigationBarHeight);

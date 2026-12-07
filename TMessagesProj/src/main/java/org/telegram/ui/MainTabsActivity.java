@@ -492,11 +492,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     return;
                 }
 
-                // The profile capsule should follow the same slide and selection
-                // progress as swiping from the adjacent page (including Chats).
-                // Non-adjacent jumps keep their direct navigation semantics.
-                if (position == positionProfile()
-                        && Math.abs(position - viewPager.getCurrentPosition()) == 1) {
+                // Use the ordinary tap animation, not the release animation of a swipe.
+                selectTab(position, true);
+                if (position == positionProfile()) {
                     final long timing = OriGramJankProfiler.beginOperation();
                     try {
                         viewPager.scrollToPosition(position, true);
@@ -504,7 +502,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                         OriGramJankProfiler.endOperation("profile.capsuleTap", timing);
                     }
                 } else {
-                    selectTab(position, true);
                     viewPager.scrollToPosition(position);
                 }
             });

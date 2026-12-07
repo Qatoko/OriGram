@@ -1827,8 +1827,12 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
 
     private final static HashMap<Pair<Integer, Long>, CharSequence> cachedLastEmojis = new HashMap<>();
     public CharSequence getLastEmojis(Paint.FontMetricsInt fontMetricsInt) {
+        return getLastEmojis(list, currentAccount, dialogId, fontMetricsInt);
+    }
+
+    public static CharSequence getLastEmojis(StarsController.GiftsList list, int account, long dialogId, Paint.FontMetricsInt fontMetricsInt) {
         if (list == null) return "";
-        final Pair<Integer, Long> key = new Pair<>(UserConfig.selectedAccount, dialogId);
+        final Pair<Integer, Long> key = new Pair<>(account, dialogId);
         if (list.gifts.isEmpty()) {
             if (list.loading) {
                 final CharSequence cached = cachedLastEmojis.get(key);
@@ -1865,6 +1869,10 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
     }
 
     public long getLastEmojisHash() {
+        return getLastEmojisHash(list);
+    }
+
+    public static long getLastEmojisHash(StarsController.GiftsList list) {
         if (list == null || list.gifts.isEmpty()) return 0;
 
         long hash = 0;
