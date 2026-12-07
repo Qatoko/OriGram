@@ -182,6 +182,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private ActionBarMenuItem searchItem, otherItem;
+    private static final int MOSAIC_COLORS = 101, MOSAIC_CAPSULE = 102,
+        MOSAIC_GRADIENT = 103, MOSAIC_PROFILE = 104;
+    private SharedPreferences mosaicPrefs;
+    private int mosaicColors = 2;
+    private boolean mosaicCapsule = true, mosaicGradient = true, mosaicProfile = false;
     private String query;
     private ProfileActivity.SearchAdapter search;
 
@@ -256,6 +261,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        mosaicPrefs = context.getSharedPreferences("origram_settings_mosaic", Context.MODE_PRIVATE);
+        mosaicColors = Math.max(0, Math.min(3, mosaicPrefs.getInt("colors", 2)));
+        mosaicCapsule = mosaicPrefs.getBoolean("capsule", true);
+        mosaicGradient = mosaicPrefs.getBoolean("gradient", true);
+        mosaicProfile = mosaicPrefs.getBoolean("profile", false);
         contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
@@ -296,6 +306,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     presentFragment(new QrShareActivity(args));
                 } else if (id == 4) {
                     GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+                } else if (id >= MOSAIC_COLORS && id <= MOSAIC_PROFILE) {
+                    changeMosaicAppearance(id);
                 }
             }
         });
@@ -341,6 +353,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
+        otherItem.addSubItem(MOSAIC_COLORS, 0, mosaicMenuLabel(MOSAIC_COLORS));
+        otherItem.addSubItem(MOSAIC_CAPSULE, 0, mosaicMenuLabel(MOSAIC_CAPSULE));
+        otherItem.addSubItem(MOSAIC_GRADIENT, 0, mosaicMenuLabel(MOSAIC_GRADIENT));
+        otherItem.addSubItem(MOSAIC_PROFILE, 0, mosaicMenuLabel(MOSAIC_PROFILE));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
 
         search = new ProfileActivity.SearchAdapter(this, context) {
@@ -577,8 +593,77 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(TextUtils.isEmpty(phone) ? 0 : dp(5));
 
         versionView.setText(getVersionName());
+        updateMosaicProfileBackground();
     }
 
+    private boolean mosaicRussian() {
+        Locale locale = LocaleController.getInstance().getCurrentLocale();
+        return locale != null && "ru".equals(locale.getLanguage());
+    }
+
+    private String mosaicMenuLabel(int id) {
+        boolean ru = mosaicRussian();
+        String on = ru ? "вкл." : "on";
+        String off = ru ? "выкл." : "off";
+        switch (id) {
+            case MOSAIC_COLORS:
+                String[] modes = ru ? new String[] {"фон", "капсула", "отдельный тон", "цветные"}
+                    : new String[] {"background", "capsule", "separate tone", "colored"};
+                return (ru ? "Цвета: " : "Colors: ") + modes[mosaicColors];
+            case MOSAIC_CAPSULE:
+                return (ru ? "Общая капсула: " : "Outer capsule: ") + (mosaicCapsule ? on : off);
+            case MOSAIC_GRADIENT:
+                return (ru ? "Градиент блоков: " : "Tile gradient: ") + (mosaicGradient ? on : off);
+            case MOSAIC_PROFILE:
+                return (ru ? "Фон профиля: " : "Profile background: ") + (mosaicProfile ? on : off);
+        }
+        return "";
+    }
+
+    private void changeMosaicAppearance(int id) {
+        switch (id) {
+            case MOSAIC_COLORS: mosaicColors = (mosaicColors + 1) % 4; break;
+            case MOSAIC_CAPSULE: mosaicCapsule = !mosaicCapsule; break;
+            case MOSAIC_GRADIENT: mosaicGradient = !mosaicGradient; break;
+            case MOSAIC_PROFILE: mosaicProfile = !mosaicProfile; break;
+            default: return;
+        }
+        mosaicPrefs.edit().putInt("colors", mosaicColors).putBoolean("capsule", mosaicCapsule)
+            .putBoolean("gradient", mosaicGradient).putBoolean("profile", mosaicProfile).apply();
+        View item = otherItem.getSubItem(id);
+        if (item instanceof org.telegram.ui.ActionBar.ActionBarMenuSubItem) {
+            ((org.telegram.ui.ActionBar.ActionBarMenuSubItem) item).setText(mosaicMenuLabel(id));
+        }
+        if (oriSettingsMosaic != null) {
+            oriSettingsMosaic.setAppearance(mosaicColors, mosaicCapsule, mosaicGradient);
+        }
+        updateMosaicProfileBackground();
+        if (listView != null) listView.invalidate();
+        if (contentView != null) contentView.invalidate();
+    }
+
+    private void updateMosaicProfileBackground() {
+        if (topView == null || oriSettingsMosaic == null) return;
+        if (!mosaicProfile) {
+            topView.setBackground(null);
+            oriSettingsMosaic.setProfileTint(0);
+            return;
+        }
+        int color = getThemedColor(Theme.key_profile_verifiedBackground);
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
+        if (user != null) {
+            MessagesController.PeerColor peerColor = MessagesController.PeerColor.fromCollectible(user.emoji_status);
+            if (peerColor == null && getMessagesController().profilePeerColors != null) {
+                peerColor = getMessagesController().profilePeerColors.getColor(UserObject.getProfileColorId(user));
+            }
+            if (peerColor != null && peerColor.getBgColor1(dark) != 0) color = peerColor.getBgColor1(dark);
+        }
+        int tint = Theme.multAlpha(color | 0xFF000000, dark ? .24f : .19f);
+        topView.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] { Theme.multAlpha(color | 0xFF000000, dark ? .42f : .30f), tint }));
+        oriSettingsMosaic.setProfileTint(tint);
+    }
 
     private int lastNavigationBarColor;
 
@@ -592,7 +677,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         searchItem.updateColor();
         if (oriSettingsMosaic != null) {
-            oriSettingsMosaic.updateColors();
+            oriSettingsMosaic.setAppearance(mosaicColors, mosaicCapsule, mosaicGradient);
+            updateMosaicProfileBackground();
         }
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
@@ -1188,6 +1274,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private TextView starsInfo;
         private TextView versionStatus;
         private final boolean russian;
+        private int colorMode = 2;
+        private boolean showCapsule = true, tileGradient = true;
+        private int profileTint;
+        private final Paint profilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage) {
             super(context);
@@ -1195,6 +1285,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Locale locale = LocaleController.getInstance().getCurrentLocale();
             russian = locale != null && "ru".equals(locale.getLanguage());
             setOrientation(VERTICAL);
+            setWillNotDraw(false);
             setPadding(dp(18), dp(10), dp(18), dp(14));
 
             LinearLayout first = row(138);
@@ -1297,22 +1388,55 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return group;
         }
 
+        void setAppearance(int mode, boolean capsule, boolean gradient) {
+            colorMode = mode;
+            showCapsule = capsule;
+            tileGradient = gradient;
+            updateColors();
+        }
+
+        void setProfileTint(int tint) {
+            if (profileTint == tint) return;
+            profileTint = tint;
+            profilePaint.setShader(tint == 0 ? null : new LinearGradient(0, 0, 0, dp(160),
+                tint, tint & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (profileTint != 0) {
+                canvas.drawRect(0, 0, getWidth(), Math.min(getHeight(), dp(160)), profilePaint);
+            }
+        }
+
+        private int tileSurface(int hue, int background, int capsule, int text, boolean dark) {
+            switch (colorMode) {
+                case 0: return background;
+                case 1: return capsule;
+                case 3: return mix(mix(capsule, text, dark ? .045f : .035f),
+                    mix(hue, 0xFF8599AE, .38f), dark ? .15f : .10f);
+                default: return mix(capsule, text, dark ? .105f : .09f);
+            }
+        }
+
         void updateColors() {
             int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             // RecyclerListView uses windowBackgroundWhite for its native section capsules.
             int capsule = surface;
-            int tileSurface = mix(surface, text, dark ? .105f : .09f);
-            setBackground(new android.graphics.drawable.InsetDrawable(round(capsule, 24),
-                dp(12), dp(4), dp(12), dp(8)));
+            int background = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+            setBackground(showCapsule ? new android.graphics.drawable.InsetDrawable(round(capsule, 24),
+                dp(12), dp(4), dp(12), dp(8)) : null);
             // Drawable changes must not override our fixed mosaic insets.
             setPadding(dp(18), dp(10), dp(18), dp(14));
-            for (Tile tile : tiles) tile.updateColors(tileSurface, text, dark);
+            for (Tile tile : tiles) tile.updateColors(tileSurface(tile.hue, background, capsule, text, dark), text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                deviceButton.setBackground(softRipple(tileSurface, text, dark, ink, DEVICE_SIZE / 2));
+                deviceButton.setBackground(softRipple(tileSurface(hue, background, capsule, text, dark), text, dark, ink, DEVICE_SIZE / 2, tileGradient));
                 deviceGlyph.setColor(tileAccent(hue, text, dark));
             }
         }
@@ -1414,9 +1538,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return mix(fill, text, dark ? .075f : .065f);
         }
 
-        private static Drawable softRipple(int fill, int text, boolean dark, int ink, int radius) {
-            GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                surfaceGradient(fill, text, dark));
+        private static Drawable softRipple(int fill, int text, boolean dark, int ink, int radius, boolean gradient) {
+            GradientDrawable shape = gradient
+                ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, surfaceGradient(fill, text, dark))
+                : round(fill, radius);
             shape.setCornerRadius(dp(radius));
             shape.setStroke(Math.max(1, dp(.5f)), surfaceStroke(fill, text, dark));
             return new android.graphics.drawable.RippleDrawable(
@@ -1520,8 +1645,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int accent = tileAccent(hue, text, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, text, dark),
-                    new NotchedTileDrawable(0xFFFFFFFF)) : softRipple(fill, text, dark, ink, 19));
+                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, text, dark, tileGradient),
+                    new NotchedTileDrawable(0xFFFFFFFF)) : softRipple(fill, text, dark, ink, 19, tileGradient));
                 label.setTextColor(text);
                 glyph.setColor(accent);
                 if (type == 9 && storageInfo != null) {
@@ -1548,9 +1673,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 stroke = null;
             }
 
-            NotchedTileDrawable(int fill, int text, boolean dark) {
+            NotchedTileDrawable(int fill, int text, boolean dark, boolean useGradient) {
                 paint.setColor(fill);
-                gradient = surfaceGradient(fill, text, dark);
+                gradient = useGradient ? surfaceGradient(fill, text, dark) : null;
                 stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
                 stroke.setStyle(Paint.Style.STROKE);
                 stroke.setStrokeWidth(2 * Math.max(1, dp(.5f)));
