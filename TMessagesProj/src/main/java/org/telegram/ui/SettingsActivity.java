@@ -2192,6 +2192,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile media = tile("Медиа", "Media", 3, 0xFF5C9CD1, true);
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, "Альбомы", "Albums", true, false,
                 () -> android.widget.Toast.makeText(context, russian ? "Альбомы в разработке" : "Albums coming soon", android.widget.Toast.LENGTH_SHORT).show());
+            albums.setValue("0");
             addWeighted(contentRow, withCorners(media, null, albums), 1f, false);
 
             heading("Система и безопасность", "System & security");
@@ -2202,6 +2203,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 () -> showFutureSection("Звуки", "Sounds",
                     "Здесь появятся пользовательские звуки для звонков, голосовых сообщений и других сценариев.",
                     "Custom sounds for calls, voice messages and other uses will appear here."));
+            sounds.setValue("0");
             FrameLayout notificationGroup = new FrameLayout(context);
             notificationGroup.addView(notificationsTile, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             notificationGroup.addView(sounds, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.TOP | Gravity.RIGHT));
@@ -2589,21 +2591,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 TLRPC.TL_help_premiumPromo promo = MediaDataController.getInstance(account).getPremiumPromo();
                 boolean active = UserConfig.getInstance(account).isPremium();
                 String summary = promo == null ? "" : promo.status_text;
-                if (summary != null) {
-                    summary = summary.replaceAll("(?iu)\\s*(?:Управляйте подпиской|Управлять подпиской|Manage your subscription|Manage subscription)[\\s\\S]*$", "").trim();
+                String value = russian ? "Подписка активна" : "Subscription active";
+                if (active && !TextUtils.isEmpty(summary)) {
+                    // The server uses different renewal wording in different languages.
+                    // Keep the date only, not the surrounding account or management text.
+                    summary = summary.replaceAll("(?iu)\\s*(?:Управляйте подпиской|Управлять подпиской|Manage your subscription|Manage subscription|Manage in Premium Bot)[\\s\\S]*$", "").trim();
+                    java.util.regex.Matcher renewal = java.util.regex.Pattern.compile(
+                        "(?iu)(?:Дата следующего платежа|Следующий плат[её]ж|Next payment date|Date of next payment|Next payment|Extension date|Renewal date)\\s*(?:is\\s+|[:：]\\s*)?([^\\r\\n]+)"
+                    ).matcher(summary);
+                    if (renewal.find()) {
+                        String date = renewal.group(1).trim().replaceFirst("[.]+$", "");
+                        if (date.matches("(?s).*\\d.*")) {
+                            value = (russian ? "Следующий платёж:\n" : "Next payment:\n") + date;
+                        }
+                    }
                 }
-                if (summary != null) {
-                    // Preserve the dots separating the digits of a date, remove sentence-ending periods.
-                    summary = summary.replaceAll("\\.(?!\\d)", "");
-                }
-                if (!TextUtils.isEmpty(summary)) {
-                    // A renewal date is not the subscription expiration date.
-                    summary = summary.replaceFirst("(?iu)^(?:Ваша подписка активна\\s*)?Дата следующего платежа\\s*:\\s*", "Следующий платёж:\n")
-                        .replaceFirst("(?iu)^(?:Your subscription is active\\s*)?(?:Next payment date|Date of next payment)\\s*:\\s*", "Next payment:\n");
-                }
-                setMetricText(premiumInfo, !active ? (russian ? "Нет подписки" : "No subscription")
-                    : !TextUtils.isEmpty(summary) ? summary
-                    : (russian ? "Подписка активна" : "Subscription active"));
+                setMetricText(premiumInfo, active ? value : (russian ? "Нет подписки" : "No subscription"));
             }
         }
 
@@ -2900,16 +2903,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int inset = compact ? 9 : 10;
                 int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
                 int topInset = compact ? 0 : 10;
-                int rightInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 48 : inset;
+                int rightInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 28 : inset;
                 addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
-                    inset, topInset, rightInset, compact ? 0 : 4));
+                    type == 13 ? 48 : inset, topInset, rightInset, compact ? 0 : 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
                 iconParams.gravity = Gravity.CENTER_VERTICAL;
                 iconParams.topMargin = 0;
                 if (type == 13) {
-                    addView(glyph, LayoutHelper.createFrame(38, 38, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
+                    addView(glyph, LayoutHelper.createFrame(38, 38, Gravity.LEFT | Gravity.CENTER_VERTICAL, 7, 0, 0, 0));
                 } else {
                     content.addView(glyph, iconParams);
                 }
