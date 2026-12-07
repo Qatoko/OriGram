@@ -803,9 +803,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            if (currentPosition != positionProfile()) {
-                dropFragmentAtPosition(positionProfile());
-            }
+            // Keep the profile in the pager's normal fragment cache. Recreating its
+            // entire header and shared-media layout on every visit stalls the UI thread.
+            // Account switches still destroy the whole MainTabsActivity and its cache.
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
