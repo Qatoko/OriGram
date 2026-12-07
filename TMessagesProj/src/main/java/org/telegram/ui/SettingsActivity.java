@@ -369,7 +369,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new LanguageSelectActivity()),
             () -> presentSettingFragment(new DataSettingsActivity()),
             () -> presentSettingFragment(new NotificationsSettingsActivity()),
-            () -> presentSettingFragment(new FiltersSetupActivity()));
+            () -> presentSettingFragment(new FiltersSetupActivity()),
+            () -> presentSettingFragment(new PremiumPreviewFragment("settings")),
+            () -> presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings")),
+            () -> presentSettingFragment(new StarsIntroActivity()));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
@@ -1056,23 +1059,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        if (!getMessagesController().premiumFeaturesBlocked()) {
-            items.add(SettingCell.Factory.of(11, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.TelegramPremium)));
-        }
-        if (getMessagesController().starsPurchaseAvailable()) {
-            StarsController c = StarsController.getInstance(currentAccount);
-            long balance = c.getBalance().amount;
-            items.add(SettingCell.Factory.of(12, 0xFFEFA612, 0xFFE77512, R.drawable.settings_stars, getString(R.string.TelegramStars), null, c.balanceAvailable() && balance > 0 ? StarsIntroActivity.formatStarsAmount(c.getBalance(), 0.85f, ' ') : ""));
-        }
         final StarsController tonEarnings = StarsController.getTonInstance(currentAccount);
         final TL_stars.StarsAmount tonBalance = tonEarnings.getBalance();
         if (tonEarnings.balanceAvailable() && tonBalance.positive()) {
             items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
         }
 
-        if (!getMessagesController().premiumFeaturesBlocked()) {
-            items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_business, getString(R.string.TelegramBusiness)));
-        }
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
 
@@ -1329,12 +1321,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        static final int HEIGHT_DP = 738;
+        // 24 padding + 734 row heights + 42 row gaps + 110 headings + 40 section gaps.
+        static final int HEIGHT_DP = 950;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
+        private final ArrayList<TextView> headings = new ArrayList<>();
+        private Tile premiumTile, businessTile, starsTile;
         private FrameLayout deviceButton;
         private Glyph deviceGlyph;
         private TextView storageInfo;
@@ -1348,7 +1343,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final Paint profilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
-                          Runnable openData, Runnable openNotifications, Runnable openFolders) {
+                          Runnable openData, Runnable openNotifications, Runnable openFolders,
+                          Runnable openPremium, Runnable openBusiness, Runnable openStars) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             Locale locale = LocaleController.getInstance().getCurrentLocale();
@@ -1357,51 +1353,81 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setWillNotDraw(false);
             setPadding(dp(18), dp(10), dp(18), dp(14));
 
+            heading("Внешний вид и взаимодействие", "Appearance & interaction");
             LinearLayout first = row(138);
             addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false), 3f, true);
             LinearLayout firstSide = column();
-            addWeighted(first, firstSide, 2.4f, false);
+            addWeighted(first, firstSide, 2.5f, false);
             addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 66, true);
-            addStacked(firstSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true), 66, false);
+            addStacked(firstSide, tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true), 66, false);
 
-            LinearLayout second = row(96);
-            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false), 3.2f, true);
-            addWeighted(second, securityGroup(tile("Безопасность", "Security", 4, 0xFF62A583, false)), 2f, false);
+            LinearLayout second = row(90);
+            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false), 3f, true);
+            addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, false), 2.5f, false);
 
-            LinearLayout third = row(124);
+            heading("Общение и организация", "Communication & organization");
+            LinearLayout third = row(132);
+            Tile notificationsTile = tile("Уведомления", "Notifications", 10, 0xFFC47992, false);
+            notificationsTile.setOnClickListener(v -> openNotifications.run());
+            addWeighted(third, notificationsTile, 2.5f, true);
             LinearLayout thirdSide = column();
-            addWeighted(third, thirdSide, 2.2f, true);
-            addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 59, true);
-            addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 59, false);
-            addWeighted(third, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3f, false);
+            addWeighted(third, thirdSide, 3f, false);
+            addStacked(thirdSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true), 63, true);
+            Tile foldersTile = tile("Папки", "Folders", 16, 0xFF85A9D0, true);
+            foldersTile.setOnClickListener(v -> openFolders.run());
+            addStacked(thirdSide, foldersTile, 63, false);
 
+            heading("Система и безопасность", "System & security");
             LinearLayout fourth = row(104);
             Tile dataTile = tile("Данные и память", "Data & storage", 9, 0xFF8599CB, false);
             dataTile.setOnClickListener(v -> openData.run());
             addWeighted(fourth, dataTile, 3f, true);
-            LinearLayout fourthSide = column();
-            addWeighted(fourth, fourthSide, 2.35f, false);
-            Tile notificationsTile = tile("Уведомления", "Notifications", 10, 0xFFC47992, true);
-            notificationsTile.setOnClickListener(v -> openNotifications.run());
-            addStacked(fourthSide, notificationsTile, 49, true);
-            Tile foldersTile = tile("Папки", "Folders", 16, 0xFF85A9D0, true);
-            foldersTile.setOnClickListener(v -> openFolders.run());
-            addStacked(fourthSide, foldersTile, 49, false);
+            addWeighted(fourth, securityGroup(tile("Безопасность", "Security", 4, 0xFF62A583, false)), 2.25f, false);
 
-            LinearLayout fifth = row(76);
-            Tile languageTile = tile("Язык", "Language", 11, 0xFF70AE94, false);
+            LinearLayout fifth = row(116);
+            addWeighted(fifth, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3.2f, true);
+            LinearLayout fifthSide = column();
+            addWeighted(fifth, fifthSide, 2.3f, false);
+            addStacked(fifthSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 55, true);
+            Tile languageTile = tile("Язык", "Language", 11, 0xFF70AE94, true);
             languageTile.setOnClickListener(v -> openLanguage.run());
-            addWeighted(fifth, languageTile, 1.8f, true);
-            addWeighted(fifth, tile("Навигация", "Navigation", 12, 0xFFAD8FCB, false), 3f, false);
+            addStacked(fifthSide, languageTile, 55, false);
 
-            LinearLayout sixth = row(76);
-            addWeighted(sixth, tile("Premium", "Premium", 14, 0xFFB098E0, false), 3f, true);
-            addWeighted(sixth, tile("Помощь", "Help", 15, 0xFF8DA8BA, false), 2f, false);
+            heading("Подписки и возможности", "Subscriptions & features");
+            LinearLayout sixth = row(90);
+            premiumTile = tile("Premium", "Premium", 14, 0xFFB098E0, false);
+            premiumTile.setOnClickListener(v -> openPremium.run());
+            addWeighted(sixth, premiumTile, 1f, true);
+            businessTile = tile("Бизнес", "Business", 17, 0xFF85A9D0, false);
+            businessTile.setOnClickListener(v -> openBusiness.run());
+            addWeighted(sixth, businessTile, 1f, true);
+            starsTile = tile("Звёзды", "Stars", 18, 0xFFE0B66A, false);
+            starsTile.setOnClickListener(v -> openStars.run());
+            addWeighted(sixth, starsTile, 1f, false);
 
+            heading("Приложение и поддержка", "App & support");
             LinearLayout seventh = row(64);
-            addWeighted(seventh, tile("OriGram", "OriGram", 13, 0xFF659FCB, true), 1f, false);
+            addWeighted(seventh, tile("OriGram", "OriGram", 13, 0xFF659FCB, true), 3f, true);
+            addWeighted(seventh, tile("Помощь", "Help", 15, 0xFF8DA8BA, true), 2f, false);
             refreshStorage();
             updateColors();
+        }
+
+        private void heading(String ru, String en) {
+            TextView heading = new TextView(getContext());
+            heading.setText(russian ? ru : en);
+            heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            heading.setTypeface(AndroidUtilities.bold());
+            heading.setSingleLine(true);
+            heading.setEllipsize(TextUtils.TruncateAt.END);
+            heading.setIncludeFontPadding(false);
+            heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            heading.setPadding(dp(6), 0, dp(6), 0);
+            if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(22));
+            if (getChildCount() > 0) lp.topMargin = dp(10);
+            addView(heading, lp);
+            headings.add(heading);
         }
 
         private LinearLayout row(int height) {
@@ -1509,6 +1535,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 dp(12), dp(4), dp(12), dp(8)) : null);
             // Drawable changes must not override our fixed mosaic insets.
             setPadding(dp(18), dp(10), dp(18), dp(14));
+            int headingColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+            for (TextView heading : headings) heading.setTextColor(headingColor);
             for (Tile tile : tiles) tile.updateColors(tileSurface(tile.hue, background, capsule, text, dark), text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
@@ -1530,7 +1558,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void refreshStars(int account) {
             if (starsInfo == null) return;
-            if (!MessagesController.getInstance(account).starsPurchaseAvailable()) {
+            MessagesController controllerForAccount = MessagesController.getInstance(account);
+            boolean premiumAllowed = !controllerForAccount.premiumFeaturesBlocked();
+            premiumTile.setEnabled(premiumAllowed);
+            businessTile.setEnabled(premiumAllowed);
+            premiumTile.setAlpha(premiumAllowed ? 1f : .45f);
+            businessTile.setAlpha(premiumAllowed ? 1f : .45f);
+            boolean starsAllowed = controllerForAccount.starsPurchaseAvailable();
+            starsTile.setEnabled(starsAllowed);
+            starsTile.setAlpha(starsAllowed ? 1f : .45f);
+            if (!starsAllowed) {
                 starsInfo.setVisibility(View.GONE);
                 return;
             }
@@ -1672,11 +1709,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.TOP | Gravity.START, start, 13, end, 0));
                     storageMeter = new StorageMeter(context);
                     addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.TOP | Gravity.START, start, 36, end, 0));
-                } else if (type == 11 || type == 12 || type == 14 || type == 15) {
+                } else if (type == 14 || type == 17 || type == 18) {
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 31, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 5));
-                    if (type == 14) {
+                    if (type == 18) {
                         starsInfo = metric(context, 12);
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            starsInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                        }
                         starsInfo.setVisibility(View.GONE);
                         addView(starsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 24, Gravity.TOP | Gravity.START,
                             LocaleController.isRTL ? 12 : 44, 9, LocaleController.isRTL ? 44 : 12, 0));
@@ -1715,7 +1755,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
                     storageMeter.setColors(mix(fill, text, .14f), accent);
-                } else if (type == 14 && starsInfo != null) {
+                } else if (type == 18 && starsInfo != null) {
                     starsInfo.setTextColor(accent);
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, fill, .30f));
@@ -1904,6 +1944,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         break;
                     case 14: // star
                         addPath("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z");
+                        break;
+                    case 17: // briefcase
+                        addRect(2f, 7f, 22f, 21f, 2f);
+                        addPath("M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2");
+                        addPath("M2 12a20 20 0 0 0 20 0");
+                        addPath("M12 12v2");
+                        break;
+                    case 18: // sparkles
+                        addPath("M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3z");
+                        addPath("M5 3v4M3 5h4M19 17v4M17 19h4");
                         break;
                     case 15: // life-buoy
                         addCircle(12f, 12f, 10f, false);
