@@ -203,6 +203,18 @@ public final class OriGramUpdateSheet extends BottomSheet {
         setDownloadMessage(value);
     }
 
+    public void showReady(Runnable install) {
+        title.animate().cancel();
+        title.setAlpha(1f);
+        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+        title.setText(ru ? "Обновление готово" : "Update ready");
+        download.setVisibility(View.GONE);
+        actions.setVisibility(View.VISIBLE);
+        allButton.setVisibility(View.GONE);
+        updateButton.setOnClickListener(v -> install.run());
+        updateButton.setText(text(R.string.OriGramUpdateInstall));
+    }
+
     public void setDownloadMessage(String value) {
         boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
         status.setText(value);

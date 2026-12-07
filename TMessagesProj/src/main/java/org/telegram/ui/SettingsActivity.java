@@ -164,6 +164,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private SizeNotifierFrameLayout contentView;
     private UniversalRecyclerView listView;
     private boolean origramStatusVisible;
+    private MessagesController.SavedMusicList mosaicMusicList;
+    private LinearLayout mosaicMusicRows;
     private final Runnable origramStatusChanged = () -> {
         if (origramStatusVisible && this.oriSettingsMosaic != null) {
             this.oriSettingsMosaic.updateVersionStatus(currentAccount);
@@ -239,6 +241,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
             .add(NotificationCenter.dialogFiltersUpdated)
+            .add(NotificationCenter.musicListLoaded)
+            .add(NotificationCenter.profileMusicUpdated)
             .add(NotificationCenter.premiumPromoUpdated)
             .add(NotificationCenter.currentUserPremiumStatusChanged)
             .add(NotificationCenter.newSessionReceived)
@@ -336,6 +340,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
         otherItem.addSubItem(5, R.drawable.settings_account, getString(R.string.SettingsAccount));
+        if (SharedSettings.experimentalSettingsAllowed.get()) {
+            otherItem.addSubItem(24, 0, getString(R.string.RoundVideoSettings));
+            otherItem.addSubItem(26, 0, getString(R.string.AudioRecorderSettings));
+            otherItem.addSubItem(27, 0, getString(R.string.HeaderSettings));
+        }
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
 
@@ -359,7 +368,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openMosaicHelp,
-            () -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
+            () -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)),
+            this::openMosaicMusic);
         oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
             @Override
@@ -546,6 +556,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         } else if (id == NotificationCenter.dialogFiltersUpdated || id == NotificationCenter.premiumPromoUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
             if (oriSettingsMosaic != null) oriSettingsMosaic.refreshAccountDetails(currentAccount);
+        } else if (id == NotificationCenter.musicListLoaded) {
+            if (mosaicMusicList != null && args.length > 0 && args[0] == mosaicMusicList) {
+                refreshMosaicMusicCount();
+                fillMosaicMusicRows();
+            }
+        } else if (id == NotificationCenter.profileMusicUpdated) {
+            mosaicMusicList = null;
+            refreshMosaicMusic();
         } else if (id == NotificationCenter.newSessionReceived) {
             refreshMosaicDevices();
         } else if (id == NotificationCenter.updateInterfaces) {
@@ -1029,6 +1047,90 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
         } else if (id == 5) {
             presentSettingFragment(new UserInfoActivity());
+        } else if (id == 24) {
+            presentFragment(new RoundVideoSettingsActivity());
+        } else if (id == 26) {
+            presentFragment(new AudioRecorderSettingsActivity());
+        } else if (id == 27) {
+            presentFragment(new HeaderSettingsActivity());
+        }
+    }
+
+    private void refreshMosaicMusic() {
+        long self = getUserConfig().getClientUserId();
+        if (mosaicMusicList == null || mosaicMusicList.dialogId != self || mosaicMusicList.currentAccount != currentAccount) {
+            mosaicMusicList = new MessagesController.SavedMusicList(currentAccount, self);
+            mosaicMusicList.load();
+        }
+        refreshMosaicMusicCount();
+    }
+
+    private void refreshMosaicMusicCount() {
+        if (oriSettingsMosaic != null && mosaicMusicList != null) {
+            int count = mosaicMusicList.totalCount;
+            oriSettingsMosaic.setMusicCount(count > 0 || mosaicMusicList.endReached ? count : -1);
+        }
+    }
+
+    private void openMosaicMusic() {
+        if (getParentActivity() == null) return;
+        refreshMosaicMusic();
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+        builder.setTitle(ru ? "Музыка профиля" : "Profile music");
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        LinearLayout rows = new LinearLayout(context);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(dp(16), 0, dp(16), dp(12));
+        scroll.addView(rows);
+        mosaicMusicRows = rows;
+        fillMosaicMusicRows();
+        builder.setCustomView(scroll);
+        if (showDialog(builder.create(), dialog -> {
+            if (mosaicMusicRows == rows) mosaicMusicRows = null;
+        }) == null) mosaicMusicRows = null;
+    }
+
+    private void fillMosaicMusicRows() {
+        if (mosaicMusicRows == null || mosaicMusicList == null) return;
+        LinearLayout rows = mosaicMusicRows;
+        Context context = rows.getContext();
+        MessagesController.SavedMusicList music = mosaicMusicList;
+        boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+        rows.removeAllViews();
+        for (org.telegram.messenger.MessageObject track : music.list) {
+            TextView label = new TextView(context);
+            label.setTextSize(15);
+            label.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+            label.setText(track.getMusicTitle() + "\n" + track.getMusicAuthor());
+            label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            label.setPadding(dp(12), dp(8), dp(12), dp(8));
+            label.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
+            rows.addView(label, new LinearLayout.LayoutParams(-1, dp(58)));
+            label.setOnClickListener(v -> {
+                org.telegram.messenger.MediaController media = org.telegram.messenger.MediaController.getInstance();
+                media.cleanup();
+                media.currentSavedMusicList = music;
+                media.getPlaylist().clear();
+                media.getPlaylist().addAll(music.list);
+                media.playMessage(track);
+                showDialog(new org.telegram.ui.Components.AudioPlayerAlert(context, getResourceProvider()));
+            });
+        }
+        if (!music.endReached || music.list.isEmpty()) {
+            TextView more = new TextView(context);
+            more.setGravity(Gravity.CENTER);
+            more.setTextSize(14);
+            more.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
+            more.setText(music.loading ? (ru ? "Загрузка…" : "Loading…") :
+                music.endReached ? (ru ? "Нет треков" : "No tracks") :
+                (ru ? "Загрузить ещё" : "Load more"));
+            rows.addView(more, new LinearLayout.LayoutParams(-1, dp(48)));
+            if (!music.loading && !music.endReached) more.setOnClickListener(v -> {
+                music.load();
+                fillMosaicMusicRows();
+            });
         }
     }
 
@@ -1228,14 +1330,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void drawProfileBackground(Canvas canvas, int width, float headerY) {
             if (!enabled || width == 0 || getHeight() == 0) return;
             final float start = headerY - mosaicStatusBarInset - dp(12);
-            final float end = headerY + getHeight() + dp(270);
+            final float end = headerY + getHeight() - dp(8);
             if (end <= 0) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
             final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .85f : .55f);
             final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .70f : .46f);
             backgroundPaint.setShader(new LinearGradient(0, start, 0, end,
-                new int[] {top, center, base}, new float[] {0f, .43f, 1f}, Shader.TileMode.CLAMP));
+                new int[] {top, center, base}, new float[] {0f, .38f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
             if (emojiId != 0 && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
@@ -1337,6 +1439,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateMosaicProfileBackground();
         origramStatusVisible = true;
         refreshMosaicDevices();
+        refreshMosaicMusic();
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage();
             oriSettingsMosaic.refreshAccountDetails(currentAccount);
@@ -1532,14 +1635,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
-
-        if (SharedSettings.experimentalSettingsAllowed.get()) {
-            items.add(UItem.asShadow(null));
-            items.add(UItem.asHeader(getString(R.string.SettingsExperimental)));
-            items.add(SettingCell.Factory.of(24, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.RoundVideoSettings)));
-            items.add(SettingCell.Factory.of(26, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.AudioRecorderSettings)));
-            items.add(SettingCell.Factory.of(27, 0xFF3D8BEB, 0xFF2A6FD9, 0, getString(R.string.HeaderSettings)));
-        }
 
         items.add(UItem.asCustomShadow(versionView));
     }
@@ -1773,9 +1868,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Six capsules: 602 row dp, 132 headings, 60 section padding,
+        // Six capsules: 638 row dp, 132 headings, 60 section padding,
         // 24 outer padding, 30 section gaps and 30 row gaps.
-        static final int HEIGHT_DP = 878;
+        static final int HEIGHT_DP = 914;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1785,7 +1880,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<LinearLayout> sections = new ArrayList<>();
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
-        private CornerButton deviceButton, foldersButton, starsButton, languageButton;
+        private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton;
         private TextView notificationsInfo, premiumInfo;
         private final Runnable openDevices;
         private TextView storageInfo;
@@ -1798,7 +1893,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openHelp,
-                          Runnable openInterface) {
+                          Runnable openInterface, Runnable openMusic) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
@@ -1823,9 +1918,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 1f, false);
 
             heading("Контент", "Content");
-            LinearLayout contentRow = row(48);
-            addWeighted(contentRow, tile("Медиа", "Media", 3, 0xFF5C9CD1, true), 1f, true);
-            addWeighted(contentRow, tile("Музыка", "Music", 20, 0xFFC47992, true), 1f, false);
+            LinearLayout contentRow = row(84);
+            Tile music = tile("Музыка", "Music", 20, 0xFFC47992, false);
+            musicButton = cornerButton(22, 0xFFC47992, "Плейлист", "Playlist", true, false, openMusic);
+            addWeighted(contentRow, withCorners(music, null, musicButton), 1f, true);
+            addWeighted(contentRow, tile("Медиа", "Media", 3, 0xFF5C9CD1, false), 1f, false);
 
             heading("Система и безопасность", "System & security");
             LinearLayout third = row(78);
@@ -1965,15 +2062,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 addView(icon, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
                 value = new TextView(context);
-                value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                value.setTextSize(TypedValue.COMPLEX_UNIT_SP, named ? 8 : 10);
                 value.setTypeface(AndroidUtilities.bold());
                 value.setIncludeFontPadding(false);
                 value.setGravity(Gravity.CENTER);
                 value.setSingleLine(true);
                 value.setText(count ? "—" : named ? name : "");
                 value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-                addView(value, LayoutHelper.createFrame(40, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
+                if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, named ? 9 : 11, 1, TypedValue.COMPLEX_UNIT_SP);
+                addView(value, LayoutHelper.createFrame(named ? 34 : 40, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
             }
             void setValue(CharSequence text) {
                 value.setText(text);
@@ -1993,6 +2090,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
                 return super.onTouchEvent(event);
             }
+        }
+
+        void setMusicCount(int count) {
+            if (musicButton != null) musicButton.setValue(count < 0 ? "—" : Integer.toString(count));
         }
 
         void setDeviceCount(int count) {
@@ -2052,7 +2153,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             int tileColor = mix(capsule, text, .025f);
             for (TextView heading : headings) {
-                heading.setTextColor(text);
+                heading.setTextColor(mix(text, capsule, .20f));
                 heading.setBackground(null);
                 heading.setPadding(dp(12), 0, dp(12), 0);
             }
@@ -2070,7 +2171,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 String available = OriGramSystemIconInstaller.getAvailableVersion(account);
                 if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
             }
-            if (OriGramSystemIconInstaller.isDownloading(account)) {
+            if (OriGramSystemIconInstaller.isUpdateReady(account)) {
+                value += russian ? " · Готово" : " · Ready";
+            } else if (OriGramSystemIconInstaller.isDownloading(account)) {
                 value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
             }
             if (!TextUtils.equals(value, versionStatus.getText())) versionStatus.setText(value);
@@ -2097,7 +2200,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 long free = stat.getAvailableBytes();
                 if (total <= 0) throw new IllegalStateException();
                 storageMeter.setFraction(Math.max(0f, Math.min(1f, 1f - (float) free / total)));
-                storageInfo.setText((russian ? "Свободно " : "Free ") + AndroidUtilities.formatFileSize(free));
+                storageInfo.setText((russian ? "Свободно " : "Free ") + AndroidUtilities.formatFileSize(free)
+                    + (russian ? " из " : " of ") + AndroidUtilities.formatFileSize(total));
                 storageInfo.setVisibility(View.VISIBLE);
                 storageMeter.setVisibility(View.VISIBLE);
             } catch (Exception e) {
@@ -2179,7 +2283,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super(context);
                 this.hue = hue;
                 this.type = type;
-                cutout = type == 4 || type == 12 || type == 14 || type == 19;
+                cutout = type == 4 || type == 12 || type == 14 || type == 19 || type == 20;
                 leftCutout = type == 14;
                 setClickable(true);
                 setFocusable(true);
@@ -2246,17 +2350,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     if (Build.VERSION.SDK_INT >= 26) {
                         storageInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
                     }
-                    details.addView(storageInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(17)));
+                    storageInfo.setSingleLine(false);
+                    storageInfo.setMaxLines(2);
+                    storageInfo.setGravity(Gravity.START | Gravity.BOTTOM);
+                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28,
+                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 19));
                     storageMeter = new StorageMeter(context);
-                    LinearLayout.LayoutParams meterParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(5));
-                    meterParams.topMargin = dp(4);
-                    details.addView(storageMeter, meterParams);
+                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5,
+                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 12));
                 } else if (type == 10) {
                     notificationsInfo = metric(context, 12);
                     notificationsInfo.setSingleLine(false);
                     notificationsInfo.setMaxLines(3);
-                    notificationsInfo.setGravity(Gravity.START | Gravity.TOP);
-                    details.addView(notificationsInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(38)));
+                    notificationsInfo.setGravity(Gravity.START | Gravity.BOTTOM);
+                    addView(notificationsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 34,
+                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 10));
                 } else if (type == 14) {
                     premiumInfo = metric(context, 12);
                     premiumInfo.setSingleLine(false);
@@ -2293,7 +2401,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout),
                     new NotchedTileDrawable(0xFFFFFFFF, leftCutout)) : flatRipple(fill, ink, 19));
-                label.setTextColor(text);
+                label.setTextColor(mix(text, fill, .10f));
                 glyph.setColor(accent);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
@@ -2512,6 +2620,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M9 18V5l12-2v13M9 9l12-2");
                         addCircle(6f, 18f, 3f, false);
                         addCircle(18f, 16f, 3f, false);
+                        break;
+                    case 22: // playlist
+                        addPath("M3 5h14M3 10h14M3 15h8M18 12v7");
+                        addCircle(15f, 19f, 3f, false);
                         break;
                     case 21: // laughing face
                         addCircle(12f, 12f, 10f, false);

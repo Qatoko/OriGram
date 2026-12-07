@@ -149,6 +149,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return active != null && active.update && active.account == account && active.filename != null && !active.closed;
     }
 
+    public static boolean isUpdateReady(int account) {
+        return isDownloading(account) && active.readyUpdateFile != null;
+    }
+
     public static int getDownloadPercent(int account) {
         return isDownloading(account) ? active.downloadPercent : 0;
     }
@@ -186,6 +190,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private UpdateOffer displayedOffer;
     private boolean iconFallback;
     private int downloadPercent;
+    private File readyUpdateFile;
     private String downloadMessage, downloadAmount = "—", downloadSpeedText = "—", downloadRemaining = "—";
     private final int account;
     private final LauncherIconController.LauncherIcon icon;
@@ -467,15 +472,37 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             }
         }, () -> {});
         if (downloading) {
-            panel.showDownloading(downloadMessage, () -> close(true));
-            panel.setDownloadAmount(downloadAmount);
-            panel.setDownloadStats(downloadSpeedText, downloadRemaining);
-            panel.setDownloadProgress(downloadPercent);
+            if (readyUpdateFile != null) {
+                panel.showReady(this::installReadyUpdate);
+            } else {
+                panel.showDownloading(downloadMessage, () -> close(true));
+                panel.setDownloadAmount(downloadAmount);
+                panel.setDownloadStats(downloadSpeedText, downloadRemaining);
+                panel.setDownloadProgress(downloadPercent);
+            }
         }
         if (fragment.showDialog(panel, dialog -> {
             if (updateSheet != panel) return;
             if (filename == null) close(false);
         }) == null && !downloading) close(false);
+    }
+
+    private void installReadyUpdate() {
+        if (closed || readyUpdateFile == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        if (!readyUpdateFile.isFile()) {
+            fail(R.string.OriGramSystemIconDownloadFailed);
+            return;
+        }
+        try {
+            prefs().edit().putString("pending_global_icon_commit", updateCommit).apply();
+            AndroidUtilities.openForView(readyUpdateFile, filename, "application/vnd.android.package-archive", activity, null, false);
+            if (updateSheet != null && updateSheet.isShowing()) updateSheet.dismiss();
+        } catch (Exception e) {
+            FileLog.e(e);
+            message(fragment, R.string.OriGramSystemIconDownloadFailed);
+        }
     }
 
     private void setProgressMessage(String value) {
@@ -743,6 +770,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 if (closed) return;
                 if (!verified) {
                     fail(R.string.OriGramSystemIconInvalid);
+                    return;
+                }
+                if (update) {
+                    readyUpdateFile = file;
+                    if (updateSheet != null) updateSheet.showReady(this::installReadyUpdate);
+                    notifyUpdateListeners();
                     return;
                 }
                 Activity activity = fragment.getParentActivity();
