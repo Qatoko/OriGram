@@ -792,6 +792,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private int titleMinSideInset;
+    private ActionBarMenuItem wideSearchItem;
+
+    /** Opt-in full-width resting search affordance, leaving room for Back and the overflow item. */
+    public void setWideSearchItem(ActionBarMenuItem item) {
+        wideSearchItem = item;
+        requestLayout();
+    }
 
     /** The centered title keeps this far from both edges, e.g. clear of a custom child at the right (a balance). */
     public void setTitleMinSideInset(int value) {
@@ -823,6 +830,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final int rowHeight = getRowHeight();
         final int height = rowTop + rowHeight + extraHeight;
         final boolean hasBack = hasBackButton();
+        if (wideSearchItem != null && wideSearchItem.getLayoutParams() != null) {
+            wideSearchItem.getLayoutParams().width = Math.max(dp(48), width - dp(hasBack ? 100 : 48));
+        }
 
         final int buttonTop = rowTop + (rowHeight - dp(46)) / 2;
         setMargins(backButton, dp(6), buttonTop, 0);

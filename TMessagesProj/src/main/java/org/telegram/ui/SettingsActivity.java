@@ -199,7 +199,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ProfileGooeyView avatarGooey;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
-    private Runnable openProfileTab;
     private TextView titleView;
     private TextView subtitleView;
     private TextView versionView;
@@ -209,10 +208,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private View actionBarFadeView;
 
     private int versionViewPressCount = 0;
-
-    void setOpenProfileTab(Runnable callback) {
-        openProfileTab = callback;
-    }
 
     public SettingsActivity() {
         this(null);
@@ -284,23 +279,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
 
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        leftButtonIsBack = true; // the view may be rebuilt (theme, language): checkUi_menuItems swaps it to QR again
-        simpleActionBar.setTitle(getString(R.string.Settings));
+        simpleActionBar.setBackButtonContentDescription(getString(R.string.AccDescrGoBack));
+        simpleActionBar.setTitle("");
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    if (hasMainTabs) {
-                        // no back on the main tab: the left button opens the QR code (with the search open, the action bar closes it instead)
-                        final Bundle args = new Bundle();
-                        args.putLong("user_id", getUserConfig().getClientUserId());
-                        args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
-                        presentFragment(new QrShareActivity(args));
-                    } else {
-                        finishFragment();
-                    }
+                    finishFragment();
                 } else if (id == 2) {
                     presentSettingFragment(new LogoutActivity());
+                } else if (id == 3) {
+                    final Bundle args = new Bundle();
+                    args.putLong("user_id", getUserConfig().getClientUserId());
+                    args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
+                    presentFragment(new QrShareActivity(args));
+                } else if (id == 4) {
+                    GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
                 }
             }
         });
@@ -330,9 +324,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
+        simpleActionBar.setWideSearchItem(searchItem);
+        searchItem.getIconView().setLayoutParams(LayoutHelper.createFrame(32, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+        TextView searchPlaceholder = new TextView(context);
+        searchPlaceholder.setText(getString(R.string.Search));
+        searchPlaceholder.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        searchPlaceholder.setSingleLine(true);
+        searchPlaceholder.setEllipsize(TextUtils.TruncateAt.END);
+        searchPlaceholder.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        searchPlaceholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ThemeBind.textColor(searchPlaceholder, Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
+        searchItem.addView(searchPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 48, 0, 12, 0));
 
         otherItem = menu.addItem(1, R.drawable.ic_ab_other);
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
+        otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
 
         search = new ProfileActivity.SearchAdapter(this, context) {
@@ -391,12 +398,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 updateAvatarHide();
             }
         };
-        topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
+        topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12 + 36, 0, 0));
         avatarTouchView.setContentDescription(getString(R.string.MainTabsProfile));
         avatarTouchView.setOnClickListener(v -> {
-            if (openProfileTab != null) {
-                openProfileTab.run();
-                return;
+            if (getParentLayout() != null) {
+                for (BaseFragment fragment : getParentLayout().getFragmentStack()) {
+                    if (fragment instanceof MainTabsActivity) {
+                        ((MainTabsActivity) fragment).openProfileFromSettings();
+                        finishFragment();
+                        return;
+                    }
+                 }
+            }
+            if (getParentLayout() != null) {
+                java.util.List<BaseFragment> stack = getParentLayout().getFragmentStack();
+                int index = stack.indexOf(this);
+                if (index > 0 && stack.get(index - 1) instanceof ProfileActivity) {
+                    finishFragment();
+                    return;
+                }
             }
             Bundle args = new Bundle();
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
@@ -451,14 +471,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 138.333f - 12, 16, 0));
+        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 138.333f - 12 + 36, 16, 0));
 
         subtitleView = new TextView(context);
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitleView.setGravity(Gravity.CENTER);
         subtitleView.setSingleLine();
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
+        topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12 + 36, 0, 0));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -486,8 +506,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.adapter.update(false);
         setInfo();
         updateColors();
-        checkUi_menuItems();
-
         simpleActionBar.setBackground(null);
         updateActionBarFadeHeight(mSystemInsets.top);
         updateActionBarVisible(true, false);
@@ -764,7 +782,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, 200 - 12));
+        items.add(UItem.asCustomShadow(topView, 200 - 12 + 36));
         oriSettingsMosaic.updateVersionStatus(currentAccount);
         items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
 
@@ -1264,15 +1282,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            int capsule = mix(surface, text, dark ? .045f : .035f);
+            // RecyclerListView uses windowBackgroundWhite for its native section capsules.
+            int capsule = surface;
+            int tileSurface = mix(surface, text, dark ? .045f : .035f);
             setBackground(new android.graphics.drawable.InsetDrawable(round(capsule, 24),
                 dp(12), dp(4), dp(12), dp(8)));
             // Drawable changes must not override our fixed mosaic insets.
             setPadding(dp(18), dp(10), dp(18), dp(14));
-            for (Tile tile : tiles) tile.updateColors(capsule, text, dark);
+            for (Tile tile : tiles) tile.updateColors(tileSurface, text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
-                int fill = tileFill(capsule, hue, dark);
+                int fill = tileFill(tileSurface, hue, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 deviceButton.setBackground(ripple(fill, DEVICE_SIZE / 2, ink));
                 deviceGlyph.setColor(tileAccent(hue, text, dark));
@@ -2348,25 +2368,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
-        if (id == ANIMATOR_ID_SEARCH_PAGE_VISIBLE) {
-            checkUi_menuItems();
-        }
-    }
-
-    private boolean leftButtonIsBack = true;
-
-    private void checkUi_menuItems() {
-        if (!hasMainTabs) {
-            return;
-        }
-        // the main tab has no back: the left button is the QR code, turning into back while the search is open
-        // (the bar swaps the icons inside the glass circle, so the title does not move)
-        final boolean back = simpleActionBar.isSearchFieldVisible();
-        if (back != leftButtonIsBack) {
-            leftButtonIsBack = back;
-            simpleActionBar.setBackButtonImageAnimated(back ? R.drawable.ic_ab_back : R.drawable.outline_header_qr_24);
-            simpleActionBar.setBackButtonContentDescription(getString(back ? R.string.AccDescrGoBack : R.string.QrCode));
-        }
     }
 
 
