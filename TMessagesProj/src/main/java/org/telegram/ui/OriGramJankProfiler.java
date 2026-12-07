@@ -106,6 +106,28 @@ public final class OriGramJankProfiler {
         long deadline = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.DEADLINE) : -1;
         // A system deadline is not the same as the initial display refresh interval.
         // Keep both measures independent, and retain the actual value for diagnosis.
+        long animation = metrics.getMetric(FrameMetrics.ANIMATION_DURATION);
+        long layout = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION);
+        long draw = metrics.getMetric(FrameMetrics.DRAW_DURATION);
+        long unknown = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION);
+        long gpu = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.GPU_DURATION) : -1;
+        long vsync = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP);
+        long intended = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP);
+        // Distinguish suspicious pairs from exact timestamp matches. Only discard
+        // callbacks with identical timestamps and matching timing signatures.
+        if (duration == previousDuration && animation == previousAnimation && layout == previousLayout
+                && draw == previousDraw && unknown == previousUnknown && gpu == previousGpu) {
+            possibleRepeatedMetrics++;
+        }
+        if (vsync > 0 && intended > 0 && vsync == previousVsync && intended == previousIntended
+                && duration == previousDuration && animation == previousAnimation && layout == previousLayout
+                && draw == previousDraw && unknown == previousUnknown && gpu == previousGpu) {
+            exactRepeatedMetrics++;
+            return;
+        }
+        previousDuration = duration; previousAnimation = animation; previousLayout = layout;
+        previousDraw = draw; previousUnknown = unknown; previousGpu = gpu;
+        previousVsync = vsync; previousIntended = intended;
         if (deadline > 0) {
             minDeadline = Math.min(minDeadline, deadline);
             maxDeadline = Math.max(maxDeadline, deadline);
@@ -118,27 +140,6 @@ public final class OriGramJankProfiler {
         } else {
             invalidDeadlines++;
         }
-        long animation = metrics.getMetric(FrameMetrics.ANIMATION_DURATION);
-        long layout = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION);
-        long draw = metrics.getMetric(FrameMetrics.DRAW_DURATION);
-        long unknown = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION);
-        long gpu = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.GPU_DURATION) : -1;
-        long vsync = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP);
-        long intended = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP);
-        // Equal consecutive timings may be repeated callbacks. Do not silently
-        // discard frames: distinguish suspicious pairs from exact timestamp matches.
-        if (duration == previousDuration && animation == previousAnimation && layout == previousLayout
-                && draw == previousDraw && unknown == previousUnknown && gpu == previousGpu) {
-            possibleRepeatedMetrics++;
-        }
-        if (vsync > 0 && intended > 0 && vsync == previousVsync && intended == previousIntended
-                && duration == previousDuration && animation == previousAnimation && layout == previousLayout
-                && draw == previousDraw && unknown == previousUnknown && gpu == previousGpu) {
-            exactRepeatedMetrics++;
-        }
-        previousDuration = duration; previousAnimation = animation; previousLayout = layout;
-        previousDraw = draw; previousUnknown = unknown; previousGpu = gpu;
-        previousVsync = vsync; previousIntended = intended;
         frames++;
         totalNs += duration;
         maxNs = Math.max(maxNs, duration);
@@ -176,7 +177,7 @@ public final class OriGramJankProfiler {
                 slow, frames == 0 ? 0d : 100d * slow / frames, severe));
         out.append(String.format(Locale.US, "Duration >=16.67 ms: %d | >=33.33 ms: %d | >=100 ms: %d\n",
                 over16ms, over33ms, over100ms));
-        out.append(String.format(Locale.US, "Repeated consecutive timing signatures %d | identical vsync timestamps and timings %d (included in totals)\n",
+        out.append(String.format(Locale.US, "Repeated consecutive timing signatures %d | identical vsync timestamps and timings %d (excluded from totals)\n",
                 possibleRepeatedMetrics, exactRepeatedMetrics));
         out.append(String.format(Locale.US, "System deadline misses %d / %d | unavailable/implausible %d\n",
                 systemDeadlineMisses, systemDeadlineFrames, invalidDeadlines));

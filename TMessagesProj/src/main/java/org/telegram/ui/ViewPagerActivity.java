@@ -38,6 +38,10 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
     abstract protected int getStartPosition();
 
+    protected int getInitialPosition() {
+        return getStartPosition();
+    }
+
     abstract protected int getFragmentsCount();
 
     abstract protected BaseFragment createBaseFragmentAt(int position);
@@ -64,7 +68,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
         viewPager = new ViewPagerActivityPagerLayout(context);
 
         if (initialFragmentPosition == -1) {
-            initialFragmentPosition = getStartPosition();
+            initialFragmentPosition = getInitialPosition();
         }
         viewPager.setPosition(initialFragmentPosition);
         viewPager.setAdapter(new ViewPagerFixed.Adapter() {

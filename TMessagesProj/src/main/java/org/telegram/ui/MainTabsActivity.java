@@ -351,6 +351,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         scheduleTabWarmup();
     }
 
+    private final Runnable releaseHiddenProfile = new Runnable() {
+        @Override public void run() {
+            if (destroyed || viewPager == null || viewPager.getCurrentPosition() == positionProfile()) return;
+            if (viewPager.isTouch() || viewPager.isManualScrolling() || viewPager.getViewPages()[1] != null) {
+                AndroidUtilities.runOnUIThread(this, 1000);
+                return;
+            }
+            dropFragmentAtPosition(positionProfile());
+        }
+    };
+
     private long lastTabInteraction;
     private boolean tabTouchActive;
     private int tabWarmupStage;
@@ -877,9 +888,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            // Release profile UI when its tab is left; account data and image caches remain.
-            if (currentPosition != positionProfile()) {
-                dropFragmentAtPosition(positionProfile());
+            // Reuse a recently opened profile, but never construct it offscreen.
+            AndroidUtilities.cancelRunOnUIThread(releaseHiddenProfile);
+            if (currentPosition != positionProfile() && isFragmentPrepared(positionProfile())) {
+                AndroidUtilities.runOnUIThread(releaseHiddenProfile, 20000);
             }
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
@@ -919,6 +931,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     protected int getStartPosition() {
         return positionChats();
+    }
+
+    private boolean openProfileInitially;
+
+    MainTabsActivity openProfileInitially() {
+        openProfileInitially = true;
+        return this;
+    }
+
+    @Override
+    protected int getInitialPosition() {
+        return openProfileInitially ? positionProfile() : super.getInitialPosition();
     }
 
     private DialogsActivity dialogsActivity;
@@ -1290,6 +1314,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        AndroidUtilities.cancelRunOnUIThread(releaseHiddenProfile);
         AndroidUtilities.cancelRunOnUIThread(tabWarmup);
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);

@@ -2344,7 +2344,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             final boolean keepTab = hasMainTabs;
             try {
                 MainTabsActivity[] tabs = new MainTabsActivity[1];
-                launch.switchToAccount(account, true, ignored -> tabs[0] = new MainTabsActivity());
+                launch.switchToAccount(account, true, ignored -> {
+                    MainTabsActivity nextTabs = new MainTabsActivity();
+                    if (keepTab && !AndroidUtilities.isTablet()) nextTabs.openProfileInitially();
+                    return tabs[0] = nextTabs;
+                });
                 if (UserConfig.selectedAccount != account) return;
                 if (keepTab && tabs[0] != null) {
                     tabs[0].openProfileFromSettings();
