@@ -241,6 +241,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
             .add(NotificationCenter.dialogFiltersUpdated)
+            .add(NotificationCenter.blockedUsersDidLoad)
             .add(NotificationCenter.musicListLoaded)
             .add(NotificationCenter.profileMusicUpdated)
             .add(NotificationCenter.premiumPromoUpdated)
@@ -554,7 +555,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (listView != null) {
                 listView.adapter.update(true);
             }
-        } else if (id == NotificationCenter.dialogFiltersUpdated || id == NotificationCenter.premiumPromoUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
+        } else if (id == NotificationCenter.blockedUsersDidLoad || id == NotificationCenter.dialogFiltersUpdated || id == NotificationCenter.premiumPromoUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
             if (oriSettingsMosaic != null) oriSettingsMosaic.refreshAccountDetails(currentAccount);
         } else if (id == NotificationCenter.musicListLoaded) {
             if (mosaicMusicList != null && args.length > 0 && args[0] == mosaicMusicList) {
@@ -1440,6 +1441,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         origramStatusVisible = true;
         refreshMosaicDevices();
         refreshMosaicMusic();
+        if (getMessagesController().totalBlockedCount < 0) getMessagesController().getBlockedPeers(true);
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage();
             oriSettingsMosaic.refreshAccountDetails(currentAccount);
@@ -1868,9 +1870,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Six capsules: 638 row dp, 132 headings, 60 section padding,
+        // Six capsules: 626 row dp, 132 headings, 60 section padding,
         // 24 outer padding, 30 section gaps and 30 row gaps.
-        static final int HEIGHT_DP = 914;
+        static final int HEIGHT_DP = 902;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1880,8 +1882,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<LinearLayout> sections = new ArrayList<>();
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
-        private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton;
-        private TextView notificationsInfo, premiumInfo;
+        private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton, batteryButton;
+        private TextView notificationsInfo, premiumInfo, blockedInfo;
+        private int batteryPercent = -1;
+        private boolean batteryReceiverRegistered;
+        private final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, android.content.Intent intent) {
+                readBattery(intent);
+            }
+        };
         private final Runnable openDevices;
         private TextView storageInfo;
         private StorageMeter storageMeter;
@@ -1922,7 +1932,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile music = tile("Музыка", "Music", 20, 0xFFC47992, false);
             musicButton = cornerButton(22, 0xFFC47992, "Плейлист", "Playlist", true, false, openMusic);
             addWeighted(contentRow, withCorners(music, null, musicButton), 1f, true);
-            addWeighted(contentRow, tile("Медиа", "Media", 3, 0xFF5C9CD1, false), 1f, false);
+            Tile media = tile("Медиа", "Media", 3, 0xFF5C9CD1, false);
+            CornerButton albums = cornerButton(24, 0xFF5C9CD1, "Альбомы", "Albums", true, false,
+                () -> android.widget.Toast.makeText(context, russian ? "Альбомы в разработке" : "Albums coming soon", android.widget.Toast.LENGTH_SHORT).show());
+            albums.setValue("0");
+            addWeighted(contentRow, withCorners(media, null, albums), 1f, false);
 
             heading("Система и безопасность", "System & security");
             LinearLayout third = row(78);
@@ -1941,8 +1955,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             LinearLayout fifth = row(48);
             Tile performanceTile = tile("Производительность", "Performance", 7, 0xFF4CA9A3, true);
-            performanceTile.setOnClickListener(v -> openPerformance.run());
-            addWeighted(fifth, performanceTile, 1f, false);
+            performanceTile.setOnClickListener(null);
+            performanceTile.setClickable(false);
+            performanceTile.setFocusable(false);
+            batteryButton = cornerButton(23, 0xFF4CA9A3, "Энергосбережение", "Power saving", true, false, openPerformance);
+            addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, false);
 
             heading("Подписки и возможности", "Subscriptions & features");
             LinearLayout sixth = row(100);
@@ -1958,7 +1975,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(extras, tile("Рофлы", "Fun", 21, 0xFFD6B66C, true), 1f, false);
 
             heading("Приложение и поддержка", "App & support");
-            LinearLayout seventh = row(60);
+            LinearLayout seventh = row(48);
             Tile origramTile = tile("OriGram", "OriGram", 13, 0xFF659FCB, true);
             origramTile.setOnClickListener(v -> openUpdate.run());
             addWeighted(seventh, origramTile, 3f, true);
@@ -1967,6 +1984,51 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(seventh, helpTile, 2f, false);
             refreshStorage();
             updateColors();
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!batteryReceiverRegistered) {
+                android.content.IntentFilter filter = new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED);
+                android.content.Intent sticky;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    sticky = getContext().registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                    sticky = getContext().registerReceiver(batteryReceiver, filter);
+                }
+                batteryReceiverRegistered = true;
+                readBattery(sticky);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (batteryReceiverRegistered) {
+                getContext().unregisterReceiver(batteryReceiver);
+                batteryReceiverRegistered = false;
+            }
+            super.onDetachedFromWindow();
+        }
+
+        private void readBattery(android.content.Intent intent) {
+            if (intent == null) return;
+            int level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+            batteryPercent = level < 0 || scale <= 0 ? -1 : Math.max(0, Math.min(100, Math.round(level * 100f / scale)));
+            updateBatteryButton();
+        }
+
+        private void updateBatteryButton() {
+            if (batteryButton == null) return;
+            batteryButton.setValue(batteryPercent < 0 ? "—" : batteryPercent + "%");
+            if (batteryPercent < 0) return;
+            int color = batteryPercent <= 50
+                ? mix(0xFFE26363, 0xFFE5BA56, batteryPercent / 50f)
+                : mix(0xFFE5BA56, 0xFF62B984, (batteryPercent - 50) / 50f);
+            batteryButton.icon.setColor(color);
+            batteryButton.icon.setBatteryLevel(batteryPercent);
+            batteryButton.value.setTextColor(color);
         }
 
         private void heading(String ru, String en) {
@@ -2101,6 +2163,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void refreshAccountDetails(int account) {
+            if (blockedInfo != null) {
+                int count = MessagesController.getInstance(account).totalBlockedCount;
+                blockedInfo.setText((russian ? "В чёрном списке: " : "Blocked: ") + (count < 0 ? "—" : Integer.toString(count)));
+            }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
                 int count = 0;
@@ -2159,9 +2225,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             for (Tile tile : tiles) tile.updateColors(tileColor, text, dark);
             for (CornerButton button : cornerButtons) button.updateColors(tileColor, text, dark);
+            updateBatteryButton();
             int secondary = mix(text, tileColor, .30f);
             if (notificationsInfo != null) notificationsInfo.setTextColor(secondary);
             if (premiumInfo != null) premiumInfo.setTextColor(secondary);
+            if (blockedInfo != null) blockedInfo.setTextColor(secondary);
         }
 
         void updateVersionStatus(int account) {
@@ -2283,7 +2351,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super(context);
                 this.hue = hue;
                 this.type = type;
-                cutout = type == 4 || type == 12 || type == 14 || type == 19 || type == 20;
+                cutout = type == 3 || type == 4 || type == 7 || type == 12 || type == 14 || type == 19 || type == 20;
                 leftCutout = type == 14;
                 setClickable(true);
                 setFocusable(true);
@@ -2309,16 +2377,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 // One horizontal layout for every tile: icon, then title and optional metrics.
                 LinearLayout content = new LinearLayout(context);
                 content.setOrientation(HORIZONTAL);
-                content.setGravity(Gravity.TOP | Gravity.START);
+                content.setGravity((compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.START);
                 content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 int inset = compact ? 9 : 10;
                 int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
-                int topInset = compact ? 5 : 10;
+                int topInset = compact ? 0 : 10;
+                int rightInset = type == 7 ? DEVICE_SIZE + DEVICE_CLEARANCE + 4 : type == 13 ? 28 : inset;
                 addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, inset, topInset, inset, 4));
+                    LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
+                    inset, topInset, rightInset, compact ? 0 : 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
-                iconParams.gravity = Gravity.TOP;
+                iconParams.gravity = compact ? Gravity.CENTER_VERTICAL : Gravity.TOP;
                 iconParams.topMargin = 0;
                 content.addView(glyph, iconParams);
                 LinearLayout details = new LinearLayout(context);
@@ -2326,7 +2396,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                 // Compact tiles retain two lines for long localized labels.
-                label.setGravity(Gravity.START | Gravity.TOP);
+                label.setGravity(Gravity.START | (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP));
                 details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(type == 10 ? 24 : 36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
@@ -2335,7 +2405,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     }
                     details.addView(versionStatus, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(16)));
-                    label.getLayoutParams().height = dp(24);
+                    label.getLayoutParams().height = dp(20);
                     updateBadge = metric(context, 12);
                     updateBadge.setText("!");
                     updateBadge.setTypeface(AndroidUtilities.bold());
@@ -2358,6 +2428,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     storageMeter = new StorageMeter(context);
                     addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 12));
+                } else if (type == 4) {
+                    blockedInfo = metric(context, 11);
+                    blockedInfo.setSingleLine(false);
+                    blockedInfo.setMaxLines(2);
+                    blockedInfo.setGravity(Gravity.START | Gravity.BOTTOM);
+                    if (Build.VERSION.SDK_INT >= 26) blockedInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+                    addView(blockedInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30,
+                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, DEVICE_SIZE + DEVICE_CLEARANCE + 3, 10));
                 } else if (type == 10) {
                     notificationsInfo = metric(context, 12);
                     notificationsInfo.setSingleLine(false);
@@ -2510,6 +2588,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private final android.graphics.Path outlines = new android.graphics.Path();
             private final android.graphics.Path fills = new android.graphics.Path();
             private Drawable crane;
+            private int batteryLevel = -1;
+
+            void setBatteryLevel(int level) {
+                batteryLevel = level;
+                fills.reset();
+                if (batteryLevel > 0) fills.addRoundRect(4.5f, 8.5f, 4.5f + 14f * batteryLevel / 100f, 15.5f, 1f, 1f, android.graphics.Path.Direction.CW);
+                invalidate();
+            }
 
             Glyph(Context context, int type) {
                 super(context);
@@ -2620,6 +2706,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M9 18V5l12-2v13M9 9l12-2");
                         addCircle(6f, 18f, 3f, false);
                         addCircle(18f, 16f, 3f, false);
+                        break;
+                    case 23: // battery
+                        addRect(2f, 6f, 21f, 18f, 2f);
+                        addPath("M23 10v4");
+                        break;
+                    case 24: // albums
+                        addRect(5f, 6f, 21f, 21f, 2f);
+                        addPath("M3 16V4a1 1 0 0 1 1-1h12M5 17l5-5 4 4 3-3 4 4");
+                        addCircle(16f, 10f, 1f, false);
                         break;
                     case 22: // playlist
                         addPath("M3 5h14M3 10h14M3 15h8M18 12v7");
