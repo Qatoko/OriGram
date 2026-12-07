@@ -165,7 +165,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private UniversalRecyclerView listView;
     private boolean origramStatusVisible;
     private MessagesController.SavedMusicList mosaicMusicList;
-    private LinearLayout mosaicMusicRows;
     private final Runnable origramStatusChanged = () -> {
         if (origramStatusVisible && this.oriSettingsMosaic != null) {
             this.oriSettingsMosaic.updateVersionStatus(currentAccount);
@@ -341,7 +340,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
-        otherItem.addSubItem(5, R.drawable.settings_account, getString(R.string.SettingsAccount));
         if (SharedSettings.experimentalSettingsAllowed.get()) {
             otherItem.addSubItem(24, 0, getString(R.string.RoundVideoSettings));
             otherItem.addSubItem(26, 0, getString(R.string.AudioRecorderSettings));
@@ -561,7 +559,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         } else if (id == NotificationCenter.musicListLoaded) {
             if (mosaicMusicList != null && args.length > 0 && args[0] == mosaicMusicList) {
                 refreshMosaicMusicCount();
-                fillMosaicMusicRows();
             }
         } else if (id == NotificationCenter.profileMusicUpdated) {
             mosaicMusicList = null;
@@ -1057,8 +1054,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             presentFragment(new QrShareActivity(args));
         } else if (id == 4) {
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-        } else if (id == 5) {
-            presentSettingFragment(new UserInfoActivity());
         } else if (id == 24) {
             presentFragment(new RoundVideoSettingsActivity());
         } else if (id == 26) {
@@ -1087,62 +1082,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private void openMosaicMusic() {
         if (getParentActivity() == null) return;
         refreshMosaicMusic();
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-        builder.setTitle(ru ? "Музыка профиля" : "Profile music");
-        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
-        LinearLayout rows = new LinearLayout(context);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(dp(16), 0, dp(16), dp(12));
-        scroll.addView(rows);
-        mosaicMusicRows = rows;
-        fillMosaicMusicRows();
-        builder.setCustomView(scroll);
-        if (showDialog(builder.create(), dialog -> {
-            if (mosaicMusicRows == rows) mosaicMusicRows = null;
-        }) == null) mosaicMusicRows = null;
-    }
-
-    private void fillMosaicMusicRows() {
-        if (mosaicMusicRows == null || mosaicMusicList == null) return;
-        LinearLayout rows = mosaicMusicRows;
-        Context context = rows.getContext();
-        MessagesController.SavedMusicList music = mosaicMusicList;
-        boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-        rows.removeAllViews();
-        for (org.telegram.messenger.MessageObject track : music.list) {
-            TextView label = new TextView(context);
-            label.setTextSize(15);
-            label.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            label.setText(track.getMusicTitle() + "\n" + track.getMusicAuthor());
-            label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            label.setPadding(dp(12), dp(8), dp(12), dp(8));
-            label.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
-            rows.addView(label, new LinearLayout.LayoutParams(-1, dp(58)));
-            label.setOnClickListener(v -> {
-                org.telegram.messenger.MediaController media = org.telegram.messenger.MediaController.getInstance();
-                media.cleanup();
-                media.currentSavedMusicList = music;
-                media.getPlaylist().clear();
-                media.getPlaylist().addAll(music.list);
-                media.playMessage(track);
-                showDialog(new org.telegram.ui.Components.AudioPlayerAlert(context, getResourceProvider()));
-            });
-        }
-        if (!music.endReached || music.list.isEmpty()) {
-            TextView more = new TextView(context);
-            more.setGravity(Gravity.CENTER);
-            more.setTextSize(14);
-            more.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
-            more.setText(music.loading ? (ru ? "Загрузка…" : "Loading…") :
-                music.endReached ? (ru ? "Нет треков" : "No tracks") :
-                (ru ? "Загрузить ещё" : "Load more"));
-            rows.addView(more, new LinearLayout.LayoutParams(-1, dp(48)));
-            if (!music.loading && !music.endReached) more.setOnClickListener(v -> {
-                music.load();
-                fillMosaicMusicRows();
-            });
+        if (mosaicMusicList == null) return;
+        org.telegram.messenger.MediaController media = org.telegram.messenger.MediaController.getInstance();
+        MessagesController.SavedMusicList active = media.currentSavedMusicList;
+        if (active != null && active.currentAccount == currentAccount && active.dialogId == mosaicMusicList.dialogId
+                && media.getPlayingMessageObject() != null && media.getPlayingMessageObject().isMusic()) {
+            showDialog(new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()));
+        } else {
+            showDialog(new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider(), mosaicMusicList));
         }
     }
 
@@ -1348,8 +1295,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
             final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .85f : .55f);
             final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .70f : .46f);
-            backgroundPaint.setShader(new LinearGradient(0, start, 0, end,
-                new int[] {top, center, base}, new float[] {0f, .38f, 1f}, Shader.TileMode.CLAMP));
+            int[] colors = new int[33];
+            float[] positions = new float[33];
+            for (int i = 0; i < colors.length; i++) {
+                float t = i / 32f;
+                positions[i] = t;
+                float local = t < .38f ? t / .38f : (t - .38f) / .62f;
+                float eased = local * local * (3f - 2f * local);
+                colors[i] = t < .38f ? OriSettingsMosaic.mix(top, center, eased)
+                    : OriSettingsMosaic.mix(center, base, eased);
+            }
+            backgroundPaint.setDither(true);
+            backgroundPaint.setShader(new LinearGradient(0, start, 0, end, colors, positions, Shader.TileMode.CLAMP));
             canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
             if (emojiId != 0 && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
@@ -1881,9 +1838,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Six capsules: 626 row dp, 132 headings, 60 section padding,
+        // Six capsules: 554 row dp, 132 headings, 60 section padding,
         // 24 outer padding, 30 section gaps and 30 row gaps.
-        static final int HEIGHT_DP = 894;
+        static final int HEIGHT_DP = 822;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1925,12 +1882,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setPadding(dp(12), dp(10), dp(12), dp(6));
 
             heading("Интерфейс и взаимодействие", "Interface & interaction");
-            LinearLayout first = row(84);
-            Tile appearance = tile("Интерфейс", "Interface", 19, 0xFF9B78D0, false);
+            LinearLayout first = row(48);
+            Tile appearance = tile("Интерфейс", "Interface", 19, 0xFF9B78D0, true);
             appearance.setOnClickListener(v -> openInterface.run());
             languageButton = cornerButton(11, 0xFF70AE94, "Язык", "Language", true, false, openLanguage);
             addWeighted(first, withCorners(appearance, null, languageButton), 1f, true);
-            Tile navigation = tile("Навигация", "Navigation", 12, 0xFFAD8FCB, false);
+            Tile navigation = tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true);
             foldersButton = cornerButton(16, 0xFF85A9D0, "Папки", "Folders", true, false, openFolders);
             addWeighted(first, withCorners(navigation, null, foldersButton), 1f, false);
 
@@ -1939,11 +1896,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 1f, false);
 
             heading("Контент", "Content");
-            LinearLayout contentRow = row(84);
-            Tile music = tile("Музыка", "Music", 20, 0xFFC47992, false);
+            LinearLayout contentRow = row(48);
+            Tile music = tile("Музыка", "Music", 20, 0xFFC47992, true);
             musicButton = cornerButton(22, 0xFFC47992, "Плейлист", "Playlist", true, false, openMusic);
             addWeighted(contentRow, withCorners(music, null, musicButton), 1f, true);
-            Tile media = tile("Медиа", "Media", 3, 0xFF5C9CD1, false);
+            Tile media = tile("Медиа", "Media", 3, 0xFF5C9CD1, true);
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, "Альбомы", "Albums", true, false,
                 () -> android.widget.Toast.makeText(context, russian ? "Альбомы в разработке" : "Albums coming soon", android.widget.Toast.LENGTH_SHORT).show());
             albums.setValue("0");
@@ -2040,6 +1997,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             batteryButton.icon.setColor(color);
             batteryButton.icon.setBatteryLevel(batteryPercent);
             batteryButton.value.setTextColor(color);
+        }
+
+        // The enclosing RecyclerView may press its custom row. Do not propagate
+        // that state to unrelated tiles or shortcuts.
+        @Override
+        protected void dispatchSetPressed(boolean pressed) {
         }
 
         private void heading(String ru, String en) {
@@ -2397,7 +2360,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int inset = compact ? 9 : 10;
                 int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
                 int topInset = compact ? 0 : 10;
-                int rightInset = type == 7 ? DEVICE_SIZE + DEVICE_CLEARANCE + 4 : type == 13 ? 28 : inset;
+                int rightInset = compact && cutout ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 28 : inset;
                 addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
                     inset, topInset, rightInset, compact ? 0 : 4));
@@ -2491,7 +2454,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int fill = surface;
                 int accent = tileAccent(hue, text, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
+                setBackground(type == 7 ? new NotchedTileDrawable(fill, false) : cutout ? new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout),
                     new NotchedTileDrawable(0xFFFFFFFF, leftCutout)) : flatRipple(fill, ink, 19));
                 label.setTextColor(mix(text, fill, .10f));

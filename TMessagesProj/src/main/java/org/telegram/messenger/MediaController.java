@@ -2967,6 +2967,18 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         playNextMessageWithoutOrder(false);
     }
 
+    /** Explicitly start a selected profile track, preserving the profile's track order. */
+    public boolean playOriProfileMusic(MessagesController.SavedMusicList list, MessageObject track) {
+        if (list == null || track == null || !list.list.contains(track)) return false;
+        cleanup();
+        currentSavedMusicList = list;
+        playlist.addAll(list.list);
+        for (MessageObject message : playlist) playlistMap.put(message.getId(), message);
+        currentPlaylistNum = playlist.indexOf(track);
+        if (SharedConfig.shuffleMusic) buildShuffledPlayList();
+        return playMessage(track);
+    }
+
     public boolean findMessageInPlaylistAndPlay(MessageObject messageObject) {
         int index = playlist.indexOf(messageObject);
         if (index == -1) {
