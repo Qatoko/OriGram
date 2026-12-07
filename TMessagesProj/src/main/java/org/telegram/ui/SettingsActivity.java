@@ -176,7 +176,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         public void run() {
             if (!origramStatusVisible) return;
             OriGramSystemIconInstaller.refreshUpdateStatus(SettingsActivity.this, currentAccount, false);
-            AndroidUtilities.runOnUIThread(this, 60000);
+            AndroidUtilities.runOnUIThread(this, 10000);
         }
     };
 

@@ -226,9 +226,16 @@ def run_build():
                    f'Размер: {APK.stat().st_size / 1048576:.1f} МиБ\n'
                    'ARM64 • Android 16 • тестовая сборка')
         filename = f'OriGram-v{version}-{commit}.apk'
-        # Publish the base APK last: its catalog advertises only variants
-        # that were actually uploaded successfully. The base is already Sky.
-        available_icons = list(receipt['icons']) if receipt else ['sky']
+        # Publish Sky immediately; additional palettes must never block
+        # discovery of an otherwise valid build. Persist each upload before
+        # updating the catalog, so interrupted runs can resume safely.
+        if receipt is None:
+            catalog = 'OriGramUpdateV1 ' + build_time + ' sky'
+            message_id = asyncio.run(publish(filename, caption + '\n' + catalog, APK))
+            receipt = {'version': version, 'message_id': message_id, 'caption': caption,
+                       'icons': ['sky'], 'advertised_icons': ['sky']}
+            save_receipt(receipt_path, receipt)
+        available_icons = list(receipt['icons'])
         icons = [icon for icon in icons if icon not in available_icons]
         if icons:
             with tempfile.TemporaryDirectory(prefix='origram-icon-') as directory:
@@ -240,17 +247,16 @@ def run_build():
                     stage = 'system icon upload: ' + icon
                     asyncio.run(publish(variant_name, caption + '\nСистемная иконка: ' + icon, variant))
                     available_icons.append(icon)
-                    if receipt is not None:
-                        receipt['icons'] = list(available_icons)
-                        save_receipt(receipt_path, receipt)
+                    receipt['icons'] = list(available_icons)
+                    save_receipt(receipt_path, receipt)
+                    catalog = 'OriGramUpdateV1 ' + build_time + ' ' + ','.join(available_icons)
+                    asyncio.run(publish(None, receipt['caption'] + '\n' + catalog, edit_id=receipt['message_id']))
+                    receipt['advertised_icons'] = list(available_icons)
+                    save_receipt(receipt_path, receipt)
                     variant.unlink()
         stage = 'upload'
         catalog = 'OriGramUpdateV1 ' + build_time + ' ' + ','.join(available_icons)
-        if receipt is None:
-            message_id = asyncio.run(publish(filename, caption + '\n' + catalog, APK))
-            receipt = {'version': version, 'message_id': message_id, 'caption': caption,
-                       'icons': list(available_icons), 'advertised_icons': list(available_icons)}
-        elif available_icons != receipt['advertised_icons']:
+        if available_icons != receipt['advertised_icons']:
             asyncio.run(publish(None, receipt['caption'] + '\n' + catalog, edit_id=receipt['message_id']))
             receipt['advertised_icons'] = list(available_icons)
         save_receipt(receipt_path, receipt)
