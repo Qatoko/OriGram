@@ -198,6 +198,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ImageLocation uploadingImageLocation;
 
     private MosaicProfileHeader topView;
+    private int mosaicDeviceCount = -1;
+    private boolean mosaicDevicesLoading;
+    private int mosaicStatusBarInset;
     private OriSettingsMosaic oriSettingsMosaic;
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
@@ -236,6 +239,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
+            .add(NotificationCenter.newSessionReceived)
             .add(NotificationCenter.newSuggestionsAvailable);
 
         if (arguments != null) {
@@ -270,7 +274,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             protected void dispatchDraw(Canvas canvas) {
                 // the place of the avatar in the list also changes without scroll: item animations, adapter updates
                 updateAvatarHide();
+                if (mosaicProfile && topView != null && topView.isAttachedToWindow()
+                    && listView != null && searchItem != null && !searchItem.isSearchFieldVisible2()) {
+                    float y = listView.getTop() + getListItemTop(topView);
+                    if (y > 0) topView.drawUpperBackground(canvas, getWidth(), y);
+                }
                 super.dispatchDraw(canvas);
+                // The list begins below the system inset. Continue its profile color
+                // behind the status bar, without painting over the search controls.
+                if (mosaicProfile && topView != null && topView.isAttachedToWindow()
+                    && listView != null && searchItem != null && !searchItem.isSearchFieldVisible2()) {
+                    float y = listView.getTop() + getListItemTop(topView);
+                    if (y > 0) topView.drawUpperBackground(canvas, getWidth(), Math.min(y, mosaicStatusBarInset));
+                }
                 glassEngine.invalidate();
                 if (!hasMainTabs) {
                     AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
@@ -372,7 +388,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new FiltersSetupActivity()),
             () -> presentSettingFragment(new PremiumPreviewFragment("settings")),
             () -> presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings")),
-            () -> presentSettingFragment(new StarsIntroActivity()));
+            () -> presentSettingFragment(new StarsIntroActivity()),
+            () -> presentSettingFragment(new SessionsActivity(0)));
+        oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
@@ -423,26 +441,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12 + 36, 0, 0));
         avatarTouchView.setContentDescription(getString(R.string.MainTabsProfile));
         avatarTouchView.setOnClickListener(v -> {
-            if (getParentLayout() != null) {
-                for (BaseFragment fragment : getParentLayout().getFragmentStack()) {
-                    if (fragment instanceof MainTabsActivity) {
-                        ((MainTabsActivity) fragment).openProfileFromSettings();
-                        finishFragment();
-                        return;
-                    }
-                 }
-            }
-            if (getParentLayout() != null) {
-                java.util.List<BaseFragment> stack = getParentLayout().getFragmentStack();
-                int index = stack.indexOf(this);
-                if (index > 0 && stack.get(index - 1) instanceof ProfileActivity) {
-                    finishFragment();
-                    return;
-                }
-            }
             Bundle args = new Bundle();
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
             args.putBoolean("my_profile", true);
+            // Keep Settings on the navigation stack so Back restores this exact screen.
             presentFragment(new ProfileActivity(args));
         });
         ScaleStateListAnimator.apply(avatarTouchView);
@@ -558,6 +560,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (listView != null) {
                 listView.adapter.update(true);
             }
+        } else if (id == NotificationCenter.newSessionReceived) {
+            refreshMosaicDevices();
         } else if (id == NotificationCenter.updateInterfaces) {
             setInfo();
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
@@ -565,6 +569,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 listView.adapter.update(true);
             }
         }
+    }
+
+    private void refreshMosaicDevices() {
+        if (mosaicDevicesLoading) return;
+        mosaicDevicesLoading = true;
+        org.telegram.tgnet.tl.TL_account.getAuthorizations request = new org.telegram.tgnet.tl.TL_account.getAuthorizations();
+        int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            mosaicDevicesLoading = false;
+            if (response instanceof org.telegram.tgnet.tl.TL_account.authorizations) {
+                org.telegram.tgnet.tl.TL_account.authorizations authorizations =
+                    (org.telegram.tgnet.tl.TL_account.authorizations) response;
+                mosaicDeviceCount = authorizations.authorizations.size();
+                if (oriSettingsMosaic != null) oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
+            }
+        }));
+        getConnectionsManager().bindRequestToGuid(requestId, classGuid);
     }
 
     private TextView createIdentityCapsule(Context context) {
@@ -683,6 +703,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
         private int color1, color2;
+        private final Paint upperPaint = new Paint();
         private long emojiId;
 
         MosaicProfileHeader(Context context) {
@@ -699,6 +720,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             pattern.set(this.emojiId, false);
             pattern.setColor(patternColor);
             invalidate();
+            if (contentView != null) contentView.invalidate();
+        }
+
+        private int upperColor() {
+            boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
+            return OriSettingsMosaic.mix(getThemedColor(Theme.key_windowBackgroundGray),
+                color1 | 0xFF000000, dark ? .65f : .45f);
+        }
+
+        void drawUpperBackground(Canvas canvas, int width, float height) {
+            if (!enabled || height <= 0) return;
+            upperPaint.setColor(upperColor());
+            canvas.drawRect(0, 0, width, height, upperPaint);
         }
 
         @Override
@@ -719,7 +753,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (!enabled || getWidth() == 0 || getHeight() == 0) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
-            final int top = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .65f : .45f);
+            final int top = upperColor();
             final int center = OriSettingsMosaic.mix(base, color2 | 0xFF000000, dark ? .55f : .36f);
             final int bottom = OriSettingsMosaic.mix(base, color1 | 0xFF000000, dark ? .24f : .19f);
             backgroundPaint.setShader(new LinearGradient(0, 0, 0, getHeight(),
@@ -743,7 +777,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     public void updateColors() {
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        final int identityText = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        final int identityText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
         final int identitySurface = getThemedColor(Theme.key_windowBackgroundWhite);
         for (TextView view : new TextView[] { subtitleView, usernameView }) {
             view.setTextColor(identityText);
@@ -816,6 +850,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onResume() {
         super.onResume();
         origramStatusVisible = true;
+        refreshMosaicDevices();
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage();
             oriSettingsMosaic.refreshStars(currentAccount);
@@ -1312,6 +1347,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
         final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(insets, false);
         navigationBarHeight = systemInsets.bottom;
+        mosaicStatusBarInset = systemInsets.top;
         updateActionBarFadeHeight(systemInsets.top);
         BaseFragmentSimpleGlass.setListViewParams(listView, systemInsets.top, systemInsets.bottom, dp(12), additionNavigationBarHeight);
         return WindowInsetsCompat.CONSUMED;
@@ -1319,8 +1355,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // 24 padding + 670 row heights + 42 row gaps + 110 headings + 40 section gaps.
-        static final int HEIGHT_DP = 886;
+        // 24 padding + 670 row heights + 42 row gaps + 140 headings + 40 section gaps.
+        static final int HEIGHT_DP = 916;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1330,6 +1366,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private Tile premiumTile, businessTile, starsTile;
         private FrameLayout deviceButton;
         private Glyph deviceGlyph;
+        private TextView deviceCount;
+        private final Runnable openDevices;
         private TextView storageInfo;
         private StorageMeter storageMeter;
         private TextView starsInfo;
@@ -1342,9 +1380,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
-                          Runnable openPremium, Runnable openBusiness, Runnable openStars) {
+                          Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices) {
             super(context);
             this.resourcesProvider = resourcesProvider;
+            this.openDevices = openDevices;
             Locale locale = LocaleController.getInstance().getCurrentLocale();
             russian = locale != null && "ru".equals(locale.getLanguage());
             setOrientation(VERTICAL);
@@ -1356,8 +1395,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false), 3f, true);
             LinearLayout firstSide = column();
             addWeighted(first, firstSide, 2.5f, false);
-            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 66, true);
-            addStacked(firstSide, tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true), 66, false);
+            addStacked(firstSide, tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true), 66, true);
+            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 66, false);
 
             LinearLayout second = row(100);
             addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, false), 3f, true);
@@ -1416,10 +1455,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             heading.setSingleLine(true);
             heading.setEllipsize(TextUtils.TruncateAt.END);
             heading.setIncludeFontPadding(false);
-            heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            heading.setPadding(dp(6), 0, dp(6), 0);
-            if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(22));
+            heading.setGravity(Gravity.CENTER);
+            heading.setPadding(dp(12), 0, dp(12), 0);
+            if (Build.VERSION.SDK_INT >= 28) {
+                heading.setAccessibilityHeading(true);
+                heading.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(28));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
             if (getChildCount() > 0) lp.topMargin = dp(10);
             addView(heading, lp);
             headings.add(heading);
@@ -1478,13 +1521,29 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             deviceButton.setClickable(true);
             deviceButton.setFocusable(true);
             deviceButton.setContentDescription(russian ? "Устройства" : "Devices");
-            deviceButton.setOnClickListener(v -> {});
+            deviceButton.setOnClickListener(v -> openDevices.run());
             deviceGlyph = new Glyph(getContext(), 8);
             deviceGlyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            deviceButton.addView(deviceGlyph, LayoutHelper.createFrame(23, 23, Gravity.CENTER));
+            deviceButton.addView(deviceGlyph, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+            deviceCount = new TextView(getContext());
+            deviceCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            deviceCount.setTypeface(AndroidUtilities.bold());
+            deviceCount.setIncludeFontPadding(false);
+            deviceCount.setGravity(Gravity.CENTER);
+            deviceCount.setSingleLine(true);
+            deviceCount.setText("—");
+            deviceCount.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (Build.VERSION.SDK_INT >= 26) deviceCount.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+            deviceButton.addView(deviceCount, LayoutHelper.createFrame(36, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
             group.addView(deviceButton, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE,
                 Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)));
             return group;
+        }
+
+        void setDeviceCount(int count) {
+            if (deviceCount == null) return;
+            deviceCount.setText(count < 0 ? "—" : Integer.toString(count));
+            deviceButton.setContentDescription((russian ? "Устройства" : "Devices") + (count < 0 ? "" : ": " + count));
         }
 
         void setAppearance(int mode, boolean capsule) {
@@ -1530,14 +1589,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 dp(12), dp(4), dp(12), dp(8)) : null);
             // Drawable changes must not override our fixed mosaic insets.
             setPadding(dp(18), dp(10), dp(18), dp(14));
-            int headingColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-            for (TextView heading : headings) heading.setTextColor(headingColor);
+            for (TextView heading : headings) {
+                heading.setTextColor(text);
+                heading.setBackground(round(surface, 14));
+                heading.setPadding(dp(12), 0, dp(12), 0);
+            }
             for (Tile tile : tiles) tile.updateColors(tileSurface(tile.hue, background, capsule, text, dark), text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 deviceButton.setBackground(flatRipple(tileSurface(hue, background, capsule, text, dark), ink, DEVICE_SIZE / 2));
                 deviceGlyph.setColor(tileAccent(hue, text, dark));
+                if (deviceCount != null) deviceCount.setTextColor(text);
             }
         }
 
