@@ -1161,10 +1161,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Visual-only prototype. The standard settings items and their routing are untouched.
     private static final class OriSettingsMosaic extends LinearLayout {
-        static final int HEIGHT_DP = 382;
+        static final int HEIGHT_DP = 386;
+        private static final int DEVICE_SIZE = 44;
+        private static final int DEVICE_CLEARANCE = 8;
         private static final int GAP = 8;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
+        private FrameLayout deviceButton;
+        private Glyph deviceGlyph;
         private final boolean russian;
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -1173,25 +1177,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Locale locale = LocaleController.getInstance().getCurrentLocale();
             russian = locale != null && "ru".equals(locale.getLanguage());
             setOrientation(VERTICAL);
-            setPadding(0, dp(4), 0, dp(4));
+            setPadding(dp(12), dp(4), dp(12), dp(8));
 
             LinearLayout first = row(138);
-            addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false, 8), 3f, true);
+            addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false), 3f, true);
             LinearLayout firstSide = column();
             addWeighted(first, firstSide, 2.4f, false);
-            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true, -1), 65, true);
-            addStacked(firstSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true, -1), 65, false);
+            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 65, true);
+            addStacked(firstSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true), 65, false);
 
             LinearLayout second = row(96);
-            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false, 9), 3.2f, true);
-            addWeighted(second, tile("Безопасность", "Security", 4, 0xFF62A583, false, -1), 2f, false);
+            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false), 3.2f, true);
+            addWeighted(second, securityGroup(tile("Безопасность", "Security", 4, 0xFF62A583, false)), 2f, false);
 
             LinearLayout third = row(124);
             LinearLayout thirdSide = column();
             addWeighted(third, thirdSide, 2.2f, true);
-            addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true, -1), 58, true);
-            addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true, -1), 58, false);
-            addWeighted(third, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false, -1), 3f, false);
+            addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 58, true);
+            addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 58, false);
+            addWeighted(third, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3f, false);
             updateColors();
         }
 
@@ -1222,10 +1226,39 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             column.addView(view, lp);
         }
 
-        private Tile tile(String ru, String en, int type, int hue, boolean compact, int corner) {
-            Tile tile = new Tile(getContext(), russian ? ru : en, type, hue, compact, corner);
+        private Tile tile(String ru, String en, int type, int hue, boolean compact) {
+            Tile tile = new Tile(getContext(), russian ? ru : en, type, hue, compact);
             tiles.add(tile);
             return tile;
+        }
+
+        // Two sibling hit targets share the safety slot. The main tile has a real
+        // transparent notch, not a circle painted over its background.
+        private FrameLayout securityGroup(Tile main) {
+            FrameLayout group = new FrameLayout(getContext());
+            group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            deviceButton = new FrameLayout(getContext()) {
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        float x = event.getX() - getWidth() / 2f;
+                        float y = event.getY() - getHeight() / 2f;
+                        float r = getWidth() / 2f;
+                        if (x * x + y * y > r * r) return false;
+                    }
+                    return super.onTouchEvent(event);
+                }
+            };
+            deviceButton.setClickable(true);
+            deviceButton.setFocusable(true);
+            deviceButton.setContentDescription(russian ? "Устройства" : "Devices");
+            deviceButton.setOnClickListener(v -> {});
+            deviceGlyph = new Glyph(getContext(), 8);
+            deviceGlyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            deviceButton.addView(deviceGlyph, LayoutHelper.createFrame(23, 23, Gravity.CENTER));
+            group.addView(deviceButton, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE,
+                Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)));
+            return group;
         }
 
         void updateColors() {
@@ -1233,6 +1266,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             for (Tile tile : tiles) tile.updateColors(surface, text, dark);
+            if (deviceButton != null) {
+                int hue = 0xFF62A583;
+                int fill = mix(surface, hue, dark ? .20f : .13f);
+                int ink = (text & 0x00FFFFFF) | 0x24000000;
+                deviceButton.setBackground(ripple(fill, DEVICE_SIZE / 2, ink));
+                deviceGlyph.setColor(mix(hue, text, dark ? .33f : .25f));
+            }
         }
 
         private static int mix(int a, int b, float t) {
@@ -1256,12 +1296,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final int hue;
             final TextView label;
             final Glyph glyph;
-            final FrameLayout shortcut;
-            final Glyph shortcutGlyph;
+            final boolean cutout;
 
-            Tile(Context context, String title, int type, int hue, boolean compact, int corner) {
+            Tile(Context context, String title, int type, int hue, boolean compact) {
                 super(context);
                 this.hue = hue;
+                cutout = type == 4;
                 setClickable(true);
                 setFocusable(true);
                 setContentDescription(title);
@@ -1287,64 +1327,206 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     addView(glyph, LayoutHelper.createFrame(type == 0 ? 44 : 34, type == 0 ? 44 : 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 7));
                 }
-                if (corner >= 0) {
-                    shortcut = new FrameLayout(context);
-                    shortcut.setClickable(true);
-                    shortcut.setFocusable(true);
-                    shortcut.setContentDescription(corner == 8 ? (russian ? "Тема" : "Theme") : (russian ? "Сетка" : "Grid"));
-                    shortcut.setOnClickListener(v -> {});
-                    shortcutGlyph = new Glyph(context, corner);
-                    shortcutGlyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    shortcut.addView(shortcutGlyph, LayoutHelper.createFrame(19, 19, Gravity.CENTER));
-                    addView(shortcut, LayoutHelper.createFrame(36, 36, Gravity.END | Gravity.TOP, 8, 8, 8, 0));
-                } else {
-                    shortcut = null;
-                    shortcutGlyph = null;
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                if (cutout && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    float cx = LocaleController.isRTL ? dp(DEVICE_SIZE) / 2f : getWidth() - dp(DEVICE_SIZE) / 2f;
+                    float cy = dp(DEVICE_SIZE) / 2f;
+                    float dx = event.getX() - cx;
+                    float dy = event.getY() - cy;
+                    float r = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
+                    if (dx * dx + dy * dy < r * r) return false;
                 }
+                return super.onTouchEvent(event);
             }
 
             void updateColors(int surface, int text, boolean dark) {
                 int fill = mix(surface, hue, dark ? .20f : .13f);
                 int accent = mix(hue, text, dark ? .33f : .25f);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                setBackground(ripple(fill, 19, ink));
+                setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill),
+                    new NotchedTileDrawable(0xFFFFFFFF)) : ripple(fill, 19, ink));
                 label.setTextColor(text);
                 glyph.setColor(accent);
-                if (shortcut != null) {
-                    shortcut.setBackground(ripple(mix(fill, hue, .20f), 18, ink));
-                    shortcutGlyph.setColor(accent);
-                }
             }
         }
 
-        // A small consistent outline icon set, independent of launcher or Telegram branding.
+        private static final class NotchedTileDrawable extends Drawable {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path shape = new android.graphics.Path();
+            private final android.graphics.Path cut = new android.graphics.Path();
+
+            NotchedTileDrawable(int color) {
+                paint.setColor(color);
+            }
+
+            @Override
+            protected void onBoundsChange(android.graphics.Rect bounds) {
+                super.onBoundsChange(bounds);
+                shape.reset();
+                cut.reset();
+                shape.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    dp(19), dp(19), android.graphics.Path.Direction.CW);
+                float half = dp(DEVICE_SIZE) / 2f;
+                float cx = LocaleController.isRTL ? bounds.left + half : bounds.right - half;
+                cut.addCircle(cx, bounds.top + half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
+                shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
+            }
+
+            @Override
+            public void draw(Canvas canvas) {
+                canvas.drawPath(shape, paint);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                paint.setAlpha(alpha);
+                invalidateSelf();
+            }
+
+            @Override
+            public void setColorFilter(ColorFilter filter) {
+                paint.setColorFilter(filter);
+                invalidateSelf();
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
+        }
+
+        /*
+         * Lucide SVG artwork: https://github.com/lucide-icons/lucide
+         * ISC License
+         * 
+         * Copyright (c) 2026 Lucide Icons and Contributors
+         * 
+         * Permission to use, copy, modify, and/or distribute this software for any
+         * purpose with or without fee is hereby granted, provided that the above
+         * copyright notice and this permission notice appear in all copies.
+         * 
+         * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+         * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+         * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+         * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+         * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+         * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+         * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+         * 
+         * ---
+         * 
+         * The following Lucide icons are derived from the Feather project:
+         * 
+         * airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+         * 
+         * The MIT License (MIT) (for the icons listed above)
+         * 
+         * Copyright (c) 2013-present Cole Bemis
+         * 
+         * Permission is hereby granted, free of charge, to any person obtaining a copy
+         * of this software and associated documentation files (the "Software"), to deal
+         * in the Software without restriction, including without limitation the rights
+         * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+         * copies of the Software, and to permit persons to whom the Software is
+         * furnished to do so, subject to the following conditions:
+         * 
+         * The above copyright notice and this permission notice shall be included in all
+         * copies or substantial portions of the Software.
+         * 
+         * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+         * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+         * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+         * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+         * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+         * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+         * SOFTWARE.
+         */
         private static final class Glyph extends View {
-            private final int type;
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path outlines = new android.graphics.Path();
+            private final android.graphics.Path fills = new android.graphics.Path();
+
             Glyph(Context context, int type) {
                 super(context);
-                this.type = type;
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(1.7f);
                 p.setStrokeCap(Paint.Cap.ROUND);
                 p.setStrokeJoin(Paint.Join.ROUND);
+                switch (type) {
+                    case 0: // palette
+                        addPath("M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z");
+                        addCircle(13.5f, 6.5f, .5f, true);
+                        addCircle(17.5f, 10.5f, .5f, true);
+                        addCircle(6.5f, 12.5f, .5f, true);
+                        addCircle(8.5f, 7.5f, .5f, true);
+                        break;
+                    case 1: // list
+                        addPath("M3 5h.01");
+                        addPath("M3 12h.01");
+                        addPath("M3 19h.01");
+                        addPath("M8 5h13");
+                        addPath("M8 12h13");
+                        addPath("M8 19h13");
+                        break;
+                    case 2: // volume-2
+                        addPath("M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z");
+                        addPath("M16 9a5 5 0 0 1 0 6");
+                        addPath("M19.364 18.364a9 9 0 0 0 0-12.728");
+                        break;
+                    case 3: // images
+                        addPath("m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16");
+                        addPath("M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2");
+                        addCircle(13f, 7f, 1f, true);
+                        addRect(8f, 2f, 22f, 16f, 2f);
+                        break;
+                    case 4: // shield-check
+                        addPath("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z");
+                        addPath("m9 12 2 2 4-4");
+                        break;
+                    case 5: // workflow
+                        addRect(3f, 3f, 11f, 11f, 2f);
+                        addPath("M7 11v4a2 2 0 0 0 2 2h4");
+                        addRect(13f, 13f, 21f, 21f, 2f);
+                        break;
+                    case 6: // wrench
+                        addPath("M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z");
+                        break;
+                    case 7: // gauge
+                        addPath("m12 14 4-4");
+                        addPath("M3.34 19a10 10 0 1 1 17.32 0");
+                        break;
+                    case 8: // monitor-smartphone
+                        addPath("M10 14v4");
+                        addPath("M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7");
+                        addPath("M7 18h4");
+                        addRect(15f, 9f, 22f, 21f, 2f);
+                        break;
+                }
             }
+
             void setColor(int color) {
                 p.setColor(color);
                 invalidate();
             }
-            private void line(Canvas c, float x1, float y1, float x2, float y2) {
-                c.drawLine(x1, y1, x2, y2, p);
+
+            private void addPath(String data) {
+                android.graphics.Path path = androidx.core.graphics.PathParser.createPathFromPathData(data);
+                if (path != null) outlines.addPath(path);
             }
-            private void path(Canvas c, float... xy) {
-                android.graphics.Path path = new android.graphics.Path();
-                path.moveTo(xy[0], xy[1]);
-                for (int i = 2; i < xy.length; i += 2) path.lineTo(xy[i], xy[i + 1]);
-                c.drawPath(path, p);
+
+            private void addCircle(float x, float y, float radius, boolean filled) {
+                outlines.addCircle(x, y, radius, android.graphics.Path.Direction.CW);
+                if (filled) fills.addCircle(x, y, radius, android.graphics.Path.Direction.CW);
             }
-            private void rect(Canvas c, float x, float y, float w, float h, float radius) {
-                c.drawRoundRect(x, y, x + w, y + h, radius, radius, p);
+
+            private void addRect(float l, float t, float r, float b, float radius) {
+                outlines.addRoundRect(l, t, r, b, radius, radius, android.graphics.Path.Direction.CW);
             }
+
             @Override
             protected void onDraw(Canvas c) {
                 super.onDraw(c);
@@ -1352,58 +1534,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 c.save();
                 c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
                 c.scale(size / 24f, size / 24f);
-                switch (type) {
-                    case 0:
-                        c.drawOval(3, 3, 21, 21, p);
-                        c.drawCircle(8, 8, 1.1f, p);
-                        c.drawCircle(15, 7, 1.1f, p);
-                        c.drawCircle(17, 13, 1.1f, p);
-                        c.drawCircle(8, 15, 1.1f, p);
-                        break;
-                    case 1:
-                        for (int y = 5; y <= 19; y += 7) {
-                            c.drawCircle(4, y, .65f, p);
-                            line(c, 8, y, 21, y);
-                        }
-                        break;
-                    case 2:
-                        path(c, 3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
-                        c.drawArc(10, 6, 23, 18, -55, 110, false, p);
-                        c.drawArc(12, 9, 19, 15, -55, 110, false, p);
-                        break;
-                    case 3:
-                        rect(c, 3, 4, 18, 16, 2);
-                        c.drawCircle(8, 9, 1.5f, p);
-                        path(c, 4, 17, 10, 12, 14, 16, 17, 12, 21, 16);
-                        break;
-                    case 4:
-                        path(c, 12, 3, 20, 6, 20, 12, 18, 17, 12, 21, 6, 17, 4, 12, 4, 6, 12, 3);
-                        path(c, 8, 12, 11, 15, 16, 9);
-                        break;
-                    case 5:
-                        rect(c, 3, 3, 6, 6, 1.5f);
-                        rect(c, 15, 15, 6, 6, 1.5f);
-                        path(c, 9, 6, 18, 6, 18, 15);
-                        path(c, 15, 12, 18, 15, 21, 12);
-                        break;
-                    case 6:
-                        path(c, 13, 4, 16, 3, 15, 7, 18, 10, 21, 8, 20, 13, 16, 15, 12, 14, 6, 20, 3, 17, 10, 10, 10, 7, 13, 4);
-                        break;
-                    case 7:
-                        c.drawArc(3, 3, 21, 21, 155, 230, false, p);
-                        line(c, 12, 12, 17, 7);
-                        c.drawCircle(12, 12, 1, p);
-                        line(c, 7, 19, 17, 19);
-                        break;
-                    case 8:
-                        c.drawArc(3, 3, 21, 21, 20, 265, false, p);
-                        c.drawArc(10, 0, 25, 16, 94, 135, false, p);
-                        break;
-                    case 9:
-                        for (int x = 4; x <= 14; x += 10)
-                            for (int y = 4; y <= 14; y += 10) rect(c, x, y, 6, 6, 1);
-                        break;
-                }
+                p.setStyle(Paint.Style.STROKE);
+                c.drawPath(outlines, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawPath(fills, p);
                 c.restore();
             }
         }
