@@ -510,10 +510,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         versionView.setGravity(Gravity.CENTER);
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
-            if (SharedConfig.isOriGramDeveloperMode()) showVersionDeveloperMenu();
+            boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+            Toast.makeText(getParentActivity(), ru ? "Удерживайте версию для открытия отладки" : "Hold the version to open debug settings", Toast.LENGTH_SHORT).show();
         });
         versionView.setOnLongClickListener(v -> {
-            showVersionDeveloperMenu();
+            presentFragment(new DebugSettingsActivity());
             return true;
         });
 
@@ -2037,41 +2038,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return false;
     }
 
-    private void showVersionDeveloperMenu() {
-        if (getContext() == null) return;
-        final boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-        LinearLayout panel = new LinearLayout(getContext());
-        panel.setOrientation(LinearLayout.VERTICAL);
-        org.telegram.ui.Cells.TextCheckCell developer = new org.telegram.ui.Cells.TextCheckCell(getContext(), getResourceProvider());
-        developer.setTextAndCheck(ru ? "Режим разработчика" : "Developer mode", SharedConfig.isOriGramDeveloperMode(), false);
-        panel.addView(developer, new LinearLayout.LayoutParams(-1, dp(52)));
-        TextView debug = new TextView(getContext());
-        debug.setText(ru ? "Настройки отладки" : "Debug settings");
-        debug.setTextSize(16);
-        debug.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        debug.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        debug.setPadding(dp(21), 0, dp(21), 0);
-        debug.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
-        debug.setVisibility(SharedConfig.isOriGramDeveloperMode() ? View.VISIBLE : View.GONE);
-        panel.addView(debug, new LinearLayout.LayoutParams(-1, dp(48)));
-        AlertDialog dialog = new AlertDialog.Builder(getContext(), getResourceProvider())
-            .setTitle("OriGram")
-            .setView(panel)
-            .setPositiveButton(LocaleController.getString(R.string.OK), null)
-            .create();
-        developer.setOnClickListener(v -> {
-            boolean enabled = !SharedConfig.isOriGramDeveloperMode();
-            SharedConfig.setOriGramDeveloperMode(enabled);
-            developer.setChecked(enabled);
-            debug.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        });
-        debug.setOnClickListener(v -> {
-            dialog.dismiss();
-            if (SharedConfig.isOriGramDeveloperMode()) presentFragment(new DebugSettingsActivity());
-        });
-        showDialog(dialog);
-    }
-
     public String getVersionName() {
         try {
             PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
@@ -2241,10 +2207,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             freeFeaturesButton.setSingleLine(true);
             freeFeaturesButton.setGravity(Gravity.CENTER);
             freeFeaturesButton.setTypeface(AndroidUtilities.bold());
-            freeFeaturesButton.setText(russian ? "Без Premium" : "Without Premium");
+            freeFeaturesButton.setText(russian ? "Бесплатные функции" : "Free features");
             freeFeaturesButton.setClickable(true);
             freeFeaturesButton.setFocusable(true);
-            freeFeaturesButton.setOnClickListener(v -> showFutureSection("Без Premium", "Without Premium",
+            freeFeaturesButton.setOnClickListener(v -> showFutureSection("Бесплатные функции", "Free features",
                 "Здесь появятся дополнительные возможности OriGram, доступные без подписки, например скрытие рекламы в клиенте.",
                 "Additional OriGram features available without a subscription, such as hiding ads in the client, will appear here."));
             premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEVICE_SIZE,
@@ -2500,7 +2466,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void refreshAccountDetails(int account) {
             if (blockedInfo != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
-                blockedInfo.setText((count < 0 ? "—" : Integer.toString(count)) + "\n" + (russian ? "В чёрном списке" : "Blocked"));
+                blockedInfo.setText((russian ? "В ЧС: " : "Blocked: ") + (count < 0 ? "—" : Integer.toString(count)));
             }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
@@ -2538,6 +2504,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (summary != null) {
                     // Preserve the dots separating the digits of a date, remove sentence-ending periods.
                     summary = summary.replaceAll("\\.(?!\\d)", "");
+                }
+                if (!TextUtils.isEmpty(summary)) {
+                    // A renewal date is not the subscription expiration date.
+                    summary = summary.replaceFirst("(?iu)^(?:Ваша подписка активна\\s*)?Дата следующего платежа\\s*:\\s*", "Следующий платёж:\n")
+                        .replaceFirst("(?iu)^(?:Your subscription is active\\s*)?(?:Next payment date|Date of next payment)\\s*:\\s*", "Next payment:\n");
                 }
                 premiumInfo.setText(!active ? (russian ? "Нет подписки" : "No subscription")
                     : !TextUtils.isEmpty(summary) ? summary
@@ -2606,6 +2577,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             starsButton.setValue(value);
         }
 
+        private String formatStorageSize(long bytes) {
+            String value = AndroidUtilities.formatFileSize(bytes);
+            if (!russian) return value;
+            return value.replace(" GB", " ГБ").replace(" MB", " МБ")
+                .replace(" KB", " КБ").replace(" B", " Б");
+        }
+
         void refreshStorage() {
             if (storageInfo == null || storageMeter == null) return;
             try {
@@ -2614,8 +2592,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 long free = stat.getAvailableBytes();
                 if (total <= 0) throw new IllegalStateException();
                 storageMeter.setFraction(Math.max(0f, Math.min(1f, 1f - (float) free / total)));
-                storageInfo.setText((russian ? "Свободно " : "Free ") + AndroidUtilities.formatFileSize(free)
-                    + (russian ? " из " : " of ") + AndroidUtilities.formatFileSize(total));
+                storageInfo.setText((russian ? "Свободно " : "Free ") + formatStorageSize(free)
+                    + (russian ? " из " : " of ") + formatStorageSize(total));
                 storageInfo.setVisibility(View.VISIBLE);
                 storageMeter.setVisibility(View.VISIBLE);
             } catch (Exception e) {
@@ -2879,11 +2857,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 12));
                 } else if (type == 4) {
                     blockedInfo = metric(context, 11);
-                    blockedInfo.setSingleLine(false);
-                    blockedInfo.setMaxLines(2);
+                    blockedInfo.setSingleLine(true);
                     blockedInfo.setGravity(Gravity.START | Gravity.BOTTOM);
                     if (Build.VERSION.SDK_INT >= 26) blockedInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-                    addView(blockedInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30,
+                    addView(blockedInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20,
                         Gravity.BOTTOM | Gravity.LEFT, 10, 0, DEVICE_SIZE + DEVICE_CLEARANCE + 3, 10));
                 } else if (type == 10) {
                     notificationsInfo = new BottomUpNotifications(context);

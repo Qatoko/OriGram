@@ -107,6 +107,7 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_CALL_AUDIO_DEVICE = 47;
     private static final int ID_GROUP_CALL_ENGINE = 48;
     private static final int ID_SHOW_MIGRATION_HINT = 49;
+    private static final int ID_ORIGRAM_DEVELOPER_MODE = 50;
 
     @Override
     public boolean onFragmentCreate() {
@@ -241,6 +242,12 @@ public class DebugSettingsActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_WEBVIEW_DEBUG, getString(R.string.DebugMenuEnableWebViewDebug)).setChecked(SharedConfig.debugWebView));
         items.add(UItem.asCheck(ID_BROWSER_COLORS, "Adaptive browser colors").setChecked(SharedConfig.adaptableColorInBrowser));
         items.add(UItem.asCheck(ID_INVOICE_PAYMENT, "Invoice Payment").setChecked(SharedConfig.payByInvoice));
+        items.add(UItem.asShadow(null));
+
+        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+        items.add(UItem.asHeader("OriGram"));
+        items.add(UItem.asCheck(ID_ORIGRAM_DEVELOPER_MODE, ru ? "Режим разработчика" : "Developer mode")
+            .setChecked(SharedConfig.isOriGramDeveloperMode()));
         items.add(UItem.asShadow(null));
     }
 
@@ -469,6 +476,9 @@ public class DebugSettingsActivity extends UniversalFragment {
                 prefs.edit().putBoolean("debugViewMetrics", SharedConfig.debugViewMetrics = !SharedConfig.debugViewMetrics).apply();
                 break;
             }
+            case ID_ORIGRAM_DEVELOPER_MODE:
+                SharedConfig.setOriGramDeveloperMode(!SharedConfig.isOriGramDeveloperMode());
+                break;
             case ID_EXPERIMENTAL:
                 SharedSettings.experimentalSettingsAllowed.toggle();
                 break;
