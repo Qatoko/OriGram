@@ -1291,8 +1291,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         BottomSheet sheet = builder.create();
         Runnable refresh = () -> {
             String notes = OriGramSystemIconInstaller.getInstalledChanges(currentAccount);
-            changes.setText((ru ? "Изменения версии" : "Version changes") + "\n" +
-                (TextUtils.isEmpty(notes) ? (ru ? "Описание пока недоступно" : "Release notes unavailable") : notes));
+            changes.setVisibility(TextUtils.isEmpty(notes) ? View.GONE : View.VISIBLE);
+            if (!TextUtils.isEmpty(notes)) changes.setText((ru ? "Изменения версии" : "Version changes") + "\n" + notes);
             int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
             boolean available = state == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
             String value;
@@ -1302,7 +1302,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (!TextUtils.isEmpty(next)) value += "\n" + next;
             } else if (state == OriGramSystemIconInstaller.UPDATE_CHECKING) value = ru ? "Проверка обновлений…" : "Checking for updates…";
             else if (state == OriGramSystemIconInstaller.UPDATE_CURRENT) value = ru ? "Установлена последняя версия" : "You are up to date";
-            else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ru ? "Не удалось проверить обновления" : "Could not check for updates";
+            else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ru ? "Обновления не найдены" : "No updates found";
             else value = ru ? "Обновления ещё не проверены" : "Updates not checked yet";
             status.setText(value);
             check.setText(available ? (ru ? "Все версии" : "All versions") : (ru ? "Проверить обновления" : "Check for updates"));
@@ -2202,13 +2202,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             };
             freeFeaturesButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             freeFeaturesButton.setIncludeFontPadding(false);
-            freeFeaturesButton.setSingleLine(true);
+            freeFeaturesButton.setMaxLines(2);
+            freeFeaturesButton.setPadding(dp(DEVICE_SIZE / 2 + DEVICE_CLEARANCE), 0, dp(DEVICE_SIZE / 2 + DEVICE_CLEARANCE), 0);
+            if (Build.VERSION.SDK_INT >= 26) freeFeaturesButton.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             freeFeaturesButton.setGravity(Gravity.CENTER);
             freeFeaturesButton.setTypeface(AndroidUtilities.bold());
-            freeFeaturesButton.setText(russian ? "Бесплатные функции" : "Free features");
+            freeFeaturesButton.setText(russian ? "Premium функции без Premium" : "Premium features without Premium");
             freeFeaturesButton.setClickable(true);
             freeFeaturesButton.setFocusable(true);
-            freeFeaturesButton.setOnClickListener(v -> showFutureSection("Бесплатные функции", "Free features",
+            freeFeaturesButton.setOnClickListener(v -> showFutureSection("Premium функции без Premium", "Premium features without Premium",
                 "Здесь появятся дополнительные возможности OriGram, доступные без подписки, например скрытие рекламы в клиенте.",
                 "Additional OriGram features available without a subscription, such as hiding ads in the client, will appear here."));
             premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEVICE_SIZE,
@@ -2409,7 +2411,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
             }
             void setValue(CharSequence text) {
-                value.setText(text);
+                setMetricText(value, text);
                 setContentDescription(TextUtils.isEmpty(text) ? name : name + ": " + text);
             }
             void updateColors(int fill, int text, boolean dark) {
@@ -2455,23 +2457,38 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return values;
         }
 
+        private static void setMetricText(TextView view, CharSequence value) {
+            if (TextUtils.equals(view.getText(), value)) return;
+            view.animate().cancel();
+            view.setText(value);
+            if (!TextUtils.isEmpty(value) && view.isAttachedToWindow() && view.isShown()) {
+                animateMetric(view);
+            } else {
+                view.setAlpha(1f);
+            }
+        }
+
+        private static void animateMetric(TextView view) {
+            view.animate().cancel();
+            view.setAlpha(.30f);
+            view.animate().alpha(1f).setDuration(280).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        }
+
         void revealAccountMetrics(String[] old) {
             if (old == null) return;
             TextView[] views = accountMetricViews();
             for (int i = 0; i < views.length && i < old.length; i++) {
                 TextView view = views[i];
-                if (view == null || TextUtils.equals(old[i], view.getText())) continue;
-                view.animate().cancel();
+                if (view == null || TextUtils.isEmpty(view.getText()) || TextUtils.equals(old[i], view.getText())) continue;
                 // Show only the new account's value; don't overlay stale account data.
-                view.setAlpha(.30f);
-                view.animate().alpha(1f).setDuration(280).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                animateMetric(view);
             }
         }
 
         void refreshAccountDetails(int account) {
             if (blockedInfo != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
-                blockedInfo.setText(count < 0 ? "" : (russian ? "В ЧС: " : "Blocked: ") + count);
+                setMetricText(blockedInfo, count < 0 ? "" : (russian ? "В ЧС: " : "Blocked: ") + count);
             }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
@@ -2515,7 +2532,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     summary = summary.replaceFirst("(?iu)^(?:Ваша подписка активна\\s*)?Дата следующего платежа\\s*:\\s*", "Следующий платёж:\n")
                         .replaceFirst("(?iu)^(?:Your subscription is active\\s*)?(?:Next payment date|Date of next payment)\\s*:\\s*", "Next payment:\n");
                 }
-                premiumInfo.setText(!active ? (russian ? "Нет подписки" : "No subscription")
+                setMetricText(premiumInfo, !active ? (russian ? "Нет подписки" : "No subscription")
                     : !TextUtils.isEmpty(summary) ? summary
                     : (russian ? "Подписка активна" : "Subscription active"));
             }
@@ -2536,7 +2553,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             int tileColor = mix(capsule, text, .025f);
             int secondary = mix(text, tileColor, .30f);
             for (TextView heading : headings) {
-                heading.setTextColor(secondary);
+                heading.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider));
                 heading.setBackground(null);
                 heading.setPadding(dp(12), 0, dp(12), 0);
             }
@@ -2566,7 +2583,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             } else if (OriGramSystemIconInstaller.isDownloading(account)) {
                 value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
             }
-            if (!TextUtils.equals(value, versionStatus.getText())) versionStatus.setText(value);
+            setMetricText(versionStatus, value);
             if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasVisibleUpdate(account) ? View.VISIBLE : View.GONE);
         }
 
@@ -2597,7 +2614,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 long free = stat.getAvailableBytes();
                 if (total <= 0) throw new IllegalStateException();
                 storageMeter.setFraction(Math.max(0f, Math.min(1f, 1f - (float) free / total)));
-                storageInfo.setText((russian ? "Свободно " : "Free ") + formatStorageSize(free)
+                setMetricText(storageInfo, (russian ? "Свободно " : "Free ") + formatStorageSize(free)
                     + (russian ? " из " : " of ") + formatStorageSize(total));
                 storageInfo.setVisibility(View.VISIBLE);
                 storageMeter.setVisibility(View.VISIBLE);
@@ -2658,7 +2675,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 Collections.reverse(lines);
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
                 setMaxLines(Math.max(2, lines.size()));
-                setText(TextUtils.join("\n", lines));
+                setMetricText(this, TextUtils.join("\n", lines));
             }
         }
 

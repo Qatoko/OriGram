@@ -12173,7 +12173,7 @@
     <string name="OriGramUpdateInstalledVersion">Version %1$s</string>
     <string name="OriGramUpdateTitle">OriGram update</string>
     <string name="OriGramUpdateNotAvailable">You have the latest version of OriGram (%1$s). No updates are available yet.</string>
-    <string name="OriGramUpdateCheckFailed">Could not check for updates. Try again</string>
+    <string name="OriGramUpdateCheckFailed">No updates found. Try again</string>
     <string name="OriGramUpdatePreserve">The installed system icon and your launcher icon will be preserved</string>
     <string name="OriGramUpdateFallback">This test build has no APK with your current system icon. Update with Sky instead? If your launcher icon matches the system icon, it will also switch to Sky.</string>
     <string name="OriGramCustomIcon">Custom</string>

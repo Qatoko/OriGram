@@ -207,7 +207,7 @@ def run_build():
         with LOG.open('w') as log:
             result = subprocess.run([
                 './gradlew', ':TMessagesProj_AppStandalone:assembleAfatDebug',
-                '-PorigramArm64', '-PorigramBuildCommit=' + commit, '-PorigramBuildTime=' + build_time, '-Pandroid.injected.build.api=36',
+                '-PorigramArm64', '-PorigramBuildCommit=' + commit, '-PorigramBuildTime=' + build_time, '-PorigramBuildChanges=' + subject, '-Pandroid.injected.build.api=36',
                 '-Pandroid.injected.build.abi=arm64-v8a', '-Pandroid.injected.testOnly=false',
                 '--build-cache', '--console=plain'
             ], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)

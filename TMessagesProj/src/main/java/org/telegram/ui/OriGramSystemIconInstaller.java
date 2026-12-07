@@ -42,7 +42,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private static final java.util.HashMap<Integer, UpdateOffer> offers = new java.util.HashMap<>();
     private static final java.util.HashMap<Integer, String> installedChanges = new java.util.HashMap<>();
 
-    public static String getInstalledChanges(int account) { return installedChanges.get(account); }
+    public static String getInstalledChanges(int account) {
+        String notes = installedChanges.get(account);
+        return notes == null || notes.trim().isEmpty() ? BuildVars.ORIGRAM_BUILD_CHANGES : notes;
+    }
     public static String getAvailableChanges(int account) { UpdateOffer offer = offers.get(account); return offer == null ? null : offer.changes; }
     private boolean backgroundCheck;
     private boolean checkingCatalog;
