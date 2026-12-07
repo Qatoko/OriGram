@@ -1412,6 +1412,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final AnimatedFloat patternReady = new AnimatedFloat(listView, 220, CubicBezierInterpolator.DEFAULT);
         private boolean transitionRequested;
         private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float cachedGradientStart, cachedGradientEnd;
+        private int cachedGradientTop, cachedGradientCenter, cachedGradientBase;
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
         private int color1, color2, patternColor;
@@ -1548,20 +1550,35 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final int[] visible = visibleProfileColors();
             final int top = OriSettingsMosaic.mix(base, visible[0] | 0xFF000000, dark ? .85f : .55f);
             final int center = OriSettingsMosaic.mix(base, visible[1] | 0xFF000000, dark ? .70f : .46f);
-            int[] colors = new int[33];
-            float[] positions = new float[33];
-            for (int i = 0; i < colors.length; i++) {
-                float t = i / 32f;
-                positions[i] = t;
-                float local = t < .38f ? t / .38f : (t - .38f) / .62f;
-                float eased = local * local * (3f - 2f * local);
-                // Keep the upper colors and avoid a long almost-black tail on AMOLED.
-                float fade = .45f * eased + .55f * local;
-                colors[i] = t < .38f ? OriSettingsMosaic.mix(top, center, eased)
-                    : OriSettingsMosaic.mix(center, base, fade);
+            // Reuse the shader when the visible colors and geometry have not changed.
+            if (backgroundPaint.getShader() == null || cachedGradientStart != start || cachedGradientEnd != end
+                    || cachedGradientTop != top || cachedGradientCenter != center || cachedGradientBase != base) {
+                int[] colors = new int[33];
+                float[] positions = new float[33];
+                for (int i = 0; i < colors.length; i++) {
+                    float t = i / 32f;
+                    positions[i] = t;
+                    float local = t < .38f ? t / .38f : (t - .38f) / .62f;
+                    // Preserve the existing curve until the final quarter, then smoothly
+                    // reduce its slope to zero at the exact background color.
+                    if (t >= .38f && local > .60f) {
+                        float u = (local - .60f) / .40f;
+                        local = .60f + .40f * (u + u * u * (1f - u));
+                    }
+                    float eased = local * local * (3f - 2f * local);
+                    float fade = .45f * eased + .55f * local;
+                    colors[i] = t < .38f ? OriSettingsMosaic.mix(top, center, eased)
+                        : OriSettingsMosaic.mix(center, base, fade);
+                }
+                colors[colors.length - 1] = base;
+                backgroundPaint.setDither(true);
+                backgroundPaint.setShader(new LinearGradient(0, start, 0, end, colors, positions, Shader.TileMode.CLAMP));
+                cachedGradientStart = start;
+                cachedGradientEnd = end;
+                cachedGradientTop = top;
+                cachedGradientCenter = center;
+                cachedGradientBase = base;
             }
-            backgroundPaint.setDither(true);
-            backgroundPaint.setShader(new LinearGradient(0, start, 0, end, colors, positions, Shader.TileMode.CLAMP));
             canvas.drawRect(0, Math.max(0, start), width, end, backgroundPaint);
             if ((emojiId != 0 || outgoingPattern != null) && avatarTouchView != null && avatarTouchView.getWidth() > 0) {
                 float cx = avatarTouchView.getLeft() + avatarTouchView.getWidth() / 2f;
@@ -2975,7 +2992,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             void updateColors(int surface, int text, boolean dark) {
                 int fill = surface;
-                int accent = tileAccent(hue, text, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(type == 7 ? new NotchedTileDrawable(fill, false) : cutout ? new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout, type == 10),
@@ -2985,7 +3001,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 glyph.setColor(iconColor);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
-                    storageMeter.setColors(mix(fill, text, .14f), accent);
+                    int meterColor = iconColorMode == ICON_MODE_MONOCHROME ? mix(fill, text, .72f) : iconColor;
+                    storageMeter.setColors(mix(fill, text, .14f), meterColor);
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, fill, .30f));
                 }
