@@ -2190,14 +2190,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     cancelChild = true;
                 }
                 final int nextDirection = dx < 0 ? 1 : -1;
-                final int nextIndex = index + nextDirection;
-                if (nextIndex < 0 || nextIndex >= accounts.size()) {
-                    removeAvatars();
-                    target = -1;
-                    progress = 0;
-                    return true;
-                }
-                if (target != nextIndex) {
+                // Wrap the saved account order in both directions. With two accounts
+                // the target is identical on either side, but the arc must still reverse.
+                final int nextIndex = (index + nextDirection + accounts.size()) % accounts.size();
+                if (target != nextIndex || direction != nextDirection) {
                     removeAvatars();
                     direction = nextDirection;
                     target = nextIndex;
