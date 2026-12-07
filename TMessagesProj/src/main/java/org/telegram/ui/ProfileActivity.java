@@ -1327,7 +1327,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         public boolean hasEmoji;
         private boolean emojiIsCollectible;
 
+        private long pendingBackgroundEmojiId;
+        private boolean pendingBackgroundCollectible, hasPendingBackgroundEmoji;
+
         public void setBackgroundEmojiId(long emojiId, boolean isCollectible, boolean animated) {
+            if (deferProfileDecorations && profileRevealStage < 1) {
+                pendingBackgroundEmojiId = emojiId;
+                pendingBackgroundCollectible = isCollectible;
+                hasPendingBackgroundEmoji = true;
+                return;
+            }
+            hasPendingBackgroundEmoji = false;
             emoji.set(emojiId, animated);
             emoji.setColor(emojiColor);
             emojiIsCollectible = isCollectible;
@@ -1336,6 +1346,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             hasEmoji = hasEmoji || emojiId != 0 && emojiId != -1;
             invalidate();
+        }
+
+        private void revealPendingBackgroundEmoji() {
+            if (hasPendingBackgroundEmoji) {
+                setBackgroundEmojiId(pendingBackgroundEmojiId, pendingBackgroundCollectible, true);
+            }
         }
 
         private boolean emojiLoaded;
@@ -2657,6 +2673,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        cancelProfileReveal();
         if (profileAccountSwipe != null) profileAccountSwipe.reset();
         OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onFragmentDestroy();
@@ -2841,6 +2858,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public View createView(Context context) {
+        cancelProfileReveal();
+        // Keep special expanded-photo and settings entry points on their original path.
+        deferProfileDecorations = userId != 0 && !isSettings() && !expandPhoto && playProfileAnimation != 2;
+        profileRevealStage = deferProfileDecorations ? -1 : 3;
+        storyView = null;
+        giftsView = null;
         Theme.createProfileResources(context);
         Theme.createChatResources(context, false);
         BaseFragment lastFragment = parentLayout.getLastFragment();
@@ -5907,39 +5930,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         avatarContainer2.addView(ratingView);
 
-        storyView = new ProfileStoriesView(context, currentAccount, getDialogId(), isTopic, avatarContainer, avatarImage, resourcesProvider) {
-            @Override
-            protected void onTap(StoryViewer.PlaceProvider provider) {
-                long did = getDialogId();
-                StoriesController storiesController = getMessagesController().getStoriesController();
-                if (storiesController.hasStories(did) || storiesController.hasUploadingStories(did) || storiesController.isLastUploadingFailed(did)) {
-                    getOrCreateStoryViewer().open(context, did, provider);
-                } else if (userInfo != null && userInfo.stories != null && !userInfo.stories.stories.isEmpty() && userId != getUserConfig().clientUserId) {
-                    getOrCreateStoryViewer().open(context, userInfo.stories, provider);
-                } else if (chatInfo != null && chatInfo.stories != null && !chatInfo.stories.stories.isEmpty()) {
-                    getOrCreateStoryViewer().open(context, chatInfo.stories, provider);
-                } else {
-                    expandAvatar();
-                }
-            }
-
-            @Override
-            protected void onLongPress() {
-                openAvatar(false);
-            }
-        };
-        updateStoriesViewBounds(false);
-        if (userInfo != null) {
-            storyView.setStories(userInfo.stories);
-        } else if (chatInfo != null) {
-            storyView.setStories(chatInfo.stories);
+        if (!deferProfileDecorations) {
+            createProfileStoryDecoration(context);
+            createProfileGiftDecoration(context);
         }
-        if (avatarImage != null) {
-            avatarImage.setHasStories(needInsetForStories());
-        }
-        avatarContainer2.addView(storyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
-        avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         updateProfileData(true);
 
         writeButton = new RLottieImageView(context);
@@ -9461,7 +9455,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         onlineX = listView.getMeasuredWidth() / 2f - (params.leftMargin + (hasFallbackPhoto ? 0 : onlineTextView.getPaddingLeft()) + onlineTextView.getExactWidth() * 0.5f);
         onlineTextRatingPadding = hasFallbackPhoto ? 0 : onlineTextView.getPaddingLeft();
 
-        if (playProfileAnimation != 2)
+        if (playProfileAnimation != 2 && storyView != null)
             storyView.setAlpha(1f);
         avatarContainer.setAlpha(1f);
         avatarImage.setAlpha(1f);
@@ -10144,6 +10138,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         OriGramSystemIconInstaller.addUpdateListener(origramProfileBadge);
         origramProfileBadge.run();
         super.onResume();
+        scheduleProfileReveal();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onResume();
         }
@@ -10192,6 +10187,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        cancelProfileReveal();
         if (profileAccountSwipe != null) profileAccountSwipe.reset();
         OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onPause();
@@ -10312,6 +10308,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         super.onBecomeFullyHidden();
         fullyVisible = false;
+        cancelProfileReveal();
     }
 
     public void setPlayProfileAnimation(int type) {
@@ -16080,6 +16077,101 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private boolean deferProfileDecorations;
+    private int profileRevealStage = 3;
+    private boolean profileRevealScheduled;
+
+    private void createProfileStoryDecoration(Context context) {
+        if (storyView != null || avatarContainer2 == null || avatarImage == null) return;
+        storyView = new ProfileStoriesView(context, currentAccount, getDialogId(), isTopic, avatarContainer, avatarImage, resourcesProvider) {
+            @Override
+            protected void onTap(StoryViewer.PlaceProvider provider) {
+                long did = getDialogId();
+                StoriesController storiesController = getMessagesController().getStoriesController();
+                if (storiesController.hasStories(did) || storiesController.hasUploadingStories(did) || storiesController.isLastUploadingFailed(did)) {
+                    getOrCreateStoryViewer().open(context, did, provider);
+                } else if (userInfo != null && userInfo.stories != null && !userInfo.stories.stories.isEmpty() && userId != getUserConfig().clientUserId) {
+                    getOrCreateStoryViewer().open(context, userInfo.stories, provider);
+                } else if (chatInfo != null && chatInfo.stories != null && !chatInfo.stories.stories.isEmpty()) {
+                    getOrCreateStoryViewer().open(context, chatInfo.stories, provider);
+                } else {
+                    expandAvatar();
+                }
+            }
+
+            @Override
+            protected void onLongPress() {
+                openAvatar(false);
+            }
+        };
+        updateStoriesViewBounds(false);
+        if (userInfo != null) {
+            storyView.setStories(userInfo.stories);
+        } else if (chatInfo != null) {
+            storyView.setStories(chatInfo.stories);
+        }
+        if (avatarImage != null) {
+            avatarImage.setHasStories(needInsetForStories());
+        }
+        avatarContainer2.addView(storyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+    }
+
+    private void createProfileGiftDecoration(Context context) {
+        if (giftsView != null || avatarContainer2 == null || avatarImage == null) return;
+        giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
+        avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+    }
+
+    private void cancelProfileReveal() {
+        if (fragmentView != null) fragmentView.removeCallbacks(profileReveal);
+        profileRevealScheduled = false;
+    }
+
+    private void scheduleProfileReveal() {
+        if (!deferProfileDecorations || profileRevealStage >= 3 || profileRevealScheduled
+                || !fullyVisible || isPaused() || isFinished || fragmentView == null) return;
+        profileRevealScheduled = true;
+        fragmentView.postOnAnimation(profileReveal);
+    }
+
+    // One stage per frame, after the first visible frame. Never build decorations while
+    // the profile is hidden or the account carousel is dragging/settling.
+    private final Runnable profileReveal = new Runnable() {
+        @Override public void run() {
+            profileRevealScheduled = false;
+            if (!fullyVisible || isPaused() || isFinished || fragmentView == null
+                    || !fragmentView.isAttachedToWindow()) return;
+            if (openAnimationInProgress || transitionAnimationInProress || searchMode
+                    || (profileAccountSwipe != null && (profileAccountSwipe.tracking
+                    || profileAccountSwipe.dragging || profileAccountSwipe.settling))) {
+                scheduleProfileReveal();
+                return;
+            }
+            ++profileRevealStage;
+            if (profileRevealStage == 1 && topView != null) {
+                topView.revealPendingBackgroundEmoji();
+            } else if (profileRevealStage == 2) {
+                createProfileStoryDecoration(fragmentView.getContext());
+                if (storyView != null) {
+                    storyView.setExpandProgress(currentExpandAnimatorValue);
+                    storyView.setProgressToStoriesInsets(avatarAnimationProgress);
+                    updateStoriesViewBounds(false);
+                    needLayout(false);
+                }
+            } else if (profileRevealStage == 3) {
+                createProfileGiftDecoration(fragmentView.getContext());
+                if (giftsView != null) {
+                    giftsView.setExpandProgress(currentExpandAnimatorValue);
+                    giftsView.setProgressToStoriesInsets(avatarAnimationProgress);
+                    giftsView.update();
+                    updateStoriesViewBounds(false);
+                    needLayout(false);
+                }
+            }
+            scheduleProfileReveal();
+        }
+    };
+
     private boolean fullyVisible;
 
     @Override
@@ -16087,6 +16179,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         super.onBecomeFullyVisible();
         writeButtonSetBackground();
         fullyVisible = true;
+        scheduleProfileReveal();
         createBirthdayEffect();
         // a main tab that appears without a transition (animations off, or a tab switch done in one frame)
         // never gets onTransitionAnimationEnd, so the header is left without its pull-down padding

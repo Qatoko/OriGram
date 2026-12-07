@@ -364,17 +364,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 AndroidUtilities.runOnUIThread(this, 350);
                 return;
             }
-            // Do not block the first Chats frame or construct two heavyweight pages together.
-            // Start the feed first so its cache/network request can run while the profile warms up.
-            final int position;
-            if (tabWarmupStage == 0) {
-                tabWarmupStage = 1;
-                position = newsTabShown && getMessagesController().newsFeedAllowed() ? positionNewsOrContacts() : -1;
-            } else {
-                tabWarmupStage = 2;
-                position = UserConfig.getInstance(currentAccount).getCurrentUser() != null
-                        ? positionProfile() : -1;
-            }
+            // Only warm the news feed. Build the profile on demand, when it is opened.
+            if (tabWarmupStage != 0) return;
+            tabWarmupStage = 1;
+            final int position = newsTabShown && getMessagesController().newsFeedAllowed() ? positionNewsOrContacts() : -1;
             if (position >= 0 && position != viewPager.getCurrentPosition()
                     && !replaceFragmentAtPosition[position] && !isFragmentPrepared(position)) {
                 try {
@@ -389,8 +382,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     }
                 }
             }
-            if (tabWarmupStage < 2) AndroidUtilities.runOnUIThread(this, 500);
-        }
+         }
     };
 
     private void scheduleTabWarmup() {
@@ -863,9 +855,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            // Keep the profile in the pager's normal fragment cache. Recreating its
-            // entire header and shared-media layout on every visit stalls the UI thread.
-            // Account switches still destroy the whole MainTabsActivity and its cache.
+            // Release profile UI when its tab is left; account data and image caches remain.
+            if (currentPosition != positionProfile()) {
+                dropFragmentAtPosition(positionProfile());
+            }
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
