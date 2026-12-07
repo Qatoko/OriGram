@@ -193,6 +193,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ImageLocation uploadingImageLocation;
 
     private FrameLayout topView;
+    private OriSettingsMosaic oriSettingsMosaic;
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
     private ProfileGooeyView avatarGooey;
@@ -340,6 +341,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         search.loadFaqWebPage();
 
+        oriSettingsMosaic = new OriSettingsMosaic(context, getResourceProvider());
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
@@ -569,6 +571,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
+        if (oriSettingsMosaic != null) {
+            oriSettingsMosaic.updateColors();
+        }
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
@@ -781,6 +786,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
+        items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -1151,6 +1157,256 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateActionBarFadeHeight(systemInsets.top);
         BaseFragmentSimpleGlass.setListViewParams(listView, systemInsets.top, systemInsets.bottom, dp(12), additionNavigationBarHeight);
         return WindowInsetsCompat.CONSUMED;
+    }
+
+    // Visual-only prototype. The standard settings items and their routing are untouched.
+    private static final class OriSettingsMosaic extends LinearLayout {
+        static final int HEIGHT_DP = 382;
+        private static final int GAP = 8;
+        private final Theme.ResourcesProvider resourcesProvider;
+        private final ArrayList<Tile> tiles = new ArrayList<>();
+        private final boolean russian;
+
+        OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context);
+            this.resourcesProvider = resourcesProvider;
+            Locale locale = LocaleController.getInstance().getCurrentLocale();
+            russian = locale != null && "ru".equals(locale.getLanguage());
+            setOrientation(VERTICAL);
+            setPadding(0, dp(4), 0, dp(4));
+
+            LinearLayout first = row(138);
+            addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false, 8), 3f, true);
+            LinearLayout firstSide = column();
+            addWeighted(first, firstSide, 2.4f, false);
+            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true, -1), 65, true);
+            addStacked(firstSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true, -1), 65, false);
+
+            LinearLayout second = row(96);
+            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false, 9), 3.2f, true);
+            addWeighted(second, tile("Безопасность", "Security", 4, 0xFF62A583, false, -1), 2f, false);
+
+            LinearLayout third = row(124);
+            LinearLayout thirdSide = column();
+            addWeighted(third, thirdSide, 2.2f, true);
+            addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true, -1), 58, true);
+            addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true, -1), 58, false);
+            addWeighted(third, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false, -1), 3f, false);
+            updateColors();
+        }
+
+        private LinearLayout row(int height) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(HORIZONTAL);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(height));
+            if (getChildCount() > 0) lp.topMargin = dp(GAP);
+            addView(row, lp);
+            return row;
+        }
+
+        private LinearLayout column() {
+            LinearLayout column = new LinearLayout(getContext());
+            column.setOrientation(VERTICAL);
+            return column;
+        }
+
+        private void addWeighted(LinearLayout row, View view, float weight, boolean gapAfter) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight);
+            if (gapAfter) lp.setMarginEnd(dp(GAP));
+            row.addView(view, lp);
+        }
+
+        private void addStacked(LinearLayout column, View view, int height, boolean gapAfter) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(height));
+            if (gapAfter) lp.bottomMargin = dp(GAP);
+            column.addView(view, lp);
+        }
+
+        private Tile tile(String ru, String en, int type, int hue, boolean compact, int corner) {
+            Tile tile = new Tile(getContext(), russian ? ru : en, type, hue, compact, corner);
+            tiles.add(tile);
+            return tile;
+        }
+
+        void updateColors() {
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            for (Tile tile : tiles) tile.updateColors(surface, text, dark);
+        }
+
+        private static int mix(int a, int b, float t) {
+            return androidx.core.graphics.ColorUtils.blendARGB(a, b, t);
+        }
+
+        private static GradientDrawable round(int color, int radius) {
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(color);
+            shape.setCornerRadius(dp(radius));
+            return shape;
+        }
+
+        private static Drawable ripple(int color, int radius, int ink) {
+            return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(ink), round(color, radius),
+                round(0xFFFFFFFF, radius));
+        }
+
+        private final class Tile extends FrameLayout {
+            final int hue;
+            final TextView label;
+            final Glyph glyph;
+            final FrameLayout shortcut;
+            final Glyph shortcutGlyph;
+
+            Tile(Context context, String title, int type, int hue, boolean compact, int corner) {
+                super(context);
+                this.hue = hue;
+                setClickable(true);
+                setFocusable(true);
+                setContentDescription(title);
+                setOnClickListener(v -> {});
+                label = new TextView(context);
+                label.setText(title);
+                label.setTypeface(AndroidUtilities.bold());
+                label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compact || type == 7 ? 14 : 16);
+                label.setMaxLines(2);
+                label.setEllipsize(TextUtils.TruncateAt.END);
+                label.setIncludeFontPadding(false);
+                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    label.setAutoSizeTextTypeUniformWithConfiguration(11, compact || type == 7 ? 14 : 16, 1, TypedValue.COMPLEX_UNIT_SP);
+                }
+                glyph = new Glyph(context, type);
+                glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                if (compact) {
+                    addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.CENTER_VERTICAL, 10, 0, 10, 0));
+                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, LocaleController.isRTL ? 8 : 42, 4, LocaleController.isRTL ? 42 : 8, 4));
+                } else {
+                    addView(glyph, LayoutHelper.createFrame(type == 0 ? 44 : 34, type == 0 ? 44 : 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
+                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 7));
+                }
+                if (corner >= 0) {
+                    shortcut = new FrameLayout(context);
+                    shortcut.setClickable(true);
+                    shortcut.setFocusable(true);
+                    shortcut.setContentDescription(corner == 8 ? (russian ? "Тема" : "Theme") : (russian ? "Сетка" : "Grid"));
+                    shortcut.setOnClickListener(v -> {});
+                    shortcutGlyph = new Glyph(context, corner);
+                    shortcutGlyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    shortcut.addView(shortcutGlyph, LayoutHelper.createFrame(19, 19, Gravity.CENTER));
+                    addView(shortcut, LayoutHelper.createFrame(36, 36, Gravity.END | Gravity.TOP, 8, 8, 8, 0));
+                } else {
+                    shortcut = null;
+                    shortcutGlyph = null;
+                }
+            }
+
+            void updateColors(int surface, int text, boolean dark) {
+                int fill = mix(surface, hue, dark ? .20f : .13f);
+                int accent = mix(hue, text, dark ? .33f : .25f);
+                int ink = (text & 0x00FFFFFF) | 0x24000000;
+                setBackground(ripple(fill, 19, ink));
+                label.setTextColor(text);
+                glyph.setColor(accent);
+                if (shortcut != null) {
+                    shortcut.setBackground(ripple(mix(fill, hue, .20f), 18, ink));
+                    shortcutGlyph.setColor(accent);
+                }
+            }
+        }
+
+        // A small consistent outline icon set, independent of launcher or Telegram branding.
+        private static final class Glyph extends View {
+            private final int type;
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            Glyph(Context context, int type) {
+                super(context);
+                this.type = type;
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.7f);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+            }
+            void setColor(int color) {
+                p.setColor(color);
+                invalidate();
+            }
+            private void line(Canvas c, float x1, float y1, float x2, float y2) {
+                c.drawLine(x1, y1, x2, y2, p);
+            }
+            private void path(Canvas c, float... xy) {
+                android.graphics.Path path = new android.graphics.Path();
+                path.moveTo(xy[0], xy[1]);
+                for (int i = 2; i < xy.length; i += 2) path.lineTo(xy[i], xy[i + 1]);
+                c.drawPath(path, p);
+            }
+            private void rect(Canvas c, float x, float y, float w, float h, float radius) {
+                c.drawRoundRect(x, y, x + w, y + h, radius, radius, p);
+            }
+            @Override
+            protected void onDraw(Canvas c) {
+                super.onDraw(c);
+                float size = Math.min(getWidth(), getHeight());
+                c.save();
+                c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
+                c.scale(size / 24f, size / 24f);
+                switch (type) {
+                    case 0:
+                        c.drawOval(3, 3, 21, 21, p);
+                        c.drawCircle(8, 8, 1.1f, p);
+                        c.drawCircle(15, 7, 1.1f, p);
+                        c.drawCircle(17, 13, 1.1f, p);
+                        c.drawCircle(8, 15, 1.1f, p);
+                        break;
+                    case 1:
+                        for (int y = 5; y <= 19; y += 7) {
+                            c.drawCircle(4, y, .65f, p);
+                            line(c, 8, y, 21, y);
+                        }
+                        break;
+                    case 2:
+                        path(c, 3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
+                        c.drawArc(10, 6, 23, 18, -55, 110, false, p);
+                        c.drawArc(12, 9, 19, 15, -55, 110, false, p);
+                        break;
+                    case 3:
+                        rect(c, 3, 4, 18, 16, 2);
+                        c.drawCircle(8, 9, 1.5f, p);
+                        path(c, 4, 17, 10, 12, 14, 16, 17, 12, 21, 16);
+                        break;
+                    case 4:
+                        path(c, 12, 3, 20, 6, 20, 12, 18, 17, 12, 21, 6, 17, 4, 12, 4, 6, 12, 3);
+                        path(c, 8, 12, 11, 15, 16, 9);
+                        break;
+                    case 5:
+                        rect(c, 3, 3, 6, 6, 1.5f);
+                        rect(c, 15, 15, 6, 6, 1.5f);
+                        path(c, 9, 6, 18, 6, 18, 15);
+                        path(c, 15, 12, 18, 15, 21, 12);
+                        break;
+                    case 6:
+                        path(c, 13, 4, 16, 3, 15, 7, 18, 10, 21, 8, 20, 13, 16, 15, 12, 14, 6, 20, 3, 17, 10, 10, 10, 7, 13, 4);
+                        break;
+                    case 7:
+                        c.drawArc(3, 3, 21, 21, 155, 230, false, p);
+                        line(c, 12, 12, 17, 7);
+                        c.drawCircle(12, 12, 1, p);
+                        line(c, 7, 19, 17, 19);
+                        break;
+                    case 8:
+                        c.drawArc(3, 3, 21, 21, 20, 265, false, p);
+                        c.drawArc(10, 0, 25, 16, 94, 135, false, p);
+                        break;
+                    case 9:
+                        for (int x = 4; x <= 14; x += 10)
+                            for (int y = 4; y <= 14; y += 10) rect(c, x, y, 6, 6, 1);
+                        break;
+                }
+                c.restore();
+            }
+        }
     }
 
     public static class AccountCell extends LinearLayout implements Theme.Colorable {
