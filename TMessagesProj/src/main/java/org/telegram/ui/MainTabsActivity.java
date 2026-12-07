@@ -940,6 +940,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return this;
     }
 
+    boolean isOpeningProfileInitially() {
+        return openProfileInitially;
+    }
+
     @Override
     protected int getInitialPosition() {
         return openProfileInitially ? positionProfile() : super.getInitialPosition();

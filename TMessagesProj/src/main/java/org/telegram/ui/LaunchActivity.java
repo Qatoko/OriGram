@@ -1254,7 +1254,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             actionBarLayout.removeFragmentFromStack(0);
         }
         MainTabsActivity mainTabsActivity = dialogsActivityProvider.provide(null);
-        actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_ATTACH_VIEW_AS_FIRST);
+        // The following rebuild attaches the new root and delivers its lifecycle.
+        // On a profile-to-profile switch avoid inflating a temporary first view
+        // which rebuildAllFragmentViews would immediately clear and recreate.
+        final boolean deferFirstAttach = removeAll && !AndroidUtilities.isTablet()
+                && mainTabsActivity.isOpeningProfileInitially()
+                && actionBarLayout.getFragmentStack().isEmpty();
+        actionBarLayout.addFragmentToStack(mainTabsActivity,
+                deferFirstAttach ? 0 : INavigationLayout.FORCE_ATTACH_VIEW_AS_FIRST);
         actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
         if (AndroidUtilities.isTablet()) {
             layersActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
