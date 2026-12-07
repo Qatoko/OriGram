@@ -78,6 +78,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SharedPrefsHelper;
@@ -237,6 +238,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
+            .add(NotificationCenter.dialogFiltersUpdated)
+            .add(NotificationCenter.premiumPromoUpdated)
+            .add(NotificationCenter.currentUserPremiumStatusChanged)
             .add(NotificationCenter.newSessionReceived)
             .add(NotificationCenter.newSuggestionsAvailable);
 
@@ -538,6 +542,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (listView != null) {
                 listView.adapter.update(true);
             }
+        } else if (id == NotificationCenter.dialogFiltersUpdated || id == NotificationCenter.premiumPromoUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
+            if (oriSettingsMosaic != null) oriSettingsMosaic.refreshAccountDetails(currentAccount);
         } else if (id == NotificationCenter.newSessionReceived) {
             refreshMosaicDevices();
         } else if (id == NotificationCenter.updateInterfaces) {
@@ -1317,6 +1323,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         refreshMosaicDevices();
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage();
+            oriSettingsMosaic.refreshAccountDetails(currentAccount);
+            getMediaDataController().loadPremiumPromo(false);
             oriSettingsMosaic.refreshStars(currentAccount);
             StarsController controller = StarsController.getInstance(currentAccount);
             if (!controller.balanceAvailable()) controller.getBalance(() -> {
@@ -1443,6 +1451,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
         oriSettingsMosaic.updateVersionStatus(currentAccount);
+        oriSettingsMosaic.refreshAccountDetails(currentAccount);
         oriSettingsMosaic.refreshStars(currentAccount);
         items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
 
@@ -1752,9 +1761,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // 24 outer padding + 670 rows + 22 row gaps + 120 headings
+        // 24 outer padding + 700 rows + 22 row gaps + 120 headings
         // + 50 section padding + 24 gaps between the five capsules.
-        static final int HEIGHT_DP = 910;
+        static final int HEIGHT_DP = 940;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GAP = 6;
@@ -1763,14 +1772,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<TextView> headings = new ArrayList<>();
         private final ArrayList<LinearLayout> sections = new ArrayList<>();
         private LinearLayout currentSection;
-        private Tile premiumTile, businessTile, starsTile;
-        private FrameLayout deviceButton;
-        private Glyph deviceGlyph;
-        private TextView deviceCount;
+        private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
+        private CornerButton deviceButton, foldersButton, starsButton;
+        private TextView languageInfo, notificationsInfo, premiumInfo;
         private final Runnable openDevices;
         private TextView storageInfo;
         private StorageMeter storageMeter;
-        private TextView starsInfo;
         private TextView versionStatus;
         private TextView updateBadge;
         private final boolean russian;
@@ -1793,24 +1800,20 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false), 3f, true);
             LinearLayout firstSide = column();
             addWeighted(first, firstSide, 2.5f, false);
-            addStacked(firstSide, tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true), 66, true);
-            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 66, false);
+            Tile navigation = tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true);
+            foldersButton = cornerButton(16, 0xFF85A9D0, "Папки", "Folders", true, false, openFolders);
+            addStacked(firstSide, withCorners(navigation, null, foldersButton), 84, true);
+            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 48, false);
 
             LinearLayout second = row(100);
             addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, false), 3f, true);
-            LinearLayout secondSide = column();
-            addWeighted(second, secondSide, 2.5f, false);
-            Tile foldersTile = tile("Папки", "Folders", 16, 0xFF85A9D0, true);
-            foldersTile.setOnClickListener(v -> openFolders.run());
-            addStacked(secondSide, foldersTile, 47, true);
-            addStacked(secondSide, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, true), 47, false);
+            addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false), 2.5f, false);
 
             heading("Оповещения", "Alerts");
             LinearLayout third = row(90);
-            Tile notificationsTile = tile("Уведомления", "Notifications", 10, 0xFFC47992, false);
+            Tile notificationsTile = tile("Уведомления и звуки", "Notifications & sounds", 10, 0xFFC47992, false);
             notificationsTile.setOnClickListener(v -> openNotifications.run());
-            addWeighted(third, notificationsTile, 1f, true);
-            addWeighted(third, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, false), 1f, false);
+            addWeighted(third, notificationsTile, 1f, false);
 
             heading("Система и безопасность", "System & security");
             LinearLayout fourth = row(104);
@@ -1819,7 +1822,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(fourth, dataTile, 3f, true);
             Tile securityTile = tile("Безопасность", "Security", 4, 0xFF62A583, false);
             securityTile.setOnClickListener(v -> openPrivacy.run());
-            addWeighted(fourth, securityGroup(securityTile), 2.25f, false);
+            deviceButton = cornerButton(8, 0xFF62A583, "Устройства", "Devices", true, false, openDevices);
+            addWeighted(fourth, withCorners(securityTile, null, deviceButton), 2.25f, false);
 
             LinearLayout fifth = row(84);
             Tile performanceTile = tile("Производительность", "Performance", 7, 0xFF4CA9A3, false);
@@ -1830,16 +1834,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(fifth, languageTile, 1.8f, false);
 
             heading("Подписки и возможности", "Subscriptions & features");
-            LinearLayout sixth = row(90);
-            premiumTile = tile("Premium", "Premium", 14, 0xFFB098E0, false);
+            LinearLayout sixth = row(120);
+            Tile premiumTile = tile("Premium", "Premium", 14, 0xFFB098E0, false);
             premiumTile.setOnClickListener(v -> openPremium.run());
-            addWeighted(sixth, premiumTile, 1f, true);
-            businessTile = tile("Бизнес", "Business", 17, 0xFF85A9D0, false);
-            businessTile.setOnClickListener(v -> openBusiness.run());
-            addWeighted(sixth, businessTile, 1f, true);
-            starsTile = tile("Звёзды", "Stars", 18, 0xFFE0B66A, false);
-            starsTile.setOnClickListener(v -> openStars.run());
-            addWeighted(sixth, starsTile, 1f, false);
+            CornerButton business = cornerButton(17, 0xFF85A9D0, "Бизнес", "Business", false, true, openBusiness);
+            starsButton = cornerButton(18, 0xFFE0B66A, "Звёзды", "Stars", true, false, openStars);
+            addWeighted(sixth, withCorners(premiumTile, business, starsButton), 1f, false);
 
             heading("Приложение и поддержка", "App & support");
             LinearLayout seventh = row(64);
@@ -1914,49 +1914,105 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return tile;
         }
 
-        // Two sibling hit targets share the safety slot. The main tile has a real
-        // transparent notch, not a circle painted over its background.
-        private FrameLayout securityGroup(Tile main) {
+        // Circular shortcuts are independent hit targets; their notches match the parent tile.
+        private FrameLayout withCorners(Tile main, CornerButton left, CornerButton right) {
             FrameLayout group = new FrameLayout(getContext());
             group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            deviceButton = new FrameLayout(getContext()) {
-                @Override
-                public boolean onTouchEvent(MotionEvent event) {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        float x = event.getX() - getWidth() / 2f;
-                        float y = event.getY() - getHeight() / 2f;
-                        float r = getWidth() / 2f;
-                        if (x * x + y * y > r * r) return false;
-                    }
-                    return super.onTouchEvent(event);
-                }
-            };
-            deviceButton.setClickable(true);
-            deviceButton.setFocusable(true);
-            deviceButton.setContentDescription(russian ? "Устройства" : "Devices");
-            deviceButton.setOnClickListener(v -> openDevices.run());
-            deviceGlyph = new Glyph(getContext(), 8);
-            deviceGlyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            deviceButton.addView(deviceGlyph, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
-            deviceCount = new TextView(getContext());
-            deviceCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            deviceCount.setTypeface(AndroidUtilities.bold());
-            deviceCount.setIncludeFontPadding(false);
-            deviceCount.setGravity(Gravity.CENTER);
-            deviceCount.setSingleLine(true);
-            deviceCount.setText("—");
-            deviceCount.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            if (Build.VERSION.SDK_INT >= 26) deviceCount.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-            deviceButton.addView(deviceCount, LayoutHelper.createFrame(36, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
-            group.addView(deviceButton, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE,
-                Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)));
+            if (left != null) group.addView(left, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.LEFT));
+            if (right != null) group.addView(right, LayoutHelper.createFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.RIGHT));
             return group;
         }
 
+        private CornerButton cornerButton(int type, int hue, String ru, String en, boolean count, boolean named, Runnable action) {
+            CornerButton button = new CornerButton(getContext(), type, hue, russian ? ru : en, count, named);
+            button.setOnClickListener(v -> action.run());
+            cornerButtons.add(button);
+            return button;
+        }
+
+        private final class CornerButton extends FrameLayout {
+            final int hue;
+            final String name;
+            final Glyph icon;
+            final TextView value;
+            CornerButton(Context context, int type, int hue, String name, boolean count, boolean named) {
+                super(context);
+                this.hue = hue;
+                this.name = name;
+                setClickable(true);
+                setFocusable(true);
+                setContentDescription(name);
+                icon = new Glyph(context, type);
+                icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                addView(icon, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+                value = new TextView(context);
+                value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                value.setTypeface(AndroidUtilities.bold());
+                value.setIncludeFontPadding(false);
+                value.setGravity(Gravity.CENTER);
+                value.setSingleLine(true);
+                value.setText(count ? "—" : named ? name : "");
+                value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+                addView(value, LayoutHelper.createFrame(40, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
+            }
+            void setValue(CharSequence text) {
+                value.setText(text);
+                setContentDescription(name + ": " + text);
+            }
+            void updateColors(int fill, int text, boolean dark) {
+                setBackground(flatRipple(fill, (text & 0x00FFFFFF) | 0x24000000, DEVICE_SIZE / 2));
+                icon.setColor(tileAccent(hue, text, dark));
+                value.setTextColor(text);
+            }
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    float x = event.getX() - getWidth() / 2f, y = event.getY() - getHeight() / 2f;
+                    float r = getWidth() / 2f;
+                    if (x * x + y * y > r * r) return false;
+                }
+                return super.onTouchEvent(event);
+            }
+        }
+
         void setDeviceCount(int count) {
-            if (deviceCount == null) return;
-            deviceCount.setText(count < 0 ? "—" : Integer.toString(count));
-            deviceButton.setContentDescription((russian ? "Устройства" : "Devices") + (count < 0 ? "" : ": " + count));
+            if (deviceButton != null) deviceButton.setValue(count < 0 ? "—" : Integer.toString(count));
+        }
+
+        void refreshAccountDetails(int account) {
+            if (foldersButton != null) {
+                MessagesController controller = MessagesController.getInstance(account);
+                int count = 0;
+                for (MessagesController.DialogFilter filter : controller.getDialogFilters()) {
+                    if (!filter.isDefault()) count++;
+                }
+                foldersButton.setValue(controller.dialogFiltersLoaded ? Integer.toString(count) : count > 0 ? Integer.toString(count) : "—");
+            }
+            if (languageInfo != null) {
+                LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
+                languageInfo.setText(locale == null ? "—" : locale.name);
+            }
+            if (notificationsInfo != null) {
+                NotificationsController controller = NotificationsController.getInstance(account);
+                ArrayList<String> enabled = new ArrayList<>();
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_PRIVATE)) enabled.add(russian ? "Личные чаты" : "Private chats");
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_GROUP)) enabled.add(russian ? "Группы" : "Groups");
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_CHANNEL)) enabled.add(russian ? "Каналы" : "Channels");
+                SharedPreferences preferences = MessagesController.getNotificationsSettings(account);
+                if (preferences.getBoolean("EnableAllStories", false)) enabled.add(russian ? "Истории" : "Stories");
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_MESSAGES)
+                    || controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_STORIES)) enabled.add(russian ? "Реакции" : "Reactions");
+                if (preferences.getBoolean("EnableContactJoined", true)) enabled.add(russian ? "Новые контакты" : "New contacts");
+                notificationsInfo.setText(enabled.isEmpty() ? (russian ? "Выключены" : "Disabled") : TextUtils.join(", ", enabled));
+            }
+            if (premiumInfo != null) {
+                TLRPC.TL_help_premiumPromo promo = MediaDataController.getInstance(account).getPremiumPromo();
+                boolean active = UserConfig.getInstance(account).isPremium();
+                premiumInfo.setText(!active ? (russian ? "Нет подписки" : "No subscription")
+                    : promo != null && !TextUtils.isEmpty(promo.status_text) ? promo.status_text
+                    : (russian ? "Подписка активна" : "Subscription active"));
+            }
         }
 
         void updateColors() {
@@ -1978,13 +2034,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 heading.setPadding(dp(12), 0, dp(12), 0);
             }
             for (Tile tile : tiles) tile.updateColors(tileColor, text, dark);
-            if (deviceButton != null) {
-                int hue = 0xFF62A583;
-                int ink = (text & 0x00FFFFFF) | 0x24000000;
-                deviceButton.setBackground(flatRipple(tileColor, ink, DEVICE_SIZE / 2));
-                deviceGlyph.setColor(tileAccent(hue, text, dark));
-                if (deviceCount != null) deviceCount.setTextColor(text);
-            }
+            for (CornerButton button : cornerButtons) button.updateColors(tileColor, text, dark);
+            int secondary = mix(text, tileColor, .30f);
+            if (languageInfo != null) languageInfo.setTextColor(secondary);
+            if (notificationsInfo != null) notificationsInfo.setTextColor(secondary);
+            if (premiumInfo != null) premiumInfo.setTextColor(secondary);
         }
 
         void updateVersionStatus(int account) {
@@ -1999,13 +2053,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void refreshStars(int account) {
-            if (starsInfo == null) return;
+            if (starsButton == null) return;
             StarsController controller = StarsController.getInstance(account);
             TL_stars.StarsAmount balance = controller.getBalance();
-            starsInfo.setVisibility(View.VISIBLE);
-            starsInfo.setText(controller.balanceAvailable()
-                ? StarsIntroActivity.formatStarsAmount(balance, .85f, ' ')
-                : "—");
+            String value = "—";
+            if (controller.balanceAvailable() && balance != null) {
+                value = java.math.BigDecimal.valueOf(balance.amount)
+                    .add(java.math.BigDecimal.valueOf(balance.nanos, 9)).stripTrailingZeros().toPlainString();
+            }
+            starsButton.setValue(value);
         }
 
         void refreshStorage() {
@@ -2091,14 +2147,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final int hue;
             final TextView label;
             final Glyph glyph;
-            final boolean cutout;
+            final boolean cutout, leftCutout;
             final int type;
 
             Tile(Context context, String title, int type, int hue, boolean compact) {
                 super(context);
                 this.hue = hue;
                 this.type = type;
-                cutout = type == 4;
+                cutout = type == 4 || type == 12 || type == 14;
+                leftCutout = type == 14;
                 setClickable(true);
                 setFocusable(true);
                 setContentDescription(title);
@@ -2122,13 +2179,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 // One horizontal layout for every tile: icon, then title and optional metrics.
                 LinearLayout content = new LinearLayout(context);
                 content.setOrientation(HORIZONTAL);
-                content.setGravity(Gravity.TOP | Gravity.END);
+                content.setGravity(Gravity.TOP | Gravity.START);
                 content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 int inset = compact ? 9 : 10;
                 int iconSize = type == 0 ? 34 : (type == 5 || type == 9 || type == 4 ? 29 : 24);
                 int topInset = compact ? 5 : 10;
-                addView(content, LayoutHelper.createFrame(type == 9 || type == 13 ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, inset, topInset, inset, 4));
+                addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, inset, topInset, inset, 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
                 iconParams.gravity = Gravity.TOP;
@@ -2137,12 +2194,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 LinearLayout details = new LinearLayout(context);
                 details.setOrientation(VERTICAL);
                 details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                content.addView(details, type == 9 || type == 13
-                    ? new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                    : new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+                content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                 // A fixed two-line measuring box makes autosizing work in the narrow tiles.
                 label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                details.addView(label, new LinearLayout.LayoutParams(type == 9 || type == 13 ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT, dp(36)));
+                details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
                     versionStatus.setText((russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
@@ -2170,25 +2225,42 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     LinearLayout.LayoutParams meterParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(5));
                     meterParams.topMargin = dp(4);
                     details.addView(storageMeter, meterParams);
-                } else if (type == 18) {
-                    starsInfo = metric(context, 12);
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        starsInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-                    }
-                    starsInfo.setVisibility(View.GONE);
-                    details.addView(starsInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(18)));
+                } else if (type == 11) {
+                    languageInfo = metric(context, 12);
+                    languageInfo.setMaxLines(1);
+                    if (Build.VERSION.SDK_INT >= 26) languageInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    details.addView(languageInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(18)));
+                } else if (type == 10) {
+                    notificationsInfo = metric(context, 12);
+                    notificationsInfo.setSingleLine(false);
+                    notificationsInfo.setMaxLines(3);
+                    notificationsInfo.setGravity(Gravity.START | Gravity.TOP);
+                    details.addView(notificationsInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(38)));
+                } else if (type == 14) {
+                    premiumInfo = metric(context, 12);
+                    premiumInfo.setSingleLine(false);
+                    premiumInfo.setMaxLines(4);
+                    premiumInfo.setGravity(Gravity.END | Gravity.TOP);
+                    if (Build.VERSION.SDK_INT >= 26) premiumInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, dp(60), 1.7f);
+                    infoParams.setMarginStart(dp(8));
+                    content.addView(premiumInfo, infoParams);
                 }
             }
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
                 if (cutout && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    float cx = LocaleController.isRTL ? dp(DEVICE_SIZE) / 2f : getWidth() - dp(DEVICE_SIZE) / 2f;
+                    float cx = getWidth() - dp(DEVICE_SIZE) / 2f;
                     float cy = getHeight() - dp(DEVICE_SIZE) / 2f;
                     float dx = event.getX() - cx;
                     float dy = event.getY() - cy;
                     float r = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
                     if (dx * dx + dy * dy < r * r) return false;
+                    if (leftCutout) {
+                        dx = event.getX() - dp(DEVICE_SIZE) / 2f;
+                        if (dx * dx + dy * dy < r * r) return false;
+                    }
                 }
                 return super.onTouchEvent(event);
             }
@@ -2198,15 +2270,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int accent = tileAccent(hue, text, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill),
-                    new NotchedTileDrawable(0xFFFFFFFF)) : flatRipple(fill, ink, 19));
+                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout),
+                    new NotchedTileDrawable(0xFFFFFFFF, leftCutout)) : flatRipple(fill, ink, 19));
                 label.setTextColor(text);
                 glyph.setColor(accent);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
                     storageMeter.setColors(mix(fill, text, .14f), accent);
-                } else if (type == 18 && starsInfo != null) {
-                    starsInfo.setTextColor(accent);
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, fill, .30f));
                 }
@@ -2217,7 +2287,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Path shape = new android.graphics.Path();
             private final android.graphics.Path cut = new android.graphics.Path();
-            NotchedTileDrawable(int color) {
+            private final boolean both;
+            NotchedTileDrawable(int color, boolean both) {
+                this.both = both;
                 paint.setColor(color);
             }
 
@@ -2229,8 +2301,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 shape.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
                     dp(19), dp(19), android.graphics.Path.Direction.CW);
                 float half = dp(DEVICE_SIZE) / 2f;
-                float cx = LocaleController.isRTL ? bounds.left + half : bounds.right - half;
+                float cx = bounds.right - half;
                 cut.addCircle(cx, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
+                if (both) cut.addCircle(bounds.left + half, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                 shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
             }
 
@@ -2307,9 +2380,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Path outlines = new android.graphics.Path();
             private final android.graphics.Path fills = new android.graphics.Path();
+            private Drawable crane;
 
             Glyph(Context context, int type) {
                 super(context);
+                if (type == 13) {
+                    crane = context.getDrawable(R.drawable.origram_icon_sky_foreground);
+                    return;
+                }
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(1.7f);
                 p.setStrokeCap(Paint.Cap.ROUND);
@@ -2439,6 +2517,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             protected void onDraw(Canvas c) {
                 super.onDraw(c);
                 float size = Math.min(getWidth(), getHeight());
+                if (crane != null) {
+                    int half = Math.round(size * .77f);
+                    int cx = getWidth() / 2, cy = getHeight() / 2;
+                    crane.setBounds(cx - half, cy - half, cx + half, cy + half);
+                    crane.draw(c);
+                    return;
+                }
                 c.save();
                 c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
                 c.scale(size / 24f, size / 24f);
