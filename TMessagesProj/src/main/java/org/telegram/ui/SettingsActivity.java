@@ -606,13 +606,90 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         presentFragment(new ProfileActivity(args));
     }
 
+    private boolean carouselSwitchPending;
+
     private void switchFromCarousel(int account) {
-        if (account == currentAccount || !UserConfig.getInstance(account).isClientActivated()) return;
+        if (carouselSwitchPending || account == currentAccount || !UserConfig.getInstance(account).isClientActivated()) return;
         LaunchActivity launch = LaunchActivity.instance;
-        if (launch == null) return;
-        launch.switchToAccount(account, true);
-        if (UserConfig.selectedAccount == account) {
-            launch.presentFragment(new SettingsActivity(), false, true);
+        if (launch == null || isFinished) return;
+        carouselSwitchPending = true;
+        // The account switch rebuilds the navigation stack. A transient window snapshot
+        // keeps the settled avatar and old account data in place until the new screen is ready.
+        if (Build.VERSION.SDK_INT < 26 || contentView == null || !contentView.isAttachedToWindow()
+            || contentView.getWidth() <= 0 || contentView.getHeight() <= 0
+            || !(launch.getWindow().getDecorView() instanceof ViewGroup)) {
+            completeCarouselSwitch(launch, account, null, null);
+            return;
+        }
+        final ViewGroup decor = (ViewGroup) launch.getWindow().getDecorView();
+        final int[] location = new int[2];
+        final int[] decorLocation = new int[2];
+        contentView.getLocationInWindow(location);
+        decor.getLocationInWindow(decorLocation);
+        final android.graphics.Rect bounds = new android.graphics.Rect(location[0], location[1],
+            location[0] + contentView.getWidth(), location[1] + contentView.getHeight());
+        try {
+            final android.graphics.Bitmap snapshot = android.graphics.Bitmap.createBitmap(
+                bounds.width(), bounds.height(), android.graphics.Bitmap.Config.ARGB_8888);
+            android.view.PixelCopy.request(launch.getWindow(), bounds, snapshot, result -> {
+                if (!carouselSwitchPending || isFinished || !contentView.isAttachedToWindow()) {
+                    carouselSwitchPending = false;
+                    snapshot.recycle();
+                    return;
+                }
+                if (result != android.view.PixelCopy.SUCCESS || !decor.isAttachedToWindow()) {
+                    snapshot.recycle();
+                    completeCarouselSwitch(launch, account, null, null);
+                    return;
+                }
+                ImageView previous = new ImageView(launch);
+                previous.setImageBitmap(snapshot);
+                previous.setScaleType(ImageView.ScaleType.FIT_XY);
+                previous.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                previous.layout(bounds.left - decorLocation[0], bounds.top - decorLocation[1],
+                    bounds.right - decorLocation[0], bounds.bottom - decorLocation[1]);
+                decor.getOverlay().add(previous);
+                completeCarouselSwitch(launch, account, decor, previous);
+            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+        } catch (RuntimeException | OutOfMemoryError e) {
+            FileLog.e(e);
+            completeCarouselSwitch(launch, account, null, null);
+        }
+    }
+
+    private void completeCarouselSwitch(LaunchActivity launch, int account, ViewGroup decor, ImageView previous) {
+        if (!carouselSwitchPending) return;
+        carouselSwitchPending = false;
+        final Runnable clear = () -> {
+            if (previous != null && decor != null) {
+                decor.getOverlay().remove(previous);
+                previous.setImageDrawable(null);
+            }
+        };
+        try {
+            if (isFinished || !UserConfig.getInstance(account).isClientActivated()) {
+                clear.run();
+                return;
+            }
+            launch.switchToAccount(account, true);
+            SettingsActivity next = new SettingsActivity();
+            if (UserConfig.selectedAccount != account || !launch.presentFragment(next, false, true)) {
+                clear.run();
+                return;
+            }
+            if (previous != null) {
+                View nextView = next.getFragmentView();
+                Runnable fade = () -> previous.animate().alpha(0f).setDuration(220)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(clear).start();
+                // Wait for the newly attached view's next frame; remove the transient overlay
+                // even if navigation changes before that frame.
+                if (nextView != null) nextView.postOnAnimation(fade);
+                else fade.run();
+                AndroidUtilities.runOnUIThread(clear, 600);
+            }
+        } catch (RuntimeException e) {
+            clear.run();
+            FileLog.e(e);
         }
     }
 
@@ -835,6 +912,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
+            if (carouselSwitchPending) return true;
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 if (velocityTracker != null) velocityTracker.recycle();
@@ -1840,7 +1918,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 section.setBackground(round(capsule, 24));
                 section.setPadding(dp(6), dp(4), dp(6), dp(6));
             }
-            int tileColor = mix(capsule, text, dark ? .045f : .035f);
+            int tileColor = mix(capsule, text, .025f);
             for (TextView heading : headings) {
                 heading.setTextColor(text);
                 heading.setBackground(null);
@@ -1987,43 +2065,51 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
                 glyph = new Glyph(context, type);
                 glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                // One horizontal layout for every tile: icon, then title and optional metrics.
+                LinearLayout content = new LinearLayout(context);
+                content.setOrientation(HORIZONTAL);
+                content.setGravity(Gravity.CENTER_VERTICAL);
+                content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                int inset = compact ? 9 : 10;
+                int iconSize = type == 0 ? 34 : (type == 5 || type == 9 || type == 4 ? 29 : 24);
+                int topInset = cutout ? 38 : 4;
+                addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL,
+                    inset, topInset, inset, 4));
+                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
+                iconParams.setMarginEnd(dp(compact ? 7 : 8));
+                content.addView(glyph, iconParams);
+                LinearLayout details = new LinearLayout(context);
+                details.setOrientation(VERTICAL);
+                details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                content.addView(details, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                // A fixed two-line measuring box makes autosizing work in the narrow tiles.
+                label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(36)));
                 if (type == 13) {
-                    addView(glyph, LayoutHelper.createFrame(30, 30, Gravity.START | Gravity.CENTER_VERTICAL, 12, 0, 12, 0));
-                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 23, Gravity.TOP | Gravity.START, LocaleController.isRTL ? 12 : 54, 10, LocaleController.isRTL ? 54 : 12, 0));
-                    versionStatus = new TextView(context);
-                    versionStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                    versionStatus.setSingleLine(true);
-                    versionStatus.setEllipsize(TextUtils.TruncateAt.END);
+                    versionStatus = metric(context, 12);
                     versionStatus.setText((russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
-                    versionStatus.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                    addView(versionStatus, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 22, Gravity.TOP | Gravity.START, LocaleController.isRTL ? 12 : 54, 33, LocaleController.isRTL ? 54 : 12, 0));
-                } else if (type == 9) {
-                    addView(glyph, LayoutHelper.createFrame(34, 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
-                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 7));
-                    int start = LocaleController.isRTL ? 12 : 54;
-                    int end = LocaleController.isRTL ? 54 : 12;
-                    storageInfo = metric(context, 11);
-                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.TOP | Gravity.START, start, 13, end, 0));
-                    storageMeter = new StorageMeter(context);
-                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.TOP | Gravity.START, start, 36, end, 0));
-                } else if (type == 14 || type == 17 || type == 18 || type == 11 || type == 7 || type == 10 || type == 2) {
-                    addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
-                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 31, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 5));
-                    if (type == 18) {
-                        starsInfo = metric(context, 12);
-                        if (Build.VERSION.SDK_INT >= 26) {
-                            starsInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-                        }
-                        starsInfo.setVisibility(View.GONE);
-                        addView(starsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 24, Gravity.TOP | Gravity.START,
-                            LocaleController.isRTL ? 12 : 44, 9, LocaleController.isRTL ? 44 : 12, 0));
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     }
-                } else if (compact) {
-                    addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.CENTER_VERTICAL, 10, 0, 10, 0));
-                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, LocaleController.isRTL ? 8 : 42, 4, LocaleController.isRTL ? 42 : 8, 4));
-                } else {
-                    addView(glyph, LayoutHelper.createFrame(type == 0 ? 38 : 34, type == 0 ? 38 : 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
-                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 7));
+                    details.addView(versionStatus, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(16)));
+                    label.getLayoutParams().height = dp(24);
+                } else if (type == 9) {
+                    storageInfo = metric(context, 11);
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        storageInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+                    }
+                    details.addView(storageInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(17)));
+                    storageMeter = new StorageMeter(context);
+                    LinearLayout.LayoutParams meterParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(5));
+                    meterParams.topMargin = dp(4);
+                    details.addView(storageMeter, meterParams);
+                } else if (type == 18) {
+                    starsInfo = metric(context, 12);
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        starsInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    }
+                    starsInfo.setVisibility(View.GONE);
+                    details.addView(starsInfo, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(18)));
                 }
             }
 
