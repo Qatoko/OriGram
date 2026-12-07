@@ -382,11 +382,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (topView.isAttachedToWindow()) {
                     y = getListItemTop(topView);
                 } else if (oriSettingsMosaic != null && oriSettingsMosaic.isAttachedToWindow()) {
-                    y = getListItemTop(oriSettingsMosaic) - dp(200 - 12);
+                    y = getListItemTop(oriSettingsMosaic) - topView.getHeight();
                 } else {
                     return;
                 }
-                topView.drawProfileBackground(canvas, getWidth(), y);
+                // Follow the actual upper edge of the first settings capsule.
+                float end = y + topView.getHeight() + dp(10);
+                if (oriSettingsMosaic != null && oriSettingsMosaic.isAttachedToWindow()
+                        && !oriSettingsMosaic.sections.isEmpty()) {
+                    View firstCapsule = oriSettingsMosaic.sections.get(0);
+                    if (firstCapsule.isLaidOut()) end = getListItemTop(firstCapsule);
+                }
+                topView.drawProfileBackground(canvas, getWidth(), y, end);
             }
         };
         listView.setCaptureSectionsDecoratorAllowed(true);
@@ -1519,15 +1526,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return receiver != null && receiver.hasImageLoaded();
         }
 
-        void drawProfileBackground(Canvas canvas, int width, float headerY) {
+        void drawProfileBackground(Canvas canvas, int width, float headerY, float capsuleTop) {
             if (!enabled || width == 0 || getHeight() == 0) return;
             // Recycler attachment can occur after the first reveal callback.
             if (transitionRequested && transitionFrom != null && colorAnimator == null) {
                 animateIncomingProfileColors();
             }
             final float start = headerY - mosaicStatusBarInset - dp(12);
-            final float end = headerY + getHeight() - dp(8);
-            if (end <= 0) return;
+            final float end = capsuleTop;
+            if (end <= 0 || end <= start) return;
             final boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
             final int base = getThemedColor(Theme.key_windowBackgroundGray);
             final int[] visible = visibleProfileColors();
