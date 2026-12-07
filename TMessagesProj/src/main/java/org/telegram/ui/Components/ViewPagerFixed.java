@@ -28,7 +28,6 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.Interpolator;
 import android.widget.FrameLayout;
@@ -222,7 +221,6 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public void setAdapter(Adapter adapter) {
-        abortPendingManualScroll();
         this.adapter = adapter;
         viewTypes[0] = adapter.getItemViewType(currentPosition);
         viewPages[0] = adapter.createView(viewTypes[0]);
@@ -250,81 +248,10 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public boolean isManualScrolling() {
-        return manualScrolling != null;
+        return manualScrolling != null && manualScrolling.isRunning();
     }
 
     private ValueAnimator manualScrolling;
-    private Runnable pendingManualStart;
-    private ViewTreeObserver pendingManualObserver;
-    private ViewTreeObserver.OnPreDrawListener pendingManualPreDraw;
-
-    private void removeManualPreDraw() {
-        if (pendingManualObserver != null && pendingManualObserver.isAlive() && pendingManualPreDraw != null) {
-            pendingManualObserver.removeOnPreDrawListener(pendingManualPreDraw);
-        }
-        pendingManualObserver = null;
-        pendingManualPreDraw = null;
-    }
-
-    private void clearPendingManualStart() {
-        removeManualPreDraw();
-        if (pendingManualStart != null) {
-            removeCallbacks(pendingManualStart);
-            pendingManualStart = null;
-        }
-    }
-
-    private void abortPendingManualScroll() {
-        if (pendingManualStart == null) return;
-        clearPendingManualStart();
-        manualScrolling = null;
-        if (viewPages[1] != null) {
-            viewsByType.put(viewTypes[1], viewPages[1]);
-            removePage(viewPages[1]);
-            viewPages[1] = null;
-        }
-        if (viewPages[0] != null) setTranslationX(viewPages[0], 0);
-        currentProgress = 1f;
-        nextPosition = currentPosition;
-        notificationsLocker.unlock();
-    }
-
-    private void startManualAfterLayout(ValueAnimator animation) {
-        if (!isAttachedToWindow()) {
-            animation.start();
-            return;
-        }
-        pendingManualStart = () -> {
-            clearPendingManualStart();
-            if (manualScrolling != animation) return;
-            if (viewPages[0] == null || viewPages[1] == null) {
-                manualScrolling = null;
-                notificationsLocker.unlock();
-                return;
-            }
-            // Layout may have changed the width while the new page was prepared.
-            setTranslationX(viewPages[0], 0);
-            setTranslationX(viewPages[1], animatingForward ? viewPages[0].getMeasuredWidth() : -viewPages[0].getMeasuredWidth());
-            animation.start();
-        };
-        pendingManualObserver = getViewTreeObserver();
-        pendingManualPreDraw = () -> {
-            removeManualPreDraw();
-            // The first traversal has measured and laid out the incoming page.
-            // Start the clock on the next animation frame, not during that traversal.
-            if (pendingManualStart != null) postOnAnimation(pendingManualStart);
-            return true;
-        };
-        pendingManualObserver.addOnPreDrawListener(pendingManualPreDraw);
-        invalidate();
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        abortPendingManualScroll();
-        super.onDetachedFromWindow();
-    }
-
     public boolean scrollToPosition(int page) {
         return scrollToPosition(page, false);
     }
@@ -339,9 +266,7 @@ public class ViewPagerFixed extends FrameLayout {
         if (page == currentPosition || (manualScrolling != null && nextPosition == page)) {
             return false;
         }
-        if (pendingManualStart != null) {
-            abortPendingManualScroll();
-        } else if (manualScrolling != null) {
+        if (manualScrolling != null) {
             manualScrolling.cancel();
             manualScrolling = null;
         }
@@ -409,11 +334,7 @@ public class ViewPagerFixed extends FrameLayout {
         });
         manualScrolling.setDuration(getManualScrollDuration());
         manualScrolling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        if (deferNotifications) {
-            startManualAfterLayout(manualScrolling);
-        } else {
-            manualScrolling.start();
-        }
+        manualScrolling.start();
         return true;
     }
 
@@ -1018,7 +939,6 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public void setPosition(int position) {
-        abortPendingManualScroll();
         if (adapter == null) {
             currentPosition = position;
             onTabAnimationUpdateInternal(false);
@@ -1049,7 +969,6 @@ public class ViewPagerFixed extends FrameLayout {
 
     public void updateCurrent() {
         if (viewTypes[0] != adapter.getItemViewType(currentPosition)) {
-            abortPendingManualScroll();
             updateViewForIndex(0);
             if (viewPages[1] != null) {
                 viewsByType.put(viewTypes[1], viewPages[1]);

@@ -492,12 +492,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     return;
                 }
 
-                // Use the ordinary tap animation, not the release animation of a swipe.
+                // Keep the stock tap transition for all tabs, including the profile.
                 selectTab(position, true);
                 if (position == positionProfile()) {
                     final long timing = OriGramJankProfiler.beginOperation();
                     try {
-                        viewPager.scrollToPosition(position, true);
+                        viewPager.scrollToPosition(position);
                     } finally {
                         OriGramJankProfiler.endOperation("profile.capsuleTap", timing);
                     }
