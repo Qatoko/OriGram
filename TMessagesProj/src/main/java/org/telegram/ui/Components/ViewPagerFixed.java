@@ -253,6 +253,20 @@ public class ViewPagerFixed extends FrameLayout {
 
     private ValueAnimator manualScrolling;
     public boolean scrollToPosition(int page) {
+        return scrollToPosition(page, false);
+    }
+
+    /**
+     * For adjacent tabs, a programmatic selection can follow the same easing,
+     * notification deferral and progress callbacks as a released swipe.
+     * Keep the existing manual animator to serialize taps and touch input.
+     */
+    public boolean scrollToPosition(int page, boolean swipeStyle) {
+        if (swipeStyle && (startedTracking || tabsAnimationInProgress || manualScrolling != null
+                || viewPages[0] == null || adapter == null || Math.abs(page - currentPosition) != 1
+                || page < 0 || page >= adapter.getItemCount() || !adapter.canScrollTo(page))) {
+            return false;
+        }
         if (page == currentPosition || (manualScrolling != null && nextPosition == page)) {
             return false;
         }
@@ -264,7 +278,13 @@ public class ViewPagerFixed extends FrameLayout {
         boolean forward = currentPosition < page;
         animatingForward = forward;
         nextPosition = page;
-        updateViewForIndex(1);
+        if (swipeStyle) notificationsLocker.lock();
+        try {
+            updateViewForIndex(1);
+        } catch (RuntimeException e) {
+            if (swipeStyle) notificationsLocker.unlock();
+            throw e;
+        }
 
         onTabPageSelected(page, forward);
         final int tX = viewPages[0] != null ? viewPages[0].getMeasuredWidth() : 0;
@@ -287,8 +307,8 @@ public class ViewPagerFixed extends FrameLayout {
                 setTranslationX(viewPages[1], -viewPages[0].getMeasuredWidth() * (1f - progress));
                 setTranslationX(viewPages[0], viewPages[0].getMeasuredWidth() * progress);
             }
-            currentProgress = progress;
-            onTabAnimationUpdateInternal(true);
+            currentProgress = swipeStyle ? 1f - progress : progress;
+            onTabAnimationUpdateInternal(!swipeStyle);
             if (tabsView != null) {
                 tabsView.listView.invalidate();
                 tabsView.listView.invalidateViews();
@@ -302,11 +322,12 @@ public class ViewPagerFixed extends FrameLayout {
                     swapViews();
                     viewsByType.put(viewTypes[1], viewPages[1]);
                     removeView(viewPages[1]);
+                    if (swipeStyle) viewPages[1].setVisibility(View.GONE);
                     setTranslationX(viewPages[0], 0);
                     viewPages[1] = null;
                 }
                 manualScrolling = null;
-                onTabAnimationUpdateInternal(true);
+                onTabAnimationUpdateInternal(!swipeStyle);
                 if (tabsView != null) {
                     tabsView.listView.invalidate();
                     tabsView.listView.invalidateViews();
@@ -316,8 +337,9 @@ public class ViewPagerFixed extends FrameLayout {
                 notificationsLocker.unlock();
             }
         });
-        manualScrolling.setDuration(getManualScrollDuration());
-        manualScrolling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        // A full-width swipe with no release velocity settles in 200 ms.
+        manualScrolling.setDuration(swipeStyle ? 200L : getManualScrollDuration());
+        manualScrolling.setInterpolator(swipeStyle ? interpolator : CubicBezierInterpolator.EASE_OUT_QUINT);
         manualScrolling.start();
         return true;
     }

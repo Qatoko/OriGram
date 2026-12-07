@@ -481,8 +481,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     return;
                 }
 
-                selectTab(position, true);
-                viewPager.scrollToPosition(position);
+                // The profile capsule should follow the same slide and selection
+                // progress as swiping from the adjacent page (including Chats).
+                // Non-adjacent jumps keep their direct navigation semantics.
+                if (position == positionProfile()
+                        && Math.abs(position - viewPager.getCurrentPosition()) == 1) {
+                    viewPager.scrollToPosition(position, true);
+                } else {
+                    selectTab(position, true);
+                    viewPager.scrollToPosition(position);
+                }
             });
 
             tabsView.addView(tabs[index]);
