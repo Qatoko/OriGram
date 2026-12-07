@@ -351,7 +351,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         search.loadFaqWebPage();
 
-        oriSettingsMosaic = new OriSettingsMosaic(context, getResourceProvider());
+        oriSettingsMosaic = new OriSettingsMosaic(context, getResourceProvider(), () -> presentSettingFragment(new LanguageSelectActivity()));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
@@ -894,7 +894,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(7, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.SettingsFolders), getString(R.string.SettingsFoldersInfo)));
         items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
-        items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
 
         items.add(UItem.asShadow(null));
         if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
@@ -920,9 +919,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (!getMessagesController().premiumFeaturesBlocked()) {
             items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_business, getString(R.string.TelegramBusiness)));
         }
-        if (!getMessagesController().premiumPurchaseBlocked()) {
-            items.add(SettingCell.Factory.of(16, 0xFFF38B31, 0xFFE26314, R.drawable.settings_gift, getString(R.string.SendAGift)));
-        }
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
 
@@ -942,14 +938,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(24, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.RoundVideoSettings)));
             items.add(SettingCell.Factory.of(26, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.AudioRecorderSettings)));
             items.add(SettingCell.Factory.of(27, 0xFF3D8BEB, 0xFF2A6FD9, 0, getString(R.string.HeaderSettings)));
-        }
-
-        if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
-            items.add(UItem.asShadow(null));
-            items.add(UItem.asHeader(getString(R.string.SettingsDebug)));
-            items.add(SettingCell.Factory.of(20, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLogs)));
-            items.add(SettingCell.Factory.of(21, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLastLogs)));
-            items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs)));
         }
 
         items.add(UItem.asCustomShadow(versionView));
@@ -1185,7 +1173,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return WindowInsetsCompat.CONSUMED;
     }
 
-    // Visual-only prototype. The standard settings items and their routing are untouched.
+    // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
         static final int HEIGHT_DP = 738;
         private static final int DEVICE_SIZE = 44;
@@ -1201,7 +1189,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private TextView versionStatus;
         private final boolean russian;
 
-        OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider) {
+        OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             Locale locale = LocaleController.getInstance().getCurrentLocale();
@@ -1232,7 +1220,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(fourth, tile("Уведомления", "Notifications", 10, 0xFFC47992, false), 2f, false);
 
             LinearLayout fifth = row(76);
-            addWeighted(fifth, tile("Язык", "Language", 11, 0xFF70AE94, false), 1.8f, true);
+            Tile languageTile = tile("Язык", "Language", 11, 0xFF70AE94, false);
+            languageTile.setOnClickListener(v -> openLanguage.run());
+            addWeighted(fifth, languageTile, 1.8f, true);
             addWeighted(fifth, tile("Доступность", "Accessibility", 12, 0xFFAD8FCB, false), 3f, false);
 
             LinearLayout sixth = row(76);
@@ -1313,7 +1303,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             // RecyclerListView uses windowBackgroundWhite for its native section capsules.
             int capsule = surface;
-            int tileSurface = mix(surface, text, dark ? .045f : .035f);
+            int tileSurface = mix(surface, text, dark ? .105f : .09f);
             setBackground(new android.graphics.drawable.InsetDrawable(round(capsule, 24),
                 dp(12), dp(4), dp(12), dp(8)));
             // Drawable changes must not override our fixed mosaic insets.
@@ -1321,9 +1311,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             for (Tile tile : tiles) tile.updateColors(tileSurface, text, dark);
             if (deviceButton != null) {
                 int hue = 0xFF62A583;
-                int fill = tileFill(tileSurface, hue, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                deviceButton.setBackground(ripple(fill, DEVICE_SIZE / 2, ink));
+                deviceButton.setBackground(softRipple(tileSurface, text, dark, ink, DEVICE_SIZE / 2));
                 deviceGlyph.setColor(tileAccent(hue, text, dark));
             }
         }
@@ -1401,12 +1390,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         }
 
-        private static int tileFill(int surface, int hue, boolean dark) {
-            return mix(surface, mix(hue, 0xFF8599AE, .38f), dark ? .15f : .10f);
-        }
-
         private static int tileAccent(int hue, int text, boolean dark) {
-            return mix(mix(hue, 0xFF8599AE, .12f), text, dark ? .33f : .25f);
+            return mix(mix(hue, 0xFF8599AE, .05f), text, dark ? .28f : .25f);
         }
 
         private static int mix(int a, int b, float t) {
@@ -1420,21 +1405,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return shape;
         }
 
-        private static Drawable ripple(int color, int radius, int ink) {
-            return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(ink), round(color, radius),
-                round(0xFFFFFFFF, radius));
+        private static int[] surfaceGradient(int fill, int text, boolean dark) {
+            return new int[] { mix(fill, text, dark ? .045f : .025f), fill,
+                mix(fill, dark ? 0xFF000000 : 0xFFFFFFFF, dark ? .045f : .12f) };
         }
 
-        private static Drawable softRipple(int fill, int text, boolean dark, int ink) {
-            int light = mix(fill, text, dark ? .045f : .025f);
-            int shade = mix(fill, dark ? 0xFF000000 : 0xFFFFFFFF, dark ? .045f : .12f);
+        private static int surfaceStroke(int fill, int text, boolean dark) {
+            return mix(fill, text, dark ? .075f : .065f);
+        }
+
+        private static Drawable softRipple(int fill, int text, boolean dark, int ink, int radius) {
             GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] { light, fill, shade });
-            shape.setCornerRadius(dp(19));
-            shape.setStroke(Math.max(1, dp(.5f)), mix(fill, text, dark ? .075f : .065f));
+                surfaceGradient(fill, text, dark));
+            shape.setCornerRadius(dp(radius));
+            shape.setStroke(Math.max(1, dp(.5f)), surfaceStroke(fill, text, dark));
             return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(ink), shape, round(0xFFFFFFFF, 19));
+                android.content.res.ColorStateList.valueOf(ink), shape, round(0xFFFFFFFF, radius));
         }
 
         private TextView metric(Context context, int size) {
@@ -1530,19 +1516,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
 
             void updateColors(int surface, int text, boolean dark) {
-                int fill = tileFill(surface, hue, dark);
+                int fill = surface;
                 int accent = tileAccent(hue, text, dark);
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill),
-                    new NotchedTileDrawable(0xFFFFFFFF)) : softRipple(fill, text, dark, ink));
+                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, text, dark),
+                    new NotchedTileDrawable(0xFFFFFFFF)) : softRipple(fill, text, dark, ink, 19));
                 label.setTextColor(text);
                 glyph.setColor(accent);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
                     storageMeter.setColors(mix(fill, text, .14f), accent);
                 } else if (type == 14 && starsInfo != null) {
-                    starsInfo.setTextColor(mix(text, fill, .22f));
+                    starsInfo.setTextColor(accent);
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, fill, .30f));
                 }
@@ -1553,9 +1539,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Path shape = new android.graphics.Path();
             private final android.graphics.Path cut = new android.graphics.Path();
+            private final int[] gradient;
+            private final Paint stroke;
 
             NotchedTileDrawable(int color) {
                 paint.setColor(color);
+                gradient = null;
+                stroke = null;
+            }
+
+            NotchedTileDrawable(int fill, int text, boolean dark) {
+                paint.setColor(fill);
+                gradient = surfaceGradient(fill, text, dark);
+                stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeWidth(2 * Math.max(1, dp(.5f)));
+                stroke.setColor(surfaceStroke(fill, text, dark));
             }
 
             @Override
@@ -1569,22 +1568,34 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 float cx = LocaleController.isRTL ? bounds.left + half : bounds.right - half;
                 cut.addCircle(cx, bounds.top + half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                 shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
+                if (gradient != null && !bounds.isEmpty()) {
+                    paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                        gradient, null, Shader.TileMode.CLAMP));
+                }
             }
 
             @Override
             public void draw(Canvas canvas) {
                 canvas.drawPath(shape, paint);
+                if (stroke != null) {
+                    canvas.save();
+                    canvas.clipPath(shape);
+                    canvas.drawPath(shape, stroke);
+                    canvas.restore();
+                }
             }
 
             @Override
             public void setAlpha(int alpha) {
                 paint.setAlpha(alpha);
+                if (stroke != null) stroke.setAlpha(alpha);
                 invalidateSelf();
             }
 
             @Override
             public void setColorFilter(ColorFilter filter) {
                 paint.setColorFilter(filter);
+                if (stroke != null) stroke.setColorFilter(filter);
                 invalidateSelf();
             }
 
