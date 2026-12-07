@@ -2323,7 +2323,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 final int nextDirection = dx < 0 ? 1 : -1;
                 // Wrap the saved account order in both directions. With two accounts
                 // the target is identical on either side, but the arc must still reverse.
-                final int nextIndex = (index + nextDirection + accounts.size()) % accounts.size();
+                final int logicalDirection = LocaleController.isRTL ? -nextDirection : nextDirection;
+                final int nextIndex = (index + logicalDirection + accounts.size()) % accounts.size();
                 if (target != nextIndex || direction != nextDirection) {
                     removeAvatars();
                     direction = nextDirection;

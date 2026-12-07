@@ -4,6 +4,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.replaceSingleTag;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
+import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import static org.telegram.ui.PremiumPreviewFragment.applyNewSpan;
 import static org.telegram.ui.PremiumPreviewFragment.applyNewSpanTimed;
 import static org.telegram.ui.Stars.StarGiftSheet.replaceUnderstood;
@@ -346,9 +347,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             otherItem.addSubItem(26, 0, getString(R.string.AudioRecorderSettings));
             otherItem.addSubItem(27, 0, getString(R.string.HeaderSettings));
         }
-        Locale settingsLocale = LocaleController.getInstance().getCurrentLocale();
-        otherItem.addSubItem(28, 0, settingsLocale != null && "ru".equals(settingsLocale.getLanguage())
-                ? "Цвета иконок" : "Icon colors");
+        otherItem.addSubItem(28, 0, ogText("icon_colors"));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
 
@@ -523,8 +522,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         versionView.setGravity(Gravity.CENTER);
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
-            boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-            Toast.makeText(getParentActivity(), ru ? "Удерживайте версию для открытия отладки" : "Hold the version to open debug settings", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getParentActivity(), ogText("debug_hold"), Toast.LENGTH_SHORT).show();
         });
         versionView.setOnLongClickListener(v -> {
             presentFragment(new DebugSettingsActivity());
@@ -1244,8 +1242,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         Context context = getParentActivity();
-        java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
-        boolean ru = locale != null && "ru".equals(locale.getLanguage());
         BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -1268,7 +1264,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         version.setTextSize(17);
         version.setTypeface(AndroidUtilities.bold());
         version.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        version.setText((ru ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
+        version.setText((ogText("version") + " ") + BuildVars.ORIGRAM_VERSION);
         version.setGravity(Gravity.CENTER);
         panel.addView(version, new LinearLayout.LayoutParams(-1, -2));
         TextView changes = new TextView(context);
@@ -1297,7 +1293,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         install.setGravity(Gravity.CENTER);
         install.setTypeface(AndroidUtilities.bold());
         install.setTextSize(15);
-        install.setText(ru ? "Обновить" : "Update");
+        install.setText(ogText("update"));
         install.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         install.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_featuredStickers_addButton), 0x22000000, 12));
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, dp(46), 1f);
@@ -1310,20 +1306,20 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         Runnable refresh = () -> {
             String notes = OriGramSystemIconInstaller.getInstalledChanges(currentAccount);
             changes.setVisibility(TextUtils.isEmpty(notes) ? View.GONE : View.VISIBLE);
-            if (!TextUtils.isEmpty(notes)) changes.setText((ru ? "Изменения версии" : "Version changes") + "\n" + notes);
+            if (!TextUtils.isEmpty(notes)) changes.setText((ogText("version_changes")) + "\n" + notes);
             int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
             boolean available = state == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
             String value;
             if (available) {
-                value = (ru ? "Доступно обновление " : "Update available: ") + OriGramSystemIconInstaller.getAvailableVersion(currentAccount);
+                value = (ogText("update_available") + ": ") + OriGramSystemIconInstaller.getAvailableVersion(currentAccount);
                 String next = OriGramSystemIconInstaller.getAvailableChanges(currentAccount);
                 if (!TextUtils.isEmpty(next)) value += "\n" + next;
-            } else if (state == OriGramSystemIconInstaller.UPDATE_CHECKING) value = ru ? "Проверка обновлений…" : "Checking for updates…";
-            else if (state == OriGramSystemIconInstaller.UPDATE_CURRENT) value = ru ? "Установлена последняя версия" : "You are up to date";
-            else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ru ? "Обновления не найдены" : "No updates found";
-            else value = ru ? "Обновления ещё не проверены" : "Updates not checked yet";
+            } else if (state == OriGramSystemIconInstaller.UPDATE_CHECKING) value = ogText("update_checking");
+            else if (state == OriGramSystemIconInstaller.UPDATE_CURRENT) value = ogText("update_current");
+            else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ogText("updates_not_found");
+            else value = ogText("unchecked");
             status.setText(value);
-            check.setText(available ? (ru ? "Все версии" : "All versions") : (ru ? "Проверить обновления" : "Check for updates"));
+            check.setText(available ? ogText("all_versions") : ogText("check_updates"));
             check.setEnabled(state != OriGramSystemIconInstaller.UPDATE_CHECKING);
             check.setAlpha(check.isEnabled() ? 1f : .5f);
             install.setVisibility(available ? View.VISIBLE : View.GONE);
@@ -2153,7 +2149,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private StorageMeter storageMeter;
         private TextView versionStatus;
         private TextView updateBadge;
-        private final boolean russian;
         private static final String ICON_COLOR_MODE = "settings_icon_color_mode";
         private static final String APPEARANCE_PREFS = "origram_settings_appearance";
         // Keep the persisted IDs: 1 = colored icons and values, 3 = monochrome.
@@ -2169,8 +2164,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
-            Locale locale = LocaleController.getInstance().getCurrentLocale();
-            russian = locale != null && "ru".equals(locale.getLanguage());
             int savedIconMode = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
                     .getInt(ICON_COLOR_MODE, ICON_MODE_ACCENT);
             iconColorMode = savedIconMode == ICON_MODE_MONOCHROME ? ICON_MODE_MONOCHROME : ICON_MODE_ACCENT;
@@ -2180,34 +2173,33 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setWillNotDraw(false);
             setPadding(dp(12), dp(10), dp(12), dp(6));
 
-            heading("Интерфейс и контент", "Interface & content");
+            heading(ogText("section_interface"));
             LinearLayout first = row(48);
-            Tile appearance = tile("Интерфейс", "Interface", 19, 0xFF9B78D0, true);
+            Tile appearance = tile(ogText("interface"), 19, 0xFF9B78D0, true);
             appearance.setOnClickListener(v -> openInterface.run());
-            languageButton = cornerButton(11, 0xFF70AE94, "Язык", "Language", true, false, openLanguage);
+            languageButton = cornerButton(11, 0xFF70AE94, getString(R.string.Language), true, false, openLanguage);
             addWeighted(first, withCorners(appearance, null, languageButton), 1f, true);
-            Tile navigation = tile("Навигация", "Navigation", 12, 0xFFAD8FCB, true);
-            foldersButton = cornerButton(16, 0xFF85A9D0, "Папки", "Folders", true, false, openFolders);
+            Tile navigation = tile(ogText("navigation"), 12, 0xFFAD8FCB, true);
+            foldersButton = cornerButton(16, 0xFF85A9D0, getString(R.string.Filters), true, false, openFolders);
             addWeighted(first, withCorners(navigation, null, foldersButton), 1f, false);
 
             LinearLayout contentRow = row(48);
-            Tile music = tile("Музыка", "Music", 20, 0xFFC47992, true);
-            musicButton = cornerButton(22, 0xFFC47992, "Плейлист", "Playlist", true, false, openMusic);
+            Tile music = tile(getString(R.string.Music), 20, 0xFFC47992, true);
+            musicButton = cornerButton(22, 0xFFC47992, ogText("playlist"), true, false, openMusic);
             addWeighted(contentRow, withCorners(music, null, musicButton), 1f, true);
-            Tile media = tile("Медиа", "Media", 3, 0xFF5C9CD1, true);
-            CornerButton albums = cornerButton(24, 0xFF5C9CD1, "Альбомы", "Albums", true, false,
-                () -> android.widget.Toast.makeText(context, russian ? "Альбомы в разработке" : "Albums coming soon", android.widget.Toast.LENGTH_SHORT).show());
+            Tile media = tile(ogText("media"), 3, 0xFF5C9CD1, true);
+            CornerButton albums = cornerButton(24, 0xFF5C9CD1, ogText("albums"), true, false,
+                () -> android.widget.Toast.makeText(context, ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
             albums.setValue("0");
             addWeighted(contentRow, withCorners(media, null, albums), 1f, false);
 
-            heading("Система и безопасность", "System & security");
+            heading(ogText("section_system"));
             LinearLayout third = row(78);
-            Tile notificationsTile = tile("Оповещения", "Alerts", 10, 0xFFC47992, false);
+            Tile notificationsTile = tile(ogText("alerts"), 10, 0xFFC47992, false);
             notificationsTile.setOnClickListener(v -> openNotifications.run());
-            CornerButton sounds = cornerButton(2, 0xFFC47992, "Звуки", "Sounds", true, false,
-                () -> showFutureSection("Звуки", "Sounds",
-                    "Здесь появятся пользовательские звуки для звонков, голосовых сообщений и других сценариев.",
-                    "Custom sounds for calls, voice messages and other uses will appear here."));
+            CornerButton sounds = cornerButton(2, 0xFFC47992, ogText("sounds"), true, false,
+                () -> showFutureSection(ogText("sounds"),
+                    ogText("sounds_description")));
             sounds.setValue("0");
             FrameLayout notificationGroup = new FrameLayout(context);
             notificationGroup.addView(notificationsTile, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -2215,28 +2207,28 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(third, notificationGroup, 1f, false);
 
             LinearLayout fourth = row(88);
-            Tile dataTile = tile("Данные и память", "Data & storage", 9, 0xFF8599CB, false);
+            Tile dataTile = tile(ogText("data_storage"), 9, 0xFF8599CB, false);
             dataTile.setOnClickListener(v -> openData.run());
             addWeighted(fourth, dataTile, 1.15f, true);
-            Tile securityTile = tile("Безопасность", "Security", 4, 0xFF62A583, false);
+            Tile securityTile = tile(ogText("security"), 4, 0xFF62A583, false);
             securityTile.setOnClickListener(v -> openPrivacy.run());
-            deviceButton = cornerButton(8, 0xFF62A583, "Устройства", "Devices", true, false, openDevices);
+            deviceButton = cornerButton(8, 0xFF62A583, getString(R.string.Devices), true, false, openDevices);
             addWeighted(fourth, withCorners(securityTile, null, deviceButton), 1f, false);
 
             LinearLayout fifth = row(48);
-            Tile performanceTile = tile("Производительность", "Performance", 7, 0xFF4CA9A3, true);
+            Tile performanceTile = tile(ogText("performance"), 7, 0xFF4CA9A3, true);
             performanceTile.setOnClickListener(null);
             performanceTile.setClickable(false);
             performanceTile.setFocusable(false);
-            batteryButton = cornerButton(23, 0xFF4CA9A3, "Энергосбережение", "Power saving", true, false, openPerformance);
+            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
             addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, false);
 
-            heading("Подписки и возможности", "Subscriptions & features");
+            heading(ogText("section_subscription"));
             LinearLayout sixth = row(100);
-            Tile premiumTile = tile("Premium", "Premium", 14, 0xFFB098E0, false);
+            Tile premiumTile = tile("Premium", 14, 0xFFB098E0, false);
             premiumTile.setOnClickListener(v -> openPremium.run());
-            CornerButton business = cornerButton(17, 0xFF85A9D0, "Бизнес", "Business", false, false, openBusiness);
-            starsButton = cornerButton(18, 0xFFE0B66A, "Звёзды", "Stars", true, false, openStars);
+            CornerButton business = cornerButton(17, 0xFF85A9D0, ogText("business"), false, false, openBusiness);
+            starsButton = cornerButton(18, 0xFFE0B66A, getString(R.string.BotBalanceStars), true, false, openStars);
             FrameLayout premiumGroup = withCorners(premiumTile, business, starsButton);
             freeFeaturesButton = new TextView(context) {
                 @Override
@@ -2257,12 +2249,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (Build.VERSION.SDK_INT >= 26) freeFeaturesButton.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             freeFeaturesButton.setGravity(Gravity.CENTER);
             freeFeaturesButton.setTypeface(AndroidUtilities.bold());
-            freeFeaturesButton.setText(russian ? "Premium функции без Premium" : "Premium features without Premium");
+            freeFeaturesButton.setText(ogText("free_features"));
             freeFeaturesButton.setClickable(true);
             freeFeaturesButton.setFocusable(true);
-            freeFeaturesButton.setOnClickListener(v -> showFutureSection("Premium функции без Premium", "Premium features without Premium",
-                "Здесь появятся дополнительные возможности OriGram, доступные без подписки, например скрытие рекламы в клиенте.",
-                "Additional OriGram features available without a subscription, such as hiding ads in the client, will appear here."));
+            freeFeaturesButton.setOnClickListener(v -> showFutureSection(ogText("free_features"),
+                ogText("features_description")));
             premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEVICE_SIZE,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, DEVICE_SIZE / 2, 0,
                 DEVICE_SIZE / 2, 0));
@@ -2270,21 +2261,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             starsButton.bringToFront();
             addWeighted(sixth, premiumGroup, 1f, false);
 
-            heading("Дополнительно", "Extras");
+            heading(ogText("section_extras"));
             LinearLayout second = row(48);
-            addWeighted(second, tile("Тонкости", "Details", 18, 0xFFD1A47B, true), 1f, true);
-            addWeighted(second, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 1f, false);
+            addWeighted(second, tile(ogText("details"), 18, 0xFFD1A47B, true), 1f, true);
+            addWeighted(second, tile(ogText("behavior"), 5, 0xFFB2A35D, true), 1f, false);
 
             LinearLayout extras = row(48);
-            addWeighted(extras, tile("Инструменты", "Tools", 6, 0xFF88A6BA, true), 1f, true);
-            addWeighted(extras, tile("Рофлы", "Fun", 21, 0xFFD6B66C, true), 1f, false);
+            addWeighted(extras, tile(ogText("tools"), 6, 0xFF88A6BA, true), 1f, true);
+            addWeighted(extras, tile(ogText("fun"), 21, 0xFFD6B66C, true), 1f, false);
 
-            heading("Приложение и поддержка", "App & support");
+            heading(ogText("section_app"));
             LinearLayout seventh = row(48);
-            Tile origramTile = tile("OriGram", "OriGram", 13, 0xFF659FCB, true);
+            Tile origramTile = tile("OriGram", 13, 0xFF659FCB, true);
             origramTile.setOnClickListener(v -> openUpdate.run());
             addWeighted(seventh, origramTile, 3.25f, true);
-            Tile helpTile = tile("Помощь", "Help", 15, 0xFF8DA8BA, true);
+            Tile helpTile = tile(getString(R.string.SettingsHelp), 15, 0xFF8DA8BA, true);
             helpTile.setOnClickListener(v -> openHelp.run());
             addWeighted(seventh, helpTile, 1.75f, false);
             refreshStorage();
@@ -2325,15 +2316,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void showIconColorChoices() {
-            CharSequence[] choices = russian
-                ? new CharSequence[] {"Цветные иконки и значения", "Монохромные"}
-                : new CharSequence[] {"Colored icons and values", "Monochrome"};
+            CharSequence[] choices = {ogText("colored"), ogText("monochrome")};
             int[] modes = {ICON_MODE_ACCENT, ICON_MODE_MONOCHROME};
             for (int i = 0; i < choices.length; i++) {
                 if (modes[i] == iconColorMode) choices[i] = "✓  " + choices[i];
             }
             AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
-            builder.setTitle(russian ? "Цвета иконок" : "Icon colors");
+            builder.setTitle(ogText("icon_colors"));
             builder.setItems(choices, (dialog, index) -> {
                 iconColorMode = modes[index];
                 getContext().getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
@@ -2367,15 +2356,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         protected void dispatchSetPressed(boolean pressed) {
         }
 
-        private void showFutureSection(String ru, String en, String messageRu, String messageEn) {
+        private void showFutureSection(String title, String message) {
             new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), resourcesProvider)
-                .setTitle(russian ? ru : en)
-                .setMessage(russian ? messageRu : messageEn)
+                .setTitle(title)
+                .setMessage(message)
                 .setPositiveButton(LocaleController.getString(R.string.OK), null)
                 .show();
         }
 
-        private void heading(String ru, String en) {
+        private void heading(String title) {
             currentSection = new LinearLayout(getContext());
             currentSection.setOrientation(VERTICAL);
             LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -2383,7 +2372,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addView(currentSection, sectionParams);
             sections.add(currentSection);
             TextView heading = new TextView(getContext());
-            heading.setText(russian ? ru : en);
+            heading.setText(title);
             heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             heading.setTypeface(AndroidUtilities.bold());
             heading.setSingleLine(true);
@@ -2434,8 +2423,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             column.addView(view, lp);
         }
 
-        private Tile tile(String ru, String en, int type, int hue, boolean compact) {
-            Tile tile = new Tile(getContext(), russian ? ru : en, type, hue, compact);
+        private Tile tile(String title, int type, int hue, boolean compact) {
+            Tile tile = new Tile(getContext(), title, type, hue, compact);
             tiles.add(tile);
             return tile;
         }
@@ -2463,8 +2452,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return group;
         }
 
-        private CornerButton cornerButton(int type, int hue, String ru, String en, boolean count, boolean named, Runnable action) {
-            CornerButton button = new CornerButton(getContext(), type, hue, russian ? ru : en, count, named);
+        private CornerButton cornerButton(int type, int hue, String title, boolean count, boolean named, Runnable action) {
+            CornerButton button = new CornerButton(getContext(), type, hue, title, count, named);
             button.setOnClickListener(v -> action.run());
             cornerButtons.add(button);
             return button;
@@ -2582,7 +2571,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void refreshAccountDetails(int account) {
             if (blockedInfo != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
-                setMetricText(blockedInfo, count < 0 ? "" : (russian ? "В ЧС: " : "Blocked: ") + count);
+                setMetricText(blockedInfo, count < 0 ? "" : ogText("blocked", Integer.toString(count)));
             }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
@@ -2599,37 +2588,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (notificationsInfo != null) {
                 NotificationsController controller = NotificationsController.getInstance(account);
                 ArrayList<String> enabled = new ArrayList<>();
-                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_PRIVATE)) enabled.add(russian ? "Личные чаты" : "Private chats");
-                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_GROUP)) enabled.add(russian ? "Группы" : "Groups");
-                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_CHANNEL)) enabled.add(russian ? "Каналы" : "Channels");
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_PRIVATE)) enabled.add(getString(R.string.PrivateChats));
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_GROUP)) enabled.add(getString(R.string.NotificationsGroups));
+                if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_CHANNEL)) enabled.add(getString(R.string.NotificationsChannels));
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(account);
-                if (preferences.getBoolean("EnableAllStories", false)) enabled.add(russian ? "Истории" : "Stories");
+                if (preferences.getBoolean("EnableAllStories", false)) enabled.add(getString(R.string.NotificationsStories));
                 if (controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_MESSAGES)
-                    || controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_STORIES)) enabled.add(russian ? "Реакции" : "Reactions");
-                if (preferences.getBoolean("EnableContactJoined", true)) enabled.add(russian ? "Новые контакты" : "New contacts");
-                if (enabled.isEmpty()) enabled.add(russian ? "Выключены" : "Disabled");
+                    || controller.isGlobalNotificationsEnabled(NotificationsController.TYPE_REACTIONS_STORIES)) enabled.add(getString(R.string.Reactions));
+                if (preferences.getBoolean("EnableContactJoined", true)) enabled.add(ogText("new_contacts"));
+                if (enabled.isEmpty()) enabled.add(getString(R.string.NotificationDisabled));
                 notificationsInfo.setCategories(enabled);
             }
             if (premiumInfo != null) {
                 TLRPC.TL_help_premiumPromo promo = MediaDataController.getInstance(account).getPremiumPromo();
                 boolean active = UserConfig.getInstance(account).isPremium();
                 String summary = promo == null ? "" : promo.status_text;
-                String value = russian ? "Подписка активна" : "Subscription active";
-                if (active && !TextUtils.isEmpty(summary)) {
-                    // The server uses different renewal wording in different languages.
-                    // Keep the date only, not the surrounding account or management text.
-                    summary = summary.replaceAll("(?iu)\\s*(?:Управляйте подпиской|Управлять подпиской|Manage your subscription|Manage subscription|Manage in Premium Bot)[\\s\\S]*$", "").trim();
-                    java.util.regex.Matcher renewal = java.util.regex.Pattern.compile(
-                        "(?iu)(?:Дата следующего платежа|Следующий плат[её]ж|Next payment date|Date of next payment|Next payment|Extension date|Renewal date)\\s*(?:is\\s+|[:：]\\s*)?([^\\r\\n]+)"
-                    ).matcher(summary);
-                    if (renewal.find()) {
-                        String date = renewal.group(1).trim().replaceFirst("[.]+$", "");
-                        if (date.matches("(?s).*\\d.*")) {
-                            value = (russian ? "Следующий платёж:\n" : "Next payment:\n") + date;
-                        }
-                    }
-                }
-                setMetricText(premiumInfo, active ? value : (russian ? "Нет подписки" : "No subscription"));
+                setMetricText(premiumInfo, active
+                    ? org.telegram.messenger.OriGramSettingsStrings.premiumStatus(summary)
+                    : ogText("no_subscription"));
             }
         }
 
@@ -2668,13 +2644,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void updateVersionStatus(int account) {
             if (versionStatus == null) return;
-            String value = (russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION;
+            String value = (ogText("version") + " ") + BuildVars.ORIGRAM_VERSION;
             if (OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
                 String available = OriGramSystemIconInstaller.getAvailableVersion(account);
                 if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
             }
             if (OriGramSystemIconInstaller.isUpdateReady(account)) {
-                value += russian ? " · Готово" : " · Ready";
+                value += " · " + ogText("ready");
             } else if (OriGramSystemIconInstaller.isDownloading(account)) {
                 value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
             }
@@ -2696,7 +2672,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private String formatStorageSize(long bytes) {
             String value = AndroidUtilities.formatFileSize(bytes);
-            if (!russian) return value;
+            if (!"ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())) return value;
             return value.replace(" GB", " ГБ").replace(" MB", " МБ")
                 .replace(" KB", " КБ").replace(" B", " Б");
         }
@@ -2709,8 +2685,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 long free = stat.getAvailableBytes();
                 if (total <= 0) throw new IllegalStateException();
                 storageMeter.setFraction(Math.max(0f, Math.min(1f, 1f - (float) free / total)));
-                setMetricText(storageInfo, (russian ? "Свободно " : "Free ") + formatStorageSize(free)
-                    + (russian ? " из " : " of ") + formatStorageSize(total));
+                setMetricText(storageInfo, ogText("storage_free", formatStorageSize(free), formatStorageSize(total)));
                 storageInfo.setVisibility(View.VISIBLE);
                 storageMeter.setVisibility(View.VISIBLE);
             } catch (Exception e) {
@@ -2903,7 +2878,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 setFocusable(true);
                 setContentDescription(title);
                 setOnClickListener(v -> android.widget.Toast.makeText(context,
-                    russian ? "Раздел в разработке" : "Coming soon", android.widget.Toast.LENGTH_SHORT).show());
+                    ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
                 // Keep the notch fixed relative to the independent Devices button.
                 if (!cutout) ScaleStateListAnimator.apply(this, .025f, .5f);
                 label = new TextView(context);
@@ -2952,7 +2927,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(type == 10 ? 24 : 36)));
                 if (type == 13) {
                     versionStatus = metric(context, 12);
-                    versionStatus.setText((russian ? "Версия " : "Version ") + BuildVars.ORIGRAM_VERSION);
+                    versionStatus.setText((ogText("version") + " ") + BuildVars.ORIGRAM_VERSION);
                     if (Build.VERSION.SDK_INT >= 26) {
                         versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     }
