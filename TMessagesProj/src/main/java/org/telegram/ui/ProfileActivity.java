@@ -2462,7 +2462,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 MainTabsActivity[] tabs = new MainTabsActivity[1];
                 launch.switchToAccount(account, true, ignored -> {
                     MainTabsActivity nextTabs = new MainTabsActivity();
-                    if (keepTab && !AndroidUtilities.isTablet()) nextTabs.openProfileInitially();
+                    if (keepTab) {
+                        nextTabs.markProfileAccountSwitch();
+                        if (!AndroidUtilities.isTablet()) nextTabs.openProfileInitially();
+                    }
                     return tabs[0] = nextTabs;
                 });
                 if (UserConfig.selectedAccount != account) return;
@@ -2479,6 +2482,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     Bundle args = new Bundle();
                     args.putLong("user_id", UserConfig.getInstance(account).getClientUserId());
                     args.putBoolean("my_profile", true);
+                    args.putBoolean("ori_keep_profile_actions_position", true);
                     ProfileActivity next = new ProfileActivity(args);
                     next.setCurrentAccount(account);
                     launch.presentFragment(next, false, true);
@@ -4411,6 +4415,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             });
 
             actionsView = new ProfileActionsView(context, dp(74));
+            actionsView.setKeepOwnActionsPosition(myProfile && getArguments() != null
+                    && getArguments().getBoolean("ori_keep_profile_actions_position", false));
             origramProfileBadge.run();
             setActionsMode();
             updateNotifications(false);

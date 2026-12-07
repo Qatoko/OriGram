@@ -68,6 +68,17 @@ public class ProfileActionsView extends View {
 
     public boolean isAnimatingCallAction = false;
     public boolean isOpeningLayout = true;
+    private boolean keepOwnActionsPosition;
+
+    /** Account swipes rebuild account-bound views, but the three fixed actions should not enter again. */
+    public void setKeepOwnActionsPosition(boolean keep) {
+        keepOwnActionsPosition = keep;
+    }
+
+    private boolean keepActionPosition(int key) {
+        return keepOwnActionsPosition && mode == MODE_MY_PROFILE
+                && (key == KEY_SET_PHOTO || key == KEY_EDIT_INFO || key == KEY_SETTINGS);
+    }
     public float clipHeight = -1;
 
     /** The buttons' glass, one drawable per drawn button in order; without it they are filled with their color. */
@@ -630,7 +641,7 @@ public class ProfileActionsView extends View {
             int c = actions.size();
             for (int i = 0; i < c; i++) {
                 Action a = actions.get(i);
-                if (a.drawableAnimated != null) {
+                if (a.drawableAnimated != null && !keepActionPosition(a.key)) {
                     if (a.key == KEY_EDIT_USERNAME) {
                         a.drawableAnimated.setCurrentFrame(14);
                     } else {
@@ -1094,7 +1105,7 @@ public class ProfileActionsView extends View {
                 return;
             }
 
-            if (isOpeningLayout) {
+            if (isOpeningLayout || keepActionPosition(key)) {
                 isOpening = false;
                 prevRect.set(rect);
                 from.set(rect);

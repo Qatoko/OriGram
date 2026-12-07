@@ -351,17 +351,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         scheduleTabWarmup();
     }
 
-    private final Runnable releaseHiddenProfile = new Runnable() {
-        @Override public void run() {
-            if (destroyed || viewPager == null || viewPager.getCurrentPosition() == positionProfile()) return;
-            if (viewPager.isTouch() || viewPager.isManualScrolling() || viewPager.getViewPages()[1] != null) {
-                AndroidUtilities.runOnUIThread(this, 1000);
-                return;
-            }
-            dropFragmentAtPosition(positionProfile());
-        }
-    };
-
     private long lastTabInteraction;
     private boolean tabTouchActive;
     private int tabWarmupStage;
@@ -885,10 +874,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            // Reuse a recently opened profile, but never construct it offscreen.
-            AndroidUtilities.cancelRunOnUIThread(releaseHiddenProfile);
-            if (currentPosition != positionProfile() && isFragmentPrepared(positionProfile())) {
-                AndroidUtilities.runOnUIThread(releaseHiddenProfile, 20000);
+            // Match the standard profile lifecycle: release the profile after leaving its tab.
+            if (currentPosition != positionProfile()) {
+                dropFragmentAtPosition(positionProfile());
             }
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
@@ -931,6 +919,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private boolean openProfileInitially;
+    private boolean keepNextProfileActionsPosition;
+
+    void markProfileAccountSwitch() {
+        keepNextProfileActionsPosition = true;
+    }
 
     MainTabsActivity openProfileInitially() {
         openProfileInitially = true;
@@ -1003,6 +996,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putBoolean("my_profile", true);
             // args.putBoolean("expandPhoto", true);
             args.putBoolean("hasMainTabs", true);
+            args.putBoolean("ori_keep_profile_actions_position", keepNextProfileActionsPosition);
+            keepNextProfileActionsPosition = false;
             return new ProfileActivity(args);
         }
         return null;
@@ -1315,7 +1310,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
-        AndroidUtilities.cancelRunOnUIThread(releaseHiddenProfile);
         AndroidUtilities.cancelRunOnUIThread(tabWarmup);
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
