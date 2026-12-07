@@ -2136,7 +2136,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final boolean russian;
         private static final String ICON_COLOR_MODE = "settings_icon_color_mode";
         private static final String APPEARANCE_PREFS = "origram_settings_appearance";
-        // 0: existing accents, 1: also values, 2: also titles, 3: monochrome.
+        // Keep the persisted IDs: 1 = colored icons and values, 3 = monochrome.
+        private static final int ICON_MODE_ACCENT = 1;
+        private static final int ICON_MODE_MONOCHROME = 3;
         private int iconColorMode;
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
@@ -2149,8 +2151,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             this.openDevices = openDevices;
             Locale locale = LocaleController.getInstance().getCurrentLocale();
             russian = locale != null && "ru".equals(locale.getLanguage());
-            iconColorMode = Math.max(0, Math.min(3, context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                    .getInt(ICON_COLOR_MODE, 0)));
+            int savedIconMode = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                    .getInt(ICON_COLOR_MODE, ICON_MODE_ACCENT);
+            iconColorMode = savedIconMode == ICON_MODE_MONOCHROME ? ICON_MODE_MONOCHROME : ICON_MODE_ACCENT;
             setOrientation(VERTICAL);
             setWillNotDraw(false);
             setPadding(dp(12), dp(10), dp(12), dp(6));
@@ -2299,24 +2302,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void showIconColorChoices() {
             CharSequence[] choices = russian
-                ? new CharSequence[] {"Цветные иконки", "Цветные иконки и значения", "Цветные иконки, значения и названия", "Монохромные"}
-                : new CharSequence[] {"Colored icons", "Colored icons and values", "Colored icons, values and titles", "Monochrome"};
+                ? new CharSequence[] {"Цветные иконки и значения", "Монохромные"}
+                : new CharSequence[] {"Colored icons and values", "Monochrome"};
+            int[] modes = {ICON_MODE_ACCENT, ICON_MODE_MONOCHROME};
             for (int i = 0; i < choices.length; i++) {
-                if (i == iconColorMode) choices[i] = "✓  " + choices[i];
+                if (modes[i] == iconColorMode) choices[i] = "✓  " + choices[i];
             }
             AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
             builder.setTitle(russian ? "Цвета иконок" : "Icon colors");
             builder.setItems(choices, (dialog, index) -> {
-                iconColorMode = index;
+                iconColorMode = modes[index];
                 getContext().getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                    .edit().putInt(ICON_COLOR_MODE, index).apply();
+                    .edit().putInt(ICON_COLOR_MODE, iconColorMode).apply();
                 updateColors();
             });
             builder.show();
         }
 
         private int iconTint(int hue, int text, boolean dark) {
-            return iconColorMode == 3 ? text : tileAccent(hue, text, dark);
+            return iconColorMode == ICON_MODE_MONOCHROME ? text : tileAccent(hue, text, dark);
         }
 
         private void updateBatteryButton() {
@@ -2327,7 +2331,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 ? mix(0xFFE26363, 0xFFE5BA56, batteryPercent / 50f)
                 : mix(0xFFE5BA56, 0xFF62B984, (batteryPercent - 50) / 50f);
             int neutral = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-            int tint = iconColorMode == 3 ? neutral : color;
+            int tint = iconColorMode == ICON_MODE_MONOCHROME ? neutral : color;
             batteryButton.icon.setColor(tint);
             batteryButton.icon.setBatteryLevel(batteryPercent);
             batteryButton.value.setTextColor(tint);
@@ -2465,7 +2469,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 setBackground(flatRipple(fill, (text & 0x00FFFFFF) | 0x24000000, DEVICE_SIZE / 2));
                 int accent = iconTint(hue, text, dark);
                 icon.setColor(accent);
-                value.setTextColor(iconColorMode == 1 || iconColorMode == 2 ? accent : text);
+                value.setTextColor(accent);
             }
             @Override
             public boolean onTouchEvent(MotionEvent event) {
@@ -2611,7 +2615,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 freeFeaturesButton.setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new FreeFeaturesDrawable(tileColor), new FreeFeaturesDrawable(0xFFFFFFFF)));
-                freeFeaturesButton.setTextColor(iconColorMode == 2 ? iconTint(0xFFB098E0, text, dark) : text);
+                freeFeaturesButton.setTextColor(text);
             }
             updateBatteryButton();
             if (notificationsInfo != null) notificationsInfo.setTextColor(secondary);
@@ -2879,15 +2883,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int inset = compact ? 9 : 10;
                 int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
                 int topInset = compact ? 0 : 10;
-                int rightInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 28 : inset;
+                int rightInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 48 : inset;
                 addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
                     inset, topInset, rightInset, compact ? 0 : 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
                 iconParams.setMarginEnd(dp(compact ? 7 : 8));
-                iconParams.gravity = type == 13 ? Gravity.TOP : Gravity.CENTER_VERTICAL;
+                iconParams.gravity = Gravity.CENTER_VERTICAL;
                 iconParams.topMargin = 0;
-                content.addView(glyph, iconParams);
+                if (type == 13) {
+                    addView(glyph, LayoutHelper.createFrame(38, 38, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
+                } else {
+                    content.addView(glyph, iconParams);
+                }
                 LinearLayout details = new LinearLayout(context);
                 details.setOrientation(VERTICAL);
                 details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -2973,7 +2981,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout, type == 10),
                     new NotchedTileDrawable(0xFFFFFFFF, leftCutout, type == 10)) : flatRipple(fill, ink, 19));
                 int iconColor = iconTint(hue, text, dark);
-                label.setTextColor(iconColorMode == 2 || iconColorMode == 3 ? iconColor : mix(text, fill, .10f));
+                label.setTextColor(iconColorMode == ICON_MODE_MONOCHROME ? text : mix(text, fill, .10f));
                 glyph.setColor(iconColor);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
