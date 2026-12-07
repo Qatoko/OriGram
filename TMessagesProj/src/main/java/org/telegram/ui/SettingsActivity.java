@@ -201,6 +201,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private BackupImageView avatarView;
     private TextView titleView;
     private TextView subtitleView;
+    private TextView usernameView;
     private TextView versionView;
     public boolean hasMainTabs;
 
@@ -473,12 +474,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 138.333f - 12 + 36, 16, 0));
 
-        subtitleView = new TextView(context);
-        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        subtitleView.setGravity(Gravity.CENTER);
-        subtitleView.setSingleLine();
-        subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12 + 36, 0, 0));
+        LinearLayout identityRow = new LinearLayout(context);
+        identityRow.setOrientation(LinearLayout.HORIZONTAL);
+        identityRow.setGravity(Gravity.CENTER);
+        subtitleView = createIdentityCapsule(context);
+        usernameView = createIdentityCapsule(context);
+        identityRow.addView(subtitleView, new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f));
+        LinearLayout.LayoutParams usernameParams = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f);
+        usernameParams.setMarginStart(dp(5));
+        identityRow.addView(usernameView, usernameParams);
+        topView.addView(identityRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 26, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 164 - 12 + 36, 16, 0));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -527,6 +532,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.starBalanceUpdated) {
+            if (oriSettingsMosaic != null) oriSettingsMosaic.refreshStars(currentAccount);
             setInfo();
             if (listView != null) {
                 listView.adapter.update(true);
@@ -540,6 +546,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private TextView createIdentityCapsule(Context context) {
+        TextView view = new TextView(context);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        view.setGravity(Gravity.CENTER);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setPadding(dp(10), 0, dp(10), 0);
+        return view;
+    }
+
     public void setInfo() {
         setInfo(getUserConfig().getCurrentUser());
     }
@@ -551,15 +567,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
-        final StringBuilder sb = new StringBuilder();
-        if (user != null) {
-            sb.append(PhoneFormat.getInstance().format("+" + user.phone));
-        }
+        final String phone = user != null && !TextUtils.isEmpty(user.phone)
+            ? PhoneFormat.getInstance().format("+" + user.phone) : "";
         final String username = UserObject.getPublicUsername(user);
-        if (username != null) {
-            sb.append(" • @").append(username);
-        }
-        subtitleView.setText(sb);
+        subtitleView.setText(phone);
+        subtitleView.setVisibility(TextUtils.isEmpty(phone) ? View.GONE : View.VISIBLE);
+        usernameView.setText(TextUtils.isEmpty(username) ? "" : "@" + username);
+        usernameView.setVisibility(TextUtils.isEmpty(username) ? View.GONE : View.VISIBLE);
+        ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(TextUtils.isEmpty(phone) ? 0 : dp(5));
 
         versionView.setText(getVersionName());
     }
@@ -569,7 +584,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     public void updateColors() {
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        final int identityText = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        final int identitySurface = getThemedColor(Theme.key_windowBackgroundWhite);
+        for (TextView view : new TextView[] { subtitleView, usernameView }) {
+            view.setTextColor(identityText);
+            view.setBackground(OriSettingsMosaic.round(identitySurface, 13));
+        }
         searchItem.updateColor();
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.updateColors();
@@ -638,6 +658,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         origramStatusVisible = true;
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage();
+            oriSettingsMosaic.refreshStars(currentAccount);
+            if (getMessagesController().starsPurchaseAvailable()) {
+                StarsController controller = StarsController.getInstance(currentAccount);
+                if (!controller.balanceAvailable()) controller.getBalance(() -> {
+                    if (oriSettingsMosaic != null) oriSettingsMosaic.refreshStars(currentAccount);
+                });
+            }
         }
         OriGramSystemIconInstaller.addUpdateListener(origramStatusChanged);
         if (listView != null && listView.adapter != null) {
@@ -784,6 +811,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(UItem.asCustomShadow(topView, 200 - 12 + 36));
         oriSettingsMosaic.updateVersionStatus(currentAccount);
+        oriSettingsMosaic.refreshStars(currentAccount);
         items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
 
         accountNumbers.clear();
@@ -1159,16 +1187,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Visual-only prototype. The standard settings items and their routing are untouched.
     private static final class OriSettingsMosaic extends LinearLayout {
-        static final int HEIGHT_DP = 750;
+        static final int HEIGHT_DP = 738;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 8;
-        private static final int GAP = 8;
+        private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
         private FrameLayout deviceButton;
         private Glyph deviceGlyph;
         private TextView storageInfo;
         private StorageMeter storageMeter;
+        private TextView starsInfo;
         private TextView versionStatus;
         private final boolean russian;
 
@@ -1184,8 +1213,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(first, tile("Визуал", "Appearance", 0, 0xFF9B78D0, false), 3f, true);
             LinearLayout firstSide = column();
             addWeighted(first, firstSide, 2.4f, false);
-            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 65, true);
-            addStacked(firstSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true), 65, false);
+            addStacked(firstSide, tile("Меню и списки", "Menus & lists", 1, 0xFF688BB8, true), 66, true);
+            addStacked(firstSide, tile("Звуки и вибрация", "Sound & vibration", 2, 0xFFD18C58, true), 66, false);
 
             LinearLayout second = row(96);
             addWeighted(second, tile("Галереи", "Galleries", 3, 0xFF5C9CD1, false), 3.2f, true);
@@ -1194,8 +1223,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             LinearLayout third = row(124);
             LinearLayout thirdSide = column();
             addWeighted(third, thirdSide, 2.2f, true);
-            addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 58, true);
-            addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 58, false);
+            addStacked(thirdSide, tile("Логика", "Behavior", 5, 0xFFB2A35D, true), 59, true);
+            addStacked(thirdSide, tile("Инструменты", "Tools", 6, 0xFF8092B3, true), 59, false);
             addWeighted(third, tile("Производительность", "Performance", 7, 0xFF4CA9A3, false), 3f, false);
 
             LinearLayout fourth = row(104);
@@ -1309,6 +1338,20 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (!TextUtils.equals(value, versionStatus.getText())) versionStatus.setText(value);
         }
 
+        void refreshStars(int account) {
+            if (starsInfo == null) return;
+            if (!MessagesController.getInstance(account).starsPurchaseAvailable()) {
+                starsInfo.setVisibility(View.GONE);
+                return;
+            }
+            StarsController controller = StarsController.getInstance(account);
+            TL_stars.StarsAmount balance = controller.getBalance();
+            starsInfo.setVisibility(View.VISIBLE);
+            starsInfo.setText(controller.balanceAvailable()
+                ? TextUtils.concat(StarsIntroActivity.formatStarsAmount(balance, .85f, ' '), " ★")
+                : "—");
+        }
+
         void refreshStorage() {
             if (storageInfo == null || storageMeter == null) return;
             try {
@@ -1359,7 +1402,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         private static int tileFill(int surface, int hue, boolean dark) {
-            return mix(surface, mix(hue, 0xFF8599AE, .24f), dark ? .17f : .115f);
+            return mix(surface, mix(hue, 0xFF8599AE, .38f), dark ? .15f : .10f);
         }
 
         private static int tileAccent(int hue, int text, boolean dark) {
@@ -1383,6 +1426,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 round(0xFFFFFFFF, radius));
         }
 
+        private static Drawable softRipple(int fill, int text, boolean dark, int ink) {
+            int light = mix(fill, text, dark ? .045f : .025f);
+            int shade = mix(fill, dark ? 0xFF000000 : 0xFFFFFFFF, dark ? .045f : .12f);
+            GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] { light, fill, shade });
+            shape.setCornerRadius(dp(19));
+            shape.setStroke(Math.max(1, dp(.5f)), mix(fill, text, dark ? .075f : .065f));
+            return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(ink), shape, round(0xFFFFFFFF, 19));
+        }
+
+        private TextView metric(Context context, int size) {
+            TextView view = new TextView(context);
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+            view.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            view.setSingleLine(true);
+            view.setEllipsize(TextUtils.TruncateAt.END);
+            view.setIncludeFontPadding(false);
+            return view;
+        }
+
         private final class Tile extends FrameLayout {
             final int hue;
             final TextView label;
@@ -1399,6 +1463,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 setFocusable(true);
                 setContentDescription(title);
                 setOnClickListener(v -> {});
+                // Keep the notch fixed relative to the independent Devices button.
+                if (!cutout) ScaleStateListAnimator.apply(this, .025f, .5f);
                 label = new TextView(context);
                 label.setText(title);
                 label.setTypeface(AndroidUtilities.bold());
@@ -1424,19 +1490,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     versionStatus.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                     addView(versionStatus, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 22, Gravity.TOP | Gravity.START, LocaleController.isRTL ? 12 : 54, 33, LocaleController.isRTL ? 54 : 12, 0));
                 } else if (type == 9) {
-                    addView(glyph, LayoutHelper.createFrame(28, 28, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
-                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30, Gravity.START | Gravity.TOP, 12, 37, 12, 0));
-                    storageInfo = new TextView(context);
-                    storageInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                    storageInfo.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                    storageInfo.setSingleLine(true);
-                    storageInfo.setEllipsize(TextUtils.TruncateAt.END);
-                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 17));
+                    addView(glyph, LayoutHelper.createFrame(34, 34, Gravity.START | Gravity.TOP, 12, 12, 12, 0));
+                    addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 7));
+                    int start = LocaleController.isRTL ? 12 : 54;
+                    int end = LocaleController.isRTL ? 54 : 12;
+                    storageInfo = metric(context, 11);
+                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 19, Gravity.TOP | Gravity.START, start, 13, end, 0));
                     storageMeter = new StorageMeter(context);
-                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 9));
+                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5, Gravity.TOP | Gravity.START, start, 36, end, 0));
                 } else if (type == 11 || type == 12 || type == 14 || type == 15) {
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.TOP, 12, 9, 12, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 31, Gravity.BOTTOM | Gravity.START, 12, 0, 12, 5));
+                    if (type == 14) {
+                        starsInfo = metric(context, 12);
+                        starsInfo.setVisibility(View.GONE);
+                        addView(starsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 24, Gravity.TOP | Gravity.START,
+                            LocaleController.isRTL ? 12 : 44, 9, LocaleController.isRTL ? 44 : 12, 0));
+                    }
                 } else if (compact) {
                     addView(glyph, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.CENTER_VERTICAL, 10, 0, 10, 0));
                     addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, LocaleController.isRTL ? 8 : 42, 4, LocaleController.isRTL ? 42 : 8, 4));
@@ -1465,12 +1535,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill),
-                    new NotchedTileDrawable(0xFFFFFFFF)) : ripple(fill, 19, ink));
+                    new NotchedTileDrawable(0xFFFFFFFF)) : softRipple(fill, text, dark, ink));
                 label.setTextColor(text);
                 glyph.setColor(accent);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, fill, .30f));
                     storageMeter.setColors(mix(fill, text, .14f), accent);
+                } else if (type == 14 && starsInfo != null) {
+                    starsInfo.setTextColor(mix(text, fill, .22f));
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, fill, .30f));
                 }
@@ -1699,6 +1771,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
                 c.scale(size / 24f, size / 24f);
                 p.setStyle(Paint.Style.STROKE);
+                // Optical weight: slightly thinner at larger sizes, stronger on small glyphs.
+                p.setStrokeWidth(Math.max(1.35f, Math.min(1.9f, dp(2f) * 24f / Math.max(1f, size))));
                 c.drawPath(outlines, p);
                 p.setStyle(Paint.Style.FILL);
                 c.drawPath(fills, p);
