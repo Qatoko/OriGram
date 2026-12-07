@@ -400,6 +400,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private HintView2 fwdRestrictedHint;
 //    private ProfileMetaballView metaball;
     private FrameLayout avatarContainer;
+    private ProfileAccountSwipe profileAccountSwipe;
     private FrameLayout avatarContainer2;
     private ProfileActionsView actionsView;
     private final Runnable origramProfileBadge = () -> {
@@ -2081,6 +2082,297 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+
+    /**
+     * The settings carousel's persisted order, but only two avatars during a swipe.
+     * Keep the real profile and its account-scoped data intact until the gesture commits.
+     */
+    private final class ProfileAccountSwipe {
+        private final ViewGroup root;
+        private final int slop;
+        private final ArrayList<Integer> accounts = new ArrayList<>();
+        private final int[] rootLocation = new int[2], avatarLocation = new int[2];
+        private BackupImageView outgoing, incoming;
+        private android.view.VelocityTracker velocity;
+        private ValueAnimator animator;
+        private int index, target = -1, direction;
+        private float downX, downY, cx, cy, diameter, progress;
+        private boolean tracking, dragging, settling, cancelChild;
+        private int avatarVisibility, storiesVisibility, giftsVisibility;
+        private boolean hiddenOriginal;
+
+        ProfileAccountSwipe(ViewGroup root) {
+            this.root = root;
+            slop = android.view.ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
+        }
+
+        private boolean eligible() {
+            return userId != 0 && userId == getUserConfig().getClientUserId()
+                    && currentAccount == UserConfig.selectedAccount && !isPulledDown
+                    && !openAnimationInProgress && !isFinished && avatarContainer != null
+                    && avatarContainer.isShown() && avatarContainer.getAlpha() > .95f
+                    && avatarContainer.getWidth() > 0 && avatarContainer.getScaleX() > .55f
+                    && (expandAnimator == null || !expandAnimator.isRunning())
+                    && (pinchToZoomHelper == null || !pinchToZoomHelper.isInOverlayMode());
+        }
+
+        private void refreshOrder() {
+            accounts.clear();
+            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (UserConfig.getInstance(a).isClientActivated()) accounts.add(a);
+            }
+            Collections.sort(accounts, (a, b) -> {
+                int order = Long.compare(UserConfig.getInstance(a).loginTime, UserConfig.getInstance(b).loginTime);
+                return order != 0 ? order : Integer.compare(a, b);
+            });
+            final java.util.List<String> savedOrder = java.util.Arrays.asList(
+                    root.getContext().getSharedPreferences("origram_account_carousel", Context.MODE_PRIVATE)
+                            .getString("order", "").split(","));
+            Collections.sort(accounts, (a, b) -> {
+                int first = savedOrder.indexOf(Long.toString(UserConfig.getInstance(a).getClientUserId()));
+                int second = savedOrder.indexOf(Long.toString(UserConfig.getInstance(b).getClientUserId()));
+                return Integer.compare(first < 0 ? Integer.MAX_VALUE : first, second < 0 ? Integer.MAX_VALUE : second);
+            });
+            index = accounts.indexOf(currentAccount);
+        }
+
+        private boolean hitAvatar(float x, float y) {
+            root.getLocationOnScreen(rootLocation);
+            avatarContainer.getLocationOnScreen(avatarLocation);
+            diameter = avatarContainer.getWidth() * avatarContainer.getScaleX();
+            cx = avatarLocation[0] - rootLocation[0] + diameter / 2f;
+            cy = avatarLocation[1] - rootLocation[1] + avatarContainer.getHeight() * avatarContainer.getScaleY() / 2f;
+            float radius = diameter / 2f + dp(8);
+            float dx = x - cx, dy = y - cy;
+            return dx * dx + dy * dy <= radius * radius;
+        }
+
+        private void lockParent(boolean lock) {
+            if (root.getParent() != null) root.getParent().requestDisallowInterceptTouchEvent(lock);
+        }
+
+        private boolean handle(MotionEvent ev) {
+            final int action = ev.getActionMasked();
+            if (settling) return true;
+            if (action == MotionEvent.ACTION_DOWN) {
+                reset();
+                if (!eligible() || !hitAvatar(ev.getX(), ev.getY())) return false;
+                refreshOrder();
+                if (accounts.size() < 2 || index < 0) return false;
+                tracking = true;
+                downX = ev.getX();
+                downY = ev.getY();
+                velocity = android.view.VelocityTracker.obtain();
+                velocity.addMovement(ev);
+                // Prevent MainTabs from stealing a horizontal gesture starting on the avatar.
+                lockParent(true);
+                return false;
+            }
+            if (!tracking && !dragging) return false;
+            if (velocity != null) velocity.addMovement(ev);
+            if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL) {
+                if (dragging) {
+                    settle(false);
+                    return true;
+                }
+                reset();
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = ev.getX() - downX, dy = ev.getY() - downY;
+                if (!dragging) {
+                    if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
+                        reset();
+                        return false;
+                    }
+                    if (Math.abs(dx) <= slop || Math.abs(dx) < Math.abs(dy) * 1.15f) return false;
+                    dragging = true;
+                    cancelChild = true;
+                }
+                final int nextDirection = dx < 0 ? 1 : -1;
+                final int nextIndex = index + nextDirection;
+                if (nextIndex < 0 || nextIndex >= accounts.size()) {
+                    removeAvatars();
+                    target = -1;
+                    progress = 0;
+                    return true;
+                }
+                if (target != nextIndex) {
+                    removeAvatars();
+                    direction = nextDirection;
+                    target = nextIndex;
+                    outgoing = makeAvatar(currentAccount);
+                    incoming = makeAvatar(accounts.get(target));
+                    if (outgoing == null || incoming == null) {
+                        removeAvatars();
+                        target = -1;
+                        progress = 0;
+                        return true;
+                    }
+                    avatarVisibility = avatarContainer.getVisibility();
+                    storiesVisibility = storyView == null ? View.GONE : storyView.getVisibility();
+                    giftsVisibility = giftsView == null ? View.GONE : giftsView.getVisibility();
+                    hiddenOriginal = true;
+                    avatarContainer.setVisibility(View.INVISIBLE);
+                    if (storyView != null) storyView.setVisibility(View.INVISIBLE);
+                    if (giftsView != null) giftsView.setVisibility(View.INVISIBLE);
+                }
+                progress = Math.max(0f, Math.min(1f, (Math.abs(dx) - slop) / Math.max(dp(80), travel(direction))));
+                render(progress);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                if (!dragging) {
+                    reset();
+                    return false;
+                }
+                float vx = 0;
+                if (velocity != null) {
+                    velocity.computeCurrentVelocity(1000);
+                    vx = velocity.getXVelocity();
+                }
+                boolean fling = Math.abs(ev.getX() - downX) > dp(28)
+                        && vx * -direction > dp(650);
+                settle(target >= 0 && (progress >= .32f || fling));
+                return true;
+            }
+            return dragging;
+        }
+
+        private BackupImageView makeAvatar(int account) {
+            TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+            if (user == null) return null;
+            BackupImageView view = new BackupImageView(root.getContext());
+            AvatarDrawable fallback = new AvatarDrawable();
+            fallback.setInfo(account, user);
+            view.getImageReceiver().setCurrentAccount(account);
+            int size = Math.max(1, Math.round(diameter));
+            view.setRoundRadius(size / 2);
+            view.setForUserOrChat(user, fallback);
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            view.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY));
+            int left = Math.round(cx - size / 2f), top = Math.round(cy - size / 2f);
+            view.layout(left, top, left + size, top + size);
+            root.getOverlay().add(view);
+            return view;
+        }
+
+        private float travel(int side) {
+            return (side > 0 ? root.getWidth() - cx : cx) + diameter * .5f;
+        }
+
+        private void place(BackupImageView avatar, int side, float distance) {
+            avatar.setTranslationX(side * travel(side) * distance);
+            // Quadratic arc: nearly horizontal at the top, then gently down toward the edge.
+            avatar.setTranslationY(dp(26) * distance * distance);
+            float scale = 1f - .22f * distance;
+            avatar.setScaleX(scale);
+            avatar.setScaleY(scale);
+        }
+
+        private void render(float p) {
+            if (outgoing == null || incoming == null) return;
+            place(outgoing, -direction, p);
+            place(incoming, direction, 1f - p);
+        }
+
+        private void settle(boolean commit) {
+            tracking = dragging = false;
+            lockParent(false);
+            if (velocity != null) {
+                velocity.recycle();
+                velocity = null;
+            }
+            if (target < 0 || incoming == null) {
+                reset();
+                return;
+            }
+            settling = true;
+            final int account = accounts.get(target);
+            animator = ValueAnimator.ofFloat(progress, commit ? 1f : 0f);
+            animator.setDuration(commit ? 220 : 190);
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animator.addUpdateListener(a -> {
+                progress = (float) a.getAnimatedValue();
+                render(progress);
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    animator = null;
+                    if (commit && root.isAttachedToWindow() && !isFinished
+                            && UserConfig.getInstance(account).isClientActivated()) {
+                        root.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                        finishSwitch(account);
+                    } else {
+                        reset();
+                    }
+                }
+            });
+            animator.start();
+        }
+
+        private void finishSwitch(int account) {
+            LaunchActivity launch = LaunchActivity.instance;
+            if (launch == null || currentAccount != UserConfig.selectedAccount) {
+                reset();
+                return;
+            }
+            // Rebuild account-bound fragments instead of changing currentAccount on an existing profile.
+            final boolean keepTab = hasMainTabs;
+            try {
+                MainTabsActivity[] tabs = new MainTabsActivity[1];
+                launch.switchToAccount(account, true, ignored -> tabs[0] = new MainTabsActivity());
+                if (UserConfig.selectedAccount != account) return;
+                if (keepTab && tabs[0] != null) {
+                    tabs[0].openProfileFromSettings();
+                } else {
+                    Bundle args = new Bundle();
+                    args.putLong("user_id", UserConfig.getInstance(account).getClientUserId());
+                    args.putBoolean("my_profile", true);
+                    ProfileActivity next = new ProfileActivity(args);
+                    next.setCurrentAccount(account);
+                    launch.presentFragment(next, false, true);
+                }
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+            } finally {
+                reset();
+            }
+        }
+
+        private void removeAvatars() {
+            if (outgoing != null) root.getOverlay().remove(outgoing);
+            if (incoming != null) root.getOverlay().remove(incoming);
+            outgoing = incoming = null;
+            if (hiddenOriginal) {
+                hiddenOriginal = false;
+                if (avatarContainer != null) avatarContainer.setVisibility(avatarVisibility);
+                if (storyView != null) storyView.setVisibility(storiesVisibility);
+                if (giftsView != null) giftsView.setVisibility(giftsVisibility);
+            }
+        }
+
+        private void reset() {
+            if (animator != null) {
+                animator.removeAllListeners();
+                animator.removeAllUpdateListeners();
+                animator.cancel();
+                animator = null;
+            }
+            if (velocity != null) {
+                velocity.recycle();
+                velocity = null;
+            }
+            lockParent(false);
+            removeAvatars();
+            tracking = dragging = settling = cancelChild = false;
+            target = -1;
+            progress = 0;
+        }
+    }
+
     public ProfileActivity(Bundle args) {
         this(args, null);
     }
@@ -2369,6 +2661,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        if (profileAccountSwipe != null) profileAccountSwipe.reset();
         OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onFragmentDestroy();
         if (sharedMediaLayout != null) {
@@ -3023,10 +3316,27 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             did = -chatId;
         }
 
+        if (profileAccountSwipe != null) profileAccountSwipe.reset();
+        profileAccountSwipe = null;
         fragmentView = new NestedFrameLayout(context) {
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (profileAccountSwipe == null && ev.getActionMasked() == MotionEvent.ACTION_DOWN
+                        && userId != 0 && userId == getUserConfig().getClientUserId()) {
+                    profileAccountSwipe = new ProfileAccountSwipe(this);
+                }
+                if (profileAccountSwipe != null && profileAccountSwipe.handle(ev)) {
+                    if (profileAccountSwipe.cancelChild) {
+                        profileAccountSwipe.cancelChild = false;
+                        MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        profileAccountSwipe.lockParent(true);
+                    }
+                    return true;
+                }
                 if (pinchToZoomHelper.isInOverlayMode()) {
                     return pinchToZoomHelper.onTouchEvent(ev);
                 }
@@ -9886,6 +10196,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        if (profileAccountSwipe != null) profileAccountSwipe.reset();
         OriGramSystemIconInstaller.removeUpdateListener(origramProfileBadge);
         super.onPause();
         if (undoView != null) {
