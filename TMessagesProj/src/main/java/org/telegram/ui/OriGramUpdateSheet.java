@@ -189,15 +189,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
         String nextTitle = ru ? "Загружаем обновление" : "Downloading update";
         if (!TextUtils.equals(title.getText(), nextTitle)) {
             title.animate().cancel();
-            if (isShowing()) {
-                title.animate().alpha(0f).setDuration(120).withEndAction(() -> {
-                    title.setText(nextTitle);
-                    title.animate().alpha(1f).setDuration(180).start();
-                }).start();
-            } else {
-                title.setText(nextTitle);
-                title.setAlpha(1f);
-            }
+            title.setText(nextTitle);
+            title.setAlpha(1f);
         }
         cancelButton.setOnClickListener(v -> cancel.run());
         setDownloadMessage(value);
