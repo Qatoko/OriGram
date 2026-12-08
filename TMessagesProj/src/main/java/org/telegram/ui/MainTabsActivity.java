@@ -364,31 +364,58 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 AndroidUtilities.runOnUIThread(this, 350);
                 return;
             }
-            // Only warm the news feed. Build the profile on demand, when it is opened.
-            if (tabWarmupStage != 0) return;
-            tabWarmupStage = 1;
-            final int position = newsTabShown && getMessagesController().newsFeedAllowed() ? positionNewsOrContacts() : -1;
-            if (position >= 0 && position != viewPager.getCurrentPosition()
-                    && !replaceFragmentAtPosition[position] && !isFragmentPrepared(position)) {
-                try {
-                    prepareFragmentAtPosition(contentView.getContext(), position);
-                } catch (RuntimeException e) {
-                    FileLog.e(e);
-                    try {
-                        dropFragmentAtPosition(position);
-                    } catch (RuntimeException cleanupError) {
-                        FileLog.e(cleanupError);
-                        fragmentsArr.remove(position);
-                    }
+            if (tabWarmupStage == 0) {
+                tabWarmupStage = 1;
+                if (OriGramPerformanceActivity.preloadArticles() && newsTabShown && getMessagesController().newsFeedAllowed()) {
+                    warmTab(positionNewsOrContacts());
                 }
+                if (OriGramPerformanceActivity.preloadProfile()) {
+                    AndroidUtilities.runOnUIThread(this, 500);
+                }
+            } else if (tabWarmupStage == 1) {
+                tabWarmupStage = 2;
+                if (OriGramPerformanceActivity.preloadProfile()) warmTab(positionProfile());
             }
-         }
+        }
     };
+
+    private void warmTab(int position) {
+        if (position == viewPager.getCurrentPosition() || replaceFragmentAtPosition[position]
+                || isFragmentPrepared(position)) return;
+        try {
+            prepareFragmentAtPosition(contentView.getContext(), position);
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+            try {
+                dropFragmentAtPosition(position);
+            } catch (RuntimeException cleanupError) {
+                FileLog.e(cleanupError);
+                fragmentsArr.remove(position);
+            }
+        }
+    }
+
+    private void releaseUnretainedTabs() {
+        if (viewPager == null) return;
+        final int position = viewPager.getCurrentPosition();
+        if (position != positionProfile() && !OriGramPerformanceActivity.preloadProfile()) {
+            dropFragmentAtPosition(positionProfile());
+        }
+        if (newsTabShown && position != positionNewsOrContacts() && !OriGramPerformanceActivity.preloadArticles()) {
+            dropFragmentAtPosition(positionNewsOrContacts());
+        }
+    }
 
     private void scheduleTabWarmup() {
         AndroidUtilities.cancelRunOnUIThread(tabWarmup);
         tabWarmupStage = 0;
-        AndroidUtilities.runOnUIThread(tabWarmup, 650);
+        if (viewPager != null && !viewPager.isTouch() && !viewPager.isManualScrolling()
+                && viewPager.getViewPages()[1] == null) {
+            releaseUnretainedTabs();
+        }
+        if (OriGramPerformanceActivity.preloadProfile() || OriGramPerformanceActivity.preloadArticles()) {
+            AndroidUtilities.runOnUIThread(tabWarmup, 650);
+        }
     }
 
     private final Runnable origramBadgeChanged = () -> refreshOrigramBadge(true);
@@ -874,10 +901,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            // Match the standard profile lifecycle: release the profile after leaving its tab.
-            if (currentPosition != positionProfile()) {
-                dropFragmentAtPosition(positionProfile());
-            }
+            releaseUnretainedTabs();
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
@@ -919,6 +943,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private boolean openProfileInitially;
+    private int settingsOriginTab = -1;
     private boolean keepNextProfileActionsPosition;
 
     void markProfileAccountSwitch() {
@@ -934,9 +959,36 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return openProfileInitially;
     }
 
+    // Preserve the logical tab, not its position (News and Calls can differ by account).
+    int getSettingsOriginTab() {
+        if (viewPager == null) return INDEX_PROFILE;
+        final int position = viewPager.getCurrentPosition();
+        if (position == positionProfile()) return INDEX_PROFILE;
+        if (position == positionChats()) return INDEX_CHATS;
+        if (position == positionNewsOrContacts()) return newsTabShown ? INDEX_NEWS : INDEX_CONTACTS;
+        if (callsTabShown && position == POSITION_CALLS) return INDEX_CALLS;
+        return INDEX_CHATS;
+    }
+
+    MainTabsActivity openSettingsOriginInitially(int tab) {
+        settingsOriginTab = tab;
+        if (tab == INDEX_PROFILE) openProfileInitially = true;
+        return this;
+    }
+
+    static int defaultSettingsOriginTab() {
+        return INDEX_PROFILE;
+    }
+
     @Override
     protected int getInitialPosition() {
-        return openProfileInitially ? positionProfile() : super.getInitialPosition();
+        if (openProfileInitially) return positionProfile();
+        if (settingsOriginTab == INDEX_CHATS
+                || settingsOriginTab == INDEX_NEWS && !newsTabShown
+                || settingsOriginTab == INDEX_CONTACTS && newsTabShown
+                || settingsOriginTab == INDEX_CALLS && !callsTabShown) return positionChats();
+        if (settingsOriginTab != -1) return indexToPosition(settingsOriginTab);
+        return super.getInitialPosition();
     }
 
     private DialogsActivity dialogsActivity;

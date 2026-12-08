@@ -370,6 +370,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new SessionsActivity(0)),
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
+            () -> presentSettingFragment(new OriGramPerformanceActivity()),
             this::openOrigramUpdate, this::openMosaicHelp,
             () -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)),
             this::openMosaicMusic);
@@ -729,7 +730,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final int[] previousColors = topView != null ? topView.visibleProfileColors() : null;
             final long previousEmoji = topView != null ? topView.emojiId : 0;
             final String[] previousMetrics = oriSettingsMosaic != null ? oriSettingsMosaic.accountMetrics() : null;
-            launch.switchToAccount(account, true);
+            int sourceTab = MainTabsActivity.defaultSettingsOriginTab();
+            if (getParentLayout() != null) {
+                java.util.List<BaseFragment> stack = getParentLayout().getFragmentStack();
+                for (int i = stack.indexOf(this) - 1; i >= 0; i--) {
+                    if (stack.get(i) instanceof MainTabsActivity) {
+                        sourceTab = ((MainTabsActivity) stack.get(i)).getSettingsOriginTab();
+                        break;
+                    }
+                }
+            }
+            final int originTab = sourceTab;
+            launch.switchToAccount(account, true, ignored -> new MainTabsActivity().openSettingsOriginInitially(originTab));
             SettingsActivity next = new SettingsActivity();
             next.setCurrentAccount(account);
             next.incomingProfileColors = previousColors;
@@ -2167,7 +2179,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
-                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openHelp,
+                          Runnable openPrivacy, Runnable openPowerSaving, Runnable openPerformance, Runnable openUpdate, Runnable openHelp,
                           Runnable openInterface, Runnable openMusic) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2225,10 +2237,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             LinearLayout fifth = row(48);
             Tile performanceTile = tile(ogText("performance"), 7, 0xFF4CA9A3, true);
-            performanceTile.setOnClickListener(null);
-            performanceTile.setClickable(false);
-            performanceTile.setFocusable(false);
-            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
+            performanceTile.setOnClickListener(v -> openPerformance.run());
+            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPowerSaving);
             addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, false);
 
             heading(ogText("section_subscription"));
