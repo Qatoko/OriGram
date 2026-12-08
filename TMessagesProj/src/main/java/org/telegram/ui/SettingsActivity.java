@@ -2302,6 +2302,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         static final int HEIGHT_DP = 788;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
+        private static final int GLYPH_SIZE = 24;
+        private static final int GLYPH_EDGE_INSET = 10;
+        private static final int GLYPH_LABEL_GAP = 8;
         private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
@@ -2654,9 +2657,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 boolean hasValue = count || named;
                 if (hasValue) {
-                    addView(icon, LayoutHelper.createFrame(21, 21, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+                    addView(icon, LayoutHelper.createFrame(GLYPH_SIZE, GLYPH_SIZE, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 3, 0, 0));
                 } else {
-                    addView(icon, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
+                    addView(icon, LayoutHelper.createFrame(GLYPH_SIZE, GLYPH_SIZE, Gravity.CENTER));
                 }
                 value = new TextView(context);
                 value.setTextSize(TypedValue.COMPLEX_UNIT_SP, named ? 8 : 10);
@@ -2668,7 +2671,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(7, named ? 9 : 11, 1, TypedValue.COMPLEX_UNIT_SP);
                 if (hasValue) {
-                    addView(value, LayoutHelper.createFrame(named ? 34 : 40, 15, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 3));
+                    addView(value, LayoutHelper.createFrame(named ? 34 : 40, 14, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 2));
                 }
             }
             void setValue(CharSequence text) {
@@ -3086,23 +3089,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 content.setOrientation(HORIZONTAL);
                 content.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
                 content.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                int inset = compact ? 9 : 10;
-                int iconSize = compact ? 24 : (type == 9 || type == 4 ? 27 : 26);
+                int inset = GLYPH_EDGE_INSET;
+                int iconSize = GLYPH_SIZE;
                 int topInset = compact ? 0 : 10;
-                int rightInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : type == 13 ? 28 : inset;
+                int endInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : inset;
                 addView(content, logicalFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
-                    type == 13 ? 48 : inset, topInset, rightInset, compact ? 0 : 4));
+                    inset, topInset, endInset, compact ? 0 : 4));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
-                if (LocaleController.isRTL) iconParams.leftMargin = dp(compact ? 7 : 8);
-                else iconParams.rightMargin = dp(compact ? 7 : 8);
+                if (LocaleController.isRTL) iconParams.leftMargin = dp(GLYPH_LABEL_GAP);
+                else iconParams.rightMargin = dp(GLYPH_LABEL_GAP);
                 iconParams.gravity = Gravity.CENTER_VERTICAL;
-                iconParams.topMargin = 0;
-                if (type == 13) {
-                    addView(glyph, logicalFrame(38, 38, Gravity.LEFT | Gravity.CENTER_VERTICAL, 7, 0, 0, 0));
-                } else {
-                    content.addView(glyph, iconParams);
-                }
+                content.addView(glyph, iconParams);
                 LinearLayout details = new LinearLayout(context);
                 details.setOrientation(VERTICAL);
                 details.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
@@ -3434,7 +3432,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M23 10v4");
                         break;
                     case 25: // refresh arrows
-                        addPath("M20 7v5h-5 M4 17v-5h5 M4.7 9a8 8 0 0 1 13.2-3L20 12 M4 12l2.1 6A8 8 0 0 0 19.3 15");
+                        addPath("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5");
                         break;
                     case 24: // albums
                         addRect(5f, 6f, 21f, 21f, 2f);
@@ -3484,8 +3482,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super.onDraw(c);
                 float size = Math.min(getWidth(), getHeight());
                 if (crane != null) {
-                    int half = Math.round(size * .77f);
-                    int cx = getWidth() / 2, cy = getHeight() / 2;
+                    // The launcher foreground has a transparent adaptive-icon safe zone.
+                    // Fit its visible artwork into the same box as the line glyphs.
+                    int half = Math.round(size * .90f);
+                    int cx = Math.round(getWidth() / 2f - half * .057f);
+                    int cy = Math.round(getHeight() / 2f + half * .019f);
                     crane.setBounds(cx - half, cy - half, cx + half, cy + half);
                     crane.draw(c);
                     return;
