@@ -49,6 +49,11 @@ import org.telegram.ui.RestrictedLanguagesSelectActivity;
 import org.xmlpull.v1.XmlPullParser;
 
 import java.io.BufferedWriter;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.security.MessageDigest;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -1324,6 +1329,87 @@ public class LocaleController {
         }
     }
 
+    private static final int STARTUP_LOCALE_CACHE_MAGIC = 0x4f4c4331;
+
+    private static final class StartupLocaleCache {
+        final Localization localization;
+        final int translatedCount;
+        StartupLocaleCache(Localization localization, int translatedCount) {
+            this.localization = localization;
+            this.translatedCount = translatedCount;
+        }
+    }
+
+    // The XML remains authoritative, including for custom/base languages.
+    // Hash both files rather than relying on timestamps or server versions.
+    private static String startupLocaleSignature(File base, File main) {
+        try {
+            StringBuilder signature = new StringBuilder();
+            byte[] buffer = new byte[32 * 1024];
+            for (File file : new File[]{base, main}) {
+                if (file == null) {
+                    signature.append("-;");
+                    continue;
+                }
+                if (!file.isFile() || hasMalformedCopy(file)) return null;
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                try (FileInputStream in = new FileInputStream(file)) {
+                    int size;
+                    while ((size = in.read(buffer)) != -1) digest.update(buffer, 0, size);
+                }
+                signature.append(file.getAbsolutePath()).append(':')
+                        .append(android.util.Base64.encodeToString(digest.digest(), android.util.Base64.NO_WRAP))
+                        .append(';');
+            }
+            return signature.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static android.util.AtomicFile startupLocaleCacheFile() {
+        return new android.util.AtomicFile(new File(
+                ApplicationLoader.applicationContext.getCacheDir(), "origram-locale-startup-v1.bin"));
+    }
+
+    private static StartupLocaleCache readStartupLocaleCache(String signature) {
+        if (signature == null) return null;
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(startupLocaleCacheFile().openRead()))) {
+            if (in.readInt() != STARTUP_LOCALE_CACHE_MAGIC || !signature.equals(in.readUTF())) return null;
+            int translatedCount = in.readInt();
+            if (translatedCount < 0 || translatedCount > 100_000) return null;
+            Localization localization = Localization.readStartupCache(in);
+            if (in.read() != -1) return null;
+            return new StartupLocaleCache(localization, translatedCount);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void scheduleStartupLocaleCache(String signature, File base, File main,
+                                                    Localization localization, int translatedCount) {
+        if (signature == null) return;
+        // Only a successful XML parse can populate the cache. Verify the source
+        // again on the worker in case a remote update replaced it meanwhile.
+        Utilities.globalQueue.postRunnable(() -> {
+            if (!signature.equals(startupLocaleSignature(base, main))) return;
+            android.util.AtomicFile cache = startupLocaleCacheFile();
+            FileOutputStream stream = null;
+            try {
+                stream = cache.startWrite();
+                DataOutputStream out = new DataOutputStream(new BufferedOutputStream(stream));
+                out.writeInt(STARTUP_LOCALE_CACHE_MAGIC);
+                out.writeUTF(signature);
+                out.writeInt(translatedCount);
+                localization.writeStartupCache(out);
+                out.flush();
+                cache.finishWrite(stream);
+            } catch (Exception e) {
+                if (stream != null) cache.failWrite(stream);
+            }
+        }, 1500);
+    }
+
     public int applyLanguage(LocaleInfo localeInfo, boolean override, boolean init, final int currentAccount) {
         return applyLanguage(localeInfo, override, init, false, false, currentAccount, null);
     }
@@ -1396,19 +1482,35 @@ public class LocaleController {
                 localizationExternal = Localization.EMPTY;
                 localizationExternalSize = 0;
             } else if (!fromFile) {
-                HashMap<String, String> localeValues;
                 reloadLastFile = false;
-                localeValues = getLocaleFileStrings(hasBase ? localeInfo.getPathToBaseFile() : localeInfo.getPathToFile());
-                if (hasBase) {
-                    localeValues.putAll(getLocaleFileStrings(localeInfo.getPathToFile()));
+                final File cacheBase = hasBase ? pathToBaseFile : null;
+                final String signature = init && !isLoadingRemote && !force
+                        && (localeInfo.isRemote() || localeInfo.isUnofficial())
+                        ? startupLocaleSignature(cacheBase, pathToFile) : null;
+                startupLocaleMark("apply.cacheSignature", startup);
+                final StartupLocaleCache cached = readStartupLocaleCache(signature);
+                if (cached != null) {
+                    localizationExternal = cached.localization;
+                    localizationExternalSize = cached.translatedCount;
+                    startupLocaleMark("apply.cacheHit", startup);
+                } else {
+                    startupLocaleMark("apply.cacheMiss", startup);
+                    HashMap<String, String> localeValues = getLocaleFileStrings(hasBase ? pathToBaseFile : pathToFile);
+                    if (hasBase) {
+                        localeValues.putAll(getLocaleFileStrings(pathToFile));
+                    }
+                    startupLocaleMark("apply.parseXml", startup);
+                    localizationExternal = new Localization.Builder()
+                        .addLocalization(localeValues)
+                        .build();
+                    startupLocaleMark("apply.buildExternal", startup);
+                    localizationExternalSize = calculateTranslatedCount(localeValues);
+                    startupLocaleMark("apply.countStrings", startup);
+                    if (!reloadLastFile) {
+                        scheduleStartupLocaleCache(signature, cacheBase, pathToFile,
+                                localizationExternal, localizationExternalSize);
+                    }
                 }
-                startupLocaleMark("apply.parseXml", startup);
-                localizationExternal = new Localization.Builder()
-                    .addLocalization(localeValues)
-                    .build();
-                startupLocaleMark("apply.buildExternal", startup);
-                localizationExternalSize = calculateTranslatedCount(localeValues);
-                startupLocaleMark("apply.countStrings", startup);
             }
             currentLocale = newLocale;
             currentLocaleInfo = localeInfo;

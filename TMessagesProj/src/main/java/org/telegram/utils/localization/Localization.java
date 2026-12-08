@@ -10,6 +10,9 @@ import androidx.annotation.StringRes;
 import org.telegram.tgnet.SerializedData;
 
 import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -71,6 +74,43 @@ public class Localization {
         return localizations.get(resNameHash);
     }
 
+
+    // Derived startup cache. Keep the final hash ordering and collision results,
+    // so restoring it does not need to sort or rebuild the XML string map.
+    public void writeStartupCache(DataOutputStream out) throws IOException {
+        final int count = localizations.size();
+        if (count > 100_000) throw new IOException("Locale cache count");
+        out.writeInt(count);
+        for (int i = 0; i < count; i++) {
+            out.writeInt(localizations.keyAt(i));
+            byte[] value = localizations.valueAt(i).getBytes(StandardCharsets.UTF_8);
+            if (value.length > 4 * 1024 * 1024) throw new IOException("Locale cache string");
+            out.writeInt(value.length);
+            out.write(value);
+        }
+    }
+
+    public static Localization readStartupCache(DataInputStream in) throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > 100_000) throw new IOException("Locale cache count");
+        Builder builder = new Builder();
+        builder.localizations = new SparseArray<>(count);
+        int previous = 0;
+        long total = 0;
+        for (int i = 0; i < count; i++) {
+            int hash = in.readInt();
+            int length = in.readInt();
+            if ((i > 0 && hash <= previous) || length < 0 || length > 4 * 1024 * 1024
+                    || (total += length) > 32L * 1024 * 1024) {
+                throw new IOException("Invalid locale cache");
+            }
+            byte[] bytes = new byte[length];
+            in.readFully(bytes);
+            builder.localizations.append(hash, new String(bytes, StandardCharsets.UTF_8));
+            previous = hash;
+        }
+        return builder.build();
+    }
 
     /*  */
 
