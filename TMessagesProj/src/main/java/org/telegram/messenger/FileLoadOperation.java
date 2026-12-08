@@ -144,6 +144,12 @@ public class FileLoadOperation {
                 && priority != Integer.MAX_VALUE;
     }
 
+    // Called on fileLoaderQueue. Capture progress once per scheduling pass,
+    // never from a comparator while a stageQueue response is modifying it.
+    long v9RemainingBytes() {
+        return Math.max(0L, totalBytesCount - Math.max(0L, downloadedBytes));
+    }
+
     private boolean isV9PlaybackRequest() {
         return stream != null || (streamListeners != null && !streamListeners.isEmpty())
                 || (isVideoDocument && priority == Integer.MAX_VALUE);
@@ -430,7 +436,7 @@ public class FileLoadOperation {
     private WebFile webFile;
     private volatile int state = stateIdle;
     private volatile boolean paused;
-    private long downloadedBytes;
+    private volatile long downloadedBytes; // stageQueue writes; fileLoaderQueue reads for V9 scheduling
     public long totalBytesCount;
     private long bytesCountPadding;
     private long streamStartOffset;
