@@ -52,6 +52,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         this.resources = resources;
         iconChange = selectedIcon != null;
         iconName = iconChange ? text(selectedIcon.title) : "";
+        setOriGramDragHandle(true);
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
         ScrollView scroll = new ScrollView(context);
@@ -62,12 +63,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         content.setPadding(dp(20), dp(12), dp(20), dp(16));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
-        ImageView icon = new ImageView(context);
-        icon.setImageResource(R.drawable.msg_download);
-        icon.setColorFilter(color(Theme.key_windowBackgroundWhiteValueText), PorterDuff.Mode.SRC_IN);
-        icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(60),
-                color(Theme.key_windowBackgroundGray), color(Theme.key_windowBackgroundGray)));
+        ImageView icon = createSheetIcon(context, resources, R.drawable.msg_download);
         if (iconChange) {
             org.telegram.ui.Cells.AppIconsSelectorCell.AdaptiveIconImageView preview =
                 new org.telegram.ui.Cells.AppIconsSelectorCell.AdaptiveIconImageView(context);
@@ -200,6 +196,17 @@ public final class OriGramUpdateSheet extends BottomSheet {
 
     private TextView button(String value, boolean primary) {
         return createActionButton(getContext(), resources, value, primary);
+    }
+
+    static ImageView createSheetIcon(Context context, Theme.ResourcesProvider resources, int drawable) {
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(drawable);
+        icon.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteValueText, resources), PorterDuff.Mode.SRC_IN);
+        icon.setScaleType(ImageView.ScaleType.CENTER);
+        int background = Theme.getColor(Theme.key_windowBackgroundGray, resources);
+        icon.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(60), background, background));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return icon;
     }
 
     static TextView createActionButton(Context context, Theme.ResourcesProvider resources, String value, boolean primary) {

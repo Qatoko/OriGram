@@ -1397,6 +1397,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         panel.addView(channel, cp);
         builder.setCustomView(panel);
         BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
         channel.setOnClickListener(v -> {
             sheet.dismiss();
             Browser.openUrl(context, "https://t.me/kripimir404");
@@ -1473,6 +1474,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         scroll.addView(panel);
         builder.setCustomView(scroll);
         BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
         Runnable refresh = () -> {
             String notes = OriGramSystemIconInstaller.getInstalledChanges(currentAccount);
             changes.setVisibility(TextUtils.isEmpty(notes) ? View.GONE : View.VISIBLE);
@@ -1543,7 +1545,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     break;
             }
         });
-        showDialog(builder.create());
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
     }
 
     private void updateMosaicProfileBackground() {

@@ -7434,6 +7434,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(12), dp(20), dp(16));
 
+        ImageView icon = OriGramUpdateSheet.createSheetIcon(activity, getResourceProvider(), R.drawable.msg_calls);
+        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+
         TextView message = new TextView(activity);
         message.setText(getString(messageRes));
         message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
@@ -7459,6 +7462,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .setApplyTopPadding(false)
                 .setApplyBottomPadding(true)
                 .create();
+        sheet.setOriGramDragHandle(true);
         sheet.setCanDismissWithSwipe(false);
         sheet.setCanDismissWithTouchOutside(false);
         hide.setOnClickListener(v -> {

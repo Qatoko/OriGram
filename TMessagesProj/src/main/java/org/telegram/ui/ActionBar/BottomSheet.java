@@ -254,6 +254,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     protected int backgroundPaddingLeft;
 
     private boolean applyTopPadding = true;
+    private boolean oriGramDragHandle;
     private boolean applyBottomPadding = true;
 
     private ArrayList<BottomSheetCell> itemViews = new ArrayList<>();
@@ -1556,6 +1557,22 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         if (containerView == null) {
             containerView = new FrameLayout(getContext()) {
+                private final Paint dragHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override
+                protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    if (oriGramDragHandle) {
+                        int tint = getThemedColor(Theme.key_dialogTextGray2);
+                        dragHandlePaint.setColor(tint);
+                        dragHandlePaint.setAlpha(96);
+                        float center = getWidth() / 2f;
+                        float top = backgroundPaddingTop + dp(5);
+                        canvas.drawRoundRect(center - dp(16), top, center + dp(16),
+                                top + dp(4), dp(2), dp(2), dragHandlePaint);
+                    }
+                }
+
                 @Override
                 public boolean hasOverlappingRendering() {
                     return false;
@@ -1571,7 +1588,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
             };
             containerView.setBackgroundDrawable(shadowDrawable);
-            containerView.setPadding(backgroundPaddingLeft, (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1, backgroundPaddingLeft, (applyBottomPadding ? dp(8) : 0));
+            containerView.setPadding(backgroundPaddingLeft,
+                    (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1 + (oriGramDragHandle ? dp(16) : 0),
+                    backgroundPaddingLeft, (applyBottomPadding ? dp(8) : 0));
         }
         containerView.setVisibility(View.INVISIBLE);
         container.addView(containerView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -1848,6 +1867,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     public void setTitle(CharSequence value, boolean big) {
         title = value;
         bigTitle = big;
+    }
+
+    /** Enable the common OriGram sheet handle before showing a standard sheet. */
+    public void setOriGramDragHandle(boolean value) {
+        oriGramDragHandle = value;
     }
 
     public void setApplyTopPadding(boolean value) {
