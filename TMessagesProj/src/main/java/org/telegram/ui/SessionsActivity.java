@@ -19,6 +19,9 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Path;
@@ -1151,6 +1154,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
         private final Path clip = new Path();
+        private final Matrix fillMatrix = new Matrix();
+        private LinearGradient fillGradient;
+        private int gradientStart, gradientEnd;
         private final TextView label, value;
         private final int slop;
         private int index;
@@ -1229,10 +1235,22 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
                 canvas.save();
                 canvas.clipPath(clip);
-                // Near zero the fill barely differs from the surface. Its
-                // saturation and contrast rise continuously toward a week.
-                paint.setColor(ColorUtils.blendARGB(surface, accent, .10f + .48f * progress));
-                canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
+                // The fill itself has a constant color range, independent
+                // of the selected value. Its right edge is always the strongest
+                // accent, making sliders distinct from binary toggle buttons.
+                float fillWidth = getWidth() * progress;
+                int start = ColorUtils.blendARGB(surface, accent, .18f);
+                int end = ColorUtils.blendARGB(surface, accent, .58f);
+                if (fillGradient == null || gradientStart != start || gradientEnd != end) {
+                    gradientStart = start;
+                    gradientEnd = end;
+                    fillGradient = new LinearGradient(0f, 0f, 1f, 0f, start, end, Shader.TileMode.CLAMP);
+                }
+                fillMatrix.setScale(Math.max(1f, fillWidth), 1f);
+                fillGradient.setLocalMatrix(fillMatrix);
+                paint.setShader(fillGradient);
+                canvas.drawRect(0, 0, fillWidth, getHeight(), paint);
+                paint.setShader(null);
                 canvas.restore();
             }
         }
