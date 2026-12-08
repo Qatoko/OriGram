@@ -87,7 +87,6 @@ import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletActivity;
-import org.telegram.utils.settings.SharedSettings;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
@@ -342,12 +341,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
-        if (SharedSettings.experimentalSettingsAllowed.get()) {
-            otherItem.addSubItem(24, 0, getString(R.string.RoundVideoSettings));
-            otherItem.addSubItem(26, 0, getString(R.string.AudioRecorderSettings));
-            otherItem.addSubItem(27, 0, getString(R.string.HeaderSettings));
-        }
-        otherItem.addSubItem(28, 0, ogText("icon_colors"));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
 
@@ -371,8 +364,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
-            () -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)),
-            this::openMosaicMusic);
+            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicRecording);
         oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
             @Override
@@ -1327,15 +1319,34 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             presentFragment(new QrShareActivity(args));
         } else if (id == 4) {
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-        } else if (id == 24) {
-            presentFragment(new RoundVideoSettingsActivity());
-        } else if (id == 26) {
-            presentFragment(new AudioRecorderSettingsActivity());
-        } else if (id == 27) {
-            presentFragment(new HeaderSettingsActivity());
-        } else if (id == 28 && oriSettingsMosaic != null) {
-            oriSettingsMosaic.showIconColorChoices();
         }
+    }
+
+    private void openMosaicRecording() {
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
+        builder.setTitle(ogText("recording"));
+        builder.setItems(new CharSequence[] {
+            getString(R.string.AudioRecorderSettings), getString(R.string.RoundVideoSettings)
+        }, new int[] {0, 0}, (dialog, which) -> {
+            if (which == 0) presentSettingFragment(new AudioRecorderSettingsActivity());
+            else if (which == 1) presentSettingFragment(new RoundVideoSettingsActivity());
+        });
+        showDialog(builder.create());
+    }
+
+    private void openMosaicInterface() {
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
+        builder.setTitle(ogText("interface"));
+        builder.setItems(new CharSequence[] {
+            getString(R.string.ChatSettings), getString(R.string.HeaderSettings), ogText("icon_colors")
+        }, new int[] {0, 0, 0}, (dialog, which) -> {
+            if (which == 0) presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+            else if (which == 1) presentSettingFragment(new HeaderSettingsActivity());
+            else if (which == 2 && oriSettingsMosaic != null) oriSettingsMosaic.showIconColorChoices();
+        });
+        showDialog(builder.create());
     }
 
     private void refreshMosaicMusic() {
@@ -1992,6 +2003,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (searchItem.isSearchFieldVisible2()) {
             items.add(UItem.asSpace(ActionBar.getCurrentActionBarHeight()));
+            String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+            if (!term.isEmpty()) {
+                addOriSearchItem(items, term, 2810, ogText("recording"));
+                addOriSearchItem(items, term, 26, getString(R.string.AudioRecorderSettings));
+                addOriSearchItem(items, term, 24, getString(R.string.RoundVideoSettings));
+                addOriSearchItem(items, term, 27, getString(R.string.HeaderSettings));
+                addOriSearchItem(items, term, 2811, ogText("icon_colors"));
+                addOriSearchItem(items, term, 2812, ogText("optimization"));
+            }
             search.fillItems(items);
             return;
         }
@@ -2068,6 +2088,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(UItem.asCustomShadow(versionView));
     }
 
+    private void addOriSearchItem(ArrayList<UItem> items, String term, int id, String label) {
+        if (label.toLowerCase(Locale.ROOT).contains(term)) {
+            items.add(UItem.asButton(id, label));
+        }
+    }
+
     private void presentSettingFragment(BaseFragment fragment) {
         if (AndroidUtilities.isTablet() && LaunchActivity.instance != null && LaunchActivity.instance.getRightActionBarLayout() != null) {
             final INavigationLayout layout = LaunchActivity.instance.getRightActionBarLayout();
@@ -2124,6 +2150,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         switch (item.id) {
+            case 2810:
+                openMosaicRecording();
+                break;
+            case 2811:
+                if (oriSettingsMosaic != null) oriSettingsMosaic.showIconColorChoices();
+                break;
+            case 2812:
+                presentSettingFragment(new LiteModeSettingsActivity());
+                break;
             case 2801:
                 openOrigramUpdate();
                 break;
@@ -2339,7 +2374,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic) {
+                          Runnable openInterface, Runnable openMusic, Runnable openRecording) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
@@ -2395,10 +2430,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(fourth, withCorners(securityTile, null, deviceButton), 1f, false);
 
             LinearLayout fifth = row(48);
-            Tile performanceTile = tile(ogText("performance"), 7, 0xFF4CA9A3, true);
-            // The main section uses the same placeholder and pressed feedback as other unfinished tiles.
+            Tile performanceTile = tile(ogText("optimization"), 7, 0xFF4CA9A3, true);
+            performanceTile.setOnClickListener(v -> openPerformance.run());
             batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
-            addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, false);
+            addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, true);
+            Tile recordingTile = tile(ogText("recording"), 26, 0xFFCD827D, true);
+            recordingTile.setOnClickListener(v -> openRecording.run());
+            addWeighted(fifth, recordingTile, 1f, false);
 
             heading(ogText("section_subscription"));
             LinearLayout sixth = row(100);
@@ -3481,6 +3519,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M21 3v5h-5");
                         addPath("M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16");
                         addPath("M8 16H3v5");
+                        break;
+                    case 26: // mic
+                        addRect(9f, 2f, 15f, 14f, 3f);
+                        addPath("M5 10v2a7 7 0 0 0 14 0v-2");
+                        addPath("M12 19v3");
                         break;
                 }
             }

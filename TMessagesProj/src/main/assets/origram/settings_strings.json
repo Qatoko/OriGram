@@ -36,7 +36,9 @@
     "sounds_description": "Custom sounds for calls, voice messages and other uses will appear here.",
     "features_description": "Additional OriGram features available without a subscription, such as hiding ads in the client, will appear here.",
     "debug_hold": "Hold the version to open debug settings",
-    "remember_folder_scroll": "Remember folder scroll position"
+    "remember_folder_scroll": "Remember folder scroll position",
+    "optimization": "Optimization",
+    "recording": "Recording"
   },
   "ru": {
     "section_interface": "Интерфейс и контент",
@@ -75,7 +77,9 @@
     "sounds_description": "Здесь появятся пользовательские звуки для звонков, голосовых сообщений и других сценариев.",
     "features_description": "Здесь появятся дополнительные возможности OriGram, доступные без подписки, например скрытие рекламы в клиенте.",
     "debug_hold": "Удерживайте версию для открытия отладки",
-    "remember_folder_scroll": "Сохранять позицию в папках"
+    "remember_folder_scroll": "Сохранять позицию в папках",
+    "optimization": "Оптимизация",
+    "recording": "Запись"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -114,7 +118,9 @@
     "sounds_description": "ستتوفر هنا أصوات مخصصة للمكالمات والرسائل الصوتية وغيرها.",
     "features_description": "ستتوفر هنا ميزات OriGram إضافية دون اشتراك، مثل إخفاء الإعلانات.",
     "debug_hold": "اضغط مطولًا على الإصدار لفتح إعدادات التصحيح",
-    "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات"
+    "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات",
+    "optimization": "التحسين",
+    "recording": "التسجيل"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -153,7 +159,9 @@
     "sounds_description": "Hier erscheinen eigene Töne für Anrufe, Sprachnachrichten und mehr.",
     "features_description": "Hier erscheinen zusätzliche OriGram-Funktionen ohne Abo, etwa das Ausblenden von Werbung.",
     "debug_hold": "Version gedrückt halten, um die Debug-Einstellungen zu öffnen",
-    "remember_folder_scroll": "Scrollposition in Ordnern merken"
+    "remember_folder_scroll": "Scrollposition in Ordnern merken",
+    "optimization": "Optimierung",
+    "recording": "Aufnahme"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -192,7 +200,9 @@
     "sounds_description": "Aquí habrá sonidos personalizados para llamadas, mensajes de voz y otros usos.",
     "features_description": "Aquí habrá funciones adicionales de OriGram sin suscripción, como ocultar anuncios.",
     "debug_hold": "Mantén pulsada la versión para abrir la depuración",
-    "remember_folder_scroll": "Recordar posición en carpetas"
+    "remember_folder_scroll": "Recordar posición en carpetas",
+    "optimization": "Optimización",
+    "recording": "Grabación"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -231,7 +241,9 @@
     "sounds_description": "Qui saranno disponibili suoni personalizzati per chiamate, messaggi vocali e altro.",
     "features_description": "Qui saranno disponibili funzioni OriGram senza abbonamento, come nascondere la pubblicità.",
     "debug_hold": "Tieni premuta la versione per aprire il debug",
-    "remember_folder_scroll": "Ricorda la posizione nelle cartelle"
+    "remember_folder_scroll": "Ricorda la posizione nelle cartelle",
+    "optimization": "Ottimizzazione",
+    "recording": "Registrazione"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -270,7 +282,9 @@
     "sounds_description": "Hier komen aangepaste geluiden voor oproepen, spraakberichten en meer.",
     "features_description": "Hier komen extra OriGram-functies zonder abonnement, zoals advertenties verbergen.",
     "debug_hold": "Houd de versie ingedrukt voor foutopsporing",
-    "remember_folder_scroll": "Scrollpositie in mappen onthouden"
+    "remember_folder_scroll": "Scrollpositie in mappen onthouden",
+    "optimization": "Optimalisatie",
+    "recording": "Opname"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -309,7 +323,9 @@
     "sounds_description": "Aqui estarão sons personalizados para chamadas, mensagens de voz e outros usos.",
     "features_description": "Aqui estarão recursos do OriGram sem assinatura, como ocultar anúncios.",
     "debug_hold": "Pressione a versão para abrir a depuração",
-    "remember_folder_scroll": "Lembrar posição nas pastas"
+    "remember_folder_scroll": "Lembrar posição nas pastas",
+    "optimization": "Otimização",
+    "recording": "Gravação"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -348,7 +364,9 @@
     "sounds_description": "통화, 음성 메시지 등에 사용할 사용자 지정 소리가 여기에 추가됩니다.",
     "features_description": "광고 숨기기 등 구독 없이 이용할 수 있는 OriGram 기능이 여기에 추가됩니다.",
     "debug_hold": "버전을 길게 눌러 디버그 설정 열기",
-    "remember_folder_scroll": "폴더 스크롤 위치 기억"
+    "remember_folder_scroll": "폴더 스크롤 위치 기억",
+    "optimization": "최적화",
+    "recording": "녹음·녹화"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -387,7 +405,9 @@
     "sounds_description": "Тут з’являться власні звуки для дзвінків, голосових повідомлень та інших сценаріїв.",
     "features_description": "Тут з’являться можливості OriGram без підписки, наприклад приховування реклами.",
     "debug_hold": "Утримуйте версію, щоб відкрити налагодження",
-    "remember_folder_scroll": "Зберігати позицію в папках"
+    "remember_folder_scroll": "Зберігати позицію в папках",
+    "optimization": "Оптимізація",
+    "recording": "Запис"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -426,7 +446,9 @@
     "sounds_description": "Les sons personnalisés pour les appels, les messages vocaux et autres usages apparaîtront ici.",
     "features_description": "Des fonctions OriGram sans abonnement, comme le masquage des publicités, apparaîtront ici.",
     "debug_hold": "Maintenez la version pour ouvrir le débogage",
-    "remember_folder_scroll": "Mémoriser la position dans les dossiers"
+    "remember_folder_scroll": "Mémoriser la position dans les dossiers",
+    "optimization": "Optimisation",
+    "recording": "Enregistrement"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -465,7 +487,9 @@
     "sounds_description": "Aramalar, sesli mesajlar ve diğer kullanımlar için özel sesler burada olacak.",
     "features_description": "Reklamları gizleme gibi aboneliksiz OriGram özellikleri burada olacak.",
     "debug_hold": "Hata ayıklamayı açmak için sürüme basılı tutun",
-    "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla"
+    "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla",
+    "optimization": "Optimizasyon",
+    "recording": "Kayıt"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -504,7 +528,9 @@
     "sounds_description": "صداهای سفارشی برای تماس‌ها، پیام‌های صوتی و موارد دیگر اینجا قرار می‌گیرند.",
     "features_description": "امکانات OriGram بدون اشتراک مانند پنهان کردن تبلیغات اینجا قرار می‌گیرند.",
     "debug_hold": "برای باز کردن اشکال‌زدایی، نسخه را نگه دارید",
-    "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها"
+    "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها",
+    "optimization": "بهینه‌سازی",
+    "recording": "ضبط"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -543,7 +569,9 @@
     "sounds_description": "כאן יופיעו צלילים מותאמים לשיחות, הודעות קוליות ועוד.",
     "features_description": "כאן יופיעו תכונות OriGram ללא מינוי, כגון הסתרת פרסומות.",
     "debug_hold": "לחצו לחיצה ארוכה על הגרסה לפתיחת ניפוי שגיאות",
-    "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות"
+    "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות",
+    "optimization": "מיטוב",
+    "recording": "הקלטה"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -582,7 +610,9 @@
     "sounds_description": "通話や音声メッセージなどのカスタムサウンドがここに追加されます。",
     "features_description": "広告の非表示など、購読不要の OriGram 機能がここに追加されます。",
     "debug_hold": "バージョンを長押ししてデバッグ設定を開く",
-    "remember_folder_scroll": "フォルダーのスクロール位置を記憶"
+    "remember_folder_scroll": "フォルダーのスクロール位置を記憶",
+    "optimization": "最適化",
+    "recording": "録音・録画"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -621,7 +651,9 @@
     "sounds_description": "此处将提供通话、语音消息等自定义声音。",
     "features_description": "此处将提供隐藏广告等无需订阅的 OriGram 功能。",
     "debug_hold": "长按版本号打开调试设置",
-    "remember_folder_scroll": "记住文件夹滚动位置"
+    "remember_folder_scroll": "记住文件夹滚动位置",
+    "optimization": "优化",
+    "recording": "录制"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -660,7 +692,9 @@
     "sounds_description": "此處將提供通話、語音訊息等自訂音效。",
     "features_description": "此處將提供隱藏廣告等免訂閱的 OriGram 功能。",
     "debug_hold": "長按版本號開啟偵錯設定",
-    "remember_folder_scroll": "記住資料夾捲動位置"
+    "remember_folder_scroll": "記住資料夾捲動位置",
+    "optimization": "最佳化",
+    "recording": "錄製"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -699,7 +733,9 @@
     "sounds_description": "Tutaj pojawią się własne dźwięki połączeń, wiadomości głosowych i innych zdarzeń.",
     "features_description": "Tutaj pojawią się funkcje OriGram bez subskrypcji, np. ukrywanie reklam.",
     "debug_hold": "Przytrzymaj wersję, aby otworzyć debugowanie",
-    "remember_folder_scroll": "Zapamiętuj pozycję w folderach"
+    "remember_folder_scroll": "Zapamiętuj pozycję w folderach",
+    "optimization": "Optymalizacja",
+    "recording": "Nagrywanie"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -738,7 +774,9 @@
     "sounds_description": "Suara khusus untuk panggilan, pesan suara, dan lainnya akan tersedia di sini.",
     "features_description": "Fitur OriGram tanpa langganan, seperti menyembunyikan iklan, akan tersedia di sini.",
     "debug_hold": "Tekan lama versi untuk membuka debug",
-    "remember_folder_scroll": "Ingat posisi gulir dalam folder"
+    "remember_folder_scroll": "Ingat posisi gulir dalam folder",
+    "optimization": "Optimasi",
+    "recording": "Perekaman"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -777,7 +815,9 @@
     "sounds_description": "Bunyi tersuai untuk panggilan, mesej suara dan lain-lain akan muncul di sini.",
     "features_description": "Ciri OriGram tanpa langganan seperti menyembunyikan iklan akan muncul di sini.",
     "debug_hold": "Tekan lama versi untuk membuka nyahpepijat",
-    "remember_folder_scroll": "Ingat kedudukan tatal dalam folder"
+    "remember_folder_scroll": "Ingat kedudukan tatal dalam folder",
+    "optimization": "Pengoptimuman",
+    "recording": "Rakaman"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -816,7 +856,9 @@
     "sounds_description": "Âm thanh tùy chỉnh cho cuộc gọi, tin nhắn thoại và các mục khác sẽ có ở đây.",
     "features_description": "Các tính năng OriGram không cần đăng ký, như ẩn quảng cáo, sẽ có ở đây.",
     "debug_hold": "Nhấn giữ phiên bản để mở gỡ lỗi",
-    "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục"
+    "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục",
+    "optimization": "Tối ưu hóa",
+    "recording": "Ghi âm, hình"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -855,7 +897,9 @@
     "sounds_description": "Mukautetut puhelu- ja ääniviestiäänet tulevat tänne.",
     "features_description": "Tänne tulevat tilausta vaatimattomat OriGram-ominaisuudet, kuten mainosten piilotus.",
     "debug_hold": "Avaa virheenkorjaus painamalla versiota pitkään",
-    "remember_folder_scroll": "Muista kansioiden vierityskohta"
+    "remember_folder_scroll": "Muista kansioiden vierityskohta",
+    "optimization": "Optimointi",
+    "recording": "Tallennus"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -894,7 +938,9 @@
     "sounds_description": "Anpassade ljud för samtal, röstmeddelanden och annat kommer här.",
     "features_description": "Här kommer OriGram-funktioner utan prenumeration, exempelvis döljning av reklam.",
     "debug_hold": "Håll ned versionen för att öppna felsökning",
-    "remember_folder_scroll": "Kom ihåg rullningsposition i mappar"
+    "remember_folder_scroll": "Kom ihåg rullningsposition i mappar",
+    "optimization": "Optimering",
+    "recording": "Inspelning"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -933,7 +979,9 @@
     "sounds_description": "Zde budou vlastní zvuky pro hovory, hlasové zprávy a další.",
     "features_description": "Zde budou funkce OriGram bez předplatného, například skrytí reklam.",
     "debug_hold": "Podržením verze otevřete ladění",
-    "remember_folder_scroll": "Pamatovat pozici posunu ve složkách"
+    "remember_folder_scroll": "Pamatovat pozici posunu ve složkách",
+    "optimization": "Optimalizace",
+    "recording": "Nahrávání"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -972,7 +1020,9 @@
     "sounds_description": "Aici vor apărea sunete personalizate pentru apeluri, mesaje vocale și altele.",
     "features_description": "Aici vor apărea funcții OriGram fără abonament, precum ascunderea reclamelor.",
     "debug_hold": "Ține apăsată versiunea pentru depanare",
-    "remember_folder_scroll": "Memorează poziția în dosare"
+    "remember_folder_scroll": "Memorează poziția în dosare",
+    "optimization": "Optimizare",
+    "recording": "Înregistrare"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1011,7 +1061,9 @@
     "sounds_description": "Qo‘ng‘iroqlar, ovozli xabarlar va boshqa holatlar uchun maxsus tovushlar shu yerda bo‘ladi.",
     "features_description": "Reklamalarni yashirish kabi obunasiz OriGram imkoniyatlari shu yerda bo‘ladi.",
     "debug_hold": "Nosozliklarni tuzatish sozlamalari uchun versiyani bosib turing",
-    "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish"
+    "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish",
+    "optimization": "Optimallashtirish",
+    "recording": "Yozib olish"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1050,7 +1102,9 @@
     "sounds_description": "Қоңыраулар, дауыстық хабарлар және басқа әрекеттер үшін жеке дыбыстар осында болады.",
     "features_description": "Жарнаманы жасыру сияқты жазылымсыз OriGram мүмкіндіктері осында болады.",
     "debug_hold": "Жөндеу баптауларын ашу үшін нұсқаны басып тұрыңыз",
-    "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау"
+    "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау",
+    "optimization": "Оңтайландыру",
+    "recording": "Жазу"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1089,7 +1143,9 @@
     "sounds_description": "Тут з’явяцца ўласныя гукі для выклікаў, галасавых паведамленняў і іншага.",
     "features_description": "Тут з’явяцца магчымасці OriGram без падпіскі, напрыклад схаванне рэкламы.",
     "debug_hold": "Утрымлівайце версію, каб адкрыць адладку",
-    "remember_folder_scroll": "Захоўваць пазіцыю ў папках"
+    "remember_folder_scroll": "Захоўваць пазіцыю ў папках",
+    "optimization": "Аптымізацыя",
+    "recording": "Запіс"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1128,7 +1184,9 @@
     "sounds_description": "Aquí apareixeran sons personalitzats per a trucades, missatges de veu i altres usos.",
     "features_description": "Aquí apareixeran funcions OriGram sense subscripció, com ara amagar anuncis.",
     "debug_hold": "Mantén premuda la versió per obrir la depuració",
-    "remember_folder_scroll": "Recorda la posició a les carpetes"
+    "remember_folder_scroll": "Recorda la posició a les carpetes",
+    "optimization": "Optimització",
+    "recording": "Enregistrament"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1167,7 +1225,9 @@
     "sounds_description": "Ovdje će biti prilagođeni zvukovi za pozive, glasovne poruke i drugo.",
     "features_description": "Ovdje će biti značajke OriGrama bez pretplate, poput skrivanja oglasa.",
     "debug_hold": "Držite verziju za otvaranje postavki otklanjanja pogrešaka",
-    "remember_folder_scroll": "Pamti položaj pomicanja u mapama"
+    "remember_folder_scroll": "Pamti položaj pomicanja u mapama",
+    "optimization": "Optimizacija",
+    "recording": "Snimanje"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1206,7 +1266,9 @@
     "sounds_description": "Dito lalabas ang mga custom na tunog para sa tawag, voice message at iba pa.",
     "features_description": "Dito lalabas ang mga feature ng OriGram na walang subscription, tulad ng pagtatago ng ads.",
     "debug_hold": "Pindutin nang matagal ang bersyon para sa debug",
-    "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder"
+    "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder",
+    "optimization": "Pag-optimize",
+    "recording": "Pagre-record"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1245,7 +1307,9 @@
     "sounds_description": "Itt lesznek az egyéni hívás-, hangüzenet- és egyéb hangok.",
     "features_description": "Itt lesznek az előfizetés nélküli OriGram-funkciók, például a hirdetések elrejtése.",
     "debug_hold": "Tartsa lenyomva a verziót a hibakereséshez",
-    "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése"
+    "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése",
+    "optimization": "Optimalizálás",
+    "recording": "Felvétel"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1284,7 +1348,9 @@
     "sounds_description": "Beidh fuaimeanna saincheaptha do ghlaonna, teachtaireachtaí gutha agus eile anseo.",
     "features_description": "Beidh gnéithe OriGram gan síntiús, amhail fógraí a cheilt, anseo.",
     "debug_hold": "Coinnigh an leagan brúite chun dífhabhtú a oscailt",
-    "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin"
+    "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin",
+    "optimization": "Barrfheabhsú",
+    "recording": "Taifeadadh"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1323,7 +1389,9 @@
     "sounds_description": "Tilpassede lyder for samtaler, talemeldinger og annet kommer her.",
     "features_description": "Her kommer OriGram-funksjoner uten abonnement, for eksempel skjuling av annonser.",
     "debug_hold": "Hold inne versjonen for å åpne feilsøking",
-    "remember_folder_scroll": "Husk rulleposisjon i mapper"
+    "remember_folder_scroll": "Husk rulleposisjon i mapper",
+    "optimization": "Optimalisering",
+    "recording": "Opptak"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1362,7 +1430,9 @@
     "sounds_description": "Овде ће бити прилагођени звукови за позиве, гласовне поруке и друго.",
     "features_description": "Овде ће бити функције OriGram-а без претплате, попут скривања огласа.",
     "debug_hold": "Задржите верзију за отварање отклањања грешака",
-    "remember_folder_scroll": "Памти положај померања у фасциклама"
+    "remember_folder_scroll": "Памти положај померања у фасциклама",
+    "optimization": "Оптимизација",
+    "recording": "Снимање"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1401,7 +1471,9 @@
     "sounds_description": "Tu budú vlastné zvuky pre hovory, hlasové správy a ďalšie.",
     "features_description": "Tu budú funkcie OriGram bez predplatného, napríklad skrytie reklám.",
     "debug_hold": "Podržaním verzie otvoríte ladenie",
-    "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch"
+    "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch",
+    "optimization": "Optimalizácia",
+    "recording": "Nahrávanie"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1440,6 +1512,8 @@
     "sounds_description": "அழைப்புகள், குரல் செய்திகள் மற்றும் பிற பயன்பாடுகளுக்கான தனிப்பயன் ஒலிகள் இங்கு வரும்.",
     "features_description": "விளம்பரங்களை மறைத்தல் போன்ற சந்தா தேவையில்லாத OriGram அம்சங்கள் இங்கு வரும்.",
     "debug_hold": "பிழைத்திருத்த அமைப்புகளைத் திறக்க பதிப்பை அழுத்திப் பிடிக்கவும்",
-    "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்"
+    "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்",
+    "optimization": "மேம்படுத்தல்",
+    "recording": "பதிவு"
   }
 }
