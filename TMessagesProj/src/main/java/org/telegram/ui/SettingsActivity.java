@@ -1326,16 +1326,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicRecording() {
-        if (getParentActivity() == null) return;
-        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
-        builder.setTitle(ogText("recording"));
-        builder.setItems(new CharSequence[] {
-            getString(R.string.AudioRecorderSettings), getString(R.string.RoundVideoSettings)
-        }, new int[] {0, 0}, (dialog, which) -> {
-            if (which == 0) presentSettingFragment(new AudioRecorderSettingsActivity());
-            else if (which == 1) presentSettingFragment(new RoundVideoSettingsActivity());
-        });
-        showDialog(builder.create());
+        presentSettingFragment(new OriGramRecordingSettingsActivity());
     }
 
     private void openMosaicInterface() {
@@ -2230,11 +2221,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             }
             case 24: {
-                presentFragment(new RoundVideoSettingsActivity());
+                presentSettingFragment(new OriGramRecordingSettingsActivity().showVideoSettings());
                 break;
             }
             case 26: {
-                presentFragment(new AudioRecorderSettingsActivity());
+                openMosaicRecording();
                 break;
             }
             case 27: {
