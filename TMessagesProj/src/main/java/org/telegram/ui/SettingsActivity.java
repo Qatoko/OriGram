@@ -216,6 +216,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView subtitleView;
     private TextView usernameView;
     private TextView versionView;
+    private static final int SETTINGS_PROFILE_HEIGHT = 200 - 12;
+    private boolean settingsHasExtraRows;
+    private final Runnable settingsSpacingUpdate = this::updateSettingsSpacing;
     public boolean hasMainTabs;
 
     private View navigationBar;
@@ -522,6 +525,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         ThemeBind.textColor(versionView, Theme.key_windowBackgroundWhiteGrayText4, getResourceProvider());
         versionView.setPadding(dp(21), dp(2), dp(21), dp(10));
         versionView.setGravity(Gravity.CENTER);
+        listView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scheduleSettingsSpacing());
+        versionView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) scheduleSettingsSpacing();
+        });
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
             Toast.makeText(getParentActivity(), ogText("debug_hold"), Toast.LENGTH_SHORT).show();
@@ -548,6 +555,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(settingsSpacingUpdate);
         stopOrigramStatus();
         super.onFragmentDestroy();
         if (observersGroup != null) {
@@ -778,6 +786,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(subtitleView.getVisibility() == View.GONE ? 0 : dp(5));
 
         versionView.setText(getVersionName());
+        scheduleSettingsSpacing();
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         updateMosaicProfileBackground();
     }
@@ -2066,11 +2075,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, 200 - 12));
+        items.add(UItem.asCustomShadow(topView, SETTINGS_PROFILE_HEIGHT));
         oriSettingsMosaic.updateVersionStatus(currentAccount);
         oriSettingsMosaic.refreshAccountDetails(currentAccount);
         oriSettingsMosaic.refreshStars(currentAccount);
-        items.add(UItem.asCustomShadow(oriSettingsMosaic, OriSettingsMosaic.HEIGHT_DP));
+        // A wrap-content item lets the five inter-capsule gaps absorb spare
+        // viewport height without changing the tap targets inside any capsule.
+        items.add(UItem.asCustomShadow(oriSettingsMosaic, LayoutHelper.WRAP_CONTENT));
 
         final Set<String> suggestions = getMessagesController().pendingSuggestions;
         if (suggestions.contains("PREMIUM_GRACE")) {
@@ -2135,7 +2146,32 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_CUSTOM_SHADOW)
             items.add(UItem.asShadow(null));
 
+        settingsHasExtraRows = items.size() > 2;
         items.add(UItem.asCustomShadow(versionView));
+        scheduleSettingsSpacing();
+    }
+
+    private void scheduleSettingsSpacing() {
+        AndroidUtilities.cancelRunOnUIThread(settingsSpacingUpdate);
+        AndroidUtilities.runOnUIThread(settingsSpacingUpdate);
+    }
+
+    private void updateSettingsSpacing() {
+        if (listView == null || versionView == null || oriSettingsMosaic == null
+                || searchItem == null || searchItem.isSearchFieldVisible2()) return;
+        int width = listView.getWidth() - listView.getPaddingLeft() - listView.getPaddingRight();
+        int viewport = listView.getHeight() - listView.getPaddingTop() - listView.getPaddingBottom();
+        if (width <= 0 || viewport <= 0) return;
+        if (settingsHasExtraRows) {
+            oriSettingsMosaic.setAvailableHeight(0);
+            return;
+        }
+        // Measure the actual localized footer, including its padding. The
+        // list viewport excludes system bars, main tabs and overscan already.
+        versionView.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int available = viewport - dp(SETTINGS_PROFILE_HEIGHT) - versionView.getMeasuredHeight() - dp(2);
+        oriSettingsMosaic.setAvailableHeight(available);
     }
 
     private void addOriSearchItem(ArrayList<UItem> items, String term, int id, String label) {
@@ -2382,13 +2418,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         mosaicStatusBarInset = systemInsets.top;
         updateActionBarFadeHeight(systemInsets.top);
         BaseFragmentSimpleGlass.setListViewParams(listView, systemInsets.top, systemInsets.bottom, dp(12), additionNavigationBarHeight);
+        scheduleSettingsSpacing();
         return WindowInsetsCompat.CONSUMED;
     }
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Six standalone capsules: 502dp content + 30dp gaps + 16dp padding.
-        static final int HEIGHT_DP = 548;
+        // Capsule heights stay fixed; only the inter-capsule gaps adapt.
         private static final int FREE_FEATURES_HEIGHT = 44;
         private static final int PREMIUM_HEIGHT = 108;
         private static final int PERSONALIZATION_HEIGHT = 108;
@@ -2655,6 +2691,29 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             currentSection.addView(heading, lp);
             headings.add(heading);
+        }
+
+        void setAvailableHeight(int available) {
+            int count = getChildCount();
+            if (count < 2) return;
+            int fixed = getPaddingTop() + getPaddingBottom();
+            for (int i = 0; i < count; i++) {
+                fixed += getChildAt(i).getLayoutParams().height;
+            }
+            int gaps = count - 1;
+            // Keep the compact minimum on small displays, and avoid enormous
+            // empty gaps on tablets. Divide remaining pixels evenly.
+            int space = Math.max(dp(GAP) * gaps,
+                Math.min(dp(24) * gaps, available - fixed));
+            for (int i = 1; i < count; i++) {
+                View child = getChildAt(i);
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                int margin = space / gaps + (i <= space % gaps ? 1 : 0);
+                if (lp.topMargin != margin) {
+                    lp.topMargin = margin;
+                    child.setLayoutParams(lp);
+                }
+            }
         }
 
         private LinearLayout row(int height) {
