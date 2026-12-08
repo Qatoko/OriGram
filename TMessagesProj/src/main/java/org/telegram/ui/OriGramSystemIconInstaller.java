@@ -25,6 +25,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -40,22 +41,34 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     // Access is through the user's existing Telegram account, never bot credentials.
     private static final long BUILD_CHANNEL = 4324232598L;
     private static OriGramSystemIconInstaller active;
-    private static final java.util.HashMap<Integer, UpdateOffer> offers = new java.util.HashMap<>();
-    private static final java.util.HashMap<Integer, String> installedChanges = new java.util.HashMap<>();
+    // APK/version state belongs to the installation, not to the selected Telegram account.
+    // Keep the offer's transport account with its peer and message reference.
+    private static UpdateOffer availableOffer;
+    private static String installedChanges;
+    private static int catalogAccount = -1;
+    private static long catalogUserId;
+
+    private static boolean isSameAccount(int account, long userId) {
+        return UserConfig.isValidAccount(account) && UserConfig.getInstance(account).getClientUserId() == userId;
+    }
+
+    private static UpdateOffer getOffer() {
+        return availableOffer != null && isSameAccount(availableOffer.account, availableOffer.userId) ? availableOffer : null;
+    }
 
     public static String getInstalledChanges(int account) {
-        String notes = installedChanges.get(account);
+        String notes = installedChanges;
         return notes == null || notes.trim().isEmpty() ? BuildVars.ORIGRAM_BUILD_CHANGES : notes;
     }
-    public static String getAvailableChanges(int account) { UpdateOffer offer = offers.get(account); return offer == null ? null : offer.changes; }
+    public static String getAvailableChanges(int account) { UpdateOffer offer = getOffer(); return offer == null ? null : offer.changes; }
     private boolean backgroundCheck;
     private boolean checkingCatalog;
     public static final int UPDATE_UNKNOWN = 0, UPDATE_CHECKING = 1, UPDATE_CURRENT = 2,
             UPDATE_AVAILABLE = 3, UPDATE_ERROR = 4;
     private static final long UPDATE_CACHE_MS = 60000;
     private static final long ERROR_RETRY_MS = 10000;
-    private static final java.util.HashMap<Integer, Integer> lastCheckResults = new java.util.HashMap<>();
-    private static final java.util.HashMap<Integer, Long> lastCheckTimes = new java.util.HashMap<>();
+    private static int lastCheckResult = UPDATE_UNKNOWN;
+    private static long lastCheckTime;
     private static final java.util.HashSet<Runnable> updateListeners = new java.util.HashSet<>();
 
     // All catalog state and observers are owned by the UI thread.
@@ -78,14 +91,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static int getUpdateState(int account) {
-        if (active != null && active.account == account && active.checkingCatalog) return UPDATE_CHECKING;
-        if (offers.containsKey(account)) return UPDATE_AVAILABLE;
-        Integer result = lastCheckResults.get(account);
-        return result == null ? UPDATE_UNKNOWN : result;
+        if (active != null && !active.iconChange && active.checkingCatalog) return UPDATE_CHECKING;
+        if (getOffer() != null) return UPDATE_AVAILABLE;
+        return lastCheckResult == UPDATE_AVAILABLE ? UPDATE_UNKNOWN : lastCheckResult;
     }
 
     public static String getAvailableVersion(int account) {
-        UpdateOffer offer = offers.get(account);
+        UpdateOffer offer = getOffer();
         return offer == null ? null : offer.version;
     }
 
@@ -94,8 +106,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         if (active != null) {
             if (force && active.readyUpdateFile != null && (active.updateSheet == null || !active.updateSheet.isShowing())) {
                 active.close(false);
-            } else if (active.backgroundCheck && active.account != account && force) {
-                active.close(true);
+            } else if (active.backgroundCheck) {
+                // The in-flight check is already shared by every account.
+                return;
             } else {
                 if (force && !active.backgroundCheck) {
                     android.widget.Toast.makeText(fragment.getParentActivity(),
@@ -105,13 +118,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 return;
             }
         }
-        Long checked = lastCheckTimes.get(account);
-        Integer lastResult = lastCheckResults.get(account);
-        long cacheTime = lastResult != null && lastResult == UPDATE_ERROR ? ERROR_RETRY_MS : UPDATE_CACHE_MS;
-        if (!force && checked != null && SystemClock.elapsedRealtime() - checked < cacheTime) return;
+        long cacheTime = lastCheckResult == UPDATE_ERROR ? ERROR_RETRY_MS : UPDATE_CACHE_MS;
+        boolean staleSource = catalogAccount >= 0 && !isSameAccount(catalogAccount, catalogUserId);
+        if (!force && !staleSource && lastCheckTime != 0 && SystemClock.elapsedRealtime() - lastCheckTime < cacheTime) return;
         if (LauncherIconController.getSystemIcon() == null) {
-            lastCheckResults.put(account, UPDATE_ERROR);
-            lastCheckTimes.put(account, SystemClock.elapsedRealtime());
+            lastCheckResult = UPDATE_ERROR;
+            lastCheckTime = SystemClock.elapsedRealtime();
             notifyUpdateListeners();
             return;
         }
@@ -120,8 +132,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
 
     private void completeCatalog(int result) {
         checkingCatalog = false;
-        lastCheckResults.put(account, result);
-        lastCheckTimes.put(account, SystemClock.elapsedRealtime());
+        lastCheckResult = result;
+        lastCheckTime = SystemClock.elapsedRealtime();
     }
     private Runnable onCheckDone;
     private OriGramUpdateSheet updateSheet;
@@ -132,8 +144,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         final String[] icons;
         final TLRPC.Message message;
         final TLRPC.InputPeer peer;
+        final int account;
+        final long userId;
 
-        UpdateOffer(String version, String commit, long time, String[] icons, TLRPC.Message message, TLRPC.InputPeer peer) {
+        UpdateOffer(String version, String commit, long time, String[] icons, TLRPC.Message message, TLRPC.InputPeer peer, int account) {
+            this.account = account;
+            this.userId = UserConfig.getInstance(account).getClientUserId();
             this.version = version;
             this.commit = commit;
             this.time = time;
@@ -153,17 +169,17 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean hasVisibleUpdate(int account) {
-        UpdateOffer offer = offers.get(account);
+        UpdateOffer offer = getOffer();
         return offer != null && !offer.commit.equals(prefs().getString("hidden_update_commit", ""));
     }
 
     public static boolean hasUnseenUpdate(int account) {
-        UpdateOffer offer = offers.get(account);
+        UpdateOffer offer = getOffer();
         return hasVisibleUpdate(account) && offer != null && !offer.commit.equals(prefs().getString("seen_update_commit", ""));
     }
 
     public static void acknowledgeUpdate(int account) {
-        UpdateOffer offer = offers.get(account);
+        UpdateOffer offer = getOffer();
         if (offer != null && !offer.commit.equals(prefs().getString("seen_update_commit", ""))) {
             prefs().edit().putString("seen_update_commit", offer.commit).apply();
             notifyUpdateListeners();
@@ -171,7 +187,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean isDownloading(int account) {
-        return active != null && active.update && !active.iconChange && active.account == account && active.filename != null && !active.closed;
+        return active != null && active.update && !active.iconChange && active.filename != null && !active.closed;
     }
 
     public static boolean isUpdateReady(int account) {
@@ -201,13 +217,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             return;
         }
         if (active != null) return;
-        UpdateOffer offer = offers.get(account);
+        UpdateOffer offer = getOffer();
         LauncherIconController.LauncherIcon installed = LauncherIconController.getSelectedIcon();
         if (offer == null || installed == null) {
             checkUpdate(fragment, account);
             return;
         }
-        active = new OriGramSystemIconInstaller(fragment, account, installed, null);
+        active = new OriGramSystemIconInstaller(fragment, offer.account, installed, null);
         active.onCheckDone = done;
         active.showOffer(offer);
     }
@@ -220,7 +236,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private int downloadPercent;
     private File readyUpdateFile;
     private String downloadMessage, downloadAmount = "—", downloadSpeedText = "—", downloadRemaining = "—";
-    private final int account;
+    private int account;
     private final LauncherIconController.LauncherIcon icon;
     private String filename;
     private final boolean update;
@@ -461,6 +477,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                         fail(R.string.OriGramUpdateCheckFailed);
                         return;
                     }
+                    if (!iconChange) {
+                        catalogAccount = account;
+                        catalogUserId = UserConfig.getInstance(account).getClientUserId();
+                    }
                     long currentTime = installedBuildTime();
                     TLRPC.Message newest = null;
                     String[] available = null;
@@ -479,7 +499,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                             int relation = compareVersions(ver, BuildVars.ORIGRAM_VERSION);
                             if (commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT)) {
                                 for (String line : item.message.split("\\n")) {
-                                    if (line.startsWith("Изменения: ")) { installedChanges.put(account, line.substring("Изменения: ".length())); break; }
+                                    if (line.startsWith("Изменения: ")) { installedChanges = line.substring("Изменения: ".length()); break; }
                                 }
                             }
                             boolean sameCommit = commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT);
@@ -503,12 +523,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                             fail(R.string.OriGramSystemIconUnavailable);
                             return;
                         }
-                        offers.remove(account);
+                        availableOffer = null;
                         completeCatalog(UPDATE_CURRENT);
                         fail(R.string.OriGramUpdateNotAvailable);
                         return;
                     }
-                    UpdateOffer offer = new UpdateOffer(updateVersion, updateCommit, updateTime, available, newest, peer);
+                    UpdateOffer offer = new UpdateOffer(updateVersion, updateCommit, updateTime, available, newest, peer, account);
                     if (iconChange) {
                         checkingCatalog = false;
                         displayedOffer = offer;
@@ -522,7 +542,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                         }
                         return;
                     }
-                    offers.put(account, offer);
+                    availableOffer = offer;
                     completeCatalog(UPDATE_AVAILABLE);
                     notifyUpdateListeners();
                     if (backgroundCheck) {
@@ -662,23 +682,49 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         } else if (!showProgress()) {
             return;
         }
+        final int requestedAccount = account;
+        final int preferredAccount = isSameAccount(catalogAccount, catalogUserId) ? catalogAccount : -1;
         Utilities.globalQueue.postRunnable(() -> {
-            TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
+            // Reuse a known authorized account; otherwise try the selected account,
+            // then other signed-in accounts. Never reuse one account's input peer in another.
+            int source = preferredAccount;
+            TLRPC.Chat chat = findBuildChannel(source);
             if (chat == null) {
-                chat = MessagesStorage.getInstance(account).getChatSync(BUILD_CHANNEL);
+                source = requestedAccount;
+                chat = findBuildChannel(source);
             }
+            if (chat == null) {
+                for (int candidate = 0; candidate < UserConfig.MAX_ACCOUNT_COUNT; candidate++) {
+                    if (candidate == preferredAccount || candidate == requestedAccount) continue;
+                    chat = findBuildChannel(candidate);
+                    if (chat != null) {
+                        source = candidate;
+                        break;
+                    }
+                }
+            }
+            final int foundAccount = source;
             final TLRPC.Chat found = chat;
+            final long foundUserId = found == null ? 0 : UserConfig.getInstance(foundAccount).getClientUserId();
             AndroidUtilities.runOnUIThread(() -> {
                 if (closed) return;
-                if (found == null || !ChatObject.isChannel(found) || ChatObject.isNotInChat(found)) {
+                if (found == null || !isSameAccount(foundAccount, foundUserId)) {
                     fail(R.string.OriGramSystemIconNoChannel);
                     return;
                 }
+                account = foundAccount;
                 MessagesController.getInstance(account).putChat(found, true);
                 TLRPC.InputPeer peer = MessagesController.getInputPeer(found);
                 if (update) checkCatalog(peer); else search(peer);
             });
         });
+    }
+
+    private static TLRPC.Chat findBuildChannel(int account) {
+        if (!UserConfig.isValidAccount(account)) return null;
+        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
+        if (chat == null) chat = MessagesStorage.getInstance(account).getChatSync(BUILD_CHANNEL);
+        return chat != null && ChatObject.isChannel(chat) && !ChatObject.isNotInChat(chat) ? chat : null;
     }
 
     private void search(TLRPC.InputPeer peer) {
