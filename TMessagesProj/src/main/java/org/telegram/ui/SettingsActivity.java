@@ -202,7 +202,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ImageLocation uploadingImageLocation;
 
     private MosaicProfileHeader topView;
-    private static final long MOSAIC_NEW_DEVICE_SECONDS = 24 * 60 * 60;
     private long[] mosaicDeviceCreated;
     private boolean mosaicDevicesLoading;
     private boolean mosaicDevicesRefreshPending;
@@ -652,12 +651,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (oriSettingsMosaic != null) oriSettingsMosaic.setDeviceCount(-1, 0);
             return;
         }
+        long recentSeconds = SessionsActivity.getRecentSessionSeconds();
+        if (recentSeconds == 0) {
+            if (oriSettingsMosaic != null) oriSettingsMosaic.setDeviceCount(mosaicDeviceCreated.length, 0);
+            return;
+        }
         long now = getConnectionsManager().getCurrentTime();
         long nextExpiry = Long.MAX_VALUE;
         int recent = 0;
         for (long created : mosaicDeviceCreated) {
             if (created <= 0) continue;
-            long expiry = created + MOSAIC_NEW_DEVICE_SECONDS;
+            long expiry = created + recentSeconds;
             if (expiry > now) {
                 recent++;
                 nextExpiry = Math.min(nextExpiry, expiry);

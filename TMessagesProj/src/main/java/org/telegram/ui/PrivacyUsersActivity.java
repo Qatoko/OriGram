@@ -206,7 +206,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         listView = new RecyclerListView(context);
         listView.setSections();
         listView.setItemSelectorColorProvider(position -> {
-            if (position == deleteAllRow || position == unblockAllRow || position == unblockDeletedRow) {
+            if (position == deleteAllRow || position == unblockAllRow) {
                 return Theme.multAlpha(Theme.getColor(Theme.key_text_RedRegular), .12f);
             }
             return null;
@@ -688,7 +688,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     boolean block = position == blockUserRow;
                     centered.setText(block ? LocaleController.getString(R.string.BlockUser)
                         : bulkTitle(position == unblockDeletedRow));
-                    centered.setTextColor(getThemedColor(block ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_text_RedRegular));
+                    centered.setTextColor(getThemedColor(position == unblockAllRow ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteBlueText));
                     centered.setAlpha(bulkLoading || bulkRunning ? .5f : 1f);
                     break;
                 case 0:

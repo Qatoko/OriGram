@@ -19,6 +19,16 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Path;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.os.Bundle;
+import androidx.core.graphics.ColorUtils;
+import org.telegram.messenger.OriGramSettingsStrings;
 import android.net.Uri;
 import android.os.Build;
 import android.text.SpannableString;
@@ -140,6 +150,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     @Keep
     private int ttlRow;
     private int ttlDivideRow;
+    private int recentSessionRow = -1;
 
     private int repeatLoad = 0;
 
@@ -262,6 +273,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         itemAnimator.setDelayAnimations(false);
         listView.setItemAnimator(itemAnimator);
         listView.setOnItemClickListener((view, position) -> {
+            if (position == recentSessionRow) return;
             if (position == ttlRow) {
                 if (getParentActivity() == null) {
                     return;
@@ -799,6 +811,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         ttlHeaderRow = -1;
         ttlRow = -1;
         ttlDivideRow = -1;
+        recentSessionRow = -1;
 
         if (currentType == 0 && getMessagesController().config.qrLoginCamera.get()) {
             qrCodeRow = rowCount++;
@@ -861,6 +874,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             ttlRow = rowCount++;
             ttlDivideRow = rowCount++;
         }
+        if (currentType == TYPE_DEVICES) recentSessionRow = rowCount++;
     }
 
     private final int VIEW_TYPE_TEXT = 0;
@@ -869,6 +883,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private final int VIEW_TYPE_SESSION = 4;
     private final int VIEW_TYPE_SCANQR = 5;
     private final int VIEW_TYPE_SETTINGS = 6;
+    private final int VIEW_TYPE_RECENT_SESSION = 7;
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
@@ -882,7 +897,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == terminateAllSessionsRow || position >= otherSessionsStartRow && position < otherSessionsEndRow || position >= botSessionsStartRow && position < botSessionsEndRow || position >= passwordSessionsStartRow && position < passwordSessionsEndRow || position == currentSessionRow || position == ttlRow;
+            return position == recentSessionRow || position == terminateAllSessionsRow || position >= otherSessionsStartRow && position < otherSessionsEndRow || position >= botSessionsStartRow && position < botSessionsEndRow || position >= passwordSessionsStartRow && position < passwordSessionsEndRow || position == currentSessionRow || position == ttlRow;
         }
 
         @Override
@@ -909,6 +924,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 case VIEW_TYPE_SETTINGS:
                     view = new TextSettingsCell(mContext);
                     break;
+                case VIEW_TYPE_RECENT_SESSION:
+                    view = new RecentSessionSlider(mContext);
+                    break;
                 case VIEW_TYPE_SESSION:
                 default:
                     view = new SessionCell(mContext, currentType);
@@ -920,6 +938,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case VIEW_TYPE_RECENT_SESSION:
+                    ((RecentSessionSlider) holder.itemView).reload();
+                    break;
                 case VIEW_TYPE_TEXT:
                     TextCell textCell = (TextCell) holder.itemView;
                     if (position == terminateAllSessionsRow) {
@@ -1013,6 +1034,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         public long getItemId(int position) {
+            if (position == recentSessionRow) return Objects.hash(0, 14);
             if (position == terminateAllSessionsRow) {
                 return Objects.hash(0, 0);
             } else if (position == terminateAllSessionsDetailRow) {
@@ -1064,6 +1086,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         public int getItemViewType(int position) {
+            if (position == recentSessionRow) return VIEW_TYPE_RECENT_SESSION;
             if (position == terminateAllSessionsRow) {
                 return VIEW_TYPE_TEXT;
             } else if (position == terminateAllSessionsDetailRow || position == otherSessionsTerminateDetail || position == passwordSessionsDetailRow || position == qrCodeDividerRow || position == ttlDivideRow || position == noOtherSessionsRow) {
@@ -1078,6 +1101,214 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 return VIEW_TYPE_SETTINGS;
             }
             return VIEW_TYPE_TEXT;
+        }
+    }
+
+    // Global interface preference, shared by every account. This only changes
+    // the recent-session counter, never the server's session expiration policy.
+    private static final String RECENT_SESSION_PREF = "recent_session_seconds";
+    private static final int[] RECENT_SESSION_STEPS = createRecentSessionSteps();
+
+    private static int[] createRecentSessionSteps() {
+        ArrayList<Integer> steps = new ArrayList<>();
+        steps.add(0);
+        for (int min = 1; min <= 10; min++) steps.add(min * 60);
+        for (int min = 15; min <= 60; min += 5) steps.add(min * 60);
+        for (int min = 90; min <= 360; min += 30) steps.add(min * 60);
+        for (int hour = 7; hour <= 24; hour++) steps.add(hour * 3600);
+        for (int day = 2; day <= 7; day++) steps.add(day * 86400);
+        int[] values = new int[steps.size()];
+        for (int i = 0; i < values.length; i++) values[i] = steps.get(i);
+        return values;
+    }
+
+    private static android.content.SharedPreferences recentSessionPrefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("origram_settings_appearance", Context.MODE_PRIVATE);
+    }
+
+    public static int getRecentSessionSeconds() {
+        return Math.max(0, Math.min(7 * 86400, recentSessionPrefs().getInt(RECENT_SESSION_PREF, 86400)));
+    }
+
+    private static String recentSessionTitle() {
+        return "ru".equals(OriGramSettingsStrings.language()) ? "Период недавней сессии" : "Recent session period";
+    }
+
+    private static String recentSessionLabel(int seconds) {
+        if (seconds == 0) return OriGramSettingsStrings.ogText("auto_update_off");
+        if (seconds == 7 * 86400) return LocaleController.formatPluralString("Weeks", 1);
+        if (seconds >= 86400) return LocaleController.formatPluralString("Days", seconds / 86400);
+        if (seconds >= 3600) {
+            String hours = LocaleController.formatPluralString("Hours", seconds / 3600);
+            int minutes = seconds % 3600 / 60;
+            return minutes == 0 ? hours : hours + " " + LocaleController.formatPluralString("Minutes", minutes);
+        }
+        return LocaleController.formatPluralString("Minutes", seconds / 60);
+    }
+
+    /** Filled capsule instead of a separate track and thumb. */
+    private final class RecentSessionSlider extends FrameLayout implements Theme.Colorable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private final Path clip = new Path();
+        private final TextView label, value;
+        private final int slop;
+        private int index;
+        private float downX, downY;
+        private boolean dragging;
+
+        RecentSessionSlider(Context context) {
+            super(context);
+            setWillNotDraw(false);
+            setClickable(true);
+            setFocusable(true);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)));
+            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+
+            LinearLayout text = new LinearLayout(context);
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.setGravity(Gravity.CENTER);
+            text.setPadding(dp(12), dp(6), dp(12), dp(6));
+            text.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+            label = new TextView(context);
+            label.setGravity(Gravity.CENTER);
+            label.setTextSize(15);
+            label.setTypeface(AndroidUtilities.bold());
+            label.setMaxLines(2);
+            label.setText(recentSessionTitle());
+            text.addView(label, new LinearLayout.LayoutParams(-1, -2));
+            value = new TextView(context);
+            value.setTextSize(13);
+            value.setGravity(Gravity.CENTER);
+            text.addView(value, new LinearLayout.LayoutParams(-1, -2));
+            reload();
+        }
+
+        void reload() {
+            if (dragging) return;
+            int seconds = getRecentSessionSeconds();
+            int nearest = 0;
+            for (int i = 1; i < RECENT_SESSION_STEPS.length; i++) {
+                if (Math.abs(RECENT_SESSION_STEPS[i] - seconds) < Math.abs(RECENT_SESSION_STEPS[nearest] - seconds)) nearest = i;
+            }
+            setIndex(nearest);
+            updateColors();
+        }
+
+        private void setIndex(int next) {
+            index = Math.max(0, Math.min(RECENT_SESSION_STEPS.length - 1, next));
+            value.setText(recentSessionLabel(RECENT_SESSION_STEPS[index]));
+            invalidate();
+        }
+
+        private void save() {
+            recentSessionPrefs().edit().putInt(RECENT_SESSION_PREF, RECENT_SESSION_STEPS[index]).apply();
+            sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
+        }
+
+        @Override public void updateColors() {
+            label.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            value.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float progress = index / (float) (RECENT_SESSION_STEPS.length - 1);
+            bounds.set(0, 0, getWidth(), getHeight());
+            float radius = dp(16);
+            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+            int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            paint.setColor(surface);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            if (progress > 0) {
+                clip.rewind();
+                clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+                canvas.save();
+                canvas.clipPath(clip);
+                // Near zero the fill barely differs from the surface. Its
+                // saturation and contrast rise continuously toward a week.
+                paint.setColor(ColorUtils.blendARGB(surface, accent, .10f + .48f * progress));
+                canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
+                canvas.restore();
+            }
+        }
+
+        private void updateTouch(float x) {
+            if (getWidth() <= 0) return;
+            setIndex(Math.round(Math.max(0f, Math.min(1f, x / getWidth())) * (RECENT_SESSION_STEPS.length - 1)));
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getX();
+                    downY = event.getY();
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging && Math.abs(event.getX() - downX) > slop &&
+                            Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY)) {
+                        dragging = true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) updateTouch(event.getX());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    updateTouch(event.getX());
+                    dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    save();
+                    performClick();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    reload();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+            }
+            return super.onTouchEvent(event);
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+
+        @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                setIndex(index + (keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
+                save();
+                return true;
+            }
+            return super.onKeyDown(keyCode, event);
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.SeekBar");
+            info.setContentDescription(recentSessionTitle() + ": " + value.getText());
+            info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
+                AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, 0, RECENT_SESSION_STEPS.length - 1, index));
+            if (index > 0) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            if (index < RECENT_SESSION_STEPS.length - 1) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            if (Build.VERSION.SDK_INT >= 24) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+        }
+
+        @Override public boolean performAccessibilityAction(int action, Bundle args) {
+            if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
+                setIndex(index + (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : -1));
+                save();
+                return true;
+            }
+            if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId() && args != null) {
+                setIndex(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
+                save();
+                return true;
+            }
+            return super.performAccessibilityAction(action, args);
         }
     }
 
