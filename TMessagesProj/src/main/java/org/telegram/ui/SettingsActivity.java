@@ -341,7 +341,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
-        otherItem.addSubItem(28, 0, ogText("icon_colors"));
+        otherItem.addSubItem(28, 0, OriSettingsMosaic.dividerLabels()[0]);
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
 
@@ -1322,7 +1322,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         } else if (id == 4) {
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
         } else if (id == 28 && oriSettingsMosaic != null) {
-            oriSettingsMosaic.showIconColorChoices();
+            oriSettingsMosaic.showDividerChoices();
         }
     }
 
@@ -2017,7 +2017,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 addOriSearchItem(items, term, 26, getString(R.string.AudioRecorderSettings));
                 addOriSearchItem(items, term, 24, getString(R.string.RoundVideoSettings));
                 addOriSearchItem(items, term, 27, getString(R.string.HeaderSettings));
-                addOriSearchItem(items, term, 2811, ogText("icon_colors"));
+                addOriSearchItem(items, term, 2811, OriSettingsMosaic.dividerLabels()[0]);
                 addOriSearchItem(items, term, 2812, ogText("power_saving"));
             }
             search.fillItems(items);
@@ -2162,7 +2162,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 openMosaicRecording();
                 break;
             case 2811:
-                if (oriSettingsMosaic != null) oriSettingsMosaic.showIconColorChoices();
+                if (oriSettingsMosaic != null) oriSettingsMosaic.showDividerChoices();
                 break;
             case 2812:
                 presentSettingFragment(new LiteModeSettingsActivity());
@@ -2350,13 +2350,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private static final int PERSONALIZATION_HEIGHT = 108;
         private static final int SHORTCUT_HEIGHT = 48;
         private static final int SIDE_WIDTH = 64;
-        private static final int GLOW_BOTTOM = 0, GLOW_START = 1, GLOW_END = 2, GLOW_WIDE_BOTTOM = 3,
-            GLOW_TOP_START = 4, GLOW_TOP_END = 5;
-        private static final int DEVICE_SIZE = 44;
-        private static final int DEVICE_CLEARANCE = 5;
         private static final int GLYPH_SIZE = 24;
-        private static final int GLYPH_EDGE_INSET = 10;
-        private static final int GLYPH_LABEL_GAP = 8;
+        private static final int DIVIDER_NONE = 0, DIVIDER_SHORT = 1, DIVIDER_WIDE = 2;
         private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
@@ -2364,8 +2359,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<LinearLayout> sections = new ArrayList<>();
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
-        private final ArrayList<LinearLayout> actionStrips = new ArrayList<>();
-        private final ArrayList<SideGlowView> sideGlows = new ArrayList<>();
+        private final ArrayList<CapsuleDivider> dividers = new ArrayList<>();
         private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
         private CornerButton notificationsButton;
         private TextView premiumInfo, freeFeaturesButton;
@@ -2382,12 +2376,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private StorageMeter storageMeter;
         private TextView versionStatus;
         private TextView updateBadge;
-        private static final String ICON_COLOR_MODE = "settings_icon_color_mode";
+        private static final String DIVIDER_MODE = "settings_divider_mode";
         private static final String APPEARANCE_PREFS = "origram_settings_appearance";
-        // Keep the persisted IDs: 1 = colored icons and values, 3 = monochrome.
-        private static final int ICON_MODE_ACCENT = 1;
-        private static final int ICON_MODE_MONOCHROME = 3;
-        private int iconColorMode;
+        private int dividerMode;
 
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
@@ -2397,9 +2388,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
-            int savedIconMode = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                    .getInt(ICON_COLOR_MODE, ICON_MODE_ACCENT);
-            iconColorMode = savedIconMode == ICON_MODE_MONOCHROME ? ICON_MODE_MONOCHROME : ICON_MODE_ACCENT;
+            dividerMode = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                    .getInt(DIVIDER_MODE, DIVIDER_WIDE);
+            if (dividerMode < DIVIDER_NONE || dividerMode > DIVIDER_WIDE) dividerMode = DIVIDER_WIDE;
             setOrientation(VERTICAL);
             // Telegram disables platform RTL; keep physical layouts LTR and mirror explicitly.
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -2454,6 +2445,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             freeFeaturesButton.setFocusable(true);
             freeFeaturesButton.setOnClickListener(v -> showFutureSection(ogText("free_features"), ogText("features_description")));
             premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.BOTTOM));
+            addDivider(premiumGroup, false, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1,
+                Gravity.BOTTOM, 0, 0, 0, 36));
             addWeighted(row(100), premiumGroup, 1f, false);
 
             Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
@@ -2506,39 +2499,67 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             updateBatteryButton();
         }
 
-        void showIconColorChoices() {
-            CharSequence[] choices = {ogText("colored"), ogText("monochrome")};
-            int[] modes = {ICON_MODE_ACCENT, ICON_MODE_MONOCHROME};
-            for (int i = 0; i < choices.length; i++) {
-                if (modes[i] == iconColorMode) choices[i] = "✓  " + choices[i];
+        static String[] dividerLabels() {
+            switch (org.telegram.messenger.OriGramSettingsStrings.language()) {
+                case "ru": return new String[] {"Разделители", "Без разделителей", "Короткие", "Широкие"};
+                case "uk": return new String[] {"Роздільники", "Без роздільників", "Короткі", "Широкі"};
+                case "be": return new String[] {"Падзельнікі", "Без падзельнікаў", "Кароткія", "Шырокія"};
+                case "de": return new String[] {"Trennlinien", "Keine", "Kurz", "Breit"};
+                case "fr": return new String[] {"Séparateurs", "Sans séparateurs", "Courts", "Larges"};
+                case "es": return new String[] {"Separadores", "Sin separadores", "Cortos", "Anchos"};
+                case "it": return new String[] {"Separatori", "Nessuno", "Corti", "Larghi"};
+                case "pt": return new String[] {"Separadores", "Sem separadores", "Curtos", "Largos"};
+                case "nl": return new String[] {"Scheidingslijnen", "Geen", "Kort", "Breed"};
+                case "ar": return new String[] {"الفواصل", "بدون فواصل", "قصيرة", "عريضة"};
+                case "fa": return new String[] {"جداکننده‌ها", "بدون جداکننده", "کوتاه", "بلند"};
+                case "he": return new String[] {"מפרידים", "ללא מפרידים", "קצרים", "רחבים"};
+                case "tr": return new String[] {"Ayırıcılar", "Yok", "Kısa", "Geniş"};
+                case "ja": return new String[] {"区切り線", "なし", "短い", "長い"};
+                case "ko": return new String[] {"구분선", "없음", "짧게", "길게"};
+                case "zh": return new String[] {"分隔线", "无", "短", "长"};
+                case "zh_tw": return new String[] {"分隔線", "無", "短", "長"};
+                case "pl": return new String[] {"Separatory", "Brak", "Krótkie", "Szerokie"};
+                case "id": return new String[] {"Pemisah", "Tanpa pemisah", "Pendek", "Lebar"};
+                case "ms": return new String[] {"Pemisah", "Tiada", "Pendek", "Lebar"};
+                case "vi": return new String[] {"Đường phân cách", "Không", "Ngắn", "Dài"};
+                case "fi": return new String[] {"Erotinviivat", "Ei viivoja", "Lyhyet", "Leveät"};
+                case "sv": return new String[] {"Avdelare", "Inga", "Korta", "Breda"};
+                case "nb": return new String[] {"Skillelinjer", "Ingen", "Korte", "Brede"};
+                case "cs": return new String[] {"Oddělovače", "Bez oddělovačů", "Krátké", "Široké"};
+                case "sk": return new String[] {"Oddeľovače", "Bez oddeľovačov", "Krátke", "Široké"};
+                case "ro": return new String[] {"Separatoare", "Fără", "Scurte", "Largi"};
+                case "uz": return new String[] {"Ajratgichlar", "Ajratgichsiz", "Qisqa", "Keng"};
+                case "kk": return new String[] {"Бөлгіштер", "Бөлгішсіз", "Қысқа", "Кең"};
+                case "ca": return new String[] {"Separadors", "Sense separadors", "Curts", "Amples"};
+                case "hr": return new String[] {"Razdjelnici", "Bez razdjelnika", "Kratki", "Široki"};
+                case "sr": return new String[] {"Разделници", "Без разделника", "Кратки", "Широки"};
+                case "fil": return new String[] {"Mga separator", "Wala", "Maikli", "Malapad"};
+                case "hu": return new String[] {"Elválasztók", "Nincsenek", "Rövid", "Széles"};
+                case "ga": return new String[] {"Deighilteoirí", "Gan deighilteoirí", "Gearr", "Leathan"};
+                case "ta": return new String[] {"பிரிப்பான்கள்", "இல்லை", "குறுகிய", "அகலமான"};
+                default: return new String[] {"Dividers", "No dividers", "Short", "Wide"};
             }
-            AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
-            builder.setTitle(ogText("icon_colors"));
-            builder.setItems(choices, (dialog, index) -> {
-                iconColorMode = modes[index];
-                getContext().getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
-                    .edit().putInt(ICON_COLOR_MODE, iconColorMode).apply();
-                updateColors();
-            });
-            builder.show();
         }
 
-        private int iconTint(int hue, int text, boolean dark) {
-            return iconColorMode == ICON_MODE_MONOCHROME ? text : tileAccent(hue, text, dark);
+        void showDividerChoices() {
+            String[] labels = dividerLabels();
+            CharSequence[] choices = {labels[1], labels[2], labels[3]};
+            choices[dividerMode] = "✓  " + choices[dividerMode];
+            AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
+            builder.setTitle(labels[0]);
+            builder.setItems(choices, (dialog, index) -> {
+                dividerMode = index;
+                getContext().getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(DIVIDER_MODE, dividerMode).apply();
+                for (CapsuleDivider divider : dividers) divider.invalidate();
+            });
+            builder.show();
         }
 
         private void updateBatteryButton() {
             if (batteryButton == null) return;
             batteryButton.setValue(batteryPercent < 0 ? "" : batteryPercent + "%");
-            if (batteryPercent < 0) return;
-            int color = batteryPercent <= 50
-                ? mix(0xFFE26363, 0xFFE5BA56, batteryPercent / 50f)
-                : mix(0xFFE5BA56, 0xFF62B984, (batteryPercent - 50) / 50f);
-            int neutral = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-            int tint = iconColorMode == ICON_MODE_MONOCHROME ? neutral : color;
-            batteryButton.icon.setColor(tint);
             batteryButton.icon.setBatteryLevel(batteryPercent);
-            batteryButton.value.setTextColor(tint);
         }
 
         // The enclosing RecyclerView may press its custom row. Do not propagate
@@ -2652,30 +2673,57 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             for (CornerButton button : buttons) {
-                button.glowDirection = GLOW_BOTTOM;
                 strip.addView(button, LocaleController.isRTL ? 0 : strip.getChildCount(),
                     new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
             }
-            actionStrips.add(strip);
             group.addView(strip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, SHORTCUT_HEIGHT, Gravity.BOTTOM));
+            // The storage meter already separates the two regions in System.
+            if (main.type != 9) addDivider(group, false,
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, SHORTCUT_HEIGHT));
             return group;
         }
 
         private FrameLayout withSides(Tile main, CornerButton start, CornerButton end, boolean top) {
             FrameLayout group = actionGroup(main);
-            int leftGlow = top ? GLOW_TOP_START : GLOW_START;
-            int rightGlow = top ? GLOW_TOP_END : GLOW_END;
-            start.glowDirection = LocaleController.isRTL ? rightGlow : leftGlow;
-            end.glowDirection = LocaleController.isRTL ? leftGlow : rightGlow;
             int height = top ? 58 : LayoutHelper.MATCH_PARENT;
             int vertical = top ? Gravity.TOP : Gravity.CENTER_VERTICAL;
-            SideGlowView glow = new SideGlowView(getContext(), LocaleController.isRTL ? end : start,
-                LocaleController.isRTL ? start : end, top);
-            sideGlows.add(glow);
-            group.addView(glow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, height, vertical));
             group.addView(start, logicalFrame(SIDE_WIDTH, height, Gravity.LEFT | vertical, 0, 0, 0, 0));
             group.addView(end, logicalFrame(SIDE_WIDTH, height, Gravity.RIGHT | vertical, 0, 0, 0, 0));
+            addDivider(group, true, LayoutHelper.createFrame(1, height, Gravity.LEFT | vertical, SIDE_WIDTH, 0, 0, 0));
+            addDivider(group, true, LayoutHelper.createFrame(1, height, Gravity.RIGHT | vertical, 0, 0, SIDE_WIDTH, 0));
             return group;
+        }
+
+        private void addDivider(FrameLayout group, boolean vertical, FrameLayout.LayoutParams params) {
+            CapsuleDivider divider = new CapsuleDivider(getContext(), vertical);
+            dividers.add(divider);
+            group.addView(divider, params);
+        }
+
+        private final class CapsuleDivider extends View {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final boolean vertical;
+            CapsuleDivider(Context context, boolean vertical) {
+                super(context);
+                this.vertical = vertical;
+                setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                setClickable(false);
+                setFocusable(false);
+            }
+            void setColor(int color) {
+                paint.setColor(color);
+                invalidate();
+            }
+            @Override protected void onDraw(Canvas canvas) {
+                if (dividerMode == DIVIDER_NONE) return;
+                float length = vertical ? getHeight() : getWidth();
+                float inset = dividerMode == DIVIDER_SHORT ? length * .30f : Math.min(dp(8), length * .20f);
+                if (vertical) {
+                    canvas.drawRect(0, inset, getWidth(), length - inset, paint);
+                } else {
+                    canvas.drawRect(inset, 0, length - inset, getHeight(), paint);
+                }
+            }
         }
 
         static String reportsTitle() {
@@ -2859,7 +2907,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             final String name;
             final Glyph icon;
             final TextView value;
-            int glowDirection = GLOW_BOTTOM;
             CornerButton(Context context, int type, int hue, String name, boolean count, boolean named) {
                 super(context);
                 this.hue = hue;
@@ -2895,183 +2942,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 setContentDescription(TextUtils.isEmpty(text) ? name : name + ": " + text);
             }
             void updateColors(int fill, int text, boolean dark) {
-                int accent = iconTint(hue, text, dark);
-                // The four-button strips share a single background so glows can
-                // overlap smoothly across the independently clickable regions.
-                setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf((text & 0x00FFFFFF) | 0x20000000),
-                    null, new android.graphics.drawable.ColorDrawable(0xFFFFFFFF)));
-                icon.setColor(accent);
-                value.setTextColor(accent);
+                setBackground(shortcutRipple(text));
+                icon.setColor(text);
+                value.setTextColor(mix(text, fill, .30f));
             }
         }
 
-        // All shortcut backgrounds fade to transparent; only the pressed state
-        // has a ripple. The outer capsule supplies the shared rounded outline.
-        private static Drawable glowRipple(int accent, int text, boolean dark, int direction) {
+        // Only a neutral press ripple; the normal background is transparent.
+        private static Drawable shortcutRipple(int text) {
             return new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf((text & 0x00FFFFFF) | 0x20000000),
-                new EdgeGlowDrawable(accent, dark ? 0x27 : 0x20, direction),
-                new android.graphics.drawable.ColorDrawable(0xFFFFFFFF));
-        }
-
-        private static final class EdgeGlowDrawable extends Drawable {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final int color, intensity, direction;
-            EdgeGlowDrawable(int color, int intensity, int direction) {
-                this.color = color & 0x00FFFFFF;
-                this.intensity = intensity;
-                this.direction = direction;
-            }
-            @Override
-            protected void onBoundsChange(android.graphics.Rect bounds) {
-                super.onBoundsChange(bounds);
-                if (bounds.isEmpty()) { paint.setShader(null); return; }
-                int strong = color | (intensity << 24);
-                int clear = color;
-                if (direction == GLOW_BOTTOM) {
-                    // Elliptical glow: zero at the sides of each equally weighted action,
-                    // brightest at its bottom edge, fading towards the main title.
-                    android.graphics.RadialGradient gradient = new android.graphics.RadialGradient(
-                        0f, 0f, 1f, new int[] {strong, clear}, null, Shader.TileMode.CLAMP);
-                    Matrix matrix = new Matrix();
-                    matrix.setScale(bounds.width() / 2f, bounds.height());
-                    matrix.postTranslate(bounds.exactCenterX(), bounds.bottom);
-                    gradient.setLocalMatrix(matrix);
-                    paint.setShader(gradient);
-                } else if (direction == GLOW_TOP_START || direction == GLOW_TOP_END) {
-                    // Premium's upper side actions fade in both axes; the glow
-                    // is fully transparent at the horizontal join below them.
-                    android.graphics.RadialGradient gradient = new android.graphics.RadialGradient(
-                        0f, 0f, 1f, new int[] {strong, clear}, null, Shader.TileMode.CLAMP);
-                    Matrix matrix = new Matrix();
-                    matrix.setScale(bounds.width(), bounds.height());
-                    matrix.postTranslate(direction == GLOW_TOP_END ? bounds.right : bounds.left, bounds.top);
-                    gradient.setLocalMatrix(matrix);
-                    paint.setShader(gradient);
-                } else {
-                    float x1 = direction == GLOW_END ? bounds.right : bounds.left;
-                    float x2 = direction == GLOW_END ? bounds.left : bounds.right;
-                    float y1 = bounds.bottom, y2 = direction == GLOW_WIDE_BOTTOM ? bounds.top : bounds.bottom;
-                    if (direction == GLOW_WIDE_BOTTOM) x2 = x1;
-                    paint.setShader(new LinearGradient(x1, y1, x2, y2, strong, clear, Shader.TileMode.CLAMP));
-                }
-            }
-            @Override public void draw(Canvas canvas) {
-                if (paint.getShader() != null) canvas.drawRect(getBounds(), paint);
-            }
-            @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-            @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
-            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-        }
-
-        // Paint the edge glows over the whole capsule, independently of the
-        // fixed-size shortcut hit targets. No seams at the side button bounds.
-        private final class SideGlowView extends View {
-            final CornerButton left, right;
-            final boolean topOnly;
-            SideGlowView(Context context, CornerButton left, CornerButton right, boolean topOnly) {
-                super(context);
-                this.left = left;
-                this.right = right;
-                this.topOnly = topOnly;
-                setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                setClickable(false);
-                setFocusable(false);
-            }
-            void updateColors(int text, boolean dark) {
-                setBackground(new SideGlowDrawable(iconTint(left.hue, text, dark),
-                    iconTint(right.hue, text, dark), dark, topOnly));
-            }
-        }
-
-        private static final class SideGlowDrawable extends Drawable {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            private final int left, right, intensity;
-            private final boolean topOnly;
-            private android.graphics.Bitmap bitmap;
-
-            SideGlowDrawable(int left, int right, boolean dark, boolean topOnly) {
-                this.left = left & 0x00FFFFFF;
-                this.right = right & 0x00FFFFFF;
-                this.intensity = dark ? 0x27 : 0x20;
-                this.topOnly = topOnly;
-            }
-            @Override protected void onBoundsChange(android.graphics.Rect bounds) {
-                super.onBoundsChange(bounds);
-                if (bounds.isEmpty()) { bitmap = null; return; }
-                // Cache a small, smoothly filtered gradient texture only when the
-                // size/theme changes; drawing and scrolling need no per-pixel work.
-                int w = Math.min(bounds.width(), 384);
-                int h = Math.min(bounds.height(), 96);
-                int[] pixels = new int[w * h];
-                float baseWidth = dp(SIDE_WIDTH) * w / (float) bounds.width();
-                for (int y = 0; y < h; y++) {
-                    float v = (y + .5f) / h;
-                    float edge = Math.abs(v * 2f - 1f);
-                    float spread = topOnly ? (1f - v) * (1f - v) : edge * edge;
-                    float reach = Math.min(w * .5f, baseWidth * (1f + .65f * spread));
-                    float vertical = topOnly ? (1f - v * v) : 1f;
-                    for (int x = 0; x < w; x++) {
-                        boolean isLeft = x < w * .5f;
-                        float distance = isLeft ? x + .5f : w - x - .5f;
-                        float fade = Math.max(0f, 1f - distance / reach);
-                        int alpha = Math.round(intensity * fade * vertical);
-                        pixels[y * w + x] = (alpha << 24) | (isLeft ? left : right);
-                    }
-                }
-                bitmap = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888);
-            }
-            @Override public void draw(Canvas canvas) {
-                if (bitmap != null) canvas.drawBitmap(bitmap, null, getBounds(), paint);
-            }
-            @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-            @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
-            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-        }
-
-        private static final class StripGlowDrawable extends Drawable {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final int[] colors;
-            private final int intensity;
-            private Shader[] glows = new Shader[0];
-
-            StripGlowDrawable(int[] colors, boolean dark) {
-                this.colors = colors;
-                intensity = dark ? 0x27 : 0x20;
-            }
-
-            @Override protected void onBoundsChange(android.graphics.Rect bounds) {
-                super.onBoundsChange(bounds);
-                if (bounds.isEmpty() || colors.length == 0) {
-                    glows = new Shader[0];
-                    return;
-                }
-                glows = new Shader[colors.length];
-                float cell = bounds.width() / (float) colors.length;
-                for (int i = 0; i < colors.length; i++) {
-                    int rgb = colors[i] & 0x00FFFFFF;
-                    android.graphics.RadialGradient gradient = new android.graphics.RadialGradient(
-                        0f, 0f, 1f, new int[] {rgb | (intensity << 24), rgb | ((intensity / 3) << 24), rgb},
-                        new float[] {0f, .55f, 1f}, Shader.TileMode.CLAMP);
-                    Matrix matrix = new Matrix();
-                    matrix.setScale(cell * .92f, bounds.height());
-                    matrix.postTranslate(bounds.left + cell * (i + .5f), bounds.bottom);
-                    gradient.setLocalMatrix(matrix);
-                    glows[i] = gradient;
-                }
-            }
-
-            @Override public void draw(Canvas canvas) {
-                for (Shader glow : glows) {
-                    paint.setShader(glow);
-                    canvas.drawRect(getBounds(), paint);
-                }
-                paint.setShader(null);
-            }
-            @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-            @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
-            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                null, new android.graphics.drawable.ColorDrawable(0xFFFFFFFF));
         }
 
         void setMusicCount(int count) {
@@ -3166,8 +3047,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 boolean active = UserConfig.getInstance(account).isPremium();
                 String summary = promo == null ? "" : promo.status_text;
                 setMetricText(premiumInfo, active
-                    ? org.telegram.messenger.OriGramSettingsStrings.premiumStatus(summary)
+                    ? org.telegram.messenger.OriGramSettingsStrings.premiumStatus(summary).replace('\n', ' ')
                     : ogText("no_subscription"));
+                fitPremiumSummary();
             }
         }
 
@@ -3192,21 +3074,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             for (Tile tile : tiles) tile.updateColors(tileColor, text, dark);
             for (CornerButton button : cornerButtons) button.updateColors(tileColor, text, dark);
-            for (SideGlowView glow : sideGlows) glow.updateColors(text, dark);
-            for (LinearLayout strip : actionStrips) {
-                int[] colors = new int[strip.getChildCount()];
-                for (int i = 0; i < colors.length; i++) {
-                    CornerButton button = (CornerButton) strip.getChildAt(i);
-                    colors[i] = iconTint(button.hue, text, dark);
-                }
-                strip.setBackground(new StripGlowDrawable(colors, dark));
-            }
+            for (CapsuleDivider divider : dividers) divider.setColor(mix(tileColor, text, .10f));
             if (freeFeaturesButton != null) {
-                freeFeaturesButton.setBackground(glowRipple(iconTint(0xFFB098E0, text, dark), text, dark, GLOW_WIDE_BOTTOM));
+                freeFeaturesButton.setBackground(shortcutRipple(text));
                 freeFeaturesButton.setTextColor(text);
             }
             updateBatteryButton();
             if (premiumInfo != null) premiumInfo.setTextColor(secondary);
+        }
+
+        private void fitPremiumSummary() {
+            if (premiumInfo == null || premiumInfo.getWidth() <= 0) return;
+            android.text.TextPaint measure = new android.text.TextPaint(premiumInfo.getPaint());
+            measure.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9,
+                getResources().getDisplayMetrics()));
+            int available = premiumInfo.getWidth() - premiumInfo.getCompoundPaddingLeft() - premiumInfo.getCompoundPaddingRight();
+            int lines = measure.measureText(premiumInfo.getText().toString()) <= available ? 1 : 2;
+            if (premiumInfo.getMaxLines() != lines) premiumInfo.setMaxLines(lines);
         }
 
         private void updateAutoUpdateButton() {
@@ -3307,10 +3191,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         }
 
-        private static int tileAccent(int hue, int text, boolean dark) {
-            return mix(mix(hue, 0xFF8599AE, .05f), text, dark ? .28f : .25f);
-        }
-
         private static int mix(int a, int b, float t) {
             return androidx.core.graphics.ColorUtils.blendARGB(a, b, t);
         }
@@ -3382,9 +3262,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 } else if (type == 14) {
                     premiumInfo = metric(context, 12);
                     premiumInfo.setSingleLine(false);
-                    premiumInfo.setMaxLines(2);
+                    premiumInfo.setMaxLines(1);
                     premiumInfo.setGravity(Gravity.CENTER);
                     if (Build.VERSION.SDK_INT >= 26) premiumInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    premiumInfo.addOnLayoutChangeListener((v, l, t, rr, b, ol, ot, orr, ob) -> {
+                        if (rr - l != orr - ol) fitPremiumSummary();
+                    });
                     addView(premiumInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 26,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL, inset, 33, inset, 0));
                 } else if (type == 13) {
@@ -3411,10 +3294,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             void updateColors(int surface, int text, boolean dark) {
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
                 setBackground(flatRipple(surface, ink, 19));
-                label.setTextColor(iconColorMode == ICON_MODE_MONOCHROME ? text : mix(text, surface, .10f));
+                label.setTextColor(text);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, surface, .30f));
-                    int meterColor = iconColorMode == ICON_MODE_MONOCHROME ? mix(surface, text, .72f) : iconTint(hue, text, dark);
+                    int meterColor = mix(surface, text, .72f);
                     storageMeter.setColors(mix(surface, text, .14f), meterColor);
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, surface, .30f));
