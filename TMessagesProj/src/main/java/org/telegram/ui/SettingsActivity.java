@@ -603,18 +603,70 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private TextView createIdentityCapsule(Context context, boolean phone) {
-        TextView view = phone ? new org.telegram.ui.Components.spoilers.SpoilersTextView(context, false, getResourceProvider()) : new TextView(context);
-        if (phone) {
-            org.telegram.ui.Components.spoilers.SpoilersTextView spoiler = (org.telegram.ui.Components.spoilers.SpoilersTextView) view;
-            spoiler.allowClickSpoilers = false;
-            spoiler.setRespectTextGravity(true);
-        }
+        TextView view = phone ? new HiddenPhoneLabel(context) : new TextView(context);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setPadding(dp(10), 0, dp(10), 0);
         return view;
+    }
+
+    // A compact centered label can use a BoringLayout or a horizontally
+    // scrolling single-line layout. Neither is required to expose the
+    // selection rectangles used by ordinary span-based spoilers.
+    private static final class HiddenPhoneLabel extends TextView {
+        private boolean hidden;
+        private org.telegram.ui.Components.spoilers.SpoilerEffect effect;
+
+        HiddenPhoneLabel(Context context) {
+            super(context);
+        }
+
+        void setPhone(String phone, boolean hidden) {
+            this.hidden = hidden;
+            // Keep only the formatted placeholder in the TextView while hidden.
+            String text = hidden ? phone.replaceAll("\\p{Nd}", "0") : phone;
+            if (!TextUtils.equals(getText(), text)) setText(text);
+            setContentDescription(hidden ? LocaleController.getString(R.string.PhoneHidden) : null);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (!hidden) {
+                super.onDraw(canvas);
+                return;
+            }
+            // Never call TextView.onDraw for the hidden digits, even when the
+            // particle bounds are not ready or the label is captured by ItemOptions.
+            if (getWidth() <= 0 || getHeight() <= 0 || TextUtils.isEmpty(getText())) return;
+            int contentLeft = getCompoundPaddingLeft();
+            int contentRight = getWidth() - getCompoundPaddingRight();
+            int contentWidth = contentRight - contentLeft;
+            if (contentWidth <= 0) return;
+            int width = Math.min(contentWidth, (int) Math.ceil(getPaint().measureText(getText().toString())));
+            Paint.FontMetricsInt fm = getPaint().getFontMetricsInt();
+            int top = Math.max(getExtendedPaddingTop(), getBaseline() + fm.ascent);
+            int bottom = Math.min(getHeight() - getExtendedPaddingBottom(), getBaseline() + fm.descent);
+            int left = contentLeft + (contentWidth - width) / 2;
+            if (width <= 0 || bottom <= top) return;
+            if (effect == null) {
+                effect = new org.telegram.ui.Components.spoilers.SpoilerEffect();
+                effect.setParentView(this);
+            }
+            android.graphics.Rect bounds = effect.getBounds();
+            if (bounds.left != left || bounds.top != top || bounds.right != left + width || bounds.bottom != bottom) {
+                effect.setBounds(left, top, left + width, bottom);
+                effect.updateMaxParticles();
+            }
+            effect.setColor(getCurrentTextColor());
+            // TextView's drawing canvas includes scroll offsets.
+            canvas.save();
+            canvas.translate(getScrollX(), getScrollY());
+            effect.draw(canvas);
+            canvas.restore();
+        }
     }
 
     private void showIdentityOptions(TextView anchor) {
@@ -700,7 +752,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         final String phone = user != null && !TextUtils.isEmpty(user.phone)
             ? PhoneFormat.getInstance().format("+" + user.phone) : "";
         final boolean hidden = user != null && !TextUtils.isEmpty(phone) && ProfileActivity.isOriPhoneHidden(currentAccount, user.id);
-        subtitleView.setText(hidden ? ProfileActivity.oriMaskedPhone(phone) : phone);
+        ((HiddenPhoneLabel) subtitleView).setPhone(phone, hidden);
         subtitleView.setVisibility(TextUtils.isEmpty(phone) ? View.GONE : View.VISIBLE);
     }
 
