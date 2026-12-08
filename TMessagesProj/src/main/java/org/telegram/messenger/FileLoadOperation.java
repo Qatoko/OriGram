@@ -67,23 +67,41 @@ public class FileLoadOperation {
     private boolean downloadTestSkipWarmupWindow;
     private int downloadTestPeers;
     private boolean downloadTestShared;
-    private static volatile Boolean downloadV9Enabled;
-    // Test flags are snapshotted for the process. Restart after changing flags.
-    static boolean isDownloadV9Enabled() {
-        Boolean enabled = downloadV9Enabled;
-        if (enabled == null) {
-            boolean value = false;
+    // V9.3 is the normal downloader. Legacy benchmark flags are ignored unless
+    // explicitly armed, so upgrades cannot inherit an old benchmark accidentally.
+    // Flags are snapshotted for the process; restart after changing them.
+    private static final class DownloadPolicy {
+        static final boolean BENCHMARK;
+        static final boolean V9;
+        static final boolean DIAGNOSTICS;
+
+        static {
+            boolean benchmark = false;
+            boolean v9 = true;
+            boolean diagnostics = false;
             try {
                 File dir = ApplicationLoader.applicationContext.getFilesDir();
-                value = new File(dir, "origram-download-test").exists()
-                        && new File(dir, "origram-download-v9").exists()
-                        && !new File(dir, "origram-download-auto").exists()
-                        && !new File(dir, "origram-download-sweep").exists();
+                benchmark = new File(dir, "origram-download-benchmark").exists()
+                        && new File(dir, "origram-download-test").exists();
+                if (benchmark) {
+                    v9 = new File(dir, "origram-download-v9").exists()
+                            && !new File(dir, "origram-download-auto").exists()
+                            && !new File(dir, "origram-download-sweep").exists();
+                }
+                diagnostics = benchmark || new File(dir, "origram-download-diagnostics").exists();
             } catch (Exception ignored) {
+                benchmark = false;
+                v9 = true;
+                diagnostics = false;
             }
-            downloadV9Enabled = enabled = value;
+            BENCHMARK = benchmark;
+            V9 = v9;
+            DIAGNOSTICS = diagnostics;
         }
-        return enabled;
+    }
+
+    static boolean isDownloadV9Enabled() {
+        return DownloadPolicy.V9;
     }
 
     // Global response accounting, stageQueue only. Includes excluded V7/V8 operations.
@@ -2642,7 +2660,7 @@ public class FileLoadOperation {
     }
 
     private int chooseDownloadTestChunk(FileLoadOperationStream requestedStream) {
-        if (!eligibleForDownloadTest() || requestedStream != null || supportsPreloading
+        if (!DownloadPolicy.BENCHMARK || !eligibleForDownloadTest() || requestedStream != null || supportsPreloading
                 || ungzip || webLocation != null || !(location instanceof TLRPC.TL_inputDocumentFileLocation)
                 || currentType != ConnectionsManager.FileTypeFile) {
             return 0;
@@ -2739,8 +2757,10 @@ public class FileLoadOperation {
     }
 
     private void downloadTestLog(String message) {
-        android.util.Log.i(DOWNLOAD_TEST_TAG, "id=" + Integer.toHexString(System.identityHashCode(this))
-                + " " + message);
+        if (DownloadPolicy.DIAGNOSTICS) {
+            android.util.Log.i(DOWNLOAD_TEST_TAG, "id=" + Integer.toHexString(System.identityHashCode(this))
+                    + " " + message);
+        }
     }
 
     private void resetDownloadTestWindow(long now) {
@@ -3109,30 +3129,37 @@ public class FileLoadOperation {
             return;
         }
         downloadTestInitialized = true;
-        try {
-            File dir = ApplicationLoader.applicationContext.getFilesDir();
-            if (!new File(dir, "origram-download-test").exists()) {
+        if (!DownloadPolicy.BENCHMARK) {
+            // Preserve the tested V9 shared/adaptive policy without requiring files
+            // in the application's private directory on production installs.
+            downloadTestShared = true;
+            downloadTestAdaptive = true;
+        } else {
+            try {
+                File dir = ApplicationLoader.applicationContext.getFilesDir();
+                if (!new File(dir, "origram-download-test").exists()) {
+                    return;
+                }
+                downloadTestAdaptive = new File(dir, "origram-adaptive-download").exists();
+                downloadTestAuto = new File(dir, "origram-download-auto").exists();
+                // The automatic A/B mode has a genuine native baseline even if the
+                // standalone adaptive flag was not also created.
+                if (downloadTestAuto) {
+                    downloadTestAdaptive = true;
+                }
+                downloadTestSweep = new File(dir, "origram-download-sweep").exists();
+                downloadTestShared = !downloadTestAuto && !downloadTestSweep
+                        && (new File(dir, "origram-download-v8").exists() || isDownloadV9Enabled());
+                if (downloadTestShared) {
+                    downloadTestAdaptive = true;
+                }
+                if (downloadTestSweep) {
+                    downloadTestAdaptive = false;
+                    downloadTestAuto = false;
+                }
+            } catch (Exception ignored) {
                 return;
             }
-            downloadTestAdaptive = new File(dir, "origram-adaptive-download").exists();
-            downloadTestAuto = new File(dir, "origram-download-auto").exists();
-            // The automatic A/B mode has a genuine native baseline even if the
-            // standalone adaptive flag was not also created.
-            if (downloadTestAuto) {
-                downloadTestAdaptive = true;
-            }
-            downloadTestSweep = new File(dir, "origram-download-sweep").exists();
-            downloadTestShared = !downloadTestAuto && !downloadTestSweep
-                    && (new File(dir, "origram-download-v8").exists() || isDownloadV9Enabled());
-            if (downloadTestShared) {
-                downloadTestAdaptive = true;
-            }
-            if (downloadTestSweep) {
-                downloadTestAdaptive = false;
-                downloadTestAuto = false;
-            }
-        } catch (Exception ignored) {
-            return;
         }
         downloadTestActive = true;
         downloadTestBaseline = currentMaxDownloadRequests;
@@ -3646,8 +3673,10 @@ public class FileLoadOperation {
             requestInfo.forceSmallChunk = forceSmallChunk;
             if (isDownloadV9Enabled()) {
                 noteV93MediaRequest();
-                requestInfo.v9SentAt = SystemClock.elapsedRealtime();
-                requestInfo.v9TrafficClass = isV9PlaybackRequest() ? 2 : isV9OrdinaryLargeDownload() ? 1 : 0;
+                if (DownloadPolicy.DIAGNOSTICS) {
+                    requestInfo.v9SentAt = SystemClock.elapsedRealtime();
+                    requestInfo.v9TrafficClass = isV9PlaybackRequest() ? 2 : isV9OrdinaryLargeDownload() ? 1 : 0;
+                }
             }
             if (downloadTestActive) {
                 requestInfo.downloadTestSentAt = SystemClock.elapsedRealtime();
