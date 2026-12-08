@@ -70,6 +70,7 @@ import org.telegram.messenger.BirthdayController;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatThemeController;
 import org.telegram.messenger.Emoji;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLoader;
@@ -110,6 +111,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.SettingsSearchCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.StarRatingView;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -137,6 +139,7 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.voip.VoIPHelper;
 import org.telegram.ui.Stars.StarsController;
+import org.telegram.ui.Stars.StarGiftSheet;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.Stories.recorder.DualCameraView;
@@ -228,6 +231,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
     private TextView titleView;
+    private StarRatingView titleRatingView;
+    private ImageView titleStatusView;
+    private SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow titleStatusPopup;
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable titleStatusDrawable;
     private Drawable titlePremiumDrawable;
     private TextView subtitleView;
@@ -273,6 +279,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .add(NotificationCenter.profileMusicUpdated)
             .add(NotificationCenter.premiumPromoUpdated)
             .add(NotificationCenter.currentUserPremiumStatusChanged)
+            .add(NotificationCenter.userInfoDidLoad)
             .add(NotificationCenter.newSessionReceived)
             .add(NotificationCenter.newSuggestionsAvailable);
 
@@ -547,18 +554,37 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer.addView(avatarProgressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         showAvatarProgress(false, false);
 
+        final LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER);
+
+        titleRatingView = new StarRatingView(context);
+        titleRatingView.setResourcesProvider(getResourceProvider());
+        titleRatingView.setOnClickListener(v -> {
+            final long selfId = getUserConfig().getClientUserId();
+            ProfileActivity.showStarRatingBottomSheet(getContext(),
+                    getMessagesController().getUserFull(selfId), currentAccount, selfId, getResourceProvider());
+        });
+        titleRatingView.setVisibility(View.GONE);
+        titleRow.addView(titleRatingView, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
         titleView = new TextView(context);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setPadding(dp(6), 0, dp(6), 0);
-        titleView.setCompoundDrawablePadding(dp(4));
+        titleView.setPadding(dp(2), 0, dp(2), 0);
+        titleRow.addView(titleView, new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 1f));
+
+        titleStatusView = new ImageView(context);
+        titleStatusView.setScaleType(ImageView.ScaleType.CENTER);
+        titleStatusView.setContentDescription(getString(R.string.AccDescrPremium));
         titleStatusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(
-                titleView, dp(24), AnimatedEmojiDrawable.CACHE_TYPE_EMOJI_STATUS);
+                titleStatusView, dp(24), AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD);
+        titleStatusView.setImageDrawable(titleStatusDrawable);
         final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable status = titleStatusDrawable;
-        titleView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+        titleStatusView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(@NonNull View v) {
                 status.attach();
@@ -567,10 +593,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onViewDetachedFromWindow(@NonNull View v) {
                 status.detach();
+                dismissTitleStatusPopup();
             }
         });
+        titleStatusView.setOnClickListener(v -> showTitleStatusSelect());
+        titleStatusView.setVisibility(View.GONE);
         titlePremiumDrawable = null;
-        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12 + SETTINGS_NAME_OFFSET, 16, 0));
+        titleRow.addView(titleStatusView, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        topView.addView(titleRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12 + SETTINGS_NAME_OFFSET - 2, 16, 0));
 
         LinearLayout identityRow = new LinearLayout(context);
         identityRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -617,6 +647,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFragmentDestroy() {
+        dismissTitleStatusPopup();
         stopOrigramStatus();
         super.onFragmentDestroy();
         if (observersGroup != null) {
@@ -637,6 +668,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (oriSettingsMosaic != null) oriSettingsMosaic.refreshAccountDetails(currentAccount);
             if (id == NotificationCenter.currentUserPremiumStatusChanged) {
                 updateTitleStatus(getUserConfig().getCurrentUser());
+            }
+        } else if (id == NotificationCenter.userInfoDidLoad) {
+            if (account == currentAccount && args.length > 0 && args[0] instanceof Long
+                    && ((Long) args[0]) == getUserConfig().getClientUserId()) {
+                updateTitleRating();
             }
         } else if (id == NotificationCenter.musicListLoaded) {
             if (mosaicMusicList != null && args.length > 0 && args[0] == mosaicMusicList) {
@@ -844,6 +880,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void setInfo(TLRPC.User user) {
         if (avatarView == null) return;
         updateTitleStatus(user);
+        updateTitleRating();
         if (avatarUploadingRequest != -1) return;
 
         avatarDrawable.setInfo(user);
@@ -861,28 +898,132 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateMosaicProfileBackground();
     }
 
+    private void updateTitleRating() {
+        if (titleRatingView == null) return;
+        final TLRPC.UserFull info = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        final boolean visible = info != null && info.stars_rating != null;
+        titleRatingView.set(visible ? info.stars_rating : null);
+        titleRatingView.setVisibility(visible ? View.VISIBLE : View.GONE);
+        titleRatingView.setVisibility(visible);
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        MessagesController.PeerColor color = user == null ? null : MessagesController.PeerColor.fromCollectible(user.emoji_status);
+        if (color == null && user != null && getMessagesController().profilePeerColors != null) {
+            color = getMessagesController().profilePeerColors.getColor(UserObject.getProfileColorId(user));
+        }
+        titleRatingView.updateColors(color);
+    }
+
     private void updateTitleStatus(TLRPC.User user) {
-        if (titleView == null || titleStatusDrawable == null) return;
+        if (titleStatusView == null || titleStatusDrawable == null) return;
         titleStatusDrawable.setCurrentAccount(currentAccount);
         titleStatusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
         final Long emojiId = UserObject.getEmojiStatusDocumentId(user);
+        final boolean premium = user != null && getMessagesController().isPremiumUser(user);
+        final boolean animated = !titleStatusDrawable.isEmpty() && titleStatusView.isShown();
         if (emojiId != null) {
-            titleStatusDrawable.set(emojiId, false);
-        } else if (user != null && user.premium) {
+            titleStatusDrawable.set(emojiId, animated);
+            titleStatusDrawable.setParticles(user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible, animated);
+        } else if (premium) {
             if (titlePremiumDrawable == null) {
                 titlePremiumDrawable = titleView.getResources().getDrawable(R.drawable.msg_premium_liststar).mutate();
             }
-            titleStatusDrawable.set(titlePremiumDrawable, false);
+            titleStatusDrawable.set(titlePremiumDrawable, animated);
+            titleStatusDrawable.setParticles(false, animated);
         } else {
             titleStatusDrawable.set((Drawable) null, false);
+            titleStatusDrawable.setParticles(false, false);
         }
-        // A relative compound drawable keeps the entire name + status group
-        // centered, follows RTL, and preserves the existing name options menu.
-        final Drawable end = titleStatusDrawable.isEmpty() ? null : titleStatusDrawable;
-        if (titleView.getCompoundDrawablesRelative()[2] != end) {
-            titleView.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, end, null);
+        titleStatusView.setVisibility(titleStatusDrawable.isEmpty() ? View.GONE : View.VISIBLE);
+        titleStatusView.setClickable(premium);
+        titleStatusView.invalidate();
+    }
+
+    private void dismissTitleStatusPopup() {
+        if (titleStatusPopup != null) {
+            final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow popup = titleStatusPopup;
+            titleStatusPopup = null;
+            popup.dismiss();
         }
-        titleView.invalidate();
+    }
+
+    private void showTitleStatusSelect() {
+        final TLRPC.User user = getUserConfig().getCurrentUser();
+        if (titleStatusPopup != null || user == null || !getMessagesController().isPremiumUser(user)
+                || getContext() == null || fragmentView == null || !titleStatusView.isShown()) return;
+        final int[] anchor = new int[2];
+        final int[] root = new int[2];
+        titleStatusView.getLocationOnScreen(anchor);
+        fragmentView.getLocationOnScreen(root);
+        final int centerX = anchor[0] - root[0] + titleStatusView.getWidth() / 2;
+        final int centerY = anchor[1] - root[1] + titleStatusView.getHeight() / 2;
+        final int popupWidth = (int) Math.min(dp(340 - 16), fragmentView.getWidth() * .95f);
+        final int xoff = MathUtils.clamp(centerX - popupWidth / 2, 0, Math.max(0, fragmentView.getWidth() - popupWidth));
+        final int yoff = centerY - fragmentView.getHeight() - dp(16);
+        final SelectAnimatedEmojiDialog picker = new SelectAnimatedEmojiDialog(this, getContext(), true,
+                Math.max(0, centerX - xoff), SelectAnimatedEmojiDialog.TYPE_EMOJI_STATUS, true, getResourceProvider(), 16) {
+            @Override
+            protected boolean willApplyEmoji(View view, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
+                if (gift != null) {
+                    final TL_stars.SavedStarGift saved = StarsController.getInstance(currentAccount).findUserStarGift(gift.id);
+                    return saved == null || MessagesController.getGlobalMainSettings().getInt("statusgiftpage", 0) >= 2;
+                }
+                return true;
+            }
+
+            @Override
+            protected void onEmojiSelected(View view, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
+                final TLRPC.EmojiStatus status;
+                if (gift != null) {
+                    final TL_stars.SavedStarGift saved = StarsController.getInstance(currentAccount).findUserStarGift(gift.id);
+                    if (saved != null && MessagesController.getGlobalMainSettings().getInt("statusgiftpage", 0) < 2) {
+                        MessagesController.getGlobalMainSettings().edit().putInt("statusgiftpage",
+                                MessagesController.getGlobalMainSettings().getInt("statusgiftpage", 0) + 1).apply();
+                        dismissTitleStatusPopup();
+                        new StarGiftSheet(SettingsActivity.this.getContext(), currentAccount,
+                                getUserConfig().getClientUserId(), getResourceProvider()).set(saved, null).setupWearPage().show();
+                        return;
+                    }
+                    final TLRPC.TL_inputEmojiStatusCollectible collectible = new TLRPC.TL_inputEmojiStatusCollectible();
+                    collectible.collectible_id = gift.id;
+                    if (until != null) {
+                        collectible.flags |= 1;
+                        collectible.until = until;
+                    }
+                    status = collectible;
+                } else if (documentId == null) {
+                    status = new TLRPC.TL_emojiStatusEmpty();
+                } else {
+                    final TLRPC.TL_emojiStatus emoji = new TLRPC.TL_emojiStatus();
+                    emoji.document_id = documentId;
+                    if (until != null) {
+                        emoji.flags |= 1;
+                        emoji.until = until;
+                    }
+                    status = emoji;
+                }
+                getMessagesController().updateEmojiStatus(status, gift);
+                updateTitleStatus(getUserConfig().getCurrentUser());
+                dismissTitleStatusPopup();
+            }
+        };
+        picker.setExpireDateHint(DialogObject.getEmojiStatusUntil(user.emoji_status));
+        if (user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible && UserObject.getEmojiStatusDocumentId(user) != null) {
+            picker.setSelected(((TLRPC.TL_emojiStatusCollectible) user.emoji_status).collectible_id);
+        } else {
+            picker.setSelected(UserObject.getEmojiStatusDocumentId(user));
+        }
+        picker.setSaveState(3);
+        picker.setScrimDrawable(titleStatusDrawable, titleStatusView);
+        titleStatusPopup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(picker,
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
+            @Override
+            public void dismiss() {
+                super.dismiss();
+                if (titleStatusPopup == this) titleStatusPopup = null;
+            }
+        };
+        titleStatusPopup.showAsDropDown(fragmentView, xoff, yoff, Gravity.TOP | Gravity.LEFT);
+        titleStatusPopup.dimBehind();
     }
 
     private void refreshOriPhone(TLRPC.User user) {
@@ -1998,6 +2139,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void updateColors() {
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         updateTitleStatus(getUserConfig().getCurrentUser());
+        updateTitleRating();
         final int identityText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
         for (TextView view : new TextView[] { subtitleView, usernameView }) {
             view.setTextColor(identityText);
@@ -2076,6 +2218,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             simpleActionBar.setMenuGlass(settingsButtonsGlass.menuFactory, settingsButtonsGlass.menuSource);
         }
         setInfo(getUserConfig().getCurrentUser());
+        getMessagesController().loadFullUser(getUserConfig().getCurrentUser(), classGuid, true);
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         getMessagesController().checkPeerColors(false);
         updateMosaicProfileBackground();
@@ -2106,6 +2249,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onPause() {
+        dismissTitleStatusPopup();
         stopOrigramStatus();
         super.onPause();
     }
