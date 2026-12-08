@@ -502,13 +502,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12, 16, 0));
+        titleView.setPadding(dp(6), 0, dp(6), 0);
+        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12, 16, 0));
 
         LinearLayout identityRow = new LinearLayout(context);
         identityRow.setOrientation(LinearLayout.HORIZONTAL);
         identityRow.setGravity(Gravity.CENTER);
         subtitleView = createIdentityCapsule(context, true);
         usernameView = createIdentityCapsule(context, false);
+        titleView.setOnClickListener(v -> showIdentityOptions(titleView));
+        subtitleView.setOnClickListener(v -> showIdentityOptions(subtitleView));
+        usernameView.setOnClickListener(v -> showIdentityOptions(usernameView));
         identityRow.addView(subtitleView, new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f));
         LinearLayout.LayoutParams usernameParams = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f);
         usernameParams.setMarginStart(dp(5));
@@ -611,6 +615,62 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setPadding(dp(10), 0, dp(10), 0);
         return view;
+    }
+
+    private void showIdentityOptions(TextView anchor) {
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        if (user == null || getParentActivity() == null || !anchor.isShown()) return;
+
+        final boolean phone = anchor == subtitleView;
+        final boolean username = anchor == usernameView;
+        String publicUsername = UserObject.getPublicUsername(user);
+        final String value = phone ? user.phone
+                : username ? (TextUtils.isEmpty(publicUsername) ? null : "@" + publicUsername)
+                : UserObject.getUserName(user);
+        final int copied = phone ? R.string.PhoneCopied
+                : username ? R.string.UsernameCopied : R.string.TextCopied;
+        final ItemOptions options = ItemOptions.makeOptions(this, anchor);
+        options.setStableScrimFade();
+        options.setLongPressSelectionEnabled(false);
+        options.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        // Highlight just the tapped label, not the whole header/identity row.
+        options.setScrimViewBackground(Theme.createRoundRectDrawable(dp(18),
+                getThemedColor(Theme.key_windowBackgroundWhite)));
+        options.setViewAdditionalOffsets(dp(4), dp(2), dp(4), dp(2));
+        if (!TextUtils.isEmpty(value)) {
+            options.add(R.drawable.msg_copy, getString(username ? R.string.ProfileCopyUsername : R.string.Copy), () -> {
+                // In particular, never copy the masked zeros from subtitleView.
+                if (AndroidUtilities.addToClipboard(value)) {
+                    BulletinFactory.of(this).createCopyBulletin(getString(copied)).show();
+                }
+            });
+        }
+        options.add(phone ? R.drawable.menu_storage_path : R.drawable.msg_edit,
+                getString(phone ? R.string.ProfilePhoneEdit : username ? R.string.ProfileUsernameEdit : R.string.EditName),
+                () -> {
+                    if (phone) {
+                        presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
+                    } else if (username) {
+                        presentFragment(new ChangeUsernameActivity());
+                    } else {
+                        presentFragment(new ChangeNameActivity(getResourceProvider()));
+                    }
+                });
+        if (phone && !TextUtils.isEmpty(user.phone)) {
+            boolean hidden = ProfileActivity.isOriPhoneHidden(currentAccount, user.id);
+            boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+            options.add(R.drawable.msg_archive_hide,
+                    hidden ? (ru ? "Показать номер" : "Show number") : (ru ? "Скрыть номер" : "Hide number"), () -> {
+                        TLRPC.User current = getUserConfig().getCurrentUser();
+                        if (current == null || current.id != user.id) return;
+                        getMessagesController().getMainSettings().edit()
+                                .putBoolean("origram_hide_profile_phone_" + current.id,
+                                        !ProfileActivity.isOriPhoneHidden(currentAccount, current.id)).apply();
+                        getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_PHONE);
+                        refreshOriPhone(current);
+                    });
+        }
+        options.show();
     }
 
     public void setInfo() {
@@ -1707,7 +1767,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
-        refreshOriPhone(getUserConfig().getCurrentUser());
+        setInfo(getUserConfig().getCurrentUser());
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         getMessagesController().checkPeerColors(false);
         updateMosaicProfileBackground();
