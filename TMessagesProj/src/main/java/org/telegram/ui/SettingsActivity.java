@@ -184,6 +184,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         origramStatusVisible = false;
         OriGramSystemIconInstaller.removeUpdateListener(origramStatusChanged);
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
+        AndroidUtilities.cancelRunOnUIThread(mosaicDeviceExpiry);
     }
 
     private ActionBarMenuItem searchItem, otherItem;
@@ -198,8 +199,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ImageLocation uploadingImageLocation;
 
     private MosaicProfileHeader topView;
-    private int mosaicDeviceCount = -1;
+    private static final long MOSAIC_NEW_DEVICE_SECONDS = 24 * 60 * 60;
+    private long[] mosaicDeviceCreated;
     private boolean mosaicDevicesLoading;
+    private boolean mosaicDevicesRefreshPending;
+    private final Runnable mosaicDeviceExpiry = this::updateMosaicDeviceCount;
     private int mosaicStatusBarInset;
     private OriSettingsMosaic oriSettingsMosaic;
     private FrameLayout avatarContainer;
@@ -367,7 +371,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
             this::openMosaicInterface, this::openMosaicMusic, this::openMosaicRecording,
             () -> presentSettingFragment(new PrivacyUsersActivity()));
-        oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
+        updateMosaicDeviceCount();
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
             @Override
             public void onDraw(Canvas canvas) {
@@ -581,7 +585,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void refreshMosaicDevices() {
-        if (mosaicDevicesLoading) return;
+        if (mosaicDevicesLoading) {
+            mosaicDevicesRefreshPending = true;
+            return;
+        }
         mosaicDevicesLoading = true;
         org.telegram.tgnet.tl.TL_account.getAuthorizations request = new org.telegram.tgnet.tl.TL_account.getAuthorizations();
         int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -589,11 +596,45 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (response instanceof org.telegram.tgnet.tl.TL_account.authorizations) {
                 org.telegram.tgnet.tl.TL_account.authorizations authorizations =
                     (org.telegram.tgnet.tl.TL_account.authorizations) response;
-                mosaicDeviceCount = authorizations.authorizations.size();
-                if (oriSettingsMosaic != null) oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
+                mosaicDeviceCreated = new long[authorizations.authorizations.size()];
+                for (int i = 0; i < mosaicDeviceCreated.length; i++) {
+                    mosaicDeviceCreated[i] = authorizations.authorizations.get(i).date_created;
+                }
+                updateMosaicDeviceCount();
+            }
+            if (mosaicDevicesRefreshPending) {
+                mosaicDevicesRefreshPending = false;
+                if (origramStatusVisible) refreshMosaicDevices();
             }
         }));
         getConnectionsManager().bindRequestToGuid(requestId, classGuid);
+    }
+
+    private void updateMosaicDeviceCount() {
+        AndroidUtilities.cancelRunOnUIThread(mosaicDeviceExpiry);
+        if (mosaicDeviceCreated == null) {
+            if (oriSettingsMosaic != null) oriSettingsMosaic.setDeviceCount(-1, 0);
+            return;
+        }
+        long now = getConnectionsManager().getCurrentTime();
+        long nextExpiry = Long.MAX_VALUE;
+        int recent = 0;
+        for (long created : mosaicDeviceCreated) {
+            if (created <= 0) continue;
+            long expiry = created + MOSAIC_NEW_DEVICE_SECONDS;
+            if (expiry > now) {
+                recent++;
+                nextExpiry = Math.min(nextExpiry, expiry);
+            }
+        }
+        if (oriSettingsMosaic != null) {
+            oriSettingsMosaic.setDeviceCount(mosaicDeviceCreated.length - recent, recent);
+        }
+        // Reclassify at the next actual anniversary without polling the network.
+        // On resume the cached timestamps are re-evaluated immediately.
+        if (origramStatusVisible && nextExpiry != Long.MAX_VALUE) {
+            AndroidUtilities.runOnUIThread(mosaicDeviceExpiry, Math.max(1000L, (nextExpiry - now) * 1000L));
+        }
     }
 
     private TextView createIdentityCapsule(Context context, boolean phone) {
@@ -1883,6 +1924,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         getMessagesController().checkPeerColors(false);
         updateMosaicProfileBackground();
         origramStatusVisible = true;
+        updateMosaicDeviceCount();
         refreshMosaicDevices();
         refreshMosaicMusic();
         if (getMessagesController().totalBlockedCount < 0) getMessagesController().getBlockedPeers(true);
@@ -2345,13 +2387,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Six standalone capsules: 494dp content + 30dp gaps + 16dp padding.
-        static final int HEIGHT_DP = 540;
+        // Six standalone capsules: 502dp content + 30dp gaps + 16dp padding.
+        static final int HEIGHT_DP = 548;
+        private static final int FREE_FEATURES_HEIGHT = 44;
+        private static final int PREMIUM_HEIGHT = 108;
         private static final int PERSONALIZATION_HEIGHT = 108;
         private static final int SHORTCUT_HEIGHT = 48;
         private static final int SIDE_WIDTH = 64;
         private static final int GLYPH_SIZE = 24;
-        private static final int DIVIDER_NONE = 0, DIVIDER_SHORT = 1, DIVIDER_WIDE = 2;
+        // Keep persisted wide = 2; migrate the former short option to wide.
+        private static final int DIVIDER_NONE = 0, DIVIDER_WIDE = 2;
         private static final int GAP = 6;
         private final Theme.ResourcesProvider resourcesProvider;
         private final ArrayList<Tile> tiles = new ArrayList<>();
@@ -2374,6 +2419,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final Runnable openDevices;
         private TextView storageInfo;
         private StorageMeter storageMeter;
+        private long storageFree, storageTotal;
+        // Device-wide package statistics are shared across account switches.
+        // All cache fields below are accessed on the UI thread.
+        private static long appStorageBytes = -1;
+        private static long appStorageLastQuery = -1;
+        private static boolean appStorageQueryRunning;
+        private static final ArrayList<java.lang.ref.WeakReference<OriSettingsMosaic>> appStorageListeners = new ArrayList<>();
         private TextView versionStatus;
         private TextView updateBadge;
         private static final String DIVIDER_MODE = "settings_divider_mode";
@@ -2390,7 +2442,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             this.openDevices = openDevices;
             dividerMode = context.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
                     .getInt(DIVIDER_MODE, DIVIDER_WIDE);
-            if (dividerMode < DIVIDER_NONE || dividerMode > DIVIDER_WIDE) dividerMode = DIVIDER_WIDE;
+            if (dividerMode != DIVIDER_NONE) dividerMode = DIVIDER_WIDE;
             setOrientation(VERTICAL);
             // Telegram disables platform RTL; keep physical layouts LTR and mirror explicitly.
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -2444,10 +2496,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             freeFeaturesButton.setClickable(true);
             freeFeaturesButton.setFocusable(true);
             freeFeaturesButton.setOnClickListener(v -> showFutureSection(ogText("free_features"), ogText("features_description")));
-            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.BOTTOM));
+            // Keep the upper area and divider at their original positions.
+            // Expand the lower action downward by extending the entire capsule.
+            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, FREE_FEATURES_HEIGHT, Gravity.BOTTOM));
             addDivider(premiumGroup, false, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1,
-                Gravity.BOTTOM, 0, 0, 0, 36));
-            addWeighted(row(100), premiumGroup, 1f, false);
+                Gravity.BOTTOM, 0, 0, 0, FREE_FEATURES_HEIGHT));
+            addWeighted(row(PREMIUM_HEIGHT), premiumGroup, 1f, false);
 
             Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
             CornerButton fun = cornerButton(21, 0xFFD6B66C, ogText("fun"), false, true,
@@ -2543,12 +2597,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void showDividerChoices() {
             String[] labels = dividerLabels();
-            CharSequence[] choices = {labels[1], labels[2], labels[3]};
-            choices[dividerMode] = "✓  " + choices[dividerMode];
+            CharSequence[] choices = {labels[1], labels[3]};
+            int selected = dividerMode == DIVIDER_NONE ? 0 : 1;
+            choices[selected] = "✓  " + choices[selected];
             AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
             builder.setTitle(labels[0]);
             builder.setItems(choices, (dialog, index) -> {
-                dividerMode = index;
+                dividerMode = index == 0 ? DIVIDER_NONE : DIVIDER_WIDE;
                 getContext().getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
                     .edit().putInt(DIVIDER_MODE, dividerMode).apply();
                 for (CapsuleDivider divider : dividers) divider.invalidate();
@@ -2679,7 +2734,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             group.addView(strip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, SHORTCUT_HEIGHT, Gravity.BOTTOM));
             // The storage meter already separates the two regions in System.
             if (main.type != 9) addDivider(group, false,
-                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, SHORTCUT_HEIGHT));
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, SHORTCUT_HEIGHT + 5));
             return group;
         }
 
@@ -2717,7 +2772,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override protected void onDraw(Canvas canvas) {
                 if (dividerMode == DIVIDER_NONE) return;
                 float length = vertical ? getHeight() : getWidth();
-                float inset = dividerMode == DIVIDER_SHORT ? length * .30f : Math.min(dp(8), length * .20f);
+                float inset = Math.min(dp(8), length * .20f);
                 if (vertical) {
                     canvas.drawRect(0, inset, getWidth(), length - inset, paint);
                 } else {
@@ -2959,8 +3014,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (musicButton != null) musicButton.setValue(count < 0 ? "" : Integer.toString(count));
         }
 
-        void setDeviceCount(int count) {
-            if (deviceButton != null) deviceButton.setValue(count < 0 ? "" : Integer.toString(count));
+        void setDeviceCount(int established, int recent) {
+            if (deviceButton == null) return;
+            String value = established < 0 ? "" : recent > 0
+                ? established + "+" + recent : Integer.toString(established);
+            deviceButton.setValue(value);
         }
 
         private TextView[] accountMetricViews() {
@@ -3150,13 +3208,68 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 long free = stat.getAvailableBytes();
                 if (total <= 0) throw new IllegalStateException();
                 storageMeter.setFraction(Math.max(0f, Math.min(1f, 1f - (float) free / total)));
-                setMetricText(storageInfo, ogText("storage_free", formatStorageSize(free), formatStorageSize(total)));
+                storageFree = free;
+                storageTotal = total;
+                updateStorageSummary();
                 storageInfo.setVisibility(View.VISIBLE);
                 storageMeter.setVisibility(View.VISIBLE);
+                refreshAppStorage();
             } catch (Exception e) {
                 storageInfo.setVisibility(View.INVISIBLE);
                 storageMeter.setVisibility(View.INVISIBLE);
             }
+        }
+
+        private void updateStorageSummary() {
+            if (storageInfo == null || storageTotal <= 0) return;
+            String value = ogText("storage_free", formatStorageSize(storageFree), formatStorageSize(storageTotal));
+            if (appStorageBytes >= 0) value += " (OriGram " + formatStorageSize(appStorageBytes) + ")";
+            setMetricText(storageInfo, value);
+        }
+
+        private void refreshAppStorage() {
+            if (Build.VERSION.SDK_INT < 26) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!appStorageQueryRunning && appStorageLastQuery >= 0 && now - appStorageLastQuery < 30_000L) return;
+            for (int i = appStorageListeners.size() - 1; i >= 0; i--) {
+                OriSettingsMosaic listener = appStorageListeners.get(i).get();
+                if (listener == null || listener == this) appStorageListeners.remove(i);
+            }
+            appStorageListeners.add(new java.lang.ref.WeakReference<>(this));
+            if (appStorageQueryRunning) return;
+            appStorageQueryRunning = true;
+            appStorageLastQuery = now;
+            Context context = getContext().getApplicationContext();
+            // The OS knows the installed package's code and data sizes. Query
+            // our own package, which does not require usage-access permission.
+            // dataBytes already includes cacheBytes, so do not add cache twice.
+            org.telegram.messenger.Utilities.cacheClearQueue.postRunnable(() -> {
+                long measured = -1;
+                try {
+                    android.os.storage.StorageManager storage = context.getSystemService(android.os.storage.StorageManager.class);
+                    android.app.usage.StorageStatsManager stats = context.getSystemService(android.app.usage.StorageStatsManager.class);
+                    if (storage != null && stats != null) {
+                        java.util.UUID volume = storage.getUuidForPath(context.getFilesDir());
+                        android.app.usage.StorageStats result = stats.queryStatsForPackage(volume,
+                            context.getPackageName(), android.os.Process.myUserHandle());
+                        measured = result.getAppBytes() + result.getDataBytes();
+                    }
+                } catch (Exception e) {
+                    // Unsupported volumes or unavailable stats: keep the
+                    // free-space meter usable without inventing a package size.
+                    FileLog.e(e);
+                }
+                final long bytes = measured;
+                AndroidUtilities.runOnUIThread(() -> {
+                    appStorageQueryRunning = false;
+                    if (bytes >= 0) appStorageBytes = bytes;
+                    for (java.lang.ref.WeakReference<OriSettingsMosaic> reference : appStorageListeners) {
+                        OriSettingsMosaic listener = reference.get();
+                        if (listener != null) listener.updateStorageSummary();
+                    }
+                    appStorageListeners.clear();
+                });
+            });
         }
 
         private static final class StorageMeter extends View {
@@ -3252,7 +3365,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
                 if (type == 9) {
                     storageInfo = metric(context, 11);
-                    if (Build.VERSION.SDK_INT >= 26) storageInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+                    if (Build.VERSION.SDK_INT >= 26) storageInfo.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
                     storageInfo.setGravity(Gravity.CENTER);
                     addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 17,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL, 10, 32, 10, 0));
