@@ -3623,13 +3623,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 14: // star
                         addPath("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z");
                         break;
-                    case 15: // life-buoy
+                    case 15: // circle-help
                         addCircle(12f, 12f, 10f, false);
-                        addPath("m4.93 4.93 4.24 4.24");
-                        addPath("m14.83 9.17 4.24-4.24");
-                        addPath("m14.83 14.83 4.24 4.24");
-                        addPath("m9.17 14.83-4.24 4.24");
-                        addCircle(12f, 12f, 4f, false);
+                        addPath("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3");
+                        addPath("M12 17h.01");
                         break;
                     case 16: // folder
                         addPath("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z");

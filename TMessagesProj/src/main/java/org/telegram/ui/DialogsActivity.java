@@ -7465,15 +7465,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         sheet.setOriGramDragHandle(true);
         sheet.setCanDismissWithSwipe(false);
         sheet.setCanDismissWithTouchOutside(false);
+        // Keep the appearance unchanged, but swallow gestures that started
+        // while the sheet was appearing (even if their UP comes later).
+        final long[] actionsUnlockAt = {Long.MAX_VALUE};
+        View.OnTouchListener openingGuard = (v, event) ->
+            event.getDownTime() < actionsUnlockAt[0];
+        hide.setOnTouchListener(openingGuard);
+        settings.setOnTouchListener(openingGuard);
         hide.setOnClickListener(v -> {
+            if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
             MessagesController.getGlobalNotificationsSettings().edit().putBoolean(preference, true).commit();
             sheet.dismiss();
         });
         settings.setOnClickListener(v -> {
+            if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
             sheet.dismiss();
             openSettings.run();
         });
         if (showDialog(sheet) != null) {
+            actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1000L;
             // BaseFragment.showDialog enables outside cancellation, so turn it off afterwards.
             sheet.setCanceledOnTouchOutside(false);
             sheet.setCancelable(false);
