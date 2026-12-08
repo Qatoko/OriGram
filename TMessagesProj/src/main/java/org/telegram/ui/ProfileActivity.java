@@ -18240,13 +18240,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void showStarRatingBottomSheet(View ignoreView) {
-        final Context context = getContext();
-        final TLRPC.UserFull userFull = getUserInfo();
+        showStarRatingBottomSheet(getContext(), getUserInfo(), currentAccount, getDialogId(), resourcesProvider);
+    }
+
+    // Shared with the settings profile header so both entry points show the same native sheet.
+    static void showStarRatingBottomSheet(Context context, TLRPC.UserFull userFull, int currentAccount,
+                                          long dialogId, Theme.ResourcesProvider resourcesProvider) {
+        if (context == null) return;
         if (userFull == null || userFull.stars_rating == null) {
             return;
         }
 
-        BottomSheet.Builder b = new BottomSheet.Builder(getContext());
+        BottomSheet.Builder b = new BottomSheet.Builder(context);
         Runnable dismiss = b.getDismissRunnable();
 
         final LinearLayout linearLayout = new LinearLayout(context);
@@ -18256,8 +18261,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         final LimitPreviewView limitPreviewView;
         {
-            limitPreviewView = new LimitPreviewView(getContext(), R.drawable.filled_rating_crown, 0, 0, resourcesProvider);
-            limitPreviewView.setHideNegativeValues(getDialogId() != UserConfig.getInstance(currentAccount).getClientUserId());
+            limitPreviewView = new LimitPreviewView(context, R.drawable.filled_rating_crown, 0, 0, resourcesProvider);
+            limitPreviewView.setHideNegativeValues(dialogId != UserConfig.getInstance(currentAccount).getClientUserId());
             limitPreviewView.setStarRating(userFull.stars_rating);
             limitPreviewView.setTranslationY(-dp(14));
             linearLayout.addView(limitPreviewView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 20, 0, 10));
@@ -18304,7 +18309,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     .start();
             };
 
-            final boolean isSelf = getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId();
+            final boolean isSelf = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
 
             final long dcurrent = userFull.stars_rating.stars;
             final long dpoints = userFull.stars_my_pending_rating != null ? userFull.stars_my_pending_rating.stars - userFull.stars_rating.stars : 0;
@@ -18318,7 +18323,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (isSelf) {
                     textView[0].setText(AndroidUtilities.replaceTags(formatPluralStringComma("StarRatingLevelNegativeYou", (int) debt)));
                 } else {
-                    textView[0].setText(AndroidUtilities.replaceTags(formatString(R.string.StarRatingLevelNegativeOther, DialogObject.getName(getDialogId()))));
+                    textView[0].setText(AndroidUtilities.replaceTags(formatString(R.string.StarRatingLevelNegativeOther, DialogObject.getName(dialogId))));
                 }
             } else {
                 sb = new SpannableStringBuilder();
@@ -18368,7 +18373,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userFull.id == UserConfig.getInstance(currentAccount).getClientUserId()) {
             titleView2.setText(AndroidUtilities.replaceTags(LocaleController.getString(R.string.StarRatingSelfDescription)));
         } else {
-            titleView2.setText(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.StarRatingDescription, DialogObject.getName(getDialogId()))));
+            titleView2.setText(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.StarRatingDescription, DialogObject.getName(dialogId))));
         }
         titleView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         ThemeBind.textColor(titleView2, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
