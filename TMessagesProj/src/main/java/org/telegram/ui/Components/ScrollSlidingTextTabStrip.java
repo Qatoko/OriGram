@@ -357,6 +357,8 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     }
 
     private void setAnimationProgressInernal(TextView newTab, TextView prevTab, float value) {
+        // A real tab selection takes priority over an account handoff.
+        if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
         if (newTab == null || prevTab == null) {
             return;
         }
@@ -464,8 +466,24 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     private final AnimatedFloat rectT = new AnimatedFloat(this, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
     private final AnimatedFloat left = new AnimatedFloat(this, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
     private final AnimatedFloat open = new AnimatedFloat(this, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
+    private boolean hasDrawnCapsule;
+
+    private boolean hasCapsuleGeometry() {
+        return getMeasuredWidth() - getPaddingLeft() - getPaddingRight() > dp(14)
+                && getMeasuredHeight() > dp(14);
+    }
+
+    private void snapOpenGeometry() {
+        rectT.force(1f);
+        left.force(0f);
+        open.force(isOpen);
+        checkBoundsAndClipping();
+    }
 
     private void checkBoundsAndClipping() {
+        // setOpen(false) is also called while creating the profile, before its
+        // strip has been measured. Never animate from an empty/inverted rect.
+        if (!hasCapsuleGeometry()) return;
         final float rectT = this.rectT.set(1f);
         rect.set(getPaddingLeft(), 0, getMeasuredWidth() - getPaddingRight(), getMeasuredHeight());
         rect.inset(dp(7), dp(7));
@@ -492,9 +510,12 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         private final Rect bounds;
         private final SparseArray<Rect> tabBounds = new SparseArray<>();
         private final SparseArray<Bitmap> tabImages = new SparseArray<>();
+        private final SparseIntArray tabColors = new SparseIntArray();
+        private final int selectorColor;
 
-        private AccountSwitchState(Rect bounds) {
+        private AccountSwitchState(Rect bounds, int selectorColor) {
             this.bounds = bounds;
+            this.selectorColor = selectorColor;
         }
     }
 
@@ -510,12 +531,14 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         if (!isAttachedToWindow() || !isShown() || getWidth() <= 0 || getHeight() <= 0
                 || !getGlobalVisibleRect(new Rect()) || reordering) return null;
         if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
-        AccountSwitchState state = new AccountSwitchState(screenBounds(this));
+        AccountSwitchState state = new AccountSwitchState(screenBounds(this),
+                Theme.multAlpha(processColor(Theme.getColor(activeTextColorKey, resourcesProvider)), .15f));
         for (int i = 0; i < tabsContainer.getChildCount(); i++) {
             View child = tabsContainer.getChildAt(i);
             Rect bounds = screenBounds(child);
             int id = positionToId.get(i);
             state.tabBounds.put(id, bounds);
+            state.tabColors.put(id, ((TextView) child).getCurrentTextColor());
             // Capture only visible labels, for a disappearing tab. The new
             // profile always uses its own live tab views and actual selection.
             if (bounds.width() <= 0 || bounds.height() <= 0
@@ -544,7 +567,12 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
                         && getHeight() > 0 && tabCount > 0 && getGlobalVisibleRect(new Rect());
                 if (ready || SystemClock.uptimeMillis() >= deadline) {
                     if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
-                    if (ready) startAccountSwitchAnimation(state, root);
+                    if (ready) {
+                        // Only the account transition owns geometry on this frame.
+                        // Do not stack a newly created strip's open/close animation on it.
+                        snapOpenGeometry();
+                        startAccountSwitchAnimation(state, root);
+                    }
                 }
                 return true;
             }
@@ -566,17 +594,26 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         final ArrayList<View> children = new ArrayList<>();
         final ArrayList<Float> offsets = new ArrayList<>();
         final ArrayList<Boolean> added = new ArrayList<>();
+        final ArrayList<Integer> fromColors = new ArrayList<>();
+        final ArrayList<Integer> toColors = new ArrayList<>();
+        final int selectorColor = Theme.multAlpha(processColor(Theme.getColor(activeTextColorKey, resourcesProvider)), .15f);
         boolean changed = Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(scale - 1f) > .005f;
+        changed |= state.selectorColor != selectorColor;
         for (int i = 0; i < tabsContainer.getChildCount(); i++) {
-            View child = tabsContainer.getChildAt(i);
-            Rect old = state.tabBounds.get(positionToId.get(i));
+            TextView child = (TextView) tabsContainer.getChildAt(i);
+            final int id = positionToId.get(i);
+            Rect old = state.tabBounds.get(id);
             Rect now = screenBounds(child);
             float offset = old == null ? 0 : (old.exactCenterX() - state.bounds.exactCenterX()) / scale
                     - (now.exactCenterX() - target.exactCenterX());
             children.add(child);
             offsets.add(offset);
             added.add(old == null);
-            changed |= old == null || Math.abs(offset) > 1;
+            final int toColor = child.getCurrentTextColor();
+            final int fromColor = state.tabColors.get(id, toColor);
+            fromColors.add(fromColor);
+            toColors.add(toColor);
+            changed |= old == null || Math.abs(offset) > 1 || fromColor != toColor;
         }
         final ArrayList<BitmapDrawable> removed = new ArrayList<>();
         final Rect rootBounds = screenBounds(root);
@@ -609,8 +646,15 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
             for (int i = 0; i < children.size(); i++) {
                 children.get(i).setTranslationX(offsets.get(i) * remaining);
                 if (added.get(i)) children.get(i).setAlpha(t);
+                if (!fromColors.get(i).equals(toColors.get(i))) {
+                    ((TextView) children.get(i)).setTextColor(androidx.core.graphics.ColorUtils.blendARGB(fromColors.get(i), toColors.get(i), t));
+                }
+            }
+            if (state.selectorColor != selectorColor) {
+                selectorDrawable.setColor(androidx.core.graphics.ColorUtils.blendARGB(state.selectorColor, selectorColor, t));
             }
             for (BitmapDrawable drawable : removed) drawable.setAlpha(Math.round(255 * remaining));
+            invalidate();
         });
         animation.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animator) {
@@ -618,11 +662,17 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
                 setTranslationY(baseY);
                 setScaleX(1f);
                 setPivotX(oldPivotX);
-                for (View child : children) {
+                for (int i = 0; i < children.size(); i++) {
+                    View child = children.get(i);
                     child.setTranslationX(0f);
                     child.setAlpha(1f);
+                    if (!fromColors.get(i).equals(toColors.get(i))) {
+                        ((TextView) child).setTextColor(toColors.get(i));
+                    }
                 }
+                if (state.selectorColor != selectorColor) selectorDrawable.setColor(selectorColor);
                 for (BitmapDrawable drawable : removed) root.getOverlay().remove(drawable);
+                invalidate();
                 if (accountSwitchAnimator == animation) accountSwitchAnimator = null;
             }
         });
@@ -633,7 +683,11 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         for (int i = 0; i < children.size(); i++) {
             children.get(i).setTranslationX(offsets.get(i));
             if (added.get(i)) children.get(i).setAlpha(0f);
+            if (!fromColors.get(i).equals(toColors.get(i))) {
+                ((TextView) children.get(i)).setTextColor(fromColors.get(i));
+            }
         }
+        if (state.selectorColor != selectorColor) selectorDrawable.setColor(state.selectorColor);
         animation.start();
     }
 
@@ -815,6 +869,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
 
     @Override
     public void updateColors() {
+        if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
         int count = tabsContainer.getChildCount();
         for (int a = 0; a < count; a++) {
             TextView tab = (TextView) tabsContainer.getChildAt(a);
@@ -871,6 +926,10 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     protected void dispatchDraw(@NonNull Canvas canvas) {
         canvas.save();
         if (backgroundDrawable != null) {
+            if (!hasDrawnCapsule && hasCapsuleGeometry() && tabCount > 0) {
+                snapOpenGeometry();
+                hasDrawnCapsule = true;
+            }
             if (rectT.set(1f) < 1) {
                 checkBoundsAndClipping();
             }
@@ -893,12 +952,16 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
 
         setPadding(dp(isOpen ? 0 : 6), getPaddingTop(), dp(isOpen ? 0 : 6), getPaddingBottom());
         invalidate();
-        if (!fitsItems) {
-            prevRect.set(rect);
-            rectT.force(0);
-            left.force(dp(isOpen ? 6 : -6));
+        if (!hasDrawnCapsule || !hasCapsuleGeometry() || rect.isEmpty()) {
+            snapOpenGeometry();
+        } else {
+            if (!fitsItems) {
+                prevRect.set(rect);
+                rectT.force(0);
+                left.force(dp(isOpen ? 6 : -6));
+            }
+            checkBoundsAndClipping();
         }
-        checkBoundsAndClipping();
     }
 
     @Override
