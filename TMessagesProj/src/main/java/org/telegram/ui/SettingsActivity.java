@@ -228,10 +228,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
     private TextView titleView;
+    private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable titleStatusDrawable;
+    private Drawable titlePremiumDrawable;
     private TextView subtitleView;
     private TextView usernameView;
     private TextView versionView;
-    private static final int SETTINGS_PROFILE_HEIGHT = 200 - 12;
+    // Match the expanded profile's larger avatar-to-name spacing; the mosaic
+    // automatically absorbs the extra header height into its five gaps.
+    private static final int SETTINGS_NAME_OFFSET = 10;
+    private static final int SETTINGS_PROFILE_HEIGHT = 200 - 12 + SETTINGS_NAME_OFFSET;
     private ProfileButtonsGlass settingsButtonsGlass;
     private BlurredBackgroundColorProvider settingsSimpleGlassColors;
     private float settingsGlassProgress;
@@ -549,7 +554,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setPadding(dp(6), 0, dp(6), 0);
-        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12, 16, 0));
+        titleView.setCompoundDrawablePadding(dp(4));
+        titleStatusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(
+                titleView, dp(24), AnimatedEmojiDrawable.CACHE_TYPE_EMOJI_STATUS);
+        final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable status = titleStatusDrawable;
+        titleView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(@NonNull View v) {
+                status.attach();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull View v) {
+                status.detach();
+            }
+        });
+        titlePremiumDrawable = null;
+        topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 130.333f - 12 + SETTINGS_NAME_OFFSET, 16, 0));
 
         LinearLayout identityRow = new LinearLayout(context);
         identityRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -563,7 +584,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         LinearLayout.LayoutParams usernameParams = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f);
         usernameParams.setMarginStart(dp(5));
         identityRow.addView(usernameView, usernameParams);
-        topView.addView(identityRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 26, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 164 - 12, 16, 0));
+        topView.addView(identityRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 26, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 164 - 12 + SETTINGS_NAME_OFFSET, 16, 0));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -614,6 +635,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         } else if (id == NotificationCenter.blockedUsersDidLoad || id == NotificationCenter.dialogFiltersUpdated || id == NotificationCenter.premiumPromoUpdated || id == NotificationCenter.currentUserPremiumStatusChanged) {
             if (oriSettingsMosaic != null) oriSettingsMosaic.refreshAccountDetails(currentAccount);
+            if (id == NotificationCenter.currentUserPremiumStatusChanged) {
+                updateTitleStatus(getUserConfig().getCurrentUser());
+            }
         } else if (id == NotificationCenter.musicListLoaded) {
             if (mosaicMusicList != null && args.length > 0 && args[0] == mosaicMusicList) {
                 refreshMosaicMusicCount();
@@ -819,6 +843,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     public void setInfo(TLRPC.User user) {
         if (avatarView == null) return;
+        updateTitleStatus(user);
         if (avatarUploadingRequest != -1) return;
 
         avatarDrawable.setInfo(user);
@@ -834,6 +859,30 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (listView != null) listView.requestLayout();
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         updateMosaicProfileBackground();
+    }
+
+    private void updateTitleStatus(TLRPC.User user) {
+        if (titleView == null || titleStatusDrawable == null) return;
+        titleStatusDrawable.setCurrentAccount(currentAccount);
+        titleStatusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
+        final Long emojiId = UserObject.getEmojiStatusDocumentId(user);
+        if (emojiId != null) {
+            titleStatusDrawable.set(emojiId, false);
+        } else if (user != null && user.premium) {
+            if (titlePremiumDrawable == null) {
+                titlePremiumDrawable = titleView.getResources().getDrawable(R.drawable.msg_premium_liststar).mutate();
+            }
+            titleStatusDrawable.set(titlePremiumDrawable, false);
+        } else {
+            titleStatusDrawable.set((Drawable) null, false);
+        }
+        // A relative compound drawable keeps the entire name + status group
+        // centered, follows RTL, and preserves the existing name options menu.
+        final Drawable end = titleStatusDrawable.isEmpty() ? null : titleStatusDrawable;
+        if (titleView.getCompoundDrawablesRelative()[2] != end) {
+            titleView.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, end, null);
+        }
+        titleView.invalidate();
     }
 
     private void refreshOriPhone(TLRPC.User user) {
@@ -1948,6 +1997,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     public void updateColors() {
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        updateTitleStatus(getUserConfig().getCurrentUser());
         final int identityText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
         for (TextView view : new TextView[] { subtitleView, usernameView }) {
             view.setTextColor(identityText);
