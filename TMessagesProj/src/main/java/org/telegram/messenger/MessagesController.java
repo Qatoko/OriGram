@@ -7017,6 +7017,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 loadingBlockedPeers = false;
                 getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
+            } else {
+                loadingBlockedPeers = false;
+                getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad, false);
             }
         }));
     }

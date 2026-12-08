@@ -1424,24 +1424,30 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (getParentActivity() == null) return;
         Context context = getParentActivity();
         BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        builder.setTitle(ogText("auto_update_title"));
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        org.telegram.ui.Cells.TextCheckCell toggle = new org.telegram.ui.Cells.TextCheckCell(context, 20, true, getResourceProvider());
-        toggle.setTextAndCheck(ogText("auto_update_title"), OriGramSystemIconInstaller.isAutoUpdateEnabled(), false);
-        panel.addView(toggle, new LinearLayout.LayoutParams(-1, dp(50)));
-        toggle.setOnClickListener(v -> {
-            boolean enabled = !OriGramSystemIconInstaller.isAutoUpdateEnabled();
-            OriGramSystemIconInstaller.setAutoUpdateEnabled(enabled, this, currentAccount);
-            toggle.setChecked(enabled);
-        });
+        panel.setPadding(dp(20), dp(12), dp(20), dp(16));
+
+        TextView title = new TextView(context);
+        title.setText(ogText("auto_update_title"));
+        title.setTextSize(17);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        title.setGravity(Gravity.CENTER);
+        panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
         TextView description = new TextView(context);
         description.setText(ogText("auto_update_description"));
         description.setTextSize(14);
         description.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
-        description.setGravity(LayoutHelper.getAbsoluteGravityStart());
-        description.setPadding(dp(20), dp(8), dp(20), dp(12));
+        description.setGravity(Gravity.CENTER);
+        description.setPadding(0, dp(12), 0, dp(16));
         panel.addView(description, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        panel.addView(actions, new LinearLayout.LayoutParams(-1, dp(48)));
         TextView channel = new TextView(context);
         channel.setText("@kripimir404");
         channel.setTextSize(15);
@@ -1449,10 +1455,37 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         channel.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
         channel.setGravity(Gravity.CENTER);
         channel.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_windowBackgroundGray), 0x22000000, 12));
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(46));
-        cp.setMargins(dp(20), 0, dp(20), dp(16));
-        panel.addView(channel, cp);
+        actions.addView(channel, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        TextView toggle = new TextView(context);
+        toggle.setTextSize(15);
+        toggle.setTypeface(AndroidUtilities.bold());
+        toggle.setGravity(Gravity.CENTER);
+        toggle.setPadding(dp(6), 0, dp(6), 0);
+        toggle.setMaxLines(2);
+        toggle.setContentDescription(ogText("auto_update_title"));
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        toggleParams.setMarginStart(dp(8));
+        actions.addView(toggle, toggleParams);
+        Runnable updateToggle = () -> {
+            boolean enabled = OriGramSystemIconInstaller.isAutoUpdateEnabled();
+            toggle.setText(ogText(enabled ? "auto_update_on" : "auto_update_off"));
+            toggle.setContentDescription(ogText("auto_update_title") + ": " + toggle.getText());
+            toggle.setTextColor(getThemedColor(enabled ? Theme.key_featuredStickers_buttonText : Theme.key_dialogTextBlack));
+            toggle.setBackground(OriSettingsMosaic.flatRipple(
+                getThemedColor(enabled ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray),
+                0x22000000, 12));
+        };
+        updateToggle.run();
+        toggle.setOnClickListener(v -> {
+            OriGramSystemIconInstaller.setAutoUpdateEnabled(!OriGramSystemIconInstaller.isAutoUpdateEnabled(), this, currentAccount);
+            updateToggle.run();
+            if (oriSettingsMosaic != null) oriSettingsMosaic.updateVersionStatus(currentAccount);
+        });
+
         builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
         channel.setOnClickListener(v -> {

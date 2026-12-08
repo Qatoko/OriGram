@@ -22,6 +22,10 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.UserObject;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import android.widget.EditText;
+import java.util.Locale;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -55,6 +59,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     private LinearLayoutManager layoutManager;
     private ListAdapter listViewAdapter;
     private EmptyTextProgressView emptyView;
+    private String blockedQuery = "";
+    private final ArrayList<Long> blockedMatches = new ArrayList<>();
 
     private int rowCount;
     private int blockUserRow;
@@ -134,6 +140,18 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         if (currentType == TYPE_BLOCKED) {
             simpleActionBar.setTitle(LocaleController.getString(R.string.BlockedUsers));
+            ActionBarMenuItem search = simpleActionBar.createMenu()
+                .addItem(0, R.drawable.outline_header_search, getResourceProvider())
+                .setIsSearchField(true)
+                .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                    @Override public void onSearchCollapse() {
+                        setBlockedQuery("");
+                    }
+                    @Override public void onTextChanged(EditText editText) {
+                        setBlockedQuery(editText.getText().toString());
+                    }
+                });
+            search.setSearchFieldHint(LocaleController.getString(R.string.Search));
         } else if (currentType == TYPE_FILTER) {
             if (isAlwaysShare) {
                 simpleActionBar.setTitle(LocaleController.getString(R.string.FilterAlwaysShow));
@@ -238,7 +256,9 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             } else if (position >= usersStartRow && position < usersEndRow) {
                 if (currentType == TYPE_BLOCKED) {
                     Bundle args = new Bundle();
-                    args.putLong("user_id", getMessagesController().blockePeers.keyAt(position - usersStartRow));
+                    long uid = blockedPeerAt(position);
+                    if (uid > 0) args.putLong("user_id", uid);
+                    else args.putLong("chat_id", -uid);
                     presentFragment(new ProfileActivity(args));
                 } else {
                     Bundle args = new Bundle();
@@ -256,7 +276,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         listView.setOnItemLongClickListener((view, position) -> {
             if (position >= usersStartRow && position < usersEndRow) {
                 if (currentType == TYPE_BLOCKED) {
-                    showUnblockAlert(getMessagesController().blockePeers.keyAt(position - usersStartRow), view);
+                    showUnblockAlert(blockedPeerAt(position), view);
                 } else {
                     showUnblockAlert(uidArray.get(position - usersStartRow), view);
                 }
@@ -269,7 +289,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                    if (getMessagesController().blockedEndReached) {
+                    if (!blockedQuery.isEmpty() || getMessagesController().blockedEndReached) {
                         return;
                     }
                     int firstVisibleItem = layoutManager.findFirstVisibleItemPosition();
@@ -319,12 +339,91 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             .show();
     }
 
+    private long blockedPeerAt(int position) {
+        int index = position - usersStartRow;
+        return blockedQuery.isEmpty() ? getMessagesController().blockePeers.keyAt(index) : blockedMatches.get(index);
+    }
+
+    private void setBlockedQuery(String query) {
+        blockedQuery = query.trim().toLowerCase(Locale.ROOT);
+        if (emptyView == null) return;
+        updateRows();
+        if (layoutManager != null) layoutManager.scrollToPositionWithOffset(0, 0);
+        loadMoreBlockedForSearch();
+    }
+
+    private void loadMoreBlockedForSearch() {
+        MessagesController controller = getMessagesController();
+        if (!blockedQuery.isEmpty() && !controller.blockedEndReached && !controller.loadingBlockedPeers) {
+            controller.getBlockedPeers(controller.totalBlockedCount < 0);
+        }
+    }
+
+    private boolean matches(String text, String query) {
+        if (text == null) return false;
+        String value = text.toLowerCase(Locale.ROOT);
+        return value.contains(query) || LocaleController.getInstance().getTranslitString(value).contains(query);
+    }
+
+    private boolean matchesBlockedPeer(long id) {
+        String usernameQuery = blockedQuery.startsWith("@") ? blockedQuery.substring(1) : blockedQuery;
+        if (usernameQuery.isEmpty()) return false;
+        if (id > 0) {
+            TLRPC.User user = getMessagesController().getUser(id);
+            if (user == null) return false;
+            if (matches(UserObject.getUserName(user), blockedQuery) ||
+                matches(UserObject.getPublicUsername(user), usernameQuery)) return true;
+            if (user.usernames != null) {
+                for (TLRPC.TL_username name : user.usernames) {
+                    if (matches(name.username, usernameQuery)) return true;
+                }
+            }
+            String phone = blockedQuery.replaceAll("[^0-9]", "");
+            return !phone.isEmpty() && blockedQuery.matches("[+0-9 ()-]+")
+                && user.phone != null && user.phone.contains(phone);
+        }
+        TLRPC.Chat chat = getMessagesController().getChat(-id);
+        if (chat == null) return false;
+        if (matches(chat.title, blockedQuery) || matches(ChatObject.getPublicUsername(chat), usernameQuery)) return true;
+        if (chat.usernames != null) {
+            for (TLRPC.TL_username name : chat.usernames) {
+                if (matches(name.username, usernameQuery)) return true;
+            }
+        }
+        return false;
+    }
+
     private void updateRows() {
         rowCount = 0;
         blockUserRow = -1;
         usersHeaderRow = -1;
         blockUserDetailRow = -1;
         deleteAllRow = -1;
+        usersStartRow = usersEndRow = usersDetailRow = -1;
+        if (currentType == TYPE_BLOCKED && !blockedQuery.isEmpty()) {
+            blockedMatches.clear();
+            MessagesController controller = getMessagesController();
+            for (int i = 0; i < controller.blockePeers.size(); i++) {
+                long id = controller.blockePeers.keyAt(i);
+                if (matchesBlockedPeer(id)) blockedMatches.add(id);
+            }
+            if (!blockedMatches.isEmpty()) {
+                usersStartRow = 0;
+                usersEndRow = rowCount = blockedMatches.size();
+            }
+            if (emptyView != null) {
+                emptyView.setText(LocaleController.getString(R.string.NoResult));
+                if (!controller.blockedEndReached) emptyView.showProgress();
+                else emptyView.showTextView();
+            }
+            if (listViewAdapter != null) listViewAdapter.notifyDataSetChanged();
+            return;
+        }
+        if (currentType == TYPE_BLOCKED && emptyView != null) {
+            emptyView.setText(LocaleController.getString(R.string.NoBlocked));
+            if (getMessagesController().totalBlockedCount < 0) emptyView.showProgress();
+            else emptyView.showTextView();
+        }
         if (!blockedUsersActivity || getMessagesController().totalBlockedCount >= 0) {
             blockUserRow = rowCount++;
             if (currentType == TYPE_BLOCKED) {
@@ -368,11 +467,18 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         if (id == NotificationCenter.updateInterfaces) {
             int mask = (Integer) args[0];
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0 || (mask & MessagesController.UPDATE_MASK_NAME) != 0) {
-                updateVisibleRows(mask);
+                if (!blockedQuery.isEmpty()) updateRows();
+                else updateVisibleRows(mask);
             }
         } else if (id == NotificationCenter.blockedUsersDidLoad) {
-            emptyView.showTextView();
+            if (emptyView == null) return;
             updateRows();
+            if (args.length > 0 && Boolean.FALSE.equals(args[0])) {
+                // A failed request must not restart itself endlessly.
+                emptyView.showTextView();
+            } else {
+                loadMoreBlockedForSearch();
+            }
         }
     }
 
@@ -393,7 +499,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     public void onResume() {
         super.onResume();
         if (listViewAdapter != null) {
-            listViewAdapter.notifyDataSetChanged();
+            updateRows();
+            loadMoreBlockedForSearch();
         }
     }
 
@@ -458,7 +565,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
                     long uid;
                     if (currentType == TYPE_BLOCKED) {
-                        uid = getMessagesController().blockePeers.keyAt(position - usersStartRow);
+                        uid = blockedPeerAt(position);
                     } else {
                         uid = uidArray.get(position - usersStartRow);
                     }
