@@ -14298,12 +14298,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         boolean hidden = isOriPhoneHidden() && phoneNumber != null;
                         detailCell.textView.allowClickSpoilers = !hidden;
                         if (hidden) {
-                            // Use placeholder digits beneath the spoiler so accessibility cannot expose the number.
-                            SpannableStringBuilder masked = new SpannableStringBuilder(text.replaceAll("[0-9]", "0"));
-                            org.telegram.ui.Components.TextStyleSpan.TextStyleRun run = new org.telegram.ui.Components.TextStyleSpan.TextStyleRun();
-                            run.flags = org.telegram.ui.Components.TextStyleSpan.FLAG_STYLE_SPOILER;
-                            masked.setSpan(new org.telegram.ui.Components.TextStyleSpan(run), 0, masked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                            phoneDisplay = masked;
+                            phoneDisplay = oriMaskedPhone(text);
                         }
                         detailCell.setTextAndValue(phoneDisplay, LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), false);
                     } else if (position == noteRow) {
@@ -17211,7 +17206,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean isOriPhoneHidden() {
-        return myProfile && getMessagesController().getMainSettings().getBoolean("origram_hide_profile_phone_" + userId, false);
+        return myProfile && isOriPhoneHidden(currentAccount, userId);
+    }
+
+    static boolean isOriPhoneHidden(int account, long id) {
+        return MessagesController.getInstance(account).getMainSettings().getBoolean("origram_hide_profile_phone_" + id, false);
+    }
+
+    static CharSequence oriMaskedPhone(String text) {
+        // Never place the real digits under a visual spoiler.
+        SpannableStringBuilder masked = new SpannableStringBuilder(text.replaceAll("\\p{Nd}", "0"));
+        org.telegram.ui.Components.TextStyleSpan.TextStyleRun run = new org.telegram.ui.Components.TextStyleSpan.TextStyleRun();
+        run.flags = org.telegram.ui.Components.TextStyleSpan.FLAG_STYLE_SPOILER;
+        masked.setSpan(new org.telegram.ui.Components.TextStyleSpan(run), 0, masked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return masked;
     }
 
     private void toggleOriPhoneHidden() {
@@ -17293,6 +17301,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         final ItemOptions itemOptions = ItemOptions.makeOptions(this, cell);
         itemOptions.setScrimViewBackground(listView.getClipBackground(cell));
+        if (position == phoneRow || position == usernameRow || position == birthdayRow
+                || position == bioRow || position == userInfoRow || position == channelInfoRow) {
+            itemOptions.setStableScrimFade();
+        }
         itemOptions.setLongPressSelectionEnabled(false);
         itemOptions.setGravity(Gravity.LEFT);
 

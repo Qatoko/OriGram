@@ -6826,7 +6826,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private String origramFolderScrollKey(ViewPage page) {
-        if (page == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || onlySelect
+        if (!isOriFolderScrollEnabled() || page == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || onlySelect
                 || communityId != 0 || !TextUtils.isEmpty(searchString)) {
             return null;
         }
@@ -6850,7 +6850,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return filter == null ? null : userId + ":filter:" + filter.id;
     }
 
-    private SharedPreferences origramFolderScrollPreferences() {
+    public static boolean isOriFolderScrollEnabled() {
+        return origramFolderScrollPreferences().getBoolean("enabled", true);
+    }
+
+    public static void setOriFolderScrollEnabled(boolean enabled) {
+        SharedPreferences.Editor editor = origramFolderScrollPreferences().edit();
+        if (!enabled) editor.clear();
+        editor.putBoolean("enabled", enabled).apply();
+    }
+
+    private static SharedPreferences origramFolderScrollPreferences() {
         return ApplicationLoader.applicationContext.getSharedPreferences("slopgram_folder_scroll", Context.MODE_PRIVATE);
     }
 
@@ -6992,6 +7002,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void origramOnDialogsLayout(ViewPage page) {
+        if (!isOriFolderScrollEnabled()) return;
         if (page.origramRestoreLayoutPending) {
             View anchor = page.layoutManager.findViewByPosition(page.origramRestoreTarget);
             boolean valid = anchor instanceof DialogCell

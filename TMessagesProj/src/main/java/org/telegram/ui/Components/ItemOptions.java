@@ -154,6 +154,14 @@ public class ItemOptions {
     private float translateX, translateY;
     private int dimAlpha;
     private boolean drawScrim = true;
+    private boolean stableScrimFade;
+
+    // Fade the selected row and its background as one layer, instead of drawing
+    // full-opacity text over a fading background and the original row.
+    public ItemOptions setStableScrimFade() {
+        stableScrimFade = true;
+        return this;
+    }
 
     private boolean blur;
     private boolean blurForMenu;
@@ -2444,7 +2452,7 @@ public class ItemOptions {
                 canvas.drawColor(Theme.multAlpha(dim, dimProgress));
             }
 
-            if (!drawScrim) {
+            if (!drawScrim || stableScrimFade && dimProgress <= 0f) {
             } else if (cachedBitmap != null && scrimView.getParent() instanceof View) {
                 canvas.save();
                 if (clipTop < 1) {
@@ -2496,7 +2504,8 @@ public class ItemOptions {
                     }
                 }
                 final float moveProgress = leaving ? 1f : dimProgress;
-                if (leaving) {
+                final boolean fadeScrimTogether = leaving || stableScrimFade;
+                if (fadeScrimTogether) {
                     canvas.saveLayerAlpha(-viewAdditionalOffsets.left, -viewAdditionalOffsets.top, getWidth() + viewAdditionalOffsets.right, getHeight() + viewAdditionalOffsets.bottom, (int) (0xFF * dimProgress));
                 }
                 final float scrimX, scrimY, scrimScale;
@@ -2541,7 +2550,7 @@ public class ItemOptions {
                             scrimView.getHeight() + viewAdditionalOffsets.bottom
                         );
                     }
-                    scrimViewBackground.setAlpha((int) (0xFF * (leaving ? 1f : dimProgress)));
+                    scrimViewBackground.setAlpha((int) (0xFF * (fadeScrimTogether ? 1f : dimProgress)));
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && scrimViewBackground instanceof ShapeDrawable) {
                         final Paint paint = ((ShapeDrawable) scrimViewBackground).getPaint();
                         paint.setShadowLayer(
@@ -2604,7 +2613,7 @@ public class ItemOptions {
                     canvas.restore();
                 }
                 drawOverlays(canvas, scrimX, scrimY, scrimScale);
-                if (leaving) canvas.restore();
+                if (fadeScrimTogether) canvas.restore();
                 canvas.restore();
             }
         }

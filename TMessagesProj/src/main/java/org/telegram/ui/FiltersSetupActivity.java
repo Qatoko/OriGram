@@ -633,12 +633,14 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
     @Keep
     private int showTagsRow;
+    private int rememberFolderScrollRow;
     private int filtersStartPosition;
     private int filtersSectionStart = -1, filtersSectionEnd = -1;
     private int folderTagsPosition;
 
     private void updateRows(boolean animated) {
         showTagsRow = -1;
+        rememberFolderScrollRow = -1;
 
         if (listView != null) {
             if (listView.forcedSections == null) {
@@ -690,6 +692,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
             presentFragment(new PremiumPreviewFragment("settings"));
         }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
+        rememberFolderScrollRow = items.size();
+        items.add(ItemInner.asCheck(org.telegram.messenger.OriGramSettingsStrings.ogText("remember_folder_scroll")));
+        items.add(ItemInner.asShadow(null));
 
         if (adapter != null) {
             if (animated) {
@@ -796,7 +801,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             if (item == null) {
                 return;
             }
-            if (item.viewType == VIEW_TYPE_CHECK) {
+            if (position == rememberFolderScrollRow) {
+                boolean enabled = !DialogsActivity.isOriFolderScrollEnabled();
+                DialogsActivity.setOriFolderScrollEnabled(enabled);
+                ((TextCheckCell) view).setChecked(enabled);
+            } else if (item.viewType == VIEW_TYPE_CHECK) {
                 if (!getUserConfig().isPremium()) {
                     showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
                     return;
@@ -831,7 +840,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         if (highlightTags) {
             updateRows(false);
             highlightTags = false;
-            listView.scrollToPosition(adapter.getItemCount() - 1);
+            listView.scrollToPosition(folderTagsPosition);
             AndroidUtilities.runOnUIThread(() -> {
                 listView.highlightRow(() -> folderTagsPosition);
             }, 200);
@@ -1199,8 +1208,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 }
                 case VIEW_TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    cell.setTextAndCheck(item.text, getMessagesController().folderTags, divider);
-                    cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
+                    boolean rememberScroll = position == rememberFolderScrollRow;
+                    cell.setTextAndCheck(item.text, rememberScroll ? DialogsActivity.isOriFolderScrollEnabled() : getMessagesController().folderTags, divider);
+                    cell.setCheckBoxIcon(!rememberScroll && !getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
                     break;
                 }
                 case VIEW_TYPE_FILTER_SUGGESTION: {

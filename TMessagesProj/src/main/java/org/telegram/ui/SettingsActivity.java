@@ -507,8 +507,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         LinearLayout identityRow = new LinearLayout(context);
         identityRow.setOrientation(LinearLayout.HORIZONTAL);
         identityRow.setGravity(Gravity.CENTER);
-        subtitleView = createIdentityCapsule(context);
-        usernameView = createIdentityCapsule(context);
+        subtitleView = createIdentityCapsule(context, true);
+        usernameView = createIdentityCapsule(context, false);
         identityRow.addView(subtitleView, new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f));
         LinearLayout.LayoutParams usernameParams = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(26), 1f);
         usernameParams.setMarginStart(dp(5));
@@ -598,8 +598,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         getConnectionsManager().bindRequestToGuid(requestId, classGuid);
     }
 
-    private TextView createIdentityCapsule(Context context) {
-        TextView view = new TextView(context);
+    private TextView createIdentityCapsule(Context context, boolean phone) {
+        TextView view = phone ? new org.telegram.ui.Components.spoilers.SpoilersTextView(context, false, getResourceProvider()) : new TextView(context);
+        if (phone) ((org.telegram.ui.Components.spoilers.SpoilersTextView) view).allowClickSpoilers = false;
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine(true);
@@ -619,18 +620,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
-        final String phone = user != null && !TextUtils.isEmpty(user.phone)
-            ? PhoneFormat.getInstance().format("+" + user.phone) : "";
+        refreshOriPhone(user);
         final String username = UserObject.getPublicUsername(user);
-        subtitleView.setText(phone);
-        subtitleView.setVisibility(TextUtils.isEmpty(phone) ? View.GONE : View.VISIBLE);
         usernameView.setText(TextUtils.isEmpty(username) ? "" : "@" + username);
         usernameView.setVisibility(TextUtils.isEmpty(username) ? View.GONE : View.VISIBLE);
-        ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(TextUtils.isEmpty(phone) ? 0 : dp(5));
+        ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(subtitleView.getVisibility() == View.GONE ? 0 : dp(5));
 
         versionView.setText(getVersionName());
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         updateMosaicProfileBackground();
+    }
+
+    private void refreshOriPhone(TLRPC.User user) {
+        if (subtitleView == null) return;
+        final String phone = user != null && !TextUtils.isEmpty(user.phone)
+            ? PhoneFormat.getInstance().format("+" + user.phone) : "";
+        final boolean hidden = user != null && !TextUtils.isEmpty(phone) && ProfileActivity.isOriPhoneHidden(currentAccount, user.id);
+        subtitleView.setText(hidden ? ProfileActivity.oriMaskedPhone(phone) : phone);
+        subtitleView.setVisibility(TextUtils.isEmpty(phone) ? View.GONE : View.VISIBLE);
     }
 
     private void openCurrentProfile() {
@@ -1685,6 +1692,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        refreshOriPhone(getUserConfig().getCurrentUser());
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         getMessagesController().checkPeerColors(false);
         updateMosaicProfileBackground();
