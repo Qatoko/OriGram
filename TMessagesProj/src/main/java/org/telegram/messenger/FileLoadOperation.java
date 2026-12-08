@@ -154,6 +154,94 @@ public class FileLoadOperation {
         return stream != null || (streamListeners != null && !streamListeners.isEmpty())
                 || (isVideoDocument && priority == Integer.MAX_VALUE);
     }
+    // V9.3: all accounts share the physical link. Only recent, real foreground-like
+    // requests reserve room; no UI polling, queue scans or native request cancellation.
+    private static final java.util.concurrent.atomic.AtomicLong v93ChatUntil = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong v93PlaybackUntil = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong v93MediaUntil = new java.util.concurrent.atomic.AtomicLong();
+    private int v93LastTrafficMode;
+
+    private static void v93Extend(java.util.concurrent.atomic.AtomicLong deadline, long durationMs) {
+        long until = SystemClock.elapsedRealtime() + durationMs;
+        long previous = deadline.get();
+        while (until > previous && !deadline.compareAndSet(previous, until)) {
+            previous = deadline.get();
+        }
+    }
+
+    // Called from ConnectionsManager for selected chat RPCs; thread-safe.
+    public static void noteV93ChatRequest() {
+        if (isDownloadV9Enabled()) {
+            v93Extend(v93ChatUntil, 1500L);
+        }
+    }
+
+    private void noteV93MediaRequest() {
+        if (isV9PlaybackRequest()) {
+            v93Extend(v93PlaybackUntil, 2500L);
+        } else if (!isV9OrdinaryLargeDownload() && !isPreloadVideoOperation
+                && preloadPrefixSize == 0
+                && (priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX
+                    || (currentType == ConnectionsManager.FileTypePhoto
+                        && priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL))) {
+            v93Extend(v93MediaUntil, 1000L);
+        }
+    }
+
+    // stageQueue only. Restrict additional background requests, not completed data
+    // or existing requests. Keep at least one request slot and restore the
+    // original budget automatically once interactive demand subsides.
+    private int v93TrafficAllowance(int count) {
+        if (!isDownloadV9Enabled() || !isV9OrdinaryLargeDownload()
+                || isV9PlaybackRequest() || currentDownloadChunkSize <= 0
+                || !useDownloadByteBudget) {
+            return count;
+        }
+        long now = SystemClock.elapsedRealtime();
+        int mode = 0;
+        long until = v93ChatUntil.get();
+        int divisor = 1;
+        int windowBytes = Integer.MAX_VALUE;
+        if (now < until) {
+            mode = 3;
+            divisor = 4;
+            windowBytes = 1024 * 1024;
+        } else {
+            until = v93PlaybackUntil.get();
+            if (now < until) {
+                mode = 2;
+                divisor = 4;
+                windowBytes = 2 * 1024 * 1024;
+            } else {
+                until = v93MediaUntil.get();
+                if (now < until) {
+                    mode = 1;
+                    divisor = 2;
+                    windowBytes = 4 * 1024 * 1024;
+                }
+            }
+        }
+        int limit = mode == 0 ? currentMaxDownloadRequests
+                : Math.max(1, Math.min(currentMaxDownloadRequests / divisor,
+                        windowBytes / currentDownloadChunkSize));
+        if (mode != v93LastTrafficMode) {
+            v93LastTrafficMode = mode;
+            downloadTestLog("trafficPriority v=9.3 mode=" + mode + " limit=" + limit
+                    + " nativeLimit=" + currentMaxDownloadRequests);
+        }
+        if (mode == 0) {
+            return count;
+        }
+        int allowed = Math.min(count, Math.max(0,
+                limit - requestInfos.size() - delayedRequestInfos.size()));
+        if (allowed == 0) {
+            // Responses also wake the operation. One expiry wakeup restores
+            // capacity even if no background chunk finishes during the hold.
+            Utilities.stageQueue.postRunnable(pacedDownloadRequest, Math.max(1L, until - now));
+        }
+        return allowed;
+    }
+
     // V8 experiment: coordinate only eligible ordinary downloads on the same account/DC.
     // The native byte budget remains authoritative; never cancel existing requests.
     private static final HashMap<String, SharedDownloadStats> sharedDownloadStats = new HashMap<>();
@@ -3351,6 +3439,13 @@ public class FileLoadOperation {
             }
         }
 
+        if (count > 0) {
+            count = v93TrafficAllowance(count);
+            if (count == 0) {
+                return;
+            }
+        }
+
         if (downloadRequestPacer != null) {
             long delay = downloadRequestPacer.remainingDelay(SystemClock.uptimeMillis());
             if (delay > 0) {
@@ -3550,6 +3645,7 @@ public class FileLoadOperation {
             }
             requestInfo.forceSmallChunk = forceSmallChunk;
             if (isDownloadV9Enabled()) {
+                noteV93MediaRequest();
                 requestInfo.v9SentAt = SystemClock.elapsedRealtime();
                 requestInfo.v9TrafficClass = isV9PlaybackRequest() ? 2 : isV9OrdinaryLargeDownload() ? 1 : 0;
             }

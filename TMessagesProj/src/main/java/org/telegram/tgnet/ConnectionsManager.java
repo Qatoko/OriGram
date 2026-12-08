@@ -520,6 +520,22 @@ public class ConnectionsManager extends BaseController {
                     downloadSize = ((TLRPC.TL_upload_getCdnFile) object).limit;
                 }
             }
+            // Chat operations should not compete with a full background file window.
+            // Keep the existing Generic/Download/Upload transport separation.
+            if (connectionType == ConnectionTypeGeneric
+                    && (object instanceof TLRPC.TL_messages_getHistory
+                        || object instanceof TLRPC.TL_messages_getDialogs
+                        || object instanceof TLRPC.TL_messages_getPeerDialogs
+                        || object instanceof TLRPC.TL_messages_getMessages
+                        || object instanceof TLRPC.TL_channels_getMessages
+                        || object instanceof TLRPC.TL_messages_sendMessage
+                        || object instanceof TLRPC.TL_messages_sendMedia
+                        || object instanceof TLRPC.TL_messages_sendMultiMedia
+                        || object instanceof TLRPC.TL_messages_forwardMessages
+                        || object instanceof TLRPC.TL_messages_readHistory
+                        || object instanceof TLRPC.TL_channels_readHistory)) {
+                FileLoadOperation.noteV93ChatRequest();
+            }
             native_sendRequest(currentAccount, buffer.address, flags, datacenterId, connectionType, immediate, requestToken, downloadSize);
         } catch (Exception e) {
             FileLog.e(e);
