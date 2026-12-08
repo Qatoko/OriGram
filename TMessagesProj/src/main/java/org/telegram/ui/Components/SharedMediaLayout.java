@@ -3619,28 +3619,23 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     private void ensureGiftsContainer() {
         if (giftsContainer != null || deferredGiftsFactory == null || !(profileActivity instanceof ProfileActivity)) return;
-        final long timing = org.telegram.ui.OriGramJankProfiler.beginOperation();
-        try {
         giftsContainer = new ProfileGiftsContainer(profileActivity, getContext(), profileActivity.getCurrentAccount(), ((ProfileActivity) profileActivity).getDialogId(), resourcesProvider, deferredGiftsFactory) {
-                @Override
-                protected int processColor(int color) {
-                    return SharedMediaLayout.this.processColor(color);
-                }
-                @Override
-                protected void updatedReordering(boolean reordering) {
-                    setReorderSaveShown(reordering);
-                    updateOptionsSearch(true);
-                    onReorderingChanged();
-                }
+            @Override
+            protected int processColor(int color) {
+                return SharedMediaLayout.this.processColor(color);
+            }
+            @Override
+            protected void updatedReordering(boolean reordering) {
+                setReorderSaveShown(reordering);
+                updateOptionsSearch(true);
+                onReorderingChanged();
+            }
         };
         updateGiftsPaddingTop();
-            giftsContainer.setButtonOffset(giftsButtonOffset);
-            if (pagesFullscreen) giftsContainer.setOverscan(pagesOverscanTop, pagesOverscanBottom);
-            if (pagesGlassEngine != null) giftsContainer.setGlassEngine(pagesGlassEngine);
-            if (lastVisibleHeight > 0) giftsContainer.setVisibleHeight(lastVisibleHeight);
-        } finally {
-            org.telegram.ui.OriGramJankProfiler.endOperation("media.giftsContainer", timing);
-        }
+        giftsContainer.setButtonOffset(giftsButtonOffset);
+        if (pagesFullscreen) giftsContainer.setOverscan(pagesOverscanTop, pagesOverscanBottom);
+        if (pagesGlassEngine != null) giftsContainer.setGlassEngine(pagesGlassEngine);
+        if (lastVisibleHeight > 0) giftsContainer.setVisibleHeight(lastVisibleHeight);
     }
 
     public void setGiftsButtonOffset(int offset) {
