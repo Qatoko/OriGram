@@ -83,6 +83,85 @@ def diagnostics():
     return summary[:3250]
 
 
+async def upload_apk(client, file, filename, progress):
+    """Pipeline acknowledged MTProto parts; never publish an incomplete file."""
+    from telethon import errors, functions, helpers, types
+
+    size = file.stat().st_size
+    part_size = 512 * 1024
+    if size <= 10 * 1024 * 1024 or os.environ.get('ORIGRAM_PARALLEL_UPLOAD') == '0':
+        return await client.upload_file(str(file), file_name=filename, progress_callback=progress)
+    count = (size + part_size - 1) // part_size
+    file_id = helpers.generate_random_long()
+    done = 0
+    workers = 2
+    previous_rate = None
+    tuning = True
+
+    async def send_part(index, data):
+        for attempt in range(3):
+            try:
+                accepted = await client(functions.upload.SaveBigFilePartRequest(
+                    file_id, index, count, data))
+                if accepted:
+                    return
+            except (OSError, asyncio.TimeoutError, errors.ServerError):
+                if attempt == 2:
+                    raise
+            if attempt < 2:
+                await asyncio.sleep(0.25 * (2 ** attempt))
+        raise RuntimeError('Telegram did not acknowledge APK part ' + str(index))
+
+    try:
+        with file.open('rb') as stream:
+            for start in range(0, count, 24):
+                end = min(start + 24, count)
+                indices = iter(range(start, end))
+                before = done
+                started = time.monotonic()
+
+                async def worker():
+                    nonlocal done
+                    # All workers share one event loop: taking an index and
+                    # reading its bytes are synchronous, before the first await.
+                    for index in indices:
+                        data = stream.read(part_size)
+                        if len(data) != min(part_size, size - index * part_size):
+                            raise RuntimeError('APK changed during upload')
+                        await send_part(index, data)
+                        done += len(data)
+                        progress(done, size)
+
+                print(f'Upload concurrency: {workers}', flush=True)
+                results = await asyncio.gather(
+                    *(worker() for _ in range(min(workers, end - start))),
+                    return_exceptions=True)
+                # Wait for every worker before falling back to a fresh file ID.
+                for result in results:
+                    if isinstance(result, BaseException):
+                        raise result
+                rate = (done - before) / max(time.monotonic() - started, 0.001)
+                if tuning and end - start == 24:
+                    if previous_rate is not None and rate < previous_rate * 1.10:
+                        workers = max(2, workers - 2)
+                        tuning = False
+                    elif workers < 8:
+                        previous_rate = rate
+                        workers += 2
+                    else:
+                        tuning = False
+        if done != size or file.stat().st_size != size:
+            raise RuntimeError('APK size changed during upload')
+        return types.InputFileBig(file_id, count, filename)
+    except errors.FloodWaitError:
+        # Do not bypass Telegram's rate limit by trying a different upload.
+        raise
+    except Exception as error:
+        print(f'Parallel upload failed ({type(error).__name__}); restarting with standard upload', flush=True)
+        progress(0, size)
+        return await client.upload_file(str(file), file_name=filename, progress_callback=progress)
+
+
 async def publish(filename, message, file=None, edit_id=None):
     from telethon import TelegramClient
     api = json.loads((BASE / 'api.json').read_text())
@@ -99,14 +178,23 @@ async def publish(filename, message, file=None, edit_id=None):
         elif file is None:
             sent = await client.send_message(chat, message[:3900], parse_mode=None)
         else:
+            from importlib.util import find_spec
+            if find_spec('cryptg') is None:
+                print('Optional upload acceleration: install cryptg in the uploader Python environment', flush=True)
             last = -10
+            started = time.monotonic()
             def progress(done, total):
-                nonlocal last
+                nonlocal last, started
+                if done == 0:
+                    last = -10
+                    started = time.monotonic()
                 percent = int(done * 100 / total) if total else 100
                 if percent >= last + 10 or percent == 100:
-                    print(f'Uploading: {percent}%', flush=True)
+                    elapsed = max(time.monotonic() - started, 0.001)
+                    speed = done / elapsed / 1048576
+                    print(f'Uploading: {percent}% | {speed:.2f} MiB/s | {elapsed:.1f}s', flush=True)
                     last = percent
-            document = await client.upload_file(str(file), file_name=filename, progress_callback=progress)
+            document = await upload_apk(client, Path(file), filename, progress)
             sent = await client.send_file(chat, document, force_document=True, caption=message[:1000], parse_mode=None)
         print(f'Telegram message: {sent.id}', flush=True)
         return sent.id
