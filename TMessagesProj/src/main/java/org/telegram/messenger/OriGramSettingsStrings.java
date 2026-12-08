@@ -195,6 +195,51 @@ public final class OriGramSettingsStrings {
             if (date != null && !date.equals(candidate)) return ogText("subscription_active");
             date = candidate;
         }
-        return date == null ? ogText("subscription_active") : ogText("next_payment") + ":\n" + date;
+        if (date == null) return ogText("subscription_active");
+        String summary = ogText("next_payment") + ":\n" + date;
+        int remaining = daysUntilPayment(date);
+        return remaining < 0 ? summary : summary + " (" + LocaleController.formatPluralString("Days", remaining) + ")";
+    }
+
+    /** Compare calendar dates in the device time zone, not elapsed 24-hour periods. */
+    private static int daysUntilPayment(String date) {
+        try {
+            String[] parts = date.split("\\P{Nd}+");
+            if (parts.length != 3) return -1;
+            int first = Integer.parseInt(parts[0]);
+            int second = Integer.parseInt(parts[1]);
+            int third = Integer.parseInt(parts[2]);
+            int year, month, day;
+            if (parts[0].length() == 4) {
+                year = first;
+                month = second;
+                day = third;
+            } else {
+                year = third;
+                Locale locale = LocaleController.getInstance().getCurrentLocale();
+                java.text.DateFormat format = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT,
+                    locale == null ? Locale.ENGLISH : locale);
+                String pattern = format instanceof java.text.SimpleDateFormat
+                    ? ((java.text.SimpleDateFormat) format).toPattern() : "d/M/y";
+                boolean monthFirst = second > 12 || (first <= 12 && pattern.indexOf('M') >= 0
+                    && pattern.indexOf('d') >= 0 && pattern.indexOf('M') < pattern.indexOf('d'));
+                month = monthFirst ? first : second;
+                day = monthFirst ? second : first;
+            }
+            java.util.Calendar local = new java.util.GregorianCalendar();
+            java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+            java.util.Calendar today = new java.util.GregorianCalendar(utc);
+            today.clear();
+            today.set(local.get(java.util.Calendar.YEAR), local.get(java.util.Calendar.MONTH),
+                local.get(java.util.Calendar.DAY_OF_MONTH));
+            java.util.Calendar payment = new java.util.GregorianCalendar(utc);
+            payment.clear();
+            payment.setLenient(false);
+            payment.set(year, month - 1, day);
+            long days = (payment.getTimeInMillis() - today.getTimeInMillis()) / 86_400_000L;
+            return days >= 0 && days <= Integer.MAX_VALUE ? (int) days : -1;
+        } catch (IllegalArgumentException e) {
+            return -1;
+        }
     }
 }
