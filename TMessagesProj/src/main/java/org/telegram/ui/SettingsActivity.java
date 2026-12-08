@@ -340,7 +340,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
-        otherItem = new ActionBarMenuItem(context, null, 0,
+        simpleActionBar.setMenuOverlayProvider(this::getSimpleMenuOverlay);
+        otherItem = simpleActionBar.createLeftMenuItem(context,
             getThemedColor(Theme.key_windowBackgroundWhiteBlackText), getResourceProvider());
         otherItem.getIconView().setImageResource(R.drawable.ic_ab_other);
         otherItem.setSubMenuOpenSide(1);
@@ -2003,6 +2004,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        if (settingsButtonsGlass != null) {
+            simpleActionBar.setMenuGlassStroke(false);
+            simpleActionBar.setMenuGlass(settingsButtonsGlass.menuFactory, settingsButtonsGlass.menuSource);
+        }
         setInfo(getUserConfig().getCurrentUser());
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         getMessagesController().checkPeerColors(false);

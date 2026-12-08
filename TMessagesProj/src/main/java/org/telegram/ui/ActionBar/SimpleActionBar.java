@@ -129,6 +129,25 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         canvas.drawRoundRect(bounds, radius, radius, opaqueButtonPaint);
     }
 
+    /** A left-side action with the same morphing menu overlay as native menu items. */
+    public ActionBarMenuItem createLeftMenuItem(Context context, int iconColor, Theme.ResourcesProvider provider) {
+        return new ActionBarMenuItem(context, null, 0, iconColor, provider) {
+            @Override SimpleActionBarMenuOverlay getSubMenuOverlay() {
+                return SimpleActionBar.this.getMenuOverlay();
+            }
+            @Override MenuOverlayHost getSubMenuOverlayHost() {
+                return SimpleActionBar.this;
+            }
+            @Override boolean canOpenSubMenuOverlay() {
+                return SimpleActionBar.this.canOpenMenu();
+            }
+        };
+    }
+
+    private boolean isLeftAnchorInOverlay() {
+        return openMenuItem != null && openMenuItem == leftGlassAnchor;
+    }
+
     /** An independent left action can reuse the same glass as the native back button. */
     public void setLeftGlassAnchor(@Nullable View anchor) {
         leftGlassAnchor = anchor;
@@ -394,6 +413,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** The menu pill with its buttons, or the title for the title's menu, drawn by the overlay while a menu grows out of it. */
     @Override
     public View getMenuView() {
+        if (isLeftAnchorInOverlay()) return leftGlassAnchor;
         return isTitleInOverlay() && titleLayout.titleViews[0] != null ? titleLayout.titleViews[0] : menu;
     }
 
@@ -525,6 +545,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             out.set(getTitlePillLeft(), cy - half, getTitlePillRight(), cy + half);
             return true;
         }
+        if (item == leftGlassAnchor) {
+            float cx = item.getX() + item.getWidth() / 2f, cy = item.getY() + item.getHeight() / 2f;
+            float hw = item.getWidth() / 2f * item.getScaleX(), hh = item.getHeight() / 2f * item.getScaleY();
+            out.set(cx - hw, cy - hh, cx + hw, cy + hh);
+            return true;
+        }
         if (item.getParent() == menu && getSearchFactor() == 0 && getActionModeFactor() == 0) {
             computeMenuPill(out);
             return true;
@@ -548,7 +574,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final float cx = leftGlassButton.getX() + leftGlassButton.getWidth() / 2f, cy = leftGlassButton.getY() + leftGlassButton.getHeight() / 2f;
             final float hw = leftGlassButton.getWidth() / 2f * leftGlassButton.getScaleX(), hh = leftGlassButton.getHeight() / 2f * leftGlassButton.getScaleY();
             glassBack.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
-            glassBack.setAlpha((int) (255 * leftGlassButton.getAlpha()));
+            glassBack.setAlpha(getGlassAlphaUnderMenu(isLeftAnchorInOverlay(), (int) (255 * leftGlassButton.getAlpha())));
             if (opaqueButtonBackgrounds) {
                 opaqueButtonRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
                 drawOpaqueButton(canvas, opaqueButtonRect, leftGlassButton.getAlpha());
@@ -754,7 +780,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        if (child == menu && isMenuPillInOverlay() || child == titleLayout && isTitleInOverlay()) {
+        if (child == leftGlassAnchor && isLeftAnchorInOverlay() || child == menu && isMenuPillInOverlay() || child == titleLayout && isTitleInOverlay()) {
             return false; // the overlay draws the buttons (the title) inside the menu growing out of them
         }
         if (child == searchLayout && getSearchFactor() < 1f) {

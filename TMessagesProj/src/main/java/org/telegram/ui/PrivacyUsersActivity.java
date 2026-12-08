@@ -13,6 +13,11 @@ import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Gravity;
+import android.widget.TextView;
+import android.widget.Toast;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.OriGramSettingsStrings;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
@@ -64,6 +69,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private int rowCount;
     private int blockUserRow;
+    private int unblockAllRow = -1, unblockDeletedRow = -1;
+    private boolean bulkLoading, bulkRunning, bulkDeletedOnly, bulkDestroyed;
+    private final ArrayList<Long> bulkPeers = new ArrayList<>();
+    private int bulkIndex, bulkSucceeded, bulkFailed;
     private int blockUserDetailRow;
     private int usersHeaderRow;
     private int usersStartRow;
@@ -122,6 +131,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     @Override
     public void onFragmentDestroy() {
+        bulkDestroyed = true;
+        bulkLoading = false;
         super.onFragmentDestroy();
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.updateInterfaces);
         if (currentType == TYPE_BLOCKED) {
@@ -195,7 +206,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         listView = new RecyclerListView(context);
         listView.setSections();
         listView.setItemSelectorColorProvider(position -> {
-            if (position == deleteAllRow) {
+            if (position == deleteAllRow || position == unblockAllRow || position == unblockDeletedRow) {
                 return Theme.multAlpha(Theme.getColor(Theme.key_text_RedRegular), .12f);
             }
             return null;
@@ -210,7 +221,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         frameLayout.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         listView.setOnItemClickListener((view, position) -> {
-            if (position == deleteAllRow) {
+            if (bulkLoading || bulkRunning) return;
+            if (position == unblockAllRow || position == unblockDeletedRow) {
+                confirmBulkUnblock(position == unblockDeletedRow);
+            } else if (position == deleteAllRow) {
                 AlertDialog alert = AlertsCreator.createSimpleAlert(getContext(),
                         LocaleController.getString(R.string.NotificationsDeleteAllExceptionTitle), LocaleController.getString(R.string.NotificationsDeleteAllExceptionAlert), LocaleController.getString(R.string.Delete), () -> {
                             uidArray.clear();
@@ -274,6 +288,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         });
 
         listView.setOnItemLongClickListener((view, position) -> {
+            if (bulkLoading || bulkRunning) return false;
             if (position >= usersStartRow && position < usersEndRow) {
                 if (currentType == TYPE_BLOCKED) {
                     showUnblockAlert(blockedPeerAt(position), view);
@@ -289,7 +304,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                    if (!blockedQuery.isEmpty() || getMessagesController().blockedEndReached) {
+                    if (bulkLoading || bulkRunning || !blockedQuery.isEmpty() || getMessagesController().blockedEndReached) {
                         return;
                     }
                     int firstVisibleItem = layoutManager.findFirstVisibleItemPosition();
@@ -319,7 +334,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     }
 
     private void showUnblockAlert(Long uid, View view) {
-        if (getParentActivity() == null) {
+        if (getParentActivity() == null || bulkLoading || bulkRunning) {
             return;
         }
         ItemOptions.makeOptions(this, view)
@@ -339,6 +354,91 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             .show();
     }
 
+    private static String bulkText(String ru, String en) {
+        return "ru".equals(OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    private String bulkTitle(boolean deletedOnly) {
+        return deletedOnly ? bulkText("Разблокировать удалённые", "Unblock deleted accounts")
+            : bulkText("Разблокировать всех", "Unblock all");
+    }
+
+    private void confirmBulkUnblock(boolean deletedOnly) {
+        if (getParentActivity() == null || bulkLoading || bulkRunning) return;
+        if (getMessagesController().totalBlockedCount == 0) {
+            showBulkMessage(LocaleController.getString(R.string.NoBlocked));
+            return;
+        }
+        AlertDialog alert = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+            .setTitle(bulkTitle(deletedOnly))
+            .setMessage(deletedOnly
+                ? bulkText("Разблокировать все удалённые аккаунты? Остальные останутся в чёрном списке.",
+                    "Unblock all deleted accounts? Other accounts will remain blocked.")
+                : bulkText("Разблокировать всех из чёрного списка? Они снова смогут связываться с вами согласно настройкам приватности.",
+                    "Unblock everyone on the list? They may contact you again, subject to your privacy settings."))
+            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+            .setPositiveButton(LocaleController.getString(R.string.Unblock), (dialog, which) -> {
+                if (bulkDestroyed || bulkLoading || bulkRunning) return;
+                bulkDeletedOnly = deletedOnly;
+                bulkLoading = true;
+                updateRows();
+                continueBulkLoad();
+            }).create();
+        showDialog(alert);
+        alert.redPositive();
+    }
+
+    private void continueBulkLoad() {
+        if (!bulkLoading || bulkDestroyed) return;
+        MessagesController controller = getMessagesController();
+        if (controller.loadingBlockedPeers) return;
+        if (!controller.blockedEndReached && (controller.totalBlockedCount < 0 ||
+                controller.blockePeers.size() < controller.totalBlockedCount)) {
+            controller.getBlockedPeers(controller.totalBlockedCount < 0);
+            return;
+        }
+        bulkPeers.clear();
+        for (int i = 0; i < controller.blockePeers.size(); i++) {
+            long id = controller.blockePeers.keyAt(i);
+            TLRPC.User user = id > 0 ? controller.getUser(id) : null;
+            if (!bulkDeletedOnly || (user != null && UserObject.isDeleted(user))) bulkPeers.add(id);
+        }
+        bulkLoading = false;
+        if (bulkPeers.isEmpty()) {
+            showBulkMessage(bulkText("Нет подходящих аккаунтов", "No matching accounts"));
+            updateRows();
+            return;
+        }
+        bulkRunning = true;
+        bulkIndex = bulkSucceeded = bulkFailed = 0;
+        updateRows();
+        unblockNextPeer();
+    }
+
+    private void unblockNextPeer() {
+        if (bulkDestroyed) { bulkRunning = false; return; }
+        if (bulkIndex >= bulkPeers.size()) {
+            bulkRunning = false;
+            showBulkMessage(bulkText("Разблокировано: ", "Unblocked: ") + bulkSucceeded +
+                (bulkFailed > 0 ? bulkText(" · Не удалось: ", " · Failed: ") + bulkFailed : ""));
+            updateRows();
+            getMessagesController().getBlockedPeers(true);
+            return;
+        }
+        long id = bulkPeers.get(bulkIndex++);
+        getMessagesController().unblockPeerConfirmed(id, ok -> {
+            if (ok) bulkSucceeded++;
+            else bulkFailed++;
+            AndroidUtilities.runOnUIThread(this::unblockNextPeer, 100);
+        });
+    }
+
+    private void showBulkMessage(String message) {
+        if (!bulkDestroyed && getParentActivity() != null) {
+            Toast.makeText(getParentActivity(), message, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private long blockedPeerAt(int position) {
         int index = position - usersStartRow;
         return blockedQuery.isEmpty() ? getMessagesController().blockePeers.keyAt(index) : blockedMatches.get(index);
@@ -354,7 +454,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private void loadMoreBlockedForSearch() {
         MessagesController controller = getMessagesController();
-        if (!blockedQuery.isEmpty() && !controller.blockedEndReached && !controller.loadingBlockedPeers) {
+        if (!bulkLoading && !bulkRunning && !blockedQuery.isEmpty() && !controller.blockedEndReached && !controller.loadingBlockedPeers) {
             controller.getBlockedPeers(controller.totalBlockedCount < 0);
         }
     }
@@ -399,6 +499,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         usersHeaderRow = -1;
         blockUserDetailRow = -1;
         deleteAllRow = -1;
+        unblockAllRow = unblockDeletedRow = -1;
         usersStartRow = usersEndRow = usersDetailRow = -1;
         if (currentType == TYPE_BLOCKED && !blockedQuery.isEmpty()) {
             blockedMatches.clear();
@@ -425,6 +526,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             else emptyView.showTextView();
         }
         if (!blockedUsersActivity || getMessagesController().totalBlockedCount >= 0) {
+            if (currentType == TYPE_BLOCKED) {
+                unblockAllRow = rowCount++;
+                unblockDeletedRow = rowCount++;
+            }
             blockUserRow = rowCount++;
             if (currentType == TYPE_BLOCKED) {
                 blockUserDetailRow = rowCount++;
@@ -473,8 +578,16 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         } else if (id == NotificationCenter.blockedUsersDidLoad) {
             if (emptyView == null) return;
             updateRows();
-            if (args.length > 0 && Boolean.FALSE.equals(args[0])) {
-                // A failed request must not restart itself endlessly.
+            boolean failed = args.length > 0 && Boolean.FALSE.equals(args[0]);
+            if (bulkLoading) {
+                if (failed) {
+                    bulkLoading = false;
+                    showBulkMessage(bulkText("Не удалось загрузить весь список", "Could not load the complete list"));
+                    updateRows();
+                } else {
+                    continueBulkLoad();
+                }
+            } else if (failed) {
                 emptyView.showTextView();
             } else {
                 loadMoreBlockedForSearch();
@@ -520,7 +633,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int viewType = holder.getItemViewType();
-            return viewType == 0 || viewType == 2 || viewType == 4;
+            return !bulkLoading && !bulkRunning && (viewType == 0 || viewType == 2 || viewType == 4 || viewType == 5);
         }
 
         @Override
@@ -548,6 +661,15 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     headerCell.setHeight(43);
                     view = headerCell;
                     break;
+                case 5:
+                    TextView centered = new TextView(mContext);
+                    centered.setGravity(Gravity.CENTER);
+                    centered.setTextSize(16);
+                    centered.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
+                    centered.setMinHeight(AndroidUtilities.dp(48));
+                    centered.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    view = centered;
+                    break;
                 case 4:
                     TextCell textCell = new TextCell(parent.getContext());
                     textCell.setText(LocaleController.getString(R.string.NotificationsDeleteAllException), false);
@@ -561,6 +683,14 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case 5:
+                    TextView centered = (TextView) holder.itemView;
+                    boolean block = position == blockUserRow;
+                    centered.setText(block ? LocaleController.getString(R.string.BlockUser)
+                        : bulkTitle(position == unblockDeletedRow));
+                    centered.setTextColor(getThemedColor(block ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_text_RedRegular));
+                    centered.setAlpha(bulkLoading || bulkRunning ? .5f : 1f);
+                    break;
                 case 0:
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
                     long uid;
@@ -639,7 +769,9 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
         @Override
         public int getItemViewType(int position) {
-            if (position == deleteAllRow) {
+            if (currentType == TYPE_BLOCKED && (position == unblockAllRow || position == unblockDeletedRow || position == blockUserRow)) {
+                return 5;
+            } else if (position == deleteAllRow) {
                 return 4;
             } else if (position == usersHeaderRow) {
                 return 3;
@@ -661,7 +793,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
 
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{ManageChatUserCell.class, ManageChatTextCell.class, HeaderCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{ManageChatUserCell.class, ManageChatTextCell.class, HeaderCell.class, TextView.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
 //        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
 

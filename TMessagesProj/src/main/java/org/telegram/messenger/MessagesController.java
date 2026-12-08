@@ -6992,6 +6992,30 @@ public class MessagesController extends BaseController implements NotificationCe
         }));
     }
 
+    /** Bulk actions only remove a peer locally after the server confirms the change. */
+    public void unblockPeerConfirmed(long id, Utilities.Callback<Boolean> callback) {
+        if (blockePeers.indexOfKey(id) < 0) {
+            callback.run(true);
+            return;
+        }
+        TLRPC.InputPeer peer = getInputPeer(id);
+        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
+            callback.run(false);
+            return;
+        }
+        TLRPC.TL_contacts_unblock req = new TLRPC.TL_contacts_unblock();
+        req.id = peer;
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            boolean ok = error == null && response instanceof TLRPC.TL_boolTrue;
+            if (ok && blockePeers.indexOfKey(id) >= 0) {
+                blockePeers.delete(id);
+                totalBlockedCount = Math.max(0, totalBlockedCount - 1);
+                getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
+            }
+            callback.run(ok);
+        }));
+    }
+
     public void getBlockedPeers(boolean reset) {
         if (!getUserConfig().isClientActivated() || loadingBlockedPeers) {
             return;
