@@ -14267,9 +14267,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         boolean hidden = isOriPhoneHidden() && phoneNumber != null;
                         detailCell.textView.allowClickSpoilers = !hidden;
                         if (hidden) {
-                            phoneDisplay = oriMaskedPhone(text);
+                            phoneDisplay = oriMaskedPhone();
                         }
-                        detailCell.setTextAndValue(phoneDisplay, LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), false);
+                        detailCell.setTextAndValue(phoneDisplay, LocaleController.getString(!hidden && isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), false);
                     } else if (position == noteRow) {
                         final TLRPC.UserFull userInfo = getMessagesController().getUserFull(userId);
                         if (userInfo == null) return;
@@ -17172,9 +17172,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return MessagesController.getInstance(account).getMainSettings().getBoolean("origram_hide_profile_phone_" + id, false);
     }
 
-    static CharSequence oriMaskedPhone(String text) {
-        // Never place the real digits under a visual spoiler.
-        SpannableStringBuilder masked = new SpannableStringBuilder(text.replaceAll("\\p{Nd}", "0"));
+    // A fixed placeholder reveals neither digits, country-specific formatting nor length.
+    static final String ORI_HIDDEN_PHONE_PLACEHOLDER = "00000000000000";
+
+    static CharSequence oriMaskedPhone() {
+        SpannableStringBuilder masked = new SpannableStringBuilder(ORI_HIDDEN_PHONE_PLACEHOLDER);
         org.telegram.ui.Components.TextStyleSpan.TextStyleRun run = new org.telegram.ui.Components.TextStyleSpan.TextStyleRun();
         run.flags = org.telegram.ui.Components.TextStyleSpan.FLAG_STYLE_SPOILER;
         masked.setSpan(new org.telegram.ui.Components.TextStyleSpan(run), 0, masked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

@@ -625,8 +625,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         void setPhone(String phone, boolean hidden) {
             this.hidden = hidden;
-            // Keep only the formatted placeholder in the TextView while hidden.
-            String text = hidden ? phone.replaceAll("\\p{Nd}", "0") : phone;
+            // Use the same fixed placeholder as the profile, regardless of phone format.
+            String text = hidden ? ProfileActivity.ORI_HIDDEN_PHONE_PLACEHOLDER : phone;
             if (!TextUtils.equals(getText(), text)) setText(text);
             setContentDescription(hidden ? LocaleController.getString(R.string.PhoneHidden) : null);
             invalidate();
