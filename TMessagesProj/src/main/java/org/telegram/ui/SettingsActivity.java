@@ -372,7 +372,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
-            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicRecording,
+            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic,
             () -> presentSettingFragment(new PrivacyUsersActivity()));
         updateMosaicDeviceCount();
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
@@ -1384,19 +1384,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (getParentActivity() == null) return;
         BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
         builder.setTitle(OriSettingsMosaic.personalizationTitle());
-        builder.setItems(new CharSequence[] {
-            getString(R.string.ChatSettings),
-            getString(R.string.Filters),
-            getString(R.string.Music),
-            ogText("recording")
-        }, (dialog, index) -> {
-            switch (index) {
-                case 0: presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)); break;
-                case 1: presentSettingFragment(new FiltersSetupActivity()); break;
-                case 2: openMosaicMusic(); break;
-                case 3: openMosaicRecording(); break;
-            }
-        });
+        builder.setItems(new CharSequence[] { getString(R.string.ChatSettings) },
+            (dialog, index) -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
+    }
+
+    private void openMosaicLogic() {
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
+        builder.setTitle(ogText("behavior"));
+        builder.setItems(new CharSequence[] { ogText("recording") },
+            (dialog, index) -> openMosaicRecording());
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
         showDialog(sheet);
@@ -2472,7 +2472,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic, Runnable openRecording, Runnable openBlocked) {
+                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openBlocked) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
@@ -2501,6 +2501,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addWeighted(row(PERSONALIZATION_HEIGHT), withBottomActions(appearance, foldersButton, sounds, musicButton, albums), 1f, false);
 
             Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
+            logicTile.setOnClickListener(v -> openLogic.run());
             CornerButton fun = cornerButton(21, 0xFFD6B66C, ogText("fun"), false, true,
                 () -> showFutureSection(ogText("fun"), ogText("coming_soon")));
             CornerButton tools = cornerButton(6, 0xFF88A6BA, utilitiesTitle(), false, true,
