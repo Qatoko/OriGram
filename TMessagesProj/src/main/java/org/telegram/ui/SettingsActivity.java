@@ -177,7 +177,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         public void run() {
             if (!origramStatusVisible) return;
             OriGramSystemIconInstaller.refreshUpdateStatus(SettingsActivity.this, currentAccount, false);
-            AndroidUtilities.runOnUIThread(this, 10000);
+            AndroidUtilities.runOnUIThread(this, OriGramSystemIconInstaller.UPDATE_POLL_MS);
         }
     };
 
@@ -1370,11 +1370,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void openOrigramUpdate() {
         if (getParentActivity() == null) return;
-        OriGramSystemIconInstaller.acknowledgeUpdate(currentAccount);
         if (OriGramSystemIconInstaller.isDownloading(currentAccount)) {
             OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged);
             return;
         }
+        OriGramSystemIconInstaller.acknowledgeUpdate(currentAccount);
         Context context = getParentActivity();
         BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
         LinearLayout panel = new LinearLayout(context);
@@ -2779,7 +2779,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (versionStatus == null) return;
             String value = (ogText("version") + " ") + BuildVars.ORIGRAM_VERSION;
             if (OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
-                String available = OriGramSystemIconInstaller.getAvailableVersion(account);
+                String available = OriGramSystemIconInstaller.getDownloadingVersion(account);
+                if (TextUtils.isEmpty(available)) available = OriGramSystemIconInstaller.getAvailableVersion(account);
                 if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
             }
             if (OriGramSystemIconInstaller.isUpdateReady(account)) {

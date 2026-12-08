@@ -242,6 +242,12 @@ public final class OriGramUpdateSheet extends BottomSheet {
         updateButton.setText(text(R.string.OriGramUpdateInstall));
     }
 
+    public void setNewerUpdate(String value, Runnable action) {
+        allButton.setText(value);
+        allButton.setVisibility(View.VISIBLE);
+        allButton.setOnClickListener(v -> action.run());
+    }
+
     public void setDownloadMessage(String value) {
         boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
         status.setText(value);

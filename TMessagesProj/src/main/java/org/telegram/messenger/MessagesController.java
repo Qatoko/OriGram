@@ -20231,6 +20231,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, dialogId, gramMessages);
             }
         }
+        if (mode == ChatActivity.MODE_DEFAULT) {
+            org.telegram.ui.OriGramSystemIconInstaller.onNewMessages(currentAccount, dialogId, messages);
+        }
         getNotificationCenter().postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messages, scheduled, mode);
 
         if (lastMessage == null || scheduled) {

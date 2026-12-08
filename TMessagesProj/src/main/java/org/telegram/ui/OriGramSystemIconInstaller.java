@@ -65,8 +65,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private boolean checkingCatalog;
     public static final int UPDATE_UNKNOWN = 0, UPDATE_CHECKING = 1, UPDATE_CURRENT = 2,
             UPDATE_AVAILABLE = 3, UPDATE_ERROR = 4;
-    private static final long UPDATE_CACHE_MS = 60000;
-    private static final long ERROR_RETRY_MS = 10000;
+    public static final long UPDATE_POLL_MS = 10 * 60 * 1000L;
+    private static final long UPDATE_CACHE_MS = UPDATE_POLL_MS;
+    private static final long ERROR_RETRY_MS = 60 * 1000L;
+    private static long eventGeneration;
     private static int lastCheckResult = UPDATE_UNKNOWN;
     private static long lastCheckTime;
     private static final java.util.HashSet<Runnable> updateListeners = new java.util.HashSet<>();
@@ -166,6 +168,62 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             }
             this.changes = change;
         }
+    }
+
+    // Normal Telegram new-message path; no separate connection or history request.
+    public static void onNewMessages(int account, long dialogId, java.util.ArrayList<MessageObject> messages) {
+        if (dialogId != -BUILD_CHANNEL || !UserConfig.isValidAccount(account)) return;
+        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
+        if (chat == null || !ChatObject.isChannel(chat) || ChatObject.isNotInChat(chat)) return;
+        TLRPC.InputPeer peer = MessagesController.getInputPeer(chat);
+        if (peer == null) return;
+        UpdateOffer best = getOffer();
+        UpdateOffer before = best;
+        long currentTime = installedBuildTime();
+        for (MessageObject object : messages) {
+            TLRPC.Message item = object.messageOwner;
+            if (item == null || item.id <= 0 || item.peer_id == null || item.peer_id.channel_id != BUILD_CHANNEL
+                    || item.message == null) continue;
+            TLRPC.Document doc = MessageObject.getDocument(item);
+            if (doc == null) continue;
+            String name = FileLoader.getDocumentFileName(doc);
+            if (name == null) continue;
+            Matcher base = BASE_NAME.matcher(name);
+            Matcher catalog = CATALOG.matcher(item.message);
+            if (!base.matches() || !catalog.find()) continue;
+            try {
+                String ver = base.group(1), commit = base.group(2);
+                long time = Long.parseLong(catalog.group(1));
+                int relation = compareVersions(ver, BuildVars.ORIGRAM_VERSION);
+                if (relation < 0 || commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT)
+                        || (relation == 0 && (currentTime == 0 || time <= currentTime))) continue;
+                UpdateOffer offer = new UpdateOffer(ver, commit, time, catalog.group(2).split(","), item, peer, account);
+                if (isNewer(offer, best)) best = offer;
+            } catch (RuntimeException ignored) {
+                // Ignore malformed catalog entries, just like history lookup.
+            }
+        }
+        if (best == before) return;
+        availableOffer = best;
+        eventGeneration++;
+        lastCheckResult = UPDATE_AVAILABLE;
+        // A live event is not a full scan; keep the periodic fallback deadline.
+        notifyUpdateListeners();
+        if (active != null && !active.iconChange && active.readyUpdateFile != null
+                && active.updateSheet != null && active.updateSheet.isShowing()) {
+            active.showReadyUpdate();
+        }
+    }
+
+    private static boolean isNewer(UpdateOffer candidate, UpdateOffer previous) {
+        if (candidate == null) return false;
+        if (previous == null) return true;
+        int relation = compareVersions(candidate.version, previous.version);
+        return relation > 0 || (relation == 0 && candidate.time > previous.time);
+    }
+
+    public static String getDownloadingVersion(int account) {
+        return isDownloading(account) ? active.updateVersion : null;
     }
 
     public static boolean hasVisibleUpdate(int account) {
@@ -461,6 +519,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void checkCatalog(TLRPC.InputPeer peer) {
+        final long requestEventGeneration = eventGeneration;
         TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
         req.peer = peer;
         req.limit = 100;
@@ -515,6 +574,22 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                             available = catalog.group(2).split(",");
                         } catch (RuntimeException ignored) {
                             // Ignore malformed catalog entries.
+                        }
+                    }
+                    // A live release may arrive before this history response.
+                    if (!iconChange && requestEventGeneration != eventGeneration) {
+                        UpdateOffer live = getOffer();
+                        if (live != null && (newest == null
+                                || compareVersions(live.version, updateVersion) > 0
+                                || (live.version.equals(updateVersion) && live.time > updateTime))) {
+                            completeCatalog(UPDATE_AVAILABLE);
+                            notifyUpdateListeners();
+                            if (backgroundCheck) close(false);
+                            else {
+                                account = live.account;
+                                showOffer(live);
+                            }
+                            return;
                         }
                     }
                     if (newest == null) {
@@ -594,6 +669,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         updateSheet = panel;
         panel.setActions(() -> {
             if (closed || filename != null) return;
+            if (isNewer(getOffer(), displayedOffer)) {
+                openNewestOffer();
+                return;
+            }
             filename = apkName(updateVersion, updateCommit, downloadIcon);
             setProgressMessage(text(R.string.OriGramSystemIconSearching));
             panel.showDownloading(downloadMessage, () -> close(true));
@@ -606,7 +685,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         }, () -> {});
         if (downloading) {
             if (readyUpdateFile != null) {
-                panel.showReady(this::installReadyUpdate);
+                showReadyUpdate();
             } else {
                 panel.showDownloading(downloadMessage, () -> close(true));
                 panel.setDownloadAmount(downloadAmount);
@@ -618,6 +697,27 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             if (updateSheet != panel) return;
             if (filename == null) close(false);
         }) == null && !downloading) close(false);
+    }
+
+    private void openNewestOffer() {
+        BaseFragment target = fragment;
+        UpdateOffer latest = getOffer();
+        if (latest == null) return;
+        close(false);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (active == null && !target.isPaused() && target.getParentActivity() != null) {
+                openAvailableUpdate(target, latest.account, null);
+            }
+        }, 300);
+    }
+
+    private void showReadyUpdate() {
+        if (updateSheet == null) return;
+        updateSheet.showReady(this::installReadyUpdate);
+        UpdateOffer latest = getOffer();
+        if (!iconChange && isNewer(latest, displayedOffer)) {
+            updateSheet.setNewerUpdate(ogText("update_available") + ": " + latest.version, this::openNewestOffer);
+        }
     }
 
     private void installReadyUpdate() {
@@ -947,7 +1047,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }
                 if (update) {
                     readyUpdateFile = file;
-                    if (updateSheet != null) updateSheet.showReady(this::installReadyUpdate);
+                    if (iconChange) {
+                        if (updateSheet != null) updateSheet.showReady(this::installReadyUpdate);
+                    } else showReadyUpdate();
                     notifyUpdateListeners();
                     return;
                 }

@@ -346,7 +346,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         @Override public void run() {
             if (isPaused() || destroyed) return;
             OriGramSystemIconInstaller.refreshUpdateStatus(MainTabsActivity.this, currentAccount, false);
-            AndroidUtilities.runOnUIThread(this, 10000);
+            AndroidUtilities.runOnUIThread(this, OriGramSystemIconInstaller.UPDATE_POLL_MS);
         }
     };
     private void refreshOrigramBadge(boolean animated) {
