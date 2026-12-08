@@ -2500,6 +2500,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             albums.setValue("0");
             addWeighted(row(PERSONALIZATION_HEIGHT), withBottomActions(appearance, foldersButton, sounds, musicButton, albums), 1f, false);
 
+            Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
+            CornerButton fun = cornerButton(21, 0xFFD6B66C, ogText("fun"), false, true,
+                () -> showFutureSection(ogText("fun"), ogText("coming_soon")));
+            CornerButton tools = cornerButton(6, 0xFF88A6BA, utilitiesTitle(), false, true,
+                () -> showFutureSection(utilitiesTitle(), ogText("coming_soon")));
+            addWeighted(row(54), withSides(logicTile, fun, tools, false), 1f, false);
+
             Tile dataTile = tile(systemTitle(), 9, 0xFF8599CB, false);
             dataTile.setOnClickListener(v -> openData.run());
             notificationsButton = cornerButton(10, 0xFFC47992, ogText("alerts"), true, false, openNotifications);
@@ -2538,13 +2545,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             addDivider(premiumGroup, false, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1,
                 Gravity.BOTTOM, 0, 0, 0, FREE_FEATURES_HEIGHT));
             addWeighted(row(PREMIUM_HEIGHT), premiumGroup, 1f, false);
-
-            Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
-            CornerButton fun = cornerButton(21, 0xFFD6B66C, ogText("fun"), false, true,
-                () -> showFutureSection(ogText("fun"), ogText("coming_soon")));
-            CornerButton tools = cornerButton(6, 0xFF88A6BA, utilitiesTitle(), false, true,
-                () -> showFutureSection(utilitiesTitle(), ogText("coming_soon")));
-            addWeighted(row(54), withSides(logicTile, fun, tools, false), 1f, false);
 
             Tile origramTile = tile("OriGram", 13, 0xFF659FCB, false);
             origramTile.setOnClickListener(v -> openUpdate.run());
