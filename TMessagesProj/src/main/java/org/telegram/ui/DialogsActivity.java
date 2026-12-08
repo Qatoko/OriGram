@@ -7427,32 +7427,52 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void showLockscreenPermissionSheet(int messageRes, String preference, Runnable openSettings) {
-        BottomSheet sheet = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider())
-            .setTitle(getString(messageRes))
-            .setTitleMultipleLines(true)
-            .setItems(new CharSequence[] {
-                getString(R.string.PermissionOpenSettings),
-                getString(R.string.ContactsPermissionAlertNotNow)
-            }, (dialog, which) -> {
-                if (which == 0) {
-                    openSettings.run();
-                } else if (which == 1) {
-                    MessagesController.getGlobalNotificationsSettings().edit().putBoolean(preference, true).commit();
-                }
-            })
-            .create();
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+
+        TextView message = new TextView(activity);
+        message.setText(getString(messageRes));
+        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        message.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        message.setGravity(Gravity.CENTER);
+        content.addView(message, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 0, 16));
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        content.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        TextView hide = OriGramUpdateSheet.createActionButton(activity, getResourceProvider(),
+                org.telegram.messenger.OriGramSettingsStrings.ogText("hide"), false);
+        TextView settings = OriGramUpdateSheet.createActionButton(activity, getResourceProvider(),
+                getString(R.string.PermissionOpenSettings), true);
+        actions.addView(hide, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        settingsParams.setMarginStart(dp(10));
+        actions.addView(settings, settingsParams);
+
+        BottomSheet sheet = new BottomSheet.Builder(activity, false, getResourceProvider())
+                .setCustomView(content)
+                .setApplyTopPadding(false)
+                .setApplyBottomPadding(true)
+                .create();
         sheet.setCanDismissWithSwipe(false);
         sheet.setCanDismissWithTouchOutside(false);
+        hide.setOnClickListener(v -> {
+            MessagesController.getGlobalNotificationsSettings().edit().putBoolean(preference, true).commit();
+            sheet.dismiss();
+        });
+        settings.setOnClickListener(v -> {
+            sheet.dismiss();
+            openSettings.run();
+        });
         if (showDialog(sheet) != null) {
             // BaseFragment.showDialog enables outside cancellation, so turn it off afterwards.
             sheet.setCanceledOnTouchOutside(false);
             sheet.setCancelable(false);
-            if (sheet.getTitleView() != null) {
-                sheet.getTitleView().setMaxLines(Integer.MAX_VALUE);
-                sheet.getTitleView().setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            }
-            int accent = getThemedColor(Theme.key_dialogTextBlue2);
-            sheet.setItemColor(0, accent, accent);
         }
     }
 

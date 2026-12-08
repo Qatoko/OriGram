@@ -199,9 +199,17 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     private TextView button(String value, boolean primary) {
-        TextView view = label(value, 16, primary ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteValueText, true);
-        int normal = color(primary ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray);
-        int pressed = color(primary ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector);
+        return createActionButton(getContext(), resources, value, primary);
+    }
+
+    static TextView createActionButton(Context context, Theme.ResourcesProvider resources, String value, boolean primary) {
+        TextView view = new TextView(context);
+        view.setText(value);
+        view.setTextSize(16);
+        view.setTypeface(AndroidUtilities.bold());
+        view.setTextColor(Theme.getColor(primary ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteValueText, resources));
+        int normal = Theme.getColor(primary ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray, resources);
+        int pressed = Theme.getColor(primary ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, resources);
         view.setGravity(Gravity.CENTER);
         view.setMaxLines(2);
         view.setPadding(dp(6), 0, dp(6), 0);
