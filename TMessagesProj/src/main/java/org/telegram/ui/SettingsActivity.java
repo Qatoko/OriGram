@@ -370,7 +370,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new SessionsActivity(0)),
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
-            this::openOrigramUpdate, this::openMosaicHelp,
+            this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
             () -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)),
             this::openMosaicMusic);
         oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
@@ -1368,6 +1368,47 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void openAutoUpdateSettings() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        builder.setTitle(ogText("auto_update_title"));
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        org.telegram.ui.Cells.TextCheckCell toggle = new org.telegram.ui.Cells.TextCheckCell(context, 20, true, getResourceProvider());
+        toggle.setTextAndCheck(ogText("auto_update_title"), OriGramSystemIconInstaller.isAutoUpdateEnabled(), false);
+        panel.addView(toggle, new LinearLayout.LayoutParams(-1, dp(50)));
+        toggle.setOnClickListener(v -> {
+            boolean enabled = !OriGramSystemIconInstaller.isAutoUpdateEnabled();
+            OriGramSystemIconInstaller.setAutoUpdateEnabled(enabled, this, currentAccount);
+            toggle.setChecked(enabled);
+        });
+        TextView description = new TextView(context);
+        description.setText(ogText("auto_update_description"));
+        description.setTextSize(14);
+        description.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
+        description.setGravity(LayoutHelper.getAbsoluteGravityStart());
+        description.setPadding(dp(20), dp(8), dp(20), dp(12));
+        panel.addView(description, new LinearLayout.LayoutParams(-1, -2));
+        TextView channel = new TextView(context);
+        channel.setText("@kripimir404");
+        channel.setTextSize(15);
+        channel.setTypeface(AndroidUtilities.bold());
+        channel.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
+        channel.setGravity(Gravity.CENTER);
+        channel.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_windowBackgroundGray), 0x22000000, 12));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(46));
+        cp.setMargins(dp(20), 0, dp(20), dp(16));
+        panel.addView(channel, cp);
+        builder.setCustomView(panel);
+        BottomSheet sheet = builder.create();
+        channel.setOnClickListener(v -> {
+            sheet.dismiss();
+            Browser.openUrl(context, "https://t.me/kripimir404");
+        });
+        showDialog(sheet);
+    }
+
     private void openOrigramUpdate() {
         if (getParentActivity() == null) return;
         if (OriGramSystemIconInstaller.isDownloading(currentAccount)) {
@@ -1453,13 +1494,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ogText("updates_not_found");
             else value = ogText("unchecked");
             status.setText(value);
-            check.setText(available ? ogText("all_versions") : ogText("check_updates"));
+            check.setText(available && OriGramSystemIconInstaller.isAutoUpdateEnabled() ? ogText("all_versions") : ogText("check_updates"));
             check.setEnabled(state != OriGramSystemIconInstaller.UPDATE_CHECKING);
             check.setAlpha(check.isEnabled() ? 1f : .5f);
             install.setVisibility(available ? View.VISIBLE : View.GONE);
         };
         check.setOnClickListener(v -> {
-            if (OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
+            if (OriGramSystemIconInstaller.isAutoUpdateEnabled() && OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
                 android.widget.Toast.makeText(context, OriGramSystemIconInstaller.text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -2268,7 +2309,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<LinearLayout> sections = new ArrayList<>();
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
-        private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton, batteryButton;
+        private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
         private BottomUpNotifications notificationsInfo;
         private TextView premiumInfo, blockedInfo, freeFeaturesButton;
         private int batteryPercent = -1;
@@ -2294,7 +2335,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
-                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openHelp,
+                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
                           Runnable openInterface, Runnable openMusic) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2407,7 +2448,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             LinearLayout seventh = row(48);
             Tile origramTile = tile("OriGram", 13, 0xFF659FCB, true);
             origramTile.setOnClickListener(v -> openUpdate.run());
-            addWeighted(seventh, origramTile, 3.25f, true);
+            autoUpdateButton = cornerButton(25, 0xFF659FCB, ogText("auto_update_title"), true, false, openAutoUpdate);
+            updateAutoUpdateButton();
+            FrameLayout origramGroup = withCorners(origramTile, null, autoUpdateButton);
+            origramTile.removeView(updateBadge);
+            origramGroup.addView(updateBadge, logicalFrame(17, 17, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
+            addWeighted(seventh, origramGroup, 3.25f, true);
             Tile helpTile = tile(getString(R.string.SettingsHelp), 15, 0xFF8DA8BA, true);
             helpTile.setOnClickListener(v -> openHelp.run());
             addWeighted(seventh, helpTile, 1.75f, false);
@@ -2775,10 +2821,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (blockedInfo != null) blockedInfo.setTextColor(secondary);
         }
 
+        private void updateAutoUpdateButton() {
+            if (autoUpdateButton != null) autoUpdateButton.setValue(ogText(OriGramSystemIconInstaller.isAutoUpdateEnabled() ? "auto_update_on" : "auto_update_off"));
+        }
+
         void updateVersionStatus(int account) {
+            updateAutoUpdateButton();
             if (versionStatus == null) return;
             String value = (ogText("version") + " ") + BuildVars.ORIGRAM_VERSION;
-            if (OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
+            if (OriGramSystemIconInstaller.isDownloading(account) || (OriGramSystemIconInstaller.isAutoUpdateEnabled() && OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE)) {
                 String available = OriGramSystemIconInstaller.getDownloadingVersion(account);
                 if (TextUtils.isEmpty(available)) available = OriGramSystemIconInstaller.getAvailableVersion(account);
                 if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
@@ -3006,7 +3057,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super(context);
                 this.hue = hue;
                 this.type = type;
-                cutout = type == 3 || type == 4 || type == 7 || type == 10 || type == 12 || type == 14 || type == 19 || type == 20;
+                cutout = type == 3 || type == 4 || type == 7 || type == 10 || type == 12 || type == 13 || type == 14 || type == 19 || type == 20;
                 leftCutout = type == 14;
                 setClickable(true);
                 setFocusable(true);
@@ -3381,6 +3432,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 23: // battery
                         addRect(2f, 6f, 21f, 18f, 2f);
                         addPath("M23 10v4");
+                        break;
+                    case 25: // refresh arrows
+                        addPath("M20 7v5h-5 M4 17v-5h5 M4.7 9a8 8 0 0 1 13.2-3L20 12 M4 12l2.1 6A8 8 0 0 0 19.3 15");
                         break;
                     case 24: // albums
                         addRect(5f, 6f, 21f, 21f, 2f);

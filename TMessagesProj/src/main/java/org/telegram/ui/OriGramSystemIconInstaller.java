@@ -62,6 +62,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
     public static String getAvailableChanges(int account) { UpdateOffer offer = getOffer(); return offer == null ? null : offer.changes; }
     private boolean backgroundCheck;
+    private boolean automaticCheck;
     private boolean checkingCatalog;
     public static final int UPDATE_UNKNOWN = 0, UPDATE_CHECKING = 1, UPDATE_CURRENT = 2,
             UPDATE_AVAILABLE = 3, UPDATE_ERROR = 4;
@@ -103,7 +104,25 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return offer == null ? null : offer.version;
     }
 
+    public static boolean isAutoUpdateEnabled() {
+        return prefs().getBoolean("auto_update_check", true);
+    }
+
+    public static void setAutoUpdateEnabled(boolean enabled, BaseFragment fragment, int account) {
+        if (isAutoUpdateEnabled() == enabled) return;
+        prefs().edit().putBoolean("auto_update_check", enabled).apply();
+        lastCheckTime = 0;
+        if (!enabled) {
+            if (active != null && active.backgroundCheck && active.automaticCheck) active.close(true);
+            availableOffer = null;
+            lastCheckResult = UPDATE_UNKNOWN;
+        }
+        notifyUpdateListeners();
+        if (enabled) refreshUpdateStatus(fragment, account, false);
+    }
+
     public static void refreshUpdateStatus(BaseFragment fragment, int account, boolean force) {
+        if (!force && !isAutoUpdateEnabled()) return;
         if (fragment == null || fragment.getParentActivity() == null) return;
         if (active != null) {
             if (force && active.readyUpdateFile != null && (active.updateSheet == null || !active.updateSheet.isShowing())) {
@@ -129,7 +148,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             notifyUpdateListeners();
             return;
         }
-        pollUpdate(fragment, account, null);
+        pollUpdate(fragment, account, null, !force);
     }
 
     private void completeCatalog(int result) {
@@ -172,7 +191,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
 
     // Normal Telegram new-message path; no separate connection or history request.
     public static void onNewMessages(int account, long dialogId, java.util.ArrayList<MessageObject> messages) {
-        if (dialogId != -BUILD_CHANNEL || !UserConfig.isValidAccount(account)) return;
+        if (dialogId != -BUILD_CHANNEL || !UserConfig.isValidAccount(account) || !isAutoUpdateEnabled()) return;
         TLRPC.Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
         if (chat == null || !ChatObject.isChannel(chat) || ChatObject.isNotInChat(chat)) return;
         TLRPC.InputPeer peer = MessagesController.getInputPeer(chat);
@@ -227,6 +246,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean hasVisibleUpdate(int account) {
+        if (!isAutoUpdateEnabled()) return false;
         UpdateOffer offer = getOffer();
         return offer != null && !offer.commit.equals(prefs().getString("hidden_update_commit", ""));
     }
@@ -257,11 +277,17 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static void pollUpdate(BaseFragment fragment, int account, Runnable done) {
+        pollUpdate(fragment, account, done, true);
+    }
+
+    private static void pollUpdate(BaseFragment fragment, int account, Runnable done, boolean automatic) {
+        if (automatic && !isAutoUpdateEnabled()) return;
         if (active != null || fragment == null || fragment.isPaused() || fragment.getParentActivity() == null) return;
         LauncherIconController.LauncherIcon installed = LauncherIconController.getSystemIcon();
         if (installed == null) return;
         active = new OriGramSystemIconInstaller(fragment, account, installed, null);
         active.backgroundCheck = true;
+        active.automaticCheck = automatic;
         active.onCheckDone = done;
         active.start();
     }

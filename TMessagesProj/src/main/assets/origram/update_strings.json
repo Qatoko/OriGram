@@ -34,7 +34,11 @@
     "installed_version": "Version %1$s",
     "update_not_available": "You have the latest version of OriGram (%1$s). No updates are available yet.",
     "update_check_failed": "No updates found. Try again",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatic update checks",
+    "auto_update_description": "OriGram checks for new versions automatically and shows an indicator. Updates are installed only when you choose to. For manual updates, we recommend following @kripimir404.",
+    "auto_update_on": "On",
+    "auto_update_off": "Off"
   },
   "ru": {
     "update_title": "Обновление OriGram",
@@ -71,7 +75,11 @@
     "installed_version": "Версия %1$s",
     "update_not_available": "У вас установлена последняя версия OriGram (%1$s). Обновлений пока нет.",
     "update_check_failed": "Обновления не найдены. Попробуйте ещё раз",
-    "speed": "%1$s/с"
+    "speed": "%1$s/с",
+    "auto_update_title": "Автопоиск обновлений",
+    "auto_update_description": "OriGram автоматически проверяет наличие новых версий и показывает индикатор. Установка — только по вашему выбору. Если предпочитаете обновляться вручную, рекомендуем следить за каналом @kripimir404.",
+    "auto_update_on": "Вкл",
+    "auto_update_off": "Выкл"
   },
   "ar": {
     "update_title": "تحديث OriGram",
@@ -108,7 +116,11 @@
     "installed_version": "الإصدار %1$s",
     "update_not_available": "أحدث إصدار مثبت (%1$s)",
     "update_check_failed": "لم يتم العثور على تحديثات. حاول مجددًا",
-    "speed": "%1$s/ث"
+    "speed": "%1$s/ث",
+    "auto_update_title": "البحث التلقائي عن التحديثات",
+    "auto_update_description": "يتحقق OriGram تلقائيًا من الإصدارات الجديدة ويعرض مؤشرًا. التثبيت باختيارك فقط. للتحديث يدويًا، ننصح بمتابعة @kripimir404.",
+    "auto_update_on": "تشغيل",
+    "auto_update_off": "إيقاف"
   },
   "de": {
     "update_title": "OriGram-Update",
@@ -145,7 +157,11 @@
     "installed_version": "Version %1$s",
     "update_not_available": "Neueste Version installiert (%1$s)",
     "update_check_failed": "Keine Updates gefunden. Erneut versuchen",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatische Updatesuche",
+    "auto_update_description": "OriGram sucht automatisch nach neuen Versionen und zeigt einen Hinweis an. Installiert wird nur auf Wunsch. Für manuelle Updates empfehlen wir @kripimir404.",
+    "auto_update_on": "An",
+    "auto_update_off": "Aus"
   },
   "es": {
     "update_title": "Actualización de OriGram",
@@ -182,7 +198,11 @@
     "installed_version": "Versión %1$s",
     "update_not_available": "Última versión instalada (%1$s)",
     "update_check_failed": "No se encontraron actualizaciones. Inténtalo de nuevo",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Búsqueda automática de actualizaciones",
+    "auto_update_description": "OriGram busca nuevas versiones automáticamente y muestra un indicador. Tú decides cuándo instalar. Para actualizar manualmente, recomendamos seguir @kripimir404.",
+    "auto_update_on": "Sí",
+    "auto_update_off": "No"
   },
   "it": {
     "update_title": "Aggiornamento OriGram",
@@ -219,7 +239,11 @@
     "installed_version": "Versione %1$s",
     "update_not_available": "Ultima versione installata (%1$s)",
     "update_check_failed": "Nessun aggiornamento trovato. Riprova",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Ricerca automatica aggiornamenti",
+    "auto_update_description": "OriGram cerca automaticamente nuove versioni e mostra un indicatore. Decidi tu quando installare. Per aggiornamenti manuali, segui @kripimir404.",
+    "auto_update_on": "Sì",
+    "auto_update_off": "No"
   },
   "nl": {
     "update_title": "OriGram-update",
@@ -256,7 +280,11 @@
     "installed_version": "Versie %1$s",
     "update_not_available": "Nieuwste versie geïnstalleerd (%1$s)",
     "update_check_failed": "Geen updates gevonden. Probeer opnieuw",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatisch zoeken naar updates",
+    "auto_update_description": "OriGram zoekt automatisch naar nieuwe versies en toont een indicator. Je kiest zelf wanneer je installeert. Volg @kripimir404 voor handmatige updates.",
+    "auto_update_on": "Aan",
+    "auto_update_off": "Uit"
   },
   "pt": {
     "update_title": "Atualização do OriGram",
@@ -293,7 +321,11 @@
     "installed_version": "Versão %1$s",
     "update_not_available": "Versão mais recente instalada (%1$s)",
     "update_check_failed": "Nenhuma atualização encontrada. Tente novamente",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Pesquisa automática de atualizações",
+    "auto_update_description": "O OriGram procura novas versões automaticamente e mostra um indicador. A instalação é à sua escolha. Para atualizações manuais, siga @kripimir404.",
+    "auto_update_on": "Sim",
+    "auto_update_off": "Não"
   },
   "ko": {
     "update_title": "OriGram 업데이트",
@@ -330,7 +362,11 @@
     "installed_version": "버전 %1$s",
     "update_not_available": "최신 버전 설치됨 (%1$s)",
     "update_check_failed": "업데이트 없음. 다시 시도",
-    "speed": "%1$s/초"
+    "speed": "%1$s/초",
+    "auto_update_title": "자동 업데이트 확인",
+    "auto_update_description": "OriGram은 새 버전을 자동으로 확인하고 표시합니다. 설치는 직접 선택합니다. 수동 업데이트는 @kripimir404를 팔로우하세요.",
+    "auto_update_on": "켬",
+    "auto_update_off": "끔"
   },
   "uk": {
     "update_title": "Оновлення OriGram",
@@ -367,7 +403,11 @@
     "installed_version": "Версія %1$s",
     "update_not_available": "Встановлено останню версію (%1$s)",
     "update_check_failed": "Оновлень не знайдено. Спробуйте ще раз",
-    "speed": "%1$s/с"
+    "speed": "%1$s/с",
+    "auto_update_title": "Автопошук оновлень",
+    "auto_update_description": "OriGram автоматично перевіряє нові версії та показує індикатор. Встановлення лише за вашим вибором. Для ручних оновлень радимо стежити за @kripimir404.",
+    "auto_update_on": "Увімк",
+    "auto_update_off": "Вимк"
   },
   "fr": {
     "update_title": "Mise à jour d’OriGram",
@@ -404,7 +444,11 @@
     "installed_version": "Version %1$s",
     "update_not_available": "Dernière version installée (%1$s)",
     "update_check_failed": "Aucune mise à jour trouvée. Réessayez",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Recherche automatique des mises à jour",
+    "auto_update_description": "OriGram recherche automatiquement les nouvelles versions et affiche un indicateur. Vous choisissez quand installer. Pour les mises à jour manuelles, suivez @kripimir404.",
+    "auto_update_on": "Oui",
+    "auto_update_off": "Non"
   },
   "tr": {
     "update_title": "OriGram güncellemesi",
@@ -441,7 +485,11 @@
     "installed_version": "Sürüm %1$s",
     "update_not_available": "En son sürüm yüklü (%1$s)",
     "update_check_failed": "Güncelleme bulunamadı. Tekrar deneyin",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Otomatik güncelleme denetimi",
+    "auto_update_description": "OriGram yeni sürümleri otomatik denetler ve bir gösterge sunar. Kurulum sizin seçiminizdir. Elle güncellemek için @kripimir404 kanalını takip edin.",
+    "auto_update_on": "Açık",
+    "auto_update_off": "Kapalı"
   },
   "fa": {
     "update_title": "به‌روزرسانی OriGram",
@@ -478,7 +526,11 @@
     "installed_version": "نسخه %1$s",
     "update_not_available": "آخرین نسخه نصب شده است (%1$s)",
     "update_check_failed": "به‌روزرسانی پیدا نشد. دوباره تلاش کنید",
-    "speed": "%1$s/ث"
+    "speed": "%1$s/ث",
+    "auto_update_title": "بررسی خودکار به‌روزرسانی",
+    "auto_update_description": "OriGram نسخه‌های جدید را خودکار بررسی و نشان می‌دهد. نصب به انتخاب شماست. برای به‌روزرسانی دستی، @kripimir404 را دنبال کنید.",
+    "auto_update_on": "روشن",
+    "auto_update_off": "خاموش"
   },
   "he": {
     "update_title": "עדכון OriGram",
@@ -515,7 +567,11 @@
     "installed_version": "גרסה %1$s",
     "update_not_available": "הגרסה העדכנית מותקנת (%1$s)",
     "update_check_failed": "לא נמצאו עדכונים. נסו שוב",
-    "speed": "%1$s/ש׳"
+    "speed": "%1$s/ש׳",
+    "auto_update_title": "בדיקת עדכונים אוטומטית",
+    "auto_update_description": "OriGram בודק גרסאות חדשות אוטומטית ומציג סימון. ההתקנה לפי בחירתך. לעדכון ידני מומלץ לעקוב אחרי @kripimir404.",
+    "auto_update_on": "פעיל",
+    "auto_update_off": "כבוי"
   },
   "ja": {
     "update_title": "OriGram のアップデート",
@@ -552,7 +608,11 @@
     "installed_version": "バージョン %1$s",
     "update_not_available": "最新版がインストール済み (%1$s)",
     "update_check_failed": "アップデートが見つかりません. もう一度試す",
-    "speed": "%1$s/秒"
+    "speed": "%1$s/秒",
+    "auto_update_title": "更新の自動確認",
+    "auto_update_description": "OriGram は新しいバージョンを自動確認して表示します。インストールは任意です。手動更新には @kripimir404 のフォローをおすすめします。",
+    "auto_update_on": "オン",
+    "auto_update_off": "オフ"
   },
   "zh": {
     "update_title": "OriGram 更新",
@@ -589,7 +649,11 @@
     "installed_version": "版本 %1$s",
     "update_not_available": "已安装最新版本 (%1$s)",
     "update_check_failed": "未找到更新. 重试",
-    "speed": "%1$s/秒"
+    "speed": "%1$s/秒",
+    "auto_update_title": "自动检查更新",
+    "auto_update_description": "OriGram 会自动检查新版本并显示提示。是否安装由你决定。手动更新建议关注 @kripimir404。",
+    "auto_update_on": "开启",
+    "auto_update_off": "关闭"
   },
   "zh_tw": {
     "update_title": "OriGram 更新",
@@ -626,7 +690,11 @@
     "installed_version": "版本 %1$s",
     "update_not_available": "已安裝最新版本 (%1$s)",
     "update_check_failed": "未找到更新. 重試",
-    "speed": "%1$s/秒"
+    "speed": "%1$s/秒",
+    "auto_update_title": "自動檢查更新",
+    "auto_update_description": "OriGram 會自動檢查新版本並顯示提示。是否安裝由你決定。手動更新建議追蹤 @kripimir404。",
+    "auto_update_on": "開啟",
+    "auto_update_off": "關閉"
   },
   "pl": {
     "update_title": "Aktualizacja OriGram",
@@ -663,7 +731,11 @@
     "installed_version": "Wersja %1$s",
     "update_not_available": "Zainstalowano najnowszą wersję (%1$s)",
     "update_check_failed": "Nie znaleziono aktualizacji. Spróbuj ponownie",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatyczne sprawdzanie aktualizacji",
+    "auto_update_description": "OriGram automatycznie sprawdza nowe wersje i wyświetla wskaźnik. Instalacja zależy od Ciebie. Aby aktualizować ręcznie, obserwuj @kripimir404.",
+    "auto_update_on": "Wł.",
+    "auto_update_off": "Wył."
   },
   "id": {
     "update_title": "Pembaruan OriGram",
@@ -700,7 +772,11 @@
     "installed_version": "Versi %1$s",
     "update_not_available": "Versi terbaru terpasang (%1$s)",
     "update_check_failed": "Tidak ada pembaruan. Coba lagi",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Periksa pembaruan otomatis",
+    "auto_update_description": "OriGram memeriksa versi baru secara otomatis dan menampilkan indikator. Pemasangan sesuai pilihan Anda. Untuk pembaruan manual, ikuti @kripimir404.",
+    "auto_update_on": "Aktif",
+    "auto_update_off": "Nonaktif"
   },
   "ms": {
     "update_title": "Kemas kini OriGram",
@@ -737,7 +813,11 @@
     "installed_version": "Versi %1$s",
     "update_not_available": "Versi terkini dipasang (%1$s)",
     "update_check_failed": "Tiada kemas kini ditemui. Cuba lagi",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Semak kemas kini automatik",
+    "auto_update_description": "OriGram menyemak versi baharu secara automatik dan memaparkan penunjuk. Pemasangan mengikut pilihan anda. Untuk kemas kini manual, ikuti @kripimir404.",
+    "auto_update_on": "Hidup",
+    "auto_update_off": "Mati"
   },
   "vi": {
     "update_title": "Cập nhật OriGram",
@@ -774,7 +854,11 @@
     "installed_version": "Phiên bản %1$s",
     "update_not_available": "Đã cài phiên bản mới nhất (%1$s)",
     "update_check_failed": "Không tìm thấy bản cập nhật. Thử lại",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Tự động kiểm tra cập nhật",
+    "auto_update_description": "OriGram tự kiểm tra phiên bản mới và hiển thị chỉ báo. Bạn tự chọn cài đặt. Để cập nhật thủ công, hãy theo dõi @kripimir404.",
+    "auto_update_on": "Bật",
+    "auto_update_off": "Tắt"
   },
   "fi": {
     "update_title": "OriGram-päivitys",
@@ -811,7 +895,11 @@
     "installed_version": "Versio %1$s",
     "update_not_available": "Uusin versio asennettu (%1$s)",
     "update_check_failed": "Päivityksiä ei löytynyt. Yritä uudelleen",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automaattinen päivitysten tarkistus",
+    "auto_update_description": "OriGram tarkistaa uudet versiot automaattisesti ja näyttää ilmaisimen. Asennus on oma valintasi. Manuaalisia päivityksiä varten seuraa @kripimir404.",
+    "auto_update_on": "Päällä",
+    "auto_update_off": "Pois"
   },
   "sv": {
     "update_title": "OriGram-uppdatering",
@@ -848,7 +936,11 @@
     "installed_version": "Version %1$s",
     "update_not_available": "Senaste versionen installerad (%1$s)",
     "update_check_failed": "Inga uppdateringar hittades. Försök igen",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatisk uppdateringskontroll",
+    "auto_update_description": "OriGram söker automatiskt efter nya versioner och visar en indikator. Du väljer när du installerar. Följ @kripimir404 för manuella uppdateringar.",
+    "auto_update_on": "På",
+    "auto_update_off": "Av"
   },
   "cs": {
     "update_title": "Aktualizace OriGram",
@@ -885,7 +977,11 @@
     "installed_version": "Verze %1$s",
     "update_not_available": "Nejnovější verze je nainstalována (%1$s)",
     "update_check_failed": "Žádné aktualizace nenalezeny. Zkuste to znovu",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatická kontrola aktualizací",
+    "auto_update_description": "OriGram automaticky hledá nové verze a zobrazuje indikátor. Instalaci volíte sami. Pro ruční aktualizace sledujte @kripimir404.",
+    "auto_update_on": "Zap.",
+    "auto_update_off": "Vyp."
   },
   "ro": {
     "update_title": "Actualizare OriGram",
@@ -922,7 +1018,11 @@
     "installed_version": "Versiune %1$s",
     "update_not_available": "Ultima versiune instalată (%1$s)",
     "update_check_failed": "Nu s-au găsit actualizări. Încearcă din nou",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Verificare automată a actualizărilor",
+    "auto_update_description": "OriGram verifică automat versiunile noi și afișează un indicator. Tu decizi când instalezi. Pentru actualizări manuale, urmărește @kripimir404.",
+    "auto_update_on": "Pornit",
+    "auto_update_off": "Oprit"
   },
   "uz": {
     "update_title": "OriGram yangilanishi",
@@ -959,7 +1059,11 @@
     "installed_version": "Versiya %1$s",
     "update_not_available": "Eng so‘nggi versiya o‘rnatilgan (%1$s)",
     "update_check_failed": "Yangilanish topilmadi. Qayta urinib ko‘ring",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Yangilanishlarni avtomatik tekshirish",
+    "auto_update_description": "OriGram yangi versiyalarni avtomatik tekshiradi va belgi ko‘rsatadi. O‘rnatishni o‘zingiz tanlaysiz. Qo‘lda yangilash uchun @kripimir404 kanalini kuzating.",
+    "auto_update_on": "Yoq.",
+    "auto_update_off": "O‘ch."
   },
   "kk": {
     "update_title": "OriGram жаңартуы",
@@ -996,7 +1100,11 @@
     "installed_version": "Нұсқа %1$s",
     "update_not_available": "Соңғы нұсқа орнатылған (%1$s)",
     "update_check_failed": "Жаңартулар табылмады. Қайталап көріңіз",
-    "speed": "%1$s/с"
+    "speed": "%1$s/с",
+    "auto_update_title": "Жаңартуларды автоматты тексеру",
+    "auto_update_description": "OriGram жаңа нұсқаларды автоматты тексеріп, белгі көрсетеді. Орнатуды өзіңіз таңдайсыз. Қолмен жаңарту үшін @kripimir404 арнасына жазылыңыз.",
+    "auto_update_on": "Қосу",
+    "auto_update_off": "Өшіру"
   },
   "be": {
     "update_title": "Абнаўленне OriGram",
@@ -1033,7 +1141,11 @@
     "installed_version": "Версія %1$s",
     "update_not_available": "Усталявана апошняя версія (%1$s)",
     "update_check_failed": "Абнаўленняў не знойдзена. Паспрабуйце яшчэ раз",
-    "speed": "%1$s/с"
+    "speed": "%1$s/с",
+    "auto_update_title": "Аўтапошук абнаўленняў",
+    "auto_update_description": "OriGram аўтаматычна правярае новыя версіі і паказвае індыкатар. Усталёўка па вашым выбары. Для ручных абнаўленняў раім сачыць за @kripimir404.",
+    "auto_update_on": "Укл",
+    "auto_update_off": "Выкл"
   },
   "ca": {
     "update_title": "Actualització d’OriGram",
@@ -1070,7 +1182,11 @@
     "installed_version": "Versió %1$s",
     "update_not_available": "Última versió instal·lada (%1$s)",
     "update_check_failed": "No s’han trobat actualitzacions. Torneu-ho a provar",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Cerca automàtica d’actualitzacions",
+    "auto_update_description": "OriGram cerca versions noves automàticament i mostra un indicador. Tu decideixes quan instal·lar-les. Per actualitzar manualment, segueix @kripimir404.",
+    "auto_update_on": "Sí",
+    "auto_update_off": "No"
   },
   "hr": {
     "update_title": "Ažuriranje OriGrama",
@@ -1107,7 +1223,11 @@
     "installed_version": "Verzija %1$s",
     "update_not_available": "Najnovija verzija instalirana (%1$s)",
     "update_check_failed": "Nema pronađenih ažuriranja. Pokušajte ponovno",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatska provjera ažuriranja",
+    "auto_update_description": "OriGram automatski provjerava nove verzije i prikazuje indikator. Sami birate instalaciju. Za ručna ažuriranja pratite @kripimir404.",
+    "auto_update_on": "Uklj.",
+    "auto_update_off": "Isklj."
   },
   "fil": {
     "update_title": "Update ng OriGram",
@@ -1144,7 +1264,11 @@
     "installed_version": "Bersyon %1$s",
     "update_not_available": "Naka-install ang pinakabagong bersyon (%1$s)",
     "update_check_failed": "Walang nakitang update. Subukan muli",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Awtomatikong paghahanap ng update",
+    "auto_update_description": "Awtomatikong tinitingnan ng OriGram ang mga bagong bersyon at nagpapakita ng indicator. Ikaw ang pipili kung mag-i-install. Para sa manu-manong update, sundan ang @kripimir404.",
+    "auto_update_on": "On",
+    "auto_update_off": "Off"
   },
   "hu": {
     "update_title": "OriGram-frissítés",
@@ -1181,7 +1305,11 @@
     "installed_version": "Verzió %1$s",
     "update_not_available": "A legújabb verzió telepítve (%1$s)",
     "update_check_failed": "Nem található frissítés. Próbálja újra",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatikus frissítéskeresés",
+    "auto_update_description": "Az OriGram automatikusan keres új verziókat és jelzést mutat. A telepítésről te döntesz. Kézi frissítéshez kövesd a @kripimir404 csatornát.",
+    "auto_update_on": "Be",
+    "auto_update_off": "Ki"
   },
   "ga": {
     "update_title": "Nuashonrú OriGram",
@@ -1218,7 +1346,11 @@
     "installed_version": "Leagan %1$s",
     "update_not_available": "Tá an leagan is déanaí suiteáilte (%1$s)",
     "update_check_failed": "Níor aimsíodh nuashonruithe. Bain triail eile as",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Seiceáil uathoibríoch nuashonruithe",
+    "auto_update_description": "Seiceálann OriGram leaganacha nua go huathoibríoch agus taispeánann sé táscaire. Is fútsa atá an tsuiteáil. Le nuashonrú de láimh, lean @kripimir404.",
+    "auto_update_on": "Ar siúl",
+    "auto_update_off": "As"
   },
   "nb": {
     "update_title": "OriGram-oppdatering",
@@ -1255,7 +1387,11 @@
     "installed_version": "Versjon %1$s",
     "update_not_available": "Nyeste versjon installert (%1$s)",
     "update_check_failed": "Ingen oppdateringer funnet. Prøv igjen",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatisk oppdateringssøk",
+    "auto_update_description": "OriGram søker automatisk etter nye versjoner og viser en indikator. Du velger når du installerer. Følg @kripimir404 for manuelle oppdateringer.",
+    "auto_update_on": "På",
+    "auto_update_off": "Av"
   },
   "sr": {
     "update_title": "Ажурирање OriGram-а",
@@ -1292,7 +1428,11 @@
     "installed_version": "Верзија %1$s",
     "update_not_available": "Најновија верзија је инсталирана (%1$s)",
     "update_check_failed": "Нема пронађених ажурирања. Покушајте поново",
-    "speed": "%1$s/с"
+    "speed": "%1$s/с",
+    "auto_update_title": "Automatska provera ažuriranja",
+    "auto_update_description": "OriGram automatski proverava nove verzije i prikazuje indikator. Sami birate instalaciju. Za ručno ažuriranje pratite @kripimir404.",
+    "auto_update_on": "Uklj.",
+    "auto_update_off": "Isklj."
   },
   "sk": {
     "update_title": "Aktualizácia OriGram",
@@ -1329,7 +1469,11 @@
     "installed_version": "Verzia %1$s",
     "update_not_available": "Najnovšia verzia je nainštalovaná (%1$s)",
     "update_check_failed": "Nenašli sa žiadne aktualizácie. Skúste znova",
-    "speed": "%1$s/s"
+    "speed": "%1$s/s",
+    "auto_update_title": "Automatická kontrola aktualizácií",
+    "auto_update_description": "OriGram automaticky hľadá nové verzie a zobrazuje indikátor. Inštaláciu si volíte sami. Pre manuálne aktualizácie sledujte @kripimir404.",
+    "auto_update_on": "Zap.",
+    "auto_update_off": "Vyp."
   },
   "ta": {
     "update_title": "OriGram புதுப்பிப்பு",
@@ -1366,6 +1510,10 @@
     "installed_version": "பதிப்பு %1$s",
     "update_not_available": "சமீபத்திய பதிப்பு நிறுவப்பட்டுள்ளது (%1$s)",
     "update_check_failed": "புதுப்பிப்புகள் கிடைக்கவில்லை. மீண்டும் முயலவும்",
-    "speed": "%1$s/வி"
+    "speed": "%1$s/வி",
+    "auto_update_title": "தானியங்கி புதுப்பிப்பு தேடல்",
+    "auto_update_description": "OriGram புதிய பதிப்புகளைத் தானாகச் சரிபார்த்து குறியீட்டைக் காட்டும். நிறுவுவது உங்கள் விருப்பம். கைமுறை புதுப்பிப்புகளுக்கு @kripimir404 ஐப் பின்தொடரவும்.",
+    "auto_update_on": "இயக்கு",
+    "auto_update_off": "நிறுத்து"
   }
 }
