@@ -1381,25 +1381,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicInterface() {
-        if (getParentActivity() == null) return;
-        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
-        builder.setTitle(OriSettingsMosaic.personalizationTitle());
-        builder.setItems(new CharSequence[] { getString(R.string.ChatSettings) },
-            (dialog, index) -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
+        presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)
+            .withSettingsTitle(OriSettingsMosaic.personalizationTitle()));
     }
 
     private void openMosaicLogic() {
-        if (getParentActivity() == null) return;
-        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
-        builder.setTitle(ogText("behavior"));
-        builder.setItems(new CharSequence[] { ogText("recording") },
-            (dialog, index) -> openMosaicRecording());
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
+        presentSettingFragment(new OriGramRecordingSettingsActivity()
+            .withSettingsTitle(ogText("behavior")));
     }
 
     private void refreshMosaicMusic() {

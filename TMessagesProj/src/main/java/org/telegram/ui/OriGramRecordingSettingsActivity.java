@@ -62,6 +62,12 @@ public class OriGramRecordingSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private ListAdapter adapter;
     private boolean scrollToVideo;
+    private String settingsTitleOverride;
+
+    public OriGramRecordingSettingsActivity withSettingsTitle(String title) {
+        settingsTitleOverride = title;
+        return this;
+    }
 
     public OriGramRecordingSettingsActivity showVideoSettings() {
         scrollToVideo = true;
@@ -77,7 +83,8 @@ public class OriGramRecordingSettingsActivity extends BaseFragment {
     public View createView(Context context) {
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        simpleActionBar.setTitle(OriGramSettingsStrings.ogText("recording"));
+        simpleActionBar.setTitle(settingsTitleOverride != null
+                ? settingsTitleOverride : OriGramSettingsStrings.ogText("recording"));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {

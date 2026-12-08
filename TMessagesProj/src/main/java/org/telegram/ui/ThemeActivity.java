@@ -185,6 +185,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private ArrayList<Theme.ThemeInfo> darkThemes = new ArrayList<>();
     private ArrayList<Theme.ThemeInfo> defaultThemes = new ArrayList<>();
     private int currentType;
+    private String settingsTitleOverride;
 
     private Theme.ThemeInfo sharingTheme;
     private Theme.ThemeAccent sharingAccent;
@@ -619,6 +620,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         super();
         currentType = type;
         updateRows(true);
+    }
+
+    public ThemeActivity withSettingsTitle(String title) {
+        settingsTitleOverride = title;
+        return this;
     }
 
     private boolean setBubbleRadius(int size, boolean layout) {
@@ -1131,7 +1137,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sunDrawable.setPlayInDirectionOfCustomEndFrame(true);
             menuItem = menu.addItem(day_night_switch, sunDrawable);
         } else if (currentType == THEME_TYPE_BASIC) {
-            simpleActionBar.setTitle(getString("ChatSettings", R.string.ChatSettings));
+            simpleActionBar.setTitle(settingsTitleOverride != null
+                ? settingsTitleOverride : getString("ChatSettings", R.string.ChatSettings));
             SimpleActionBarMenu menu = simpleActionBar.createMenu();
             menuItem = menu.addItem(0, R.drawable.ic_ab_other);
             menuItem.setContentDescription(getString("AccDescrMoreOptions", R.string.AccDescrMoreOptions));
