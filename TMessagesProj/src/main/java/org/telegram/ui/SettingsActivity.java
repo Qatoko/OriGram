@@ -2454,8 +2454,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             autoUpdateButton = cornerButton(25, 0xFF659FCB, ogText("auto_update_title"), true, false, openAutoUpdate);
             updateAutoUpdateButton();
             FrameLayout origramGroup = withCorners(origramTile, null, autoUpdateButton);
-            origramTile.removeView(updateBadge);
-            origramGroup.addView(updateBadge, logicalFrame(17, 17, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
             addWeighted(seventh, origramGroup, 3.25f, true);
             Tile helpTile = tile(getString(R.string.SettingsHelp), 15, 0xFF8DA8BA, true);
             helpTile.setOnClickListener(v -> openHelp.run());
@@ -3124,7 +3122,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     updateBadge.setBackground(round(0xFFE26363, 10));
                     updateBadge.setVisibility(View.GONE);
                     updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    addView(updateBadge, logicalFrame(19, 19, Gravity.TOP | Gravity.RIGHT, 0, 7, 7, 0));
+                    // Keep the update indicator with the app title, not the auto-check shortcut.
+                    details.removeView(label);
+                    LinearLayout titleRow = new LinearLayout(context);
+                    titleRow.setOrientation(HORIZONTAL);
+                    titleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    titleRow.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
+                    details.addView(titleRow, 0, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(iconSize)));
+                    label.setMaxLines(1);
+                    LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
+                    LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(15), dp(15));
+                    if (LocaleController.isRTL) {
+                        badgeParams.rightMargin = dp(4);
+                        titleRow.addView(updateBadge, badgeParams);
+                        titleRow.addView(label, titleParams);
+                    } else {
+                        badgeParams.leftMargin = dp(4);
+                        titleRow.addView(label, titleParams);
+                        titleRow.addView(updateBadge, badgeParams);
+                    }
+                    updateBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
                 } else if (type == 9) {
                     storageInfo = metric(context, 11);
                     if (Build.VERSION.SDK_INT >= 26) {
