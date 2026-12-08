@@ -365,7 +365,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
-            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicRecording);
+            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicRecording,
+            () -> presentSettingFragment(new PrivacyUsersActivity()));
         oriSettingsMosaic.setDeviceCount(mosaicDeviceCount);
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
             @Override
@@ -1330,7 +1331,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicInterface() {
-        presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
+        builder.setTitle(OriSettingsMosaic.personalizationTitle());
+        builder.setItems(new CharSequence[] {
+            getString(R.string.ChatSettings),
+            getString(R.string.Filters),
+            getString(R.string.Music),
+            getString(R.string.Language)
+        }, (dialog, index) -> {
+            switch (index) {
+                case 0: presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)); break;
+                case 1: presentSettingFragment(new FiltersSetupActivity()); break;
+                case 2: openMosaicMusic(); break;
+                case 3: presentSettingFragment(new LanguageSelectActivity()); break;
+            }
+        });
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
     }
 
     private void refreshMosaicMusic() {
@@ -1998,7 +2017,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 addOriSearchItem(items, term, 24, getString(R.string.RoundVideoSettings));
                 addOriSearchItem(items, term, 27, getString(R.string.HeaderSettings));
                 addOriSearchItem(items, term, 2811, ogText("icon_colors"));
-                addOriSearchItem(items, term, 2812, ogText("optimization"));
+                addOriSearchItem(items, term, 2812, ogText("power_saving"));
             }
             search.fillItems(items);
             return;
@@ -2320,9 +2339,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     // Settings mosaic: categories migrate here as their destinations become available.
     private static final class OriSettingsMosaic extends LinearLayout {
-        // Five capsules: 554 row dp, 110 headings, 50 section padding,
+        // Five sections: 664 row dp, 110 headings, 50 section padding,
         // 16 outer padding, 24 section gaps and 34 row gaps.
-        static final int HEIGHT_DP = 788;
+        static final int HEIGHT_DP = 898;
+        private static final int TOP_START = 1, TOP_END = 2, BOTTOM_START = 4, BOTTOM_END = 8;
         private static final int DEVICE_SIZE = 44;
         private static final int DEVICE_CLEARANCE = 5;
         private static final int GLYPH_SIZE = 24;
@@ -2335,9 +2355,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<LinearLayout> sections = new ArrayList<>();
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
-        private CornerButton deviceButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
+        private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
         private BottomUpNotifications notificationsInfo;
-        private TextView premiumInfo, blockedInfo, freeFeaturesButton;
+        private TextView premiumInfo, freeFeaturesButton;
         private int batteryPercent = -1;
         private boolean batteryReceiverRegistered;
         private final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
@@ -2362,7 +2382,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic, Runnable openRecording) {
+                          Runnable openInterface, Runnable openMusic, Runnable openRecording, Runnable openBlocked) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
@@ -2376,114 +2396,84 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setPadding(dp(12), dp(10), dp(12), dp(6));
 
             heading(ogText("section_interface"));
-            LinearLayout first = row(48);
-            Tile appearance = tile(ogText("interface"), 19, 0xFF9B78D0, true);
+            LinearLayout first = row(112);
+            Tile appearance = tile(personalizationTitle(), 19, 0xFF9B78D0, false);
             appearance.setOnClickListener(v -> openInterface.run());
             languageButton = cornerButton(11, 0xFF70AE94, getString(R.string.Language), true, false, openLanguage);
-            addWeighted(first, withCorners(appearance, null, languageButton), 1f, true);
-            Tile navigation = tile(ogText("navigation"), 12, 0xFFAD8FCB, true);
             foldersButton = cornerButton(16, 0xFF85A9D0, getString(R.string.Filters), true, false, openFolders);
-            addWeighted(first, withCorners(navigation, null, foldersButton), 1f, false);
-
-            LinearLayout contentRow = row(48);
-            Tile music = tile(getString(R.string.Music), 20, 0xFFC47992, true);
             musicButton = cornerButton(22, 0xFFC47992, ogText("playlist"), true, false, openMusic);
-            addWeighted(contentRow, withCorners(music, null, musicButton), 1f, true);
-            Tile media = tile(ogText("media"), 3, 0xFF5C9CD1, true);
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, ogText("albums"), true, false,
                 () -> android.widget.Toast.makeText(context, ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
             albums.setValue("0");
-            addWeighted(contentRow, withCorners(media, null, albums), 1f, false);
+            addWeighted(first, withCorners(appearance, languageButton, foldersButton, musicButton, albums), 1f, false);
 
             heading(ogText("section_system"));
-            LinearLayout third = row(78);
+            LinearLayout third = row(80);
             Tile notificationsTile = tile(ogText("alerts"), 10, 0xFFC47992, false);
             notificationsTile.setOnClickListener(v -> openNotifications.run());
             CornerButton sounds = cornerButton(2, 0xFFC47992, ogText("sounds"), true, false,
-                () -> showFutureSection(ogText("sounds"),
-                    ogText("sounds_description")));
+                () -> showFutureSection(ogText("sounds"), ogText("sounds_description")));
             sounds.setValue("0");
-            FrameLayout notificationGroup = new FrameLayout(context);
-            notificationGroup.addView(notificationsTile, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            notificationGroup.addView(sounds, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
-            addWeighted(third, notificationGroup, 1f, false);
+            addWeighted(third, withCorners(notificationsTile, null, sounds, null, null), 1f, false);
 
             LinearLayout fourth = row(48);
             Tile recordingTile = tile(ogText("recording"), 26, 0xFFCD827D, true);
             recordingTile.setOnClickListener(v -> openRecording.run());
-            addWeighted(fourth, recordingTile, 1f, true);
-            Tile performanceTile = tile(ogText("optimization"), 7, 0xFF4CA9A3, true);
-            performanceTile.setOnClickListener(v -> openPerformance.run());
-            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
-            addWeighted(fourth, withCorners(performanceTile, null, batteryButton), 1.15f, false);
+            addWeighted(fourth, recordingTile, 1f, false);
 
-            LinearLayout fifth = row(88);
+            LinearLayout dataRow = row(104);
             Tile dataTile = tile(ogText("data_storage"), 9, 0xFF8599CB, false);
             dataTile.setOnClickListener(v -> openData.run());
-            addWeighted(fifth, dataTile, 1.15f, true);
+            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
+            // Reserve no visible shortcut until OriGram storage actually exists.
+            addWeighted(dataRow, withCorners(dataTile, batteryButton, null, null, null), 1f, false);
+
+            LinearLayout securityRow = row(56);
             Tile securityTile = tile(ogText("security"), 4, 0xFF62A583, false);
             securityTile.setOnClickListener(v -> openPrivacy.run());
+            blockedButton = cornerButton(27, 0xFFB098E0, getString(R.string.BlockedUsers), true, false, openBlocked);
             deviceButton = cornerButton(8, 0xFF62A583, getString(R.string.Devices), true, false, openDevices);
-            addWeighted(fifth, withCorners(securityTile, null, deviceButton), 1f, false);
+            addWeighted(securityRow, withCorners(securityTile, null, null, blockedButton, deviceButton), 1f, false);
 
             heading(ogText("section_subscription"));
-            LinearLayout sixth = row(100);
+            LinearLayout sixth = row(104);
             Tile premiumTile = tile("Premium", 14, 0xFFB098E0, false);
             premiumTile.setOnClickListener(v -> openPremium.run());
             CornerButton business = cornerButton(17, 0xFF85A9D0, ogText("business"), false, false, openBusiness);
             starsButton = cornerButton(18, 0xFFE0B66A, getString(R.string.BotBalanceStars), true, false, openStars);
-            FrameLayout premiumGroup = withCorners(premiumTile, business, starsButton);
-            freeFeaturesButton = new TextView(context) {
-                @Override
-                public boolean onTouchEvent(MotionEvent event) {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        float dy = event.getY() - dp(DEVICE_SIZE) / 2f;
-                        float radius = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
-                        float edge = (float) Math.sqrt(Math.max(0, radius * radius - dy * dy));
-                        if (event.getX() < edge || event.getX() > getWidth() - edge) return false;
-                    }
-                    return super.onTouchEvent(event);
-                }
-            };
+            FrameLayout premiumGroup = withCorners(premiumTile, business, starsButton, null, null);
+            freeFeaturesButton = new TextView(context);
             freeFeaturesButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             freeFeaturesButton.setIncludeFontPadding(false);
             freeFeaturesButton.setMaxLines(2);
-            freeFeaturesButton.setPadding(dp(DEVICE_SIZE / 2 + DEVICE_CLEARANCE), 0, dp(DEVICE_SIZE / 2 + DEVICE_CLEARANCE), 0);
+            freeFeaturesButton.setPadding(dp(8), 0, dp(8), 0);
             if (Build.VERSION.SDK_INT >= 26) freeFeaturesButton.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             freeFeaturesButton.setGravity(Gravity.CENTER);
             freeFeaturesButton.setTypeface(AndroidUtilities.bold());
             freeFeaturesButton.setText(ogText("free_features"));
             freeFeaturesButton.setClickable(true);
             freeFeaturesButton.setFocusable(true);
-            freeFeaturesButton.setOnClickListener(v -> showFutureSection(ogText("free_features"),
-                ogText("features_description")));
-            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DEVICE_SIZE,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, DEVICE_SIZE / 2, 0,
-                DEVICE_SIZE / 2, 0));
-            business.bringToFront();
-            starsButton.bringToFront();
+            freeFeaturesButton.setOnClickListener(v -> showFutureSection(ogText("free_features"), ogText("features_description")));
+            premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 8, 0, 8, 6));
             addWeighted(sixth, premiumGroup, 1f, false);
 
             heading(ogText("section_extras"));
             LinearLayout second = row(48);
             addWeighted(second, tile(ogText("details"), 18, 0xFFD1A47B, true), 1f, true);
             addWeighted(second, tile(ogText("behavior"), 5, 0xFFB2A35D, true), 1f, false);
-
             LinearLayout extras = row(48);
             addWeighted(extras, tile(ogText("tools"), 6, 0xFF88A6BA, true), 1f, true);
             addWeighted(extras, tile(ogText("fun"), 21, 0xFFD6B66C, true), 1f, false);
 
             heading(ogText("section_app"));
-            LinearLayout seventh = row(48);
-            Tile origramTile = tile("OriGram", 13, 0xFF659FCB, true);
+            LinearLayout seventh = row(64);
+            Tile origramTile = tile("OriGram", 13, 0xFF659FCB, false);
             origramTile.setOnClickListener(v -> openUpdate.run());
             autoUpdateButton = cornerButton(25, 0xFF659FCB, ogText("auto_update_title"), true, false, openAutoUpdate);
+            CornerButton help = cornerButton(15, 0xFF8DA8BA, getString(R.string.SettingsHelp), false, false, openHelp);
             updateAutoUpdateButton();
-            FrameLayout origramGroup = withCorners(origramTile, null, autoUpdateButton);
-            addWeighted(seventh, origramGroup, 3.25f, true);
-            Tile helpTile = tile(getString(R.string.SettingsHelp), 15, 0xFF8DA8BA, true);
-            helpTile.setOnClickListener(v -> openHelp.run());
-            addWeighted(seventh, helpTile, 1.75f, false);
+            addWeighted(seventh, withCorners(origramTile, help, autoUpdateButton, null, null), 1f, false);
             refreshStorage();
             updateColors();
         }
@@ -2649,13 +2639,63 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return LayoutHelper.createFrame(width, height, gravity, start, top, end, bottom);
         }
 
-        // Circular shortcuts are independent hit targets; their notches match the parent tile.
-        private FrameLayout withCorners(Tile main, CornerButton left, CornerButton right) {
+        // Corner masks and button placement use the same logical (RTL-aware) coordinates.
+        private FrameLayout withCorners(Tile main, CornerButton topStart, CornerButton topEnd,
+                CornerButton bottomStart, CornerButton bottomEnd) {
             FrameLayout group = new FrameLayout(getContext());
             group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            if (left != null) group.addView(left, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
-            if (right != null) group.addView(right, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 0, 0));
+            CornerButton[] buttons = {topStart, topEnd, bottomStart, bottomEnd};
+            int[] gravity = {Gravity.TOP | Gravity.LEFT, Gravity.TOP | Gravity.RIGHT,
+                Gravity.BOTTOM | Gravity.LEFT, Gravity.BOTTOM | Gravity.RIGHT};
+            for (int i = 0; i < buttons.length; i++) {
+                if (buttons[i] != null) {
+                    group.addView(buttons[i], logicalFrame(DEVICE_SIZE, DEVICE_SIZE, gravity[i], 0, 0, 0, 0));
+                }
+            }
             return group;
+        }
+
+        static String personalizationTitle() {
+            switch (org.telegram.messenger.OriGramSettingsStrings.language()) {
+                case "ru": return "Персонализация";
+                case "uk": return "Персоналізація";
+                case "be": return "Персаналізацыя";
+                case "de": return "Personalisierung";
+                case "fr": return "Personnalisation";
+                case "es": return "Personalización";
+                case "it": return "Personalizzazione";
+                case "pt": return "Personalização";
+                case "nl": return "Personalisatie";
+                case "ar": return "التخصيص";
+                case "fa": return "شخصی‌سازی";
+                case "he": return "התאמה אישית";
+                case "tr": return "Kişiselleştirme";
+                case "ja": return "カスタマイズ";
+                case "ko": return "개인화";
+                case "zh": return "个性化";
+                case "zh_tw": return "個人化";
+                case "pl": return "Personalizacja";
+                case "id": return "Personalisasi";
+                case "ms": return "Pemperibadian";
+                case "vi": return "Cá nhân hóa";
+                case "fi": return "Mukauttaminen";
+                case "sv": return "Anpassning";
+                case "cs": return "Přizpůsobení";
+                case "ro": return "Personalizare";
+                case "uz": return "Moslashtirish";
+                case "kk": return "Даралау";
+                case "ca": return "Personalització";
+                case "hr": return "Personalizacija";
+                case "fil": return "Personalization";
+                case "hu": return "Személyre szabás";
+                case "ga": return "Pearsanú";
+                case "nb": return "Tilpasning";
+                case "sr": return "Персонализација";
+                case "sk": return "Prispôsobenie";
+                case "ta": return "தனிப்பயனாக்கம்";
+                case "en": return "Personalization";
+                default: return ogText("interface");
+            }
         }
 
         private CornerButton cornerButton(int type, int hue, String title, boolean count, boolean named, Runnable action) {
@@ -2733,7 +2773,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 musicButton == null ? null : musicButton.value,
                 deviceButton == null ? null : deviceButton.value,
                 starsButton == null ? null : starsButton.value,
-                blockedInfo, notificationsInfo, premiumInfo, versionStatus
+                blockedButton == null ? null : blockedButton.value, notificationsInfo, premiumInfo, versionStatus
             };
         }
 
@@ -2775,9 +2815,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void refreshAccountDetails(int account) {
-            if (blockedInfo != null) {
+            if (blockedButton != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
-                setMetricText(blockedInfo, count < 0 ? "" : ogText("blocked", Integer.toString(count)));
+                blockedButton.setValue(count < 0 ? "" : Integer.toString(count));
             }
             if (foldersButton != null) {
                 MessagesController controller = MessagesController.getInstance(account);
@@ -2838,14 +2878,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             for (CornerButton button : cornerButtons) button.updateColors(tileColor, text, dark);
             if (freeFeaturesButton != null) {
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                freeFeaturesButton.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(ink), new FreeFeaturesDrawable(tileColor), new FreeFeaturesDrawable(0xFFFFFFFF)));
+                freeFeaturesButton.setBackground(flatRipple(mix(tileColor, text, .025f), ink, 15));
                 freeFeaturesButton.setTextColor(text);
             }
             updateBatteryButton();
             if (notificationsInfo != null) notificationsInfo.setTextColor(secondary);
             if (premiumInfo != null) premiumInfo.setTextColor(secondary);
-            if (blockedInfo != null) blockedInfo.setTextColor(secondary);
         }
 
         private void updateAutoUpdateButton() {
@@ -2914,7 +2952,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super(context);
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 setIncludeFontPadding(false);
-                setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.BOTTOM);
+                setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
                 setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 setMaxLines(2);
                 setEllipsize(TextUtils.TruncateAt.END);
@@ -3009,54 +3047,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return shape;
         }
 
-        // One connected lower insert. Its concave sides share the circular shortcuts'
-        // clearance, leaving no isolated fragments of the Premium tile between them.
-        private static final class FreeFeaturesDrawable extends Drawable {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Path shape = new android.graphics.Path();
-            private final android.graphics.Path cut = new android.graphics.Path();
-
-            FreeFeaturesDrawable(int color) {
-                paint.setColor(color);
-            }
-
-            @Override
-            protected void onBoundsChange(android.graphics.Rect bounds) {
-                super.onBoundsChange(bounds);
-                shape.reset();
-                cut.reset();
-                shape.addRect(bounds.left, bounds.top, bounds.right, bounds.bottom, android.graphics.Path.Direction.CW);
-                float half = dp(DEVICE_SIZE) / 2f;
-                float radius = half + dp(DEVICE_CLEARANCE);
-                float cy = bounds.bottom - half;
-                cut.addCircle(bounds.left, cy, radius, android.graphics.Path.Direction.CW);
-                cut.addCircle(bounds.right, cy, radius, android.graphics.Path.Direction.CW);
-                shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
-            }
-
-            @Override
-            public void draw(Canvas canvas) {
-                canvas.drawPath(shape, paint);
-            }
-
-            @Override
-            public void setAlpha(int alpha) {
-                paint.setAlpha(alpha);
-                invalidateSelf();
-            }
-
-            @Override
-            public void setColorFilter(ColorFilter filter) {
-                paint.setColorFilter(filter);
-                invalidateSelf();
-            }
-
-            @Override
-            public int getOpacity() {
-                return PixelFormat.TRANSLUCENT;
-            }
-        }
-
         private static Drawable flatRipple(int fill, int ink, int radius) {
             return new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(ink), round(fill, radius), round(0xFFFFFFFF, radius));
@@ -3074,75 +3064,82 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         private final class Tile extends FrameLayout {
-            final int hue;
+            final int hue, type, cornerMask;
             final TextView label;
-            final Glyph glyph;
-            final boolean cutout, leftCutout;
-            final int type;
 
             Tile(Context context, String title, int type, int hue, boolean compact) {
                 super(context);
                 this.hue = hue;
                 this.type = type;
-                cutout = type == 3 || type == 4 || type == 7 || type == 10 || type == 12 || type == 13 || type == 14 || type == 19 || type == 20;
-                leftCutout = type == 14;
+                switch (type) {
+                    case 19: cornerMask = TOP_START | TOP_END | BOTTOM_START | BOTTOM_END; break;
+                    case 9: cornerMask = TOP_START; break;
+                    case 4: cornerMask = BOTTOM_START | BOTTOM_END; break;
+                    case 10: cornerMask = TOP_END; break;
+                    case 13:
+                    case 14: cornerMask = TOP_START | TOP_END; break;
+                    default: cornerMask = 0;
+                }
                 setClickable(true);
                 setFocusable(true);
                 setContentDescription(title);
                 setOnClickListener(v -> android.widget.Toast.makeText(context,
                     ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
-                // Keep the notch fixed relative to the independent Devices button.
-                if (!cutout) ScaleStateListAnimator.apply(this, .025f, .5f);
+                // Never scale a tile away from the circular shortcuts cut into it.
+                if (cornerMask == 0) ScaleStateListAnimator.apply(this, .025f, .5f);
                 label = new TextView(context);
                 label.setText(title);
                 label.setTypeface(AndroidUtilities.bold());
                 label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                // The optimization shortcut shares its width with the battery button.
-                // Prefer shrinking its label to breaking a single word across lines.
-                label.setMaxLines(type == 7 ? 1 : 2);
+                label.setMaxLines(2);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setIncludeFontPadding(false);
-                label.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.CENTER_VERTICAL);
+                label.setGravity(Gravity.CENTER);
                 label.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                if (Build.VERSION.SDK_INT >= 26) {
-                    label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
-                }
-                glyph = new Glyph(context, type);
-                glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                // One horizontal layout for every tile: icon, then title and optional metrics.
-                LinearLayout content = new LinearLayout(context);
-                content.setOrientation(HORIZONTAL);
-                content.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
-                content.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                int inset = GLYPH_EDGE_INSET;
-                int iconSize = GLYPH_SIZE;
-                int topInset = compact ? 0 : 10;
-                int endInset = (compact && cutout || type == 10) ? DEVICE_SIZE + DEVICE_CLEARANCE + 3 : inset;
-                addView(content, logicalFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, (compact ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.LEFT,
-                    inset, topInset, endInset, compact ? 0 : 4));
-                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
-                if (LocaleController.isRTL) iconParams.leftMargin = dp(GLYPH_LABEL_GAP);
-                else iconParams.rightMargin = dp(GLYPH_LABEL_GAP);
-                iconParams.gravity = Gravity.CENTER_VERTICAL;
-                content.addView(glyph, iconParams);
-                LinearLayout details = new LinearLayout(context);
-                details.setOrientation(VERTICAL);
-                details.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
-                content.addView(details, LocaleController.isRTL ? 0 : content.getChildCount(), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-                // Compact tiles retain two lines for long localized labels.
-                label.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.CENTER_VERTICAL);
-                details.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(type == 10 ? 24 : 36)));
-                if (type == 13) {
+                if (Build.VERSION.SDK_INT >= 26) label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
+                // Equal margins keep the title centered even with a single shortcut.
+                int inset = cornerMask == 0 ? 8 : DEVICE_SIZE + DEVICE_CLEARANCE + 3;
+                int labelTop = 0;
+                boolean upperLabel = type == 9 || type == 10 || type == 13 || type == 14;
+                if (type == 9) labelTop = 21;
+                else if (type == 10) labelTop = 4;
+                else if (type == 13 || type == 14) labelTop = 5;
+                addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32,
+                    (upperLabel ? Gravity.TOP : Gravity.CENTER_VERTICAL) | Gravity.CENTER_HORIZONTAL,
+                    inset, labelTop, inset, 0));
+
+                if (type == 9) {
+                    storageInfo = metric(context, 11);
+                    if (Build.VERSION.SDK_INT >= 26) storageInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+                    storageInfo.setSingleLine(false);
+                    storageInfo.setMaxLines(2);
+                    storageInfo.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+                    addView(storageInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28,
+                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 0, 10, 19));
+                    storageMeter = new StorageMeter(context);
+                    addView(storageMeter, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 5,
+                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 0, 10, 12));
+                } else if (type == 10) {
+                    notificationsInfo = new BottomUpNotifications(context);
+                    addView(notificationsInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 34,
+                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 0, 10, 6));
+                } else if (type == 14) {
+                    premiumInfo = metric(context, 12);
+                    premiumInfo.setSingleLine(false);
+                    premiumInfo.setMaxLines(2);
+                    premiumInfo.setGravity(Gravity.CENTER);
+                    if (Build.VERSION.SDK_INT >= 26) premiumInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    addView(premiumInfo, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 26,
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL, inset, 34, inset, 0));
+                } else if (type == 13) {
                     versionStatus = metric(context, 12);
+                    versionStatus.setGravity(Gravity.CENTER);
                     versionStatus.setText((ogText("version") + " ") + BuildVars.ORIGRAM_VERSION);
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-                    }
-                    details.addView(versionStatus, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(16)));
-                    label.getLayoutParams().height = dp(iconSize);
-                    updateBadge = metric(context, 12);
+                    if (Build.VERSION.SDK_INT >= 26) versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+                    addView(versionStatus, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 18,
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL, inset, 36, inset, 0));
+                    updateBadge = metric(context, 10);
                     updateBadge.setText("!");
                     updateBadge.setTypeface(AndroidUtilities.bold());
                     updateBadge.setGravity(Gravity.CENTER);
@@ -3150,97 +3147,41 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     updateBadge.setBackground(round(0xFFE26363, 10));
                     updateBadge.setVisibility(View.GONE);
                     updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    // Keep the update indicator with the app title, not the auto-check shortcut.
-                    details.removeView(label);
-                    LinearLayout titleRow = new LinearLayout(context);
-                    titleRow.setOrientation(HORIZONTAL);
-                    titleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                    titleRow.setGravity(Gravity.CENTER_VERTICAL | LayoutHelper.getAbsoluteGravityStart());
-                    details.addView(titleRow, 0, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(iconSize)));
-                    label.setMaxLines(1);
-                    LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
-                    LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(15), dp(15));
-                    if (LocaleController.isRTL) {
-                        badgeParams.rightMargin = dp(4);
-                        titleRow.addView(updateBadge, badgeParams);
-                        titleRow.addView(label, titleParams);
-                    } else {
-                        badgeParams.leftMargin = dp(4);
-                        titleRow.addView(label, titleParams);
-                        titleRow.addView(updateBadge, badgeParams);
-                    }
-                    updateBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-                } else if (type == 9) {
-                    storageInfo = metric(context, 11);
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        storageInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-                    }
-                    storageInfo.setSingleLine(false);
-                    storageInfo.setMaxLines(2);
-                    storageInfo.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.BOTTOM);
-                    addView(storageInfo, logicalFrame(LayoutHelper.MATCH_PARENT, 28,
-                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 19));
-                    storageMeter = new StorageMeter(context);
-                    addView(storageMeter, logicalFrame(LayoutHelper.MATCH_PARENT, 5,
-                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 12));
-                } else if (type == 4) {
-                    blockedInfo = metric(context, 11);
-                    blockedInfo.setSingleLine(true);
-                    blockedInfo.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.BOTTOM);
-                    if (Build.VERSION.SDK_INT >= 26) blockedInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-                    addView(blockedInfo, logicalFrame(LayoutHelper.MATCH_PARENT, 20,
-                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, DEVICE_SIZE + DEVICE_CLEARANCE + 3, 10));
-                } else if (type == 10) {
-                    notificationsInfo = new BottomUpNotifications(context);
-                    addView(notificationsInfo, logicalFrame(LayoutHelper.MATCH_PARENT, 34,
-                        Gravity.BOTTOM | Gravity.LEFT, 10, 0, 10, 8));
-                } else if (type == 14) {
-                    premiumInfo = metric(context, 12);
-                    premiumInfo.setSingleLine(false);
-                    premiumInfo.setMaxLines(3);
-                    premiumInfo.setGravity(LayoutHelper.getAbsoluteGravityEnd() | Gravity.CENTER_VERTICAL);
-                    premiumInfo.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    if (Build.VERSION.SDK_INT >= 26) premiumInfo.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-                    LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, dp(40), 1.7f);
-                    if (LocaleController.isRTL) infoParams.rightMargin = dp(8);
-                    else infoParams.leftMargin = dp(8);
-                    content.addView(premiumInfo, LocaleController.isRTL ? 0 : content.getChildCount(), infoParams);
+                    addView(updateBadge, LayoutHelper.createFrame(15, 15, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 0));
+                    updateBadge.setTranslationX(dp(46) * (LocaleController.isRTL ? -1 : 1));
+                    updateBadge.setTranslationY(dp(7));
                 }
             }
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (cutout && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if (cornerMask != 0 && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     float half = dp(DEVICE_SIZE) / 2f;
-                    float cx = LocaleController.isRTL ? half : getWidth() - half;
-                    float cy = type == 10 ? dp(DEVICE_SIZE) / 2f : getHeight() - dp(DEVICE_SIZE) / 2f;
-                    float dx = event.getX() - cx;
-                    float dy = event.getY() - cy;
-                    float r = dp(DEVICE_SIZE) / 2f + dp(DEVICE_CLEARANCE);
-                    if (dx * dx + dy * dy < r * r) return false;
-                    if (leftCutout) {
-                        dx = event.getX() - (getWidth() - cx);
-                        if (dx * dx + dy * dy < r * r) return false;
+                    float radius = half + dp(DEVICE_CLEARANCE);
+                    for (int i = 0; i < 4; i++) {
+                        if ((cornerMask & (1 << i)) == 0) continue;
+                        boolean start = (i & 1) == 0;
+                        float cx = start != LocaleController.isRTL ? half : getWidth() - half;
+                        float cy = i < 2 ? half : getHeight() - half;
+                        float dx = event.getX() - cx, dy = event.getY() - cy;
+                        if (dx * dx + dy * dy < radius * radius) return false;
                     }
                 }
                 return super.onTouchEvent(event);
             }
 
             void updateColors(int surface, int text, boolean dark) {
-                int fill = surface;
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout, type == 10),
-                    new NotchedTileDrawable(0xFFFFFFFF, leftCutout, type == 10)) : flatRipple(fill, ink, 19));
-                int iconColor = iconTint(hue, text, dark);
-                label.setTextColor(iconColorMode == ICON_MODE_MONOCHROME ? text : mix(text, fill, .10f));
-                glyph.setColor(iconColor);
+                setBackground(cornerMask != 0 ? new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(surface, cornerMask),
+                    new NotchedTileDrawable(0xFFFFFFFF, cornerMask)) : flatRipple(surface, ink, 19));
+                label.setTextColor(iconColorMode == ICON_MODE_MONOCHROME ? text : mix(text, surface, .10f));
                 if (type == 9 && storageInfo != null) {
-                    storageInfo.setTextColor(mix(text, fill, .30f));
-                    int meterColor = iconColorMode == ICON_MODE_MONOCHROME ? mix(fill, text, .72f) : iconColor;
-                    storageMeter.setColors(mix(fill, text, .14f), meterColor);
+                    storageInfo.setTextColor(mix(text, surface, .30f));
+                    int meterColor = iconColorMode == ICON_MODE_MONOCHROME ? mix(surface, text, .72f) : iconTint(hue, text, dark);
+                    storageMeter.setColors(mix(surface, text, .14f), meterColor);
                 } else if (type == 13 && versionStatus != null) {
-                    versionStatus.setTextColor(mix(text, fill, .30f));
+                    versionStatus.setTextColor(mix(text, surface, .30f));
                 }
             }
         }
@@ -3249,13 +3190,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Path shape = new android.graphics.Path();
             private final android.graphics.Path cut = new android.graphics.Path();
-            private final boolean both, top;
-            NotchedTileDrawable(int color, boolean both) {
-                this(color, both, false);
-            }
-            NotchedTileDrawable(int color, boolean both, boolean top) {
-                this.both = both;
-                this.top = top;
+            private final int cornerMask;
+
+            NotchedTileDrawable(int color, int cornerMask) {
+                this.cornerMask = cornerMask;
                 paint.setColor(color);
             }
 
@@ -3267,39 +3205,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 shape.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
                     dp(19), dp(19), android.graphics.Path.Direction.CW);
                 float half = dp(DEVICE_SIZE) / 2f;
-                float cx = LocaleController.isRTL ? bounds.left + half : bounds.right - half;
-                cut.addCircle(cx, top ? bounds.top + half : bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
-                if (both) {
-                    cut.addCircle(bounds.left + bounds.right - cx, bounds.bottom - half, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
-                    // Remove the whole central lower band, including the former small
-                    // wedges between the central shortcut and the circular notches.
-                    cut.addRect(bounds.left + half, bounds.bottom - dp(DEVICE_SIZE + DEVICE_CLEARANCE),
-                        bounds.right - half, bounds.bottom, android.graphics.Path.Direction.CW);
+                for (int i = 0; i < 4; i++) {
+                    if ((cornerMask & (1 << i)) == 0) continue;
+                    boolean start = (i & 1) == 0;
+                    float cx = start != LocaleController.isRTL ? bounds.left + half : bounds.right - half;
+                    float cy = i < 2 ? bounds.top + half : bounds.bottom - half;
+                    cut.addCircle(cx, cy, half + dp(DEVICE_CLEARANCE), android.graphics.Path.Direction.CW);
                 }
                 shape.op(cut, android.graphics.Path.Op.DIFFERENCE);
             }
 
             @Override
-            public void draw(Canvas canvas) {
-                canvas.drawPath(shape, paint);
-            }
-
+            public void draw(Canvas canvas) { canvas.drawPath(shape, paint); }
             @Override
-            public void setAlpha(int alpha) {
-                paint.setAlpha(alpha);
-                invalidateSelf();
-            }
-
+            public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
             @Override
-            public void setColorFilter(ColorFilter filter) {
-                paint.setColorFilter(filter);
-                invalidateSelf();
-            }
-
+            public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
             @Override
-            public int getOpacity() {
-                return PixelFormat.TRANSLUCENT;
-            }
+            public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         }
 
         /*
@@ -3513,6 +3436,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 26: // circle-dot (record)
                         addCircle(12f, 12f, 10f, false);
                         addCircle(12f, 12f, 1f, false);
+                        break;
+                    case 27: // user-round-x
+                        addCircle(10f, 7f, 4f, false);
+                        addPath("M2 21v-2a7 7 0 0 1 11-5.7 M17 15l5 5 M22 15l-5 5");
                         break;
                 }
             }
