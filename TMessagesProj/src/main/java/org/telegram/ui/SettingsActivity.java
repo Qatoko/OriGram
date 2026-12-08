@@ -84,6 +84,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SharedPrefsHelper;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.ui.Components.ProfileButtonsGlass;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletActivity;
@@ -217,8 +220,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView usernameView;
     private TextView versionView;
     private static final int SETTINGS_PROFILE_HEIGHT = 200 - 12;
-    private boolean settingsHasExtraRows;
-    private final Runnable settingsSpacingUpdate = this::updateSettingsSpacing;
+    private ProfileButtonsGlass settingsButtonsGlass;
+    private BlurredBackgroundColorProvider settingsSimpleGlassColors;
+    private float settingsGlassProgress;
     public boolean hasMainTabs;
 
     private View navigationBar;
@@ -344,7 +348,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setOnClickListener(v -> otherItem.toggleSubMenu());
         simpleActionBar.addView(otherItem, LayoutHelper.createFrame(46, 46, Gravity.LEFT | Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
         simpleActionBar.setLeftGlassAnchor(otherItem);
-        simpleActionBar.setOpaqueButtonBackgrounds(true);
+        // Use the very same glass source and lens as ProfileActivity.
+        simpleActionBar.setOpaqueButtonBackgrounds(false);
+        settingsButtonsGlass = new ProfileButtonsGlass(glassEngine, getBaseSimpleGlass());
+        settingsSimpleGlassColors = BlurredBackgroundProviderImpl.simpleActionBar(getResourceProvider());
+        simpleActionBar.setButtonsGlass(settingsButtonsGlass.headerFactory);
+        simpleActionBar.setButtonsGlassColorProvider(new BlurredBackgroundColorProvider() {
+            @Override public int getShadowColor() {
+                return Theme.multAlpha(settingsSimpleGlassColors.getShadowColor(), settingsGlassProgress);
+            }
+            @Override public int getBackgroundColor() {
+                return Theme.multAlpha(settingsSimpleGlassColors.getBackgroundColor(), settingsGlassProgress);
+            }
+            @Override public int getStrokeColorTop() {
+                return OriSettingsMosaic.mix(0x20FFFFFF, settingsSimpleGlassColors.getStrokeColorTop(), settingsGlassProgress);
+            }
+            @Override public int getStrokeColorBottom() {
+                return OriSettingsMosaic.mix(0x14FFFFFF, settingsSimpleGlassColors.getStrokeColorBottom(), settingsGlassProgress);
+            }
+        });
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
@@ -376,6 +398,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacyUsersActivity()));
         updateMosaicDeviceCount();
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                // Establish the final gaps before measuring any RecyclerView
+                // items, not in a posted callback after the first frame.
+                updateSettingsSpacing(
+                    View.MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight(),
+                    View.MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop() - getPaddingBottom());
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+
             @Override
             public void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
@@ -525,10 +557,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         ThemeBind.textColor(versionView, Theme.key_windowBackgroundWhiteGrayText4, getResourceProvider());
         versionView.setPadding(dp(21), dp(2), dp(21), dp(10));
         versionView.setGravity(Gravity.CENTER);
-        listView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scheduleSettingsSpacing());
-        versionView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) scheduleSettingsSpacing();
-        });
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
             Toast.makeText(getParentActivity(), ogText("debug_hold"), Toast.LENGTH_SHORT).show();
@@ -555,7 +583,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFragmentDestroy() {
-        AndroidUtilities.cancelRunOnUIThread(settingsSpacingUpdate);
         stopOrigramStatus();
         super.onFragmentDestroy();
         if (observersGroup != null) {
@@ -786,7 +813,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         ((LinearLayout.LayoutParams) usernameView.getLayoutParams()).setMarginStart(subtitleView.getVisibility() == View.GONE ? 0 : dp(5));
 
         versionView.setText(getVersionName());
-        scheduleSettingsSpacing();
+        if (listView != null) listView.requestLayout();
         if (accountCarousel != null) accountCarousel.refreshAccounts();
         updateMosaicProfileBackground();
     }
@@ -919,10 +946,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (next.topView != null) next.topView.animateIncomingProfileColors();
                 if (next.oriSettingsMosaic != null) next.oriSettingsMosaic.revealAccountMetrics(previousMetrics);
             };
-            // Identity and layout swap instantly; only profile artwork and changed metrics animate.
-            if (nextView != null) nextView.postOnAnimation(reveal);
-            else reveal.run();
-            if (previous != null) AndroidUtilities.runOnUIThread(reveal, 300);
+            // Keep the old frame until the replacement has been measured and
+            // laid out. postOnAnimation could run before that first layout.
+            if (nextView != null) {
+                androidx.core.view.OneShotPreDrawListener.add(nextView, reveal);
+                nextView.invalidate();
+            } else reveal.run();
+            if (previous != null) AndroidUtilities.runOnUIThread(reveal, 500);
         } catch (RuntimeException e) {
             clear.run();
             FileLog.e(e);
@@ -1647,6 +1677,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         int patternColor = PeerColorActivity.adaptProfileEmojiColor(color1);
         int headerButtonColor = getThemedColor(Theme.key_windowBackgroundWhite);
         int headerIconColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        boolean hasPeerColor = false;
         long emojiId = 0;
         // Resolve the same account-scoped user as the native ProfileActivity.
         TLRPC.User user = getMessagesController().getUser(getUserConfig().getClientUserId());
@@ -1661,29 +1692,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 color1 = peerColor.getBgColor1(dark);
                 color2 = peerColor.getBgColor2(dark);
                 patternColor = peerColor.patternColor != 0 ? peerColor.patternColor : PeerColorActivity.adaptProfileEmojiColor(color1);
-                // Same tint and opacity as ProfileActivity.TopView. Composite
-                // over the original peer header color so the circle remains solid
-                // even though the settings header itself fades into the list.
-                int tint = Theme.multAlpha(patternColor, peerColor.patternColor != 0 ? .45f : .15f);
-                int header = androidx.core.graphics.ColorUtils.blendARGB(color1 | 0xFF000000, color2 | 0xFF000000, .25f);
-                headerButtonColor = androidx.core.graphics.ColorUtils.compositeColors(tint, header);
-                headerIconColor = AndroidUtilities.computePerceivedBrightness(headerButtonColor) > .75f
-                    ? 0xFF000000 : 0xFFFFFFFF;
+                hasPeerColor = true;
+                // Keep the native translucent tint: ProfileButtonsGlass
+                // composites it with the captured header, not a solid color.
+                headerButtonColor = Theme.multAlpha(patternColor, peerColor.patternColor != 0 ? .45f : .15f);
+                headerIconColor = 0xFFFFFFFF;
             } else {
                 // Match the native profile's uncolored header tint as well.
                 float brightness = AndroidUtilities.computePerceivedBrightness(color1);
                 int tint = brightness > .8f ? 0xFFFFFFFF : brightness < .2f
                     ? Theme.multAlpha(Theme.adaptHSV(color1, +0.02f, +0.25f), .35f)
                     : Theme.multAlpha(PeerColorActivity.adaptProfileEmojiColor(color1), .15f);
-                headerButtonColor = androidx.core.graphics.ColorUtils.compositeColors(tint, color1 | 0xFF000000);
-                headerIconColor = AndroidUtilities.computePerceivedBrightness(headerButtonColor) > .5f
-                    ? 0xFF000000 : 0xFFFFFFFF;
+                headerButtonColor = tint;
+                headerIconColor = getThemedColor(Theme.key_actionBarDefaultIcon);
             }
             emojiId = user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible
                 ? ((TLRPC.TL_emojiStatusCollectible) user.emoji_status).pattern_document_id
                 : UserObject.getOnlyProfileEmojiId(user);
         }
-        topView.setProfile(true, color1, color2, patternColor, emojiId, headerButtonColor, headerIconColor);
+        topView.setProfile(true, color1, color2, patternColor, emojiId, headerButtonColor, headerIconColor, hasPeerColor);
         updateMosaicHeaderButtons();
     }
 
@@ -1701,6 +1728,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private boolean enabled;
         private int color1, color2, patternColor;
         private int headerButtonColor, headerIconColor;
+        private boolean headerHasPeerColor;
         private int[] transitionFrom;
         private float colorProgress = 1f;
         private ValueAnimator colorAnimator;
@@ -1716,7 +1744,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void setProfile(boolean enabled, int color1, int color2, int patternColor, long emojiId,
-                        int headerButtonColor, int headerIconColor) {
+                        int headerButtonColor, int headerIconColor, boolean hasPeerColor) {
+            this.headerHasPeerColor = hasPeerColor;
             this.headerButtonColor = headerButtonColor;
             this.headerIconColor = headerIconColor;
             this.enabled = enabled;
@@ -1754,13 +1783,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         int[] visibleProfileColors() {
-            if (transitionFrom == null || colorProgress >= 1f) return new int[] {color1, color2, patternColor, headerButtonColor, headerIconColor};
+            if (transitionFrom == null || colorProgress >= 1f) return new int[] {color1, color2, patternColor, headerButtonColor, headerIconColor, headerHasPeerColor ? 1 : 0};
             return new int[] {
                 OriSettingsMosaic.mix(transitionFrom[0] | 0xFF000000, color1 | 0xFF000000, colorProgress),
                 OriSettingsMosaic.mix(transitionFrom[1] | 0xFF000000, color2 | 0xFF000000, colorProgress),
                 OriSettingsMosaic.mix(transitionFrom[2], patternColor, colorProgress),
                 OriSettingsMosaic.mix(transitionFrom[3], headerButtonColor, colorProgress),
-                OriSettingsMosaic.mix(transitionFrom[4], headerIconColor, colorProgress)
+                OriSettingsMosaic.mix(transitionFrom[4], headerIconColor, colorProgress),
+                colorProgress < .5f ? transitionFrom[5] : (headerHasPeerColor ? 1 : 0)
             };
         }
 
@@ -2013,9 +2043,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (topView == null || simpleActionBar == null || otherItem == null) return;
         int[] colors = topView.visibleProfileColors();
         float factor = simpleActionBar.getTitlesAlpha();
-        int background = OriSettingsMosaic.mix(colors[3], getThemedColor(Theme.key_windowBackgroundWhite), factor);
         int icon = OriSettingsMosaic.mix(colors[4], getThemedColor(Theme.key_windowBackgroundWhiteBlackText), factor);
-        simpleActionBar.setOpaqueButtonColor(background);
+        if (settingsButtonsGlass != null) {
+            settingsButtonsGlass.setButtonColor(colors[3], colors[5] != 0);
+            settingsButtonsGlass.setSimpleProgress(factor);
+            if (settingsGlassProgress != factor) {
+                settingsGlassProgress = factor;
+                simpleActionBar.updateButtonsGlassColors();
+            }
+        }
         if (!mosaicHeaderIconColorSet || lastMosaicHeaderIconColor != icon) {
             mosaicHeaderIconColorSet = true;
             lastMosaicHeaderIconColor = icon;
@@ -2212,26 +2248,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_CUSTOM_SHADOW)
             items.add(UItem.asShadow(null));
 
-        settingsHasExtraRows = items.size() > 2;
         items.add(UItem.asCustomShadow(versionView));
-        scheduleSettingsSpacing();
     }
 
-    private void scheduleSettingsSpacing() {
-        AndroidUtilities.cancelRunOnUIThread(settingsSpacingUpdate);
-        AndroidUtilities.runOnUIThread(settingsSpacingUpdate);
-    }
-
-    private void updateSettingsSpacing() {
-        if (listView == null || versionView == null || oriSettingsMosaic == null
+    private void updateSettingsSpacing(int width, int viewport) {
+        if (versionView == null || oriSettingsMosaic == null
                 || searchItem == null || searchItem.isSearchFieldVisible2()) return;
-        int width = listView.getWidth() - listView.getPaddingLeft() - listView.getPaddingRight();
-        int viewport = listView.getHeight() - listView.getPaddingTop() - listView.getPaddingBottom();
         if (width <= 0 || viewport <= 0) return;
-        if (settingsHasExtraRows) {
-            oriSettingsMosaic.setAvailableHeight(0);
-            return;
-        }
+        // Account-specific suggestions, wallet and earnings are below the
+        // mosaic. They must never change the positions of its six capsules.
         // Measure the actual localized footer, including its padding. The
         // list viewport excludes system bars, main tabs and overscan already.
         versionView.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -2484,7 +2509,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         mosaicStatusBarInset = systemInsets.top;
         updateActionBarFadeHeight(systemInsets.top);
         BaseFragmentSimpleGlass.setListViewParams(listView, systemInsets.top, systemInsets.bottom, dp(12), additionNavigationBarHeight);
-        scheduleSettingsSpacing();
         return WindowInsetsCompat.CONSUMED;
     }
 
