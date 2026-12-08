@@ -36,11 +36,7 @@
     "sounds_description": "Custom sounds for calls, voice messages and other uses will appear here.",
     "features_description": "Additional OriGram features available without a subscription, such as hiding ads in the client, will appear here.",
     "debug_hold": "Hold the version to open debug settings",
-    "remember_folder_scroll": "Remember folder scroll position",
-    "preloading": "Preloading",
-    "preload_profile": "Preload profile",
-    "preload_articles": "Preload articles",
-    "preloading_info": "Prepare selected screens after startup and keep them in memory for faster navigation. Uses more RAM."
+    "remember_folder_scroll": "Remember folder scroll position"
   },
   "ru": {
     "section_interface": "Интерфейс и контент",
@@ -79,11 +75,7 @@
     "sounds_description": "Здесь появятся пользовательские звуки для звонков, голосовых сообщений и других сценариев.",
     "features_description": "Здесь появятся дополнительные возможности OriGram, доступные без подписки, например скрытие рекламы в клиенте.",
     "debug_hold": "Удерживайте версию для открытия отладки",
-    "remember_folder_scroll": "Сохранять позицию в папках",
-    "preloading": "Предзагрузка",
-    "preload_profile": "Предзагрузка профиля",
-    "preload_articles": "Предзагрузка статей",
-    "preloading_info": "Подготавливать выбранные экраны после запуска и сохранять их в памяти для быстрых переходов. Увеличивает расход ОЗУ."
+    "remember_folder_scroll": "Сохранять позицию в папках"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -122,11 +114,7 @@
     "sounds_description": "ستتوفر هنا أصوات مخصصة للمكالمات والرسائل الصوتية وغيرها.",
     "features_description": "ستتوفر هنا ميزات OriGram إضافية دون اشتراك، مثل إخفاء الإعلانات.",
     "debug_hold": "اضغط مطولًا على الإصدار لفتح إعدادات التصحيح",
-    "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات",
-    "preloading": "التحميل المسبق",
-    "preload_profile": "تحميل الملف الشخصي مسبقًا",
-    "preload_articles": "تحميل المقالات مسبقًا",
-    "preloading_info": "تجهيز الشاشات المحددة بعد بدء التشغيل وإبقاؤها في الذاكرة لتسريع التنقل. يستهلك ذاكرة أكبر."
+    "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -165,11 +153,7 @@
     "sounds_description": "Hier erscheinen eigene Töne für Anrufe, Sprachnachrichten und mehr.",
     "features_description": "Hier erscheinen zusätzliche OriGram-Funktionen ohne Abo, etwa das Ausblenden von Werbung.",
     "debug_hold": "Version gedrückt halten, um die Debug-Einstellungen zu öffnen",
-    "remember_folder_scroll": "Scrollposition in Ordnern merken",
-    "preloading": "Vorladen",
-    "preload_profile": "Profil vorladen",
-    "preload_articles": "Artikel vorladen",
-    "preloading_info": "Ausgewählte Ansichten nach dem Start vorbereiten und im Speicher halten. Benötigt mehr Arbeitsspeicher."
+    "remember_folder_scroll": "Scrollposition in Ordnern merken"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -208,11 +192,7 @@
     "sounds_description": "Aquí habrá sonidos personalizados para llamadas, mensajes de voz y otros usos.",
     "features_description": "Aquí habrá funciones adicionales de OriGram sin suscripción, como ocultar anuncios.",
     "debug_hold": "Mantén pulsada la versión para abrir la depuración",
-    "remember_folder_scroll": "Recordar posición en carpetas",
-    "preloading": "Precarga",
-    "preload_profile": "Precargar perfil",
-    "preload_articles": "Precargar artículos",
-    "preloading_info": "Preparar las pantallas seleccionadas al iniciar y mantenerlas en memoria para navegar más rápido. Usa más RAM."
+    "remember_folder_scroll": "Recordar posición en carpetas"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -251,11 +231,7 @@
     "sounds_description": "Qui saranno disponibili suoni personalizzati per chiamate, messaggi vocali e altro.",
     "features_description": "Qui saranno disponibili funzioni OriGram senza abbonamento, come nascondere la pubblicità.",
     "debug_hold": "Tieni premuta la versione per aprire il debug",
-    "remember_folder_scroll": "Ricorda la posizione nelle cartelle",
-    "preloading": "Precaricamento",
-    "preload_profile": "Precarica profilo",
-    "preload_articles": "Precarica articoli",
-    "preloading_info": "Prepara le schermate selezionate all’avvio e mantienile in memoria. Usa più RAM."
+    "remember_folder_scroll": "Ricorda la posizione nelle cartelle"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -294,11 +270,7 @@
     "sounds_description": "Hier komen aangepaste geluiden voor oproepen, spraakberichten en meer.",
     "features_description": "Hier komen extra OriGram-functies zonder abonnement, zoals advertenties verbergen.",
     "debug_hold": "Houd de versie ingedrukt voor foutopsporing",
-    "remember_folder_scroll": "Scrollpositie in mappen onthouden",
-    "preloading": "Voorladen",
-    "preload_profile": "Profiel vooraf laden",
-    "preload_articles": "Artikelen vooraf laden",
-    "preloading_info": "Bereid gekozen schermen na het opstarten voor en houd ze in het geheugen. Gebruikt meer RAM."
+    "remember_folder_scroll": "Scrollpositie in mappen onthouden"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -337,11 +309,7 @@
     "sounds_description": "Aqui estarão sons personalizados para chamadas, mensagens de voz e outros usos.",
     "features_description": "Aqui estarão recursos do OriGram sem assinatura, como ocultar anúncios.",
     "debug_hold": "Pressione a versão para abrir a depuração",
-    "remember_folder_scroll": "Lembrar posição nas pastas",
-    "preloading": "Pré-carregamento",
-    "preload_profile": "Pré-carregar perfil",
-    "preload_articles": "Pré-carregar artigos",
-    "preloading_info": "Preparar os ecrãs selecionados após iniciar e mantê-los na memória. Usa mais RAM."
+    "remember_folder_scroll": "Lembrar posição nas pastas"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -380,11 +348,7 @@
     "sounds_description": "통화, 음성 메시지 등에 사용할 사용자 지정 소리가 여기에 추가됩니다.",
     "features_description": "광고 숨기기 등 구독 없이 이용할 수 있는 OriGram 기능이 여기에 추가됩니다.",
     "debug_hold": "버전을 길게 눌러 디버그 설정 열기",
-    "remember_folder_scroll": "폴더 스크롤 위치 기억",
-    "preloading": "미리 로드",
-    "preload_profile": "프로필 미리 로드",
-    "preload_articles": "기사 미리 로드",
-    "preloading_info": "시작 후 선택한 화면을 준비하고 메모리에 유지합니다. RAM 사용량이 늘어납니다."
+    "remember_folder_scroll": "폴더 스크롤 위치 기억"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -423,11 +387,7 @@
     "sounds_description": "Тут з’являться власні звуки для дзвінків, голосових повідомлень та інших сценаріїв.",
     "features_description": "Тут з’являться можливості OriGram без підписки, наприклад приховування реклами.",
     "debug_hold": "Утримуйте версію, щоб відкрити налагодження",
-    "remember_folder_scroll": "Зберігати позицію в папках",
-    "preloading": "Попереднє завантаження",
-    "preload_profile": "Попереднє завантаження профілю",
-    "preload_articles": "Попереднє завантаження статей",
-    "preloading_info": "Готувати вибрані екрани після запуску й зберігати їх у пам’яті. Використовує більше ОЗП."
+    "remember_folder_scroll": "Зберігати позицію в папках"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -466,11 +426,7 @@
     "sounds_description": "Les sons personnalisés pour les appels, les messages vocaux et autres usages apparaîtront ici.",
     "features_description": "Des fonctions OriGram sans abonnement, comme le masquage des publicités, apparaîtront ici.",
     "debug_hold": "Maintenez la version pour ouvrir le débogage",
-    "remember_folder_scroll": "Mémoriser la position dans les dossiers",
-    "preloading": "Préchargement",
-    "preload_profile": "Précharger le profil",
-    "preload_articles": "Précharger les articles",
-    "preloading_info": "Préparer les écrans sélectionnés au démarrage et les garder en mémoire. Utilise plus de RAM."
+    "remember_folder_scroll": "Mémoriser la position dans les dossiers"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -509,11 +465,7 @@
     "sounds_description": "Aramalar, sesli mesajlar ve diğer kullanımlar için özel sesler burada olacak.",
     "features_description": "Reklamları gizleme gibi aboneliksiz OriGram özellikleri burada olacak.",
     "debug_hold": "Hata ayıklamayı açmak için sürüme basılı tutun",
-    "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla",
-    "preloading": "Ön yükleme",
-    "preload_profile": "Profili önceden yükle",
-    "preload_articles": "Makaleleri önceden yükle",
-    "preloading_info": "Seçilen ekranları başlangıçtan sonra hazırla ve bellekte tut. Daha fazla RAM kullanır."
+    "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -552,11 +504,7 @@
     "sounds_description": "صداهای سفارشی برای تماس‌ها، پیام‌های صوتی و موارد دیگر اینجا قرار می‌گیرند.",
     "features_description": "امکانات OriGram بدون اشتراک مانند پنهان کردن تبلیغات اینجا قرار می‌گیرند.",
     "debug_hold": "برای باز کردن اشکال‌زدایی، نسخه را نگه دارید",
-    "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها",
-    "preloading": "پیش‌بارگذاری",
-    "preload_profile": "پیش‌بارگذاری نمایه",
-    "preload_articles": "پیش‌بارگذاری مقاله‌ها",
-    "preloading_info": "صفحه‌های انتخاب‌شده را پس از شروع آماده و در حافظه نگه دارید. رم بیشتری مصرف می‌کند."
+    "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -595,11 +543,7 @@
     "sounds_description": "כאן יופיעו צלילים מותאמים לשיחות, הודעות קוליות ועוד.",
     "features_description": "כאן יופיעו תכונות OriGram ללא מינוי, כגון הסתרת פרסומות.",
     "debug_hold": "לחצו לחיצה ארוכה על הגרסה לפתיחת ניפוי שגיאות",
-    "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות",
-    "preloading": "טעינה מראש",
-    "preload_profile": "טעינת פרופיל מראש",
-    "preload_articles": "טעינת כתבות מראש",
-    "preloading_info": "הכנת המסכים שנבחרו לאחר ההפעלה ושמירתם בזיכרון. צורך יותר זיכרון RAM."
+    "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -638,11 +582,7 @@
     "sounds_description": "通話や音声メッセージなどのカスタムサウンドがここに追加されます。",
     "features_description": "広告の非表示など、購読不要の OriGram 機能がここに追加されます。",
     "debug_hold": "バージョンを長押ししてデバッグ設定を開く",
-    "remember_folder_scroll": "フォルダーのスクロール位置を記憶",
-    "preloading": "事前読み込み",
-    "preload_profile": "プロフィールを事前読み込み",
-    "preload_articles": "記事を事前読み込み",
-    "preloading_info": "起動後に選択した画面を準備し、メモリに保持します。RAM 使用量が増えます。"
+    "remember_folder_scroll": "フォルダーのスクロール位置を記憶"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -681,11 +621,7 @@
     "sounds_description": "此处将提供通话、语音消息等自定义声音。",
     "features_description": "此处将提供隐藏广告等无需订阅的 OriGram 功能。",
     "debug_hold": "长按版本号打开调试设置",
-    "remember_folder_scroll": "记住文件夹滚动位置",
-    "preloading": "预加载",
-    "preload_profile": "预加载个人资料",
-    "preload_articles": "预加载文章",
-    "preloading_info": "启动后准备选定的页面并保留在内存中，以加快切换。会占用更多内存。"
+    "remember_folder_scroll": "记住文件夹滚动位置"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -724,11 +660,7 @@
     "sounds_description": "此處將提供通話、語音訊息等自訂音效。",
     "features_description": "此處將提供隱藏廣告等免訂閱的 OriGram 功能。",
     "debug_hold": "長按版本號開啟偵錯設定",
-    "remember_folder_scroll": "記住資料夾捲動位置",
-    "preloading": "預先載入",
-    "preload_profile": "預先載入個人資料",
-    "preload_articles": "預先載入文章",
-    "preloading_info": "啟動後準備選定的畫面並保留在記憶體中。會使用更多記憶體。"
+    "remember_folder_scroll": "記住資料夾捲動位置"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -767,11 +699,7 @@
     "sounds_description": "Tutaj pojawią się własne dźwięki połączeń, wiadomości głosowych i innych zdarzeń.",
     "features_description": "Tutaj pojawią się funkcje OriGram bez subskrypcji, np. ukrywanie reklam.",
     "debug_hold": "Przytrzymaj wersję, aby otworzyć debugowanie",
-    "remember_folder_scroll": "Zapamiętuj pozycję w folderach",
-    "preloading": "Wstępne ładowanie",
-    "preload_profile": "Wstępnie ładuj profil",
-    "preload_articles": "Wstępnie ładuj artykuły",
-    "preloading_info": "Przygotuj wybrane ekrany po uruchomieniu i zachowaj je w pamięci. Zużywa więcej RAM."
+    "remember_folder_scroll": "Zapamiętuj pozycję w folderach"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -810,11 +738,7 @@
     "sounds_description": "Suara khusus untuk panggilan, pesan suara, dan lainnya akan tersedia di sini.",
     "features_description": "Fitur OriGram tanpa langganan, seperti menyembunyikan iklan, akan tersedia di sini.",
     "debug_hold": "Tekan lama versi untuk membuka debug",
-    "remember_folder_scroll": "Ingat posisi gulir dalam folder",
-    "preloading": "Prapemuatan",
-    "preload_profile": "Muat profil lebih awal",
-    "preload_articles": "Muat artikel lebih awal",
-    "preloading_info": "Siapkan layar pilihan setelah aplikasi dimulai dan simpan di memori. Menggunakan lebih banyak RAM."
+    "remember_folder_scroll": "Ingat posisi gulir dalam folder"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -853,11 +777,7 @@
     "sounds_description": "Bunyi tersuai untuk panggilan, mesej suara dan lain-lain akan muncul di sini.",
     "features_description": "Ciri OriGram tanpa langganan seperti menyembunyikan iklan akan muncul di sini.",
     "debug_hold": "Tekan lama versi untuk membuka nyahpepijat",
-    "remember_folder_scroll": "Ingat kedudukan tatal dalam folder",
-    "preloading": "Pramuat",
-    "preload_profile": "Pramuat profil",
-    "preload_articles": "Pramuat artikel",
-    "preloading_info": "Sediakan skrin pilihan selepas permulaan dan kekalkan dalam memori. Menggunakan lebih banyak RAM."
+    "remember_folder_scroll": "Ingat kedudukan tatal dalam folder"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -896,11 +816,7 @@
     "sounds_description": "Âm thanh tùy chỉnh cho cuộc gọi, tin nhắn thoại và các mục khác sẽ có ở đây.",
     "features_description": "Các tính năng OriGram không cần đăng ký, như ẩn quảng cáo, sẽ có ở đây.",
     "debug_hold": "Nhấn giữ phiên bản để mở gỡ lỗi",
-    "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục",
-    "preloading": "Tải trước",
-    "preload_profile": "Tải trước hồ sơ",
-    "preload_articles": "Tải trước bài viết",
-    "preloading_info": "Chuẩn bị các màn hình đã chọn sau khi khởi động và giữ trong bộ nhớ. Dùng nhiều RAM hơn."
+    "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -939,11 +855,7 @@
     "sounds_description": "Mukautetut puhelu- ja ääniviestiäänet tulevat tänne.",
     "features_description": "Tänne tulevat tilausta vaatimattomat OriGram-ominaisuudet, kuten mainosten piilotus.",
     "debug_hold": "Avaa virheenkorjaus painamalla versiota pitkään",
-    "remember_folder_scroll": "Muista kansioiden vierityskohta",
-    "preloading": "Esilataus",
-    "preload_profile": "Esilataa profiili",
-    "preload_articles": "Esilataa artikkelit",
-    "preloading_info": "Valmistele valitut näkymät käynnistyksen jälkeen ja pidä ne muistissa. Käyttää enemmän RAM-muistia."
+    "remember_folder_scroll": "Muista kansioiden vierityskohta"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -982,11 +894,7 @@
     "sounds_description": "Anpassade ljud för samtal, röstmeddelanden och annat kommer här.",
     "features_description": "Här kommer OriGram-funktioner utan prenumeration, exempelvis döljning av reklam.",
     "debug_hold": "Håll ned versionen för att öppna felsökning",
-    "remember_folder_scroll": "Kom ihåg rullningsposition i mappar",
-    "preloading": "Förladdning",
-    "preload_profile": "Förladda profilen",
-    "preload_articles": "Förladda artiklar",
-    "preloading_info": "Förbered valda vyer efter start och behåll dem i minnet. Använder mer RAM."
+    "remember_folder_scroll": "Kom ihåg rullningsposition i mappar"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1025,11 +933,7 @@
     "sounds_description": "Zde budou vlastní zvuky pro hovory, hlasové zprávy a další.",
     "features_description": "Zde budou funkce OriGram bez předplatného, například skrytí reklam.",
     "debug_hold": "Podržením verze otevřete ladění",
-    "remember_folder_scroll": "Pamatovat pozici posunu ve složkách",
-    "preloading": "Přednačítání",
-    "preload_profile": "Přednačíst profil",
-    "preload_articles": "Přednačíst články",
-    "preloading_info": "Připraví vybrané obrazovky po spuštění a ponechá je v paměti. Využívá více RAM."
+    "remember_folder_scroll": "Pamatovat pozici posunu ve složkách"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1068,11 +972,7 @@
     "sounds_description": "Aici vor apărea sunete personalizate pentru apeluri, mesaje vocale și altele.",
     "features_description": "Aici vor apărea funcții OriGram fără abonament, precum ascunderea reclamelor.",
     "debug_hold": "Ține apăsată versiunea pentru depanare",
-    "remember_folder_scroll": "Memorează poziția în dosare",
-    "preloading": "Preîncărcare",
-    "preload_profile": "Preîncarcă profilul",
-    "preload_articles": "Preîncarcă articolele",
-    "preloading_info": "Pregătește ecranele selectate după pornire și păstrează-le în memorie. Utilizează mai mult RAM."
+    "remember_folder_scroll": "Memorează poziția în dosare"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1111,11 +1011,7 @@
     "sounds_description": "Qo‘ng‘iroqlar, ovozli xabarlar va boshqa holatlar uchun maxsus tovushlar shu yerda bo‘ladi.",
     "features_description": "Reklamalarni yashirish kabi obunasiz OriGram imkoniyatlari shu yerda bo‘ladi.",
     "debug_hold": "Nosozliklarni tuzatish sozlamalari uchun versiyani bosib turing",
-    "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish",
-    "preloading": "Oldindan yuklash",
-    "preload_profile": "Profilni oldindan yuklash",
-    "preload_articles": "Maqolalarni oldindan yuklash",
-    "preloading_info": "Tanlangan ekranlarni ishga tushgach tayyorlash va xotirada saqlash. Ko‘proq tezkor xotira ishlatadi."
+    "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1154,11 +1050,7 @@
     "sounds_description": "Қоңыраулар, дауыстық хабарлар және басқа әрекеттер үшін жеке дыбыстар осында болады.",
     "features_description": "Жарнаманы жасыру сияқты жазылымсыз OriGram мүмкіндіктері осында болады.",
     "debug_hold": "Жөндеу баптауларын ашу үшін нұсқаны басып тұрыңыз",
-    "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау",
-    "preloading": "Алдын ала жүктеу",
-    "preload_profile": "Профильді алдын ала жүктеу",
-    "preload_articles": "Мақалаларды алдын ала жүктеу",
-    "preloading_info": "Таңдалған экрандарды іске қосылғаннан кейін дайындап, жадта сақтау. Жедел жадты көбірек пайдаланады."
+    "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1197,11 +1089,7 @@
     "sounds_description": "Тут з’явяцца ўласныя гукі для выклікаў, галасавых паведамленняў і іншага.",
     "features_description": "Тут з’явяцца магчымасці OriGram без падпіскі, напрыклад схаванне рэкламы.",
     "debug_hold": "Утрымлівайце версію, каб адкрыць адладку",
-    "remember_folder_scroll": "Захоўваць пазіцыю ў папках",
-    "preloading": "Папярэдняя загрузка",
-    "preload_profile": "Папярэдняя загрузка профілю",
-    "preload_articles": "Папярэдняя загрузка артыкулаў",
-    "preloading_info": "Рыхтаваць выбраныя экраны пасля запуску і захоўваць іх у памяці. Выкарыстоўвае больш АЗП."
+    "remember_folder_scroll": "Захоўваць пазіцыю ў папках"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1240,11 +1128,7 @@
     "sounds_description": "Aquí apareixeran sons personalitzats per a trucades, missatges de veu i altres usos.",
     "features_description": "Aquí apareixeran funcions OriGram sense subscripció, com ara amagar anuncis.",
     "debug_hold": "Mantén premuda la versió per obrir la depuració",
-    "remember_folder_scroll": "Recorda la posició a les carpetes",
-    "preloading": "Precàrrega",
-    "preload_profile": "Precarrega el perfil",
-    "preload_articles": "Precarrega els articles",
-    "preloading_info": "Prepara les pantalles seleccionades a l’inici i mantén-les a la memòria. Utilitza més RAM."
+    "remember_folder_scroll": "Recorda la posició a les carpetes"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1283,11 +1167,7 @@
     "sounds_description": "Ovdje će biti prilagođeni zvukovi za pozive, glasovne poruke i drugo.",
     "features_description": "Ovdje će biti značajke OriGrama bez pretplate, poput skrivanja oglasa.",
     "debug_hold": "Držite verziju za otvaranje postavki otklanjanja pogrešaka",
-    "remember_folder_scroll": "Pamti položaj pomicanja u mapama",
-    "preloading": "Pred učitavanje",
-    "preload_profile": "Unaprijed učitaj profil",
-    "preload_articles": "Unaprijed učitaj članke",
-    "preloading_info": "Pripremi odabrane zaslone nakon pokretanja i zadrži ih u memoriji. Koristi više RAM-a."
+    "remember_folder_scroll": "Pamti položaj pomicanja u mapama"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1326,11 +1206,7 @@
     "sounds_description": "Dito lalabas ang mga custom na tunog para sa tawag, voice message at iba pa.",
     "features_description": "Dito lalabas ang mga feature ng OriGram na walang subscription, tulad ng pagtatago ng ads.",
     "debug_hold": "Pindutin nang matagal ang bersyon para sa debug",
-    "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder",
-    "preloading": "Paunang pag-load",
-    "preload_profile": "Paunang i-load ang profile",
-    "preload_articles": "Paunang i-load ang mga artikulo",
-    "preloading_info": "Ihanda ang mga napiling screen pagkatapos magsimula at panatilihin sa memorya. Gumagamit ng mas maraming RAM."
+    "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1369,11 +1245,7 @@
     "sounds_description": "Itt lesznek az egyéni hívás-, hangüzenet- és egyéb hangok.",
     "features_description": "Itt lesznek az előfizetés nélküli OriGram-funkciók, például a hirdetések elrejtése.",
     "debug_hold": "Tartsa lenyomva a verziót a hibakereséshez",
-    "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése",
-    "preloading": "Előtöltés",
-    "preload_profile": "Profil előtöltése",
-    "preload_articles": "Cikkek előtöltése",
-    "preloading_info": "A kiválasztott képernyők előkészítése indítás után és memóriában tartása. Több RAM-ot használ."
+    "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1412,11 +1284,7 @@
     "sounds_description": "Beidh fuaimeanna saincheaptha do ghlaonna, teachtaireachtaí gutha agus eile anseo.",
     "features_description": "Beidh gnéithe OriGram gan síntiús, amhail fógraí a cheilt, anseo.",
     "debug_hold": "Coinnigh an leagan brúite chun dífhabhtú a oscailt",
-    "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin",
-    "preloading": "Réamhlódáil",
-    "preload_profile": "Réamhlódáil an phróifíl",
-    "preload_articles": "Réamhlódáil ailt",
-    "preloading_info": "Ullmhaigh na scáileáin roghnaithe tar éis tosaithe agus coinnigh sa chuimhne iad. Úsáideann sé níos mó RAM."
+    "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1455,11 +1323,7 @@
     "sounds_description": "Tilpassede lyder for samtaler, talemeldinger og annet kommer her.",
     "features_description": "Her kommer OriGram-funksjoner uten abonnement, for eksempel skjuling av annonser.",
     "debug_hold": "Hold inne versjonen for å åpne feilsøking",
-    "remember_folder_scroll": "Husk rulleposisjon i mapper",
-    "preloading": "Forhåndslasting",
-    "preload_profile": "Forhåndslast profil",
-    "preload_articles": "Forhåndslast artikler",
-    "preloading_info": "Klargjør valgte skjermer etter oppstart og behold dem i minnet. Bruker mer RAM."
+    "remember_folder_scroll": "Husk rulleposisjon i mapper"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1498,11 +1362,7 @@
     "sounds_description": "Овде ће бити прилагођени звукови за позиве, гласовне поруке и друго.",
     "features_description": "Овде ће бити функције OriGram-а без претплате, попут скривања огласа.",
     "debug_hold": "Задржите верзију за отварање отклањања грешака",
-    "remember_folder_scroll": "Памти положај померања у фасциклама",
-    "preloading": "Претходно учитавање",
-    "preload_profile": "Унапред учитај профил",
-    "preload_articles": "Унапред учитај чланке",
-    "preloading_info": "Припреми изабране екране након покретања и задржи их у меморији. Користи више RAM-а."
+    "remember_folder_scroll": "Памти положај померања у фасциклама"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1541,11 +1401,7 @@
     "sounds_description": "Tu budú vlastné zvuky pre hovory, hlasové správy a ďalšie.",
     "features_description": "Tu budú funkcie OriGram bez predplatného, napríklad skrytie reklám.",
     "debug_hold": "Podržaním verzie otvoríte ladenie",
-    "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch",
-    "preloading": "Prednačítanie",
-    "preload_profile": "Prednačítať profil",
-    "preload_articles": "Prednačítať články",
-    "preloading_info": "Pripraví vybrané obrazovky po spustení a ponechá ich v pamäti. Používa viac RAM."
+    "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1584,10 +1440,6 @@
     "sounds_description": "அழைப்புகள், குரல் செய்திகள் மற்றும் பிற பயன்பாடுகளுக்கான தனிப்பயன் ஒலிகள் இங்கு வரும்.",
     "features_description": "விளம்பரங்களை மறைத்தல் போன்ற சந்தா தேவையில்லாத OriGram அம்சங்கள் இங்கு வரும்.",
     "debug_hold": "பிழைத்திருத்த அமைப்புகளைத் திறக்க பதிப்பை அழுத்திப் பிடிக்கவும்",
-    "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்",
-    "preloading": "முன்னேற்றுதல்",
-    "preload_profile": "சுயவிவரத்தை முன்கூட்டியே ஏற்று",
-    "preload_articles": "கட்டுரைகளை முன்கூட்டியே ஏற்று",
-    "preloading_info": "தொடங்கிய பின் தேர்ந்தெடுத்த திரைகளைத் தயாரித்து நினைவகத்தில் வைத்திருக்கும். அதிக RAM பயன்படுத்தும்."
+    "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்"
   }
 }

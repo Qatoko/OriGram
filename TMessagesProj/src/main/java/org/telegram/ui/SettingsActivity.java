@@ -370,7 +370,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new SessionsActivity(0)),
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
-            () -> presentSettingFragment(new OriGramPerformanceActivity()),
             this::openOrigramUpdate, this::openMosaicHelp,
             () -> presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)),
             this::openMosaicMusic);
@@ -2179,7 +2178,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         OriSettingsMosaic(Context context, Theme.ResourcesProvider resourcesProvider, Runnable openLanguage,
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
-                          Runnable openPrivacy, Runnable openPowerSaving, Runnable openPerformance, Runnable openUpdate, Runnable openHelp,
+                          Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openHelp,
                           Runnable openInterface, Runnable openMusic) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2237,8 +2236,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             LinearLayout fifth = row(48);
             Tile performanceTile = tile(ogText("performance"), 7, 0xFF4CA9A3, true);
-            performanceTile.setOnClickListener(v -> openPerformance.run());
-            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPowerSaving);
+            // The main section uses the same placeholder and pressed feedback as other unfinished tiles.
+            batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
             addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, false);
 
             heading(ogText("section_subscription"));
@@ -3019,7 +3018,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             void updateColors(int surface, int text, boolean dark) {
                 int fill = surface;
                 int ink = (text & 0x00FFFFFF) | 0x24000000;
-                setBackground(type == 7 ? new NotchedTileDrawable(fill, false) : cutout ? new android.graphics.drawable.RippleDrawable(
+                setBackground(cutout ? new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(ink), new NotchedTileDrawable(fill, leftCutout, type == 10),
                     new NotchedTileDrawable(0xFFFFFFFF, leftCutout, type == 10)) : flatRipple(fill, ink, 19));
                 int iconColor = iconTint(hue, text, dark);

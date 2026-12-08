@@ -257,15 +257,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     protected FrameLayout createContentView(Context context) {
         return new FrameLayout(context) {
             @Override
-            public boolean dispatchTouchEvent(MotionEvent event) {
-                lastTabInteraction = android.os.SystemClock.uptimeMillis();
-                final int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) tabTouchActive = true;
-                else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) tabTouchActive = false;
-                return super.dispatchTouchEvent(event);
-            }
-
-            @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
                 super.onLayout(changed, left, top, right, bottom);
                 checkUi_tabsPosition();
@@ -348,74 +339,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         refreshOrigramBadge(false);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
         AndroidUtilities.runOnUIThread(origramBadgePoll, 500);
-        scheduleTabWarmup();
-    }
-
-    private long lastTabInteraction;
-    private boolean tabTouchActive;
-    private int tabWarmupStage;
-    private final Runnable tabWarmup = new Runnable() {
-        @Override public void run() {
-            if (destroyed || isPaused() || currentAccount != UserConfig.selectedAccount) return;
-            if (contentView == null || !contentView.isAttachedToWindow() || !contentView.hasWindowFocus()
-                    || viewPager == null || getParentLayout() == null
-                    || tabTouchActive || viewPager.isTouch() || viewPager.isManualScrolling()
-                    || android.os.SystemClock.uptimeMillis() - lastTabInteraction < 500) {
-                AndroidUtilities.runOnUIThread(this, 350);
-                return;
-            }
-            if (tabWarmupStage == 0) {
-                tabWarmupStage = 1;
-                if (OriGramPerformanceActivity.preloadArticles() && newsTabShown && getMessagesController().newsFeedAllowed()) {
-                    warmTab(positionNewsOrContacts());
-                }
-                if (OriGramPerformanceActivity.preloadProfile()) {
-                    AndroidUtilities.runOnUIThread(this, 500);
-                }
-            } else if (tabWarmupStage == 1) {
-                tabWarmupStage = 2;
-                if (OriGramPerformanceActivity.preloadProfile()) warmTab(positionProfile());
-            }
-        }
-    };
-
-    private void warmTab(int position) {
-        if (position == viewPager.getCurrentPosition() || replaceFragmentAtPosition[position]
-                || isFragmentPrepared(position)) return;
-        try {
-            prepareFragmentAtPosition(contentView.getContext(), position);
-        } catch (RuntimeException e) {
-            FileLog.e(e);
-            try {
-                dropFragmentAtPosition(position);
-            } catch (RuntimeException cleanupError) {
-                FileLog.e(cleanupError);
-                fragmentsArr.remove(position);
-            }
-        }
-    }
-
-    private void releaseUnretainedTabs() {
-        if (viewPager == null) return;
-        final int position = viewPager.getCurrentPosition();
-        if (position != positionProfile() && !OriGramPerformanceActivity.preloadProfile()) {
-            dropFragmentAtPosition(positionProfile());
-        }
-        if (newsTabShown && position != positionNewsOrContacts() && !OriGramPerformanceActivity.preloadArticles()) {
-            dropFragmentAtPosition(positionNewsOrContacts());
-        }
-    }
-
-    private void scheduleTabWarmup() {
-        AndroidUtilities.cancelRunOnUIThread(tabWarmup);
-        tabWarmupStage = 0;
-        if (viewPager != null && !viewPager.isTouch() && !viewPager.isManualScrolling()
-                && viewPager.getViewPages()[1] == null) {
-            releaseUnretainedTabs();
-        }
-        if (OriGramPerformanceActivity.preloadProfile() || OriGramPerformanceActivity.preloadArticles()) {
-            AndroidUtilities.runOnUIThread(tabWarmup, 650);
-        }
     }
 
     private final Runnable origramBadgeChanged = () -> refreshOrigramBadge(true);
@@ -452,8 +375,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onPause() {
-        AndroidUtilities.cancelRunOnUIThread(tabWarmup);
-        tabTouchActive = false;
         super.onPause();
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
@@ -901,7 +822,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            releaseUnretainedTabs();
+            // Keep the stock lifecycle: profile is released on exit; News uses the normal pager cache.
+            if (currentPosition != positionProfile()) {
+                dropFragmentAtPosition(positionProfile());
+            }
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
@@ -1226,7 +1150,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
-            if (!isPaused()) scheduleTabWarmup();
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
@@ -1362,7 +1285,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
-        AndroidUtilities.cancelRunOnUIThread(tabWarmup);
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
         Bulletin.removeDelegate(this);
