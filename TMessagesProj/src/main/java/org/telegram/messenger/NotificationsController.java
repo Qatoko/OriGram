@@ -131,6 +131,7 @@ public class NotificationsController extends BaseController implements Notificat
     private int personalCount = 0;
     private boolean notifyCheck = false;
     private int lastOnlineFromOtherDevice = 0;
+    private long notificationDelayDeadline;
     private boolean inChatSoundEnabled;
     private int lastBadgeCount = -1;
     private String launcherClassName;
@@ -248,6 +249,7 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         notificationDelayRunnable = () -> {
+            notificationDelayDeadline = 0;
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("delay reached");
             }
@@ -467,6 +469,9 @@ public class NotificationsController extends BaseController implements Notificat
             lastWearNotifiedMessageId.clear();
             openedInBubbleDialogs.clear();
             delayedPushMessages.clear();
+            lastOnlineFromOtherDevice = 0;
+            notificationDelayDeadline = 0;
+            notificationsQueue.cancelRunnable(notificationDelayRunnable);
             notifyCheck = false;
             lastBadgeCount = 0;
             try {
@@ -3470,20 +3475,31 @@ public class NotificationsController extends BaseController implements Notificat
 
     private void scheduleNotificationDelay(boolean onlineReason) {
         try {
-            if (getAccountInstance().getNotificationsSettings().getBoolean("OriGramDisableNotificationDelay", true)) {
+            if (!onlineReason) {
                 notificationsQueue.cancelRunnable(notificationDelayRunnable);
                 notificationDelayRunnable.run();
                 return;
             }
+            // Only defer when Telegram reports activity on another device.
+            final boolean localActive = !ApplicationLoader.mainInterfacePaused
+                    && ApplicationLoader.isScreenOn && currentAccount == UserConfig.selectedAccount;
+            final long delay = localActive ? 750L : 1500L;
+            final long deadline = android.os.SystemClock.elapsedRealtime() + delay;
+            // Do not extend an existing deadline when more messages arrive.
+            if (notificationDelayDeadline != 0 && notificationDelayDeadline <= deadline) {
+                return;
+            }
             if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("delay notification start, onlineReason = " + onlineReason);
+                FileLog.d("adaptive notification delay = " + delay);
             }
             notificationDelayWakelock.acquire(10000);
             notificationsQueue.cancelRunnable(notificationDelayRunnable);
-            notificationsQueue.postRunnable(notificationDelayRunnable, (onlineReason ? 3 * 1000 : 1000));
+            notificationDelayDeadline = deadline;
+            notificationsQueue.postRunnable(notificationDelayRunnable, delay);
         } catch (Exception e) {
             FileLog.e(e);
-            showOrUpdateNotification(notifyCheck);
+            notificationsQueue.cancelRunnable(notificationDelayRunnable);
+            notificationDelayRunnable.run();
         }
     }
 
