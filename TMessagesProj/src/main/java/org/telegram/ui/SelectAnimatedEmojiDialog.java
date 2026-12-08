@@ -1360,6 +1360,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
     private int scrimColor;
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable scrimDrawable;
     private Rect drawableToBounds;
+    private final Rect scrimOriginalBounds = new Rect();
     private View scrimDrawableParent;
 
     private float emojiSelectAlpha = 1f;
@@ -1374,7 +1375,10 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (scrimDrawable != null && emojiX != null) {
-            Rect bounds = scrimDrawable.getBounds();
+            // getBounds() returns a mutable rectangle owned by Drawable. Keep a
+            // separate snapshot so moving the popup preview cannot move the header icon.
+            scrimDrawable.copyBounds(scrimOriginalBounds);
+            Rect bounds = scrimOriginalBounds;
             float scale = scrimDrawableParent == null ? 1f : scrimDrawableParent.getScaleY();
             int wasAlpha = 255;
             wasAlpha = scrimDrawable.getAlpha();
@@ -5013,6 +5017,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
 
         if (scrimDrawable != null) {
             scrimDrawable.setSecondParent(null);
+            scrimDrawable.invalidate();
         }
     }
 
