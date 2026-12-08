@@ -1163,15 +1163,16 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             setClickable(true);
             setFocusable(true);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)));
+            setMinimumHeight(dp(54));
+            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
 
             LinearLayout text = new LinearLayout(context);
             text.setOrientation(LinearLayout.VERTICAL);
             text.setGravity(Gravity.CENTER);
-            text.setPadding(dp(12), dp(6), dp(12), dp(6));
+            text.setPadding(dp(12), dp(4), dp(12), dp(4));
             text.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+            addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
             label = new TextView(context);
             label.setGravity(Gravity.CENTER);
             label.setTextSize(15);
@@ -1210,7 +1211,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
         @Override public void updateColors() {
             label.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-            value.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            value.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
             invalidate();
         }
 
