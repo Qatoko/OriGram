@@ -2420,23 +2420,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             notificationGroup.addView(sounds, logicalFrame(DEVICE_SIZE, DEVICE_SIZE, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
             addWeighted(third, notificationGroup, 1f, false);
 
-            LinearLayout fourth = row(88);
-            Tile dataTile = tile(ogText("data_storage"), 9, 0xFF8599CB, false);
-            dataTile.setOnClickListener(v -> openData.run());
-            addWeighted(fourth, dataTile, 1.15f, true);
-            Tile securityTile = tile(ogText("security"), 4, 0xFF62A583, false);
-            securityTile.setOnClickListener(v -> openPrivacy.run());
-            deviceButton = cornerButton(8, 0xFF62A583, getString(R.string.Devices), true, false, openDevices);
-            addWeighted(fourth, withCorners(securityTile, null, deviceButton), 1f, false);
-
-            LinearLayout fifth = row(48);
+            LinearLayout fourth = row(48);
+            Tile recordingTile = tile(ogText("recording"), 26, 0xFFCD827D, true);
+            recordingTile.setOnClickListener(v -> openRecording.run());
+            addWeighted(fourth, recordingTile, 1f, true);
             Tile performanceTile = tile(ogText("optimization"), 7, 0xFF4CA9A3, true);
             performanceTile.setOnClickListener(v -> openPerformance.run());
             batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
-            addWeighted(fifth, withCorners(performanceTile, null, batteryButton), 1f, true);
-            Tile recordingTile = tile(ogText("recording"), 26, 0xFFCD827D, true);
-            recordingTile.setOnClickListener(v -> openRecording.run());
-            addWeighted(fifth, recordingTile, 1f, false);
+            addWeighted(fourth, withCorners(performanceTile, null, batteryButton), 1.15f, false);
+
+            LinearLayout fifth = row(88);
+            Tile dataTile = tile(ogText("data_storage"), 9, 0xFF8599CB, false);
+            dataTile.setOnClickListener(v -> openData.run());
+            addWeighted(fifth, dataTile, 1.15f, true);
+            Tile securityTile = tile(ogText("security"), 4, 0xFF62A583, false);
+            securityTile.setOnClickListener(v -> openPrivacy.run());
+            deviceButton = cornerButton(8, 0xFF62A583, getString(R.string.Devices), true, false, openDevices);
+            addWeighted(fifth, withCorners(securityTile, null, deviceButton), 1f, false);
 
             heading(ogText("section_subscription"));
             LinearLayout sixth = row(100);
@@ -3109,7 +3109,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 label.setText(title);
                 label.setTypeface(AndroidUtilities.bold());
                 label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                label.setMaxLines(2);
+                // The optimization shortcut shares its width with the battery button.
+                // Prefer shrinking its label to breaking a single word across lines.
+                label.setMaxLines(type == 7 ? 1 : 2);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setIncludeFontPadding(false);
                 label.setGravity(LayoutHelper.getAbsoluteGravityStart() | Gravity.CENTER_VERTICAL);
@@ -3520,10 +3522,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16");
                         addPath("M8 16H3v5");
                         break;
-                    case 26: // mic
-                        addRect(9f, 2f, 15f, 14f, 3f);
-                        addPath("M5 10v2a7 7 0 0 0 14 0v-2");
-                        addPath("M12 19v3");
+                    case 26: // circle-dot (record)
+                        addCircle(12f, 12f, 10f, false);
+                        addCircle(12f, 12f, 1f, false);
                         break;
                 }
             }
