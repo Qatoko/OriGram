@@ -7426,6 +7426,36 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         listViews.moved();
     }
 
+    private void showLockscreenPermissionSheet(int messageRes, String preference, Runnable openSettings) {
+        BottomSheet sheet = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider())
+            .setTitle(getString(messageRes))
+            .setTitleMultipleLines(true)
+            .setItems(new CharSequence[] {
+                getString(R.string.PermissionOpenSettings),
+                getString(R.string.ContactsPermissionAlertNotNow)
+            }, (dialog, which) -> {
+                if (which == 0) {
+                    openSettings.run();
+                } else if (which == 1) {
+                    MessagesController.getGlobalNotificationsSettings().edit().putBoolean(preference, true).commit();
+                }
+            })
+            .create();
+        sheet.setCanDismissWithSwipe(false);
+        sheet.setCanDismissWithTouchOutside(false);
+        if (showDialog(sheet) != null) {
+            // BaseFragment.showDialog enables outside cancellation, so turn it off afterwards.
+            sheet.setCanceledOnTouchOutside(false);
+            sheet.setCancelable(false);
+            if (sheet.getTitleView() != null) {
+                sheet.getTitleView().setMaxLines(Integer.MAX_VALUE);
+                sheet.getTitleView().setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+            }
+            int accent = getThemedColor(Theme.key_dialogTextBlue2);
+            sheet.setItemColor(0, accent, accent);
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
@@ -7521,11 +7551,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
             if (!MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutMiuiLockscreen", false)) {
-                showDialog(new AlertDialog.Builder(getParentActivity())
-                    .setTopAnimation(R.raw.permission_request_apk, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, getThemedColor(Theme.key_dialogTopBackground))
-                    .setTopBackgroundColorKey(Theme.key_dialogTopBackground, getResourceProvider())
-                    .setMessage(getString(R.string.PermissionXiaomiLockscreen))
-                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialog, which) -> {
+                showLockscreenPermissionSheet(R.string.PermissionXiaomiLockscreen, "askedAboutMiuiLockscreen", () -> {
                         Intent intent = XiaomiUtilities.getPermissionManagerIntent();
                         if (intent != null) {
                             try {
@@ -7540,20 +7566,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 }
                             }
                         }
-                    })
-                    .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), (dialog, which) -> MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askedAboutMiuiLockscreen", true).commit())
-                    .create());
+                });
             }
         } else if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !notificationManager.canUseFullScreenIntent()) {
             if (getParentActivity() == null) {
                 return;
             }
             if (!MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutFSILockscreen", false)) {
-                showDialog(new AlertDialog.Builder(getParentActivity())
-                    .setTopAnimation(R.raw.permission_request_apk, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, getThemedColor(Theme.key_dialogTopBackground))
-                    .setTopBackgroundColorKey(Theme.key_dialogTopBackground, getResourceProvider())
-                    .setMessage(getString(R.string.PermissionFSILockscreen))
-                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialog, which) -> {
+                showLockscreenPermissionSheet(R.string.PermissionFSILockscreen, "askedAboutFSILockscreen", () -> {
                         Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
                         intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
                         if (intent != null) {
@@ -7563,9 +7583,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 FileLog.e(x);
                             }
                         }
-                    })
-                    .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), (dialog, which) -> MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askedAboutFSILockscreen", true).commit())
-                    .create());
+                });
             }
         }
         showFiltersHint();
