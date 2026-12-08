@@ -600,7 +600,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private TextView createIdentityCapsule(Context context, boolean phone) {
         TextView view = phone ? new org.telegram.ui.Components.spoilers.SpoilersTextView(context, false, getResourceProvider()) : new TextView(context);
-        if (phone) ((org.telegram.ui.Components.spoilers.SpoilersTextView) view).allowClickSpoilers = false;
+        if (phone) {
+            org.telegram.ui.Components.spoilers.SpoilersTextView spoiler = (org.telegram.ui.Components.spoilers.SpoilersTextView) view;
+            spoiler.allowClickSpoilers = false;
+            spoiler.setRespectTextGravity(true);
+        }
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine(true);

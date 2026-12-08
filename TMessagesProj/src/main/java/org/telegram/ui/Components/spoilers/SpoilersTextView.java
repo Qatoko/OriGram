@@ -246,6 +246,14 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
     }
 
     protected boolean disablePaddingInLinks = true;
+    private boolean respectTextGravity;
+
+    /** Opt in for centered, fixed-height labels; ordinary message spoilers keep their layout. */
+    public void setRespectTextGravity(boolean respect) {
+        respectTextGravity = respect;
+        invalidate();
+    }
+
     private boolean disablePaddingsOffset;
     private boolean disablePaddingsOffsetX;
     private boolean disablePaddingsOffsetY;
@@ -263,7 +271,8 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
 
     @Override
     protected void onDraw(Canvas canvas) {
-        int pl = getPaddingLeft(), pt = getPaddingTop();
+        int pl = respectTextGravity ? getCompoundPaddingLeft() : getPaddingLeft();
+        int pt = respectTextGravity ? getTotalPaddingTop() : getPaddingTop();
 
         canvas.save();
         if (!disablePaddingsOffset) {
@@ -315,7 +324,7 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
             } else {
                 canvas.save();
             }
-            canvas.translate(pl, pt + dp(2));
+            canvas.translate(pl, pt + (respectTextGravity ? 0 : dp(2)));
             for (SpoilerEffect eff : spoilers) {
                 eff.setColor(getPaint().getColor());
                 eff.draw(canvas);

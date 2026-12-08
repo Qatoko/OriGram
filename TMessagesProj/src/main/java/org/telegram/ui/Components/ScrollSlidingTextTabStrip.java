@@ -13,6 +13,12 @@ import static org.telegram.messenger.AndroidUtilities.dpr;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
 import android.animation.LayoutTransition;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
+import android.view.ViewTreeObserver;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -429,6 +435,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     }
 
     public SparseArray<View> removeTabs() {
+        if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
         SparseArray<View> views = new SparseArray<>();
         for (int i = 0; i < tabsContainer.getChildCount(); i++) {
             View child = tabsContainer.getChildAt(i);
@@ -477,6 +484,163 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
             backgroundDrawable.setBounds((int) rect.left - dp(7), 0, (int) rect.right + dp(7), getMeasuredHeight());
             backgroundDrawable.setRadius(r);
         }
+    }
+
+    // Only visual state crosses an own-profile account switch. Never retain the
+    // old fragment, its views, or its account-bound media data.
+    public static final class AccountSwitchState {
+        private final Rect bounds;
+        private final SparseArray<Rect> tabBounds = new SparseArray<>();
+        private final SparseArray<Bitmap> tabImages = new SparseArray<>();
+
+        private AccountSwitchState(Rect bounds) {
+            this.bounds = bounds;
+        }
+    }
+
+    private ValueAnimator accountSwitchAnimator;
+
+    private static Rect screenBounds(View view) {
+        int[] xy = new int[2];
+        view.getLocationOnScreen(xy);
+        return new Rect(xy[0], xy[1], xy[0] + view.getWidth(), xy[1] + view.getHeight());
+    }
+
+    public AccountSwitchState captureAccountSwitchState() {
+        if (!isAttachedToWindow() || !isShown() || getWidth() <= 0 || getHeight() <= 0
+                || !getGlobalVisibleRect(new Rect()) || reordering) return null;
+        if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
+        AccountSwitchState state = new AccountSwitchState(screenBounds(this));
+        for (int i = 0; i < tabsContainer.getChildCount(); i++) {
+            View child = tabsContainer.getChildAt(i);
+            Rect bounds = screenBounds(child);
+            int id = positionToId.get(i);
+            state.tabBounds.put(id, bounds);
+            // Capture only visible labels, for a disappearing tab. The new
+            // profile always uses its own live tab views and actual selection.
+            if (bounds.width() <= 0 || bounds.height() <= 0
+                    || !state.bounds.contains(bounds) || !child.getGlobalVisibleRect(new Rect())
+                    || (long) bounds.width() * bounds.height() > 262144) continue;
+            try {
+                Bitmap bitmap = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888);
+                child.draw(new Canvas(bitmap));
+                state.tabImages.put(id, bitmap);
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+            }
+        }
+        return state;
+    }
+
+    public void animateFromAccountSwitch(AccountSwitchState state, ViewGroup root) {
+        if (state == null || root == null) return;
+        // The new profile can be created before its recycler attaches the strip.
+        // Wait for its actual first layout, not a guessed delay/position.
+        final long deadline = SystemClock.uptimeMillis() + 350L;
+        final ViewTreeObserver.OnPreDrawListener listener = new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                boolean ready = isAttachedToWindow() && isShown() && getWidth() > 0
+                        && getHeight() > 0 && tabCount > 0 && getGlobalVisibleRect(new Rect());
+                if (ready || SystemClock.uptimeMillis() >= deadline) {
+                    if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (ready) startAccountSwitchAnimation(state, root);
+                }
+                return true;
+            }
+        };
+        root.getViewTreeObserver().addOnPreDrawListener(listener);
+        root.postDelayed(() -> {
+            if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(listener);
+        }, 400L);
+    }
+
+    private void startAccountSwitchAnimation(AccountSwitchState state, ViewGroup root) {
+        if (reordering || getAlpha() != 1f || getScaleX() != 1f || getScaleY() != 1f) return;
+        if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
+        final Rect target = screenBounds(this);
+        final float baseX = getTranslationX(), baseY = getTranslationY();
+        final float scale = Math.max(.5f, Math.min(2f, state.bounds.width() / (float) target.width()));
+        final float dx = state.bounds.exactCenterX() - target.exactCenterX();
+        final float dy = state.bounds.exactCenterY() - target.exactCenterY();
+        final ArrayList<View> children = new ArrayList<>();
+        final ArrayList<Float> offsets = new ArrayList<>();
+        final ArrayList<Boolean> added = new ArrayList<>();
+        boolean changed = Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(scale - 1f) > .005f;
+        for (int i = 0; i < tabsContainer.getChildCount(); i++) {
+            View child = tabsContainer.getChildAt(i);
+            Rect old = state.tabBounds.get(positionToId.get(i));
+            Rect now = screenBounds(child);
+            float offset = old == null ? 0 : (old.exactCenterX() - state.bounds.exactCenterX()) / scale
+                    - (now.exactCenterX() - target.exactCenterX());
+            children.add(child);
+            offsets.add(offset);
+            added.add(old == null);
+            changed |= old == null || Math.abs(offset) > 1;
+        }
+        final ArrayList<BitmapDrawable> removed = new ArrayList<>();
+        final Rect rootBounds = screenBounds(root);
+        for (int i = 0; i < state.tabBounds.size(); i++) {
+            int id = state.tabBounds.keyAt(i);
+            if (hasTab(id)) continue;
+            changed = true;
+            Bitmap image = state.tabImages.get(id);
+            if (image == null) continue;
+            Rect bounds = new Rect(state.tabBounds.valueAt(i));
+            bounds.offset(-rootBounds.left, -rootBounds.top);
+            BitmapDrawable drawable = new BitmapDrawable(getResources(), image);
+            drawable.setBounds(bounds);
+            root.getOverlay().add(drawable);
+            removed.add(drawable);
+        }
+        if (!changed) return;
+        final float oldPivotX = getPivotX();
+        setPivotX(getWidth() / 2f);
+        ValueAnimator animation = ValueAnimator.ofFloat(0f, 1f);
+        accountSwitchAnimator = animation;
+        animation.setDuration(240);
+        animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animation.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            float remaining = 1f - t;
+            setTranslationX(baseX + dx * remaining);
+            setTranslationY(baseY + dy * remaining);
+            setScaleX(1f + (scale - 1f) * remaining);
+            for (int i = 0; i < children.size(); i++) {
+                children.get(i).setTranslationX(offsets.get(i) * remaining);
+                if (added.get(i)) children.get(i).setAlpha(t);
+            }
+            for (BitmapDrawable drawable : removed) drawable.setAlpha(Math.round(255 * remaining));
+        });
+        animation.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animator) {
+                setTranslationX(baseX);
+                setTranslationY(baseY);
+                setScaleX(1f);
+                setPivotX(oldPivotX);
+                for (View child : children) {
+                    child.setTranslationX(0f);
+                    child.setAlpha(1f);
+                }
+                for (BitmapDrawable drawable : removed) root.getOverlay().remove(drawable);
+                if (accountSwitchAnimator == animation) accountSwitchAnimator = null;
+            }
+        });
+        // Set the starting geometry before the first frame of the new profile.
+        setTranslationX(baseX + dx);
+        setTranslationY(baseY + dy);
+        setScaleX(scale);
+        for (int i = 0; i < children.size(); i++) {
+            children.get(i).setTranslationX(offsets.get(i));
+            if (added.get(i)) children.get(i).setAlpha(0f);
+        }
+        animation.start();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (accountSwitchAnimator != null) accountSwitchAnimator.cancel();
+        super.onDetachedFromWindow();
     }
 
     public int getTabsCount() {

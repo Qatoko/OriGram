@@ -6824,13 +6824,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (wasReordering != scrollSlidingTextTabStrip.isReordering()) {
             changed++;
         }
-        if ((hasStories || hasBotPreviews) != scrollSlidingTextTabStrip.hasTab(TAB_STORIES)) {
+        // Compare the actual combined set, not each reason for a Stories tab separately.
+        // On own profiles the old search-only comparison was true on every data refresh.
+        final boolean wantsStories = isSearchingStories() || hasBotPreviews || (hasStories && !isArchivedOnlyStoriesView());
+        final boolean wantsArchive = !hasBotPreviews && hasStories && (isArchivedOnlyStoriesView() || isStoriesView());
+        if (wantsStories != scrollSlidingTextTabStrip.hasTab(TAB_STORIES)) {
+            changed++;
+        }
+        if (wantsArchive != scrollSlidingTextTabStrip.hasTab(TAB_ARCHIVED_STORIES)) {
             changed++;
         }
         if (hasEditBotPreviews != scrollSlidingTextTabStrip.hasTab(TAB_BOT_PREVIEWS)) {
-            changed++;
-        }
-        if (isSearchingStories() != scrollSlidingTextTabStrip.hasTab(TAB_STORIES)) {
             changed++;
         }
         if (hasGifts != scrollSlidingTextTabStrip.hasTab(TAB_GIFTS)) {
@@ -6920,7 +6924,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 scrollSlidingTextTabStrip.recordIndicatorParams();
             }
             SparseArray<View> idToView = scrollSlidingTextTabStrip.removeTabs();
-            if (changed > 3) {
+            if (changed > 3 && !isStoriesView()) {
                 idToView = null;
             }
             final ArrayList<Pair<Integer, CharSequence>> tabs = new ArrayList<>();

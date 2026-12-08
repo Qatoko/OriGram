@@ -88,6 +88,7 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import org.telegram.ui.Components.ScrollSlidingTextTabStrip;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
@@ -2452,6 +2453,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // Rebuild account-bound fragments instead of changing currentAccount on an existing profile.
             final boolean keepTab = hasMainTabs;
             final Bitmap oldDecoration = topView != null ? topView.captureAccountDecoration() : null;
+            final ScrollSlidingTextTabStrip.AccountSwitchState oldMediaTabs = sharedMediaLayout == null
+                    || sharedMediaLayout.scrollSlidingTextTabStrip == null ? null
+                    : sharedMediaLayout.scrollSlidingTextTabStrip.captureAccountSwitchState();
             try {
                 MainTabsActivity[] tabs = new MainTabsActivity[1];
                 launch.switchToAccount(account, true, ignored -> {
@@ -2470,6 +2474,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         ProfileActivity profile = (ProfileActivity) visible;
                         if (profile.currentAccount == account && profile.topView != null) {
                             profile.topView.installAccountDecoration(oldDecoration);
+                            profile.installAccountMediaTabs(oldMediaTabs);
                         }
                     }
                 } else {
@@ -2482,6 +2487,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     launch.presentFragment(next, false, true);
                     if (next.currentAccount == account && next.topView != null) {
                         next.topView.installAccountDecoration(oldDecoration);
+                        next.installAccountMediaTabs(oldMediaTabs);
                     }
                 }
             } catch (RuntimeException e) {
@@ -8807,6 +8813,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         });
         presentFragment(fragment);
+    }
+
+    private void installAccountMediaTabs(ScrollSlidingTextTabStrip.AccountSwitchState state) {
+        if (myProfile && sharedMediaLayout != null && sharedMediaLayout.scrollSlidingTextTabStrip != null
+                && fragmentView instanceof ViewGroup) {
+            sharedMediaLayout.scrollSlidingTextTabStrip.animateFromAccountSwitch(state, (ViewGroup) fragmentView);
+        }
     }
 
     private void checkListViewScroll() {
