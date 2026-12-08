@@ -183,11 +183,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     };
 
+    private final Runnable mosaicMetricsPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!origramStatusVisible) return;
+            if (oriSettingsMosaic != null) {
+                oriSettingsMosaic.refreshStorage();
+                oriSettingsMosaic.refreshPremium(currentAccount);
+            }
+            AndroidUtilities.runOnUIThread(this, 30_000L);
+        }
+    };
+
     private void stopOrigramStatus() {
         origramStatusVisible = false;
         OriGramSystemIconInstaller.removeUpdateListener(origramStatusChanged);
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
         AndroidUtilities.cancelRunOnUIThread(mosaicDeviceExpiry);
+        AndroidUtilities.cancelRunOnUIThread(mosaicMetricsPoll);
     }
 
     private ActionBarMenuItem searchItem, otherItem;
@@ -2022,7 +2035,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         refreshMosaicMusic();
         if (getMessagesController().totalBlockedCount < 0) getMessagesController().getBlockedPeers(true);
         if (oriSettingsMosaic != null) {
-            oriSettingsMosaic.refreshStorage();
+            oriSettingsMosaic.refreshStorage(true);
             oriSettingsMosaic.refreshAccountDetails(currentAccount);
             getMediaDataController().loadPremiumPromo(false);
             oriSettingsMosaic.refreshStars(currentAccount);
@@ -2037,6 +2050,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         AndroidUtilities.cancelRunOnUIThread(origramStatusPoll);
         AndroidUtilities.runOnUIThread(origramStatusPoll);
+        AndroidUtilities.cancelRunOnUIThread(mosaicMetricsPoll);
+        AndroidUtilities.runOnUIThread(mosaicMetricsPoll, 30_000L);
     }
 
     @Override
@@ -2560,6 +2575,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private static long appStorageBytes = -1;
         private static long appStorageLastQuery = -1;
         private static boolean appStorageQueryRunning;
+        private static boolean appStorageRefreshPending;
         private static final ArrayList<java.lang.ref.WeakReference<OriSettingsMosaic>> appStorageListeners = new ArrayList<>();
         private TextView versionStatus;
         private TextView updateBadge;
@@ -3259,6 +3275,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 notificationsButton.setContentDescription(ogText("alerts") + ": " +
                     (enabled.isEmpty() ? getString(R.string.NotificationDisabled) : TextUtils.join(", ", enabled)));
             }
+            refreshPremium(account);
+        }
+
+        void refreshPremium(int account) {
             if (premiumInfo != null) {
                 TLRPC.TL_help_premiumPromo promo = MediaDataController.getInstance(account).getPremiumPromo();
                 boolean active = UserConfig.getInstance(account).isPremium();
@@ -3360,6 +3380,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void refreshStorage() {
+            refreshStorage(false);
+        }
+
+        void refreshStorage(boolean force) {
             if (storageInfo == null || storageMeter == null) return;
             try {
                 android.os.StatFs stat = new android.os.StatFs(getContext().getFilesDir().getAbsolutePath());
@@ -3372,7 +3396,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 updateStorageSummary();
                 storageInfo.setVisibility(View.VISIBLE);
                 storageMeter.setVisibility(View.VISIBLE);
-                refreshAppStorage();
+                refreshAppStorage(force);
             } catch (Exception e) {
                 storageInfo.setVisibility(View.INVISIBLE);
                 storageMeter.setVisibility(View.INVISIBLE);
@@ -3386,16 +3410,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setMetricText(storageInfo, value);
         }
 
-        private void refreshAppStorage() {
+        private void refreshAppStorage(boolean force) {
             if (Build.VERSION.SDK_INT < 26) return;
             long now = android.os.SystemClock.elapsedRealtime();
-            if (!appStorageQueryRunning && appStorageLastQuery >= 0 && now - appStorageLastQuery < 30_000L) return;
+            if (!force && !appStorageQueryRunning && appStorageLastQuery >= 0 && now - appStorageLastQuery < 30_000L) return;
             for (int i = appStorageListeners.size() - 1; i >= 0; i--) {
                 OriSettingsMosaic listener = appStorageListeners.get(i).get();
                 if (listener == null || listener == this) appStorageListeners.remove(i);
             }
             appStorageListeners.add(new java.lang.ref.WeakReference<>(this));
-            if (appStorageQueryRunning) return;
+            if (appStorageQueryRunning) {
+                if (force) appStorageRefreshPending = true;
+                return;
+            }
             appStorageQueryRunning = true;
             appStorageLastQuery = now;
             Context context = getContext().getApplicationContext();
@@ -3422,11 +3449,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 AndroidUtilities.runOnUIThread(() -> {
                     appStorageQueryRunning = false;
                     if (bytes >= 0) appStorageBytes = bytes;
-                    for (java.lang.ref.WeakReference<OriSettingsMosaic> reference : appStorageListeners) {
-                        OriSettingsMosaic listener = reference.get();
-                        if (listener != null) listener.updateStorageSummary();
-                    }
+                    boolean refreshPending = appStorageRefreshPending;
+                    appStorageRefreshPending = false;
+                    ArrayList<java.lang.ref.WeakReference<OriSettingsMosaic>> listeners = new ArrayList<>(appStorageListeners);
                     appStorageListeners.clear();
+                    for (java.lang.ref.WeakReference<OriSettingsMosaic> reference : listeners) {
+                        OriSettingsMosaic listener = reference.get();
+                        if (listener != null) {
+                            if (refreshPending) {
+                                listener.refreshStorage(true);
+                                refreshPending = false;
+                            } else if (appStorageQueryRunning) {
+                                listener.refreshAppStorage(false);
+                            } else {
+                                listener.updateStorageSummary();
+                            }
+                        }
+                    }
                 });
             });
         }
