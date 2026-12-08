@@ -576,15 +576,7 @@ public class LocaleController {
         return localInstance;
     }
 
-    private static void startupLocaleMark(String stage, long start) {
-        if (start != 0) {
-            android.util.Log.i("OriGramStartup", "locale." + stage + " elapsed="
-                    + (android.os.SystemClock.elapsedRealtime() - start) + "ms");
-        }
-    }
-
     public LocaleController() {
-        final long startup = android.os.SystemClock.elapsedRealtime();
         addRules(new String[]{"bem", "brx", "da", "de", "el", "en", "eo", "es", "et", "fi", "fo", "gl", "he", "iw", "it", "nb",
                 "nl", "nn", "no", "sv", "af", "bg", "bn", "ca", "eu", "fur", "fy", "gu", "ha", "is", "ku",
                 "lb", "ml", "mr", "nah", "ne", "om", "or", "pa", "pap", "ps", "so", "sq", "sw", "ta", "te",
@@ -700,9 +692,7 @@ public class LocaleController {
         languages.add(localeInfo);
         languagesDict.put(localeInfo.shortName, localeInfo);
 
-        startupLocaleMark("builtinRules", startup);
         loadOtherLanguages();
-        startupLocaleMark("savedLanguages", startup);
         if (remoteLanguages.isEmpty()) {
             AndroidUtilities.runOnUIThread(() -> loadRemoteLanguages(UserConfig.selectedAccount));
         }
@@ -742,10 +732,8 @@ public class LocaleController {
             }
         }
 
-        startupLocaleMark("languageLists", startup);
         systemDefaultLocale = Locale.getDefault();
         is24HourFormat = DateFormat.is24HourFormat(ApplicationLoader.applicationContext);
-        startupLocaleMark("systemLocale", startup);
         LocaleInfo currentInfo = null;
         boolean override = false;
 
@@ -769,9 +757,7 @@ public class LocaleController {
                 }
             }
 
-            startupLocaleMark("beforeApply", startup);
             applyLanguage(currentInfo, override, true, UserConfig.selectedAccount);
-            startupLocaleMark("afterApply", startup);
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -788,7 +774,6 @@ public class LocaleController {
         }
 
         AndroidUtilities.runOnUIThread(() -> currentSystemLocale = getSystemLocaleStringIso639());
-        startupLocaleMark("constructorEnd", startup);
     }
 
     public static String getLanguageFlag(String countryCode) {
@@ -1418,7 +1403,6 @@ public class LocaleController {
         if (localeInfo == null) {
             return 0;
         }
-        final long startup = init ? android.os.SystemClock.elapsedRealtime() : 0;
         int requestId = 0;
         boolean hasBase = localeInfo.hasBaseLang();
         File pathToFile = localeInfo.getPathToFile();
@@ -1453,7 +1437,6 @@ public class LocaleController {
                 requestId = applyRemoteLanguage(localeInfo, null, true, currentAccount, onDone);
             }
         }
-        startupLocaleMark("apply.prepare", startup);
         try {
             Locale newLocale;
             String[] args;
@@ -1477,7 +1460,6 @@ public class LocaleController {
                 editor.putString("language", localeInfo.getKey());
                 editor.commit();
             }
-            startupLocaleMark("apply.preferences", startup);
             if (pathToFile == null) {
                 localizationExternal = Localization.EMPTY;
                 localizationExternalSize = 0;
@@ -1487,25 +1469,19 @@ public class LocaleController {
                 final String signature = init && !isLoadingRemote && !force
                         && (localeInfo.isRemote() || localeInfo.isUnofficial())
                         ? startupLocaleSignature(cacheBase, pathToFile) : null;
-                startupLocaleMark("apply.cacheSignature", startup);
                 final StartupLocaleCache cached = readStartupLocaleCache(signature);
                 if (cached != null) {
                     localizationExternal = cached.localization;
                     localizationExternalSize = cached.translatedCount;
-                    startupLocaleMark("apply.cacheHit", startup);
                 } else {
-                    startupLocaleMark("apply.cacheMiss", startup);
                     HashMap<String, String> localeValues = getLocaleFileStrings(hasBase ? pathToBaseFile : pathToFile);
                     if (hasBase) {
                         localeValues.putAll(getLocaleFileStrings(pathToFile));
                     }
-                    startupLocaleMark("apply.parseXml", startup);
                     localizationExternal = new Localization.Builder()
                         .addLocalization(localeValues)
                         .build();
-                    startupLocaleMark("apply.buildExternal", startup);
                     localizationExternalSize = calculateTranslatedCount(localeValues);
-                    startupLocaleMark("apply.countStrings", startup);
                     if (!reloadLastFile) {
                         scheduleStartupLocaleCache(signature, cacheBase, pathToFile,
                                 localizationExternal, localizationExternalSize);
@@ -1529,21 +1505,18 @@ public class LocaleController {
             if (currentPluralRules == null) {
                 currentPluralRules = new PluralRules_None();
             }
-            startupLocaleMark("apply.pluralRules", startup);
             changingConfiguration = true;
             Locale.setDefault(currentLocale);
             android.content.res.Configuration config = new android.content.res.Configuration();
             config.locale = currentLocale;
             ApplicationLoader.applicationContext.getResources().updateConfiguration(config, ApplicationLoader.applicationContext.getResources().getDisplayMetrics());
             changingConfiguration = false;
-            startupLocaleMark("apply.resourcesConfig", startup);
             FileLog.d("applyLanguage: reloadLastFile=" + reloadLastFile + " force=" + force + " isLoadingRemote=" + isLoadingRemote);
             if (init && !isLoadingRemote && (localeInfo.isRemote() || localeInfo.isUnofficial()) && (hasMalformedCopy(pathToFile) || hasBase && hasMalformedCopy(pathToBaseFile))) {
                 // a previous parse error may have left the file with only part of the strings
                 FileLog.d("reload locale because it was malformed before " + pathToFile);
                 reloadLastFile = true;
             }
-            startupLocaleMark("apply.beforePatchCheck", startup);
             if (reloadLastFile || !isLoadingRemote && !force && shouldReinstallLangpack(localeInfo.shortName)) {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("reload locale because one of file is corrupted " + pathToFile + " " + pathToBaseFile + " reloadLastFile=" + reloadLastFile + " isLoadingRemote=" + isLoadingRemote + " force=" + force);
@@ -1556,7 +1529,6 @@ public class LocaleController {
                 reloadLastFile = false;
                 FileLog.d("reloadLastFile=false");
             }
-            startupLocaleMark("apply.afterPatchCheck", startup);
             if (!isLoadingRemote) {
                 if (init) {
                     AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface));
@@ -1572,9 +1544,7 @@ public class LocaleController {
             FileLog.e(e);
             changingConfiguration = false;
         }
-        startupLocaleMark("apply.beforeFormatters", startup);
         recreateFormatters();
-        startupLocaleMark("apply.end", startup);
         if (force) {
             MediaDataController.getInstance(currentAccount).loadAttachMenuBots(false, true);
         }

@@ -66,18 +66,6 @@ public class ApplicationLoader extends Application {
 
     public static long startTime;
 
-    // Temporary, one-shot cold-start measurements; no account or message data.
-    private static volatile long oriStartupAt;
-
-    private static void startupMark(String stage) {
-        final long now = SystemClock.elapsedRealtime();
-        final long start = oriStartupAt;
-        if (start == 0) return;
-        final long processStart = Build.VERSION.SDK_INT >= 24 ? android.os.Process.getStartElapsedRealtime() : start;
-        android.util.Log.i("OriGramStartup", stage + " app=" + (now - start)
-                + "ms process=" + (now - processStart) + "ms");
-    }
-
     public static volatile boolean isScreenOn = false;
     public static volatile boolean mainInterfacePaused = true;
     public static volatile boolean mainInterfaceStopped = true;
@@ -208,9 +196,7 @@ public class ApplicationLoader extends Application {
             return;
         }
         applicationInited = true;
-        startupMark("postInit.begin");
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
-        startupMark("postInit.native");
 
         try {
             LocaleController.getInstance(); //TODO improve
@@ -218,7 +204,6 @@ public class ApplicationLoader extends Application {
             e.printStackTrace();
         }
 
-        startupMark("postInit.locale");
         try {
             connectivityManager = (ConnectivityManager) ApplicationLoader.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE);
             BroadcastReceiver networkStateReceiver = new BroadcastReceiver() {
@@ -265,10 +250,8 @@ public class ApplicationLoader extends Application {
             e.printStackTrace();
         }
 
-        startupMark("postInit.receivers");
         SharedConfig.loadConfig();
         SharedPrefsHelper.init(applicationContext);
-        startupMark("postInit.sharedConfig");
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
             if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !UserConfig.getInstance(a).isClientActivated()) continue;
@@ -286,31 +269,25 @@ public class ApplicationLoader extends Application {
             }
         }
 
-        startupMark("postInit.accounts");
         ApplicationLoader app = (ApplicationLoader) ApplicationLoader.applicationContext;
         app.initPushServices();
-        startupMark("postInit.pushScheduled");
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("app initied");
         }
 
         MediaController.getInstance();
-        startupMark("postInit.media");
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             if (a >= UserConfig.LEGACY_ACCOUNT_COUNT && !UserConfig.getInstance(a).isClientActivated()) continue;
             ContactsController.getInstance(a).checkAppAccount();
             DownloadController.getInstance(a);
         }
-        startupMark("postInit.contactsDownloads");
         BillingController.getInstance().startConnection();
-        startupMark("postInit.billing");
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
         // frame does not wait for it.
         AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(() -> {
             org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
             org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
         }), 3000);
-        startupMark("postInit.end");
     }
 
     public ApplicationLoader() {
@@ -319,7 +296,6 @@ public class ApplicationLoader extends Application {
 
     @Override
     public void onCreate() {
-        oriStartupAt = SystemClock.elapsedRealtime();
         applicationLoaderInstance = this;
         try {
             applicationContext = getApplicationContext();
@@ -334,7 +310,6 @@ public class ApplicationLoader extends Application {
             return;
         }
 
-        startupMark("application.begin");
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
 
@@ -368,9 +343,7 @@ public class ApplicationLoader extends Application {
             applicationContext = getApplicationContext();
         }
 
-        startupMark("application.utilities");
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
-        startupMark("application.native");
 
         try {
             ConnectionsManager.native_setJava(false);
@@ -378,22 +351,6 @@ public class ApplicationLoader extends Application {
             throw new RuntimeException("can't load native libraries " +  Build.CPU_ABI + " lookup folder " + NativeLoader.getAbiFolder());
         }
         new ForegroundDetector(this) {
-            private boolean launchStarted;
-
-            @Override
-            public void onActivityPreCreated(Activity activity, android.os.Bundle state) {
-                if (!launchStarted && activity instanceof org.telegram.ui.LaunchActivity) {
-                    startupMark("activity.preCreate");
-                }
-            }
-
-            @Override
-            public void onActivityPostCreated(Activity activity, android.os.Bundle state) {
-                if (!launchStarted && activity instanceof org.telegram.ui.LaunchActivity) {
-                    startupMark("activity.postCreate");
-                }
-            }
-
             @Override
             public void onActivityStarted(Activity activity) {
                 boolean wasInBackground = isBackground();
@@ -401,19 +358,6 @@ public class ApplicationLoader extends Application {
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
                     startPushService();
-                }
-                if (!launchStarted && activity instanceof org.telegram.ui.LaunchActivity && !activity.isFinishing()) {
-                    launchStarted = true;
-                    startupMark("activity.started");
-                    final android.view.View root = activity.getWindow().getDecorView();
-                    root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-                        @Override
-                        public boolean onPreDraw() {
-                            root.getViewTreeObserver().removeOnPreDrawListener(this);
-                            startupMark("activity.firstPreDraw");
-                            return true;
-                        }
-                    });
                 }
             }
         };
@@ -429,11 +373,8 @@ public class ApplicationLoader extends Application {
 
         AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
 
-        startupMark("application.beforeLauncherIcon");
         LauncherIconController.tryFixLauncherIconIfNeeded();
-        startupMark("application.launcherIcon");
         ProxyRotationController.init();
-        startupMark("application.end");
 
         //if (BuildConfig.DEBUG_PRIVATE_VERSION) {
         //    Choreographer60FpsContent.getInstance().addFrameCallback(debugEverySecondChecks, 1);
