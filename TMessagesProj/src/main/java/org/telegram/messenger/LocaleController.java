@@ -4789,6 +4789,9 @@ public class LocaleController {
         if (stringRes == R.string.AppNameBeta || "AppNameBeta".equals(key)) {
             return "OriGram Beta";
         }
+        String clientValue = OriGramSettingsStrings.getResourceText(key, stringRes, currentLocaleInfo, currentLocale);
+        if (clientValue != null) return clientValue;
+
         final Context context = ApplicationLoader.applicationContext;
         String value;
 

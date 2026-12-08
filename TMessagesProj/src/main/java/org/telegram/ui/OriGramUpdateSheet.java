@@ -14,6 +14,7 @@ import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.R;
+import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -93,14 +94,11 @@ public final class OriGramUpdateSheet extends BottomSheet {
             content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
         }
         if (iconChange) {
-            boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
-            TextView explanation = label(ru
-                ? "Скачать и установить OriGram с этой иконкой? Все аккаунты, настройки и данные сохранятся при установке поверх текущей версии."
-                : "Download and install OriGram with this icon? All accounts, settings and data will be preserved when installing over the current version.",
+            TextView explanation = label(ogText("icon_confirm"),
                 14, Theme.key_dialogTextGray2, false);
             explanation.setGravity(Gravity.CENTER);
             content.addView(explanation, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 8, 0, 10));
-            TextView size = label((ru ? "Размер APK: " : "APK size: ") + AndroidUtilities.formatFileSize(apkSize),
+            TextView size = label(ogText("apk_size", AndroidUtilities.formatFileSize(apkSize)),
                 14, Theme.key_dialogTextBlack, true);
             size.setGravity(Gravity.CENTER);
             content.addView(size, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 16));
@@ -205,6 +203,11 @@ public final class OriGramUpdateSheet extends BottomSheet {
         int normal = color(primary ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray);
         int pressed = color(primary ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector);
         view.setGravity(Gravity.CENTER);
+        view.setMaxLines(2);
+        view.setPadding(dp(6), 0, dp(6), 0);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            view.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), normal, pressed, Color.BLACK));
         return view;
     }
@@ -218,8 +221,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         download.setVisibility(View.VISIBLE);
         setCanDismissWithSwipe(true);
         setCanDismissWithTouchOutside(true);
-        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
-        String nextTitle = iconChange ? (ru ? "Загружаем иконку" : "Downloading icon") : (ru ? "Загружаем обновление" : "Downloading update");
+        String nextTitle = ogText(iconChange ? "icon_downloading" : "update_downloading");
         if (!TextUtils.equals(title.getText(), nextTitle)) {
             title.animate().cancel();
             title.setText(nextTitle);
@@ -232,8 +234,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     public void showReady(Runnable install) {
         title.animate().cancel();
         title.setAlpha(1f);
-        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
-        title.setText(iconChange ? (ru ? "Готово к установке" : "Ready to install") : (ru ? "Обновление готово" : "Update ready"));
+        title.setText(ogText(iconChange ? "install_ready" : "update_ready"));
         download.setVisibility(View.GONE);
         actions.setVisibility(View.VISIBLE);
         allButton.setVisibility(View.GONE);

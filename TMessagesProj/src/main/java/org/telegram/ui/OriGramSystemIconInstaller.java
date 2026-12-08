@@ -18,6 +18,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
+import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -98,9 +99,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             } else {
                 if (force && !active.backgroundCheck) {
                     android.widget.Toast.makeText(fragment.getParentActivity(),
-                        "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())
-                            ? "Сначала завершите текущую загрузку или закройте окно установки"
-                            : "Finish the current download or close the installation sheet first",
+                        ogText("busy_sheet"),
                         android.widget.Toast.LENGTH_SHORT).show();
                 }
                 return;
@@ -356,8 +355,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 active.fragment = fragment;
                 active.showIconSheet();
             } else {
-                android.widget.Toast.makeText(activity, "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())
-                    ? "Сначала завершите текущую загрузку" : "Finish the current download first", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(activity, ogText("busy"), android.widget.Toast.LENGTH_SHORT).show();
             }
             return;
         }

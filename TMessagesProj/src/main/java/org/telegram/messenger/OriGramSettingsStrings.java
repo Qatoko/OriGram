@@ -1,6 +1,10 @@
 package org.telegram.messenger;
 
 import android.text.TextUtils;
+import android.util.SparseArray;
+
+import java.util.HashMap;
+import java.util.Iterator;
 
 import org.json.JSONObject;
 
@@ -14,6 +18,56 @@ import java.util.regex.Pattern;
 /** Client-owned strings, selected by Telegram's language rather than the Android system locale. */
 public final class OriGramSettingsStrings {
     private static volatile JSONObject dictionary;
+    private static final SparseArray<String> RESOURCE_KEYS = new SparseArray<>();
+    private static final HashMap<String, String> NAMED_KEYS = new HashMap<>();
+    static {
+        register(R.string.OriGramIconDark, "OriGramIconDark", "icon_dark");
+        register(R.string.OriGramIconLight, "OriGramIconLight", "icon_light");
+        register(R.string.OriGramIconSky, "OriGramIconSky", "icon_sky");
+        register(R.string.OriGramIconKraft, "OriGramIconKraft", "icon_kraft");
+        register(R.string.OriGramIconPaper, "OriGramIconPaper", "icon_paper");
+        register(R.string.OriGramIconShadow, "OriGramIconShadow", "icon_shadow");
+        register(R.string.OriGramIconRetro, "OriGramIconRetro", "icon_retro");
+        register(R.string.OriGramIconVintage, "OriGramIconVintage", "icon_vintage");
+        register(R.string.OriGramSystemIcon, "OriGramSystemIcon", "system_icon");
+        register(R.string.OriGramSystemIconInfo, "OriGramSystemIconInfo", "system_icon_info");
+        register(R.string.OriGramSystemIconConfirm, "OriGramSystemIconConfirm", "icon_confirm");
+        register(R.string.OriGramSystemIconDownload, "OriGramSystemIconDownload", "download_apk");
+        register(R.string.OriGramSystemIconSearching, "OriGramSystemIconSearching", "apk_searching");
+        register(R.string.OriGramSystemIconDownloading, "OriGramSystemIconDownloading", "apk_downloading");
+        register(R.string.OriGramSystemIconChecking, "OriGramSystemIconChecking", "apk_checking");
+        register(R.string.OriGramSystemIconUnavailable, "OriGramSystemIconUnavailable", "icon_unavailable");
+        register(R.string.OriGramSystemIconNoChannel, "OriGramSystemIconNoChannel", "apk_no_channel");
+        register(R.string.OriGramSystemIconInvalid, "OriGramSystemIconInvalid", "apk_invalid");
+        register(R.string.OriGramSystemIconDownloadFailed, "OriGramSystemIconDownloadFailed", "apk_failed");
+        register(R.string.OriGramUpdateDownloading, "OriGramUpdateDownloading", "update_downloading");
+        register(R.string.OriGramUpdateCheck, "OriGramUpdateCheck", "check_updates");
+        register(R.string.OriGramUpdateCurrent, "OriGramUpdateCurrent", "update_current");
+        register(R.string.OriGramUpdateAvailable, "OriGramUpdateAvailable", "update_available");
+        register(R.string.OriGramUpdateChecking, "OriGramUpdateChecking", "update_checking");
+        register(R.string.OriGramUpdateStatusError, "OriGramUpdateStatusError", "updates_not_found");
+        register(R.string.OriGramUpdateInstalledVersion, "OriGramUpdateInstalledVersion", "installed_version");
+        register(R.string.OriGramUpdateTitle, "OriGramUpdateTitle", "update_title");
+        register(R.string.OriGramUpdateNotAvailable, "OriGramUpdateNotAvailable", "update_not_available");
+        register(R.string.OriGramUpdateCheckFailed, "OriGramUpdateCheckFailed", "update_check_failed");
+        register(R.string.OriGramUpdatePreserve, "OriGramUpdatePreserve", "update_preserve");
+        register(R.string.OriGramUpdateFallback, "OriGramUpdateFallback", "update_fallback");
+        register(R.string.OriGramCustomIcon, "OriGramCustomIcon", "icon_custom");
+        register(R.string.OriGramCustomIconNotImplemented, "OriGramCustomIconNotImplemented", "icon_custom_soon");
+        register(R.string.OriGramCustomIconPickerFailed, "OriGramCustomIconPickerFailed", "icon_picker_failed");
+        register(R.string.OriGramDownloadSpeed, "OriGramDownloadSpeed", "speed");
+        register(R.string.OriGramDownloadRemaining, "OriGramDownloadRemaining", "remaining");
+        register(R.string.OriGramUpdateChanges, "OriGramUpdateChanges", "version_changes");
+        register(R.string.OriGramUpdateAllVersions, "OriGramUpdateAllVersions", "all_versions");
+        register(R.string.OriGramUpdateVersionsSoon, "OriGramUpdateVersionsSoon", "versions_soon");
+        register(R.string.OriGramUpdateHide, "OriGramUpdateHide", "hide");
+        register(R.string.OriGramUpdateInstall, "OriGramUpdateInstall", "update");
+    }
+
+    private static void register(int id, String resourceName, String key) {
+        RESOURCE_KEYS.put(id, key);
+        NAMED_KEYS.put(resourceName, key);
+    }
     private static final Pattern DATE = Pattern.compile(
         "(?<!\\p{Nd})(?:\\p{Nd}{4}[./\\-]\\p{Nd}{1,2}[./\\-]\\p{Nd}{1,2}|\\p{Nd}{1,2}[./\\-]\\p{Nd}{1,2}[./\\-]\\p{Nd}{4}|\\p{Nd}{4}年\\s*\\p{Nd}{1,2}月\\s*\\p{Nd}{1,2}日?)(?!\\p{Nd})");
     private static final Pattern RENEWAL = Pattern.compile(
@@ -27,16 +81,34 @@ public final class OriGramSettingsStrings {
         if (current != null) return current;
         synchronized (OriGramSettingsStrings.class) {
             if (dictionary == null) {
-                try (InputStream input = ApplicationLoader.applicationContext.getAssets().open("origram/settings_strings.json");
-                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                    byte[] buffer = new byte[8192];
-                    int n;
-                    while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
-                    dictionary = new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
-                } catch (Exception e) {
-                    FileLog.e(e);
-                    dictionary = new JSONObject();
+                JSONObject merged = new JSONObject();
+                for (String file : new String[] {"settings_strings.json", "update_strings.json", "icon_strings.json"}) {
+                    try (InputStream input = ApplicationLoader.applicationContext.getAssets().open("origram/" + file);
+                         ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] buffer = new byte[8192];
+                        int n;
+                        while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
+                        JSONObject category = new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
+                        Iterator<String> languages = category.keys();
+                        while (languages.hasNext()) {
+                            String language = languages.next();
+                            JSONObject target = merged.optJSONObject(language);
+                            if (target == null) {
+                                target = new JSONObject();
+                                merged.put(language, target);
+                            }
+                            JSONObject source = category.getJSONObject(language);
+                            Iterator<String> keys = source.keys();
+                            while (keys.hasNext()) {
+                                String key = keys.next();
+                                target.put(key, source.getString(key));
+                            }
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
                 }
+                dictionary = merged;
             }
             return dictionary;
         }
@@ -61,26 +133,46 @@ public final class OriGramSettingsStrings {
     }
 
     public static String language() {
-        JSONObject translations = dictionary();
         LocaleController controller = LocaleController.getInstance();
-        LocaleController.LocaleInfo info = controller.getCurrentLocaleInfo();
+        return language(controller.getCurrentLocaleInfo(), controller.getCurrentLocale(), dictionary());
+    }
+
+    private static String language(LocaleController.LocaleInfo info, Locale locale, JSONObject translations) {
         String key = info == null ? null : resolve(info.shortName, translations);
         if (key == null && info != null) key = resolve(info.baseLangCode, translations);
         if (key == null && info != null) key = resolve(info.pluralLangCode, translations);
         if (key == null) {
-            Locale locale = controller.getCurrentLocale();
             if (locale != null) key = resolve(locale.toLanguageTag(), translations);
         }
         return key == null ? "en" : key;
     }
 
-    public static String ogText(String key, Object... args) {
-        JSONObject translations = dictionary();
-        JSONObject localized = translations.optJSONObject(language());
+    private static String lookup(String key, String language, JSONObject translations) {
+        JSONObject localized = translations.optJSONObject(language);
         JSONObject english = translations.optJSONObject("en");
         String value = localized == null ? "" : localized.optString(key, "");
         if (TextUtils.isEmpty(value) && english != null) value = english.optString(key, "");
-        if (TextUtils.isEmpty(value)) value = key;
+        return TextUtils.isEmpty(value) ? null : value;
+    }
+
+    // Only intercept the explicitly registered client resources; leave all Telegram strings alone.
+    static String getResourceText(String name, int res, LocaleController.LocaleInfo info, Locale locale) {
+        String key = res != 0 ? RESOURCE_KEYS.get(res) : null;
+        if (key == null && name != null && name.startsWith("OriGram")) key = NAMED_KEYS.get(name);
+        if (key == null) return null;
+        JSONObject translations = dictionary();
+        String language = language(info, locale, translations);
+        String value = lookup(key, language, translations);
+        if ("update_fallback".equals(key) && value != null) {
+            String sky = lookup("icon_sky", language, translations);
+            return sky == null ? null : String.format(Locale.ROOT, value, sky);
+        }
+        return value;
+    }
+
+    public static String ogText(String key, Object... args) {
+        String value = lookup(key, language(), dictionary());
+        if (value == null) value = key;
         if (args.length == 0) return value;
         try {
             Locale locale = LocaleController.getInstance().getCurrentLocale();
