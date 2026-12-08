@@ -19,9 +19,6 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
-import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Path;
@@ -928,7 +925,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     view = new TextSettingsCell(mContext);
                     break;
                 case VIEW_TYPE_RECENT_SESSION:
-                    view = new RecentSessionSlider(mContext);
+                    view = new RecentSessionControl(mContext);
                     break;
                 case VIEW_TYPE_SESSION:
                 default:
@@ -942,7 +939,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
                 case VIEW_TYPE_RECENT_SESSION:
-                    ((RecentSessionSlider) holder.itemView).reload();
+                    ((RecentSessionControl) holder.itemView).reload();
                     break;
                 case VIEW_TYPE_TEXT:
                     TextCell textCell = (TextCell) holder.itemView;
@@ -1149,14 +1146,96 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         return LocaleController.formatPluralString("Minutes", seconds / 60);
     }
 
+    /** Independent step buttons do not participate in the slider's touch range. */
+    private final class RecentSessionControl extends LinearLayout implements Theme.Colorable {
+        private final RecentSessionSlider slider;
+        private final StepButton previous, next;
+
+        RecentSessionControl(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            slider = new RecentSessionSlider(context);
+            previous = new StepButton(context, -1);
+            next = new StepButton(context, 1);
+            addView(previous, new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            center.leftMargin = center.rightMargin = dp(6);
+            addView(slider, center);
+            addView(next, new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT));
+            updateColors();
+        }
+
+        void reload() {
+            slider.reload();
+            updateColors();
+        }
+
+        @Override public void updateColors() {
+            slider.updateColors();
+            previous.updateColors();
+            next.updateColors();
+        }
+
+        private final class StepButton extends View {
+            private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path chevron = new Path();
+            private final int direction;
+
+            StepButton(Context context, int direction) {
+                super(context);
+                this.direction = direction;
+                setMinimumHeight(dp(54));
+                setFocusable(true);
+                setClickable(true);
+                boolean ru = "ru".equals(OriGramSettingsStrings.language());
+                setContentDescription(direction < 0 ? (ru ? "Уменьшить период" : "Decrease period")
+                    : (ru ? "Увеличить период" : "Increase period"));
+                arrow.setStyle(Paint.Style.STROKE);
+                arrow.setStrokeCap(Paint.Cap.ROUND);
+                arrow.setStrokeJoin(Paint.Join.ROUND);
+                arrow.setStrokeWidth(dp(2));
+                setOnClickListener(v -> {
+                    int old = slider.index;
+                    slider.setIndex(old + direction);
+                    if (slider.index != old) slider.save();
+                });
+            }
+
+            void updateColors() {
+                int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+                int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+                arrow.setColor(accent);
+                android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+                shape.setColor(surface);
+                shape.setCornerRadius(dp(16));
+                android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+                mask.setColor(0xFFFFFFFF);
+                mask.setCornerRadius(dp(16));
+                setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .20f)), shape, mask));
+                invalidate();
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                chevron.rewind();
+                chevron.moveTo(cx - direction * dp(3), cy - dp(5));
+                chevron.lineTo(cx + direction * dp(2), cy);
+                chevron.lineTo(cx - direction * dp(3), cy + dp(5));
+                canvas.drawPath(chevron, arrow);
+            }
+        }
+    }
+
     /** Filled capsule instead of a separate track and thumb. */
     private final class RecentSessionSlider extends FrameLayout implements Theme.Colorable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
         private final Path clip = new Path();
-        private final Matrix fillMatrix = new Matrix();
-        private LinearGradient fillGradient;
-        private int gradientStart, gradientEnd;
         private final TextView label, value;
         private final int slop;
         private int index;
@@ -1170,7 +1249,6 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             setFocusable(true);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             setMinimumHeight(dp(54));
-            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
 
             LinearLayout text = new LinearLayout(context);
@@ -1235,22 +1313,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
                 canvas.save();
                 canvas.clipPath(clip);
-                // The fill itself has a constant color range, independent
-                // of the selected value. Its right edge is always the strongest
-                // accent, making sliders distinct from binary toggle buttons.
-                float fillWidth = getWidth() * progress;
-                int start = ColorUtils.blendARGB(surface, accent, .18f);
-                int end = ColorUtils.blendARGB(surface, accent, .58f);
-                if (fillGradient == null || gradientStart != start || gradientEnd != end) {
-                    gradientStart = start;
-                    gradientEnd = end;
-                    fillGradient = new LinearGradient(0f, 0f, 1f, 0f, start, end, Shader.TileMode.CLAMP);
-                }
-                fillMatrix.setScale(Math.max(1f, fillWidth), 1f);
-                fillGradient.setLocalMatrix(fillMatrix);
-                paint.setShader(fillGradient);
-                canvas.drawRect(0, 0, fillWidth, getHeight(), paint);
-                paint.setShader(null);
+                // A fixed accent tint: only the length represents the value.
+                paint.setColor(ColorUtils.blendARGB(surface, accent, .58f));
+                canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                 canvas.restore();
             }
         }
