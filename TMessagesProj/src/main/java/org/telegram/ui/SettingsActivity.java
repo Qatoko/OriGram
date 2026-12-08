@@ -1612,6 +1612,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         int color1 = getThemedColor(Theme.key_actionBarDefault);
         int color2 = color1;
         int patternColor = PeerColorActivity.adaptProfileEmojiColor(color1);
+        int headerButtonColor = getThemedColor(Theme.key_windowBackgroundWhite);
+        int headerIconColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
         long emojiId = 0;
         // Resolve the same account-scoped user as the native ProfileActivity.
         TLRPC.User user = getMessagesController().getUser(getUserConfig().getClientUserId());
@@ -1626,12 +1628,30 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 color1 = peerColor.getBgColor1(dark);
                 color2 = peerColor.getBgColor2(dark);
                 patternColor = peerColor.patternColor != 0 ? peerColor.patternColor : PeerColorActivity.adaptProfileEmojiColor(color1);
+                // Same tint and opacity as ProfileActivity.TopView. Composite
+                // over the original peer header color so the circle remains solid
+                // even though the settings header itself fades into the list.
+                int tint = Theme.multAlpha(patternColor, peerColor.patternColor != 0 ? .45f : .15f);
+                int header = androidx.core.graphics.ColorUtils.blendARGB(color1 | 0xFF000000, color2 | 0xFF000000, .25f);
+                headerButtonColor = androidx.core.graphics.ColorUtils.compositeColors(tint, header);
+                headerIconColor = AndroidUtilities.computePerceivedBrightness(headerButtonColor) > .75f
+                    ? 0xFF000000 : 0xFFFFFFFF;
+            } else {
+                // Match the native profile's uncolored header tint as well.
+                float brightness = AndroidUtilities.computePerceivedBrightness(color1);
+                int tint = brightness > .8f ? 0xFFFFFFFF : brightness < .2f
+                    ? Theme.multAlpha(Theme.adaptHSV(color1, +0.02f, +0.25f), .35f)
+                    : Theme.multAlpha(PeerColorActivity.adaptProfileEmojiColor(color1), .15f);
+                headerButtonColor = androidx.core.graphics.ColorUtils.compositeColors(tint, color1 | 0xFF000000);
+                headerIconColor = AndroidUtilities.computePerceivedBrightness(headerButtonColor) > .5f
+                    ? 0xFF000000 : 0xFFFFFFFF;
             }
             emojiId = user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible
                 ? ((TLRPC.TL_emojiStatusCollectible) user.emoji_status).pattern_document_id
                 : UserObject.getOnlyProfileEmojiId(user);
         }
-        topView.setProfile(true, color1, color2, patternColor, emojiId);
+        topView.setProfile(true, color1, color2, patternColor, emojiId, headerButtonColor, headerIconColor);
+        updateMosaicHeaderButtons();
     }
 
     private final class MosaicProfileHeader extends FrameLayout {
@@ -1647,6 +1667,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final android.graphics.RectF avatarRect = new android.graphics.RectF();
         private boolean enabled;
         private int color1, color2, patternColor;
+        private int headerButtonColor, headerIconColor;
         private int[] transitionFrom;
         private float colorProgress = 1f;
         private ValueAnimator colorAnimator;
@@ -1661,7 +1682,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             patternReady.force(0f);
         }
 
-        void setProfile(boolean enabled, int color1, int color2, int patternColor, long emojiId) {
+        void setProfile(boolean enabled, int color1, int color2, int patternColor, long emojiId,
+                        int headerButtonColor, int headerIconColor) {
+            this.headerButtonColor = headerButtonColor;
+            this.headerIconColor = headerIconColor;
             this.enabled = enabled;
             this.color1 = color1;
             this.color2 = color2;
@@ -1697,11 +1721,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         int[] visibleProfileColors() {
-            if (transitionFrom == null || colorProgress >= 1f) return new int[] {color1, color2, patternColor};
+            if (transitionFrom == null || colorProgress >= 1f) return new int[] {color1, color2, patternColor, headerButtonColor, headerIconColor};
             return new int[] {
                 OriSettingsMosaic.mix(transitionFrom[0] | 0xFF000000, color1 | 0xFF000000, colorProgress),
                 OriSettingsMosaic.mix(transitionFrom[1] | 0xFF000000, color2 | 0xFF000000, colorProgress),
-                OriSettingsMosaic.mix(transitionFrom[2], patternColor, colorProgress)
+                OriSettingsMosaic.mix(transitionFrom[2], patternColor, colorProgress),
+                OriSettingsMosaic.mix(transitionFrom[3], headerButtonColor, colorProgress),
+                OriSettingsMosaic.mix(transitionFrom[4], headerIconColor, colorProgress)
             };
         }
 
@@ -1713,6 +1739,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             colorAnimator.addUpdateListener(a -> {
                 colorProgress = (float) a.getAnimatedValue();
+                updateMosaicHeaderButtons();
                 invalidate();
                 if (listView != null) listView.invalidate();
                 if (contentView != null) contentView.invalidate();
@@ -1724,6 +1751,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     transitionFrom = null;
                     transitionRequested = false;
                     colorProgress = 1f;
+                    updateMosaicHeaderButtons();
                     pattern.setColor(patternColor);
                     releaseOutgoingPattern();
                     invalidate();
@@ -1846,11 +1874,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             view.setPadding(dp(3), 0, dp(3), 0);
         }
         searchItem.updateColor();
-        if (otherItem != null) {
-            otherItem.updateColor();
-            otherItem.getIconView().setColorFilter(identityText, android.graphics.PorterDuff.Mode.SRC_IN);
-            otherItem.setBackground(OriSettingsMosaic.flatRipple(0x00000000, (identityText & 0x00FFFFFF) | 0x24000000, 23));
-        }
+        if (otherItem != null) otherItem.updateColor();
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.updateColors();
             updateMosaicProfileBackground();
@@ -1949,8 +1973,29 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         super.onPause();
     }
 
+    private int lastMosaicHeaderIconColor;
+    private boolean mosaicHeaderIconColorSet;
+
+    private void updateMosaicHeaderButtons() {
+        if (topView == null || simpleActionBar == null || otherItem == null) return;
+        int[] colors = topView.visibleProfileColors();
+        float factor = simpleActionBar.getTitlesAlpha();
+        int background = OriSettingsMosaic.mix(colors[3], getThemedColor(Theme.key_windowBackgroundWhite), factor);
+        int icon = OriSettingsMosaic.mix(colors[4], getThemedColor(Theme.key_windowBackgroundWhiteBlackText), factor);
+        simpleActionBar.setOpaqueButtonColor(background);
+        if (!mosaicHeaderIconColorSet || lastMosaicHeaderIconColor != icon) {
+            mosaicHeaderIconColorSet = true;
+            lastMosaicHeaderIconColor = icon;
+            simpleActionBar.setItemsColor(icon, false);
+        }
+        // The independent left anchor isn't a child of the native menu.
+        otherItem.getIconView().setColorFilter(icon, android.graphics.PorterDuff.Mode.SRC_IN);
+        otherItem.setBackground(OriSettingsMosaic.flatRipple(0x00000000, (icon & 0x00FFFFFF) | 0x24000000, 23));
+    }
+
     private void setActionBarVisibilityFactor(float factor) {
         simpleActionBar.setTitlesAlpha(factor);
+        updateMosaicHeaderButtons();
         if (actionBarFadeView != null) {
             actionBarFadeView.setAlpha(factor);
         }

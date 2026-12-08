@@ -103,6 +103,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private BlurredBackgroundDrawable glassBack;
     private View leftGlassAnchor;
     private boolean opaqueButtonBackgrounds;
+    private Integer opaqueButtonColor;
     private final Paint opaqueButtonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF opaqueButtonRect = new RectF();
 
@@ -112,9 +113,17 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         invalidate();
     }
 
+    /** Optional account-specific solid surface; null uses the normal theme color. */
+    public void setOpaqueButtonColor(int color) {
+        if (opaqueButtonColor != null && opaqueButtonColor == color) return;
+        opaqueButtonColor = color;
+        invalidate();
+    }
+
     private void drawOpaqueButton(Canvas canvas, RectF bounds, float alpha) {
         if (alpha <= 0f || bounds.isEmpty()) return;
-        opaqueButtonPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider) | 0xFF000000);
+        opaqueButtonPaint.setColor((opaqueButtonColor != null ? opaqueButtonColor
+            : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) | 0xFF000000);
         opaqueButtonPaint.setAlpha(Math.max(0, Math.min(255, Math.round(alpha * 255f))));
         float radius = bounds.height() / 2f;
         canvas.drawRoundRect(bounds, radius, radius, opaqueButtonPaint);
