@@ -351,7 +351,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     };
     private void refreshOrigramBadge(boolean animated) {
         if (tabs == null || tabs[INDEX_PROFILE] == null) return;
-        tabs[INDEX_PROFILE].setCounter(OriGramSystemIconInstaller.hasVisibleUpdate(currentAccount) ? "!" : null, true, animated);
+        tabs[INDEX_PROFILE].setCounter(OriGramSystemIconInstaller.hasUnseenUpdate(currentAccount) ? "!" : null, true, animated);
     }
 
     private void checkContactsTabBadge() {

@@ -2672,7 +2672,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
             }
             setMetricText(versionStatus, value);
-            if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasVisibleUpdate(account) ? View.VISIBLE : View.GONE);
+            if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasUnseenUpdate(account) ? View.VISIBLE : View.GONE);
         }
 
         void refreshStars(int account) {
