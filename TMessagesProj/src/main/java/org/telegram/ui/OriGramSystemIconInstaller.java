@@ -522,7 +522,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         final long requestEventGeneration = eventGeneration;
         TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
         req.peer = peer;
-        req.limit = 100;
+        req.limit = 30;
         requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
                     requestId = 0;
