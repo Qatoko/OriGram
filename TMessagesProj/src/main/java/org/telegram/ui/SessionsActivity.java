@@ -1136,6 +1136,18 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
     private static String recentSessionLabel(int seconds) {
         if (seconds == 0) return OriGramSettingsStrings.ogText("auto_update_off");
+        if ("ru".equals(OriGramSettingsStrings.language())) {
+            // Use full words even when a downloaded language pack abbreviates
+            // Telegram's ordinary duration labels.
+            if (seconds == 7 * 86400) return "Неделя";
+            if (seconds == 86400) return "Сутки";
+            if (seconds >= 86400) return seconds / 86400 + " суток";
+            int hours = seconds / 3600;
+            int minutes = seconds % 3600 / 60;
+            String h = hours == 0 ? "" : fullRussianDuration(hours, "час", "часа", "часов");
+            String m = minutes == 0 ? "" : fullRussianDuration(minutes, "минута", "минуты", "минут");
+            return h.isEmpty() ? m : m.isEmpty() ? h : h + " " + m;
+        }
         if (seconds == 7 * 86400) return LocaleController.formatPluralString("Weeks", 1);
         if (seconds >= 86400) return LocaleController.formatPluralString("Days", seconds / 86400);
         if (seconds >= 3600) {
@@ -1144,6 +1156,13 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             return minutes == 0 ? hours : hours + " " + LocaleController.formatPluralString("Minutes", minutes);
         }
         return LocaleController.formatPluralString("Minutes", seconds / 60);
+    }
+
+    private static String fullRussianDuration(int count, String one, String few, String many) {
+        int last = count % 10, lastTwo = count % 100;
+        String unit = lastTwo >= 11 && lastTwo <= 14 ? many
+            : last == 1 ? one : last >= 2 && last <= 4 ? few : many;
+        return count + " " + unit;
     }
 
     /** Independent step buttons do not participate in the slider's touch range. */
