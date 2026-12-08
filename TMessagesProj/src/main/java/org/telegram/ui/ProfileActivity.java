@@ -1373,7 +1373,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         private Bitmap captureAccountDecoration() {
             final int width = getWidth(), height = decorationHeight();
             if (width <= 0 || height <= 0 || !isAttachedToWindow()) return null;
-            final long timing = OriGramJankProfiler.beginOperation();
             try {
                 final float scale = Math.min(1f, 720f / Math.max(width, height));
                 final Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(width * scale)),
@@ -1419,7 +1418,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return null;
             } finally {
                 capturingAccountDecoration = false;
-                OriGramJankProfiler.endOperation("profile.captureDecoration", timing);
             }
         }
 
@@ -2442,12 +2440,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private void finishSwitch(int account) {
-            long timing = OriGramJankProfiler.beginOperation();
-            try {
-                finishSwitchInternal(account);
-            } finally {
-                OriGramJankProfiler.endOperation("profile.accountSwitch", timing);
-            }
+            finishSwitchInternal(account);
         }
 
         private void finishSwitchInternal(int account) {
@@ -2542,12 +2535,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean onFragmentCreate() {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            return createProfileFragment();
-        } finally {
-            OriGramJankProfiler.endOperation("profile.fragmentCreate", timing);
-        }
+        return createProfileFragment();
     }
 
     private boolean createProfileFragment() {
@@ -2826,12 +2814,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            destroyProfile();
-        } finally {
-            OriGramJankProfiler.endOperation("profile.destroy", timing);
-        }
+        destroyProfile();
     }
 
     private void destroyProfile() {
@@ -3021,12 +3004,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public View createView(Context context) {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            return createProfileView(context);
-        } finally {
-            OriGramJankProfiler.endOperation("profile.createView", timing);
-        }
+        return createProfileView(context);
     }
 
     private View createProfileView(Context context) {
@@ -3552,12 +3530,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                final long timing = OriGramJankProfiler.beginOperation();
-                try {
-                    measureProfile(widthMeasureSpec, heightMeasureSpec);
-                } finally {
-                    OriGramJankProfiler.endOperation("profile.rootMeasure", timing);
-                }
+                measureProfile(widthMeasureSpec, heightMeasureSpec);
             }
 
             private void measureProfile(int widthMeasureSpec, int heightMeasureSpec) {
@@ -3598,30 +3571,25 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     lastMeasuredContentHeight = getMeasuredHeight();
                     lastMeasuredContentUsedMediaBound = useMediaHeightBound;
                     positionToOffset.clear();
-                    final long rowTiming = OriGramJankProfiler.beginOperation();
-                    try {
-                        if (useMediaHeightBound) {
-                            // A lower bound suffices: the bottom padding is zero.
-                            listContentHeight = mediaHeight;
-                            if (count > 0) positionToOffset.put(0, 0);
-                        } else {
-                            int ws = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
-                            int hs = MeasureSpec.makeMeasureSpec(mediaHeight, MeasureSpec.UNSPECIFIED);
-                            for (int i = 0; i < count; i++) {
-                                int type = listAdapter.getItemViewType(i);
-                                positionToOffset.put(i, listContentHeight);
-                                if (type == ListAdapter.VIEW_TYPE_SHARED_MEDIA) {
-                                    listContentHeight += mediaHeight;
-                                } else {
-                                    RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, type);
-                                    listAdapter.onBindViewHolder(holder, i);
-                                    holder.itemView.measure(ws, hs);
-                                    listContentHeight += holder.itemView.getMeasuredHeight();
-                                }
+                    if (useMediaHeightBound) {
+                        // A lower bound suffices: the bottom padding is zero.
+                        listContentHeight = mediaHeight;
+                        if (count > 0) positionToOffset.put(0, 0);
+                    } else {
+                        int ws = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
+                        int hs = MeasureSpec.makeMeasureSpec(mediaHeight, MeasureSpec.UNSPECIFIED);
+                        for (int i = 0; i < count; i++) {
+                            int type = listAdapter.getItemViewType(i);
+                            positionToOffset.put(i, listContentHeight);
+                            if (type == ListAdapter.VIEW_TYPE_SHARED_MEDIA) {
+                                listContentHeight += mediaHeight;
+                            } else {
+                                RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, type);
+                                listAdapter.onBindViewHolder(holder, i);
+                                holder.itemView.measure(ws, hs);
+                                listContentHeight += holder.itemView.getMeasuredHeight();
                             }
                         }
-                    } finally {
-                        OriGramJankProfiler.endOperation("profile.measureRows", rowTiming);
                     }
 
                     if (emptyView != null) {
@@ -4214,7 +4182,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             initialTab = SharedMediaLayout.TAB_GROUPUSERS;
         }
         createHeaderBar(context);
-        final long mediaTiming = OriGramJankProfiler.beginOperation();
         sharedMediaLayout = new SharedMediaLayout(context, did, sharedMediaPreloader, userInfo != null ? userInfo.common_chats_count : 0, sortedUsers, chatInfo, userInfo, initialTab, initialStoryAlbum, this, this, SharedMediaLayout.VIEW_TYPE_PROFILE_ACTIVITY, resourcesProvider, getBaseSimpleGlass().factory) {
             @Override
             protected int processColor(int color) {
@@ -4363,7 +4330,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
-        OriGramJankProfiler.endOperation("profile.sharedMediaConstructor", mediaTiming);
         sharedMediaLayout.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.MATCH_PARENT));
 //        sharedMediaLayout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         if (userId == 0 || imageUpdater == null || myProfile) {
@@ -10353,12 +10319,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onResume() {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            resumeProfile();
-        } finally {
-            OriGramJankProfiler.endOperation("profile.resume", timing);
-        }
+        resumeProfile();
     }
 
     private void resumeProfile() {
@@ -12230,12 +12191,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private MessagesController.PeerColor peerColor;
 
     private void updateProfileData(boolean reload) {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            updateProfileDataInternal(reload);
-        } finally {
-            OriGramJankProfiler.endOperation("profile.updateData", timing);
-        }
+        updateProfileDataInternal(reload);
     }
 
     private void updateProfileDataInternal(boolean reload) {
@@ -16326,12 +16282,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean profileRevealScheduled;
 
     private void createProfileStoryDecoration(Context context) {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            createProfileStoryDecorationInternal(context);
-        } finally {
-            OriGramJankProfiler.endOperation("profile.storyDecoration", timing);
-        }
+        createProfileStoryDecorationInternal(context);
     }
 
     private void createProfileStoryDecorationInternal(Context context) {
@@ -16370,12 +16321,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void createProfileGiftDecoration(Context context) {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            createProfileGiftDecorationInternal(context);
-        } finally {
-            OriGramJankProfiler.endOperation("profile.giftDecoration", timing);
-        }
+        createProfileGiftDecorationInternal(context);
     }
 
     private void createProfileGiftDecorationInternal(Context context) {

@@ -431,16 +431,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
                 // Keep the stock tap transition for all tabs, including the profile.
                 selectTab(position, true);
-                if (position == positionProfile()) {
-                    final long timing = OriGramJankProfiler.beginOperation();
-                    try {
-                        viewPager.scrollToPosition(position);
-                    } finally {
-                        OriGramJankProfiler.endOperation("profile.capsuleTap", timing);
-                    }
-                } else {
-                    viewPager.scrollToPosition(position);
-                }
+                viewPager.scrollToPosition(position);
             });
 
             tabsView.addView(tabs[index]);
@@ -804,12 +795,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected void onViewPagerScrollEnd() {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            onMainTabsScrollEnd();
-        } finally {
-            OriGramJankProfiler.endOperation("pager.mainTabsScrollEnd", timing);
-        }
+        onMainTabsScrollEnd();
     }
 
     private void onMainTabsScrollEnd() {

@@ -120,12 +120,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
      * Must run on the UI thread, as with normal bindView.
      */
     protected BaseFragment prepareFragmentAtPosition(Context context, int position) {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            return prepareFragmentInternal(context, position);
-        } finally {
-            OriGramJankProfiler.endOperation("pager.prepare", timing);
-        }
+        return prepareFragmentInternal(context, position);
     }
 
     private BaseFragment prepareFragmentInternal(Context context, int position) {
@@ -392,12 +387,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
     }
 
     protected void dropFragmentAtPosition(int position) {
-        long timing = OriGramJankProfiler.beginOperation();
-        try {
-            dropFragmentInternal(position);
-        } finally {
-            OriGramJankProfiler.endOperation("pager.drop", timing);
-        }
+        dropFragmentInternal(position);
     }
 
     private void dropFragmentInternal(int position) {
