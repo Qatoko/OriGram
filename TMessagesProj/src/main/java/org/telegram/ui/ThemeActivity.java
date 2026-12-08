@@ -70,6 +70,7 @@ import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.Dictation.SpeechSettingsActivity;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -86,6 +87,7 @@ import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.RadioButtonCell;
+import org.telegram.ui.Cells.RadioCell;
 import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextCell;
@@ -117,6 +119,7 @@ import org.telegram.ui.bots.WebViewRequestProps;
 import org.telegram.ui.web.SearchEngine;
 import org.telegram.ui.web.WebBrowserSettings;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.settings.SharedSettings;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -283,6 +286,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int appIconShadowRow;
     private int appIconSystemRow;
 
+    private int headerColorRow, headerColorAccentRow, headerColorGlassRow, headerColorInfoRow;
+    private int headerShapeRow, headerShapeIconRow, headerShapeTextRow, headerShapeShadowRow;
+
     private int rowCount;
 
     private boolean updatingLocation;
@@ -304,6 +310,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private final static int day_night_switch = 5;
 
     private RLottieDrawable sunDrawable;
+
+    private boolean scrollToHeaderSettings;
+
+    public ThemeActivity showHeaderSettings() {
+        scrollToHeaderSettings = true;
+        return this;
+    }
 
     private boolean highlightSensitiveRow;
     public ThemeActivity highlightSensitiveRow() {
@@ -724,6 +737,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
+        headerColorRow = headerColorAccentRow = headerColorGlassRow = headerColorInfoRow = -1;
+        headerShapeRow = headerShapeIconRow = headerShapeTextRow = headerShapeShadowRow = -1;
         liteModeRow = -1;
         liteModeInfoRow = -1;
 
@@ -856,6 +871,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sendByEnterRow = rowCount++;
             distanceRow = rowCount++;
             otherSectionRow = rowCount++;
+            headerColorRow = rowCount++;
+            headerColorAccentRow = rowCount++;
+            headerColorGlassRow = rowCount++;
+            headerColorInfoRow = rowCount++;
+            headerShapeRow = rowCount++;
+            headerShapeIconRow = rowCount++;
+            headerShapeTextRow = rowCount++;
+            headerShapeShadowRow = rowCount++;
         } else {
             nightDisabledRow = rowCount++;  // TYPE_THEME_TYPE
             nightScheduledRow = rowCount++; // TYPE_THEME_TYPE
@@ -1258,7 +1281,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (position == appIconSystemRow) {
+            if (position == headerColorAccentRow || position == headerColorGlassRow) {
+                SharedSettings.headerDoneButtonStyle.set(position == headerColorAccentRow
+                        ? SimpleActionBarDoneButton.Style.ACCENT : SimpleActionBarDoneButton.Style.GLASS);
+                refreshHeaderChoice(headerColorAccentRow, position == headerColorAccentRow);
+                refreshHeaderChoice(headerColorGlassRow, position == headerColorGlassRow);
+            } else if (position == headerShapeIconRow || position == headerShapeTextRow) {
+                SharedSettings.headerDoneButtonShape.set(position == headerShapeIconRow
+                        ? SimpleActionBarDoneButton.Shape.ICON : SimpleActionBarDoneButton.Shape.TEXT);
+                refreshHeaderChoice(headerShapeIconRow, position == headerShapeIconRow);
+                refreshHeaderChoice(headerShapeTextRow, position == headerShapeTextRow);
+            } else if (position == appIconSystemRow) {
                 boolean enabled = !OriGramSystemIconInstaller.isSystemMode();
                 OriGramSystemIconInstaller.setSystemMode(enabled);
                 if (view instanceof TextCheckCell) {
@@ -1673,13 +1706,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (highlightSensitiveRow) {
             updateRows(false);
             highlightSensitiveRow = false;
-            listView.scrollToPosition(listAdapter.getItemCount() - 1);
-            AndroidUtilities.runOnUIThread(() -> {
-                listView.highlightRow(() -> sensitiveContentRow);
-            }, 200);
+            if (sensitiveContentRow >= 0) {
+                listView.scrollToPosition(sensitiveContentRow);
+                AndroidUtilities.runOnUIThread(() -> {
+                    listView.highlightRow(() -> sensitiveContentRow);
+                }, 200);
+            }
+        }
+        if (scrollToHeaderSettings && headerColorRow >= 0) {
+            scrollToHeaderSettings = false;
+            listView.scrollToPosition(rowCount - 1);
         }
 
         return fragmentView;
+    }
+
+    private void refreshHeaderChoice(int row, boolean checked) {
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(row);
+        if (holder != null && holder.itemView instanceof RadioCell) {
+            ((RadioCell) holder.itemView).setChecked(checked, true);
+        } else {
+            listAdapter.notifyItemChanged(row);
+        }
     }
 
     @Override
@@ -2234,6 +2282,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_SAVE_TO_GALLERY = 19;
         private final static int TYPE_APP_ICON = 20;
         private final static int TYPE_CHOOSE_COLOR = 21;
+        private final static int TYPE_HEADER_RADIO = 22;
 
         private Context mContext;
         private boolean first = true;
@@ -2252,7 +2301,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int type = holder.getItemViewType();
             return type == 0 || type == TYPE_TEXT_SETTING || type == TYPE_THEME_TYPE || type == TYPE_TEXT_CHECK ||
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
-                    type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR;
+                    type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR || type == TYPE_HEADER_RADIO;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo) {
@@ -2620,6 +2669,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     cell.setFocusable(false);
                     view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                     break;
+                case TYPE_HEADER_RADIO:
+                    view = new RadioCell(mContext, getResourceProvider());
+                    break;
                 case TYPE_SAVE_TO_GALLERY:
                     view = new RadioButtonCell(mContext);
                     break;
@@ -2698,6 +2750,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.setText(getString("ChatListSwipeGestureInfo", R.string.ChatListSwipeGestureInfo));
                     } else if (position == liteModeInfoRow) {
                         cell.setText(getString("LiteModeInfo", R.string.LiteModeInfo));
+                    } else if (position == headerColorInfoRow) {
+                        cell.setText(getString(R.string.HeaderDoneButtonColorInfo));
                     } else {
                         cell.setFixedSize(12);
                         cell.setText("");
@@ -2752,6 +2806,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         headerCell.setText(getString("OtherSettings", R.string.OtherSettings));
                     } else if (position == mediaSoundHeaderRow) {
                         headerCell.setText(getString("MediaAndSoundSettings", R.string.MediaAndSoundSettings));
+                    } else if (position == headerColorRow) {
+                        headerCell.setText(getString(R.string.HeaderDoneButtonColor));
+                    } else if (position == headerShapeRow) {
+                        headerCell.setText(getString(R.string.HeaderDoneButtonShape));
                     }
                     break;
                 }
@@ -2881,6 +2939,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     cell.updateDayNightMode();
                     break;
                 }
+                case TYPE_HEADER_RADIO: {
+                    RadioCell radio = (RadioCell) holder.itemView;
+                    if (position == headerColorAccentRow) {
+                        radio.setText(getString(R.string.HeaderDoneButtonColorAccent),
+                                SharedSettings.headerDoneButtonStyle.get() == SimpleActionBarDoneButton.Style.ACCENT, true);
+                    } else if (position == headerColorGlassRow) {
+                        radio.setText(getString(R.string.HeaderDoneButtonColorGlass),
+                                SharedSettings.headerDoneButtonStyle.get() == SimpleActionBarDoneButton.Style.GLASS, false);
+                    } else if (position == headerShapeIconRow) {
+                        radio.setText(getString(R.string.HeaderDoneButtonShapeIcon),
+                                SharedSettings.headerDoneButtonShape.get() == SimpleActionBarDoneButton.Shape.ICON, true);
+                    } else if (position == headerShapeTextRow) {
+                        radio.setText(getString(R.string.HeaderDoneButtonShapeText),
+                                SharedSettings.headerDoneButtonShape.get() == SimpleActionBarDoneButton.Shape.TEXT, false);
+                    }
+                    break;
+                }
                 case TYPE_SAVE_TO_GALLERY: {
                     RadioButtonCell radioCell = (RadioButtonCell) holder.itemView;
                     if (position == saveToGalleryOption1Row) {
@@ -2913,12 +2988,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == contactsReimportRow || position == contactsSortRow ||
                     position == bluetoothScoRow || position == searchEngineRow) {
                 return TYPE_TEXT_SETTING;
-            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
+            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow || position == headerColorInfoRow) {
                 return TYPE_TEXT_INFO_PRIVACY;
             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
                     position == settings2Row || position == newThemeInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
                     position == saveToGallerySectionRow || position == appIconShadowRow || position == lastShadowRow || position == stickersSectionRow ||
-                    position == mediaSoundSectionRow || position == otherSectionRow) {
+                    position == mediaSoundSectionRow || position == otherSectionRow || position == headerShapeShadowRow) {
                 return TYPE_SHADOW;
             } else if (position == nightDisabledRow || position == nightScheduledRow || position == nightAutomaticRow || position == nightSystemDefaultRow) {
                 return TYPE_THEME_TYPE;
@@ -2926,8 +3001,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == settingsRow || position == themeHeaderRow || position == textSizeHeaderRow ||
                     position == chatListHeaderRow || position == bubbleRadiusHeaderRow || position == swipeGestureHeaderRow ||
                     position == selectThemeHeaderRow || position == appIconHeaderRow || position == mediaSoundHeaderRow ||
-                    position == otherHeaderRow) {
+                    position == otherHeaderRow || position == headerColorRow || position == headerShapeRow) {
                 return TYPE_HEADER;
+            } else if (position == headerColorAccentRow || position == headerColorGlassRow ||
+                    position == headerShapeIconRow || position == headerShapeTextRow) {
+                return TYPE_HEADER_RADIO;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
             } else if (position == appIconSystemRow || position == scheduleLocationRow || position == sendByEnterRow ||
@@ -2976,7 +3054,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, RadioCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 

@@ -341,6 +341,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(3, R.drawable.outline_header_qr_24, getString(R.string.QrCode));
         otherItem.addSubItem(4, R.drawable.settings_gift, getString(R.string.SendAGift));
+        otherItem.addSubItem(28, 0, ogText("icon_colors"));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut))
             .setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
 
@@ -1319,6 +1320,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             presentFragment(new QrShareActivity(args));
         } else if (id == 4) {
             GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
+        } else if (id == 28 && oriSettingsMosaic != null) {
+            oriSettingsMosaic.showIconColorChoices();
         }
     }
 
@@ -1336,17 +1339,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicInterface() {
-        if (getParentActivity() == null) return;
-        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
-        builder.setTitle(ogText("interface"));
-        builder.setItems(new CharSequence[] {
-            getString(R.string.ChatSettings), getString(R.string.HeaderSettings), ogText("icon_colors")
-        }, new int[] {0, 0, 0}, (dialog, which) -> {
-            if (which == 0) presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
-            else if (which == 1) presentSettingFragment(new HeaderSettingsActivity());
-            else if (which == 2 && oriSettingsMosaic != null) oriSettingsMosaic.showIconColorChoices();
-        });
-        showDialog(builder.create());
+        presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
     }
 
     private void refreshMosaicMusic() {
@@ -2245,7 +2238,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             }
             case 27: {
-                presentFragment(new HeaderSettingsActivity());
+                presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC).showHeaderSettings());
                 break;
             }
         }
