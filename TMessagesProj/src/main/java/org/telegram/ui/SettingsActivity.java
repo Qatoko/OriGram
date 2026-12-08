@@ -1337,12 +1337,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         builder.setItems(new CharSequence[] {
             getString(R.string.ChatSettings),
             getString(R.string.Filters),
-            getString(R.string.Music)
+            getString(R.string.Music),
+            ogText("recording")
         }, (dialog, index) -> {
             switch (index) {
                 case 0: presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)); break;
                 case 1: presentSettingFragment(new FiltersSetupActivity()); break;
                 case 2: openMosaicMusic(); break;
+                case 3: openMosaicRecording(); break;
             }
         });
         BottomSheet sheet = builder.create();
@@ -2010,7 +2012,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asSpace(ActionBar.getCurrentActionBarHeight()));
             String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
             if (!term.isEmpty()) {
-                addOriSearchItem(items, term, 2810, getString(R.string.Quality));
+                addOriSearchItem(items, term, 2813, OriSettingsMosaic.reportsTitle());
                 addOriSearchItem(items, term, 2810, ogText("recording"));
                 addOriSearchItem(items, term, 26, getString(R.string.AudioRecorderSettings));
                 addOriSearchItem(items, term, 24, getString(R.string.RoundVideoSettings));
@@ -2164,6 +2166,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 2812:
                 presentSettingFragment(new LiteModeSettingsActivity());
+                break;
+            case 2813:
+                if (oriSettingsMosaic != null) {
+                    oriSettingsMosaic.showFutureSection(OriSettingsMosaic.reportsTitle(), ogText("coming_soon"));
+                }
                 break;
             case 2801:
                 openOrigramUpdate();
@@ -2358,6 +2365,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
         private final ArrayList<LinearLayout> actionStrips = new ArrayList<>();
+        private final ArrayList<SideGlowView> sideGlows = new ArrayList<>();
         private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
         private CornerButton notificationsButton;
         private TextView premiumInfo, freeFeaturesButton;
@@ -2411,15 +2419,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, ogText("albums"), true, false,
                 () -> android.widget.Toast.makeText(context, ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
             albums.setValue("0");
-            addWeighted(row(PERSONALIZATION_HEIGHT), withBottomActions(appearance, sounds, foldersButton, musicButton, albums), 1f, false);
+            addWeighted(row(PERSONALIZATION_HEIGHT), withBottomActions(appearance, foldersButton, sounds, musicButton, albums), 1f, false);
 
             Tile dataTile = tile(systemTitle(), 9, 0xFF8599CB, false);
             dataTile.setOnClickListener(v -> openData.run());
             notificationsButton = cornerButton(10, 0xFFC47992, ogText("alerts"), true, false, openNotifications);
             batteryButton = cornerButton(23, 0xFF4CA9A3, ogText("power_saving"), true, false, openPerformance);
             languageButton = cornerButton(11, 0xFF70AE94, getString(R.string.Language), true, false, openLanguage);
-            CornerButton quality = cornerButton(26, 0xFFCD827D, getString(R.string.Quality), false, true, openRecording);
-            addWeighted(row(114), withBottomActions(dataTile, notificationsButton, batteryButton, languageButton, quality), 1f, false);
+            CornerButton reports = cornerButton(28, 0xFF8599CB, reportsTitle(), false, true,
+                () -> showFutureSection(reportsTitle(), ogText("coming_soon")));
+            addWeighted(row(114), withBottomActions(dataTile, languageButton, reports, notificationsButton, batteryButton), 1f, false);
 
             Tile securityTile = tile(ogText("security"), 4, 0xFF62A583, false);
             securityTile.setOnClickListener(v -> openPrivacy.run());
@@ -2660,9 +2669,94 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             end.glowDirection = LocaleController.isRTL ? leftGlow : rightGlow;
             int height = top ? 58 : LayoutHelper.MATCH_PARENT;
             int vertical = top ? Gravity.TOP : Gravity.CENTER_VERTICAL;
+            SideGlowView glow = new SideGlowView(getContext(), LocaleController.isRTL ? end : start,
+                LocaleController.isRTL ? start : end, top);
+            sideGlows.add(glow);
+            group.addView(glow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, height, vertical));
             group.addView(start, logicalFrame(SIDE_WIDTH, height, Gravity.LEFT | vertical, 0, 0, 0, 0));
             group.addView(end, logicalFrame(SIDE_WIDTH, height, Gravity.RIGHT | vertical, 0, 0, 0, 0));
             return group;
+        }
+
+        static String reportsTitle() {
+            switch (org.telegram.messenger.OriGramSettingsStrings.language()) {
+                case "ru": return "Отчёты";
+                case "uk": return "Звіти";
+                case "be": return "Справаздачы";
+                case "de": return "Berichte";
+                case "fr": return "Rapports";
+                case "es": case "ca": return "Informes";
+                case "it": return "Rapporti";
+                case "pt": return "Relatórios";
+                case "nl": return "Rapporten";
+                case "ar": return "التقارير";
+                case "fa": return "گزارش‌ها";
+                case "he": return "דוחות";
+                case "tr": return "Raporlar";
+                case "ja": return "レポート";
+                case "ko": return "보고서";
+                case "zh": return "报告";
+                case "zh_tw": return "報告";
+                case "pl": return "Raporty";
+                case "id": case "ms": return "Laporan";
+                case "vi": return "Báo cáo";
+                case "fi": return "Raportit";
+                case "sv": case "nb": return "Rapporter";
+                case "cs": return "Přehledy";
+                case "sk": return "Prehľady";
+                case "ro": return "Rapoarte";
+                case "uz": return "Hisobotlar";
+                case "kk": return "Есептер";
+                case "hr": return "Izvješća";
+                case "sr": return "Извештаји";
+                case "fil": return "Mga ulat";
+                case "hu": return "Jelentések";
+                case "ga": return "Tuairiscí";
+                case "ta": return "அறிக்கைகள்";
+                default: return "Reports";
+            }
+        }
+
+        private static String slogan() {
+            switch (org.telegram.messenger.OriGramSettingsStrings.language()) {
+                case "ru": return "Сложи по-своему";
+                case "uk": return "Склади по-своєму";
+                case "be": return "Складзі па-свойму";
+                case "de": return "Falte auf deine Art";
+                case "fr": return "Plie à ta façon";
+                case "es": return "Pliega a tu manera";
+                case "it": return "Piega a modo tuo";
+                case "pt": return "Dobra à tua maneira";
+                case "nl": return "Vouw op jouw manier";
+                case "ar": return "اطوِه على طريقتك";
+                case "fa": return "به سبک خودت تا بزن";
+                case "he": return "קפל בדרך שלך";
+                case "tr": return "Kendi tarzında katla";
+                case "ja": return "自分らしく折ろう";
+                case "ko": return "나만의 방식으로 접다";
+                case "zh": return "折出你的风格";
+                case "zh_tw": return "摺出你的風格";
+                case "pl": return "Złóż po swojemu";
+                case "id": return "Lipat sesukamu";
+                case "ms": return "Lipat ikut caramu";
+                case "vi": return "Gấp theo cách của bạn";
+                case "fi": return "Taita omalla tavallasi";
+                case "sv": return "Vik på ditt sätt";
+                case "nb": return "Brett på din måte";
+                case "cs": return "Slož si to po svém";
+                case "sk": return "Zlož si to po svojom";
+                case "ro": return "Pliază în felul tău";
+                case "uz": return "O‘z uslubingda bukla";
+                case "kk": return "Өз қалауыңша бүкте";
+                case "ca": return "Plega a la teva manera";
+                case "hr": return "Presavij po svome";
+                case "sr": return "Савиј по своме";
+                case "fil": return "Tiklupin sa sarili mong paraan";
+                case "hu": return "Hajtsd a magad módján";
+                case "ga": return "Fill ar do bhealach féin";
+                case "ta": return "உன் வழியில் மடி";
+                default: return "Fold it your way";
+            }
         }
 
         private static String utilitiesTitle() {
@@ -2804,11 +2898,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int accent = iconTint(hue, text, dark);
                 // The four-button strips share a single background so glows can
                 // overlap smoothly across the independently clickable regions.
-                setBackground(glowDirection == GLOW_BOTTOM
-                    ? new android.graphics.drawable.RippleDrawable(
-                        android.content.res.ColorStateList.valueOf((text & 0x00FFFFFF) | 0x20000000),
-                        null, new android.graphics.drawable.ColorDrawable(0xFFFFFFFF))
-                    : glowRipple(accent, text, dark, glowDirection));
+                setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf((text & 0x00FFFFFF) | 0x20000000),
+                    null, new android.graphics.drawable.ColorDrawable(0xFFFFFFFF)));
                 icon.setColor(accent);
                 value.setTextColor(accent);
             }
@@ -2867,6 +2959,71 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             @Override public void draw(Canvas canvas) {
                 if (paint.getShader() != null) canvas.drawRect(getBounds(), paint);
+            }
+            @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+            @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        }
+
+        // Paint the edge glows over the whole capsule, independently of the
+        // fixed-size shortcut hit targets. No seams at the side button bounds.
+        private final class SideGlowView extends View {
+            final CornerButton left, right;
+            final boolean topOnly;
+            SideGlowView(Context context, CornerButton left, CornerButton right, boolean topOnly) {
+                super(context);
+                this.left = left;
+                this.right = right;
+                this.topOnly = topOnly;
+                setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                setClickable(false);
+                setFocusable(false);
+            }
+            void updateColors(int text, boolean dark) {
+                setBackground(new SideGlowDrawable(iconTint(left.hue, text, dark),
+                    iconTint(right.hue, text, dark), dark, topOnly));
+            }
+        }
+
+        private static final class SideGlowDrawable extends Drawable {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            private final int left, right, intensity;
+            private final boolean topOnly;
+            private android.graphics.Bitmap bitmap;
+
+            SideGlowDrawable(int left, int right, boolean dark, boolean topOnly) {
+                this.left = left & 0x00FFFFFF;
+                this.right = right & 0x00FFFFFF;
+                this.intensity = dark ? 0x27 : 0x20;
+                this.topOnly = topOnly;
+            }
+            @Override protected void onBoundsChange(android.graphics.Rect bounds) {
+                super.onBoundsChange(bounds);
+                if (bounds.isEmpty()) { bitmap = null; return; }
+                // Cache a small, smoothly filtered gradient texture only when the
+                // size/theme changes; drawing and scrolling need no per-pixel work.
+                int w = Math.min(bounds.width(), 384);
+                int h = Math.min(bounds.height(), 96);
+                int[] pixels = new int[w * h];
+                float baseWidth = dp(SIDE_WIDTH) * w / (float) bounds.width();
+                for (int y = 0; y < h; y++) {
+                    float v = (y + .5f) / h;
+                    float edge = Math.abs(v * 2f - 1f);
+                    float spread = topOnly ? (1f - v) * (1f - v) : edge * edge;
+                    float reach = Math.min(w * .5f, baseWidth * (1f + .65f * spread));
+                    float vertical = topOnly ? (1f - v * v) : 1f;
+                    for (int x = 0; x < w; x++) {
+                        boolean isLeft = x < w * .5f;
+                        float distance = isLeft ? x + .5f : w - x - .5f;
+                        float fade = Math.max(0f, 1f - distance / reach);
+                        int alpha = Math.round(intensity * fade * vertical);
+                        pixels[y * w + x] = (alpha << 24) | (isLeft ? left : right);
+                    }
+                }
+                bitmap = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            }
+            @Override public void draw(Canvas canvas) {
+                if (bitmap != null) canvas.drawBitmap(bitmap, null, getBounds(), paint);
             }
             @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
             @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
@@ -3035,6 +3192,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             for (Tile tile : tiles) tile.updateColors(tileColor, text, dark);
             for (CornerButton button : cornerButtons) button.updateColors(tileColor, text, dark);
+            for (SideGlowView glow : sideGlows) glow.updateColors(text, dark);
             for (LinearLayout strip : actionStrips) {
                 int[] colors = new int[strip.getChildCount()];
                 for (int i = 0; i < colors.length; i++) {
@@ -3044,7 +3202,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 strip.setBackground(new StripGlowDrawable(colors, dark));
             }
             if (freeFeaturesButton != null) {
-                freeFeaturesButton.setBackground(glowRipple(iconTint(0xFFE0B66A, text, dark), text, dark, GLOW_WIDE_BOTTOM));
+                freeFeaturesButton.setBackground(glowRipple(iconTint(0xFFB098E0, text, dark), text, dark, GLOW_WIDE_BOTTOM));
                 freeFeaturesButton.setTextColor(text);
             }
             updateBatteryButton();
@@ -3058,16 +3216,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         void updateVersionStatus(int account) {
             updateAutoUpdateButton();
             if (versionStatus == null) return;
-            String value = BuildVars.ORIGRAM_VERSION;
-            if (OriGramSystemIconInstaller.isDownloading(account) || (OriGramSystemIconInstaller.isAutoUpdateEnabled() && OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE)) {
+            String value = slogan();
+            boolean downloading = OriGramSystemIconInstaller.isDownloading(account);
+            boolean ready = OriGramSystemIconInstaller.isUpdateReady(account);
+            boolean availableUpdate = OriGramSystemIconInstaller.getUpdateState(account) == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
+            if (downloading || ready || availableUpdate) {
                 String available = OriGramSystemIconInstaller.getDownloadingVersion(account);
                 if (TextUtils.isEmpty(available)) available = OriGramSystemIconInstaller.getAvailableVersion(account);
-                if (!TextUtils.isEmpty(available)) value = BuildVars.ORIGRAM_VERSION + " → " + available;
-            }
-            if (OriGramSystemIconInstaller.isUpdateReady(account)) {
-                value += " · " + ogText("ready");
-            } else if (OriGramSystemIconInstaller.isDownloading(account)) {
-                value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
+                if (!TextUtils.isEmpty(available)) {
+                    value = BuildVars.ORIGRAM_VERSION + " → " + available;
+                    if (ready) value += " · " + ogText("ready");
+                    else if (downloading) value += " · " + OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
+                } else if (ready) {
+                    value = ogText("ready");
+                } else if (downloading) {
+                    value = OriGramSystemIconInstaller.getDownloadPercent(account) + "%";
+                } else {
+                    value = ogText("update_available");
+                }
             }
             setMetricText(versionStatus, value);
             if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasUnseenUpdate(account) ? View.VISIBLE : View.GONE);
@@ -3224,7 +3390,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 } else if (type == 13) {
                     versionStatus = metric(context, 12);
                     versionStatus.setGravity(Gravity.CENTER);
-                    versionStatus.setText(BuildVars.ORIGRAM_VERSION);
+                    versionStatus.setText(slogan());
                     if (Build.VERSION.SDK_INT >= 26) versionStatus.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     addView(versionStatus, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 18,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL, inset, 36, inset, 0));
@@ -3471,6 +3637,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 27: // user-round-x
                         addCircle(10f, 7f, 4f, false);
                         addPath("M2 21v-2a7 7 0 0 1 11-5.7 M17 15l5 5 M22 15l-5 5");
+                        break;
+                    case 28: // clipboard-list
+                        addPath("M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 12h6 M9 16h6 M9 19h4");
+                        addRect(8f, 2f, 16f, 6f, 2f);
                         break;
                 }
             }
