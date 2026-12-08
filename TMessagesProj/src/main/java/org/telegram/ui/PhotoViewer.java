@@ -15746,6 +15746,27 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return "mp4";
     }
 
+    private TLRPC.Document v94ViewedVideo;
+    private int v94ViewedVideoAccount = -1;
+
+    private void updateV94ViewedVideo(MessageObject message) {
+        TLRPC.Document document = message != null && message.isVideo() && !message.isLivePhoto()
+                ? message.getDocument() : null;
+        int account = message == null ? -1 : message.currentAccount;
+        if (v94ViewedVideo != null && document != null && v94ViewedVideoAccount == account
+                && v94ViewedVideo.id == document.id && v94ViewedVideo.dc_id == document.dc_id) {
+            return;
+        }
+        if (v94ViewedVideo != null) {
+            FileLoader.getInstance(v94ViewedVideoAccount).setV94VideoViewerActive(v94ViewedVideo, this, false);
+        }
+        v94ViewedVideo = document;
+        v94ViewedVideoAccount = account;
+        if (document != null) {
+            FileLoader.getInstance(account).setV94VideoViewerActive(document, this, true);
+        }
+    }
+
     private void setImageIndex(int index) {
         setImageIndex(index, true, false);
     }
@@ -15820,6 +15841,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             }
             currentMessageObject = newMessageObject;
+            updateV94ViewedVideo(newMessageObject);
             if (newMessageObject != null) {
                 newMessageObject.openedInViewer = true;
             }
@@ -18764,6 +18786,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void destroyPhotoViewer() {
+        updateV94ViewedVideo(null);
         if (parentActivity == null || windowView == null) {
             return;
         }
@@ -18804,8 +18827,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (doneButtonPressed) {
             releasePlayer(true);
         }
-        if (currentMessageObject != null && !currentMessageObject.putInDownloadsStore) {
-            FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
+        updateV94ViewedVideo(null);
+        if (currentMessageObject != null) {
+            if (currentMessageObject.isVideo() && !currentMessageObject.isLivePhoto()) {
+                FileLoader.getInstance(currentMessageObject.currentAccount).cancelV94ViewerDownload(
+                        currentMessageObject.getDocument(), currentMessageObject.putInDownloadsStore);
+            } else if (!currentMessageObject.putInDownloadsStore) {
+                FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
+            }
         }
         isVisible = false;
         isVisibleOrAnimating = false;
@@ -19567,9 +19596,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void switchToNextIndex(int add, boolean init) {
+        updateV94ViewedVideo(null);
         if (currentMessageObject != null) {
             releasePlayer(false);
-            FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
+            if (currentMessageObject.isVideo() && !currentMessageObject.isLivePhoto()) {
+                FileLoader.getInstance(currentMessageObject.currentAccount).cancelV94ViewerDownload(
+                        currentMessageObject.getDocument(), currentMessageObject.putInDownloadsStore);
+            } else {
+                FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
+            }
         } else if (currentPageBlock != null) {
             final TLObject media = pageBlocksAdapter.getMedia(currentIndex);
             if (media instanceof TLRPC.Document) {

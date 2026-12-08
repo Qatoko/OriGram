@@ -235,6 +235,19 @@ public class FileLoaderPriorityQueue {
         }
     }
 
+    // FileLoader queue only. A playback slot is temporary; after leaving the
+    // viewer, select the next ordinary file by remaining size without disturbing
+    // other active downloads or their waiting-time protection.
+    void onV94VideoPriorityChanged(FileLoadOperation operation, boolean releasedPlayback) {
+        if (!allOperations.contains(operation)) {
+            return;
+        }
+        if (releasedPlayback) {
+            v9PreviousActive.remove(operation);
+        }
+        checkLoadingOperations();
+    }
+
     public void checkLoadingOperations() {
         checkLoadingOperations(false);
     }

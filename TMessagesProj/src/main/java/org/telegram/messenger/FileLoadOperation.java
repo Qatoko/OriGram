@@ -154,8 +154,71 @@ public class FileLoadOperation {
         }
     }
 
+    // V9.4: viewing is a temporary demand, independent of an explicit full download.
+    private volatile boolean v94ManualVideo, v94ViewingVideo;
+    private volatile java.util.concurrent.CopyOnWriteArraySet<FileLoadOperationStream> v94VideoStreams;
+
+    boolean isV94ManagedVideo() {
+        return isDownloadV9Enabled() && isVideoDocument && !isStory && !isStream
+                && key == null && !encryptFile;
+    }
+
+    boolean isV94ManualVideo() {
+        return v94ManualVideo;
+    }
+
+    void markV94ManualVideo(boolean manual) {
+        if (manual && isV94ManagedVideo()) {
+            v94ManualVideo = true;
+        }
+    }
+
+    private boolean v94HasStream(FileLoadOperationStream listener) {
+        java.util.concurrent.CopyOnWriteArraySet<FileLoadOperationStream> streams = v94VideoStreams;
+        return listener != null && streams != null && streams.contains(listener);
+    }
+
+    boolean isV94ViewingVideo() {
+        java.util.concurrent.CopyOnWriteArraySet<FileLoadOperationStream> streams = v94VideoStreams;
+        return v94ViewingVideo || (streams != null && !streams.isEmpty());
+    }
+
+    // FileLoader queue only. Drop the pre-player placeholder when the viewer leaves.
+    void setV94ViewingVideo(boolean viewing) {
+        if (!isV94ManagedVideo()) {
+            return;
+        }
+        v94ViewingVideo = viewing;
+        if (!viewing && v94HasStream(FileLoader.pendingPlayerStream)) {
+            removeV94VideoStream(FileLoader.pendingPlayerStream);
+            Utilities.stageQueue.postRunnable(() -> {
+                if (streamListeners != null && !v94HasStream(FileLoader.pendingPlayerStream)) {
+                    streamListeners.remove(FileLoader.pendingPlayerStream);
+                }
+            });
+        }
+    }
+
+    // FileLoader queue only. Never clear a newer stream on an old listener's close.
+    private void removeV94VideoStream(FileLoadOperationStream listener) {
+        if (v94VideoStreams != null) {
+            v94VideoStreams.remove(listener);
+        }
+        if (stream == listener) {
+            stream = null;
+            streamPriority = false;
+            streamOffset = 0;
+        }
+    }
+
     // Queue-side classification: do not pin interactive media, preloads or stories.
     boolean isV9OrdinaryLargeDownload() {
+        if (isV94ManagedVideo()) {
+            // A prefix attribute is not a partial preload for ordinary (non-story)
+            // videos. Use the same remaining-size queue, keeping native chunk geometry.
+            return totalBytesCount >= 32L * 1024 * 1024 && paceDocumentRequests
+                    && !isV94ViewingVideo() && !isPreloadVideoOperation;
+        }
         return totalBytesCount >= 32L * 1024 * 1024 && paceDocumentRequests
                 && !isStory && !isStream && stream == null && !isPreloadVideoOperation
                 && preloadPrefixSize == 0 && key == null && !encryptFile
@@ -169,6 +232,9 @@ public class FileLoadOperation {
     }
 
     private boolean isV9PlaybackRequest() {
+        if (isV94ManagedVideo()) {
+            return isV94ViewingVideo();
+        }
         return stream != null || (streamListeners != null && !streamListeners.isEmpty())
                 || (isVideoDocument && priority == Integer.MAX_VALUE);
     }
@@ -199,9 +265,9 @@ public class FileLoadOperation {
             v93Extend(v93PlaybackUntil, 2500L);
         } else if (!isV9OrdinaryLargeDownload() && !isPreloadVideoOperation
                 && preloadPrefixSize == 0
-                && (priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX
+                && (getPriority() >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX
                     || (currentType == ConnectionsManager.FileTypePhoto
-                        && priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL))) {
+                        && getPriority() >= FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL))) {
             v93Extend(v93MediaUntil, 1000L);
         }
     }
@@ -384,6 +450,22 @@ public class FileLoadOperation {
     public volatile boolean caughtPremiumFloodWait;
     public void setStream(FileLoadOperationStream stream, boolean streamPriority, long streamOffset) {
 //        FileLog.e("FileLoadOperation " + getFileName() + " setStream(" + stream + ")");
+        final boolean managedVideo = isV94ManagedVideo();
+        if (managedVideo) {
+            if (stream == null && v94HasStream(this.stream)) {
+                // A background/full-download request must not detach the player.
+                return;
+            }
+            if (stream != null) {
+                if (v94VideoStreams == null) {
+                    v94VideoStreams = new java.util.concurrent.CopyOnWriteArraySet<>();
+                }
+                if (stream != FileLoader.pendingPlayerStream) {
+                    v94VideoStreams.remove(FileLoader.pendingPlayerStream);
+                }
+                v94VideoStreams.add(stream);
+            }
+        }
         this.stream = stream;
         this.streamOffset = streamOffset;
         this.streamPriority = streamPriority;
@@ -391,7 +473,11 @@ public class FileLoadOperation {
             if (streamListeners == null) {
                 streamListeners = new ArrayList<>();
             }
-            if (stream != null && !streamListeners.contains(stream)) {
+            if (managedVideo && stream != FileLoader.pendingPlayerStream
+                    && !v94HasStream(FileLoader.pendingPlayerStream)) {
+                streamListeners.remove(FileLoader.pendingPlayerStream);
+            }
+            if (stream != null && (!managedVideo || v94HasStream(stream)) && !streamListeners.contains(stream)) {
                 streamListeners.add(stream);
             }
             if (!streamListeners.isEmpty()) {
@@ -843,6 +929,13 @@ public class FileLoadOperation {
     }
 
     public int getPriority() {
+        if (isV94ManagedVideo()) {
+            if (isV94ViewingVideo()) {
+                return Integer.MAX_VALUE;
+            }
+            return v94ManualVideo ? FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL
+                    : FileLoaderPriorityQueue.PRIORITY_VALUE_LOW;
+        }
         return priority;
     }
 
@@ -1123,6 +1216,15 @@ public class FileLoadOperation {
     }
 
     protected void removeStreamListener(final FileLoadOperationStream operation) {
+        if (isV94ManagedVideo()) {
+            FileLoader.getInstance(currentAccount).getFileLoaderQueue().postRunnable(() -> {
+                final boolean wasViewing = isV94ViewingVideo();
+                removeV94VideoStream(operation);
+                if (getQueue() != null && wasViewing != isV94ViewingVideo()) {
+                    getQueue().onV94VideoPriorityChanged(this, wasViewing);
+                }
+            });
+        }
         Utilities.stageQueue.postRunnable(() -> {
             if (streamListeners == null) {
                 return;
@@ -1224,6 +1326,9 @@ public class FileLoadOperation {
         paused = false;
         if (stream != null) {
             Utilities.stageQueue.postRunnable(() -> {
+                if (isV94ManagedVideo() && !v94HasStream(stream)) {
+                    return;
+                }
                 if (streamListeners == null) {
                     streamListeners = new ArrayList<>();
                 }
@@ -2752,6 +2857,7 @@ public class FileLoadOperation {
         return useDownloadByteBudget && paceDocumentRequests && allowDisordererFileSave
                 && totalBytesCount >= 32L * 1024 * 1024 && currentDownloadChunkSize > 0
                 && !forceSmallChunk && !isStory && !isStream && stream == null
+                && (!isV94ManagedVideo() || !isV94ViewingVideo())
                 && !isPreloadVideoOperation && preloadPrefixSize == 0
                 && key == null && !encryptFile;
     }
@@ -2819,8 +2925,9 @@ public class FileLoadOperation {
     }
 
     private int sharedDownloadWeight() {
-        int weight = priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX ? 4
-                : priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL ? 2 : 1;
+        int effectivePriority = getPriority();
+        int weight = effectivePriority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX ? 4
+                : effectivePriority >= FileLoaderPriorityQueue.PRIORITY_VALUE_NORMAL ? 2 : 1;
         if (totalBytesCount - downloadedBytes <= 4L * 1024 * 1024) {
             weight *= 2;
         }
@@ -3113,6 +3220,13 @@ public class FileLoadOperation {
     }
 
     private void prepareDownloadTest() {
+        // A temporary viewing boost may have excluded a previously ordinary video.
+        // On return to a full download, restore the production shared policy.
+        if (isV94ManagedVideo() && !DownloadPolicy.BENCHMARK && downloadTestInitialized
+                && !downloadTestActive && eligibleForDownloadTest()) {
+            downloadTestInitialized = false;
+            downloadTestWasPaused = false;
+        }
         if (downloadTestInitialized) {
             if (downloadTestActive && (!eligibleForDownloadTest() || currentDownloadChunkSize != downloadTestChunk)) {
                 stopExcludedDownloadTest();

@@ -219,6 +219,8 @@ public class FileLoader extends BaseController {
     private final HashMap<String, Long> uploadSizes = new HashMap<>();
 
     private final HashMap<String, Boolean> loadingVideos = new HashMap<>();
+    // FileLoader queue only. Separate viewer ownership from a user-requested download.
+    private final HashMap<String, java.util.WeakHashMap<Object, Boolean>> v94VideoViewers = new HashMap<>();
 
     private String forceLoadingFile;
 
@@ -334,6 +336,86 @@ public class FileLoader extends BaseController {
         } else {
             removeLoadingVideoInternal(document, player);
         }
+    }
+
+    public void setV94VideoViewerActive(TLRPC.Document document, Object viewer, boolean active) {
+        if (document == null || viewer == null || !FileLoadOperation.isDownloadV9Enabled()) {
+            return;
+        }
+        String fileName = getAttachFileName(document);
+        fileLoaderQueue.postRunnable(() -> {
+            java.util.WeakHashMap<Object, Boolean> viewers = v94VideoViewers.get(fileName);
+            if (active) {
+                if (viewers == null) {
+                    viewers = new java.util.WeakHashMap<>();
+                    v94VideoViewers.put(fileName, viewers);
+                }
+                viewers.put(viewer, Boolean.TRUE);
+            } else if (viewers != null) {
+                viewers.remove(viewer);
+                if (viewers.isEmpty()) {
+                    v94VideoViewers.remove(fileName);
+                }
+            }
+            FileLoadOperation operation = loadOperationPaths.get(fileName);
+            if (operation != null && operation.isV94ManagedVideo()) {
+                final boolean wasViewing = operation.isV94ViewingVideo();
+                operation.setV94ViewingVideo(isV94VideoViewed(fileName));
+                if (wasViewing != operation.isV94ViewingVideo()) {
+                    operation.getQueue().onV94VideoPriorityChanged(operation, wasViewing);
+                }
+            }
+        });
+    }
+
+    private boolean isV94VideoViewed(String fileName) {
+        java.util.WeakHashMap<Object, Boolean> viewers = v94VideoViewers.get(fileName);
+        if (viewers == null) {
+            return false;
+        }
+        if (viewers.isEmpty()) {
+            v94VideoViewers.remove(fileName);
+            return false;
+        }
+        return true;
+    }
+
+    // Viewer close/swipe is not an explicit user cancellation of a saved download.
+    public void cancelV94ViewerDownload(TLRPC.Document document, boolean keepManual) {
+        if (document == null) {
+            return;
+        }
+        if (!FileLoadOperation.isDownloadV9Enabled() || !MessageObject.isVideoDocument(document) || document.key != null) {
+            if (!keepManual) {
+                cancelLoadFile(document);
+            }
+            return;
+        }
+        String fileName = getAttachFileName(document);
+        fileLoaderQueue.postRunnable(() -> {
+            FileLoadOperation operation = loadOperationPaths.get(fileName);
+            if (operation == null) {
+                return;
+            }
+            final boolean wasViewing = operation.isV94ViewingVideo();
+            operation.setV94ViewingVideo(isV94VideoViewed(fileName));
+            if (wasViewing != operation.isV94ViewingVideo()) {
+                operation.getQueue().onV94VideoPriorityChanged(operation, wasViewing);
+            }
+            if (keepManual || operation.isV94ManualVideo()
+                    || operation.isV94ViewingVideo() || isV94VideoViewed(fileName)) {
+                return;
+            }
+            if (loadOperationPaths.remove(fileName, operation)) {
+                LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
+                // Do not cancel a newer pending load request from the user.
+                operation.getQueue().cancel(operation);
+                if (uiObject != null) {
+                    AndroidUtilities.runOnUIThread(() ->
+                            getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged));
+                }
+            }
+        });
     }
 
     public boolean isLoadingVideo(TLRPC.Document document, boolean player) {
@@ -843,7 +925,9 @@ public class FileLoader extends BaseController {
             loadOperationPathsUI.put(fileName, new LoadOperationUIObject());
         }
 
-        if (document != null && parentObject instanceof MessageObject && ((MessageObject) parentObject).putInDownloadsStore && !((MessageObject) parentObject).isAnyKindOfSticker()) {
+        final boolean manualDownload = document != null && parentObject instanceof MessageObject
+                && ((MessageObject) parentObject).putInDownloadsStore && !((MessageObject) parentObject).isAnyKindOfSticker();
+        if (manualDownload) {
             getDownloadController().startDownloadFile(document, (MessageObject) parentObject);
         }
 
@@ -853,6 +937,11 @@ public class FileLoader extends BaseController {
         priority = getPriorityValue(priority);
 
         if (operation != null) {
+            final boolean wasViewing = operation.isV94ViewingVideo();
+            operation.markV94ManualVideo(manualDownload && cacheType != 10);
+            if (isV94VideoViewed(finalFileName)) {
+                operation.setV94ViewingVideo(true);
+            }
             if (cacheType != 10 && operation.isPreloadVideoOperation()) {
                 operation.setIsPreloadVideoOperation(false);
             }
@@ -865,7 +954,9 @@ public class FileLoader extends BaseController {
             }
             operation.getQueue().add(operation);
             operation.updateProgress();
-            if (priorityChanged) {
+            if (operation.isV94ManagedVideo()) {
+                operation.getQueue().onV94VideoPriorityChanged(operation, wasViewing && !operation.isV94ViewingVideo());
+            } else if (priorityChanged) {
                 operation.getQueue().checkLoadingOperations();
             }
 //            FileLog.d("load operation update position fileName=" + finalFileName + " position in queue " + operation.getPositionInQueue() + " preloadFinish " + operation.isPreloadFinished() + " priority=" + operation.getPriority());
@@ -1068,6 +1159,10 @@ public class FileLoader extends BaseController {
 
         loadOperationPaths.put(finalFileName, operation);
         operation.setPriority(priority);
+        operation.markV94ManualVideo(manualDownload && cacheType != 10);
+        if (isV94VideoViewed(finalFileName)) {
+            operation.setV94ViewingVideo(true);
+        }
         if (stream == null) {
             stream = FileStreamLoadOperation.allStreams.get(documentId);
         }
@@ -1173,7 +1268,7 @@ public class FileLoader extends BaseController {
 
     // Holds the stream open for a player that is about to be created, so the first requests
     // go out while the viewer is built; the player's own stream joins the same operation.
-    private static final FileLoadOperationStream pendingPlayerStream = () -> {};
+    static final FileLoadOperationStream pendingPlayerStream = () -> {};
 
     public void startVideoStream(TLRPC.Document document, Object parentObject) {
         fileLoaderQueue.postRunnable(() -> loadFileInternal(document, null, null, null, null, parentObject, null, 0, FileStreamLoadOperation.getStreamPrioriy(document), pendingPlayerStream, 0, false, 0));

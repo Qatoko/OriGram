@@ -38499,7 +38499,7 @@ public class ChatActivity extends BaseFragment implements
             opened = PhotoViewer.getInstance().openPhoto(arrayList, arrayList.indexOf(message), dialog_id, 0, getTopicId(),photoViewerProvider);
         } else {
             if (!(opened = PhotoViewer.getInstance().openPhoto(message, ChatActivity.this, message.type != 0 ? dialog_id : 0, message.type != 0 ? mergeDialogId : 0, message.type != 0 ? getTopicId() : 0, photoViewerProvider)) && startStream) {
-                getFileLoader().cancelLoadFile(message.getDocument());
+                getFileLoader().cancelV94ViewerDownload(message.getDocument(), message.putInDownloadsStore);
             }
         }
         hideHints(false);
