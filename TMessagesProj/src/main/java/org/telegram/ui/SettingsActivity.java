@@ -3313,7 +3313,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             void setBatteryLevel(int level) {
                 batteryLevel = level;
                 fills.reset();
-                if (batteryLevel > 0) fills.addRoundRect(4.5f, 8.5f, 4.5f + 14f * batteryLevel / 100f, 15.5f, 1f, 1f, android.graphics.Path.Direction.CW);
+                if (batteryLevel > 0) fills.addRoundRect(4.5f, 9.5f, 4.5f + 11f * Math.min(batteryLevel, 100) / 100f, 14.5f, 1f, 1f, android.graphics.Path.Direction.CW);
                 invalidate();
             }
 
@@ -3324,24 +3324,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     return;
                 }
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.7f);
+                p.setStrokeWidth(2f);
                 p.setStrokeCap(Paint.Cap.ROUND);
                 p.setStrokeJoin(Paint.Join.ROUND);
+                // Original SVG geometry from Lucide v0.456.0 (24x24, stroke-width 2).
+                // https://github.com/lucide-icons/lucide/tree/0.456.0/icons
                 switch (type) {
                     case 0: // palette
-                        addPath("M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z");
                         addCircle(13.5f, 6.5f, .5f, true);
                         addCircle(17.5f, 10.5f, .5f, true);
-                        addCircle(6.5f, 12.5f, .5f, true);
                         addCircle(8.5f, 7.5f, .5f, true);
+                        addCircle(6.5f, 12.5f, .5f, true);
+                        addPath("M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z");
                         break;
                     case 1: // list
-                        addPath("M3 5h.01");
                         addPath("M3 12h.01");
-                        addPath("M3 19h.01");
-                        addPath("M8 5h13");
+                        addPath("M3 18h.01");
+                        addPath("M3 6h.01");
                         addPath("M8 12h13");
-                        addPath("M8 19h13");
+                        addPath("M8 18h13");
+                        addPath("M8 6h13");
                         break;
                     case 2: // volume-2
                         addPath("M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z");
@@ -3349,10 +3351,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M19.364 18.364a9 9 0 0 0 0-12.728");
                         break;
                     case 3: // images
-                        addPath("m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16");
-                        addPath("M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2");
-                        addCircle(13f, 7f, 1f, true);
-                        addRect(8f, 2f, 22f, 16f, 2f);
+                        addPath("M18 22H4a2 2 0 0 1-2-2V6");
+                        addPath("m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18");
+                        addCircle(12f, 8f, 2f, false);
+                        addRect(6f, 2f, 22f, 18f, 2f);
                         break;
                     case 4: // shield-check
                         addPath("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z");
@@ -3364,27 +3366,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addRect(13f, 13f, 21f, 21f, 2f);
                         break;
                     case 6: // wrench
-                        addPath("M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z");
+                        addPath("M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z");
                         break;
                     case 7: // gauge
                         addPath("m12 14 4-4");
                         addPath("M3.34 19a10 10 0 1 1 17.32 0");
                         break;
                     case 8: // monitor-smartphone
-                        addPath("M10 14v4");
-                        addPath("M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7");
-                        addPath("M7 18h4");
-                        addRect(15f, 9f, 22f, 21f, 2f);
+                        addPath("M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8");
+                        addPath("M10 19v-3.96 3.15");
+                        addPath("M7 19h5");
+                        addRect(16f, 12f, 22f, 22f, 2f);
                         break;
                     case 9: // hard-drive
-                        addPath("M10 16h.01");
-                        addPath("M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z");
-                        addPath("M21.946 12.013H2.054");
+                        addPath("M22 12H2");
+                        addPath("M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z");
                         addPath("M6 16h.01");
+                        addPath("M10 16h.01");
                         break;
                     case 10: // bell
-                        addPath("M10.268 21a2 2 0 0 0 3.464 0");
-                        addPath("M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326");
+                        addPath("M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9");
+                        addPath("M10.3 21a1.94 1.94 0 0 0 3.4 0");
                         break;
                     case 11: // languages
                         addPath("m5 8 6 6");
@@ -3395,57 +3397,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("M14 18h6");
                         break;
                     case 12: // compass
+                        addPath("m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z");
                         addCircle(12f, 12f, 10f, false);
-                        addPath("m16 8-2.5 5.5L8 16l2.5-5.5L16 8z");
-                        break;
-                    case 16: // folder
-                        addPath("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z");
-                        break;
-                    case 13: // send
-                        addPath("M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z");
-                        addPath("M20.7 3.3 9.34 14.66");
                         break;
                     case 14: // star
-                        addPath("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z");
-                        break;
-                    case 17: // briefcase
-                        addRect(2f, 7f, 22f, 21f, 2f);
-                        addPath("M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2");
-                        addPath("M2 12a20 20 0 0 0 20 0");
-                        addPath("M12 12v2");
-                        break;
-                    case 18: // sparkles
-                        addPath("M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3z");
-                        addPath("M5 3v4M3 5h4M19 17v4M17 19h4");
-                        break;
-                    case 19: // interface panels
-                        addRect(3f, 3f, 21f, 21f, 2f);
-                        addPath("M3 9h18M10 9v12");
-                        break;
-                    case 20: // music
-                        addPath("M9 18V5l12-2v13M9 9l12-2");
-                        addCircle(6f, 18f, 3f, false);
-                        addCircle(18f, 16f, 3f, false);
-                        break;
-                    case 23: // battery
-                        addRect(2f, 6f, 21f, 18f, 2f);
-                        addPath("M23 10v4");
-                        break;
-                    case 25: // refresh arrows
-                        addPath("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5");
-                        break;
-                    case 24: // albums
-                        addRect(5f, 6f, 21f, 21f, 2f);
-                        addPath("M3 16V4a1 1 0 0 1 1-1h12M5 17l5-5 4 4 3-3 4 4");
-                        addCircle(16f, 10f, 1f, false);
-                        break;
-                    case 22: // playlist
-                        addPath("M3 5h14M3 10h14M3 15h8M18 12v7");
-                        addCircle(15f, 19f, 3f, false);
-                        break;
-                    case 21: // laughing face
-                        addCircle(12f, 12f, 10f, false);
-                        addPath("m7 9 2-2 2 2m2 0 2-2 2 2M7 13h10a5 5 0 0 1-10 0z");
+                        addPath("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z");
                         break;
                     case 15: // life-buoy
                         addCircle(12f, 12f, 10f, false);
@@ -3454,6 +3410,60 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addPath("m14.83 14.83 4.24 4.24");
                         addPath("m9.17 14.83-4.24 4.24");
                         addCircle(12f, 12f, 4f, false);
+                        break;
+                    case 16: // folder
+                        addPath("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z");
+                        break;
+                    case 17: // briefcase-business
+                        addPath("M12 12h.01");
+                        addPath("M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2");
+                        addPath("M22 13a18.15 18.15 0 0 1-20 0");
+                        addRect(2f, 6f, 22f, 20f, 2f);
+                        break;
+                    case 18: // sparkles
+                        addPath("M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z");
+                        addPath("M20 3v4");
+                        addPath("M22 5h-4");
+                        addPath("M4 17v2");
+                        addPath("M5 18H3");
+                        break;
+                    case 19: // panels-top-left
+                        addRect(3f, 3f, 21f, 21f, 2f);
+                        addPath("M3 9h18");
+                        addPath("M9 21V9");
+                        break;
+                    case 20: // music
+                        addPath("M9 18V5l12-2v13");
+                        addCircle(6f, 18f, 3f, false);
+                        addCircle(18f, 16f, 3f, false);
+                        break;
+                    case 21: // laugh
+                        addCircle(12f, 12f, 10f, false);
+                        addPath("M18 13a6 6 0 0 1-6 5 6 6 0 0 1-6-5h12Z");
+                        addPath("M9 9h.01");
+                        addPath("M15 9h.01");
+                        break;
+                    case 22: // list-music
+                        addPath("M21 15V6");
+                        addPath("M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z");
+                        addPath("M12 12H3");
+                        addPath("M16 6H3");
+                        addPath("M12 18H3");
+                        break;
+                    case 23: // battery
+                        addRect(2f, 7f, 18f, 17f, 2f);
+                        addPath("M22 11v2");
+                        break;
+                    case 24: // gallery-horizontal-end
+                        addPath("M2 7v10");
+                        addPath("M6 5v14");
+                        addRect(10f, 3f, 22f, 21f, 2f);
+                        break;
+                    case 25: // refresh-cw
+                        addPath("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8");
+                        addPath("M21 3v5h-5");
+                        addPath("M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16");
+                        addPath("M8 16H3v5");
                         break;
                 }
             }
@@ -3495,8 +3505,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
                 c.scale(size / 24f, size / 24f);
                 p.setStyle(Paint.Style.STROKE);
-                // Optical weight: slightly thinner at larger sizes, stronger on small glyphs.
-                p.setStrokeWidth(Math.max(1.35f, Math.min(1.9f, dp(2f) * 24f / Math.max(1f, size))));
+                p.setStrokeWidth(2f);
                 c.drawPath(outlines, p);
                 p.setStyle(Paint.Style.FILL);
                 c.drawPath(fills, p);
