@@ -1592,12 +1592,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     super.dispatchDraw(canvas);
                     if (oriGramDragHandle) {
                         int tint = getThemedColor(Theme.key_dialogTextGray2);
-                        dragHandlePaint.setColor(tint);
-                        dragHandlePaint.setAlpha(96);
-                        float center = getWidth() / 2f;
-                        float top = backgroundPaddingTop + dp(5);
-                        canvas.drawRoundRect(center - dp(16), top, center + dp(16),
-                                top + dp(4), dp(2), dp(2), dragHandlePaint);
+                        OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
+                                backgroundPaddingTop + dp(5), tint, 96);
                     }
                 }
 
