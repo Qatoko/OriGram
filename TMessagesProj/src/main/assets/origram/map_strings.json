@@ -192,7 +192,8 @@
     "map_style_auto": "Паводле тэмы праграмы",
     "map_style": "Стыль карты",
     "auto_theme_geo": "Паводле геапазіцыі",
-    "auto_theme_geo_manual": "Указаць геапазіцыю ўручную"
+    "auto_theme_geo_manual": "Указаць геапазіцыю ўручную",
+    "choose_location": "Выберыце геапазіцыю"
   },
   "ca": {
     "map_style_auto": "Segueix el tema de l’aplicació",
@@ -212,7 +213,8 @@
     "map_style_auto": "Sundin ang tema ng app",
     "map_style": "Estilo ng mapa",
     "auto_theme_geo": "Ayon sa lokasyon",
-    "auto_theme_geo_manual": "Manu-manong itakda ang lokasyon"
+    "auto_theme_geo_manual": "Manu-manong itakda ang lokasyon",
+    "choose_location": "Pumili ng lokasyon"
   },
   "hu": {
     "map_style_auto": "Az alkalmazás témája szerint",
@@ -225,7 +227,8 @@
     "map_style_auto": "Lean téama an aip",
     "map_style": "Stíl léarscáile",
     "auto_theme_geo": "De réir suímh",
-    "auto_theme_geo_manual": "Socraigh suíomh de láimh"
+    "auto_theme_geo_manual": "Socraigh suíomh de láimh",
+    "choose_location": "Roghnaigh suíomh"
   },
   "nb": {
     "map_style_auto": "Følg appens tema",
@@ -252,6 +255,7 @@
     "map_style_auto": "செயலியின் தீமைப் பின்பற்று",
     "map_style": "வரைபடப் பாணி",
     "auto_theme_geo": "இருப்பிடத்தின் அடிப்படையில்",
-    "auto_theme_geo_manual": "இருப்பிடத்தைக் கைமுறையாக அமைக்கவும்"
+    "auto_theme_geo_manual": "இருப்பிடத்தைக் கைமுறையாக அமைக்கவும்",
+    "choose_location": "இருப்பிடத்தைத் தேர்ந்தெடுக்கவும்"
   }
 }
