@@ -28,6 +28,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.TLObject;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -345,12 +346,20 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                         }
                     }
 
-                    final TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
-                    req.channel = MessagesController.getInstance(currentAccount).getInputChannel(channel_id);
-                    for (int i = 10; i >= 0; --i) {
-                        final int id = message_id - i;
-                        if (id >= 0)
-                            req.id.add(id);
+                    final TLObject req;
+                    if (message_id <= 0) {
+                        final TLRPC.TL_messages_getHistory history = new TLRPC.TL_messages_getHistory();
+                        history.peer = MessagesController.getInstance(currentAccount).getInputPeer(-channel_id);
+                        history.limit = 10;
+                        req = history;
+                    } else {
+                        final TLRPC.TL_channels_getMessages byId = new TLRPC.TL_channels_getMessages();
+                        byId.channel = MessagesController.getInstance(currentAccount).getInputChannel(channel_id);
+                        for (int i = 10; i >= 0; --i) {
+                            final int id = message_id - i;
+                            if (id > 0) byId.id.add(id);
+                        }
+                        req = byId;
                     }
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
                         if (response instanceof TLRPC.messages_Messages) {
@@ -362,9 +371,10 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
                             if (thisSearchId != searchId) return;
 
+                            res.messages.removeIf(message -> message == null || message instanceof TLRPC.TL_messageEmpty);
                             if (!res.messages.isEmpty()) {
                                 messageObjects.clear();
-                                Collections.sort(messages, Comparator.comparingInt(msg -> msg.id));
+                                Collections.sort(res.messages, Comparator.comparingInt(msg -> msg.id));
                                 final TLRPC.Message lastMessage = res.messages.get(res.messages.size() - 1);
                                 final long grouped_id = lastMessage.grouped_id;
                                 if (grouped_id != 0) {
@@ -377,10 +387,8 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                                     messageObjects.add(new MessageObject(currentAccount, lastMessage, false, true));
                                 }
 
-                                if (!messageObjects.isEmpty()) {
-                                    done(false);
-                                }
                             }
+                            done(false);
                         } else {
                             if (thisSearchId != searchId) return;
                             done(true);
