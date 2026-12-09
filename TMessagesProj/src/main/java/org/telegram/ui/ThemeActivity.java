@@ -13,6 +13,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.Manifest;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.TimePickerDialog;
@@ -24,6 +25,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Address;
 import android.location.Geocoder;
@@ -723,20 +725,37 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         chatAppearanceListState = layoutManager.onSaveInstanceState();
         int listIndex = root.indexOfChild(listView);
         chatAppearanceEditor = new ChatAppearanceEditor(root.getContext());
-        chatAppearanceEditor.updateInsets();
-        root.addView(chatAppearanceEditor, listIndex, LayoutHelper.createFrame(-1, -1));
-        root.removeView(listView);
-        if (simpleActionBar.getMenu() != null) simpleActionBar.getMenu().setVisibility(View.GONE);
+        ChatAppearanceEditor editor = chatAppearanceEditor;
+        editor.updateInsets();
+        editor.editorBackground.setAlpha(0);
+        root.addView(editor, listIndex + 1, LayoutHelper.createFrame(-1, -1));
         simpleActionBar.setTitleAnimated(getString(R.string.OriGramChatAppearance), true, 220);
-        chatAppearanceEditor.animateOpen(startY);
+        editor.animateOpen(startY);
+        // Fade the old screen into the editor's solid background before detaching its views.
+        editor.backgroundAnimator = ValueAnimator.ofInt(0, 255);
+        editor.backgroundAnimator.setDuration(300);
+        editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        editor.backgroundAnimator.addUpdateListener(animation -> {
+            if (chatAppearanceEditor == editor && !editor.closing) {
+                int alpha = (Integer) animation.getAnimatedValue();
+                editor.editorBackground.setAlpha(alpha);
+                if (alpha == 255 && listView.getParent() == root) {
+                    root.removeView(listView);
+                }
+            }
+        });
+        editor.backgroundAnimator.start();
     }
 
     private void closeChatAppearance(boolean animated) {
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing) return;
         editor.closing = true;
+        if (editor.backgroundAnimator != null) {
+            editor.backgroundAnimator.cancel();
+            editor.backgroundAnimator = null;
+        }
         if (simpleActionBar != null) {
-            if (simpleActionBar.getMenu() != null) simpleActionBar.getMenu().setVisibility(View.VISIBLE);
             if (animated) simpleActionBar.setTitleAnimated(getPersonalizationTitle(), false, 220);
             else simpleActionBar.setTitle(getPersonalizationTitle());
         }
@@ -800,6 +819,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final PeerColorActivity.ChangeNameColorCell nameCell;
+        final ColorDrawable editorBackground = new ColorDrawable();
+        ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
         final GradientDrawable previewBackground = new GradientDrawable();
         boolean closing;
@@ -963,7 +984,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void updateEditorColors() {
-            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+            int alpha = editorBackground.getAlpha();
+            editorBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+            editorBackground.setAlpha(alpha);
+            if (getBackground() != editorBackground) setBackground(editorBackground);
             panelBackground.setColor(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()));
             previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
             nameCell.set(getUserConfig().getCurrentUser());
