@@ -3654,6 +3654,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (simpleActionBar != null) simpleActionBar.setAlpha(1f);
         if (flagSecure != null) flagSecure.invalidate();
         resumeProfile(false);
+        // The early full-user request can finish before this fragment registers its observers.
+        // Start dependent data loads from the cached UserFull as well.
+        ensureProfileChannelMessage();
         logInstantProfile("views resumed");
         if (actionsView != null && transitionAnimationInProress) actionsView.startAnimatedActions();
         writeButtonSetBackground();
@@ -10936,11 +10939,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 updateAutoDeleteItem();
                 updateTtlIcon();
-                if (profileChannelMessageFetcher == null && !isSettings()) {
-                    profileChannelMessageFetcher = new ProfileChannelCell.ChannelMessageFetcher(currentAccount);
-                    profileChannelMessageFetcher.subscribe(() -> updateListAnimated(false));
-                    profileChannelMessageFetcher.fetch(userInfo);
-                }
+                ensureProfileChannelMessage();
                 if (!isSettings()) {
                     ProfileBirthdayEffect.BirthdayEffectFetcher oldFetcher = birthdayFetcher;
                     birthdayFetcher = ProfileBirthdayEffect.BirthdayEffectFetcher.of(currentAccount, userInfo, birthdayFetcher);
@@ -12250,6 +12249,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private boolean needInsetForStories() {
         return getMessagesController().getStoriesController().hasStories(getDialogId()) && !isTopic;
+    }
+
+    private void ensureProfileChannelMessage() {
+        if (isSettings() || userInfo == null || (userInfo.flags2 & 64) == 0) return;
+        if (profileChannelMessageFetcher == null
+                || profileChannelMessageFetcher.channel_id != userInfo.personal_channel_id
+                || profileChannelMessageFetcher.message_id != userInfo.personal_channel_message) {
+            profileChannelMessageFetcher = new ProfileChannelCell.ChannelMessageFetcher(currentAccount);
+        }
+        final ProfileChannelCell.ChannelMessageFetcher fetcher = profileChannelMessageFetcher;
+        if (fetcher.loading || fetcher.loaded) return;
+        fetcher.subscribe(() -> {
+            if (profileChannelMessageFetcher != fetcher) return;
+            updateListAnimated(false);
+        });
+        fetcher.fetch(userInfo);
     }
 
     public void setUserInfo(
