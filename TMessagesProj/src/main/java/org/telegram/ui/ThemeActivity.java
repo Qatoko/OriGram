@@ -3520,7 +3520,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                     Theme.switchThemeWithReveal(currentTheme, currentType == THEME_TYPE_NIGHT, accent.id, view1);
                                 }
                                 EmojiThemes.saveCustomTheme(currentTheme, accent.id);
-                                if (currentType != THEME_TYPE_NIGHT) Theme.turnOffAutoNight(ThemeActivity.this);
+                                // Changing the primary accent must not disable auto-theme.
                             } else {
                                 presentFragment(new ThemePreviewActivity(currentTheme, false, ThemePreviewActivity.SCREEN_TYPE_ACCENT_COLOR, accent.id >= 100, currentType == THEME_TYPE_NIGHT));
                             }

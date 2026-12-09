@@ -5554,13 +5554,8 @@ public class Theme {
                 themedWallpaper = null;
             }
             if (!nightTheme && previousTheme == null) {
-                isInNigthMode = false;
-                currentDayTheme = themeInfo;
-                if (isCurrentThemeNight()) {
-                    switchNightThemeDelay = 2000;
-                    lastDelayUpdateTime = SystemClock.elapsedRealtime();
-                    AndroidUtilities.runOnUIThread(Theme::checkAutoNightThemeConditions, 2100);
-                }
+                if (save) onPrimaryThemeApplied(themeInfo);
+                else currentDayTheme = themeInfo;
             }
             currentTheme = themeInfo;
             refreshThemeColors();
@@ -5666,13 +5661,8 @@ public class Theme {
                             themedWallpaperLink = null;
                         }
                         if (!nightTheme && previousTheme == null) {
-                            isInNigthMode = false;
-                            currentDayTheme = themeInfo;
-                            if (isCurrentThemeNight()) {
-                                switchNightThemeDelay = 2000;
-                                lastDelayUpdateTime = SystemClock.elapsedRealtime();
-                                AndroidUtilities.runOnUIThread(Theme::checkAutoNightThemeConditions, 2100);
-                            }
+                            if (save) onPrimaryThemeApplied(themeInfo);
+                            else currentDayTheme = themeInfo;
                         }
                         currentTheme = themeInfo;
                         refreshThemeColors();
@@ -5720,13 +5710,8 @@ public class Theme {
                 themedWallpaper = null;
             }
             if (!nightTheme && previousTheme == null) {
-                isInNigthMode = false;
-                currentDayTheme = themeInfo;
-                if (isCurrentThemeNight()) {
-                    switchNightThemeDelay = 2000;
-                    lastDelayUpdateTime = SystemClock.elapsedRealtime();
-                    AndroidUtilities.runOnUIThread(Theme::checkAutoNightThemeConditions, 2100);
-                }
+                if (save) onPrimaryThemeApplied(themeInfo);
+                else currentDayTheme = themeInfo;
             }
             currentTheme = themeInfo;
             refreshThemeColors();
@@ -6292,6 +6277,35 @@ public class Theme {
         }
     }
 
+    private static final Runnable recheckAutoThemeAfterPrimaryChange = () -> checkAutoNightThemeConditions(true);
+
+    private static void onPrimaryThemeApplied(ThemeInfo theme) {
+        ThemeInfo oldPrimary = currentDayTheme;
+        currentDayTheme = theme;
+        isInNigthMode = false;
+        saveAutoThemeActiveSlot(false);
+        if (selectedAutoNightType != AUTO_NIGHT_TYPE_NONE) {
+            if (switchDayRunnableScheduled) {
+                switchDayRunnableScheduled = false;
+                AndroidUtilities.cancelRunOnUIThread(switchDayBrightnessRunnable);
+            }
+            if (switchNightRunnableScheduled) {
+                switchNightRunnableScheduled = false;
+                AndroidUtilities.cancelRunOnUIThread(switchNightBrightnessRunnable);
+            }
+            // If the user picks their alternative as the new primary, swap slots.
+            if (currentNightTheme == theme && oldPrimary != null && oldPrimary != theme) {
+                currentNightTheme = oldPrimary;
+                saveAutoNightThemeConfig();
+            }
+            ensureDistinctAutoTheme();
+            switchNightThemeDelay = 2000;
+            lastDelayUpdateTime = SystemClock.elapsedRealtime();
+            AndroidUtilities.cancelRunOnUIThread(recheckAutoThemeAfterPrimaryChange);
+            AndroidUtilities.runOnUIThread(recheckAutoThemeAfterPrimaryChange, 2100);
+        }
+    }
+
     public static void ensureDistinctAutoTheme() {
         if (currentNightTheme != null && currentNightTheme != getCurrentTheme()) return;
         ThemeInfo fallback = themesDict.get("Dark Blue");
@@ -6326,6 +6340,7 @@ public class Theme {
                 lastBrightnessValue = Math.max(0f, Math.min(1f, (float) Math.ceil(9.9323f * Math.log(lux) + 27.059f) / 100.0f));
             }
             ambientBrightnessKnown = true;
+            if (switchNightThemeDelay > 0) return;
             if (shouldUseAlternativeForBrightness()) {
                 if (switchDayRunnableScheduled) {
                     switchDayRunnableScheduled = false;
@@ -6367,24 +6382,25 @@ public class Theme {
         checkAutoNightThemeConditions(false);
     }
 
+    public static void pauseAutoThemeSensor() {
+        if (switchNightRunnableScheduled) {
+            switchNightRunnableScheduled = false;
+            AndroidUtilities.cancelRunOnUIThread(switchNightBrightnessRunnable);
+        }
+        if (switchDayRunnableScheduled) {
+            switchDayRunnableScheduled = false;
+            AndroidUtilities.cancelRunOnUIThread(switchDayBrightnessRunnable);
+        }
+        ambientBrightnessKnown = false;
+        if (lightSensorRegistered && sensorManager != null) {
+            sensorManager.unregisterListener(ambientSensorListener);
+            lightSensorRegistered = false;
+        }
+    }
+
     public static void cancelAutoNightThemeCallbacks() {
         if (selectedAutoNightType != AUTO_NIGHT_TYPE_AUTOMATIC) {
-            if (switchNightRunnableScheduled) {
-                switchNightRunnableScheduled = false;
-                AndroidUtilities.cancelRunOnUIThread(switchNightBrightnessRunnable);
-            }
-            if (switchDayRunnableScheduled) {
-                switchDayRunnableScheduled = false;
-                AndroidUtilities.cancelRunOnUIThread(switchDayBrightnessRunnable);
-            }
-            if (lightSensorRegistered) {
-                ambientBrightnessKnown = false;
-                sensorManager.unregisterListener(ambientSensorListener, lightSensor);
-                lightSensorRegistered = false;
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("light sensor unregistered");
-                }
-            }
+            pauseAutoThemeSensor();
         }
     }
 
@@ -6426,13 +6442,13 @@ public class Theme {
         } else if (selectedAutoNightType == AUTO_NIGHT_TYPE_AUTOMATIC) {
             if (lightSensor == null) {
                 sensorManager = (SensorManager) ApplicationLoader.applicationContext.getSystemService(Context.SENSOR_SERVICE);
-                lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+                lightSensor = sensorManager == null ? null : sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
             }
-            if (!lightSensorRegistered && lightSensor != null && ambientSensorListener != null) {
-                sensorManager.registerListener(ambientSensorListener, lightSensor, 500000);
-                lightSensorRegistered = true;
+            if (!lightSensorRegistered && lightSensor != null && ambientSensorListener != null
+                    && !ApplicationLoader.mainInterfacePaused && ApplicationLoader.isScreenOn) {
+                lightSensorRegistered = sensorManager.registerListener(ambientSensorListener, lightSensor, 250000);
                 if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("light sensor registered");
+                    FileLog.d("light sensor registered: " + lightSensorRegistered);
                 }
             }
             if (!ambientBrightnessKnown) return 0;
@@ -6469,6 +6485,7 @@ public class Theme {
     }
 
     public static void checkAutoNightThemeConditions(boolean force) {
+        if (force) switchNightThemeDelay = 0;
         if (previousTheme != null || changingWallpaper) {
             return;
         }
@@ -6503,6 +6520,8 @@ public class Theme {
 
     public static void applyDayNightThemeMaybe(boolean night) {
         if (previousTheme != null) return;
+        if (selectedAutoNightType == AUTO_NIGHT_TYPE_AUTOMATIC && ApplicationLoader.mainInterfacePaused) return;
+        if (selectedAutoNightType == AUTO_NIGHT_TYPE_AUTOMATIC && switchNightThemeDelay > 0) return;
         if (selectedAutoNightType != AUTO_NIGHT_TYPE_NONE) ensureDistinctAutoTheme();
         ThemeInfo target = night ? currentNightTheme : getCurrentTheme();
         if (target == null) return;
