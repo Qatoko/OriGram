@@ -2119,10 +2119,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean sharedHandle = hasSharedAttachmentHandle();
                     final float handle = sharedHandle ? 0f : 1f - halfShown;
                     sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), false);
+                    final float statusFill = unifiedStatusBarFactor(m);
+                    if (statusFill > 0f) {
+                        unifiedStatusBarPaint.setColor(m.backgroundColor);
+                        unifiedStatusBarPaint.setAlpha(Math.round(Color.alpha(m.backgroundColor) * statusFill));
+                        canvas.drawRect(m.columnLeft, 0, m.columnRight, m.insetTop + dp(1), unifiedStatusBarPaint);
+                    }
                 }
                 super.dispatchDraw(canvas);
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
-                if (currentAttachLayout != null && hasSharedAttachmentHandle()) {
+                if (currentAttachLayout != null && hasSharedAttachmentHandle()
+                        && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
                     sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp));
                 }
                 drawEmojiPanelPlaceholder(canvas);
@@ -5657,6 +5664,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected int onSheetContentPreScroll(@NonNull View target, int dy) {
         if (dy >= 0) {
+            if (usesUnifiedMediaSheet(currentAttachLayout) && (target == currentAttachLayout.getKeyboardList()
+                    || currentAttachLayout == photoLayout && target == photoLayout.gridView)) {
+                stopMediaHeaderFling();
+                return consumeMediaExpansion(dy);
+            }
             return 0;
         }
         if (keyboardDragHid) {
@@ -5706,12 +5718,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * A layout switch starts: the tabs go over to the next layout's place, a pinning move of the list stops.
      */
     private void onLayoutSwitchStart() {
+        stopMediaHeaderFling();
         animateTabsFollow(nextAttachLayout);
         cancelKeyboardPin();
     }
 
     /** A layout switch ended: the tabs follow the layout shown; a keyboard up pins the sheet there too. */
     private void onLayoutSwitchEnd() {
+        if (!usesUnifiedMediaSheet(currentAttachLayout)) mediaSheetOffset = 0;
         if (tabsFollowAnimator == null && tabsFollowFraction != tabsFollowOf(currentAttachLayout)) {
             animateTabsFollow(currentAttachLayout);
         }
@@ -6793,6 +6807,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             applyHeaderPlacement(sheetMetrics);
         }
         updateSheetBackgroundHole();
+        updateUnifiedStatusBar();
         if (photoLayout != null && currentAttachLayout == photoLayout) {
             photoLayout.updateCameraPreviewVisibility();
         }
@@ -6832,7 +6847,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
             if (usesUnifiedMediaSheet(layout)) {
-                m.restTop[i] = Math.max(m.insetTop, m.restTop[i] - dp(12));
+                m.restTop[i] = Math.max(m.insetTop, m.restTop[i] - dp(12)) + mediaSheetOffset;
             }
         }
         m.sliding = nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview);
@@ -7017,8 +7032,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (m.switching && nextAttachLayout != null) {
             // both layouts ride the one edge: the current one from where it started, the next one from its own rest
-            setLayoutTranslationY(currentAttachLayout, m.sheetTop - m.switchFromEdge);
-            setLayoutTranslationY(nextAttachLayout, m.sheetTop - m.restTop[1]);
+            setLayoutTranslationY(currentAttachLayout, m.sheetTop - m.switchFromEdge
+                    + (usesUnifiedMediaSheet(currentAttachLayout) ? mediaSheetOffset : 0));
+            setLayoutTranslationY(nextAttachLayout, m.sheetTop - m.restTop[1]
+                    + (usesUnifiedMediaSheet(nextAttachLayout) ? mediaSheetOffset : 0));
+        } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
+            if (usesUnifiedMediaSheet(currentAttachLayout)) {
+                setLayoutTranslationY(currentAttachLayout, mediaSheetOffset);
+            }
+            if (usesUnifiedMediaSheet(nextAttachLayout)) {
+                setLayoutTranslationY(nextAttachLayout, mediaSheetOffset);
+            }
         }
         for (int a = 0; a < 2; a++) {
             final AttachAlertLayout layout = a == 0 ? currentAttachLayout : nextAttachLayout;
@@ -7232,6 +7256,34 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return readHeaderRowHeight();
     }
 
+    private final Paint unifiedStatusBarPaint = new Paint();
+    private Boolean unifiedStatusBarLight;
+
+    private boolean hasUnifiedStatusBar() {
+        return currentAttachLayout != null && (currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
+                && !inBubbleMode && (photoLayout == null || !photoLayout.cameraOpened);
+    }
+
+    private float unifiedStatusBarFactor(AttachSheetMetrics m) {
+        if (!hasUnifiedStatusBar() || m.insetTop <= 0 || !m.backgroundOpaque) return 0f;
+        final float distance = Math.max(0, m.sheetTop + containerView.getY() - m.insetTop);
+        return Math.max(0f, 1f - distance / dp(12));
+    }
+
+    private void updateUnifiedStatusBar() {
+        if (!hasUnifiedStatusBar()) {
+            unifiedStatusBarLight = null;
+            return;
+        }
+        final boolean light = unifiedStatusBarFactor(sheetMetrics) >= 0.5f
+                ? ColorUtils.calculateLuminance(sheetMetrics.backgroundColor) > 0.7f
+                : baseFragment != null && baseFragment.isLightStatusBar();
+        if (unifiedStatusBarLight == null || unifiedStatusBarLight != light) {
+            unifiedStatusBarLight = light;
+            AndroidUtilities.setLightStatusBar(this, light);
+        }
+    }
+
     /** Shared chrome for chat attachments, independent of how far the panel is expanded. */
     private boolean hasSharedAttachmentHandle() {
         return currentAttachLayout != null && (currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
@@ -7249,10 +7301,44 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return usesUnifiedMediaSheet(layout) ? dp(12) : 0;
     }
 
-    private int limitMediaHeaderTravel(int dy) {
-        // A handle fling changes the height; normal swipes on the grid scroll the media.
-        return dy > 0 ? Math.min(dy, Math.max(0,
-                Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop))) : dy;
+    // Extra downward displacement is independent of the RecyclerView's scroll position.
+    private float mediaSheetOffset;
+    private ValueAnimator mediaHeaderFling;
+
+    private void stopMediaHeaderFling() {
+        if (mediaHeaderFling != null) {
+            mediaHeaderFling.cancel();
+            mediaHeaderFling = null;
+        }
+    }
+
+    private void setMediaSheetOffset(float offset) {
+        if (mediaSheetOffset == offset) return;
+        mediaSheetOffset = offset;
+        if (containerView != null) {
+            computeSheetMetrics();
+            containerView.invalidate();
+        }
+    }
+
+    private int consumeMediaExpansion(int dy) {
+        if (dy <= 0 || mediaSheetOffset <= 0 || !usesUnifiedMediaSheet(currentAttachLayout)
+                || nextAttachLayout != null) return 0;
+        final int taken = Math.min(dy, Math.round(mediaSheetOffset));
+        setMediaSheetOffset(Math.max(0, mediaSheetOffset - taken));
+        return taken;
+    }
+
+    private void moveMediaHeader(RecyclerView list, int dy) {
+        if (dy < 0) {
+            final float room = Math.max(0, sheetMetrics.containerHeight - getHeaderRowHeight()
+                    - dp(120) - sheetMetrics.sheetTop);
+            setMediaSheetOffset(mediaSheetOffset + Math.min(-dy, room));
+        } else if (dy > 0) {
+            dy -= consumeMediaExpansion(dy);
+            final int remaining = Math.min(dy, Math.max(0, Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop)));
+            if (remaining > 0) list.scrollBy(0, remaining);
+        }
     }
 
     private VelocityTracker mediaHeaderVelocity;
@@ -7284,6 +7370,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         || event.getY() > m.headerRowTop + dp(6)) return false;
                 mediaHeaderList = currentAttachLayout == photoLayout ? photoLayout.gridView : currentAttachLayout.getKeyboardList();
                 if (mediaHeaderList == null) return false;
+                stopMediaHeaderFling();
+                finishOpenAnimationNow();
                 mediaHeaderList.stopScroll();
                 mediaHeaderY = event.getRawY();
                 mediaHeaderVelocity = VelocityTracker.obtain();
@@ -7292,11 +7380,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_MOVE:
                 if (mediaHeaderList == null) return false;
                 mediaHeaderVelocity.addMovement(event);
-                final int delta = limitMediaHeaderTravel((int) (mediaHeaderY - event.getRawY()));
+                final int delta = (int) (mediaHeaderY - event.getRawY());
                 mediaHeaderY = event.getRawY();
-                if (delta != 0) {
-                    mediaHeaderList.scrollBy(0, delta);
-                }
+                moveMediaHeader(mediaHeaderList, delta);
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
@@ -7305,9 +7391,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     mediaHeaderVelocity.addMovement(event);
                     mediaHeaderVelocity.computeCurrentVelocity(1000);
                     final float vy = -mediaHeaderVelocity.getYVelocity();
-                    final int travel = limitMediaHeaderTravel(Math.round(OriGramSheetMotion.projectedTravel(vy)));
-                    if (travel != 0) mediaHeaderList.smoothScrollBy(0, travel,
-                            OriGramSheetMotion.flingDuration(Math.abs(travel), vy), CubicBezierInterpolator.EASE_OUT_QUINT);
+                    final int travel = Math.round(OriGramSheetMotion.projectedTravel(vy));
+                    if (travel != 0) {
+                        final RecyclerView list = mediaHeaderList;
+                        final int[] previous = {0};
+                        mediaHeaderFling = ValueAnimator.ofInt(0, travel);
+                        mediaHeaderFling.setDuration(OriGramSheetMotion.flingDuration(Math.abs(travel), vy));
+                        mediaHeaderFling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                        mediaHeaderFling.addUpdateListener(animation -> {
+                            if (nextAttachLayout != null || !usesUnifiedMediaSheet(currentAttachLayout)) return;
+                            final int next = (Integer) animation.getAnimatedValue();
+                            moveMediaHeader(list, next - previous[0]);
+                            previous[0] = next;
+                        });
+                        mediaHeaderFling.start();
+                    }
                 }
                 releaseMediaHeaderDrag();
                 return true;
@@ -7573,7 +7671,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
             }
 
-            if (baseFragment != null) {
+            if (baseFragment != null && !hasUnifiedStatusBar()) {
                 if (show) {
                     AndroidUtilities.setLightStatusBar(this, isLightStatusBar());
                 } else {
@@ -7828,6 +7926,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        stopMediaHeaderFling();
+        releaseMediaHeaderDrag();
+        mediaSheetOffset = 0;
+        unifiedStatusBarLight = null;
         // 1. animators
         if (viewChangeAnimator != null) {
             final Object animator = viewChangeAnimator;
@@ -9090,6 +9192,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void dismiss() {
+        stopMediaHeaderFling();
         releaseMediaHeaderDrag();
         if (currentAttachLayout.onDismiss() || isDismissed()) {
             return;
