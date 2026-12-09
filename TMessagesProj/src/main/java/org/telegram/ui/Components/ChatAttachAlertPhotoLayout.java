@@ -4325,6 +4325,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
         ignoreLayout = true;
+        final int sheetReserve = parentAlert.getMediaSheetReserve(this);
+        ((FrameLayout.LayoutParams) getLayoutParams()).topMargin = sheetReserve;
         int oldItemsPerRow = itemsPerRow;
         if (parentAlert.isLargeScreen()) {
             itemsPerRow = 4;
@@ -4357,7 +4359,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final int insetsTop = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();
         final int insetsBottom = parentAlert.getSafeInsetBottom();
 
-        int newSize = Math.max(0, availableHeight - contentSize - insetsTop - insetsBottom - dp(12) + dp(6));
+        int newSize = Math.max(0, availableHeight - sheetReserve - contentSize - insetsTop - insetsBottom - dp(12) + dp(6));
         if (gridExtraSpace != newSize) {
             gridExtraSpace = newSize;
             adapter.notifyDataSetChanged();
@@ -4371,6 +4373,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         paddingTop += insetsTop;
         paddingTop -= dp(52);
         paddingTop += listAdditionalH;
+        paddingTop -= sheetReserve;
         if (paddingTop < 0) {
             paddingTop = 0;
         }
