@@ -376,16 +376,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private class AppearanceSlider extends LinearLayout implements Theme.Colorable {
         private final int min, max;
         private final boolean font;
+        private final boolean brightness;
         private final String title;
         private final Slider slider;
         private final StepButton previous, next;
 
         AppearanceSlider(Context context, boolean font) {
+            this(context, font, false);
+        }
+
+        AppearanceSlider(Context context, boolean font, boolean brightness) {
             super(context);
             this.font = font;
+            this.brightness = brightness;
             min = font ? 12 : 0;
-            max = font ? 30 : 17;
-            title = getString(font ? R.string.TextSizeHeader : R.string.BubbleRadius);
+            max = brightness ? 100 : font ? 30 : 17;
+            title = getString(brightness ? R.string.OriGramAutoThemeBrightnessThreshold : font ? R.string.TextSizeHeader : R.string.BubbleRadius);
             setOrientation(HORIZONTAL);
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             setGravity(Gravity.CENTER_VERTICAL);
@@ -400,13 +406,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         int current() {
-            return Math.max(min, Math.min(max, font ? SharedConfig.fontSize : SharedConfig.bubbleRadius));
+            return Math.max(min, Math.min(max, brightness ? Math.round(Theme.autoNightBrighnessThreshold * 100f) : font ? SharedConfig.fontSize : SharedConfig.bubbleRadius));
         }
 
         void change(int requested) {
             int value = Math.max(min, Math.min(max, requested));
             if (value != current()) {
-                if (font) setFontSize(value);
+                if (brightness) {
+                    Theme.autoNightBrighnessThreshold = value / 100f;
+                    Theme.checkAutoNightThemeConditions(true);
+                } else if (font) setFontSize(value);
                 else setBubbleRadius(value, false);
             }
             reload();
@@ -532,7 +541,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
 
             void reload() {
-                String displayed = String.valueOf(current());
+                String displayed = current() + (brightness ? "%" : "");
                 if (!TextUtils.equals(value.getText(), displayed)) value.setText(displayed);
                 invalidate();
             }
@@ -619,7 +628,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(info);
                 info.setClassName("android.widget.SeekBar");
-                info.setContentDescription(title + ": " + current());
+                info.setContentDescription(title + ": " + current() + (brightness ? "%" : ""));
                 info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
                         AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min, max, current()));
                 if (current() > min) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
@@ -4033,9 +4042,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setRowBackground(View row) {
-            row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
+            ThemeBind.selectorBackground(row, Theme.createSimpleSelectorRoundRectDrawable(dp(12),
                     Theme.getColor(Theme.key_dialogBackground, getResourceProvider()),
-                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
+                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000),
+                    ThemeBind.of(Theme.key_dialogBackground), ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         }
 
         private void saveAndApply() {
@@ -4093,20 +4103,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     addTimeRow(false);
                 }
             } else if (mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC) {
-                addHeader(R.string.AutoNightBrightness);
-                TextInfoPrivacyCell info = new TextInfoPrivacyCell(context);
-                info.setText(brightnessInfo());
-                BrightnessControlCell slider = new ThemedBrightnessControlCell(context, BrightnessControlCell.TYPE_DEFAULT) {
-                    @Override
-                    protected void didChangedValue(float value) {
-                        Theme.autoNightBrighnessThreshold = value;
-                        info.setText(brightnessInfo());
-                        Theme.checkAutoNightThemeConditions(true);
-                    }
-                };
-                slider.setProgress(Theme.autoNightBrighnessThreshold);
-                details.addView(slider, LayoutHelper.createLinear(-1, -2));
-                details.addView(info, LayoutHelper.createLinear(-1, -2));
+                AppearanceSlider slider = new AppearanceSlider(context, false, true);
+                details.addView(slider, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
             }
 
             addHeader(R.string.AutoNightPreferred);
@@ -4137,11 +4135,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             accentContainer.setOrientation(LinearLayout.VERTICAL);
             details.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
             refreshAccents();
-        }
-
-        private CharSequence brightnessInfo() {
-            return LocaleController.formatString("AutoNightBrightnessInfo", R.string.AutoNightBrightnessInfo,
-                    (int) (Theme.autoNightBrighnessThreshold * 100));
         }
 
         private String timeText(int minutes) {
