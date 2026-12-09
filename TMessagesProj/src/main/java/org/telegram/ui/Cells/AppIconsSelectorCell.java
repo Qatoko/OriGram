@@ -62,6 +62,8 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
     private List<LauncherIconController.LauncherIcon> availableIcons = new ArrayList<>();
     private LinearLayoutManager linearLayoutManager;
     private int currentAccount;
+    private Runnable cancelIconLookup = () -> {};
+    private int iconLookupGeneration;
     private final Runnable iconProgressChanged = () -> {
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).invalidate();
     };
@@ -100,6 +102,8 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
             }
         });
         setOnItemClickListener((view, position) -> {
+            cancelIconLookup.run();
+            final int generation = ++iconLookupGeneration;
             if (position >= 0 && position < CUSTOM_ICON_COUNT) {
                 if (fragment instanceof ThemeActivity) {
                     ((ThemeActivity) fragment).chooseCustomAppIcon();
@@ -113,14 +117,30 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
                 return;
             }
             if (isSelectedIcon(icon)) return;
-            org.telegram.ui.Components.ItemOptions menu = org.telegram.ui.Components.ItemOptions.makeOptions(fragment, view)
-                    .setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
             if (OriGramSystemIconInstaller.isIconDownloading(icon)) {
-                menu.add(LocaleController.getString(R.string.Cancel), () -> OriGramSystemIconInstaller.cancelIcon(icon));
-            } else {
-                menu.add(LocaleController.getString(R.string.Apply), () -> OriGramSystemIconInstaller.request(fragment, currentAccount, icon));
+                org.telegram.ui.Components.ItemOptions.makeOptions(fragment, view)
+                        .setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)
+                        .add(LocaleController.getString(R.string.Cancel), () -> OriGramSystemIconInstaller.cancelIcon(icon))
+                        .show();
+                return;
             }
-            menu.show();
+            cancelIconLookup = OriGramSystemIconInstaller.previewIcon(fragment, currentAccount, icon, offer -> {
+                if (generation != iconLookupGeneration || !isAttachedToWindow()
+                        || !view.isAttachedToWindow() || view.getParent() != this
+                        || !(view instanceof IconHolderView) || ((IconHolderView) view).boundIcon != icon
+                        || fragment.isPaused() || fragment.getParentActivity() == null) return;
+                org.telegram.ui.Components.ItemOptions menu = org.telegram.ui.Components.ItemOptions.makeOptions(fragment, view)
+                        .setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
+                if (offer == null) {
+                    menu.addText(LocaleController.getString(R.string.Unavailable), 16);
+                } else {
+                    menu.addText(org.telegram.messenger.OriGramSettingsStrings.ogText("apk_size",
+                            AndroidUtilities.formatFileSize(offer.getSize())), 14);
+                    menu.add(LocaleController.getString(R.string.Cancel), () -> {});
+                    menu.add(LocaleController.getString(R.string.WebDownloadAlertYes), offer::download);
+                }
+                menu.show();
+            });
         });
         updateIconsVisibility();
     }
@@ -172,6 +192,9 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
 
     @Override
     protected void onDetachedFromWindow() {
+        ++iconLookupGeneration;
+        cancelIconLookup.run();
+        cancelIconLookup = () -> {};
         super.onDetachedFromWindow();
 
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.premiumStatusChangedGlobal);

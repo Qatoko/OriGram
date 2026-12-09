@@ -314,7 +314,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private BaseFragment fragment;
     private UpdateOffer displayedOffer;
     private boolean iconFallback;
-    private boolean iconChange;
+    private boolean iconChange, iconStarted;
+    private java.util.function.Consumer<IconOffer> iconPreviewCallback;
     private int downloadPercent;
     private File readyUpdateFile;
     private String downloadMessage, downloadAmount = "—", downloadSpeedText = "—", downloadRemaining = "—";
@@ -433,7 +434,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean isIconDownloading(LauncherIconController.LauncherIcon icon) {
-        return active != null && active.iconChange && !active.closed && active.downloadIcon == icon;
+        return active != null && active.iconChange && active.iconStarted && !active.closed && active.downloadIcon == icon;
     }
 
     public static boolean isIconReady(LauncherIconController.LauncherIcon icon) {
@@ -449,29 +450,88 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static void request(BaseFragment fragment, int account, LauncherIconController.LauncherIcon icon) {
-        Activity activity = fragment.getParentActivity();
-        if (activity == null || activity.isFinishing() || icon.key.startsWith("Telegram")) return;
-        if (active != null && active.backgroundCheck) active.close(true);
-        if (active != null) {
-            if (isIconDownloading(icon)) {
-                active.fragment = fragment;
-                if (isIconReady(icon)) active.installReadyUpdate();
-            } else {
-                android.widget.Toast.makeText(activity, ogText("busy"), android.widget.Toast.LENGTH_SHORT).show();
-            }
-            return;
+        if (isIconReady(icon)) {
+            active.fragment = fragment;
+            active.installReadyUpdate();
         }
-        if (LauncherIconController.getSystemIcon() == icon) return;
-        active = new OriGramSystemIconInstaller(fragment, account, icon, null);
-        active.iconChange = true;
-        active.start();
+    }
+
+    /** A catalog result is not a download. Retain the exact source document
+     * only in the contextual menu, and acquire the global operation on confirmation. */
+    public static final class IconOffer {
+        private final OriGramSystemIconInstaller operation;
+        private final TLRPC.Message message;
+        private final TLRPC.Document document;
+        private final long sourceUserId;
+
+        private IconOffer(OriGramSystemIconInstaller operation, TLRPC.Message message, TLRPC.Document document) {
+            this.operation = operation;
+            this.message = message;
+            this.document = document;
+            sourceUserId = UserConfig.getInstance(operation.account).getClientUserId();
+        }
+
+        public long getSize() {
+            return document.size;
+        }
+
+        public void download() {
+            Activity activity = operation.fragment.getParentActivity();
+            if (operation.closed || operation.iconStarted || activity == null || activity.isFinishing()
+                    || operation.fragment.isPaused()
+                    || LauncherIconController.getSystemIcon() == operation.icon) return;
+            if (!isSameAccount(operation.account, sourceUserId)) {
+                OriGramSystemIconInstaller.message(operation.fragment, R.string.OriGramSystemIconUnavailable);
+                return;
+            }
+            if (active != null && active.backgroundCheck) active.close(true);
+            if (active != null && active.iconChange && !active.iconStarted) active.close(false);
+            if (active != null) {
+                android.widget.Toast.makeText(activity, ogText("busy"), android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            active = operation;
+            operation.iconStarted = true;
+            notifyUpdateListeners();
+            operation.load(message, document);
+        }
+    }
+
+    public static Runnable previewIcon(BaseFragment fragment, int account, LauncherIconController.LauncherIcon icon,
+                                       java.util.function.Consumer<IconOffer> callback) {
+        Activity activity = fragment.getParentActivity();
+        if (activity == null || activity.isFinishing() || icon.key.startsWith("Telegram")
+                || LauncherIconController.getSystemIcon() == icon) return () -> {};
+        if (active != null && active.backgroundCheck) active.close(true);
+        if (active != null && active.iconChange && (!active.iconStarted || active.readyUpdateFile != null)) {
+            active.close(false);
+        }
+        if (active != null) {
+            android.widget.Toast.makeText(activity, ogText("busy"), android.widget.Toast.LENGTH_SHORT).show();
+            return () -> {};
+        }
+        OriGramSystemIconInstaller operation = new OriGramSystemIconInstaller(fragment, account, icon, null);
+        active = operation;
+        operation.iconChange = true;
+        operation.iconPreviewCallback = callback;
+        operation.start();
+        return () -> {
+            if (active == operation && !operation.iconStarted) operation.close(false);
+        };
     }
 
     private void iconOffer(TLRPC.Message item, TLRPC.Document candidate) {
         if (closed) return;
+        if (candidate == null || candidate.size <= 0) {
+            fail(R.string.OriGramSystemIconUnavailable);
+            return;
+        }
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         checkingCatalog = false;
-        load(item, candidate);
+        java.util.function.Consumer<IconOffer> callback = iconPreviewCallback;
+        iconPreviewCallback = null;
+        if (active == this) active = null;
+        if (callback != null) callback.accept(new IconOffer(this, item, candidate));
     }
 
     private static String apkName(String version, String commit, LauncherIconController.LauncherIcon icon) {
@@ -1083,6 +1143,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void fail(int res) {
+        if (iconChange && !iconStarted) {
+            java.util.function.Consumer<IconOffer> callback = iconPreviewCallback;
+            close(false);
+            if (callback != null) callback.accept(null);
+            return;
+        }
         if (checkingCatalog && !iconChange) {
             completeCatalog(UPDATE_ERROR);
         }
@@ -1098,6 +1164,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         if (active == this) active = null;
         checkingCatalog = false;
+        iconPreviewCallback = null;
         removeObservers();
         if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
         if (cancel && document != null) {
