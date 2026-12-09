@@ -961,24 +961,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return;
         }
 
-        // Phase one: move the preview back and slide the controls out while the
-        // personalization list stays completely covered (and detached).
+        // Restore the destination before moving the preview. The editor covers
+        // the list completely until the final crossfade.
         editor.editorBackground.setAlpha(255);
+        restoreList.run();
+        listView.setAlpha(0f);
         final float panelStart = editor.panel.getTranslationY();
         final float panelEnd = editor.panel.getHeight();
         final float previewStart = editor.previewViewport.getTranslationY();
-        final float previewEnd = editor.originalPreviewY < 0 ? previewStart
-                : editor.originalPreviewY - (editor.previewArea.getTop() + editor.previewViewport.getTop());
         final float panelAlpha = editor.panel.getAlpha();
         final float previewAlpha = editor.previewViewport.getAlpha();
 
         Runnable revealList = () -> {
             if (chatAppearanceEditor != editor || editor.getParent() != root) return;
-            restoreList.run();
+            listView.setAlpha(1f);
             if (simpleActionBar != null) {
                 simpleActionBar.setTitleAnimated(getPersonalizationTitle(), false, 220);
             }
-            // Phase two: reveal the list only after its restored layout is ready.
+            // Phase two: crossfade into the already measured destination.
             Runnable fade = () -> {
                 if (chatAppearanceEditor != editor || editor.getParent() != root) return;
                 editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
@@ -1014,27 +1014,64 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             root.invalidate();
         };
-        editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
-        editor.backgroundAnimator.setDuration(240);
-        editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        editor.backgroundAnimator.addUpdateListener(animation -> {
-            float progress = (Float) animation.getAnimatedValue();
-            editor.panel.setTranslationY(panelStart + (panelEnd - panelStart) * progress);
-            editor.panel.setAlpha(panelAlpha * (1f - progress));
-            editor.previewViewport.setTranslationY(previewStart + (previewEnd - previewStart) * progress);
-        });
-        editor.backgroundAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
-            boolean cancelled;
+        // Wait for the restored RecyclerView to settle. On a first attachment,
+        // its section decoration / measured row sizes may need another pass.
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            int passes;
+            float lastTarget = Float.NaN;
+
             @Override
-            public void onAnimationCancel(android.animation.Animator animation) {
-                cancelled = true;
-            }
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (!cancelled && chatAppearanceEditor == editor) revealList.run();
+            public boolean onPreDraw() {
+                if (chatAppearanceEditor != editor || editor.getParent() != root || !root.isAttachedToWindow()) {
+                    if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
+                    return true;
+                }
+                if (listView.getItemAnimator() != null) listView.getItemAnimator().endAnimations();
+                RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
+                float target = previewStart;
+                boolean ready = holder != null && !listView.isLayoutRequested() && !listView.hasPendingAdapterUpdates();
+                if (ready) {
+                    int[] destination = new int[2];
+                    int[] source = new int[2];
+                    holder.itemView.getLocationOnScreen(destination);
+                    editor.previewViewport.getLocationOnScreen(source);
+                    target = editor.previewViewport.getTranslationY() + destination[1] - source[1];
+                }
+                passes++;
+                boolean stable = ready && !Float.isNaN(lastTarget) && Math.abs(lastTarget - target) < 1f;
+                lastTarget = ready ? target : Float.NaN;
+                if (!stable && passes < 5) {
+                    root.postInvalidateOnAnimation();
+                    return true;
+                }
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                // If the row is no longer visible, fade instead of moving toward a stale coordinate.
+                final float previewEnd = ready ? target : previewStart;
+                editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
+                editor.backgroundAnimator.setDuration(240);
+                editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                editor.backgroundAnimator.addUpdateListener(animation -> {
+                    float progress = (Float) animation.getAnimatedValue();
+                    editor.panel.setTranslationY(panelStart + (panelEnd - panelStart) * progress);
+                    editor.panel.setAlpha(panelAlpha * (1f - progress));
+                    editor.previewViewport.setTranslationY(previewStart + (previewEnd - previewStart) * progress);
+                });
+                editor.backgroundAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                    boolean cancelled;
+                    @Override
+                    public void onAnimationCancel(android.animation.Animator animation) {
+                        cancelled = true;
+                    }
+                    @Override
+                    public void onAnimationEnd(android.animation.Animator animation) {
+                        if (!cancelled && chatAppearanceEditor == editor) revealList.run();
+                    }
+                });
+                editor.backgroundAnimator.start();
+                return true;
             }
         });
-        editor.backgroundAnimator.start();
+        root.postInvalidateOnAnimation();
     }
 
     @Override
@@ -1499,9 +1536,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private class ChatAppearanceHeaderCell extends HeaderCell {
         ChatAppearanceHeaderCell(Context context) {
-            super(context);
+            super(context, Theme.key_windowBackgroundWhiteBlueHeader, 20, 0, false,
+                    ThemeActivity.this.getResourceProvider());
+            setHeight(34);
             setText(getString(R.string.OriGramChatAppearance));
             getTextView().setGravity(Gravity.CENTER);
+            getTextView().setIncludeFontPadding(false);
         }
     }
 
@@ -1658,6 +1698,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             createNewThemeRow = rowCount++;
             themeInfoRow = rowCount++;
 
+            appIconHeaderRow = rowCount++;
+            appIconSelectorRow = rowCount++;
+            appIconShadowRow = rowCount++;
+
             chatAppearanceHeaderRow = rowCount++;
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
@@ -1666,18 +1710,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
 
-            appIconHeaderRow = rowCount++;
-            appIconSelectorRow = rowCount++;
-            appIconShadowRow = rowCount++;
-
             swipeGestureHeaderRow = rowCount++;
             swipeGestureRow = rowCount++;
             swipeGestureInfoRow = rowCount++;
 
             nightThemeRow = rowCount++;
             browserRow = rowCount++;
-            liteModeRow = rowCount++;
-            stickersRow = rowCount++;
             if (org.telegram.ui.Dictation.DictationAsr.isSupported()) speechRow = rowCount++; // [DICTATION] only with the server's models
             stickersSectionRow = rowCount++;
 
@@ -3780,7 +3818,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                         checkCell.setTextAndValueAndIconAndCheck(getString("AutoNightTheme", R.string.AutoNightTheme), value, R.drawable.menu_night_mode_24, enabled, 0, false, true);
                     } else if (position == browserRow) {
-                        checkCell.setTextAndValueAndIconAndCheck(getString(R.string.InappBrowser), getString(R.string.InappBrowserInfo), R.drawable.msg2_language, getMessagesController().isWebBrowserInAppEnabled(), 0, false, true);
+                        checkCell.setTextAndValueAndIconAndCheck(getString(R.string.InappBrowser), getString(R.string.InappBrowserInfo), R.drawable.msg2_language, getMessagesController().isWebBrowserInAppEnabled(), 0, false, speechRow >= 0);
                     }
                     break;
                 }
