@@ -1930,6 +1930,8 @@ public class Theme {
     private static boolean ambientBrightnessKnown;
     private static final float ORIGRAM_AUTO_THEME_HYSTERESIS = 0.03f;
     private static final String ORIGRAM_AUTO_THEME_ALTERNATIVE_ACTIVE = "oriGramAutoThemeAlternativeActive";
+    private static final String ORIGRAM_SYSTEM_THEME_BASELINE = "oriGramSystemThemeBaseline";
+    private static int systemThemeBaseline = Configuration.UI_MODE_NIGHT_UNDEFINED;
     private static long lastThemeSwitchTime;
     private static boolean switchDayRunnableScheduled;
     private static boolean switchNightRunnableScheduled;
@@ -4061,6 +4063,9 @@ public class Theme {
             }
 
             selectedAutoNightType = preferences.getInt("selectedAutoNightType", Build.VERSION.SDK_INT >= 29 ? AUTO_NIGHT_TYPE_SYSTEM : AUTO_NIGHT_TYPE_NONE);
+            systemThemeBaseline = selectedAutoNightType == AUTO_NIGHT_TYPE_SYSTEM
+                    ? preferences.getInt(ORIGRAM_SYSTEM_THEME_BASELINE, Configuration.UI_MODE_NIGHT_UNDEFINED)
+                    : Configuration.UI_MODE_NIGHT_UNDEFINED;
             autoNightScheduleByLocation = preferences.getBoolean("autoNightScheduleByLocation", false);
             autoNightBrighnessThreshold = preferences.getFloat("autoNightBrighnessThreshold", 0.25f);
             autoNightDayStartTime = preferences.getInt("autoNightDayStartTime", 22 * 60);
@@ -4173,9 +4178,34 @@ public class Theme {
     private static Method StateListDrawable_getStateDrawableMethod;
     private static Field BitmapDrawable_mColorFilter;
 
+    private static int getSystemThemeMode() {
+        return ApplicationLoader.applicationContext.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+    }
+
+    private static boolean isKnownSystemThemeMode(int mode) {
+        return mode == Configuration.UI_MODE_NIGHT_NO || mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    public static void setAutoNightType(int mode) {
+        if (selectedAutoNightType != mode) {
+            systemThemeBaseline = mode == AUTO_NIGHT_TYPE_SYSTEM
+                    ? getSystemThemeMode() : Configuration.UI_MODE_NIGHT_UNDEFINED;
+        }
+        selectedAutoNightType = mode;
+        if (mode != AUTO_NIGHT_TYPE_NONE) ensureDistinctAutoTheme();
+        saveAutoNightThemeConfig();
+    }
+
     public static void saveAutoNightThemeConfig() {
         SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
         editor.putInt("selectedAutoNightType", selectedAutoNightType);
+        if (selectedAutoNightType == AUTO_NIGHT_TYPE_SYSTEM) {
+            if (!isKnownSystemThemeMode(systemThemeBaseline)) systemThemeBaseline = getSystemThemeMode();
+            if (isKnownSystemThemeMode(systemThemeBaseline)) editor.putInt(ORIGRAM_SYSTEM_THEME_BASELINE, systemThemeBaseline);
+        } else {
+            systemThemeBaseline = Configuration.UI_MODE_NIGHT_UNDEFINED;
+            editor.remove(ORIGRAM_SYSTEM_THEME_BASELINE);
+        }
         if (selectedAutoNightType == AUTO_NIGHT_TYPE_NONE) editor.putBoolean(ORIGRAM_AUTO_THEME_ALTERNATIVE_ACTIVE, false);
         editor.putBoolean("autoNightScheduleByLocation", autoNightScheduleByLocation);
         editor.putFloat("autoNightBrighnessThreshold", autoNightBrighnessThreshold);
@@ -6462,15 +6492,15 @@ public class Theme {
                 }
             }
         } else if (selectedAutoNightType == AUTO_NIGHT_TYPE_SYSTEM) {
-            Configuration configuration = ApplicationLoader.applicationContext.getResources().getConfiguration();
-            int currentNightMode = configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            switch (currentNightMode) {
-                case Configuration.UI_MODE_NIGHT_NO:
-                case Configuration.UI_MODE_NIGHT_UNDEFINED:
-                    return 1;
-                case Configuration.UI_MODE_NIGHT_YES:
-                    return 2;
+            int currentMode = getSystemThemeMode();
+            if (!isKnownSystemThemeMode(currentMode)) return 0;
+            // Migrate old installations, and initialize the reference state on first use.
+            if (!isKnownSystemThemeMode(systemThemeBaseline)) {
+                systemThemeBaseline = currentMode;
+                MessagesController.getGlobalMainSettings().edit()
+                        .putInt(ORIGRAM_SYSTEM_THEME_BASELINE, systemThemeBaseline).apply();
             }
+            return currentMode == systemThemeBaseline ? 1 : 2;
         } else if (selectedAutoNightType == AUTO_NIGHT_TYPE_NONE) {
             return 1;
         }

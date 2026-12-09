@@ -1765,11 +1765,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             bubbleRadiusInfoRow = rowCount++;
 
-            Theme.ThemeInfo themeInfo = Theme.getCurrentTheme();
-            Theme.ThemeAccent accent = themeInfo.getAccent(false);
-            if (themeInfo.themeAccents != null && !themeInfo.themeAccents.isEmpty() && accent != null && accent.id >= 100) {
-                editThemeRow = rowCount++;
-            }
             createNewThemeRow = rowCount++;
             lastShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_BASIC) {
@@ -1786,11 +1781,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             if (hasThemeAccents) {
                 themeAccentListRow = rowCount++;
-            }
-            Theme.ThemeInfo themeInfo = Theme.getCurrentTheme();
-            Theme.ThemeAccent accent = themeInfo.getAccent(false);
-            if (themeInfo.themeAccents != null && !themeInfo.themeAccents.isEmpty() && accent != null && accent.id >= 100) {
-                editThemeRow = rowCount++;
             }
             createNewThemeRow = rowCount++;
             themeInfoRow = rowCount++;
@@ -2530,10 +2520,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (LocaleController.isRTL && x <= dp(76) || !LocaleController.isRTL && x >= view.getMeasuredWidth() - dp(76)) {
                     NotificationsCheckCell checkCell = (NotificationsCheckCell) view;
                     if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE) {
-                        Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_AUTOMATIC;
+                        Theme.setAutoNightType(Theme.AUTO_NIGHT_TYPE_AUTOMATIC);
                         checkCell.setChecked(true);
                     } else {
-                        Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
+                        Theme.setAutoNightType(Theme.AUTO_NIGHT_TYPE_NONE);
                         checkCell.setChecked(false);
                     }
                     Theme.saveAutoNightThemeConfig();
@@ -2568,14 +2558,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE) {
                     return;
                 }
-                Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
+                Theme.setAutoNightType(Theme.AUTO_NIGHT_TYPE_NONE);
                 updateRows(true);
                 Theme.checkAutoNightThemeConditions();
             } else if (position == nightScheduledRow) {
                 if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SCHEDULED) {
                     return;
                 }
-                Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_SCHEDULED;
+                Theme.setAutoNightType(Theme.AUTO_NIGHT_TYPE_SCHEDULED);
                 if (Theme.autoNightScheduleByLocation) {
                     updateSunTime(null, true);
                 }
@@ -2585,14 +2575,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_AUTOMATIC) {
                     return;
                 }
-                Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_AUTOMATIC;
+                Theme.setAutoNightType(Theme.AUTO_NIGHT_TYPE_AUTOMATIC);
                 updateRows(true);
                 Theme.checkAutoNightThemeConditions();
             } else if (position == nightSystemDefaultRow) {
                 if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM) {
                     return;
                 }
-                Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_SYSTEM;
+                Theme.setAutoNightType(Theme.AUTO_NIGHT_TYPE_SYSTEM);
                 updateRows(true);
                 Theme.checkAutoNightThemeConditions();
             } else if (position == scheduleLocationRow) {
@@ -4129,8 +4119,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 buttonRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
                 row.setOnClickListener(v -> {
                     if (Theme.selectedAutoNightType == mode) return;
-                    Theme.selectedAutoNightType = mode;
-                    if (mode != Theme.AUTO_NIGHT_TYPE_NONE) Theme.ensureDistinctAutoTheme();
+                    Theme.setAutoNightType(mode);
                     for (int j = 0; j < modeRows.length; j++) {
                         modeRows[j].updateColors();
                     }
