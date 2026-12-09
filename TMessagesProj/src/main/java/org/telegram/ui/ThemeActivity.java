@@ -638,12 +638,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private void drawAmbientProgress(Canvas canvas) {
                 if (ambientPosition <= 0f) return;
                 // Keep the live light indicator independent of the threshold fill.
-                // A short inset keeps both rounded ends inside the capsule corners.
-                final float left = dp(8), right = getWidth() - left;
+                // The right edge is on the SAME percentage scale as the fill.
+                // Only clip the extreme ends against the rounded capsule.
+                final float left = dp(4);
                 final float fraction = Math.max(0f, Math.min(1f, ambientPosition / 100f));
-                final float end = left + (right - left) * fraction;
+                final float end = Math.min(getWidth() - left, getWidth() * fraction);
+                if (end <= left) return;
                 final float halfHeight = dp(3) / 2f;
-                final float y = getHeight() - dp(6);
+                final float y = getHeight() - dp(8);
                 final float radius = Math.min(halfHeight, (end - left) / 2f);
                 paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
                 canvas.drawRoundRect(left, y - halfHeight, end, y + halfHeight, radius, radius, paint);
@@ -3136,6 +3138,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private Context mContext;
         private Theme.ThemeInfo currentTheme;
         private ArrayList<Theme.ThemeAccent> themeAccents;
+        private boolean initialScrollDone;
 
         ThemeAccentsListAdapter(Context context) {
             mContext = context;
@@ -3867,13 +3870,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_THEME_ACCENT_LIST: {
                     RecyclerListView accentsList = (RecyclerListView) holder.itemView;
                     ThemeAccentsListAdapter adapter = (ThemeAccentsListAdapter) accentsList.getAdapter();
+                    Theme.ThemeInfo target = currentType == THEME_TYPE_NIGHT ? Theme.getCurrentNightTheme() : Theme.getCurrentTheme();
+                    boolean center = !adapter.initialScrollDone || adapter.currentTheme != target;
                     adapter.notifyDataSetChanged();
-                    int pos = adapter.findCurrentAccent();
-                    if (pos == -1) {
-                        pos = adapter.getItemCount() - 1;
-                    }
-                    if (pos != -1) {
-                        ((LinearLayoutManager) accentsList.getLayoutManager()).scrollToPositionWithOffset(pos, listView.getMeasuredWidth() / 2 - dp(42));
+                    if (center) {
+                        adapter.initialScrollDone = true;
+                        int pos = adapter.findCurrentAccent();
+                        if (pos == -1) pos = adapter.getItemCount() - 1;
+                        if (pos >= 0) {
+                            ((LinearLayoutManager) accentsList.getLayoutManager()).scrollToPositionWithOffset(pos, listView.getMeasuredWidth() / 2 - dp(42));
+                        }
                     }
                     break;
                 }
@@ -4070,6 +4076,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private TextSettingsCell cityRow;
         private TextInfoPrivacyCell sunInfo;
         private LinearLayout accentContainer;
+        private android.widget.HorizontalScrollView accentScroll;
+        private LinearLayout accentSwatches;
+        private Theme.ThemeInfo renderedAccentTheme;
 
         AutoThemePanel(Context context) {
             this.context = context;
@@ -4252,15 +4261,50 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void refreshAccents() {
             if (accentContainer == null) return;
-            accentContainer.removeAllViews();
             Theme.ThemeInfo night = Theme.getCurrentNightTheme();
-            if (!night.hasAccentColors() || night.themeAccents == null || night.themeAccents.isEmpty()) return;
+            boolean sameTheme = renderedAccentTheme == night;
+            int oldScrollX = sameTheme && accentScroll != null ? accentScroll.getScrollX() : 0;
+            if (!night.hasAccentColors() || night.themeAccents == null || night.themeAccents.isEmpty()) {
+                accentContainer.removeAllViews();
+                accentScroll = null;
+                accentSwatches = null;
+                renderedAccentTheme = night;
+                return;
+            }
+            // Theme reveal sends themeAccentListUpdated even when no accent has changed.
+            // Reuse the current swatches instead of recreating and centering the carousel.
+            boolean reuse = sameTheme && accentScroll != null && accentScroll.getParent() == accentContainer
+                    && accentSwatches != null && accentSwatches.getChildCount() == night.themeAccents.size() + 1;
+            if (reuse) {
+                for (int i = 0; i < night.themeAccents.size(); i++) {
+                    View child = accentSwatches.getChildAt(i);
+                    if (!(child instanceof InnerAccentView) || ((InnerAccentView) child).currentAccent != night.themeAccents.get(i)) {
+                        reuse = false;
+                        break;
+                    }
+                }
+            }
+            if (reuse) {
+                for (int i = 0; i < night.themeAccents.size(); i++) {
+                    InnerAccentView swatch = (InnerAccentView) accentSwatches.getChildAt(i);
+                    if (swatch.checked != (night.currentAccentId == swatch.currentAccent.id)) swatch.updateCheckedState(true);
+                    else swatch.invalidate();
+                }
+                InnerCustomAccentView custom = (InnerCustomAccentView) accentSwatches.getChildAt(night.themeAccents.size());
+                custom.setTheme(night);
+                custom.invalidate();
+                return;
+            }
+            accentContainer.removeAllViews();
             android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context);
             scroll.setHorizontalScrollBarEnabled(false);
             LinearLayout accents = new LinearLayout(context);
             accents.setOrientation(LinearLayout.HORIZONTAL);
             scroll.addView(accents, new FrameLayout.LayoutParams(-2, -2));
             accentContainer.addView(scroll, LayoutHelper.createLinear(-1, 62));
+            accentScroll = scroll;
+            accentSwatches = accents;
+            renderedAccentTheme = night;
             for (Theme.ThemeAccent accent : night.themeAccents) {
                 InnerAccentView swatch = new InnerAccentView(context);
                 swatch.setThemeAndColor(night, accent);
@@ -4283,14 +4327,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     }
                 });
-                if (night.currentAccentId == accent.id) {
-                    scroll.post(() -> scroll.smoothScrollTo(Math.max(0, swatch.getLeft() - (scroll.getWidth() - swatch.getWidth()) / 2), 0));
+                if (!sameTheme && night.currentAccentId == accent.id) {
+                    scroll.post(() -> {
+                        if (accentScroll == scroll) scroll.scrollTo(Math.max(0, swatch.getLeft() - (scroll.getWidth() - swatch.getWidth()) / 2), 0);
+                    });
                 }
             }
             InnerCustomAccentView custom = new InnerCustomAccentView(context);
             custom.setTheme(night);
             accents.addView(custom, LayoutHelper.createLinear(62, 62));
             custom.setOnClickListener(v -> openAccentEditor(night, false));
+            if (sameTheme) {
+                scroll.post(() -> {
+                    if (accentScroll == scroll) scroll.scrollTo(oldScrollX, 0);
+                });
+            }
         }
 
         private void openAccentEditor(Theme.ThemeInfo night, boolean edit) {
