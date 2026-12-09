@@ -154,9 +154,6 @@ public class FileLoaderPriorityQueue {
             // the displaced operation (not cancel), then starts the new one.
             java.util.Collections.swap(allOperations, victimIndex, i);
             v9LastPreemption = now;
-            android.util.Log.i("OriGramDownload", "queue v=9.2 preempt account=" + currentAccount
-                    + " name=" + name + " fromRemaining=" + victimRemaining
-                    + " toRemaining=" + remaining);
             return;
         }
     }
@@ -345,34 +342,12 @@ public class FileLoaderPriorityQueue {
             v9Remaining.clear();
         }
         if (stable && !v9PreviousActive.equals(tmpListOperations)) {
-            int retained = 0;
-            for (FileLoadOperation operation : tmpListOperations) {
-                if (v9PreviousActive.contains(operation)) {
-                    retained++;
-                }
-            }
-            android.util.Log.i("OriGramDownload", "queue v=9 account=" + currentAccount + " name=" + name
-                    + " active=" + tmpListOperations.size() + " waiting=" + Math.max(0, allOperations.size() - tmpListOperations.size())
-                    + " retained=" + retained
-                    + " activeBytes=" + v9ActiveSizes(tmpListOperations, false)
-                    + " activeRemaining=" + v9ActiveSizes(tmpListOperations, true));
             v9PreviousActive.clear();
             v9PreviousActive.addAll(tmpListOperations);
         }
         for (int i = 0; i < tmpListOperations.size(); i++) {
             tmpListOperations.get(i).start();
         }
-    }
-
-    private static String v9ActiveSizes(ArrayList<FileLoadOperation> operations, boolean remaining) {
-        StringBuilder sizes = new StringBuilder();
-        for (FileLoadOperation operation : operations) {
-            if (sizes.length() != 0) {
-                sizes.append(',');
-            }
-            sizes.append(remaining ? operation.v9RemainingBytes() : operation.totalBytesCount);
-        }
-        return sizes.toString();
     }
 
     public boolean remove(FileLoadOperation operation) {
