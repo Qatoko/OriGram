@@ -532,7 +532,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private float ambientPosition = -1f;
             private int ambientTarget = -1;
             private ValueAnimator ambientAnimator;
-            private final Path ambientGuide = new Path();
 
             Slider(Context context) {
                 super(context);
@@ -546,7 +545,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 LinearLayout text = new LinearLayout(context);
                 text.setOrientation(VERTICAL);
                 text.setGravity(Gravity.CENTER);
-                text.setPadding(dp(12), dp(4), dp(12), dp(4));
+                text.setPadding(dp(12), dp(4), dp(12), dp(brightness ? 10 : 4));
                 text.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
                 addView(text, LayoutHelper.createFrame(-1, -2, Gravity.CENTER));
                 label = new TextView(context);
@@ -631,41 +630,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                     canvas.restore();
                 }
-                if (brightness && getWidth() > dp(32)) {
-                    drawAmbientGuide(canvas);
+                if (brightness && getWidth() > dp(16)) {
+                    drawAmbientProgress(canvas);
                 }
             }
 
-            private void drawAmbientGuide(Canvas canvas) {
-                final float left = dp(6), right = getWidth() - left;
-                final float top = dp(7), drop = dp(6);
-                final float bend = dp(10);
-                final int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-
-                // Quadratic end bends follow the capsule's rounded corners.
-                // The midpoint control X makes the curve parameter linear in X,
-                // so the dot can use exactly the same quadratic equation.
-                ambientGuide.rewind();
-                ambientGuide.moveTo(left, top + drop);
-                ambientGuide.quadTo(left + bend / 2f, top, left + bend, top);
-                ambientGuide.lineTo(right - bend, top);
-                ambientGuide.quadTo(right - bend / 2f, top, right, top + drop);
-
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(1.5f));
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setColor(Theme.multAlpha(ink, .24f));
-                canvas.drawPath(ambientGuide, paint);
-                paint.setStyle(Paint.Style.FILL);
-
-                if (ambientPosition >= 0f) {
-                    final float x = left + (right - left) * Math.max(0f, Math.min(1f, ambientPosition / 100f));
-                    final float edge = Math.min(x - left, right - x);
-                    final float curve = Math.max(0f, 1f - edge / bend);
-                    final float y = top + drop * curve * curve;
-                    paint.setColor(ink);
-                    canvas.drawCircle(x, y, dp(3), paint);
-                }
+            private void drawAmbientProgress(Canvas canvas) {
+                if (ambientPosition <= 0f) return;
+                // Keep the live light indicator independent of the threshold fill.
+                // A short inset keeps both rounded ends inside the capsule corners.
+                final float left = dp(8), right = getWidth() - left;
+                final float fraction = Math.max(0f, Math.min(1f, ambientPosition / 100f));
+                final float end = left + (right - left) * fraction;
+                final float halfHeight = dp(3) / 2f;
+                final float y = getHeight() - dp(6);
+                final float radius = Math.min(halfHeight, (end - left) / 2f);
+                paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                canvas.drawRoundRect(left, y - halfHeight, end, y + halfHeight, radius, radius, paint);
             }
 
             private void updateTouch(float x) {
@@ -4206,24 +4187,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC) {
                 AppearanceSlider slider = new AppearanceSlider(context, false, true);
                 details.addView(slider, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
-                LinearLayout directions = new LinearLayout(context);
-                directions.setOrientation(LinearLayout.HORIZONTAL);
-                // The percentage scale increases left-to-right even in RTL.
-                directions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                directions.setPadding(dp(42), dp(4), dp(42), 0);
-                TextView below = new TextView(context);
-                below.setText(getString(R.string.OriGramAutoThemeBelow));
-                below.setTextSize(11);
-                below.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-                ThemeBind.textColor(below, Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider());
-                directions.addView(below, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView above = new TextView(context);
-                above.setText(getString(R.string.OriGramAutoThemeAbove));
-                above.setTextSize(11);
-                above.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-                ThemeBind.textColor(above, Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider());
-                directions.addView(above, new LinearLayout.LayoutParams(0, -2, 1f));
-                details.addView(directions, LayoutHelper.createLinear(-1, -2));
             }
 
             addHeader(R.string.OriGramAlternativeTheme);
