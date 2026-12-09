@@ -864,14 +864,15 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
         ignoreLayout = true;
 
         LayoutParams layoutParams = (LayoutParams) getLayoutParams();
-        layoutParams.topMargin = parentAlert.getHeaderRowHeight();
+        final int sheetReserve = parentAlert.getMediaSheetReserve(this);
+        layoutParams.topMargin = parentAlert.getHeaderRowHeight() + sheetReserve;
 
         if (parentAlert.isLandscapeSheet()) {
             paddingTop = (int) (availableHeight / 3.5f);
         } else {
             paddingTop = (availableHeight / 5 * 2);
         }
-        paddingTop -= AndroidUtilities.dp(52);
+        paddingTop -= AndroidUtilities.dp(52) + sheetReserve;
         if (paddingTop < 0) {
             paddingTop = 0;
         }
@@ -882,7 +883,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
         }
         if (pendingAnchor != NO_ANCHOR) {
             // with this measure's padding, before the list's layout: the first drawn frame is already at the anchor
-            layoutManager.scrollToPositionWithOffset(0, pendingAnchor == ANCHOR_PINNED ? -paddingTop : Math.min(0, pendingAnchor - layoutParams.topMargin - paddingTop));
+            layoutManager.scrollToPositionWithOffset(0, pendingAnchor == ANCHOR_PINNED ? -paddingTop : Math.min(0, pendingAnchor - (layoutParams.topMargin - sheetReserve) - paddingTop));
         }
 
         header.setTextSize(parentAlert.isLandscapeSheet() ? 18 : 20);
