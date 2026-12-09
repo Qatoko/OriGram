@@ -10611,7 +10611,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 updateAutoDeleteItem();
                 updateTtlIcon();
-                ensureProfileChannelMessage();
+                if (profileChannelMessageFetcher == null && !isSettings()) {
+                    profileChannelMessageFetcher = new ProfileChannelCell.ChannelMessageFetcher(currentAccount);
+                    profileChannelMessageFetcher.subscribe(() -> updateListAnimated(false));
+                    profileChannelMessageFetcher.fetch(userInfo);
+                }
                 if (!isSettings()) {
                     ProfileBirthdayEffect.BirthdayEffectFetcher oldFetcher = birthdayFetcher;
                     birthdayFetcher = ProfileBirthdayEffect.BirthdayEffectFetcher.of(currentAccount, userInfo, birthdayFetcher);
@@ -10932,7 +10936,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         updateProfileData(true);
-        ensureProfileChannelMessage();
         fixLayout();
         if (nameTextView != null) {
             setParentActivityTitle(nameTextView.getText());
@@ -11879,30 +11882,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private boolean needInsetForStories() {
         return getMessagesController().getStoriesController().hasStories(getDialogId()) && !isTopic;
-    }
-
-    private void ensureProfileChannelMessage() {
-        if (isSettings() || userInfo == null || (userInfo.flags2 & 64) == 0) return;
-        if (profileChannelMessageFetcher == null
-                || profileChannelMessageFetcher.channel_id != userInfo.personal_channel_id
-                || profileChannelMessageFetcher.message_id != userInfo.personal_channel_message) {
-            profileChannelMessageFetcher = new ProfileChannelCell.ChannelMessageFetcher(currentAccount);
-        }
-        final ProfileChannelCell.ChannelMessageFetcher fetcher = profileChannelMessageFetcher;
-        if (fetcher.loading || fetcher.loaded) return;
-        fetcher.subscribe(() -> {
-            if (profileChannelMessageFetcher != fetcher) return;
-            updateListAnimated(false);
-            // DiffCallback compares row identity, not the contents of the preview.
-            if (listView != null) {
-                listView.post(() -> {
-                    if (profileChannelMessageFetcher == fetcher && listAdapter != null && channelRow >= 0) {
-                        listAdapter.notifyItemChanged(channelRow);
-                    }
-                });
-            }
-        });
-        fetcher.fetch(userInfo);
     }
 
     public void setUserInfo(
