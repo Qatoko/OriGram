@@ -44,4 +44,2877 @@
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_2_launcher</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
+
+    <!-- Resource-backed background palette for the last active OriGram theme. -->
+    <style name="OriGramSplashDarkBg0" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg1" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg2" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg3" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg4" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg5" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg6" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg7" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg8" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg9" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg10" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg11" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg12" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg13" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg14" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg15" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg16" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg17" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg18" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashDarkBg19" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg20" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg21" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg22" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg23" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg24" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg25" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg26" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg27" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashDarkBg28" parent="OriGramSplashDark">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg0" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg1" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg2" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg3" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg4" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg5" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg6" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg7" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg8" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg9" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg10" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg11" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg12" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg13" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg14" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg15" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg16" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg17" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg18" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashLightBg19" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg20" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg21" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg22" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg23" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg24" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg25" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg26" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg27" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashLightBg28" parent="OriGramSplashLight">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg0" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg1" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg2" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg3" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg4" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg5" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg6" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg7" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg8" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg9" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg10" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg11" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg12" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg13" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg14" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg15" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg16" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg17" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg18" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashSkyBg19" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg20" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg21" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg22" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg23" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg24" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg25" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg26" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg27" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashSkyBg28" parent="OriGramSplashSky">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg0" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg1" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg2" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg3" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg4" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg5" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg6" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg7" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg8" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg9" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg10" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg11" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg12" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg13" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg14" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg15" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg16" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg17" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg18" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashShadowBg19" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg20" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg21" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg22" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg23" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg24" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg25" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg26" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg27" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashShadowBg28" parent="OriGramSplashShadow">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg0" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg1" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg2" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg3" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg4" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg5" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg6" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg7" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg8" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg9" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg10" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg11" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg12" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg13" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg14" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg15" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg16" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg17" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg18" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashRetroBg19" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg20" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg21" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg22" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg23" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg24" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg25" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg26" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg27" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashRetroBg28" parent="OriGramSplashRetro">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg0" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg1" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg2" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg3" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg4" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg5" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg6" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg7" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg8" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg9" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg10" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg11" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg12" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg13" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg14" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg15" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg16" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg17" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg18" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashVintageBg19" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg20" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg21" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg22" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg23" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg24" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg25" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg26" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg27" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashVintageBg28" parent="OriGramSplashVintage">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg0" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg1" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg2" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg3" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg4" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg5" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg6" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg7" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg8" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg9" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg10" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg11" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg12" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg13" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg14" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg15" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg16" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg17" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg18" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg19" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg20" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg21" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg22" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg23" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg24" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg25" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg26" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg27" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramDefaultBg28" parent="OriGramSplashTelegramDefault">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg0" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg1" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg2" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg3" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg4" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg5" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg6" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg7" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg8" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg9" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg10" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg11" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg12" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg13" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg14" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg15" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg16" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg17" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg18" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg19" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg20" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg21" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg22" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg23" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg24" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg25" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg26" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg27" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramAquaBg28" parent="OriGramSplashTelegramAqua">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg0" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg1" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg2" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg3" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg4" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg5" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg6" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg7" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg8" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg9" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg10" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg11" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg12" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg13" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg14" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg15" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg16" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg17" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg18" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg19" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg20" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg21" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg22" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg23" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg24" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg25" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg26" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg27" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramPremiumBg28" parent="OriGramSplashTelegramPremium">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg0" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg1" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg2" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg3" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg4" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg5" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg6" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg7" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg8" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg9" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg10" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg11" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg12" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg13" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg14" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg15" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg16" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg17" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg18" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg19" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg20" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg21" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg22" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg23" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg24" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg25" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg26" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg27" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramTurboBg28" parent="OriGramSplashTelegramTurbo">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg0" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg1" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#101010</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg2" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#181819</item>
+        <item name="android:windowBackground">#181819</item>
+        <item name="android:colorBackground">#181819</item>
+        <item name="android:statusBarColor">#181819</item>
+        <item name="android:navigationBarColor">#181819</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg3" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#202020</item>
+        <item name="android:windowBackground">#202020</item>
+        <item name="android:colorBackground">#202020</item>
+        <item name="android:statusBarColor">#202020</item>
+        <item name="android:navigationBarColor">#202020</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg4" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#282828</item>
+        <item name="android:windowBackground">#282828</item>
+        <item name="android:colorBackground">#282828</item>
+        <item name="android:statusBarColor">#282828</item>
+        <item name="android:navigationBarColor">#282828</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg5" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#303030</item>
+        <item name="android:windowBackground">#303030</item>
+        <item name="android:colorBackground">#303030</item>
+        <item name="android:statusBarColor">#303030</item>
+        <item name="android:navigationBarColor">#303030</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg6" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#404040</item>
+        <item name="android:windowBackground">#404040</item>
+        <item name="android:colorBackground">#404040</item>
+        <item name="android:statusBarColor">#404040</item>
+        <item name="android:navigationBarColor">#404040</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg7" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#151e27</item>
+        <item name="android:windowBackground">#151e27</item>
+        <item name="android:colorBackground">#151e27</item>
+        <item name="android:statusBarColor">#151e27</item>
+        <item name="android:navigationBarColor">#151e27</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg8" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#1d2733</item>
+        <item name="android:windowBackground">#1d2733</item>
+        <item name="android:colorBackground">#1d2733</item>
+        <item name="android:statusBarColor">#1d2733</item>
+        <item name="android:navigationBarColor">#1d2733</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg9" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#1f2732</item>
+        <item name="android:windowBackground">#1f2732</item>
+        <item name="android:colorBackground">#1f2732</item>
+        <item name="android:statusBarColor">#1f2732</item>
+        <item name="android:navigationBarColor">#1f2732</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg10" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#242d39</item>
+        <item name="android:windowBackground">#242d39</item>
+        <item name="android:colorBackground">#242d39</item>
+        <item name="android:statusBarColor">#242d39</item>
+        <item name="android:navigationBarColor">#242d39</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg11" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#303c4a</item>
+        <item name="android:windowBackground">#303c4a</item>
+        <item name="android:colorBackground">#303c4a</item>
+        <item name="android:statusBarColor">#303c4a</item>
+        <item name="android:navigationBarColor">#303c4a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg12" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#202830</item>
+        <item name="android:windowBackground">#202830</item>
+        <item name="android:colorBackground">#202830</item>
+        <item name="android:statusBarColor">#202830</item>
+        <item name="android:navigationBarColor">#202830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg13" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#222b25</item>
+        <item name="android:windowBackground">#222b25</item>
+        <item name="android:colorBackground">#222b25</item>
+        <item name="android:statusBarColor">#222b25</item>
+        <item name="android:navigationBarColor">#222b25</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg14" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#292331</item>
+        <item name="android:windowBackground">#292331</item>
+        <item name="android:colorBackground">#292331</item>
+        <item name="android:statusBarColor">#292331</item>
+        <item name="android:navigationBarColor">#292331</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg15" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#352a23</item>
+        <item name="android:windowBackground">#352a23</item>
+        <item name="android:colorBackground">#352a23</item>
+        <item name="android:statusBarColor">#352a23</item>
+        <item name="android:navigationBarColor">#352a23</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg16" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#45404a</item>
+        <item name="android:windowBackground">#45404a</item>
+        <item name="android:colorBackground">#45404a</item>
+        <item name="android:statusBarColor">#45404a</item>
+        <item name="android:navigationBarColor">#45404a</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg17" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#606060</item>
+        <item name="android:windowBackground">#606060</item>
+        <item name="android:colorBackground">#606060</item>
+        <item name="android:statusBarColor">#606060</item>
+        <item name="android:navigationBarColor">#606060</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg18" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#808080</item>
+        <item name="android:windowBackground">#808080</item>
+        <item name="android:colorBackground">#808080</item>
+        <item name="android:statusBarColor">#808080</item>
+        <item name="android:navigationBarColor">#808080</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg19" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#aaaaaa</item>
+        <item name="android:windowBackground">#aaaaaa</item>
+        <item name="android:colorBackground">#aaaaaa</item>
+        <item name="android:statusBarColor">#aaaaaa</item>
+        <item name="android:navigationBarColor">#aaaaaa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg20" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#cccccc</item>
+        <item name="android:windowBackground">#cccccc</item>
+        <item name="android:colorBackground">#cccccc</item>
+        <item name="android:statusBarColor">#cccccc</item>
+        <item name="android:navigationBarColor">#cccccc</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg21" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#e0e0e0</item>
+        <item name="android:windowBackground">#e0e0e0</item>
+        <item name="android:colorBackground">#e0e0e0</item>
+        <item name="android:statusBarColor">#e0e0e0</item>
+        <item name="android:navigationBarColor">#e0e0e0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg22" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#ececec</item>
+        <item name="android:windowBackground">#ececec</item>
+        <item name="android:colorBackground">#ececec</item>
+        <item name="android:statusBarColor">#ececec</item>
+        <item name="android:navigationBarColor">#ececec</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg23" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#f5f5f5</item>
+        <item name="android:windowBackground">#f5f5f5</item>
+        <item name="android:colorBackground">#f5f5f5</item>
+        <item name="android:statusBarColor">#f5f5f5</item>
+        <item name="android:navigationBarColor">#f5f5f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg24" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowBackground">#ffffff</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg25" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#eaf1f5</item>
+        <item name="android:windowBackground">#eaf1f5</item>
+        <item name="android:colorBackground">#eaf1f5</item>
+        <item name="android:statusBarColor">#eaf1f5</item>
+        <item name="android:navigationBarColor">#eaf1f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg26" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#f3ede4</item>
+        <item name="android:windowBackground">#f3ede4</item>
+        <item name="android:colorBackground">#f3ede4</item>
+        <item name="android:statusBarColor">#f3ede4</item>
+        <item name="android:navigationBarColor">#f3ede4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg27" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#eaf1e8</item>
+        <item name="android:windowBackground">#eaf1e8</item>
+        <item name="android:colorBackground">#eaf1e8</item>
+        <item name="android:statusBarColor">#eaf1e8</item>
+        <item name="android:navigationBarColor">#eaf1e8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="OriGramSplashTelegramNoxBg28" parent="OriGramSplashTelegramNox">
+        <item name="android:windowSplashScreenBackground">#f0eaf4</item>
+        <item name="android:windowBackground">#f0eaf4</item>
+        <item name="android:colorBackground">#f0eaf4</item>
+        <item name="android:statusBarColor">#f0eaf4</item>
+        <item name="android:navigationBarColor">#f0eaf4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
 </resources>
