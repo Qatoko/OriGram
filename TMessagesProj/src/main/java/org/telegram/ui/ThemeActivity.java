@@ -637,18 +637,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             private void drawAmbientProgress(Canvas canvas) {
                 if (ambientPosition <= 0f) return;
-                // Keep the live light indicator independent of the threshold fill.
-                // The right edge is on the SAME percentage scale as the fill.
-                // Only clip the extreme ends against the rounded capsule.
-                final float left = dp(4);
-                final float fraction = Math.max(0f, Math.min(1f, ambientPosition / 100f));
-                final float end = Math.min(getWidth() - left, getWidth() * fraction);
-                if (end <= left) return;
-                final float halfHeight = dp(3) / 2f;
-                final float y = getHeight() - dp(8);
-                final float radius = Math.min(halfHeight, (end - left) / 2f);
+                // The live indicator shares the fill's exact 0..100% coordinates.
+                // Clip it to the capsule so its starting edge follows the outer shape.
+                final float width = getWidth();
+                final float end = width * Math.max(0f, Math.min(1f, ambientPosition / 100f));
+                final float bottom = getHeight();
+                final float thickness = dp(3);
+                final float top = bottom - thickness;
                 paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                canvas.drawRoundRect(left, y - halfHeight, end, y + halfHeight, radius, radius, paint);
+                clip.rewind();
+                clip.addRoundRect(bounds, dp(16), dp(16), Path.Direction.CW);
+                canvas.save();
+                canvas.clipPath(clip);
+                if (ambientPosition >= 100f) {
+                    canvas.drawRect(0, top, width, bottom, paint);
+                } else {
+                    final float cap = Math.min(thickness / 2f, end / 2f);
+                    canvas.drawRoundRect(0, top, end, bottom, cap, cap, paint);
+                    // Square the starting end; only the moving end is rounded.
+                    canvas.drawRect(0, top, Math.max(0, end - cap), bottom, paint);
+                }
+                canvas.restore();
             }
 
             private void updateTouch(float x) {
@@ -4068,10 +4077,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final LinearLayout content;
         private final LinearLayout modesLayout;
         private final LinearLayout details;
-        private final RadioCell[] modeRows;
+        private final AutoThemeModeButton[] modeRows;
         private final int[] modes = {Theme.AUTO_NIGHT_TYPE_NONE, Theme.AUTO_NIGHT_TYPE_SCHEDULED,
                 Theme.AUTO_NIGHT_TYPE_AUTOMATIC, Theme.AUTO_NIGHT_TYPE_SYSTEM};
-        private final int[] names = {R.string.AutoNightDisabled, R.string.AutoNightScheduled,
+        private final int[] names = {R.string.OriGramAutoThemeOffShort, R.string.OriGramAutoThemeScheduleShort,
                 R.string.AutoNightAdaptive, R.string.AutoNightSystemDefault};
         private TextSettingsCell cityRow;
         private TextInfoPrivacyCell sunInfo;
@@ -4102,19 +4111,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             modesLayout.setOrientation(LinearLayout.VERTICAL);
             content.addView(modesLayout, LayoutHelper.createLinear(-1, -2));
             int count = Build.VERSION.SDK_INT >= 29 ? 4 : 3;
-            modeRows = new RadioCell[count];
+            modeRows = new AutoThemeModeButton[count];
+            LinearLayout buttonRow = null;
             for (int i = 0; i < count; i++) {
                 final int mode = modes[i];
-                RadioCell row = modeRows[i] = new RadioCell(context, true, 16, getResourceProvider());
-                row.setText(getString(names[i]), Theme.selectedAutoNightType == mode, i < count - 1);
-                setRowBackground(row);
-                modesLayout.addView(row, LayoutHelper.createLinear(-1, -2));
+                if (i % 2 == 0) {
+                    buttonRow = new LinearLayout(context);
+                    buttonRow.setOrientation(LinearLayout.HORIZONTAL);
+                    buttonRow.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                    if (i > 0) rowParams.topMargin = dp(6);
+                    modesLayout.addView(buttonRow, rowParams);
+                } else {
+                    buttonRow.addView(new View(context), new LinearLayout.LayoutParams(dp(6), 1));
+                }
+                AutoThemeModeButton row = modeRows[i] = new AutoThemeModeButton(context, mode, names[i]);
+                buttonRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
                 row.setOnClickListener(v -> {
                     if (Theme.selectedAutoNightType == mode) return;
                     Theme.selectedAutoNightType = mode;
                     if (mode != Theme.AUTO_NIGHT_TYPE_NONE) Theme.ensureDistinctAutoTheme();
                     for (int j = 0; j < modeRows.length; j++) {
-                        modeRows[j].setChecked(modes[j] == mode, true);
+                        modeRows[j].updateColors();
                     }
                     rebuildDetails(true);
                     saveAndApply();
@@ -4129,6 +4147,58 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             details.setOrientation(LinearLayout.VERTICAL);
             content.addView(details, LayoutHelper.createLinear(-1, -2));
             rebuildDetails(false);
+        }
+
+        private class AutoThemeModeButton extends TextView implements Theme.Colorable {
+            private final int mode;
+
+            AutoThemeModeButton(Context context, int mode, int title) {
+                super(context);
+                this.mode = mode;
+                setText(getString(title));
+                setGravity(Gravity.CENTER);
+                setTextSize(15);
+                setTypeface(AndroidUtilities.bold());
+                setMaxLines(2);
+                setMinimumHeight(dp(48));
+                setPadding(dp(8), dp(8), dp(8), dp(8));
+                setClickable(true);
+                setFocusable(true);
+                updateColors();
+            }
+
+            @Override public void updateColors() {
+                boolean checked = Theme.selectedAutoNightType == mode;
+                int normal = Theme.getColor(checked ? Theme.key_featuredStickers_addButton
+                        : Theme.key_windowBackgroundWhite, getResourceProvider());
+                if (!checked && normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
+                    normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+                }
+                int pressed = Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
+                        : Theme.key_listSelector, getResourceProvider());
+                setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
+                        : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xFF000000));
+                setSelected(checked);
+            }
+
+            @Override public void addColorKeys(HashSet<Integer> keys) {
+                keys.add(Theme.key_featuredStickers_addButton);
+                keys.add(Theme.key_featuredStickers_addButtonPressed);
+                keys.add(Theme.key_featuredStickers_buttonText);
+                keys.add(Theme.key_windowBackgroundWhite);
+                keys.add(Theme.key_windowBackgroundGray);
+                keys.add(Theme.key_dialogBackground);
+                keys.add(Theme.key_windowBackgroundWhiteBlackText);
+                keys.add(Theme.key_listSelector);
+            }
+
+            @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(info);
+                info.setClassName("android.widget.RadioButton");
+                info.setCheckable(true);
+                info.setChecked(Theme.selectedAutoNightType == mode);
+            }
         }
 
         private void setRowBackground(View row) {
@@ -4149,6 +4219,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void addHeader(int title) {
             HeaderCell header = new HeaderCell(context);
             header.setText(getString(title));
+            if (title == R.string.OriGramAlternativeTheme) header.getTextView().setGravity(Gravity.CENTER);
             details.addView(header, LayoutHelper.createLinear(-1, -2));
         }
 

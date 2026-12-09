@@ -12236,6 +12236,8 @@
     <string name="OriGramIconShort">Icon</string>
     <string name="OriGramEditorShort">Editor</string>
     <string name="OriGramAutoThemeShort">Auto theme</string>
+    <string name="OriGramAutoThemeOffShort">Off</string>
+    <string name="OriGramAutoThemeScheduleShort">Schedule</string>
     <string name="OriGramAutoThemeBrightnessThreshold">Ambient light threshold</string>
     <string name="OriGramAlternativeTheme">Alternative theme</string>
     <string name="OriGramAutoThemeAmbientNow">Now</string>
