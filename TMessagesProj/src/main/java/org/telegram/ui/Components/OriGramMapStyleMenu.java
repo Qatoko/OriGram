@@ -25,7 +25,9 @@ public final class OriGramMapStyleMenu {
         for (int i = 0; i < NAMES.length; i++) {
             int id = OriGramMapsProvider.STYLE_AUTO + i;
             CharSequence label = i == 0 ? localized(button, R.string.OriGramMapStyleAuto) : NAMES[i];
-            button.addSubItem(id, R.drawable.msg_map, null, label, true, true, resourcesProvider);
+            ActionBarMenuSubItem item = button.addSubItem(id, R.drawable.msg_map, null, label, true, false, resourcesProvider);
+            item.makeCheckView(2);
+            item.setTextAndIcon(label, R.drawable.msg_map);
         }
         button.setContentDescription(localized(button, R.string.OriGramMapStyle));
         refresh(button);
