@@ -633,7 +633,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
             SharedPreferences.Editor editor = preferences.edit();
             editor.putInt("bubbleRadius", SharedConfig.bubbleRadius);
-            editor.commit();
+            editor.apply();
 
             refreshChatAppearancePreview();
 
@@ -663,7 +663,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             SharedPreferences.Editor editor = preferences.edit();
             editor.putInt("fons_size", SharedConfig.fontSize);
-            editor.commit();
+            editor.apply();
 
             Theme.createCommonMessageResources();
 
@@ -692,15 +692,76 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void refreshChatPreviewCell(ThemePreviewMessagesCell preview) {
-        if (preview == null) return;
-        for (ChatMessageCell cell : preview.getCells()) {
-            if (cell != null && cell.getMessageObject() != null) {
-                cell.getMessageObject().resetLayout();
-                cell.forceResetMessageObject();
-                cell.requestLayout();
-            }
+        if (preview instanceof ChatAppearancePreview) {
+            ((ChatAppearancePreview) preview).refreshAppearance();
         }
-        preview.invalidate();
+    }
+
+    /**
+     * The same native message and wallpaper renderer, with state-aware refreshes
+     * for the non-interactive personalization previews.
+     */
+    private class ChatAppearancePreview extends ThemePreviewMessagesCell {
+        private int lastFontSize = SharedConfig.fontSize;
+        private int lastRadius = SharedConfig.bubbleRadius;
+        private boolean lastSeconds = SharedConfig.oriGramShowSeconds;
+        private boolean lastCompact = SharedConfig.compactMode;
+        private boolean last24Hour = LocaleController.is24HourFormat;
+        private Theme.ThemeInfo lastTheme = Theme.getCurrentTheme();
+        private int lastAccent = lastTheme == null ? -1 : lastTheme.currentAccentId;
+        private int naturalWidth = -1;
+        private int naturalHeight = -1;
+
+        ChatAppearancePreview(Context context) {
+            super(context, ThemeActivity.this.parentLayout, 0);
+        }
+
+        @Override
+        protected boolean isPassiveAppearancePreview() {
+            return true;
+        }
+
+        void refreshAppearance() {
+            Theme.ThemeInfo theme = Theme.getCurrentTheme();
+            int accent = theme == null ? -1 : theme.currentAccentId;
+            boolean changed = lastFontSize != SharedConfig.fontSize
+                    || lastRadius != SharedConfig.bubbleRadius
+                    || lastSeconds != SharedConfig.oriGramShowSeconds
+                    || lastCompact != SharedConfig.compactMode
+                    || last24Hour != LocaleController.is24HourFormat
+                    || lastTheme != theme || lastAccent != accent;
+            if (changed) {
+                lastFontSize = SharedConfig.fontSize;
+                lastRadius = SharedConfig.bubbleRadius;
+                lastSeconds = SharedConfig.oriGramShowSeconds;
+                lastCompact = SharedConfig.compactMode;
+                last24Hour = LocaleController.is24HourFormat;
+                lastTheme = theme;
+                lastAccent = accent;
+                naturalHeight = -1;
+                for (ChatMessageCell cell : getCells()) {
+                    if (cell != null && cell.getMessageObject() != null) {
+                        cell.getMessageObject().resetLayout();
+                        cell.forceResetMessageObject();
+                        cell.requestLayout();
+                    }
+                }
+                requestLayout();
+            }
+            // Wallpaper/emoji changes still redraw the original renderer, without
+            // rebuilding both message layouts when the geometry is unchanged.
+            invalidate();
+        }
+
+        int getNaturalHeight(int width) {
+            if (naturalHeight < 0 || naturalWidth != width || isLayoutRequested()) {
+                measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                naturalWidth = width;
+                naturalHeight = getMeasuredHeight();
+            }
+            return naturalHeight;
+        }
     }
 
     private CharSequence getPersonalizationTitle() {
@@ -887,7 +948,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private class ChatAppearanceEditor extends LinearLayout {
-        final ThemePreviewMessagesCell preview;
+        final ChatAppearancePreview preview;
         final FrameLayout previewArea;
         final ScrollView previewViewport;
         final LinearLayout panel;
@@ -934,7 +995,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewBackground.setCornerRadius(dp(16));
             previewViewport.setBackground(previewBackground);
             previewViewport.setClickable(true);
-            preview = new ThemePreviewMessagesCell(context, parentLayout, 0) {
+            preview = new ChatAppearancePreview(context) {
                 @Override
                 public boolean onInterceptTouchEvent(MotionEvent event) {
                     return true;
@@ -1109,9 +1170,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // A large text size or a narrow screen can change that height.
             int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
                     - getPaddingLeft() - getPaddingRight() - dp(24));
-            preview.measure(MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            int previewSpace = preview.getMeasuredHeight() + dp(16);
+            int previewSpace = preview.getNaturalHeight(previewWidth) + dp(16);
             availablePanelHeight = Math.max(minimumPanelHeight, height - previewSpace);
             int panelSpace = requestedPanelHeight < 0
                     ? clampPanelHeight(Math.round(height * 0.62f))
@@ -2992,7 +3051,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view = new ChatAppearanceHeaderCell(mContext);
                     break;
                 case TYPE_CHAT_APPEARANCE_PREVIEW: {
-                    ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(mContext, parentLayout, 0) {
+                    ThemePreviewMessagesCell preview = new ChatAppearancePreview(mContext) {
                         @Override
                         public boolean dispatchTouchEvent(MotionEvent event) {
                             return false;
@@ -3220,14 +3279,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_CHAT_APPEARANCE_HEADER:
                     break;
                 case TYPE_CHAT_APPEARANCE_PREVIEW: {
-                    ThemePreviewMessagesCell preview = (ThemePreviewMessagesCell) holder.itemView;
-                    for (ChatMessageCell cell : preview.getCells()) {
-                        if (cell != null && cell.getMessageObject() != null) {
-                            cell.getMessageObject().resetLayout();
-                            cell.forceResetMessageObject();
-                        }
-                    }
-                    preview.invalidate();
+                    refreshChatPreviewCell((ThemePreviewMessagesCell) holder.itemView);
                     break;
                 }
                 case TYPE_TEXT_SETTING: {

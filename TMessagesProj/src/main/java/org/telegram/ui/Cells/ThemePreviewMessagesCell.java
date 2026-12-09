@@ -449,9 +449,16 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     @Override
     public void invalidate() {
         super.invalidate();
-        for (int a = 0; a < cells.length; a++) {
-            cells[a].invalidate();
+        if (cells != null) {
+            for (ChatMessageCell cell : cells) {
+                if (cell != null) cell.invalidate();
+            }
         }
+    }
+
+    /** Passive previews are refreshed by their owning screen's wallpaper event. */
+    protected boolean isPassiveAppearancePreview() {
+        return false;
     }
 
     private Drawable overrideDrawable;
@@ -495,7 +502,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         Drawable newDrawable = overrideDrawable != null ? overrideDrawable : Theme.getCachedWallpaperNonBlocking();
-        if (Theme.wallpaperLoadTask != null) {
+        if (Theme.wallpaperLoadTask != null && !isPassiveAppearancePreview()) {
             invalidate();
         }
         final boolean compact = overrideDrawable == null && SharedConfig.compactMode;
@@ -574,7 +581,11 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 }
                 oldBackgroundDrawable = null;
                 compactAnimation = false;
-                invalidate();
+                if (isPassiveAppearancePreview()) {
+                    super.invalidate();
+                } else {
+                    invalidate();
+                }
             }
         }
         // inside a section the preview has no shadow edge
