@@ -319,4 +319,6 @@
     <string name="OriGramPreviewQuestion">С чего начнём? 👀</string>
     <string name="OriGramPreviewAnswer">С чистого листа!</string>
     <string name="OriGramPreviewPunchline">Прости, уже подтёрся им 😔</string>
+    <string name="OriGramThemes">Темы</string>
+    <string name="OriGramThemeEditor">Редактор темы</string>
 </resources>

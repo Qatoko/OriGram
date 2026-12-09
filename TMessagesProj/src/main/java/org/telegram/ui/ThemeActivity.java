@@ -3021,6 +3021,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_HEADER_RADIO = 22;
         private final static int TYPE_CHAT_APPEARANCE_HEADER = 23;
         private final static int TYPE_CHAT_APPEARANCE_PREVIEW = 24;
+        private final static int TYPE_THEME_EDITOR_BUTTON = 25;
 
         private Context mContext;
         private boolean first = true;
@@ -3405,6 +3406,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_BUBBLE_RADIUS:
                     view = new BubbleRadiusCell(mContext);
                     break;
+                case TYPE_THEME_EDITOR_BUTTON:
+                    view = new ThemeEditorButtonCell(mContext);
+                    break;
                 case TYPE_TEXT_PREFERENCE:
                 default:
                     view = new TextCell(mContext);
@@ -3561,7 +3565,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == settingsRow) {
                         headerCell.setText(getString("SETTINGS", R.string.SETTINGS));
                     } else if (position == themeHeaderRow) {
-                        headerCell.setText(getString("BuildMyOwnTheme", R.string.BuildMyOwnTheme));
+                        headerCell.setText(getString(R.string.OriGramThemes));
+                        headerCell.getTextView().setGravity(Gravity.CENTER);
                     } else if (position == textSizeHeaderRow) {
                         headerCell.setText(getString("TextSizeHeader", R.string.TextSizeHeader));
                     } else if (position == chatListHeaderRow) {
@@ -3666,6 +3671,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                     break;
                 }
+                case TYPE_THEME_EDITOR_BUTTON:
+                    ((ThemeEditorButtonCell) holder.itemView).updateColors();
+                    break;
                 case TYPE_TEXT_PREFERENCE: {
                     TextCell cell = (TextCell) holder.itemView;
                     cell.heightDp = 48;
@@ -3802,6 +3810,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_THEME_ACCENT_LIST;
             } else if (position == bubbleRadiusRow) {
                 return TYPE_BUBBLE_RADIUS;
+            } else if (position == createNewThemeRow && currentType == THEME_TYPE_BASIC) {
+                return TYPE_THEME_EDITOR_BUTTON;
             } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
                         position == liteModeRow || position == stickersRow || position == speechRow) {
                 return TYPE_TEXT_PREFERENCE;
@@ -3822,6 +3832,47 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private class ThemeEditorButtonCell extends FrameLayout {
+        private final FrameLayout button;
+        private final TextView label;
+        private final ImageView icon;
+
+        ThemeEditorButtonCell(Context context) {
+            super(context);
+            button = new FrameLayout(context);
+            button.setFocusable(true);
+            button.setContentDescription(getString(R.string.OriGramThemeEditor));
+            button.setOnClickListener(v -> createNewTheme());
+            addView(button, LayoutHelper.createFrame(-1, 48, Gravity.TOP, 20, 4, 20, 8));
+
+            label = new TextView(context);
+            label.setText(getString(R.string.OriGramThemeEditor));
+            label.setTextSize(15);
+            label.setTypeface(AndroidUtilities.bold());
+            label.setGravity(Gravity.CENTER);
+            label.setMaxLines(2);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 44, 0, 44, 0));
+
+            icon = new ImageView(context);
+            icon.setImageResource(R.drawable.msg_colors);
+            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            button.addView(icon, LayoutHelper.createFrame(44, -1, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
+            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
+            updateColors();
+        }
+
+        void updateColors() {
+            int surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider());
+            button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
+                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
+            label.setTextColor(accent);
+            icon.setColorFilter(accent);
+        }
+    }
+
     private static abstract class TintRecyclerListView extends RecyclerListView {
         TintRecyclerListView(Context context) {
             super(context);
@@ -3832,7 +3883,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, RadioCell.class, HeaderCell.class, ChatAppearanceHeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, RadioCell.class, HeaderCell.class, ChatAppearanceHeaderCell.class, ThemeEditorButtonCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
@@ -3877,6 +3928,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof ThemeEditorButtonCell) {
+                    ((ThemeEditorButtonCell) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
@@ -3885,6 +3938,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getCachedChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof ThemeEditorButtonCell) {
+                    ((ThemeEditorButtonCell) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
@@ -3893,6 +3948,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getHiddenChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof ThemeEditorButtonCell) {
+                    ((ThemeEditorButtonCell) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
@@ -3901,11 +3958,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getAttachedScrapChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof ThemeEditorButtonCell) {
+                    ((ThemeEditorButtonCell) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
             }
-        }, Theme.key_windowBackgroundWhiteHintText, Theme.key_windowBackgroundWhiteBlackText, Theme.key_windowBackgroundWhiteValueText));
+        }, Theme.key_windowBackgroundWhiteHintText, Theme.key_windowBackgroundWhiteBlackText, Theme.key_windowBackgroundWhiteValueText,
+                Theme.key_windowBackgroundGray, Theme.key_windowBackgroundWhiteBlueText4, Theme.key_listSelector));
 
         return themeDescriptions;
     }

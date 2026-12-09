@@ -34,6 +34,8 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.Keep;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.utils.wallpaper.WallpaperFiles;
@@ -63,6 +65,8 @@ import org.telegram.ui.ThemeSetUrlActivity;
 
 import java.io.File;
 import java.io.FileInputStream;
+import org.json.JSONArray;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 
@@ -80,7 +84,11 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     private ArrayList<Theme.ThemeInfo> customThemes;
     private ArrayList<Theme.ThemeInfo> defaultThemes;
     private int currentType;
-    private int prevCount;
+    private static final String THEME_ORDER_KEY = "origram_theme_order";
+    private final ArrayList<Theme.ThemeInfo> orderedThemes = new ArrayList<>();
+    private ItemTouchHelper themeDragHelper;
+    private boolean draggingTheme;
+    private boolean themeOrderChanged;
     private BaseFragment fragment;
 
     private class ThemesListAdapter extends RecyclerListView.SelectionAdapter {
@@ -104,20 +112,12 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             InnerThemeView view = (InnerThemeView) holder.itemView;
-            ArrayList<Theme.ThemeInfo> arrayList;
-            int p = position;
-            if (position < defaultThemes.size()) {
-                arrayList = defaultThemes;
-            } else {
-                arrayList = customThemes;
-                p -= defaultThemes.size();
-            }
-            view.setTheme(arrayList.get(p), position == getItemCount() - 1, position == 0);
+            view.setTheme(orderedThemes.get(position), position == getItemCount() - 1, position == 0);
         }
 
         @Override
         public int getItemCount() {
-            return prevCount = defaultThemes.size() + customThemes.size();
+            return orderedThemes.size();
         }
     }
 
@@ -191,25 +191,25 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             if (optionsDrawable == null || themeInfo == null || themeInfo.info != null && !themeInfo.themeLoaded || currentType != ThemeActivity.THEME_TYPE_BASIC) {
                 return super.onTouchEvent(event);
             }
-            int action = event.getAction();
-            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
-                float x = event.getX();
-                float y = event.getY();
-                if (x > rect.centerX() && y < rect.centerY() - AndroidUtilities.dp(10)) {
-                    if (action == MotionEvent.ACTION_DOWN) {
-                        pressed = true;
-                    } else {
-                        try {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        } catch (Exception ignored) {}
-                        showOptionsForTheme(themeInfo);
-                    }
-                }
-                if (action == MotionEvent.ACTION_UP) {
-                    pressed = false;
+            int action = event.getActionMasked();
+            boolean onOptions = event.getX() >= rect.right - AndroidUtilities.dp(24)
+                    && event.getX() <= rect.right && event.getY() >= rect.top
+                    && event.getY() <= rect.top + AndroidUtilities.dp(26);
+            if (action == MotionEvent.ACTION_DOWN) {
+                pressed = onOptions;
+                return pressed;
+            }
+            boolean wasPressed = pressed;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                pressed = false;
+                if (action == MotionEvent.ACTION_UP && wasPressed && onOptions) {
+                    try {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    } catch (Exception ignored) {}
+                    showOptionsForTheme(themeInfo);
                 }
             }
-            return pressed;
+            return wasPressed;
         }
 
         private boolean parseTheme() {
@@ -367,11 +367,11 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             outDrawable.setColorFilter(new PorterDuffColorFilter(themeInfo.getPreviewOutColor(), PorterDuff.Mode.MULTIPLY));
             if (themeInfo.pathToFile == null) {
                 updateColors(false);
-                optionsDrawable = null;
             } else {
-                optionsDrawable = getResources().getDrawable(R.drawable.preview_dots).mutate();
                 oldBackColor = backColor = themeInfo.getPreviewBackgroundColor();
             }
+            optionsDrawable = currentType == ThemeActivity.THEME_TYPE_BASIC
+                    ? getResources().getDrawable(R.drawable.preview_dots).mutate() : null;
 
             bitmapShader = null;
             backgroundDrawable = null;
@@ -690,13 +690,21 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         defaultThemes = def;
         currentType = type;
         this.fragment = fragment;
+        refreshThemeOrder();
 
         if (type == ThemeActivity.THEME_TYPE_OTHER) {
             ThemeBind.backgroundColor(this, Theme.key_dialogBackground);
         } else {
             ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite);
         }
-        setItemAnimator(null);
+        if (type == ThemeActivity.THEME_TYPE_BASIC) {
+            DefaultItemAnimator animator = new DefaultItemAnimator();
+            animator.setSupportsChangeAnimations(false);
+            animator.setMoveDuration(160);
+            setItemAnimator(animator);
+        } else {
+            setItemAnimator(null);
+        }
         setLayoutAnimation(null);
         horizontalLayoutManager = new LinearLayoutManager(context) {
             @Override
@@ -719,11 +727,109 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 smoothScrollBy(right - getMeasuredWidth(), 0);
             }
         });
+        if (type == ThemeActivity.THEME_TYPE_BASIC) {
+            setupThemeDrag();
+        }
         setOnItemLongClickListener((view12, position) -> {
             InnerThemeView innerThemeView = (InnerThemeView) view12;
-            showOptionsForTheme(innerThemeView.themeInfo);
+            if (themeDragHelper != null) {
+                RecyclerView.ViewHolder holder = getChildViewHolder(view12);
+                if (holder.getAdapterPosition() == RecyclerView.NO_POSITION) return false;
+                themeDragHelper.startDrag(holder);
+                cancelClickRunnables(true);
+            } else {
+                showOptionsForTheme(innerThemeView.themeInfo);
+            }
             return true;
         });
+    }
+
+    private SharedPreferences themeOrderPreferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
+    }
+
+    private boolean refreshThemeOrder() {
+        ArrayList<Theme.ThemeInfo> available = new ArrayList<>(defaultThemes);
+        available.addAll(customThemes);
+        ArrayList<Theme.ThemeInfo> next = new ArrayList<>();
+        if (currentType == ThemeActivity.THEME_TYPE_BASIC) {
+            try {
+                JSONArray order = new JSONArray(themeOrderPreferences().getString(THEME_ORDER_KEY, "[]"));
+                HashMap<String, Theme.ThemeInfo> byKey = new HashMap<>();
+                for (Theme.ThemeInfo theme : available) {
+                    byKey.put(theme.getKey(), theme);
+                }
+                for (int i = 0; i < order.length(); i++) {
+                    Theme.ThemeInfo theme = byKey.remove(order.getString(i));
+                    if (theme != null) next.add(theme);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        for (Theme.ThemeInfo theme : available) {
+            if (!next.contains(theme)) next.add(theme);
+        }
+        if (orderedThemes.equals(next)) return false;
+        orderedThemes.clear();
+        orderedThemes.addAll(next);
+        return true;
+    }
+
+    private void saveThemeOrder() {
+        JSONArray order = new JSONArray();
+        for (Theme.ThemeInfo theme : orderedThemes) order.put(theme.getKey());
+        themeOrderPreferences().edit().putString(THEME_ORDER_KEY, order.toString()).apply();
+    }
+
+    private void setupThemeDrag() {
+        themeDragHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return false; // The list's own long press leaves the overflow button independent.
+            }
+
+            @Override
+            public boolean onMove(RecyclerView recyclerView, RecyclerView.ViewHolder holder, RecyclerView.ViewHolder target) {
+                int from = holder.getAdapterPosition();
+                int to = target.getAdapterPosition();
+                if (from < 0 || to < 0 || from >= orderedThemes.size() || to >= orderedThemes.size() || from == to) return false;
+                orderedThemes.add(to, orderedThemes.remove(from));
+                themeOrderChanged = true;
+                adapter.notifyItemMoved(from, to);
+                return true;
+            }
+
+            @Override
+            public void onSwiped(RecyclerView.ViewHolder holder, int direction) {}
+
+            @Override
+            public void onSelectedChanged(RecyclerView.ViewHolder holder, int actionState) {
+                super.onSelectedChanged(holder, actionState);
+                draggingTheme = actionState == ItemTouchHelper.ACTION_STATE_DRAG;
+                if (draggingTheme && holder != null) {
+                    holder.itemView.animate().scaleX(0.9f).scaleY(0.9f).setDuration(120).start();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (themeOrderChanged) {
+                    saveThemeOrder();
+                }
+            }
+
+            @Override
+            public void clearView(RecyclerView recyclerView, RecyclerView.ViewHolder holder) {
+                super.clearView(recyclerView, holder);
+                holder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                if (themeOrderChanged && !draggingTheme) {
+                    themeOrderChanged = false;
+                    // Rebind edge spacing after the move, outside the layout pass.
+                    post(() -> {
+                        if (!draggingTheme) adapter.notifyDataSetChanged();
+                    });
+                }
+            }
+        });
+        themeDragHelper.attachToRecyclerView(this);
     }
 
     public void selectTheme(Theme.ThemeInfo themeInfo) {
@@ -780,7 +886,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     }
 
     public void notifyDataSetChanged(int width) {
-        if (prevCount == adapter.getItemCount()) {
+        if (draggingTheme || !refreshThemeOrder()) {
             return;
         }
         adapter.notifyDataSetChanged();
@@ -793,7 +899,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
         if (getParent() != null && getParent().getParent() != null) {
-            getParent().getParent().requestDisallowInterceptTouchEvent(canScrollHorizontally(-1));
+            getParent().getParent().requestDisallowInterceptTouchEvent(draggingTheme || canScrollHorizontally(-1));
         }
         return super.onInterceptTouchEvent(e);
     }
@@ -880,13 +986,8 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             return;
         }
         prevThemeInfo = currentType == ThemeActivity.THEME_TYPE_NIGHT ? Theme.getCurrentNightTheme() : Theme.getCurrentTheme();
-        int index = defaultThemes.indexOf(prevThemeInfo);
-        if (index < 0) {
-            index = customThemes.indexOf(prevThemeInfo) + defaultThemes.size();
-            if (index < 0) {
-                return;
-            }
-        }
+        int index = orderedThemes.indexOf(prevThemeInfo);
+        if (index < 0) return;
         if (animated) {
             smoothScrollToPosition(index);
         } else {

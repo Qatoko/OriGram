@@ -12231,4 +12231,6 @@
     <string name="OriGramPreviewQuestion">Where do we start? 👀</string>
     <string name="OriGramPreviewAnswer">With a clean sheet!</string>
     <string name="OriGramPreviewPunchline">Sorry, I already wiped with it 😔</string>
+    <string name="OriGramThemes">Themes</string>
+    <string name="OriGramThemeEditor">Theme editor</string>
 </resources>
