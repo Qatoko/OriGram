@@ -318,6 +318,11 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     }
 
     private boolean initialMaxZoom;
+    private boolean autoThemeLocationPicker;
+
+    public void setAutoThemeLocationPicker() {
+        autoThemeLocationPicker = true;
+    }
     public void setInitialMaxZoom(boolean initialMaxZoom) {
         this.initialMaxZoom = initialMaxZoom;
     }
@@ -490,7 +495,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                 }
             }
         } else {
-            simpleActionBar.setTitle(getString(R.string.ShareLocation));
+            simpleActionBar.setTitle(getString(autoThemeLocationPicker ? R.string.BusinessLocationMap : R.string.ShareLocation));
 
             if (locationType != LOCATION_TYPE_GROUP) {
                 searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
@@ -617,6 +622,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         locationButton.setTag(Theme.key_location_actionActiveIcon);
         locationButton.setContentDescription(getString(R.string.AccDescrMyLocation));
         mapBottomButtons.addView(locationButton, LayoutHelper.createFrame(mapButtonSize, mapButtonSize, Gravity.RIGHT | Gravity.BOTTOM));
+        if (autoThemeLocationPicker) locationButton.setVisibility(View.GONE);
         locationButton.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 23) {
                 Activity activity = getParentActivity();
@@ -957,6 +963,17 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             selectedMarkerId = -1;
             if (locationType == LOCATION_TYPE_GROUP) {
                 if (position == 1) {
+                    if (autoThemeLocationPicker) {
+                        if (map == null || delegate == null || userLocation == null) return;
+                        IMapsProvider.LatLng target = map.getCameraPosition().target;
+                        TLRPC.TL_messageMediaGeo selected = new TLRPC.TL_messageMediaGeo();
+                        selected.geo = new TLRPC.TL_geoPoint();
+                        selected.geo.lat = AndroidUtilities.fixLocationCoord(target.latitude);
+                        selected.geo._long = AndroidUtilities.fixLocationCoord(target.longitude);
+                        delegate.didSelectLocation(selected, locationType, true, 0, 0);
+                        finishFragment();
+                        return;
+                    }
                     TLRPC.TL_messageMediaVenue venue = (TLRPC.TL_messageMediaVenue) adapter.getItem(position);
                     if (venue == null) {
                         return;
@@ -2085,6 +2102,12 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                 userLocation.setLongitude(initialLocation.geo_point._long);
                 userLocation.setAccuracy(initialLocation.geo_point.accuracy_radius);
                 adapter.setCustomLocation(userLocation);
+            } else if (autoThemeLocationPicker) {
+                userLocation.setLatitude(0);
+                userLocation.setLongitude(0);
+                map.moveCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(
+                        new IMapsProvider.LatLng(0, 0), map.getMinZoomLevel() + 1));
+                adapter.setCustomLocation(userLocation);
             } else {
                 userLocation.setLatitude(20.659322);
                 userLocation.setLongitude(-11.406250);
@@ -2123,7 +2146,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         map.setOnCameraMoveListener(() -> {
             pokeMapSnapshot();
         });
-        positionMarker(myLocation = getLastLocation());
+        if (!autoThemeLocationPicker) positionMarker(myLocation = getLastLocation());
         startCompass();
         startLocationUpdates();
 
@@ -2519,7 +2542,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
      * the layer is off and the updates are ours.
      */
     private void startLocationUpdates() {
-        if (!onResumeCalled || locationDenied) {
+        if (!onResumeCalled || locationDenied || autoThemeLocationPicker) {
             return;
         }
         if (locationListener == null) {
@@ -3014,7 +3037,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     }
 
     protected boolean disablePermissionCheck() {
-        return false;
+        return autoThemeLocationPicker;
     }
 
     @Override

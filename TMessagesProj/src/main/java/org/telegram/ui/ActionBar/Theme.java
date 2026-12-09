@@ -1988,6 +1988,7 @@ public class Theme {
     public static int DEFALT_THEME_ACCENT_ID = 99;
     public static int selectedAutoNightType = AUTO_NIGHT_TYPE_NONE;
     public static boolean autoNightScheduleByLocation;
+    public static boolean autoNightManualLocation;
     public static float autoNightBrighnessThreshold = 0.25f;
     public static int autoNightDayStartTime = 22 * 60;
     public static int autoNightDayEndTime = 8 * 60;
@@ -4095,6 +4096,7 @@ public class Theme {
                     ? preferences.getInt(ORIGRAM_SYSTEM_THEME_BASELINE, Configuration.UI_MODE_NIGHT_UNDEFINED)
                     : Configuration.UI_MODE_NIGHT_UNDEFINED;
             autoNightScheduleByLocation = preferences.getBoolean("autoNightScheduleByLocation", false);
+            autoNightManualLocation = preferences.getBoolean("origram_auto_night_manual_location", false);
             autoNightBrighnessThreshold = preferences.getFloat("autoNightBrighnessThreshold", 0.25f);
             autoNightDayStartTime = preferences.getInt("autoNightDayStartTime", 22 * 60);
             autoNightDayEndTime = preferences.getInt("autoNightDayEndTime", 8 * 60);
@@ -4236,6 +4238,7 @@ public class Theme {
         }
         if (selectedAutoNightType == AUTO_NIGHT_TYPE_NONE) editor.putBoolean(ORIGRAM_AUTO_THEME_ALTERNATIVE_ACTIVE, false);
         editor.putBoolean("autoNightScheduleByLocation", autoNightScheduleByLocation);
+        editor.putBoolean("origram_auto_night_manual_location", autoNightManualLocation);
         editor.putFloat("autoNightBrighnessThreshold", autoNightBrighnessThreshold);
         editor.putInt("autoNightDayStartTime", autoNightDayStartTime);
         editor.putInt("autoNightDayEndTime", autoNightDayEndTime);
