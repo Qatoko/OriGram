@@ -822,15 +822,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             createNewThemeRow = rowCount++;
             lastShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_BASIC) {
+            // Keep the theme builder directly accessible without the duplicate emoji preset carousel.
+            themeHeaderRow = rowCount++;
+            themeListRow = rowCount++;
+            hasThemeAccents = Theme.getCurrentTheme().hasAccentColors();
+            if (themesHorizontalListCell != null) {
+                themesHorizontalListCell.setDrawDivider(hasThemeAccents);
+            }
+            if (hasThemeAccents) {
+                themeAccentListRow = rowCount++;
+            }
+            Theme.ThemeInfo themeInfo = Theme.getCurrentTheme();
+            Theme.ThemeAccent accent = themeInfo.getAccent(false);
+            if (themeInfo.themeAccents != null && !themeInfo.themeAccents.isEmpty() && accent != null && accent.id >= 100) {
+                editThemeRow = rowCount++;
+            }
+            createNewThemeRow = rowCount++;
+            themeInfoRow = rowCount++;
+
             textSizeHeaderRow = rowCount++;
             textSizeRow = rowCount++;
             backgroundRow = rowCount++;
             changeUserColor = rowCount++;
             newThemeInfoRow = rowCount++;
-            themeHeaderRow = rowCount++;
-
-            themeListRow2 = rowCount++;
-            themeInfoRow = rowCount++;
 
             bubbleRadiusHeaderRow = rowCount++;
             bubbleRadiusRow = rowCount++;
@@ -2785,11 +2799,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == settingsRow) {
                         headerCell.setText(getString("SETTINGS", R.string.SETTINGS));
                     } else if (position == themeHeaderRow) {
-                        if (currentType == THEME_TYPE_THEMES_BROWSER) {
-                            headerCell.setText(getString("BuildMyOwnTheme", R.string.BuildMyOwnTheme));
-                        } else {
-                            headerCell.setText(getString("ColorTheme", R.string.ColorTheme));
-                        }
+                        headerCell.setText(getString("BuildMyOwnTheme", R.string.BuildMyOwnTheme));
                     } else if (position == textSizeHeaderRow) {
                         headerCell.setText(getString("TextSizeHeader", R.string.TextSizeHeader));
                     } else if (position == chatListHeaderRow) {
