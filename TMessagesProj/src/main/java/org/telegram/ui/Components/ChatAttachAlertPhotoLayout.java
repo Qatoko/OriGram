@@ -209,6 +209,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean cameraPreviewExternallyPaused;
     private boolean cameraPreviewPausedForViewer;
     private boolean openCameraWhenReady;
+    private final Runnable expirePendingCameraOpen = () -> {
+        openCameraWhenReady = false;
+        updateCameraPreviewVisibility();
+    };
+
     private boolean offscreenCameraPolicy() {
         return parentAlert.isCappedMediaSheet(this);
     }
@@ -227,17 +232,20 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 || noGalleryPermissions || gridView.getVisibility() != VISIBLE || !gridView.isShown()) return false;
         final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
         if (metrics.containerHeight <= 0 || itemSize <= 0) return false;
-        View tile = null;
-        for (int i = 0; i < gridView.getChildCount(); i++) {
-            View child = gridView.getChildAt(i);
-            if (child instanceof PhotoAttachCameraCell && child.isAttachedToWindow()) {
-                tile = child;
-                break;
-            }
+        // The camera is drawn across two rows. If its first cell was recycled,
+        // its second row may still be visible (same geometry as CameraViewItemDecoration).
+        RecyclerView.ViewHolder holder = gridView.findViewHolderForAdapterPosition(0);
+        float tileTop;
+        if (holder != null && holder.itemView instanceof PhotoAttachCameraCell) {
+            tileTop = holder.itemView.getY();
+        } else if (adapter.hasCameraSpaceRow
+                && (holder = gridView.findViewHolderForAdapterPosition(itemsPerRow)) != null) {
+            tileTop = holder.itemView.getY() - itemSize - dp(GAP);
+        } else {
+            return false;
         }
-        if (tile == null) return false;
-        final float top = tile.getY() + gridView.getY() + getY();
-        final float bottom = top + tile.getMeasuredHeight();
+        final float top = tileTop + gridView.getY() + getY();
+        final float bottom = top + itemSize * 2 + dp(GAP);
         float visibleTop = Math.max(metrics.headerRowTop + metrics.headerRowHeight,
                 metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop);
         float visibleBottom = metrics.bottomFadeAlpha > 0 ? metrics.bottomFadeTop : metrics.containerHeight;
@@ -256,8 +264,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (!cameraPreviewCanRun() || !isCameraTileVisible()) {
             if (cameraView != null) {
                 isCameraFrontfaceBeforeEnteringEditMode = cameraView.isFrontface();
-                cameraView.setVisibility(INVISIBLE);
+                final CameraViewInternal oldView = cameraView;
                 hideCamera(true);
+                oldView.setVisibility(INVISIBLE);
             }
         }
     };
@@ -309,6 +318,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
         if (cameraView != null && cameraView.isInited() && cameraInitAnimation == null) {
             openCameraWhenReady = false;
+            AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
             openCamera(true);
         }
     }
@@ -1712,7 +1722,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (SharedConfig.inappCamera) {
             if (offscreenCameraPolicy() && (cameraView == null || !cameraView.isInited() || cameraInitAnimation != null)) {
                 openCameraWhenReady = true;
-                checkCamera(false);
+                AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
+                AndroidUtilities.runOnUIThread(expirePendingCameraOpen, 4000);
+                checkCamera(true);
                 if (cameraView != null) cameraView.initTexture();
                 openPendingCamera();
             } else {
@@ -3073,6 +3085,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     public void hideCamera(boolean async) {
         cancelCameraVisibilityWork();
+        AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
         openCameraWhenReady = false;
         if (cameraView == null) {
             return;
@@ -4067,6 +4080,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onDestroy() {
         cancelCameraVisibilityWork();
+        AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
         openCameraWhenReady = false;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.cameraInitied);
         GalleryStore.getInstance().removeListener(galleryListener);
@@ -4078,6 +4092,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onPause() {
         cancelCameraVisibilityWork();
+        AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
         openCameraWhenReady = false;
         if (shutterButton == null) {
             return;
@@ -4160,6 +4175,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onInit(boolean hasVideo, boolean hasPhoto, boolean hasDocuments) {
+        cancelCameraVisibilityWork();
+        AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
+        openCameraWhenReady = false;
+        cameraPreviewPausedForViewer = false;
+        cameraPreviewExternallyPaused = false;
         mediaEnabled = hasVideo || hasPhoto;
         videoEnabled = hasVideo;
         photoEnabled = hasPhoto;
@@ -4337,6 +4357,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onHide() {
         cancelCameraVisibilityWork();
+        AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
         openCameraWhenReady = false;
         isHidden = true;
         // the preview of the selected photos is still the gallery: the camera only pauses there; another tab releases it
