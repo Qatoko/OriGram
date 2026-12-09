@@ -12263,6 +12263,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         fetcher.subscribe(() -> {
             if (profileChannelMessageFetcher != fetcher) return;
             updateListAnimated(false);
+            // DiffCallback compares row identity, not the contents of the preview.
+            if (listView != null) {
+                listView.post(() -> {
+                    if (profileChannelMessageFetcher == fetcher && listAdapter != null && channelRow >= 0) {
+                        listAdapter.notifyItemChanged(channelRow);
+                    }
+                });
+            }
         });
         fetcher.fetch(userInfo);
     }
