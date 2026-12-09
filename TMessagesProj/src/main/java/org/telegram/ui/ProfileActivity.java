@@ -1681,6 +1681,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (!animated) {
                 color1Animated.set(color1, true);
                 color2Animated.set(color2, true);
+                if (instantProfilePending) hasColorAnimated.force(hasColorById);
             }
             invalidate();
             updateContentLight(animated);
@@ -2996,7 +2997,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         myProfile = true;
         hasMainTabs = true;
         userInfo = getMessagesController().getUserFull(uid);
+        peerColor = resolveUserProfileColor(getMessagesController().getUser(uid));
         return true;
+    }
+
+    private MessagesController.PeerColor resolveUserProfileColor(TLRPC.User user) {
+        if (user == null) return null;
+        final TLRPC.EmojiStatus status = getMessagesController().isSuspiciousPeer(user.id) ? null : user.emoji_status;
+        final MessagesController.PeerColor collectible = MessagesController.PeerColor.fromCollectible(status);
+        if (collectible != null) return collectible;
+        final MessagesController.PeerColors colors = getMessagesController().profilePeerColors;
+        return colors == null ? null : colors.getColor(UserObject.getProfileColorId(user));
     }
 
     @Override
@@ -3523,6 +3534,29 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private final Rect instantProfileVisibleRect = new Rect();
+    private final Paint instantLegacyHeaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int instantLegacyHeaderWidth, instantLegacyHeaderTop, instantLegacyHeaderColor1, instantLegacyHeaderColor2;
+
+    private void drawInstantLegacyHeader(Canvas canvas) {
+        final int width = fragmentView.getWidth();
+        if (width <= 0) return;
+        final int barHeight = getHeaderBarHeight();
+        final boolean dark = Theme.isCurrentThemeDark();
+        final int color1 = peerColor.getBgColor1(dark), color2 = peerColor.getBgColor2(dark);
+        if (instantLegacyHeaderPaint.getShader() == null || width != instantLegacyHeaderWidth
+                || barHeight != instantLegacyHeaderTop || color1 != instantLegacyHeaderColor1
+                || color2 != instantLegacyHeaderColor2) {
+            instantLegacyHeaderWidth = width;
+            instantLegacyHeaderTop = barHeight;
+            instantLegacyHeaderColor1 = color1;
+            instantLegacyHeaderColor2 = color2;
+            final float radius = dp(192);
+            instantLegacyHeaderPaint.setShader(new RadialGradient(width / 2f,
+                    barHeight - 21 * AndroidUtilities.density + radius / 2f, radius,
+                    color2, color1, Shader.TileMode.CLAMP));
+        }
+        canvas.drawRect(0, 0, width, barHeight + getHeaderExtraHeight(), instantLegacyHeaderPaint);
+    }
 
     private boolean canRequestInstantProfileData() {
         if (!isInstantProfileActive() || !instantProfileFirstDrawn) return false;
@@ -3649,6 +3683,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             logInstantProfile("early avatar begin");
             instantProfileIdentityRoot = new FrameLayout(context);
             instantProfileIdentityRoot.setClipChildren(false);
+            // Build identity in separate frames, but reveal it as a single stable group.
+            instantProfileIdentityRoot.setVisibility(View.INVISIBLE);
             instantProfileIdentityRoot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             ((FrameLayout) fragmentView).addView(instantProfileIdentityRoot,
                     LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -3673,6 +3709,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } catch (Exception ignore) {
             }
             nameTextView.setText(name);
+            nameTextView.setTextColor(peerColor == null ? getThemedColor(Theme.key_profile_title) : Color.WHITE);
             nameTextView.setTextSizePx(dp(17.5f * 1.12f));
             nameTextView.setGravity(Gravity.CENTER);
             nameTextView.setFocusable(false);
@@ -3681,6 +3718,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                             Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, topDp + 106, 16, 0));
             instantProfileIdentityStage = 2;
+            instantProfileIdentityRoot.setVisibility(View.VISIBLE);
             logInstantProfile("early name ready");
         }
         fragmentView.requestLayout();
@@ -3768,7 +3806,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         cancelProfileReveal();
         // Keep special expanded-photo and settings entry points on their original path.
         deferProfileDecorations = userId != 0 && !isSettings() && !expandPhoto && playProfileAnimation != 2;
-        profileRevealStage = deferProfileDecorations ? -1 : 3;
+        profileRevealStage = deferProfileDecorations ? (instantProfileOpening ? 0 : -1) : 3;
         storyView = null;
         giftsView = null;
         if (instantProfileOpening) logInstantProfile("theme resources begin");
@@ -5961,8 +5999,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         if (instantProfileOpening) logInstantProfile("profile header begin");
         topView = new TopView(context);
-        topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+        topView.setBackgroundColorId(peerColor, false);
         frameLayout.addView(topView);
 
         animatedStatusView = new AnimatedStatusView(context, 20, 60);
@@ -7045,6 +7083,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         logInstantProfile("first background draw");
                     }
                     canvas.drawColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    // Use the finished profile's own backdrop from its very first frame.
+                    // Its small cached bitmap is reused by TopView and the list.
+                    if (peerColor != null && newDesign) {
+                        final boolean dark = Theme.isCurrentThemeDark();
+                        backdrop.update(getWidth(), getHeight(), peerColor.getBgColor2(dark),
+                                peerColor.getBgColor1(dark), dark);
+                        if (backdrop.isReady()) {
+                            backdrop.draw(canvas, 1f);
+                            backdropProgress = backdropColorProgress = 1f;
+                        }
+                    } else if (peerColor != null) {
+                        drawInstantLegacyHeader(canvas);
+                    }
                     // The early identity uses the very same native views that are
                     // reparented into the finished profile; no placeholder swap.
                     if (instantProfileIdentityRoot != null) super.dispatchDraw(canvas);
@@ -13249,12 +13300,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             final TLRPC.EmojiStatus emojiStatus = getMessagesController().isSuspiciousPeer(user.id) ? null : user.emoji_status;
 
             final MessagesController.PeerColor wasPeerColor = peerColor;
-            peerColor = MessagesController.PeerColor.fromCollectible(emojiStatus);
-            if (peerColor == null) {
-                final int colorId = UserObject.getProfileColorId(user);
-                final MessagesController.PeerColors peerColors = MessagesController.getInstance(currentAccount).profilePeerColors;
-                peerColor = peerColors == null ? null : peerColors.getColor(colorId);
-            }
+            peerColor = resolveUserProfileColor(user);
             if (wasPeerColor != peerColor) {
                 updatedPeerColor();
             }
@@ -13781,7 +13827,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void updatedPeerColor() {
         adaptedColors.clear();
         if (topView != null) {
-            topView.setBackgroundColorId(peerColor, true);
+            topView.setBackgroundColorId(peerColor, !instantProfilePending);
         }
         if (onlineTextView != null) {
             int statusColor;
