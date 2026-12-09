@@ -43,6 +43,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.Keep;
@@ -203,8 +204,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int chatAppearanceHeaderRow;
     private int chatAppearancePreviewRow;
     private int showSecondsRow;
-    private boolean chatAppearanceExpanded;
-    private boolean updatingChatAppearance;
+    private ThemePreviewMessagesCell chatAppearanceSheetPreview;
     private int settingsRow;
     private int directShareRow;
     @Keep
@@ -383,7 +383,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sizeBar.setDelegate(new SeekBarView.SeekBarViewDelegate() {
                 @Override
                 public void onSeekBarDrag(boolean stop, float progress) {
-                    setFontSize(Math.round(startFontSize + (endFontSize - startFontSize) * progress));
+                    if (setFontSize(Math.round(startFontSize + (endFontSize - startFontSize) * progress))) {
+                        TextSizeCell.this.invalidate();
+                    }
                 }
 
                 @Override
@@ -430,7 +432,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(getMinimumHeight(), MeasureSpec.EXACTLY));
             sizeBar.setProgress((SharedConfig.fontSize - startFontSize) / (float) (endFontSize - startFontSize));
         }
 
@@ -500,7 +503,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sizeBar.setDelegate(new SeekBarView.SeekBarViewDelegate() {
                 @Override
                 public void onSeekBarDrag(boolean stop, float progress) {
-                    setBubbleRadius(Math.round(startRadius + (endRadius - startRadius) * progress), false);
+                    if (setBubbleRadius(Math.round(startRadius + (endRadius - startRadius) * progress), false)) {
+                        BubbleRadiusCell.this.invalidate();
+                    }
                 }
 
                 @Override
@@ -669,80 +674,125 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void refreshChatAppearancePreview() {
+        refreshChatPreviewCell(chatAppearanceSheetPreview);
         if (listView == null || chatAppearancePreviewRow < 0) {
             return;
         }
         RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
         if (holder != null && holder.itemView instanceof ThemePreviewMessagesCell) {
-            ThemePreviewMessagesCell preview = (ThemePreviewMessagesCell) holder.itemView;
-            for (ChatMessageCell cell : preview.getCells()) {
-                if (cell != null && cell.getMessageObject() != null) {
-                    cell.getMessageObject().resetLayout();
-                    cell.forceResetMessageObject();
-                    cell.requestLayout();
-                }
-            }
-            preview.invalidate();
+            refreshChatPreviewCell((ThemePreviewMessagesCell) holder.itemView);
         }
     }
 
+    private void refreshChatPreviewCell(ThemePreviewMessagesCell preview) {
+        if (preview == null) return;
+        for (ChatMessageCell cell : preview.getCells()) {
+            if (cell != null && cell.getMessageObject() != null) {
+                cell.getMessageObject().resetLayout();
+                cell.forceResetMessageObject();
+                cell.requestLayout();
+            }
+        }
+        preview.invalidate();
+    }
+
     private void toggleChatAppearance() {
-        if (listAdapter == null || chatAppearanceHeaderRow < 0 || listView.isComputingLayout()) {
-            return;
-        }
-        int previousCount = rowCount;
-        int insertionStart = chatAppearancePreviewRow + 1;
-        chatAppearanceExpanded = !chatAppearanceExpanded;
-        updatingChatAppearance = true;
-        try {
-            updateRows(false);
-        } finally {
-            updatingChatAppearance = false;
-        }
-        int difference = rowCount - previousCount;
-        if (difference > 0) {
-            listAdapter.notifyItemRangeInserted(insertionStart, difference);
-        } else if (difference < 0) {
-            listAdapter.notifyItemRangeRemoved(insertionStart, -difference);
-        }
-        RecyclerView.ViewHolder header = listView.findViewHolderForAdapterPosition(chatAppearanceHeaderRow);
-        if (header != null && header.itemView instanceof ChatAppearanceHeaderCell) {
-            ((ChatAppearanceHeaderCell) header.itemView).updateExpanded(true);
+        if (getParentActivity() == null || chatAppearanceSheetPreview != null) return;
+        Context context = getParentActivity();
+        BottomSheet sheet = new BottomSheet(context, false, getResourceProvider());
+        sheet.setOriGramDragHandle(true);
+        sheet.setApplyTopPadding(false);
+        sheet.setApplyBottomPadding(true);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+
+        TextView title = new TextView(context);
+        title.setText(getString(R.string.OriGramChatAppearance));
+        title.setTextSize(21);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
+        content.addView(title, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
+
+        ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(context, parentLayout, 0) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                return false;
+            }
+        };
+        chatAppearanceSheetPreview = preview;
+        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        content.addView(preview, LayoutHelper.createLinear(-1, -2));
+
+        HeaderCell fontHeader = new HeaderCell(context);
+        fontHeader.setText(getString(R.string.TextSizeHeader));
+        content.addView(fontHeader, LayoutHelper.createLinear(-1, -2));
+        TextSizeCell fontSize = new TextSizeCell(context);
+        content.addView(fontSize, new LinearLayout.LayoutParams(-1, fontSize.getMinimumHeight()));
+
+        HeaderCell radiusHeader = new HeaderCell(context);
+        radiusHeader.setText(getString(R.string.BubbleRadius));
+        content.addView(radiusHeader, LayoutHelper.createLinear(-1, -2));
+        BubbleRadiusCell bubbleRadius = new BubbleRadiusCell(context);
+        content.addView(bubbleRadius, LayoutHelper.createLinear(-1, 48));
+
+        TextCheckCell seconds = new TextCheckCell(context);
+        seconds.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
+        seconds.setBackground(Theme.getSelectorDrawable(false));
+        seconds.setOnClickListener(v -> {
+            SharedConfig.toggleOriGramShowSeconds();
+            seconds.setChecked(SharedConfig.oriGramShowSeconds);
+            refreshChatAppearancePreview();
+            for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                if (UserConfig.getInstance(account).isClientActivated()) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                }
+            }
+        });
+        content.addView(seconds, LayoutHelper.createLinear(-1, -2));
+
+        final Runnable[] next = new Runnable[1];
+        TextCell wallpaper = new TextCell(context);
+        wallpaper.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+        wallpaper.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, true);
+        wallpaper.setBackground(Theme.getSelectorDrawable(false));
+        wallpaper.setOnClickListener(v -> {
+            next[0] = () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
+            sheet.dismiss();
+        });
+        content.addView(wallpaper, LayoutHelper.createLinear(-1, 48));
+
+        PeerColorActivity.ChangeNameColorCell name = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, context, getResourceProvider());
+        name.set(getUserConfig().getCurrentUser());
+        name.setBackground(Theme.getSelectorDrawable(false));
+        name.setOnClickListener(v -> {
+            next[0] = () -> presentFragment(new PeerColorActivity(0).setOnApplied(this));
+            sheet.dismiss();
+        });
+        content.addView(name, LayoutHelper.createLinear(-1, -2));
+
+        TextView done = OriGramUpdateSheet.createActionButton(context, getResourceProvider(), getString(R.string.Done), true);
+        done.setOnClickListener(v -> sheet.dismiss());
+        content.addView(done, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 12, 0, 0));
+        sheet.setCustomView(scroll);
+        if (showDialog(sheet, dialog -> {
+            if (chatAppearanceSheetPreview == preview) chatAppearanceSheetPreview = null;
+            if (next[0] != null) AndroidUtilities.runOnUIThread(next[0]);
+        }) == null) {
+            chatAppearanceSheetPreview = null;
         }
     }
 
     private class ChatAppearanceHeaderCell extends HeaderCell {
-        private final View arrow;
-        private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
         ChatAppearanceHeaderCell(Context context) {
             super(context);
             setText(getString(R.string.OriGramChatAppearance));
-            arrow = new View(context) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    arrowPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
-                    arrowPaint.setStrokeWidth(dp(2));
-                    arrowPaint.setStrokeCap(Paint.Cap.ROUND);
-                    float cx = getWidth() / 2f, cy = getHeight() / 2f;
-                    canvas.drawLine(cx - dp(5), cy - dp(2), cx, cy + dp(3), arrowPaint);
-                    canvas.drawLine(cx, cy + dp(3), cx + dp(5), cy - dp(2), arrowPaint);
-                }
-            };
-            addView(arrow, LayoutHelper.createFrame(24, 24,
-                    Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 16, 0, 16, 0));
-            updateExpanded(false);
-        }
-
-        void updateExpanded(boolean animated) {
-            arrow.animate().cancel();
-            float rotation = chatAppearanceExpanded ? 180f : 0f;
-            if (animated) {
-                arrow.animate().rotation(rotation).setDuration(220).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-            } else {
-                arrow.setRotation(rotation);
-            }
-            setSelected(chatAppearanceExpanded);
+            getTextView().setGravity(Gravity.CENTER);
         }
     }
 
@@ -901,15 +951,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             chatAppearanceHeaderRow = rowCount++;
             chatAppearancePreviewRow = rowCount++;
-            if (chatAppearanceExpanded) {
-                textSizeHeaderRow = rowCount++;
-                textSizeRow = rowCount++;
-                bubbleRadiusHeaderRow = rowCount++;
-                bubbleRadiusRow = rowCount++;
-                showSecondsRow = rowCount++;
-                backgroundRow = rowCount++;
-                changeUserColor = rowCount++;
-            }
             newThemeInfoRow = rowCount++;
 
             chatListHeaderRow = rowCount++;
@@ -1001,7 +1042,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             themesHorizontalListCell.notifyDataSetChanged(listView.getWidth());
         }
 
-        if (listAdapter != null && !updatingChatAppearance) {
+        if (listAdapter != null) {
             if (currentType != THEME_TYPE_NIGHT || previousUpdatedType == Theme.selectedAutoNightType || previousUpdatedType == -1) {
                 if (notify || previousUpdatedType == -1) {
                     listAdapter.notifyDataSetChanged();
@@ -2806,7 +2847,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
                 case TYPE_CHAT_APPEARANCE_HEADER:
-                    ((ChatAppearanceHeaderCell) holder.itemView).updateExpanded(false);
                     break;
                 case TYPE_CHAT_APPEARANCE_PREVIEW: {
                     ThemePreviewMessagesCell preview = (ThemePreviewMessagesCell) holder.itemView;
