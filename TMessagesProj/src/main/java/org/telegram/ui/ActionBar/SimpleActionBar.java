@@ -2090,8 +2090,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             searchLayout.setTranslationX(Math.max(0, menuPillRect.left - getSearchPillLeft()));
         }
         if (hasBackButton()) {
-            backButton.setVisibility(VISIBLE);
-            backButton.setAlpha(1f);
+            final float backAlpha = flatSheetHeader ? s : 1f;
+            backButton.setVisibility(backAlpha > 0f ? VISIBLE : INVISIBLE);
+            backButton.setAlpha(backAlpha);
             backButton.setScaleX(1f);
             backButton.setScaleY(1f);
         } else {
