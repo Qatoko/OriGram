@@ -2,6 +2,8 @@ package org.telegram.ui.Components;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.view.View;
 import android.widget.ScrollView;
 import androidx.core.widget.NestedScrollView;
@@ -12,6 +14,14 @@ public final class OriGramSheetMotion {
     private OriGramSheetMotion() {}
 
     public static final int HEIGHT_DURATION = 240;
+
+    public static void drawHandle(Canvas canvas, Paint paint, float center, float top, int color, int alpha) {
+        final int half = AndroidUtilities.dp(16);
+        final int radius = AndroidUtilities.dp(2);
+        paint.setColor(color);
+        paint.setAlpha(alpha);
+        canvas.drawRoundRect(center - half, top, center + half, top + AndroidUtilities.dp(4), radius, radius, paint);
+    }
 
     private static float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
