@@ -17,7 +17,6 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.view.Gravity;
-import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.URLSpan;
@@ -282,15 +281,12 @@ public class OriGramMapsProvider implements IMapsProvider {
             mapView = new MapView(context, options);
             view.addView(mapView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             attribution = new TextView(context);
-            attribution.setTextSize(11);
+            attribution.setTextSize(10);
             attribution.setTextColor(Color.WHITE);
             attribution.setLinkTextColor(Color.WHITE);
             attribution.setSingleLine(true);
-            attribution.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(2), AndroidUtilities.dp(4), AndroidUtilities.dp(2));
-            GradientDrawable creditBackground = new GradientDrawable();
-            creditBackground.setColor(0xB3000000);
-            creditBackground.setCornerRadius(AndroidUtilities.dp(4));
-            attribution.setBackground(creditBackground);
+            attribution.setPadding(AndroidUtilities.dp(2), 0, AndroidUtilities.dp(2), 0);
+            attribution.setShadowLayer(AndroidUtilities.dp(1), 0, 0, Color.BLACK);
             String credit = "© OpenMapTiles · © OpenStreetMap";
             SpannableString links = new SpannableString(credit);
             links.setSpan(new URLSpan("https://openmaptiles.org/"), 0, credit.indexOf(" · "), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -298,21 +294,29 @@ public class OriGramMapsProvider implements IMapsProvider {
             attribution.setText(links);
             attribution.setMovementMethod(LinkMovementMethod.getInstance());
             FrameLayout.LayoutParams creditParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT);
-            creditParams.leftMargin = AndroidUtilities.dp(8);
-            creditParams.bottomMargin = AndroidUtilities.dp(8);
+            creditParams.leftMargin = AndroidUtilities.dp(4);
+            creditParams.bottomMargin = AndroidUtilities.dp(3);
             view.addView(attribution, creditParams);
         }
 
         private void setAttributionPadding(int left, int bottom) {
             if (attribution == null) return;
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) attribution.getLayoutParams();
-            int newLeft = AndroidUtilities.dp(8) + left;
-            int newBottom = AndroidUtilities.dp(8) + bottom;
+            int newLeft = AndroidUtilities.dp(4) + left;
+            int newBottom = AndroidUtilities.dp(3) + bottom;
             if (params.leftMargin != newLeft || params.bottomMargin != newBottom) {
                 params.leftMargin = newLeft;
                 params.bottomMargin = newBottom;
                 attribution.setLayoutParams(params);
             }
+        }
+
+        private void updateAttributionContrast(boolean dark) {
+            if (attribution == null) return;
+            int color = dark ? 0xFFE0E0E0 : 0xFF333333;
+            attribution.setTextColor(color);
+            attribution.setLinkTextColor(color);
+            attribution.setShadowLayer(AndroidUtilities.dp(1), 0, 0, dark ? Color.BLACK : Color.WHITE);
         }
 
         private String styleUrl(boolean dark) {
@@ -526,6 +530,8 @@ public class OriGramMapsProvider implements IMapsProvider {
             if (!started || owner.destroyed) {
                 return;
             }
+            String name = styleName(dark);
+            owner.updateAttributionContrast("dark".equals(name) || "fiord".equals(name));
             String url = owner.styleUrl(dark);
             if (url.equals(styleUrl)) {
                 return;
