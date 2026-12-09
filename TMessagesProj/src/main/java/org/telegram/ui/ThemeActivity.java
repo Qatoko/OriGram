@@ -1712,9 +1712,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             swipeGestureRow = rowCount++;
             swipeGestureInfoRow = rowCount++;
 
-            nightThemeRow = rowCount++;
-            stickersSectionRow = rowCount++;
-
             headerColorRow = rowCount++;
             headerColorAccentRow = rowCount++;
             headerColorGlassRow = rowCount++;
@@ -3692,7 +3689,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == selectThemeHeaderRow) {
                         headerCell.setText(getString("SelectTheme", R.string.SelectTheme));
                     } else if (position == appIconHeaderRow) {
-                        headerCell.setText(getString(R.string.AppIcon));
+                        headerCell.setText(getString(R.string.OriGramIconShort));
+                        headerCell.getTextView().setGravity(Gravity.CENTER);
                     } else if (position == otherHeaderRow) {
                         headerCell.setText(getString("OtherSettings", R.string.OtherSettings));
                     } else if (position == mediaSoundHeaderRow) {
@@ -3945,44 +3943,135 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private void showAutoThemeSheet() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(12), dp(12), dp(8));
+        builder.setCustomView(content);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+
+        final int[] modes = {Theme.AUTO_NIGHT_TYPE_NONE, Theme.AUTO_NIGHT_TYPE_SCHEDULED,
+                Theme.AUTO_NIGHT_TYPE_AUTOMATIC, Theme.AUTO_NIGHT_TYPE_SYSTEM};
+        final int[] names = {R.string.AutoNightDisabled, R.string.AutoNightScheduled,
+                R.string.AutoNightAdaptive, R.string.AutoNightSystemDefault};
+        final int count = Build.VERSION.SDK_INT >= 29 ? 4 : 3;
+        for (int i = 0; i < count; i++) {
+            final int mode = modes[i];
+            RadioCell row = new RadioCell(context, true, 16, getResourceProvider());
+            row.setText(getString(names[i]), Theme.selectedAutoNightType == mode, i < count - 1);
+            row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
+                    Theme.getColor(Theme.key_dialogBackground, getResourceProvider()),
+                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
+            content.addView(row, LayoutHelper.createLinear(-1, -2));
+            row.setOnClickListener(v -> {
+                sheet.dismiss();
+                if (Theme.selectedAutoNightType == mode) return;
+                Theme.selectedAutoNightType = mode;
+                Theme.saveAutoNightThemeConfig();
+                if (mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED && Theme.autoNightScheduleByLocation) {
+                    updateSunTime(null, true);
+                }
+                Theme.checkAutoNightThemeConditions(true);
+                if (listAdapter != null && createNewThemeRow >= 0) {
+                    listAdapter.notifyItemChanged(createNewThemeRow);
+                }
+            });
+        }
+        // Keep the native schedule, light threshold and preferred night theme accessible.
+        if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) {
+            TextView details = new TextView(context);
+            details.setText(getString(R.string.Settings));
+            details.setTextSize(15);
+            details.setTypeface(AndroidUtilities.bold());
+            details.setGravity(Gravity.CENTER);
+            details.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2, getResourceProvider()));
+            details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
+                    Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()),
+                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
+            content.addView(details, LayoutHelper.createLinear(-1, 44, 0, 8, 0, 0));
+            details.setOnClickListener(v -> {
+                sheet.dismiss();
+                presentFragment(new ThemeActivity(THEME_TYPE_NIGHT));
+            });
+        }
+        showDialog(sheet);
+    }
+
     private class ThemeEditorButtonCell extends FrameLayout {
-        private final FrameLayout button;
-        private final TextView label;
-        private final ImageView icon;
+        private final FrameLayout editorButton;
+        private final FrameLayout autoButton;
+        private final TextView editorLabel;
+        private final TextView autoLabel;
+        private final ImageView editorIcon;
+        private final ImageView autoIcon;
 
         ThemeEditorButtonCell(Context context) {
             super(context);
-            button = new FrameLayout(context);
-            button.setFocusable(true);
-            button.setContentDescription(getString(R.string.OriGramThemeEditor));
-            button.setOnClickListener(v -> createNewTheme());
-            addView(button, LayoutHelper.createFrame(-1, 48, Gravity.TOP, 20, 4, 20, 8));
+            LinearLayout actions = new LinearLayout(context);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            addView(actions, LayoutHelper.createFrame(-1, 48, Gravity.TOP, 20, 4, 20, 8));
 
-            label = new TextView(context);
-            label.setText(getString(R.string.OriGramThemeEditor));
-            label.setTextSize(15);
+            editorButton = new FrameLayout(context);
+            autoButton = new FrameLayout(context);
+            actions.addView(editorButton, new LinearLayout.LayoutParams(0, -1, 1f));
+            View gap = new View(context);
+            actions.addView(gap, new LinearLayout.LayoutParams(dp(6), -1));
+            actions.addView(autoButton, new LinearLayout.LayoutParams(0, -1, 1f));
+            editorLabel = addLabel(context, editorButton, R.string.OriGramEditorShort);
+            autoLabel = addLabel(context, autoButton, R.string.OriGramAutoThemeShort);
+            editorIcon = addIcon(context, editorButton, R.drawable.msg_colors);
+            autoIcon = addIcon(context, autoButton, R.drawable.menu_night_mode_24);
+            editorButton.setOnClickListener(v -> createNewTheme());
+            autoButton.setOnClickListener(v -> showAutoThemeSheet());
+            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
+            updateColors();
+        }
+
+        private TextView addLabel(Context context, FrameLayout button, int title) {
+            button.setFocusable(true);
+            button.setContentDescription(getString(title));
+            TextView label = new TextView(context);
+            label.setText(getString(title));
+            label.setTextSize(14);
             label.setTypeface(AndroidUtilities.bold());
             label.setGravity(Gravity.CENTER);
             label.setMaxLines(2);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 44, 0, 44, 0));
+            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 28, 0, 28, 0));
+            return label;
+        }
 
-            icon = new ImageView(context);
-            icon.setImageResource(R.drawable.msg_colors);
+        private ImageView addIcon(Context context, FrameLayout button, int resId) {
+            ImageView icon = new ImageView(context);
+            icon.setImageResource(resId);
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            button.addView(icon, LayoutHelper.createFrame(44, -1, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
-            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
-            updateColors();
+            button.addView(icon, LayoutHelper.createFrame(28, -1,
+                    (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
+            return icon;
         }
 
         void updateColors() {
             int surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
             int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider());
-            button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
-                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
-            label.setTextColor(accent);
-            icon.setColorFilter(accent);
+            int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
+            editorButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed, 0xFF000000));
+            autoButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed, 0xFF000000));
+            editorLabel.setTextColor(accent);
+            autoLabel.setTextColor(accent);
+            editorIcon.setColorFilter(accent);
+            autoIcon.setColorFilter(accent);
+            autoButton.setSelected(Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE);
+            int mode = Theme.selectedAutoNightType;
+            int modeName = mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED ? R.string.AutoNightScheduled
+                    : mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC ? R.string.AutoNightAdaptive
+                    : mode == Theme.AUTO_NIGHT_TYPE_SYSTEM ? R.string.AutoNightSystemDefault : R.string.AutoNightDisabled;
+            autoButton.setContentDescription(getString(R.string.OriGramAutoThemeShort) + ": " + getString(modeName));
         }
     }
 

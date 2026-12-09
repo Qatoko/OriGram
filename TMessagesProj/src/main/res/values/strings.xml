@@ -12233,6 +12233,9 @@
     <string name="OriGramPreviewPunchline">Sorry, I already wiped with it 😔</string>
     <string name="OriGramThemes">Themes</string>
     <string name="OriGramThemeEditor">Theme editor</string>
+    <string name="OriGramIconShort">Icon</string>
+    <string name="OriGramEditorShort">Editor</string>
+    <string name="OriGramAutoThemeShort">Auto theme</string>
     <string name="OriGramChatTabAppearance">Appearance</string>
     <string name="OriGramChatTabWallpapers">Wallpapers</string>
     <string name="OriGramChatTabColors">Colors</string>

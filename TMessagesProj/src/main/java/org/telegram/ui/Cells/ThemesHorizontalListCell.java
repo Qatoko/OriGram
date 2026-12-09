@@ -937,7 +937,10 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     public void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (drawDivider) {
-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+            final int inset = AndroidUtilities.dp(20);
+            final boolean symmetric = currentType == ThemeActivity.THEME_TYPE_BASIC;
+            canvas.drawLine(symmetric || !LocaleController.isRTL ? inset : 0, getMeasuredHeight() - 1,
+                    getMeasuredWidth() - (symmetric || LocaleController.isRTL ? inset : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }
 
