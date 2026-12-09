@@ -7459,7 +7459,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             openSettings.run();
         });
         if (showDialog(sheet) != null) {
-            actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1000L;
+            actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
             // BaseFragment.showDialog enables outside cancellation, so turn it off afterwards.
             sheet.setCanceledOnTouchOutside(false);
             sheet.setCancelable(false);

@@ -68,7 +68,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
     public AppIconsSelectorCell(Context context, BaseFragment fragment, int currentAccount) {
         super(context);
         this.currentAccount = currentAccount;
-        setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12));
+        setPadding(0, AndroidUtilities.dp(7), 0, AndroidUtilities.dp(12));
 
         setFocusable(false);
         setItemAnimator(null);

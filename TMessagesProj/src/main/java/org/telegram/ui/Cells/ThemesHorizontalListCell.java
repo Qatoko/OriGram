@@ -75,7 +75,8 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     public static byte[] bytes = new byte[1024];
 
     private static final int VISIBLE_THEMES = 4;
-    public static final int COMPACT_HEIGHT = 142;
+    private static final int COMPACT_TOP_REDUCTION = 5;
+    public static final int COMPACT_HEIGHT = 142 - COMPACT_TOP_REDUCTION;
     private int themeViewportWidth;
     private boolean drawDivider;
     private LinearLayoutManager horizontalLayoutManager;
@@ -211,6 +212,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 width = Math.max(AndroidUtilities.dp(76), width);
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
                 params.leftMargin = (width - AndroidUtilities.dp(22)) / 2;
+                params.topMargin = AndroidUtilities.dp(75 - COMPACT_TOP_REDUCTION);
             }
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(useEvenSlots() ? COMPACT_HEIGHT : 148), MeasureSpec.EXACTLY));
         }
@@ -564,7 +566,8 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             }
 
             int x = useEvenSlots() ? (getMeasuredWidth() - AndroidUtilities.dp(76)) / 2 : isFirst ? AndroidUtilities.dp(22) : 0;
-            int y = AndroidUtilities.dp(11);
+            final int topReduction = useEvenSlots() ? COMPACT_TOP_REDUCTION : 0;
+            int y = AndroidUtilities.dp(11 - topReduction);
             rect.set(x, y, x + AndroidUtilities.dp(76), y + AndroidUtilities.dp(97));
 
             String name = getThemeName();
@@ -572,7 +575,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             String text = TextUtils.ellipsize(name, textPaint, maxWidth, TextUtils.TruncateAt.END).toString();
             int width = (int) Math.ceil(textPaint.measureText(text));
             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            canvas.drawText(text, x + (AndroidUtilities.dp(76) - width) / 2, AndroidUtilities.dp(131), textPaint);
+            canvas.drawText(text, x + (AndroidUtilities.dp(76) - width) / 2, AndroidUtilities.dp(131 - topReduction), textPaint);
 
             boolean drawContent = themeInfo.info == null || themeInfo.info.document != null && themeInfo.themeLoaded;
 
@@ -627,10 +630,10 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                     canvas.drawRoundRect(rect, AndroidUtilities.dp(6), AndroidUtilities.dp(6), Theme.chat_instantViewRectPaint);
                 }
 
-                inDrawable.setBounds(x + AndroidUtilities.dp(6), AndroidUtilities.dp(22), x + AndroidUtilities.dp(6 + 43), AndroidUtilities.dp(22 + 14));
+                inDrawable.setBounds(x + AndroidUtilities.dp(6), AndroidUtilities.dp(22 - topReduction), x + AndroidUtilities.dp(6 + 43), AndroidUtilities.dp(22 + 14 - topReduction));
                 inDrawable.draw(canvas);
 
-                outDrawable.setBounds(x + AndroidUtilities.dp(27), AndroidUtilities.dp(41), x + AndroidUtilities.dp(27 + 43), AndroidUtilities.dp(41 + 14));
+                outDrawable.setBounds(x + AndroidUtilities.dp(27), AndroidUtilities.dp(41 - topReduction), x + AndroidUtilities.dp(27 + 43), AndroidUtilities.dp(41 + 14 - topReduction));
                 outDrawable.draw(canvas);
 
                 if (optionsDrawable != null && currentType == ThemeActivity.THEME_TYPE_BASIC) {
