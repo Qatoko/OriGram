@@ -4486,6 +4486,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean awaitingLocationSettings;
         private boolean awaitingGpsSettings;
         private boolean awaitingLocationFix;
+        private int locationRequestGeneration;
         private boolean locationPermissionBlocked;
 
         AutoThemePanel(Context context) {
@@ -4756,10 +4757,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
             awaitingLocationFix = true;
+            final int generation = ++locationRequestGeneration;
             automaticLocationRow.setText(getString(R.string.Loading));
             startLocationUpdate();
             AndroidUtilities.runOnUIThread(() -> {
-                if (autoThemePanel != this || !awaitingLocationFix) return;
+                if (autoThemePanel != this || !awaitingLocationFix || generation != locationRequestGeneration) return;
                 awaitingLocationFix = false;
                 stopLocationUpdate();
                 refreshLocation();
