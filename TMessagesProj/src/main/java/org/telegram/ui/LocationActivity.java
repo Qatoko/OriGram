@@ -231,7 +231,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     private boolean showAllMode;
 
 
-    private AnimatorSet animatorSet;
 
     private boolean checkPermission = true;
 
@@ -1083,24 +1082,11 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         });
         mapView.setOnInterceptTouchEventInterceptor((ev, origMethod) -> {
             if (messageObject == null && chatLocation == null) {
-                if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                    if (animatorSet != null) {
-                        animatorSet.cancel();
-                    }
-                    animatorSet = new AnimatorSet();
-                    animatorSet.setDuration(200);
-                    animatorSet.playTogether(ObjectAnimator.ofFloat(markerImageView, View.TRANSLATION_Y, markerTop - dp(10)));
-                    animatorSet.start();
-                } else if (ev.getAction() == MotionEvent.ACTION_UP) {
-                    if (animatorSet != null) {
-                        animatorSet.cancel();
-                    }
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                     yOffset = 0;
-                    animatorSet = new AnimatorSet();
-                    animatorSet.setDuration(200);
-                    animatorSet.playTogether(ObjectAnimator.ofFloat(markerImageView, View.TRANSLATION_Y, markerTop));
-                    animatorSet.start();
-                    adapter.fetchLocationAddress();
+                    if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                        adapter.fetchLocationAddress();
+                    }
                 }
                 if (ev.getAction() == MotionEvent.ACTION_MOVE) {
                     if (!userLocationMoved) {
