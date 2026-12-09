@@ -1,6 +1,5 @@
 package org.telegram.ui;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -18,14 +17,12 @@ import org.telegram.messenger.R;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LineProgressView;
 
 public final class OriGramUpdateSheet extends BottomSheet {
     private final Theme.ResourcesProvider resources;
-    private final boolean iconChange;
-    private final String iconName;
     private final LinearLayout content;
     private final LinearLayout actions;
     private final LinearLayout download;
@@ -44,20 +41,12 @@ public final class OriGramUpdateSheet extends BottomSheet {
 
     public OriGramUpdateSheet(Context context, Theme.ResourcesProvider resources, String version,
                               String commit, String changes, boolean fallback) {
-        this(context, resources, version, commit, changes, fallback, null, 0);
-    }
-
-    public OriGramUpdateSheet(Context context, Theme.ResourcesProvider resources, String version,
-                              String commit, String changes, boolean fallback,
-                              LauncherIconController.LauncherIcon selectedIcon, long apkSize) {
         super(context, false, resources);
         this.resources = resources;
-        iconChange = selectedIcon != null;
-        iconName = iconChange ? text(selectedIcon.title) : "";
         setOriGramDragHandle(true);
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
-        ScrollView scroll = new AnimatedHeightScrollView(context);
+        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(context);
@@ -66,15 +55,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
         ImageView icon = createSheetIcon(context, resources, R.drawable.msg_download);
-        if (iconChange) {
-            org.telegram.ui.Cells.AppIconsSelectorCell.AdaptiveIconImageView preview =
-                new org.telegram.ui.Cells.AppIconsSelectorCell.AdaptiveIconImageView(context);
-            preview.setImageResource(selectedIcon.background);
-            preview.setForeground(selectedIcon.foreground);
-            preview.setPadding(dp(10));
-            content.addView(preview, LayoutHelper.createLinear(88, 88, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
-        } else content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
-        title = label(iconChange ? iconName : text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
+        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+        title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
         content.addView(title, LayoutHelper.createLinear(-1, -2));
         String currentVersion = displayVersion(BuildVars.ORIGRAM_VERSION);
@@ -88,19 +70,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
             versions.addView(arrow, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL, 8, 0, 8, 0));
         }
         versions.addView(label(targetVersion, 14, Theme.key_windowBackgroundWhiteValueText, true));
-        if (!iconChange || !BuildVars.ORIGRAM_VERSION.equals(version)) {
-            content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
-        }
-        if (iconChange) {
-            TextView explanation = label(ogText("icon_confirm"),
-                14, Theme.key_dialogTextGray2, false);
-            explanation.setGravity(Gravity.CENTER);
-            content.addView(explanation, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 8, 0, 10));
-            TextView size = label(ogText("apk_size", AndroidUtilities.formatFileSize(apkSize)),
-                14, Theme.key_dialogTextBlack, true);
-            size.setGravity(Gravity.CENTER);
-            content.addView(size, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 16));
-        }
+        content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
 
         if (changes != null && !changes.isEmpty()) {
             TextView changesTitle = label(text(R.string.OriGramUpdateChanges), 16, Theme.key_dialogTextBlack, true);
@@ -128,8 +98,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         updateButton = button(text(R.string.OriGramUpdateInstall), true);
         row.addView(allButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        right.leftMargin = iconChange ? 0 : dp(10);
-        if (iconChange) allButton.setVisibility(View.GONE);
+        right.leftMargin = dp(10);
         row.addView(updateButton, right);
 
         download = new LinearLayout(context);
@@ -158,64 +127,6 @@ public final class OriGramUpdateSheet extends BottomSheet {
         cancelButton = button(text(R.string.Cancel), false);
         download.addView(cancelButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 10, 0, 0));
         setCustomView(scroll);
-    }
-
-    // Animate the measured viewport, not a translation of the whole sheet:
-    // the bottom remains anchored and the background follows its actual height.
-    private final class AnimatedHeightScrollView extends ScrollView {
-        private ValueAnimator heightAnimator;
-        private int targetHeight = -1;
-        private int displayedHeight = -1;
-        private int lastWidthSpec, lastHeightSpec;
-
-        AnimatedHeightScrollView(Context context) {
-            super(context);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            int naturalHeight = getMeasuredHeight();
-            boolean sameConstraints = lastWidthSpec == widthMeasureSpec && lastHeightSpec == heightMeasureSpec;
-            lastWidthSpec = widthMeasureSpec;
-            lastHeightSpec = heightMeasureSpec;
-
-            if (targetHeight < 0 || !sameConstraints || !isLaidOut()
-                    || !OriGramUpdateSheet.this.isShowing() || OriGramUpdateSheet.this.isDismissed()
-                    || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-                if (heightAnimator != null) heightAnimator.cancel();
-                targetHeight = displayedHeight = naturalHeight;
-                return;
-            }
-
-            if (targetHeight != naturalHeight) {
-                if (heightAnimator != null) heightAnimator.cancel();
-                targetHeight = naturalHeight;
-                heightAnimator = ValueAnimator.ofInt(displayedHeight, targetHeight);
-                heightAnimator.setDuration(240);
-                heightAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                heightAnimator.addUpdateListener(animation -> {
-                    int next = (Integer) animation.getAnimatedValue();
-                    if (displayedHeight != next) {
-                        displayedHeight = next;
-                        requestLayout();
-                    }
-                });
-                heightAnimator.start();
-            }
-            int height = displayedHeight;
-            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) {
-                height = Math.min(height, MeasureSpec.getSize(heightMeasureSpec));
-            }
-            setMeasuredDimension(getMeasuredWidth(), height);
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            if (heightAnimator != null) heightAnimator.cancel();
-            targetHeight = displayedHeight = -1;
-            super.onDetachedFromWindow();
-        }
     }
 
     private static String displayVersion(String value) {
@@ -296,7 +207,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         download.setVisibility(View.VISIBLE);
         setCanDismissWithSwipe(true);
         setCanDismissWithTouchOutside(true);
-        String nextTitle = ogText(iconChange ? "icon_downloading" : "update_downloading");
+        String nextTitle = ogText("update_downloading");
         if (!TextUtils.equals(title.getText(), nextTitle)) {
             title.animate().cancel();
             title.setText(nextTitle);
@@ -309,7 +220,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     public void showReady(Runnable install) {
         title.animate().cancel();
         title.setAlpha(1f);
-        title.setText(ogText(iconChange ? "install_ready" : "update_ready"));
+        title.setText(ogText("update_ready"));
         download.setVisibility(View.GONE);
         actions.setVisibility(View.VISIBLE);
         allButton.setVisibility(View.GONE);
