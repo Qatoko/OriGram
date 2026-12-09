@@ -7420,49 +7420,72 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         message.setGravity(Gravity.CENTER);
         content.addView(message, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 0, 16));
 
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        content.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-        TextView hide = OriGramUpdateSheet.createActionButton(activity, getResourceProvider(),
-                org.telegram.messenger.OriGramSettingsStrings.ogText("hide"), false);
         TextView settings = OriGramUpdateSheet.createActionButton(activity, getResourceProvider(),
                 getString(R.string.PermissionOpenSettings), true);
-        actions.addView(hide, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        settingsParams.setMarginStart(dp(10));
-        actions.addView(settings, settingsParams);
+        content.addView(settings, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
-        BottomSheet sheet = new BottomSheet.Builder(activity, false, getResourceProvider())
-                .setCustomView(content)
-                .setApplyTopPadding(false)
-                .setApplyBottomPadding(true)
-                .create();
-        sheet.setOriGramDragHandle(true);
-        sheet.setCanDismissWithSwipe(false);
-        sheet.setCanDismissWithTouchOutside(false);
-        // Keep the appearance unchanged, but swallow gestures that started
-        // while the sheet was appearing (even if their UP comes later).
         final long[] actionsUnlockAt = {Long.MAX_VALUE};
-        View.OnTouchListener openingGuard = (v, event) ->
-            event.getDownTime() < actionsUnlockAt[0];
-        hide.setOnTouchListener(openingGuard);
-        settings.setOnTouchListener(openingGuard);
-        hide.setOnClickListener(v -> {
-            if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
-            MessagesController.getGlobalNotificationsSettings().edit().putBoolean(preference, true).commit();
-            sheet.dismiss();
-        });
+        final boolean[] openingSettings = {false};
+        Runnable hideWarning = () -> MessagesController.getGlobalNotificationsSettings()
+                .edit().putBoolean(preference, true).apply();
+        BottomSheet sheet = new BottomSheet(activity, false, getResourceProvider()) {
+            private boolean guardActive() {
+                return android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0];
+            }
+
+            @Override
+            protected boolean canDismissWithSwipe() {
+                return !guardActive() && super.canDismissWithSwipe();
+            }
+
+            @Override
+            protected boolean canDismissWithTouchOutside() {
+                return !guardActive() && super.canDismissWithTouchOutside();
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                // A gesture begun during opening stays blocked even if its UP is later.
+                if (event.getDownTime() < actionsUnlockAt[0]) return true;
+                boolean wasDismissed = isDismissed();
+                boolean handled = super.dispatchTouchEvent(event);
+                if (!wasDismissed && isDismissed() && !openingSettings[0]) {
+                    hideWarning.run();
+                }
+                return handled;
+            }
+
+            @Override
+            public void onBackPressed() {
+                if (guardActive()) return;
+                boolean wasDismissed = isDismissed();
+                super.onBackPressed();
+                if (!wasDismissed && isDismissed() && !openingSettings[0]) {
+                    hideWarning.run();
+                }
+            }
+        };
+        sheet.setCustomView(content);
+        sheet.setApplyTopPadding(false);
+        sheet.setApplyBottomPadding(true);
+        sheet.setOriGramDragHandle(true);
+        settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
         settings.setOnClickListener(v -> {
             if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
+            openingSettings[0] = true;
             sheet.dismiss();
             openSettings.run();
         });
         if (showDialog(sheet) != null) {
             actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
-            // BaseFragment.showDialog enables outside cancellation, so turn it off afterwards.
-            sheet.setCanceledOnTouchOutside(false);
             sheet.setCancelable(false);
+            sheet.setCanceledOnTouchOutside(false);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!sheet.isDismissed()) {
+                    sheet.setCancelable(true);
+                    sheet.setCanceledOnTouchOutside(true);
+                }
+            }, 1500L);
         }
     }
 
