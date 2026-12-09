@@ -467,6 +467,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.adapter.setApplyBackground(false);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        listView.setTopBottomSelectorRadius(0);
+        listView.setSelectorRadius(dp(14));
+        listView.setSelectorDrawableColor(listView.getSelectorDrawableColor());
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -3096,12 +3099,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
             });
             group.setClipToOutline(true);
-            group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            // The common capsule owns the surface, not the main clickable tile.
+            // Each action receives only its own portion of the capsule.
             return group;
         }
 
         private FrameLayout withBottomActions(Tile main, CornerButton... buttons) {
             FrameLayout group = actionGroup(main);
+            int side = main.type == 19 ? SIDE_WIDTH : 0;
+            group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT,
+                Gravity.TOP, side, 0, side, SHORTCUT_HEIGHT + (main.type == 9 ? 0 : 5)));
             LinearLayout strip = new LinearLayout(getContext());
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -3117,6 +3124,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private FrameLayout withSides(Tile main, CornerButton start, CornerButton end, boolean top) {
             FrameLayout group = actionGroup(main);
+            group.addView(main, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT,
+                Gravity.TOP, SIDE_WIDTH, 0, SIDE_WIDTH, top ? FREE_FEATURES_HEIGHT : 0));
             int height = top ? 58 : LayoutHelper.MATCH_PARENT;
             int vertical = top ? Gravity.TOP : Gravity.CENTER_VERTICAL;
             group.addView(start, LayoutHelper.createFrame(SIDE_WIDTH, height, Gravity.LEFT | vertical, 0, 0, 0, 0));
@@ -3384,7 +3393,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private static Drawable shortcutRipple(int text) {
             return new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf((text & 0x00FFFFFF) | 0x20000000),
-                null, new android.graphics.drawable.ColorDrawable(0xFFFFFFFF));
+                null, round(0xFFFFFFFF, 14));
         }
 
         void setMusicCount(int count) {
@@ -3769,7 +3778,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (Build.VERSION.SDK_INT >= 26) label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
                 boolean fullWidth = type == 9 || type == 19;
                 boolean upperLabel = fullWidth || type == 13 || type == 14;
-                int inset = type == 9 ? 10 : SIDE_WIDTH + 4;
+                int inset = type == 9 ? 10 : 4;
                 int titleHeight = type == 19 ? PERSONALIZATION_HEIGHT - SHORTCUT_HEIGHT - 5 : 32;
                 addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, titleHeight,
                     (upperLabel ? Gravity.TOP : Gravity.CENTER_VERTICAL) | Gravity.CENTER_HORIZONTAL,
@@ -3817,8 +3826,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
 
             void updateColors(int surface, int text, boolean dark) {
-                int ink = (text & 0x00FFFFFF) | 0x24000000;
-                setBackground(flatRipple(surface, ink, 19));
+                if (getParent() instanceof FrameLayout) {
+                    ((FrameLayout) getParent()).setBackground(round(surface, 19));
+                }
+                setBackground(shortcutRipple(text));
                 label.setTextColor(text);
                 if (type == 9 && storageInfo != null) {
                     storageInfo.setTextColor(mix(text, surface, .30f));
