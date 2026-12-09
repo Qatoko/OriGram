@@ -765,7 +765,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return;
         }
         FrameLayout root = (FrameLayout) editor.getParent();
-        if (listView.getParent() == null) {
+        boolean reattaching = listView.getParent() == null;
+        if (reattaching) {
+            listView.setAlpha(animated ? 0f : 1f);
             root.addView(listView, root.indexOfChild(editor), LayoutHelper.createFrame(-1, -1));
             if (chatAppearanceListState != null) {
                 layoutManager.onRestoreInstanceState(chatAppearanceListState);
@@ -773,6 +775,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             listAdapter.notifyDataSetChanged();
         }
         Runnable finish = () -> {
+            listView.setAlpha(1f);
             if (editor.getParent() == root) root.removeView(editor);
             if (chatAppearanceEditor == editor) {
                 chatAppearanceEditor = null;
@@ -782,14 +785,47 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.animate().cancel();
         editor.panel.animate().cancel();
         editor.previewViewport.animate().cancel();
-        if (!animated) {
+        if (!animated || !root.isAttachedToWindow()) {
             finish.run();
             return;
         }
-        editor.panel.animate().translationY(editor.panel.getHeight()).setDuration(220)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-        editor.animate().alpha(0f).setDuration(220)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(finish).start();
+        // Animate the background itself, not the editor View's alpha: the solid
+        // overlay must remain in place until the restored list has been laid out.
+        Runnable animateClose = () -> {
+            if (chatAppearanceEditor != editor || editor.getParent() != root) return;
+            final int fromAlpha = editor.editorBackground.getAlpha();
+            final float fromListAlpha = listView.getAlpha();
+            editor.panel.animate().translationY(editor.panel.getHeight()).alpha(0f).setDuration(300)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            editor.previewViewport.animate().alpha(0f).setDuration(300)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
+            editor.backgroundAnimator.setDuration(300);
+            editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            editor.backgroundAnimator.addUpdateListener(animation -> {
+                if (chatAppearanceEditor != editor) return;
+                float progress = (Float) animation.getAnimatedValue();
+                editor.editorBackground.setAlpha(Math.round(fromAlpha * (1f - progress)));
+                listView.setAlpha(fromListAlpha + (1f - fromListAlpha) * progress);
+                if (progress >= 1f) finish.run();
+            });
+            editor.backgroundAnimator.start();
+        };
+        if (reattaching) {
+            root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    if (root.getViewTreeObserver().isAlive()) {
+                        root.getViewTreeObserver().removeOnPreDrawListener(this);
+                    }
+                    animateClose.run();
+                    return true;
+                }
+            });
+            root.invalidate();
+        } else {
+            animateClose.run();
+        }
     }
 
     @Override
@@ -825,6 +861,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final GradientDrawable previewBackground = new GradientDrawable();
         boolean closing;
         int maxSettingsHeight;
+        int requestedPanelHeight = -1;
+        int availablePanelHeight;
+        int minimumPanelHeight;
+
+        private int clampPanelHeight(int height) {
+            return Math.max(minimumPanelHeight, Math.min(availablePanelHeight, height));
+        }
+
+        private void setPanelHeight(int height) {
+            int next = clampPanelHeight(height);
+            if (requestedPanelHeight != next) {
+                requestedPanelHeight = next;
+                requestLayout();
+            }
+        }
 
         ChatAppearanceEditor(Context context) {
             super(context);
@@ -880,25 +931,35 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             handle.setContentDescription(getString(R.string.Close));
             handle.setOnTouchListener(new View.OnTouchListener() {
                 float downY;
+                int startHeight;
                 @Override
                 public boolean onTouch(View v, MotionEvent event) {
                     if (closing) return true;
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
                             panel.animate().cancel();
+                            panel.setTranslationY(0f);
+                            panel.setAlpha(1f);
                             downY = event.getRawY();
+                            startHeight = panel.getHeight();
+                            v.getParent().requestDisallowInterceptTouchEvent(true);
                             return true;
                         case MotionEvent.ACTION_MOVE:
-                            panel.setTranslationY(Math.max(0, event.getRawY() - downY));
+                            setPanelHeight(startHeight - Math.round(event.getRawY() - downY));
                             return true;
                         case MotionEvent.ACTION_UP:
-                            if (panel.getTranslationY() >= dp(56)) {
+                            int finalHeight = clampPanelHeight(startHeight - Math.round(event.getRawY() - downY));
+                            setPanelHeight(finalHeight);
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                            // Release at the very bottom, not after an arbitrary swipe distance.
+                            if (finalHeight <= minimumPanelHeight + dp(8)
+                                    && event.getRawY() - downY > dp(8)) {
                                 closeChatAppearance(true);
-                                return true;
                             }
+                            return true;
                         case MotionEvent.ACTION_CANCEL:
-                            panel.animate().translationY(0).setDuration(180)
-                                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                            setPanelHeight(startHeight);
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
                             return true;
                     }
                     return true;
@@ -935,6 +996,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             settingsScroll.setVerticalScrollBarEnabled(false);
             settingsScroll.setFillViewport(false);
+            settingsScroll.setNestedScrollingEnabled(false);
             panel.addView(settingsScroll, LayoutHelper.createLinear(-1, -2));
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(VERTICAL);
@@ -1003,8 +1065,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
-            int panelSpace = Math.round(height * 0.62f);
-            maxSettingsHeight = Math.max(0, panelSpace - dp(24) - panel.getPaddingBottom());
+            minimumPanelHeight = dp(24) + panel.getPaddingBottom();
+            availablePanelHeight = Math.max(minimumPanelHeight, height - Math.min(dp(112), height / 3));
+            int panelSpace = requestedPanelHeight < 0
+                    ? clampPanelHeight(Math.round(height * 0.62f))
+                    : clampPanelHeight(requestedPanelHeight);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
+            params.height = requestedPanelHeight < 0 ? LayoutHelper.WRAP_CONTENT : panelSpace;
+            maxSettingsHeight = Math.max(0, panelSpace - minimumPanelHeight);
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
