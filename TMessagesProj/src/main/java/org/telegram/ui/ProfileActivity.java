@@ -2967,6 +2967,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean instantProfilePending;
     private boolean instantProfileOpening;
     private boolean instantProfileScheduled;
+    private boolean instantProfileFirstDrawn;
+    private long instantProfileStartTime;
+
+    private void logInstantProfile(String stage) {
+        android.util.Log.d("OriGramProfileOpen", stage + " +" + (SystemClock.uptimeMillis() - instantProfileStartTime) + "ms");
+    }
 
     private boolean canOpenInstantProfile() {
         if (getClass() != ProfileActivity.class || arguments == null
@@ -2974,8 +2980,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 || expandPhoto || playProfileAnimation == 2
                 || arguments.getBoolean("expandPhoto", false)
                 || arguments.getBoolean("my_profile", false)
-                || arguments.getLong("topic_id", 0) != 0
-                || arguments.getLong("dialog_id", 0) != 0) {
+                || arguments.getLong("topic_id", 0) != 0) {
             return false;
         }
         // Special entry points (gifts, reports, media, settings, etc.) retain the native path.
@@ -2997,10 +3002,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         final long uid = arguments.getLong("user_id", 0);
         final long cid = arguments.getLong("chat_id", 0);
+        final long did = arguments.getLong("dialog_id", 0);
+        // ChatAvatarContainer supplies dialog_id even for normal private chats.
+        // Only a different dialog (e.g. a secret chat) needs the native path.
+        if (did != 0 && (DialogObject.isEncryptedDialog(did) || did != (uid != 0 ? uid : -cid))) {
+            return false;
+        }
         if (uid != 0) {
             if (uid == getUserConfig().getClientUserId()
                     || getMessagesController().getUser(uid) == null) return false;
             userId = uid;
+            dialogId = did;
             userInfo = getMessagesController().getUserFull(uid);
             return true;
         }
@@ -3017,10 +3029,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean onFragmentCreate() {
+        instantProfileStartTime = SystemClock.uptimeMillis();
         if (canOpenInstantProfile()) {
             instantProfilePending = true;
+            logInstantProfile("eligible");
             return true;
         }
+        logInstantProfile("native path (animation=" + playProfileAnimation + ", expanded=" + expandPhoto + ")");
         return createProfileFragment();
     }
 
@@ -3496,6 +3511,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (instantProfilePending) {
             if (isInPreviewMode() || inBubbleMode || parentLayout == null
                     || parentLayout.isSheet() || expandPhoto || playProfileAnimation == 2) {
+                logInstantProfile("native view fallback");
                 instantProfilePending = false;
                 if (!createProfileFragment()) {
                     fragmentView = new FrameLayout(context);
@@ -3511,7 +3527,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 needStarImage = false;
                 hasOwnBackground = true;
                 fragmentView = createProfileRoot(context);
+                instantProfileFirstDrawn = false;
                 fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+                logInstantProfile("shell created");
                 return fragmentView;
             }
         }
@@ -3558,6 +3576,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         instantProfileScheduled = false;
         if (!canPopulateInstantProfile()) return;
         final View root = fragmentView;
+        logInstantProfile("populate started");
         if (!createProfileFragment()) {
             finishFragment();
             return;
@@ -3576,6 +3595,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         root.requestLayout();
         root.invalidate();
         ViewCompat.requestApplyInsets(root);
+        logInstantProfile("populate finished");
     }
 
     private View createProfileView(Context context) {
@@ -6880,6 +6900,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (instantProfilePending) {
+                    if (!instantProfileFirstDrawn) {
+                        instantProfileFirstDrawn = true;
+                        logInstantProfile("first background draw");
+                    }
                     canvas.drawColor(getThemedColor(Theme.key_windowBackgroundGray));
                     return;
                 }
@@ -11355,7 +11379,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         isFragmentOpened = isOpen;
         if (instantProfilePending) {
             transitionAnimationInProress = true;
-            if (!isOpen) cancelInstantProfileOpen();
+            if (isOpen) logInstantProfile("transition started");
+            else cancelInstantProfileOpen();
             return;
         }
 
