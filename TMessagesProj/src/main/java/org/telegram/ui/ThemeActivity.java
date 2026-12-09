@@ -24,6 +24,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
@@ -32,6 +33,7 @@ import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -204,7 +206,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int chatAppearanceHeaderRow;
     private int chatAppearancePreviewRow;
     private int showSecondsRow;
-    private ThemePreviewMessagesCell chatAppearanceSheetPreview;
+    private ChatAppearanceEditor chatAppearanceEditor;
+    private Parcelable chatAppearanceListState;
     private int settingsRow;
     private int directShareRow;
     @Keep
@@ -674,8 +677,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void refreshChatAppearancePreview() {
-        refreshChatPreviewCell(chatAppearanceSheetPreview);
-        if (listView == null || chatAppearancePreviewRow < 0) {
+        if (chatAppearanceEditor != null) {
+            refreshChatPreviewCell(chatAppearanceEditor.preview);
+        }
+        if (listView == null || chatAppearancePreviewRow < 0 || !listView.isAttachedToWindow()) {
             return;
         }
         RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
@@ -696,95 +701,313 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         preview.invalidate();
     }
 
+    private CharSequence getPersonalizationTitle() {
+        return settingsTitleOverride != null ? settingsTitleOverride : getString(R.string.ChatSettings);
+    }
+
     private void toggleChatAppearance() {
-        if (getParentActivity() == null || chatAppearanceSheetPreview != null) return;
-        Context context = getParentActivity();
-        BottomSheet sheet = new BottomSheet(context, false, getResourceProvider());
-        sheet.setOriGramDragHandle(true);
-        sheet.setApplyTopPadding(false);
-        sheet.setApplyBottomPadding(true);
+        if (getParentActivity() == null || chatAppearanceEditor != null
+                || !(fragmentView instanceof FrameLayout) || listView == null
+                || listView.getParent() != fragmentView) return;
+        FrameLayout root = (FrameLayout) fragmentView;
+        int[] rootPosition = new int[2];
+        root.getLocationOnScreen(rootPosition);
+        int startY = -1;
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
+        if (holder != null) {
+            int[] position = new int[2];
+            holder.itemView.getLocationOnScreen(position);
+            startY = position[1] - rootPosition[1];
+        }
+        listView.stopScroll();
+        chatAppearanceListState = layoutManager.onSaveInstanceState();
+        int listIndex = root.indexOfChild(listView);
+        chatAppearanceEditor = new ChatAppearanceEditor(root.getContext());
+        chatAppearanceEditor.updateInsets();
+        root.addView(chatAppearanceEditor, listIndex, LayoutHelper.createFrame(-1, -1));
+        root.removeView(listView);
+        if (simpleActionBar.getMenu() != null) simpleActionBar.getMenu().setVisibility(View.GONE);
+        simpleActionBar.setTitleAnimated(getString(R.string.OriGramChatAppearance), true, 220);
+        chatAppearanceEditor.animateOpen(startY);
+    }
 
-        ScrollView scroll = new ScrollView(context);
-        scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(16));
-        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-
-        TextView title = new TextView(context);
-        title.setText(getString(R.string.OriGramChatAppearance));
-        title.setTextSize(21);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setGravity(Gravity.CENTER);
-        ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
-        content.addView(title, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
-
-        ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(context, parentLayout, 0) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent event) {
-                return false;
+    private void closeChatAppearance(boolean animated) {
+        ChatAppearanceEditor editor = chatAppearanceEditor;
+        if (editor == null || editor.closing) return;
+        editor.closing = true;
+        if (simpleActionBar != null) {
+            if (simpleActionBar.getMenu() != null) simpleActionBar.getMenu().setVisibility(View.VISIBLE);
+            if (animated) simpleActionBar.setTitleAnimated(getPersonalizationTitle(), false, 220);
+            else simpleActionBar.setTitle(getPersonalizationTitle());
+        }
+        if (!(editor.getParent() instanceof FrameLayout)) {
+            chatAppearanceEditor = null;
+            chatAppearanceListState = null;
+            return;
+        }
+        FrameLayout root = (FrameLayout) editor.getParent();
+        if (listView.getParent() == null) {
+            root.addView(listView, root.indexOfChild(editor), LayoutHelper.createFrame(-1, -1));
+            if (chatAppearanceListState != null) {
+                layoutManager.onRestoreInstanceState(chatAppearanceListState);
+            }
+            listAdapter.notifyDataSetChanged();
+        }
+        Runnable finish = () -> {
+            if (editor.getParent() == root) root.removeView(editor);
+            if (chatAppearanceEditor == editor) {
+                chatAppearanceEditor = null;
+                chatAppearanceListState = null;
             }
         };
-        chatAppearanceSheetPreview = preview;
-        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        content.addView(preview, LayoutHelper.createLinear(-1, -2));
+        editor.animate().cancel();
+        editor.panel.animate().cancel();
+        editor.previewViewport.animate().cancel();
+        if (!animated) {
+            finish.run();
+            return;
+        }
+        editor.panel.animate().translationY(editor.panel.getHeight()).setDuration(220)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        editor.animate().alpha(0f).setDuration(220)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(finish).start();
+    }
 
-        HeaderCell fontHeader = new HeaderCell(context);
-        fontHeader.setText(getString(R.string.TextSizeHeader));
-        content.addView(fontHeader, LayoutHelper.createLinear(-1, -2));
-        TextSizeCell fontSize = new TextSizeCell(context);
-        content.addView(fontSize, new LinearLayout.LayoutParams(-1, fontSize.getMinimumHeight()));
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (chatAppearanceEditor != null) {
+            if (invoked) closeChatAppearance(true);
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
 
-        HeaderCell radiusHeader = new HeaderCell(context);
-        radiusHeader.setText(getString(R.string.BubbleRadius));
-        content.addView(radiusHeader, LayoutHelper.createLinear(-1, -2));
-        BubbleRadiusCell bubbleRadius = new BubbleRadiusCell(context);
-        content.addView(bubbleRadius, LayoutHelper.createLinear(-1, 48));
+    @Override
+    public boolean isSwipeBackEnabled(MotionEvent event) {
+        return chatAppearanceEditor == null && super.isSwipeBackEnabled(event);
+    }
 
-        TextCheckCell seconds = new TextCheckCell(context);
-        seconds.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
-        seconds.setBackground(Theme.getSelectorDrawable(false));
-        seconds.setOnClickListener(v -> {
-            SharedConfig.toggleOriGramShowSeconds();
-            seconds.setChecked(SharedConfig.oriGramShowSeconds);
-            refreshChatAppearancePreview();
-            for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
-                if (UserConfig.getInstance(account).isClientActivated()) {
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        if (chatAppearanceEditor != null) chatAppearanceEditor.updateInsets();
+    }
+
+    private class ChatAppearanceEditor extends LinearLayout {
+        final ThemePreviewMessagesCell preview;
+        final FrameLayout previewArea;
+        final ScrollView previewViewport;
+        final LinearLayout panel;
+        final ScrollView settingsScroll;
+        final PeerColorActivity.ChangeNameColorCell nameCell;
+        final GradientDrawable panelBackground = new GradientDrawable();
+        final GradientDrawable previewBackground = new GradientDrawable();
+        boolean closing;
+        int maxSettingsHeight;
+
+        ChatAppearanceEditor(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setClickable(true);
+            setClipChildren(false);
+            setClipToPadding(false);
+
+            previewArea = new FrameLayout(context);
+            previewArea.setOnClickListener(v -> closeChatAppearance(true));
+            addView(previewArea, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+            previewViewport = new ScrollView(context);
+            previewViewport.setVerticalScrollBarEnabled(false);
+            previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            previewViewport.setClipToOutline(true);
+            previewBackground.setCornerRadius(dp(16));
+            previewViewport.setBackground(previewBackground);
+            previewViewport.setClickable(true);
+            preview = new ThemePreviewMessagesCell(context, parentLayout, 0) {
+                @Override
+                public boolean onInterceptTouchEvent(MotionEvent event) {
+                    return true;
                 }
-            }
-        });
-        content.addView(seconds, LayoutHelper.createLinear(-1, -2));
 
-        final Runnable[] next = new Runnable[1];
-        TextCell wallpaper = new TextCell(context);
-        wallpaper.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-        wallpaper.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, true);
-        wallpaper.setBackground(Theme.getSelectorDrawable(false));
-        wallpaper.setOnClickListener(v -> {
-            next[0] = () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
-            sheet.dismiss();
-        });
-        content.addView(wallpaper, LayoutHelper.createLinear(-1, 48));
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    return true;
+                }
+            };
+            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
+            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.CENTER, 12, 8, 12, 8));
 
-        PeerColorActivity.ChangeNameColorCell name = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, context, getResourceProvider());
-        name.set(getUserConfig().getCurrentUser());
-        name.setBackground(Theme.getSelectorDrawable(false));
-        name.setOnClickListener(v -> {
-            next[0] = () -> presentFragment(new PeerColorActivity(0).setOnApplied(this));
-            sheet.dismiss();
-        });
-        content.addView(name, LayoutHelper.createLinear(-1, -2));
+            panel = new LinearLayout(context);
+            panel.setOrientation(VERTICAL);
+            panel.setClickable(true);
+            float corner = dp(24);
+            panelBackground.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+            panel.setBackground(panelBackground);
+            addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView done = OriGramUpdateSheet.createActionButton(context, getResourceProvider(), getString(R.string.Done), true);
-        done.setOnClickListener(v -> sheet.dismiss());
-        content.addView(done, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 12, 0, 0));
-        sheet.setCustomView(scroll);
-        if (showDialog(sheet, dialog -> {
-            if (chatAppearanceSheetPreview == preview) chatAppearanceSheetPreview = null;
-            if (next[0] != null) AndroidUtilities.runOnUIThread(next[0]);
-        }) == null) {
-            chatAppearanceSheetPreview = null;
+            View handle = new View(context) {
+                final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    paint.setColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+                    paint.setAlpha(96);
+                    float cx = getWidth() / 2f;
+                    canvas.drawRoundRect(cx - dp(16), dp(5), cx + dp(16), dp(9), dp(2), dp(2), paint);
+                }
+            };
+            handle.setContentDescription(getString(R.string.Close));
+            handle.setOnTouchListener(new View.OnTouchListener() {
+                float downY;
+                @Override
+                public boolean onTouch(View v, MotionEvent event) {
+                    if (closing) return true;
+                    switch (event.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            panel.animate().cancel();
+                            downY = event.getRawY();
+                            return true;
+                        case MotionEvent.ACTION_MOVE:
+                            panel.setTranslationY(Math.max(0, event.getRawY() - downY));
+                            return true;
+                        case MotionEvent.ACTION_UP:
+                            if (panel.getTranslationY() >= dp(56)) {
+                                closeChatAppearance(true);
+                                return true;
+                            }
+                        case MotionEvent.ACTION_CANCEL:
+                            panel.animate().translationY(0).setDuration(180)
+                                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                            return true;
+                    }
+                    return true;
+                }
+            });
+            handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            handle.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS);
+                }
+                @Override
+                public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                    if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS.getId()) {
+                        closeChatAppearance(true);
+                        return true;
+                    }
+                    return super.performAccessibilityAction(host, action, args);
+                }
+            });
+            panel.addView(handle, LayoutHelper.createLinear(-1, 24));
+
+            settingsScroll = new ScrollView(context) {
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    int available = MeasureSpec.getSize(heightMeasureSpec);
+                    int limit = maxSettingsHeight;
+                    if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                        limit = Math.min(available, limit);
+                    }
+                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(0, limit), MeasureSpec.AT_MOST));
+                }
+            };
+            settingsScroll.setVerticalScrollBarEnabled(false);
+            settingsScroll.setFillViewport(false);
+            panel.addView(settingsScroll, LayoutHelper.createLinear(-1, -2));
+            LinearLayout content = new LinearLayout(context);
+            content.setOrientation(VERTICAL);
+            content.setPadding(dp(20), 0, dp(20), dp(8));
+            settingsScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+
+            HeaderCell fontHeader = new HeaderCell(context);
+            fontHeader.setText(getString(R.string.TextSizeHeader));
+            content.addView(fontHeader, LayoutHelper.createLinear(-1, -2));
+            TextSizeCell fontSize = new TextSizeCell(context);
+            content.addView(fontSize, new LinearLayout.LayoutParams(-1, fontSize.getMinimumHeight()));
+
+            HeaderCell radiusHeader = new HeaderCell(context);
+            radiusHeader.setText(getString(R.string.BubbleRadius));
+            content.addView(radiusHeader, LayoutHelper.createLinear(-1, -2));
+            BubbleRadiusCell bubbleRadius = new BubbleRadiusCell(context);
+            content.addView(bubbleRadius, LayoutHelper.createLinear(-1, 48));
+
+            TextCheckCell seconds = new TextCheckCell(context);
+            seconds.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
+            seconds.setBackground(Theme.getSelectorDrawable(false));
+            seconds.setOnClickListener(v -> {
+                SharedConfig.toggleOriGramShowSeconds();
+                seconds.setChecked(SharedConfig.oriGramShowSeconds);
+                refreshChatAppearancePreview();
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    if (UserConfig.getInstance(account).isClientActivated()) {
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                    }
+                }
+            });
+            content.addView(seconds, LayoutHelper.createLinear(-1, -2));
+
+            TextCell wallpaper = new TextCell(context);
+            wallpaper.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+            wallpaper.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, true);
+            wallpaper.setBackground(Theme.getSelectorDrawable(false));
+            wallpaper.setOnClickListener(v -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
+            content.addView(wallpaper, LayoutHelper.createLinear(-1, 48));
+
+            nameCell = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, context, getResourceProvider());
+            nameCell.set(getUserConfig().getCurrentUser());
+            nameCell.setBackground(Theme.getSelectorDrawable(false));
+            nameCell.setOnClickListener(v -> presentFragment(new PeerColorActivity(0).setOnApplied(ThemeActivity.this)));
+            content.addView(nameCell, LayoutHelper.createLinear(-1, -2));
+            updateEditorColors();
+        }
+
+        void updateEditorColors() {
+            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+            panelBackground.setColor(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()));
+            previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
+            nameCell.set(getUserConfig().getCurrentUser());
+            nameCell.updateColors();
+        }
+
+        void updateInsets() {
+            int top = listView == null ? 0 : listView.getPaddingTop();
+            setPadding(0, top, 0, 0);
+            panel.setPadding(0, 0, 0, Math.max(dp(8), getBottomInset()));
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
+            int panelSpace = Math.round(height * 0.62f);
+            maxSettingsHeight = Math.max(0, panelSpace - dp(24) - panel.getPaddingBottom());
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+
+        void animateOpen(int startY) {
+            panel.setAlpha(0f);
+            previewViewport.setAlpha(0f);
+            addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    if (getHeight() == 0) return;
+                    removeOnLayoutChangeListener(this);
+                    if (closing) return;
+                    panel.setTranslationY(panel.getHeight());
+                    panel.animate().translationY(0).alpha(1f).setDuration(300)
+                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    if (startY >= 0) {
+                        int[] here = new int[2];
+                        int[] parent = new int[2];
+                        previewViewport.getLocationOnScreen(here);
+                        ChatAppearanceEditor.this.getLocationOnScreen(parent);
+                        previewViewport.setTranslationY(startY - (here[1] - parent[1]));
+                    }
+                    previewViewport.animate().translationY(0).alpha(1f).setDuration(300)
+                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                }
+            });
         }
     }
 
@@ -1149,6 +1372,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void onFragmentDestroy() {
+        closeChatAppearance(false);
         super.onFragmentDestroy();
         stopLocationUpdate();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.locationPermissionGranted);
@@ -1172,9 +1396,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (id == NotificationCenter.locationPermissionGranted) {
             updateSunTime(null, true);
         } else if (id == NotificationCenter.didSetNewWallpapper || id == NotificationCenter.emojiLoaded) {
-            if (listView != null) {
+            if (listView != null && listView.isAttachedToWindow()) {
                 listView.invalidateViews();
             }
+            if (chatAppearanceEditor != null) refreshChatPreviewCell(chatAppearanceEditor.preview);
             updateMenuItem();
         } else if (id == NotificationCenter.webBrowserSettingsUpdate) {
             if (listAdapter != null && browserRow != -1) {
@@ -1237,6 +1462,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        chatAppearanceEditor = null;
+        chatAppearanceListState = null;
         lastIsDarkTheme = !Theme.isCurrentThemeDay();
 
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
@@ -1284,7 +1511,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    finishFragment();
+                    if (chatAppearanceEditor != null) closeChatAppearance(true);
+                    else finishFragment();
                 } else if (id == create_theme) {
                     createNewTheme();
                 } else if (id == share_theme) {
@@ -1893,6 +2121,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         super.onResume();
         if (listAdapter != null) {
             updateRows(true);
+        }
+        if (chatAppearanceEditor != null) {
+            chatAppearanceEditor.updateEditorColors();
+            refreshChatPreviewCell(chatAppearanceEditor.preview);
         }
     }
 
