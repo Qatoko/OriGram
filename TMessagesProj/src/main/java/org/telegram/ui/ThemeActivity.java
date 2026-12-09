@@ -2798,9 +2798,38 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private static String themeNameForInput(String name) {
+        if (name != null && name.toLowerCase(Locale.ROOT).endsWith(".attheme")) {
+            return name.substring(0, name.length() - 8);
+        }
+        return name;
+    }
+
     private void renameTheme(Theme.ThemeInfo themeInfo) {
         Activity activity = getParentActivity();
         if (activity == null) return;
+
+        int accent = Theme.getColor(Theme.key_dialogTextBlue2, getResourceProvider());
+        int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+        if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
+            surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+        }
+        int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        ImageView reset = new ImageView(activity);
+        reset.setImageResource(R.drawable.msg_reset);
+        reset.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        reset.setColorFilter(accent);
+        reset.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed, 0xFF000000));
+        reset.setContentDescription(getString(R.string.Reset));
+        reset.setFocusable(true);
+        row.addView(reset, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
         android.widget.EditText input = new android.widget.EditText(activity);
         input.setSingleLine(true);
@@ -2808,50 +2837,70 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
-        input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                Theme.getColor(Theme.key_dialogInputFieldActivated, getResourceProvider())));
+        input.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, getResourceProvider()));
+        input.setBackground(Theme.createRoundRectDrawable(dp(16), surface));
+        input.setPadding(dp(12), 0, dp(12), 0);
+        input.setGravity(Gravity.CENTER_VERTICAL);
+        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         input.setHint(getString(R.string.EnterThemeName));
-        String current = themeInfo.getName();
-        if (current != null && current.toLowerCase(Locale.ROOT).endsWith(".attheme")) {
-            current = current.substring(0, current.length() - 8);
-        }
-        input.setText(current);
+        input.setText(themeNameForInput(themeInfo.getName()));
         input.setSelectAllOnFocus(true);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        inputParams.leftMargin = dp(6);
+        inputParams.rightMargin = dp(6);
+        row.addView(input, inputParams);
 
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(4), dp(24), dp(8));
-        content.addView(input, LayoutHelper.createLinear(-1, -2));
+        ImageView done = new ImageView(activity);
+        done.setImageResource(R.drawable.floating_check);
+        done.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        done.setColorFilter(Theme.getColor(Theme.key_featuredStickers_buttonText, getResourceProvider()));
+        done.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
+                Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()),
+                Theme.getColor(Theme.key_featuredStickers_addButtonPressed, getResourceProvider()), 0xFF000000));
+        done.setContentDescription(getString(R.string.Save));
+        done.setFocusable(true);
+        row.addView(done, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(getString(R.string.Rename))
-                .setView(content)
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .setPositiveButton(getString(R.string.Save), (d, which) -> {})
+        BottomSheet sheet = new BottomSheet.Builder(activity, true, getResourceProvider())
+                .setCustomView(row)
+                .setApplyTopPadding(false)
+                .setApplyBottomPadding(false)
                 .create();
-        dialog.setOnShowListener(d -> AndroidUtilities.runOnUIThread(() -> {
-            if (!dialog.isShowing()) return;
+        sheet.setOpenNoDelay(true);
+        sheet.setCanDismissWithSwipe(false);
+        sheet.smoothKeyboardAnimationEnabled = true;
+        sheet.smoothKeyboardByBottom = true;
+        input.requestFocus();
+        sheet.setOnShowListener(d -> input.post(() -> {
+            if (!sheet.isShowing()) return;
             input.requestFocus();
             input.selectAll();
             AndroidUtilities.showKeyboard(input);
         }));
-        if (showDialog(dialog) == null) return;
+
         Runnable save = () -> {
             String name = input.getText().toString().trim();
             if (name.isEmpty()) {
                 AndroidUtilities.shakeView(input);
                 return;
             }
-            themeInfo.setLocalDisplayName(name);
+            String original = themeNameForInput(themeInfo.getOriginalName());
+            themeInfo.setLocalDisplayName(name.equals(original) ? null : name);
             AndroidUtilities.hideKeyboard(input);
-            dialog.dismiss();
+            sheet.dismiss();
             if (themesHorizontalListCell != null) themesHorizontalListCell.refreshThemeNames();
             if (autoThemePanel != null && autoThemePanel.alternativeThemes != null) {
                 autoThemePanel.alternativeThemes.refreshThemeNames();
             }
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
         };
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> save.run());
+        reset.setOnClickListener(v -> {
+            input.setText(themeNameForInput(themeInfo.getOriginalName()));
+            input.requestFocus();
+            input.selectAll();
+            AndroidUtilities.showKeyboard(input);
+        });
+        done.setOnClickListener(v -> save.run());
         input.setOnEditorActionListener((v, action, event) -> {
             if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
                 save.run();
@@ -2859,6 +2908,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             return false;
         });
+        if (showDialog(sheet) == null) return;
         input.requestFocus();
     }
 
@@ -3483,7 +3533,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     getString(R.string.Rename),
                     hasDelete ? getString(R.string.Delete) : null
             };
-            int[] icons = {R.drawable.msg_share, R.drawable.msg_edit, R.drawable.msg_edit, R.drawable.msg_delete};
+            int[] icons = {R.drawable.msg_share, R.drawable.msg_edit, R.drawable.msg_origram_rename, R.drawable.msg_delete};
             builder.setItems(items, icons, (dialog, which) -> {
                 if (getParentActivity() == null) return;
                 if (which == 0) {

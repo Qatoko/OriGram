@@ -1266,7 +1266,7 @@ public class Theme {
             return getOriginalName();
         }
 
-        private String getOriginalName() {
+        public String getOriginalName() {
             if ("Blue".equals(name)) {
                 String classic = getString(R.string.ThemeClassic);
                 // Keep all other language packs (including custom names) intact.
