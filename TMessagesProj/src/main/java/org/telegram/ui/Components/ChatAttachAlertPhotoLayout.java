@@ -215,7 +215,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     };
 
     private boolean offscreenCameraPolicy() {
-        return parentAlert.isCappedMediaSheet(this);
+        return parentAlert.usesUnifiedMediaSheet(this);
     }
 
     private boolean cameraPreviewCanRun() {
