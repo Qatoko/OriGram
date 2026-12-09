@@ -39,7 +39,7 @@
     "remember_folder_scroll": "Remember folder scroll position",
     "optimization": "Optimization",
     "recording": "Recording",
-    "auto_theme_local_time": "Local time"
+    "auto_theme_local_time": "By sunrise and sunset"
   },
   "ru": {
     "section_interface": "Интерфейс и контент",
@@ -81,7 +81,7 @@
     "remember_folder_scroll": "Сохранять позицию в папках",
     "optimization": "Оптимизация",
     "recording": "Запись",
-    "auto_theme_local_time": "Местное время"
+    "auto_theme_local_time": "По восходу и закату"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -123,7 +123,7 @@
     "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات",
     "optimization": "التحسين",
     "recording": "التسجيل",
-    "auto_theme_local_time": "التوقيت المحلي"
+    "auto_theme_local_time": "حسب الشروق والغروب"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -165,7 +165,7 @@
     "remember_folder_scroll": "Scrollposition in Ordnern merken",
     "optimization": "Optimierung",
     "recording": "Aufnahme",
-    "auto_theme_local_time": "Ortszeit"
+    "auto_theme_local_time": "Nach Sonnenauf- und -untergang"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -207,7 +207,7 @@
     "remember_folder_scroll": "Recordar posición en carpetas",
     "optimization": "Optimización",
     "recording": "Grabación",
-    "auto_theme_local_time": "Hora local"
+    "auto_theme_local_time": "Según el amanecer y el atardecer"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -249,7 +249,7 @@
     "remember_folder_scroll": "Ricorda la posizione nelle cartelle",
     "optimization": "Ottimizzazione",
     "recording": "Registrazione",
-    "auto_theme_local_time": "Ora locale"
+    "auto_theme_local_time": "In base ad alba e tramonto"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -291,7 +291,7 @@
     "remember_folder_scroll": "Scrollpositie in mappen onthouden",
     "optimization": "Optimalisatie",
     "recording": "Opname",
-    "auto_theme_local_time": "Lokale tijd"
+    "auto_theme_local_time": "Op basis van zonsopkomst en zonsondergang"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -333,7 +333,7 @@
     "remember_folder_scroll": "Lembrar posição nas pastas",
     "optimization": "Otimização",
     "recording": "Gravação",
-    "auto_theme_local_time": "Hora local"
+    "auto_theme_local_time": "Pelo nascer e pôr do sol"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -375,7 +375,7 @@
     "remember_folder_scroll": "폴더 스크롤 위치 기억",
     "optimization": "최적화",
     "recording": "녹음·녹화",
-    "auto_theme_local_time": "현지 시간"
+    "auto_theme_local_time": "일출 및 일몰 기준"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -417,7 +417,7 @@
     "remember_folder_scroll": "Зберігати позицію в папках",
     "optimization": "Оптимізація",
     "recording": "Запис",
-    "auto_theme_local_time": "Місцевий час"
+    "auto_theme_local_time": "За сходом і заходом сонця"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -459,7 +459,7 @@
     "remember_folder_scroll": "Mémoriser la position dans les dossiers",
     "optimization": "Optimisation",
     "recording": "Enregistrement",
-    "auto_theme_local_time": "Heure locale"
+    "auto_theme_local_time": "Selon le lever et le coucher du soleil"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -501,7 +501,7 @@
     "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla",
     "optimization": "Optimizasyon",
     "recording": "Kayıt",
-    "auto_theme_local_time": "Yerel saat"
+    "auto_theme_local_time": "Gün doğumu ve batımına göre"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -543,7 +543,7 @@
     "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها",
     "optimization": "بهینه‌سازی",
     "recording": "ضبط",
-    "auto_theme_local_time": "زمان محلی"
+    "auto_theme_local_time": "بر اساس طلوع و غروب خورشید"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -585,7 +585,7 @@
     "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות",
     "optimization": "מיטוב",
     "recording": "הקלטה",
-    "auto_theme_local_time": "זמן מקומי"
+    "auto_theme_local_time": "לפי זריחה ושקיעה"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -627,7 +627,7 @@
     "remember_folder_scroll": "フォルダーのスクロール位置を記憶",
     "optimization": "最適化",
     "recording": "録音・録画",
-    "auto_theme_local_time": "現地時間"
+    "auto_theme_local_time": "日の出と日の入りに合わせる"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -669,7 +669,7 @@
     "remember_folder_scroll": "记住文件夹滚动位置",
     "optimization": "优化",
     "recording": "录制",
-    "auto_theme_local_time": "当地时间"
+    "auto_theme_local_time": "按日出和日落"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -711,7 +711,7 @@
     "remember_folder_scroll": "記住資料夾捲動位置",
     "optimization": "最佳化",
     "recording": "錄製",
-    "auto_theme_local_time": "當地時間"
+    "auto_theme_local_time": "依日出和日落"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -753,7 +753,7 @@
     "remember_folder_scroll": "Zapamiętuj pozycję w folderach",
     "optimization": "Optymalizacja",
     "recording": "Nagrywanie",
-    "auto_theme_local_time": "Czas lokalny"
+    "auto_theme_local_time": "Według wschodu i zachodu słońca"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -795,7 +795,7 @@
     "remember_folder_scroll": "Ingat posisi gulir dalam folder",
     "optimization": "Optimasi",
     "recording": "Perekaman",
-    "auto_theme_local_time": "Waktu setempat"
+    "auto_theme_local_time": "Menurut matahari terbit dan terbenam"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -837,7 +837,7 @@
     "remember_folder_scroll": "Ingat kedudukan tatal dalam folder",
     "optimization": "Pengoptimuman",
     "recording": "Rakaman",
-    "auto_theme_local_time": "Waktu tempatan"
+    "auto_theme_local_time": "Mengikut matahari terbit dan terbenam"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -879,7 +879,7 @@
     "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục",
     "optimization": "Tối ưu hóa",
     "recording": "Ghi âm, hình",
-    "auto_theme_local_time": "Giờ địa phương"
+    "auto_theme_local_time": "Theo giờ mặt trời mọc và lặn"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -921,7 +921,7 @@
     "remember_folder_scroll": "Muista kansioiden vierityskohta",
     "optimization": "Optimointi",
     "recording": "Tallennus",
-    "auto_theme_local_time": "Paikallinen aika"
+    "auto_theme_local_time": "Auringonnousun ja -laskun mukaan"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -963,7 +963,7 @@
     "remember_folder_scroll": "Kom ihåg rullningsposition i mappar",
     "optimization": "Optimering",
     "recording": "Inspelning",
-    "auto_theme_local_time": "Lokal tid"
+    "auto_theme_local_time": "Efter soluppgång och solnedgång"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1005,7 +1005,7 @@
     "remember_folder_scroll": "Pamatovat pozici posunu ve složkách",
     "optimization": "Optimalizace",
     "recording": "Nahrávání",
-    "auto_theme_local_time": "Místní čas"
+    "auto_theme_local_time": "Podle východu a západu slunce"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1047,7 +1047,7 @@
     "remember_folder_scroll": "Memorează poziția în dosare",
     "optimization": "Optimizare",
     "recording": "Înregistrare",
-    "auto_theme_local_time": "Ora locală"
+    "auto_theme_local_time": "După răsărit și apus"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1089,7 +1089,7 @@
     "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish",
     "optimization": "Optimallashtirish",
     "recording": "Yozib olish",
-    "auto_theme_local_time": "Mahalliy vaqt"
+    "auto_theme_local_time": "Quyosh chiqishi va botishiga ko‘ra"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1131,7 +1131,7 @@
     "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау",
     "optimization": "Оңтайландыру",
     "recording": "Жазу",
-    "auto_theme_local_time": "Жергілікті уақыт"
+    "auto_theme_local_time": "Күннің шығуы мен батуына қарай"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1173,7 +1173,7 @@
     "remember_folder_scroll": "Захоўваць пазіцыю ў папках",
     "optimization": "Аптымізацыя",
     "recording": "Запіс",
-    "auto_theme_local_time": "Мясцовы час"
+    "auto_theme_local_time": "Па ўсходзе і заходзе сонца"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1215,7 +1215,7 @@
     "remember_folder_scroll": "Recorda la posició a les carpetes",
     "optimization": "Optimització",
     "recording": "Enregistrament",
-    "auto_theme_local_time": "Hora local"
+    "auto_theme_local_time": "Segons la sortida i la posta del sol"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1257,7 +1257,7 @@
     "remember_folder_scroll": "Pamti položaj pomicanja u mapama",
     "optimization": "Optimizacija",
     "recording": "Snimanje",
-    "auto_theme_local_time": "Lokalno vrijeme"
+    "auto_theme_local_time": "Prema izlasku i zalasku sunca"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1299,7 +1299,7 @@
     "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder",
     "optimization": "Pag-optimize",
     "recording": "Pagre-record",
-    "auto_theme_local_time": "Lokal na oras"
+    "auto_theme_local_time": "Ayon sa pagsikat at paglubog ng araw"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1341,7 +1341,7 @@
     "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése",
     "optimization": "Optimalizálás",
     "recording": "Felvétel",
-    "auto_theme_local_time": "Helyi idő"
+    "auto_theme_local_time": "Napkelte és napnyugta szerint"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1383,7 +1383,7 @@
     "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin",
     "optimization": "Barrfheabhsú",
     "recording": "Taifeadadh",
-    "auto_theme_local_time": "Am áitiúil"
+    "auto_theme_local_time": "De réir éirí agus luí na gréine"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1425,7 +1425,7 @@
     "remember_folder_scroll": "Husk rulleposisjon i mapper",
     "optimization": "Optimalisering",
     "recording": "Opptak",
-    "auto_theme_local_time": "Lokal tid"
+    "auto_theme_local_time": "Etter soloppgang og solnedgang"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1467,7 +1467,7 @@
     "remember_folder_scroll": "Памти положај померања у фасциклама",
     "optimization": "Оптимизација",
     "recording": "Снимање",
-    "auto_theme_local_time": "Локално време"
+    "auto_theme_local_time": "Према изласку и заласку сунца"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1509,7 +1509,7 @@
     "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch",
     "optimization": "Optimalizácia",
     "recording": "Nahrávanie",
-    "auto_theme_local_time": "Miestny čas"
+    "auto_theme_local_time": "Podľa východu a západu slnka"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1551,6 +1551,6 @@
     "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்",
     "optimization": "மேம்படுத்தல்",
     "recording": "பதிவு",
-    "auto_theme_local_time": "உள்ளூர் நேரம்"
+    "auto_theme_local_time": "சூரிய உதயம் மற்றும் அஸ்தமனத்தின்படி"
   }
 }

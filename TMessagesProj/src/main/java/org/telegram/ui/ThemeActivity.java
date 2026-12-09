@@ -1963,6 +1963,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public boolean onFragmentCreate() {
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.locationPermissionGranted);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.onRequestPermissionResultReceived);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.didSetNewWallpapper);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.themeListUpdated);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.themeAccentListUpdated);
@@ -1987,6 +1988,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         super.onFragmentDestroy();
         stopLocationUpdate();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.locationPermissionGranted);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onRequestPermissionResultReceived);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.themeListUpdated);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.themeAccentListUpdated);
@@ -2003,7 +2005,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.locationPermissionGranted) {
+        if (id == NotificationCenter.onRequestPermissionResultReceived) {
+            if (args.length > 0 && args[0] instanceof Integer
+                    && (Integer) args[0] == AUTO_THEME_LOCATION_PERMISSION && autoThemePanel != null) {
+                autoThemePanel.onLocationPermissionResult();
+            }
+        } else if (id == NotificationCenter.locationPermissionGranted) {
             if (currentType == THEME_TYPE_NIGHT || autoThemePanel != null && Theme.autoNightScheduleByLocation && Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SCHEDULED) updateSunTime(null, true);
         } else if (id == NotificationCenter.didSetNewWallpapper || id == NotificationCenter.emojiLoaded) {
             if (id == NotificationCenter.didSetNewWallpapper) {
@@ -3074,6 +3081,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onResume() {
         super.onResume();
+        if (autoThemePanel != null && autoThemePanel.awaitingLocationSettings) {
+            autoThemePanel.awaitingLocationSettings = false;
+            if (hasAutoThemeLocationPermission()) {
+                Theme.autoNightManualLocation = false;
+                autoThemePanel.setLocationSchedule(true);
+            } else {
+                autoThemePanel.rebuildDetails(false);
+            }
+        }
         if (listAdapter != null) {
             updateRows(true);
         }
@@ -4412,6 +4428,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    @Override
+    public boolean dismissDialogOnPause(Dialog dialog) {
+        if (autoThemePanel != null && dialog == autoThemePanel.sheet
+                && (autoThemePanel.awaitingLocationPermission || autoThemePanel.awaitingLocationSettings)) {
+            return false;
+        }
+        return super.dismissDialogOnPause(dialog);
+    }
+
     private void showAutoThemeSheet() {
         if (getParentActivity() == null) return;
         AutoThemePanel panel = new AutoThemePanel(getParentActivity());
@@ -4449,6 +4474,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private LinearLayout accentSwatches;
         private Theme.ThemeInfo renderedAccentTheme;
         private boolean awaitingLocationPermission;
+        private boolean awaitingLocationSettings;
+        private boolean locationPermissionBlocked;
 
         AutoThemePanel(Context context) {
             this.context = context;
@@ -4638,6 +4665,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             getString(R.string.BusinessLocationMap), false, false);
                     details.addView(choose, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
                     choose.setOnClickListener(v -> chooseSunLocation());
+                    if (locationPermissionBlocked) {
+                        AutoThemeModeButton settings = new AutoThemeModeButton(context, -1,
+                                getString(R.string.PermissionOpenSettings), false, false);
+                        details.addView(settings, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
+                        settings.setOnClickListener(v -> openLocationSettings());
+                    }
                 }
                 if (Theme.autoNightScheduleByLocation) {
                     cityRow = new TextSettingsCell(context);
@@ -4680,8 +4713,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             Activity activity = getParentActivity();
             if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission) return;
             awaitingLocationPermission = true;
-            activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,
-                    Manifest.permission.ACCESS_FINE_LOCATION}, AUTO_THEME_LOCATION_PERMISSION);
+            try {
+                activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.ACCESS_FINE_LOCATION}, AUTO_THEME_LOCATION_PERMISSION);
+            } catch (Exception e) {
+                FileLog.e(e);
+                onLocationPermissionResult();
+            }
+        }
+
+        private void openLocationSettings() {
+            Activity activity = getParentActivity();
+            if (activity == null) return;
+            try {
+                awaitingLocationSettings = true;
+                activity.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + activity.getPackageName())));
+            } catch (Exception e) {
+                awaitingLocationSettings = false;
+                FileLog.e(e);
+            }
         }
 
         private void onLocationPermissionResult() {
@@ -4692,6 +4743,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 Theme.autoNightManualLocation = false;
                 setLocationSchedule(true);
             } else {
+                Activity activity = getParentActivity();
+                locationPermissionBlocked = activity != null && Build.VERSION.SDK_INT >= 23
+                        && !activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION);
                 rebuildDetails(true);
             }
         }
