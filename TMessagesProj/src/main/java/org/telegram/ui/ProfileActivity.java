@@ -3529,15 +3529,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private boolean canPopulateInstantProfile() {
         if (!canRequestInstantProfileData()) return false;
-        // The network/storage requests can run during the swipe. Android view construction
-        // is synchronous on the UI thread, so leave it until the pager has settled.
-        // Full-width visibility also covers non-animated switches without a transition callback.
+        // A pager child can report its full local width while it is still moving.
+        // Never allow that geometry fallback to bypass an active transition.
+        if (transitionAnimationInProress || inTransitionAnimation) return false;
+        // Fully visible also covers direct (non-animated) tab switches.
         return fullyVisible || (fragmentView.getWidth() > 0
                 && instantProfileVisibleRect.width() >= fragmentView.getWidth() - 1);
     }
 
     private void scheduleInstantProfileOpen() {
         if (!isInstantProfileActive() || instantProfileScheduled) return;
+        if (instantProfileDataRequested && (transitionAnimationInProress || inTransitionAnimation)) return;
         instantProfileScheduled = true;
         // Allow a real background frame before any expensive profile initialization.
         fragmentView.postOnAnimation(instantProfileFirstFrame);
@@ -3569,7 +3571,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             logInstantProfile("network and storage requested");
         }
         if (!canPopulateInstantProfile()) {
-            scheduleInstantProfileOpen();
+            // The transition-end/visibility callbacks will wake us again.
+            // Avoid polling and logging on every animation frame once data is requested.
+            if (!transitionAnimationInProress && !inTransitionAnimation) {
+                scheduleInstantProfileOpen();
+            }
             return;
         }
         instantProfileScheduled = true;
@@ -3579,7 +3585,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void populateInstantProfile() {
         instantProfileScheduled = false;
         if (!canPopulateInstantProfile()) {
-            scheduleInstantProfileOpen();
+            if (!transitionAnimationInProress && !inTransitionAnimation) {
+                scheduleInstantProfileOpen();
+            }
             return;
         }
         final View root = fragmentView;
