@@ -1812,7 +1812,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, dp(46), 1f);
         ip.leftMargin = dp(8);
         buttons.addView(install, ip);
-        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
         scroll.addView(panel);
         builder.setCustomView(scroll);
         BottomSheet sheet = builder.create();
