@@ -1131,7 +1131,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             } else {
                 padding = (availableHeight / 5 * 2);
             }
-            padding -= AndroidUtilities.dp(52) + parentAlert.getLocationSheetTopInset();
+            padding -= AndroidUtilities.dp(52);
             if (padding < 0) {
                 padding = 0;
             }
@@ -1157,7 +1157,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public int getButtonsHideOffset() {
-        return parentAlert.getHeaderRowHeight() + parentAlert.getLocationSheetTopInset();
+        return parentAlert.getHeaderRowHeight();
     }
 
     @Override
@@ -1513,7 +1513,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     public void onSheetMetricsChanged(@NonNull AttachSheetMetrics metrics) {
         sheetRound = metrics.round;
         if (searchListView != null) {
-            searchListView.setTranslationY(Math.max(0, metrics.sheetTop - metrics.insetTop - parentAlert.getLocationSheetTopInset()));
+            searchListView.setTranslationY(Math.max(0, metrics.sheetTop - metrics.insetTop));
         }
         positionMap();
     }
@@ -1708,7 +1708,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (viewHeight == 0 || mapView == null) {
             return;
         }
-        int height = parentAlert.getHeaderRowHeight() + parentAlert.getLocationSheetTopInset() + dp(12);
+        int height = parentAlert.getHeaderRowHeight() + dp(12);
 
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) listView.getLayoutParams();
         layoutParams.topMargin = height;
