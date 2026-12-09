@@ -7,7 +7,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -56,6 +55,8 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
     public final static float ICONS_ROUND_RADIUS = 18;
     // Hidden until a trusted custom-icon APK signing service is available.
     private static final int CUSTOM_ICON_COUNT = 0;
+    private static final int VISIBLE_ICONS = 5;
+    private int iconViewportWidth;
 
     private List<LauncherIconController.LauncherIcon> availableIcons = new ArrayList<>();
     private LinearLayoutManager linearLayoutManager;
@@ -74,6 +75,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         setLayoutAnimation(null);
 
         setLayoutManager(linearLayoutManager = new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false));
+        linearLayoutManager.setMeasurementCacheEnabled(false);
         setAdapter(new Adapter() {
 
             @NonNull
@@ -94,25 +96,6 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             @Override
             public int getItemCount() {
                 return availableIcons.size() + CUSTOM_ICON_COUNT;
-            }
-        });
-        addItemDecoration(new ItemDecoration() {
-            @Override
-            public void getItemOffsets(@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull State state) {
-                int pos = parent.getChildViewHolder(view).getAdapterPosition();
-                if (pos == 0) {
-                    outRect.left = AndroidUtilities.dp(18);
-                }
-                if (pos == getAdapter().getItemCount() - 1) {
-                    outRect.right = AndroidUtilities.dp(18);
-                } else {
-                    int itemCount = getAdapter().getItemCount();
-                    if (itemCount == 4) {
-                        outRect.right = (getWidth() - AndroidUtilities.dp(36) - AndroidUtilities.dp(58) * itemCount) / (itemCount - 1);
-                    } else {
-                        outRect.right = AndroidUtilities.dp(24);
-                    }
-                }
             }
         });
         setOnItemClickListener((view, position) -> {
@@ -148,26 +131,21 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             LauncherIconController.LauncherIcon.VINTAGE,
             LauncherIconController.LauncherIcon.KRAFT));
         getAdapter().notifyDataSetChanged();
-        invalidateItemDecorations();
 
         for (int i = 0; i < availableIcons.size(); i++) {
             LauncherIconController.LauncherIcon icon = availableIcons.get(i);
             if (isSelectedIcon(icon)) {
-                linearLayoutManager.scrollToPositionWithOffset(i + CUSTOM_ICON_COUNT, AndroidUtilities.dp(16));
+                int first = Math.min(i + CUSTOM_ICON_COUNT,
+                        Math.max(0, getAdapter().getItemCount() - VISIBLE_ICONS));
+                linearLayoutManager.scrollToPositionWithOffset(first, 0);
                 break;
             }
         }
     }
 
     @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-
-        invalidateItemDecorations();
-    }
-
-    @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
+        iconViewportWidth = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY), heightSpec);
     }
 
@@ -194,7 +172,7 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
         }
     }
 
-    private final static class IconHolderView extends LinearLayout implements Theme.Colorable {
+    private final class IconHolderView extends LinearLayout implements Theme.Colorable {
         private Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint plusPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -223,14 +201,33 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
 
             titleView = new TextView(context);
             titleView.setSingleLine();
+            titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            titleView.setGravity(Gravity.CENTER);
+            titleView.setPadding(AndroidUtilities.dp(2), 0, AndroidUtilities.dp(2), 0);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            addView(titleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+            addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
 
             outlinePaint.setStyle(Paint.Style.STROKE);
             outlinePaint.setStrokeWidth(Math.max(2, AndroidUtilities.dp(0.5f)));
 
             fillPaint.setColor(Color.WHITE);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int position = Math.max(0, AppIconsSelectorCell.this.getChildLayoutPosition(this));
+            int viewport = iconViewportWidth > 0 ? iconViewportWidth : AndroidUtilities.dp(380);
+            int slot = viewport / VISIBLE_ICONS + (position % VISIBLE_ICONS < viewport % VISIBLE_ICONS ? 1 : 0);
+            // Preserve the usual 58dp icon and its vertical slot. Only narrow
+            // screens need a smaller icon; the capsule height stays unchanged.
+            int fullSize = AndroidUtilities.dp(58);
+            int iconSize = Math.max(1, Math.min(fullSize, slot - AndroidUtilities.dp(6)));
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) iconView.getLayoutParams();
+            params.width = params.height = iconSize;
+            params.topMargin = (fullSize - iconSize) / 2;
+            params.bottomMargin = fullSize - iconSize - params.topMargin;
+            super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(1, slot), MeasureSpec.EXACTLY), heightMeasureSpec);
         }
 
         @Override
