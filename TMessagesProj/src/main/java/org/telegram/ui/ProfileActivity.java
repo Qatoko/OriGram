@@ -2970,8 +2970,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean instantProfileScheduled;
     private boolean instantProfileFirstDrawn;
     private boolean instantProfileDataRequested;
-    private FrameLayout instantProfileIdentityRoot;
-    private int instantProfileIdentityStage;
+    private final Paint instantProfileSkeletonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF instantProfileSkeletonRect = new RectF();
     private boolean instantProfileClosing;
     private boolean instantProfileContentMeasured;
     private boolean instantProfileContentDrawn;
@@ -2987,6 +2987,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (getClass() != ProfileActivity.class || arguments == null
                 || !arguments.getBoolean("hasMainTabs", false)
                 || !arguments.getBoolean("my_profile", false)
+                || arguments.getBoolean("ori_keep_profile_actions_position", false)
                 || AndroidUtilities.isTablet() || isInPreviewMode()
                 || expandPhoto || playProfileAnimation == 2
                 || arguments.getBoolean("expandPhoto", false)) return false;
@@ -3534,28 +3535,37 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private final Rect instantProfileVisibleRect = new Rect();
-    private final Paint instantLegacyHeaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private int instantLegacyHeaderWidth, instantLegacyHeaderTop, instantLegacyHeaderColor1, instantLegacyHeaderColor2;
-
-    private void drawInstantLegacyHeader(Canvas canvas) {
-        final int width = fragmentView.getWidth();
-        if (width <= 0) return;
-        final int barHeight = getHeaderBarHeight();
-        final boolean dark = Theme.isCurrentThemeDark();
-        final int color1 = peerColor.getBgColor1(dark), color2 = peerColor.getBgColor2(dark);
-        if (instantLegacyHeaderPaint.getShader() == null || width != instantLegacyHeaderWidth
-                || barHeight != instantLegacyHeaderTop || color1 != instantLegacyHeaderColor1
-                || color2 != instantLegacyHeaderColor2) {
-            instantLegacyHeaderWidth = width;
-            instantLegacyHeaderTop = barHeight;
-            instantLegacyHeaderColor1 = color1;
-            instantLegacyHeaderColor2 = color2;
-            final float radius = dp(192);
-            instantLegacyHeaderPaint.setShader(new RadialGradient(width / 2f,
-                    barHeight - 21 * AndroidUtilities.density + radius / 2f, radius,
-                    color2, color1, Shader.TileMode.CLAMP));
+    // Draw the placeholder in one pass. No child views, image requests or animations.
+    private void drawInstantProfileSkeleton(Canvas canvas, int width, int height) {
+        final float cx = width / 2f;
+        final float top = getHeaderBarHeight() + dp(8);
+        final int bg = getThemedColor(Theme.key_windowBackgroundGray);
+        final int text = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        instantProfileSkeletonPaint.setColor(ColorUtils.blendARGB(bg, text, .10f));
+        canvas.drawCircle(cx, top + dp(48), dp(48), instantProfileSkeletonPaint);
+        drawSkeletonBlock(canvas, cx - dp(65), top + dp(110), cx + dp(65), top + dp(128), dp(9));
+        drawSkeletonBlock(canvas, cx - dp(39), top + dp(139), cx + dp(39), top + dp(151), dp(6));
+        final float margin = dp(16), gap = dp(8);
+        final float buttonWidth = (width - 2 * margin - 2 * gap) / 3f;
+        if (buttonWidth <= 0) return;
+        for (int i = 0; i < 3; i++) {
+            final float x = margin + i * (buttonWidth + gap);
+            drawSkeletonBlock(canvas, x, top + dp(169), x + buttonWidth, top + dp(220), dp(16));
         }
-        canvas.drawRect(0, 0, width, barHeight + getHeaderExtraHeight(), instantLegacyHeaderPaint);
+        drawSkeletonBlock(canvas, margin, top + dp(239), width - margin, top + dp(285), dp(14));
+        drawSkeletonBlock(canvas, margin, top + dp(295), width - margin, top + dp(341), dp(14));
+        final float size = (width - 2 * margin - 2 * gap) / 3f;
+        for (float y = top + dp(359); y < height - dp(72); y += size + gap) {
+            for (int i = 0; i < 3; i++) {
+                final float x = margin + i * (size + gap);
+                drawSkeletonBlock(canvas, x, y, x + size, y + size, dp(8));
+            }
+        }
+    }
+
+    private void drawSkeletonBlock(Canvas canvas, float left, float top, float right, float bottom, float radius) {
+        instantProfileSkeletonRect.set(left, top, right, bottom);
+        canvas.drawRoundRect(instantProfileSkeletonRect, radius, radius, instantProfileSkeletonPaint);
     }
 
     private boolean canRequestInstantProfileData() {
@@ -3576,8 +3586,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void scheduleInstantProfileOpen() {
         if (!isInstantProfileActive() || instantProfileScheduled) return;
-        if (instantProfileDataRequested && instantProfileIdentityStage >= 2
-                && (transitionAnimationInProress || inTransitionAnimation)) return;
+        if (instantProfileDataRequested && (transitionAnimationInProress || inTransitionAnimation)) return;
         instantProfileScheduled = true;
         // Allow a real background frame before any expensive profile initialization.
         fragmentView.postOnAnimation(instantProfileFirstFrame);
@@ -3607,13 +3616,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
             getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, classGuid);
             logInstantProfile("network and storage requested");
-            scheduleInstantProfileOpen();
-            return;
-        }
-        if (instantProfileIdentityStage < 2) {
-            prepareInstantProfileIdentityStage();
-            scheduleInstantProfileOpen();
-            return;
         }
         if (!canPopulateInstantProfile()) {
             // The transition-end/visibility callbacks will wake us again.
@@ -3643,10 +3645,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         logInstantProfile("fragment initialized");
         createProfileView(root.getContext());
-        if (instantProfileIdentityRoot != null) {
-            AndroidUtilities.removeFromParent(instantProfileIdentityRoot);
-            instantProfileIdentityRoot = null;
-        }
         logInstantProfile("views created");
         instantProfilePending = false;
         root.setBackground(null);
@@ -3666,63 +3664,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         root.invalidate();
         ViewCompat.requestApplyInsets(root);
         logInstantProfile("populate finished");
-    }
-
-    // Construct the normal identity views separately, so the profile can show
-    // real cached account data while the expensive media/list UI is still pending.
-    private void prepareInstantProfileIdentityStage() {
-        if (!(fragmentView instanceof FrameLayout)) return;
-        final TLRPC.User user = getMessagesController().getUser(userId);
-        if (user == null) {
-            instantProfileIdentityStage = 2;
-            return;
-        }
-        final Context context = fragmentView.getContext();
-        final int topDp = Math.round(getHeaderBarHeight() / AndroidUtilities.density) - 21;
-        if (instantProfileIdentityStage == 0) {
-            logInstantProfile("early avatar begin");
-            instantProfileIdentityRoot = new FrameLayout(context);
-            instantProfileIdentityRoot.setClipChildren(false);
-            // Build identity in separate frames, but reveal it as a single stable group.
-            instantProfileIdentityRoot.setVisibility(View.INVISIBLE);
-            instantProfileIdentityRoot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            ((FrameLayout) fragmentView).addView(instantProfileIdentityRoot,
-                    LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            avatarDrawable = new AvatarDrawable();
-            avatarDrawable.setScaleSize(100f / 42f);
-            avatarDrawable.setProfile(true);
-            avatarDrawable.setInfo(currentAccount, user);
-            createProfileAvatarView(context);
-            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_BIG);
-            final ImageLocation thumbLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_SMALL);
-            avatarImage.setImage(null, null, imageLocation, "100_100", thumbLocation, "50_50", avatarDrawable, user);
-            instantProfileIdentityRoot.addView(avatarImage,
-                    LayoutHelper.createFrame(96, 96, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, topDp, 0, 0));
-            instantProfileIdentityStage = 1;
-            logInstantProfile("early avatar ready");
-        } else {
-            logInstantProfile("early name begin");
-            createProfileNameView(context);
-            CharSequence name = UserObject.getUserName(user);
-            try {
-                name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
-            } catch (Exception ignore) {
-            }
-            nameTextView.setText(name);
-            nameTextView.setTextColor(peerColor == null ? getThemedColor(Theme.key_profile_title) : Color.WHITE);
-            nameTextView.setTextSizePx(dp(17.5f * 1.12f));
-            nameTextView.setGravity(Gravity.CENTER);
-            nameTextView.setFocusable(false);
-            // Match the resting native header: 96dp avatar, 8dp gap, title.
-            instantProfileIdentityRoot.addView(nameTextView,
-                    LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                            Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, topDp + 106, 16, 0));
-            instantProfileIdentityStage = 2;
-            instantProfileIdentityRoot.setVisibility(View.VISIBLE);
-            logInstantProfile("early name ready");
-        }
-        fragmentView.requestLayout();
-        fragmentView.invalidate();
     }
 
     private void createProfileAvatarView(Context context) {
@@ -3805,8 +3746,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private View createProfileView(Context context) {
         cancelProfileReveal();
         // Keep special expanded-photo and settings entry points on their original path.
-        deferProfileDecorations = userId != 0 && !isSettings() && !expandPhoto && playProfileAnimation != 2;
-        profileRevealStage = deferProfileDecorations ? (instantProfileOpening ? 0 : -1) : 3;
+        // Own tab reveals the normal profile as a whole; other profiles keep native staging.
+        deferProfileDecorations = !(hasMainTabs && myProfile) && userId != 0 && !isSettings() && !expandPhoto && playProfileAnimation != 2;
+        profileRevealStage = deferProfileDecorations ? -1 : 3;
         storyView = null;
         giftsView = null;
         if (instantProfileOpening) logInstantProfile("theme resources begin");
@@ -4888,11 +4830,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (instantProfileOpening) logInstantProfile("list setup begin");
         listAdapter = new ListAdapter(context);
         searchAdapter = new SearchAdapter(this, context);
-        if (instantProfileIdentityRoot == null || avatarDrawable == null) {
-            avatarDrawable = new AvatarDrawable();
-            avatarDrawable.setScaleSize(100f / 42f);
-            avatarDrawable.setProfile(true);
-        }
+        avatarDrawable = new AvatarDrawable();
+        avatarDrawable.setScaleSize(100f / 42f);
+        avatarDrawable.setProfile(true);
 
         fragmentView.setWillNotDraw(false);
         contentView = ((NestedFrameLayout) fragmentView);
@@ -6136,13 +6076,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(100, 100, Gravity.TOP | Gravity.LEFT));
         avatarContainer2.addView(avatarGooey, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 //        avatarContainer2.addView(avatarContainer, LayoutHelper.createFrame(100, 100, Gravity.TOP | Gravity.LEFT, 64, 0, 0, 0));
-        if (instantProfileIdentityRoot == null || avatarImage == null) {
-            createProfileAvatarView(context);
-        } else {
-            AndroidUtilities.removeFromParent(avatarImage);
-            avatarImage.createBlurEffect(getActionsExtraHeight());
-            avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());
-        }
+        createProfileAvatarView(context);
         avatarContainer.addView(avatarImage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         avatarImage.setOnClickListener(v -> {
             if (avatarBig != null) {
@@ -6290,18 +6224,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         frameLayout.addView(actionBar);
 
-        if (instantProfileIdentityRoot == null || nameTextView == null) {
-            createProfileNameView(context);
-        } else {
-            AndroidUtilities.removeFromParent(nameTextView);
-            nameTextView.setTextSizePx(dp(17.5f));
-            nameTextView.setGravity(Gravity.LEFT);
-            nameTextView.setScaleX(1f);
-            nameTextView.setScaleY(1f);
-            nameTextView.setPivotX(0);
-            nameTextView.setPivotY(0);
-            nameTextView.setFocusable(true);
-        }
+        createProfileNameView(context);
         avatarContainer2.addView(nameTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 109, -6, 0, 0));
 
         onlineTextView = new AnimatedClickableSmallTextView(context) {
@@ -7083,22 +7006,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         logInstantProfile("first background draw");
                     }
                     canvas.drawColor(getThemedColor(Theme.key_windowBackgroundGray));
-                    // Use the finished profile's own backdrop from its very first frame.
-                    // Its small cached bitmap is reused by TopView and the list.
-                    if (peerColor != null && newDesign) {
-                        final boolean dark = Theme.isCurrentThemeDark();
-                        backdrop.update(getWidth(), getHeight(), peerColor.getBgColor2(dark),
-                                peerColor.getBgColor1(dark), dark);
-                        if (backdrop.isReady()) {
-                            backdrop.draw(canvas, 1f);
-                            backdropProgress = backdropColorProgress = 1f;
-                        }
-                    } else if (peerColor != null) {
-                        drawInstantLegacyHeader(canvas);
-                    }
-                    // The early identity uses the very same native views that are
-                    // reparented into the finished profile; no placeholder swap.
-                    if (instantProfileIdentityRoot != null) super.dispatchDraw(canvas);
+                    drawInstantProfileSkeleton(canvas, getWidth(), getHeight());
                     scheduleInstantProfileOpen();
                     return;
                 }
@@ -11291,7 +11199,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean needDelayOpenAnimation() {
-        if (instantProfilePending || instantProfileOpening) return false;
+        if (instantProfilePending || instantProfileOpening || (hasMainTabs && myProfile)) return false;
         if (playProfileAnimation == 0) {
             return true;
         }
@@ -13811,15 +13719,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void clearViews() {
         cancelInstantProfileOpen();
-        if (instantProfilePending && instantProfileIdentityRoot != null) {
-            AndroidUtilities.removeFromParent(instantProfileIdentityRoot);
-            instantProfileIdentityRoot.removeAllViews();
-            instantProfileIdentityRoot = null;
-            instantProfileIdentityStage = 0;
-            avatarImage = null;
-            avatarDrawable = null;
-            nameTextView = null;
-        }
         peerColor = null;
         super.clearViews();
     }
