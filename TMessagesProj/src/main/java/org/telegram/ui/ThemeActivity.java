@@ -1628,14 +1628,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    private class ChatAppearanceHeaderCell extends HeaderCell {
-        ChatAppearanceHeaderCell(Context context) {
+    private class PersonalizationHeaderCell extends HeaderCell {
+        PersonalizationHeaderCell(Context context) {
             super(context, Theme.key_windowBackgroundWhiteBlueHeader, 20, 0, false,
                     ThemeActivity.this.getResourceProvider());
             setHeight(34);
+            getTextView().setIncludeFontPadding(false);
+        }
+    }
+
+    private class ChatAppearanceHeaderCell extends PersonalizationHeaderCell {
+        ChatAppearanceHeaderCell(Context context) {
+            super(context);
             setText(getString(R.string.OriGramChatAppearance));
             getTextView().setGravity(Gravity.CENTER);
-            getTextView().setIncludeFontPadding(false);
         }
     }
 
@@ -3440,7 +3446,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view = new ThemeTypeCell(mContext);
                     break;
                 case TYPE_HEADER:
-                    view = new HeaderCell(mContext);
+                    view = currentType == THEME_TYPE_BASIC ? new PersonalizationHeaderCell(mContext) : new HeaderCell(mContext);
                     break;
                 case TYPE_BRIGHTNESS:
                     view = new ThemedBrightnessControlCell(mContext, BrightnessControlCell.TYPE_DEFAULT) {
@@ -3518,7 +3524,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     themesHorizontalListCell.setDrawDivider(hasThemeAccents);
                     themesHorizontalListCell.setFocusable(false);
                     view = themesHorizontalListCell;
-                    view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(148)));
+                    view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            dp(currentType == THEME_TYPE_BASIC || currentType == THEME_TYPE_NIGHT ? ThemesHorizontalListCell.COMPACT_HEIGHT : 148)));
                     break;
                 case TYPE_THEME_ACCENT_LIST: {
                     RecyclerListView accentsListView = new AccentCarousel(mContext) {
@@ -3800,6 +3807,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_HEADER: {
                     HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    headerCell.getTextView().setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
                     if (position == scheduleHeaderRow) {
                         headerCell.setText(getString("AutoNightSchedule", R.string.AutoNightSchedule));
                     } else if (position == automaticHeaderRow) {
@@ -4326,7 +4334,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             alternativeDefaults = defaults;
             alternativeCustom = custom;
             alternativeSection.removeAllViews();
-            HeaderCell header = new HeaderCell(context);
+            HeaderCell header = new PersonalizationHeaderCell(context);
             header.setText(getString(R.string.OriGramAlternativeTheme));
             header.getTextView().setGravity(Gravity.CENTER);
             alternativeSection.addView(header, LayoutHelper.createLinear(-1, -2));
@@ -4355,7 +4363,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             ThemeBind.backgroundColor(themes, Theme.key_dialogBackground);
             themes.setDrawDivider(Theme.getCurrentNightTheme().hasAccentColors());
             alternativeThemes = themes;
-            alternativeSection.addView(themes, LayoutHelper.createLinear(-1, 148));
+            alternativeSection.addView(themes, LayoutHelper.createLinear(-1, ThemesHorizontalListCell.COMPACT_HEIGHT));
 
             accentContainer = new LinearLayout(context);
             accentContainer.setOrientation(LinearLayout.VERTICAL);
@@ -4517,7 +4525,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             super(context);
             setOrientation(LinearLayout.HORIZONTAL);
             setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            setPadding(dp(20), dp(4), dp(20), dp(8));
+            setPadding(dp(10), dp(4), dp(10), dp(8));
 
             // RecyclerListView only checks direct clickable children when dispatching taps.
             editorButton = new FrameLayout(context);

@@ -1242,7 +1242,9 @@ public class Theme {
 
         public String getName() {
             if ("Blue".equals(name)) {
-                return getString(R.string.ThemeClassic);
+                String classic = getString(R.string.ThemeClassic);
+                // Keep all other language packs (including custom names) intact.
+                return "Классическая".equals(classic) ? "Классика" : classic;
             } else if ("Dark Blue".equals(name)) {
                 return getString(R.string.ThemeDark);
             } else if ("Arctic Blue".equals(name)) {

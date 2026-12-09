@@ -75,6 +75,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     public static byte[] bytes = new byte[1024];
 
     private static final int VISIBLE_THEMES = 4;
+    public static final int COMPACT_HEIGHT = 142;
     private int themeViewportWidth;
     private boolean drawDivider;
     private LinearLayoutManager horizontalLayoutManager;
@@ -211,7 +212,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
                 params.leftMargin = (width - AndroidUtilities.dp(22)) / 2;
             }
-            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(148), MeasureSpec.EXACTLY));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(useEvenSlots() ? COMPACT_HEIGHT : 148), MeasureSpec.EXACTLY));
         }
 
         @Override
