@@ -532,6 +532,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private float ambientPosition = -1f;
             private int ambientTarget = -1;
             private ValueAnimator ambientAnimator;
+            private final Path ambientGuide = new Path();
 
             Slider(Context context) {
                 super(context);
@@ -630,12 +631,40 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                     canvas.restore();
                 }
-                if (brightness && ambientPosition >= 0f && getWidth() > dp(14)) {
-                    // One small moving dot, independent of the threshold fill.
-                    float inset = dp(7);
-                    float x = inset + (getWidth() - 2f * inset) * ambientPosition / 100f;
-                    paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                    canvas.drawCircle(x, dp(7), dp(3), paint);
+                if (brightness && getWidth() > dp(32)) {
+                    drawAmbientGuide(canvas);
+                }
+            }
+
+            private void drawAmbientGuide(Canvas canvas) {
+                final float left = dp(6), right = getWidth() - left;
+                final float top = dp(7), drop = dp(6);
+                final float bend = dp(10);
+                final int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+
+                // Quadratic end bends follow the capsule's rounded corners.
+                // The midpoint control X makes the curve parameter linear in X,
+                // so the dot can use exactly the same quadratic equation.
+                ambientGuide.rewind();
+                ambientGuide.moveTo(left, top + drop);
+                ambientGuide.quadTo(left + bend / 2f, top, left + bend, top);
+                ambientGuide.lineTo(right - bend, top);
+                ambientGuide.quadTo(right - bend / 2f, top, right, top + drop);
+
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1.5f));
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setColor(Theme.multAlpha(ink, .24f));
+                canvas.drawPath(ambientGuide, paint);
+                paint.setStyle(Paint.Style.FILL);
+
+                if (ambientPosition >= 0f) {
+                    final float x = left + (right - left) * Math.max(0f, Math.min(1f, ambientPosition / 100f));
+                    final float edge = Math.min(x - left, right - x);
+                    final float curve = Math.max(0f, 1f - edge / bend);
+                    final float y = top + drop * curve * curve;
+                    paint.setColor(ink);
+                    canvas.drawCircle(x, y, dp(3), paint);
                 }
             }
 
