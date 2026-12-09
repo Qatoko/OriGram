@@ -243,6 +243,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public void onSearchExpand() {
                 searching = true;
+                parentAlert.simpleActionBar.setLeftGlassAnchor(null);
+                parentAlert.invalidateHeaderSpec();
                 parentAlert.makeFocusable(searchItem.getSearchField(), true);
             }
 
@@ -250,6 +252,10 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             public void onSearchCollapse() {
                 searching = false;
                 searchWas = false;
+                if (headerOwned) {
+                    parentAlert.simpleActionBar.setLeftGlassAnchor(mapTypeButton);
+                    parentAlert.invalidateHeaderSpec();
+                }
                 searchAdapter.searchDelayed(null);
                 updateEmptyView();
 
@@ -349,19 +355,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         loadingMapView = new View(context);
         loadingMapView.setBackgroundDrawable(new MapPlaceholderDrawable());
 
-        mapTypeButton = new ActionBarMenuItem(context, null, 0, getThemedColor(Theme.key_location_actionIcon), resourcesProvider);
+        mapTypeButton = parentAlert.simpleActionBar.createLeftMenuItem(context, getThemedColor(Theme.key_dialogTextBlack), resourcesProvider);
         mapTypeButton.setClickable(true);
-        mapTypeButton.setSubMenuOpenSide(2);
-        mapTypeButton.setAdditionalXOffset(AndroidUtilities.dp(10));
-        mapTypeButton.setAdditionalYOffset(-AndroidUtilities.dp(10));
         OriGramMapStyleMenu.populate(mapTypeButton, resourcesProvider);
-        Drawable drawable = Theme.createSimpleSelectorCircleDrawable(AndroidUtilities.dp(40), getThemedColor(Theme.key_location_actionBackground), getThemedColor(Theme.key_location_actionPressedBackground));
         ScaleStateListAnimator.apply(mapTypeButton);
-        mapTypeButton.setTranslationZ(dp(2));
         mapTypeButton.setOutlineProvider(ViewOutlineProviderImpl.BOUNDS_OVAL);
-        ThemeBind.selectorBackground(mapTypeButton, drawable, ThemeBind.of(Theme.key_location_actionBackground), ThemeBind.of(Theme.key_location_actionPressedBackground), resourcesProvider);
         mapTypeButton.setIcon(R.drawable.msg_map_type);
-        mapViewClip.addView(mapTypeButton, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.TOP, 0, 12, 9, 0));
+        mapTypeButton.setVisibility(GONE);
+        parentAlert.simpleActionBar.addView(mapTypeButton, LayoutHelper.createFrame(46, 46, Gravity.LEFT | Gravity.TOP, 6, 0, 0, 0));
+        Drawable drawable;
         mapTypeButton.setOnClickListener(v -> {
             OriGramMapStyleMenu.refresh(mapTypeButton);
             mapTypeButton.toggleSubMenu();
@@ -818,6 +820,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         }
         parentAlert.simpleActionBar.closeSearchField();
         parentAlert.getHeaderMenu().removeView(searchItem);
+        if (headerOwned) {
+            parentAlert.simpleActionBar.setLeftGlassAnchor(null);
+            headerOwned = false;
+        }
+        parentAlert.simpleActionBar.removeView(mapTypeButton);
     }
 
     /** The search item is in the header only while this layout owns it. */
@@ -827,6 +834,12 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     protected void onHeaderOwned(boolean owned) {
         headerOwned = owned;
         searchItem.setVisibility(owned && !parentAlert.isBizLocationPicker ? VISIBLE : GONE);
+        mapTypeButton.setVisibility(owned ? VISIBLE : GONE);
+        if (owned) {
+            parentAlert.simpleActionBar.setLeftGlassAnchor(searching ? null : mapTypeButton);
+        } else {
+            parentAlert.simpleActionBar.setLeftGlassAnchor(null);
+        }
     }
 
     @Override
@@ -1024,7 +1037,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             int top = (int) holder.itemView.getY() - nonClipSize;
             newOffset = Math.max(top, 0);
         }
-        return newOffset + AndroidUtilities.dp(56);
+        return newOffset + getButtonsHideOffset();
     }
 
     @Override
@@ -1046,7 +1059,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public int getFirstOffset() {
-        return getListTopPadding() + AndroidUtilities.dp(56);
+        return getListTopPadding() + getButtonsHideOffset();
     }
 
     @Override
@@ -1061,7 +1074,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             } else {
                 padding = (availableHeight / 5 * 2);
             }
-            padding -= AndroidUtilities.dp(52);
+            padding -= AndroidUtilities.dp(52) + parentAlert.getLocationSheetTopInset();
             if (padding < 0) {
                 padding = 0;
             }
@@ -1086,7 +1099,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public int getButtonsHideOffset() {
-        return AndroidUtilities.dp(56);
+        return parentAlert.getHeaderRowHeight() + parentAlert.getLocationSheetTopInset();
     }
 
     @Override
@@ -1487,7 +1500,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         mapViewClip.setTranslationY(mapTop);
         mapViewClip.invalidate();
 
-        mapTypeButton.setTranslationY(freeTop);
         locationButton.setTranslationY(-Math.max(0, mapHeight - freeBottom));
 
         // the marker is in the middle of the free part, from the top of the sheet's content to the cards; the map is
@@ -1635,7 +1647,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (viewHeight == 0 || mapView == null) {
             return;
         }
-        int height = parentAlert.getHeaderRowHeight();
+        int height = parentAlert.getHeaderRowHeight() + parentAlert.getLocationSheetTopInset() + dp(12);
 
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) listView.getLayoutParams();
         layoutParams.topMargin = height;
@@ -1874,9 +1886,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         themeDescriptions.add(new ThemeDescription(locationButton, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_location_actionBackground));
         themeDescriptions.add(new ThemeDescription(locationButton, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_location_actionPressedBackground));
 
-        themeDescriptions.add(new ThemeDescription(mapTypeButton, 0, null, null, null, cellDelegate, Theme.key_location_actionIcon));
-        themeDescriptions.add(new ThemeDescription(mapTypeButton, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_location_actionBackground));
-        themeDescriptions.add(new ThemeDescription(mapTypeButton, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_location_actionPressedBackground));
+        themeDescriptions.add(new ThemeDescription(mapTypeButton, 0, null, null, null, cellDelegate, Theme.key_dialogTextBlack));
 
 
 
@@ -1936,7 +1946,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     private void cellDelegateThemeColors() {
         if (mapTypeButton != null) {
-            mapTypeButton.setIconColor(getThemedColor(Theme.key_location_actionIcon));
+            mapTypeButton.setIconColor(getThemedColor(Theme.key_dialogTextBlack));
             mapTypeButton.redrawPopup(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
             mapTypeButton.setPopupItemsColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItemIcon), true);
             mapTypeButton.setPopupItemsColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), false);
