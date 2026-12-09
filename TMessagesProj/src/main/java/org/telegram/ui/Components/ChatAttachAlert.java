@@ -2103,7 +2103,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     } else {
                         drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
                     }
-                    final float handle = 1f - halfShown;
+                    final float handle = currentAttachLayout == locationLayout && !sheetMetrics.switching ? 1f : 1f - halfShown;
                     sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole());
                 }
                 super.dispatchDraw(canvas);
@@ -6825,6 +6825,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // pinned, the body's edge is at the container's top
         m.sheetTop = AttachSheetMetrics.lerp(Math.max(base, 0), 0, m.pin) - m.openOvershoot;
         m.round = 1f - m.pin;
+        // The location picker remains a rounded sheet even at its upper stop.
+        if (currentAttachLayout == locationLayout && !m.switching && !m.sliding) {
+            m.sheetTop = Math.max(m.insetTop + getLocationSheetTopInset(), m.sheetTop);
+            m.round = 1f;
+        }
         m.backgroundColor = sheetBackgroundColor;
         m.backgroundOpaque = Color.alpha(sheetBackgroundColor) == 255 && !inBubbleMode;
         computeSheetPanels(m);
@@ -6875,6 +6880,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // the top fade is the header's: its owner's (the same rule as applyHeaderSpec); the bottom one cross-fades with
         // the layouts
         final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
+        if (headerOwner == locationLayout) {
+            m.headerRowTop += dp(12);
+        }
         float bottomWeight = currentAttachLayout.disableBottomFade() ? 0f : 1f;
         if (nextAttachLayout != null) {
             final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
@@ -7174,6 +7182,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return readHeaderRowHeight();
     }
 
+    /** Leave the chat header uncovered; keep enough room for the map in landscape. */
+    int getLocationSheetTopInset() {
+        return isLandscapeSheet() ? dp(8) : getHeaderRowHeight();
+    }
+
     /** Gram and Rich keep the old ActionBar: their header row is that bar's own height, which reads the display. */
     public int getLegacyHeaderRowHeight() {
         return ActionBar.getCurrentActionBarHeight();
@@ -7253,9 +7266,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             appliedTitleArrow = titleArrow;
             simpleActionBar.setTitleClickListener(click, titleArrow);
         }
-        final int backIcon = spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
+        final boolean locationHeader = owner == locationLayout;
+        final int backIcon = locationHeader && !simpleActionBar.isSearchFieldVisible()
+                ? 0 : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
         if (backIcon != appliedBackIcon) {
-            if (appliedBackIcon != 0 && animated) {
+            if (backIcon != 0 && appliedBackIcon != 0 && animated) {
                 simpleActionBar.setBackButtonImageAnimated(backIcon);
             } else {
                 simpleActionBar.setBackButtonImage(backIcon);
@@ -7324,10 +7339,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
-            if (back.getAlpha() != m.pin) {
-                back.setAlpha(m.pin);
+            final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
+            final float backAlpha = locationHeader ? (simpleActionBar.isSearchFieldVisible() ? 1f : 0f) : m.pin;
+            if (back.getAlpha() != backAlpha) {
+                back.setAlpha(backAlpha);
             }
-            final int visibility = m.pin > 0 ? View.VISIBLE : View.INVISIBLE;
+            final int visibility = backAlpha > 0 ? View.VISIBLE : View.INVISIBLE;
             if (back.getVisibility() != visibility) {
                 back.setVisibility(visibility);
             }
@@ -7476,6 +7493,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** The one pin rule: the sheet's edge, {@code itemTop} less the header offset, has reached the header. */
     private boolean isPinnedAt(AttachAlertLayout layout, int itemTop) {
+        if (layout == locationLayout) {
+            return itemTop <= layout.getButtonsHideOffset();
+        }
         return itemTop - (getSheetHeaderOffset() - dp(13)) <= layout.getButtonsHideOffset();
     }
 
