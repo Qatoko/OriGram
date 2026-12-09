@@ -2816,27 +2816,32 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         Activity activity = getParentActivity();
         if (activity == null) return;
 
-        int accent = Theme.getColor(Theme.key_dialogTextBlue2, getResourceProvider());
-        int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-        if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
-            surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-        }
+        int accent = Theme.getColor(Theme.key_chat_messagePanelSend, getResourceProvider());
+        int surface = Theme.getColor(Theme.key_chat_messagePanelBackground, getResourceProvider());
+        int icons = Theme.getColor(Theme.key_chat_messagePanelIcons, getResourceProvider());
         int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
 
+        FrameLayout floating = new FrameLayout(activity);
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        row.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable capsule = new GradientDrawable();
+        capsule.setColor(surface);
+        capsule.setCornerRadius(dp(24));
+        capsule.setStroke(dp(1), ColorUtils.setAlphaComponent(icons, 38));
+        row.setBackground(capsule);
+        floating.addView(row, LayoutHelper.createFrame(-1, 44, Gravity.BOTTOM, 7, 4, 7, 7));
 
         ImageView reset = new ImageView(activity);
         reset.setImageResource(R.drawable.msg_reset);
         reset.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        reset.setColorFilter(accent);
-        reset.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed, 0xFF000000));
+        reset.setColorFilter(icons);
+        reset.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(19), android.graphics.Color.TRANSPARENT, pressed, 0xFF000000));
         reset.setContentDescription(getString(R.string.Reset));
         reset.setFocusable(true);
-        row.addView(reset, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        row.addView(reset, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         org.telegram.ui.Components.EditTextBoldCursor input = new org.telegram.ui.Components.EditTextBoldCursor(activity) {
             private boolean initialKeyboardRequested;
@@ -2860,40 +2865,55 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         input.setCursorSize(dp(20));
         input.setCursorWidth(1.5f);
         input.setSingleLine(true);
-        input.setTextSize(16);
+        input.setTextSize(18);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
-        input.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, getResourceProvider()));
-        input.setHintColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, getResourceProvider()));
-        input.setBackground(Theme.createRoundRectDrawable(dp(16), surface));
-        input.setPadding(dp(12), 0, dp(12), 0);
+        input.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText, getResourceProvider()));
+        input.setHintTextColor(Theme.getColor(Theme.key_chat_messagePanelHint, getResourceProvider()));
+        input.setHintColor(Theme.getColor(Theme.key_chat_messagePanelHint, getResourceProvider()));
+        input.setBackground(null);
+        input.setPadding(dp(4), 0, dp(4), 0);
         input.setGravity(Gravity.CENTER_VERTICAL);
         input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         input.setHint(getString(R.string.EnterThemeName));
         input.setText(themeNameForInput(themeInfo.getName()));
         input.setSelectAllOnFocus(true);
-        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        inputParams.leftMargin = dp(6);
-        inputParams.rightMargin = dp(6);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, dp(38), 1f);
         row.addView(input, inputParams);
 
         ImageView done = new ImageView(activity);
         done.setImageResource(R.drawable.floating_check);
         done.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        done.setColorFilter(Theme.getColor(Theme.key_featuredStickers_buttonText, getResourceProvider()));
-        done.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
-                Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()),
-                Theme.getColor(Theme.key_featuredStickers_addButtonPressed, getResourceProvider()), 0xFF000000));
+        done.setColorFilter(android.graphics.Color.WHITE);
+        done.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(19),
+                accent, ColorUtils.blendARGB(accent, android.graphics.Color.BLACK, 0.12f), 0xFF000000));
         done.setContentDescription(getString(R.string.Save));
         done.setFocusable(true);
-        row.addView(done, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        row.addView(done, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
-        BottomSheet sheet = new BottomSheet.Builder(activity, true, getResourceProvider())
-                .setCustomView(row)
-                .setApplyTopPadding(false)
-                .setApplyBottomPadding(false)
-                .create();
+        // Keep BottomSheet's keyboard/inset handling, but omit its panel surface.
+        BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
+            {
+                behindKeyboardColorKey = -1;
+                behindKeyboardColor = android.graphics.Color.TRANSPARENT;
+                shadowDrawable.setAlpha(0);
+            }
+
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+                super.onCreate(savedInstanceState);
+                ViewGroup panel = getContainerView();
+                if (panel != null) {
+                    panel.setBackground(null);
+                    panel.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
+                }
+            }
+        };
+        sheet.setCustomView(floating);
+        sheet.setApplyTopPadding(false);
+        sheet.setApplyBottomPadding(false);
+        sheet.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        sheet.fixNavigationBar();
         sheet.setOpenNoDelay(true);
         sheet.setCanDismissWithSwipe(false);
         sheet.smoothKeyboardAnimationEnabled = true;
