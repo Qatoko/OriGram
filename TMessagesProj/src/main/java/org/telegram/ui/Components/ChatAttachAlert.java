@@ -2110,7 +2110,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
                     }
                     final float handle = currentAttachLayout == locationLayout && !sheetMetrics.switching ? 1f : 1f - halfShown;
-                    sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole());
+                    sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), currentAttachLayout == locationLayout && locationLayout != null);
                 }
                 super.dispatchDraw(canvas);
                 drawEmojiPanelPlaceholder(canvas);
