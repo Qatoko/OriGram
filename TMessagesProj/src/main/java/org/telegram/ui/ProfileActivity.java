@@ -2962,7 +2962,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         scrimBlur3Factory.setLinkedViewsRef(new ReferenceList<>());
     }
 
-    // OriGram: a normal peer profile may first open as a lightweight, empty page.
+    // OriGram: the own-profile tab may first open as a lightweight, empty page.
     // Keep the same root for the entire fragment lifetime; navigation never swaps views.
     private boolean instantProfilePending;
     private boolean instantProfileOpening;
@@ -2975,56 +2975,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean canOpenInstantProfile() {
+        // Only the user's own profile tab in the main navigation capsule.
+        // Ordinary peer profiles and photo transitions remain completely native.
         if (getClass() != ProfileActivity.class || arguments == null
+                || !arguments.getBoolean("hasMainTabs", false)
+                || !arguments.getBoolean("my_profile", false)
                 || AndroidUtilities.isTablet() || isInPreviewMode()
                 || expandPhoto || playProfileAnimation == 2
-                || arguments.getBoolean("expandPhoto", false)
-                || arguments.getBoolean("my_profile", false)
-                || arguments.getLong("topic_id", 0) != 0) {
-            return false;
-        }
-        // Special entry points (gifts, reports, media, settings, etc.) retain the native path.
-        for (String key : arguments.keySet()) {
-            switch (key) {
-                case "user_id":
-                case "chat_id":
-                case "topic_id":
-                case "dialog_id":
-                case "reportSpam":
-                case "actionBarColor":
-                case "expandPhoto":
-                case "my_profile":
-                case "show_add_to_contacts":
-                    break;
-                default:
-                    return false;
-            }
-        }
+                || arguments.getBoolean("expandPhoto", false)) return false;
         final long uid = arguments.getLong("user_id", 0);
-        final long cid = arguments.getLong("chat_id", 0);
-        final long did = arguments.getLong("dialog_id", 0);
-        // ChatAvatarContainer supplies dialog_id even for normal private chats.
-        // Only a different dialog (e.g. a secret chat) needs the native path.
-        if (did != 0 && (DialogObject.isEncryptedDialog(did) || did != (uid != 0 ? uid : -cid))) {
-            return false;
-        }
-        if (uid != 0) {
-            if (uid == getUserConfig().getClientUserId()
-                    || getMessagesController().getUser(uid) == null) return false;
-            userId = uid;
-            dialogId = did;
-            userInfo = getMessagesController().getUserFull(uid);
-            return true;
-        }
-        if (cid != 0) {
-            final TLRPC.Chat chat = getMessagesController().getChat(cid);
-            if (chat == null) return false;
-            chatId = cid;
-            currentChat = chat;
-            if (chatInfo == null) chatInfo = getMessagesController().getChatFull(cid);
-            return true;
-        }
-        return false;
+        if (uid == 0 || uid != getUserConfig().getClientUserId()
+                || getMessagesController().getUser(uid) == null) return false;
+        userId = uid;
+        myProfile = true;
+        hasMainTabs = true;
+        userInfo = getMessagesController().getUserFull(uid);
+        return true;
     }
 
     @Override
@@ -3035,7 +3001,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             logInstantProfile("eligible");
             return true;
         }
-        logInstantProfile("native path (animation=" + playProfileAnimation + ", expanded=" + expandPhoto + ")");
+        if (arguments != null && arguments.getBoolean("hasMainTabs", false)) {
+            logInstantProfile("native tab fallback");
+        }
         return createProfileFragment();
     }
 
@@ -3519,8 +3487,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return fragmentView;
                 }
             } else {
-                // A shared-element avatar transition requires the full profile before opening.
-                // Use the ordinary page transition for this lightweight entry instead.
+                // Keep the main pager's stock transition. It can bind this root
+                // immediately without constructing the profile header, list or media.
                 instantProfileOpening = true;
                 playProfileAnimation = 0;
                 needTimerImage = false;
@@ -3541,7 +3509,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 && !isFinished && !isFinishing() && !isRemovingFromStack()
                 && !inTransitionAnimation && !transitionAnimationInProress
                 && fragmentView != null && fragmentView.isAttachedToWindow()
-                && parentLayout != null && parentLayout.getLastFragment() == this;
+                && parentLayout != null && parentLayout.getLastFragment() instanceof MainTabsActivity
+                && ((MainTabsActivity) parentLayout.getLastFragment()).getCurrentVisibleFragment() == this;
     }
 
     private void scheduleInstantProfileOpen() {
@@ -18758,7 +18727,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onParentScrollToTop() {
-        listView.smoothScrollToPosition(0);
+        if (listView != null) listView.smoothScrollToPosition(0);
     }
 
     private final class TextView2 extends TextView implements Theme.Colorable {
