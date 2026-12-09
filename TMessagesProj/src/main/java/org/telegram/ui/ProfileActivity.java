@@ -3626,8 +3626,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         profileRevealStage = deferProfileDecorations ? -1 : 3;
         storyView = null;
         giftsView = null;
+        if (instantProfileOpening) logInstantProfile("theme resources begin");
         Theme.createProfileResources(context);
+        if (instantProfileOpening) logInstantProfile("chat resources begin");
         Theme.createChatResources(context, false);
+        if (instantProfileOpening) logInstantProfile("theme resources done");
         BaseFragment lastFragment = parentLayout.getLastFragment();
         if (lastFragment instanceof ChatActivity && ((ChatActivity) lastFragment).themeDelegate != null && ((ChatActivity) lastFragment).themeDelegate.getCurrentTheme() != null && !((ChatActivity) lastFragment).themeDelegate.isGiftTheme()) {
             resourcesProvider = lastFragment.getResourceProvider();
@@ -4103,6 +4106,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             fragmentView = createProfileRoot(context);
         }
 
+        if (instantProfileOpening) logInstantProfile("root and callbacks ready");
         viewPositionWatcher = new ViewPositionWatcher(fragmentView);
         scrimBlur3Factory.setSourceRootView(viewPositionWatcher, (ViewGroup) fragmentView);
 
@@ -4291,7 +4295,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else if (users != null) {
             initialTab = SharedMediaLayout.TAB_GROUPUSERS;
         }
+        if (instantProfileOpening) logInstantProfile("header bar begin");
         createHeaderBar(context);
+        if (instantProfileOpening) logInstantProfile("shared media begin");
         sharedMediaLayout = new SharedMediaLayout(context, did, sharedMediaPreloader, userInfo != null ? userInfo.common_chats_count : 0, sortedUsers, chatInfo, userInfo, initialTab, initialStoryAlbum, this, this, SharedMediaLayout.VIEW_TYPE_PROFILE_ACTIVITY, contentResourcesProvider, getBaseSimpleGlass().factory) {
             @Override
             protected int processColor(int color) {
@@ -4668,6 +4674,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             }
         });
+        if (instantProfileOpening) logInstantProfile("shared media ready");
         ttlIconView = new ImageView(context);
         ThemeBind.colorFilter(ttlIconView, Theme.key_actionBarDefaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         AndroidUtilities.updateViewVisibilityAnimated(ttlIconView, false, 0.8f, false);
@@ -4692,8 +4699,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             scrollTo = -1;
         }
 
+        if (instantProfileOpening) logInstantProfile("action bar menu begin");
         createActionBarMenu(false);
 
+        if (instantProfileOpening) logInstantProfile("list setup begin");
         listAdapter = new ListAdapter(context);
         searchAdapter = new SearchAdapter(this, context);
         avatarDrawable = new AvatarDrawable();
@@ -5803,6 +5812,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             listView.setPadding(0, getHeaderExtraHeight(), 0, 0);
         }
 
+        if (instantProfileOpening) logInstantProfile("profile header begin");
         topView = new TopView(context);
         topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
@@ -6082,6 +6092,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         overlaysView = new OverlaysView(context);
         avatarsBlurView = new ProfileGalleryBlurView(context);
         avatarsBlurView.setSize(getActionsExtraHeight());
+        if (instantProfileOpening) logInstantProfile("avatar gallery begin");
         avatarsViewPager = new ProfileGalleryView(context, userId != 0 ? userId : -chatId, actionBar, listView, avatarImage, getClassGuid(), overlaysView, avatarsBlurView) {
             @Override
             protected void setCustomAvatarProgress(float progress) {
@@ -6107,6 +6118,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         avatarImage.setAvatarsViewPager(avatarsViewPager);
 
+        if (instantProfileOpening) logInstantProfile("avatar gallery ready");
         avatarsViewPagerIndicatorView = new PagerIndicatorView(context);
         avatarContainer2.addView(avatarsViewPagerIndicatorView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -6231,8 +6243,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             createProfileStoryDecoration(context);
             createProfileGiftDecoration(context);
         }
+        if (instantProfileOpening) logInstantProfile("profile data binding begin");
         updateProfileData(true);
 
+        if (instantProfileOpening) logInstantProfile("buttons and overlays begin");
         writeButton = new RLottieImageView(context);
 
         if (actionsView != null) {
@@ -6324,6 +6338,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         });
 
+        if (instantProfileOpening) logInstantProfile("undo and rows begin");
         undoView = new UndoView(context, null, false, resourcesProvider);
         frameLayout.addView(undoView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 8, 0, 8, 8));
 
@@ -6367,6 +6382,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         ViewGroup decorView;
         decorView = (ViewGroup) getParentActivity().getWindow().getDecorView();
+        if (instantProfileOpening) logInstantProfile("pinch and remaining overlays begin");
         pinchToZoomHelper = new PinchToZoomHelper(decorView, frameLayout) {
 
             Paint statusBarPaint;
@@ -6533,6 +6549,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // the blur at the bottom of the photo goes on under the action buttons
             captureHeaderImage(avatarsBlurView, c, p, root);
         };
+        if (instantProfileOpening) logInstantProfile("header glass begin");
         setupHeaderGlass();
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
