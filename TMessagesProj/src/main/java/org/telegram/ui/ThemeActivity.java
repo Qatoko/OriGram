@@ -717,7 +717,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         ChatAppearanceHeaderCell(Context context) {
             super(context);
-            setText(getString(R.string.Chats));
+            setText(getString(R.string.OriGramChatAppearance));
             arrow = new View(context) {
                 @Override
                 protected void onDraw(Canvas canvas) {
@@ -731,7 +731,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             addView(arrow, LayoutHelper.createFrame(24, 24,
                     Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 16, 0, 16, 0));
-            setOnClickListener(v -> toggleChatAppearance());
             updateExpanded(false);
         }
 
@@ -1363,7 +1362,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (position == headerColorAccentRow || position == headerColorGlassRow) {
+            if (position == chatAppearanceHeaderRow || position == chatAppearancePreviewRow) {
+                toggleChatAppearance();
+            } else if (position == headerColorAccentRow || position == headerColorGlassRow) {
                 SharedSettings.headerDoneButtonStyle.set(position == headerColorAccentRow
                         ? SimpleActionBarDoneButton.Style.ACCENT : SimpleActionBarDoneButton.Style.GLASS);
                 refreshHeaderChoice(headerColorAccentRow, position == headerColorAccentRow);
@@ -2391,7 +2392,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int type = holder.getItemViewType();
             return type == 0 || type == TYPE_TEXT_SETTING || type == TYPE_THEME_TYPE || type == TYPE_TEXT_CHECK ||
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
-                    type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR || type == TYPE_HEADER_RADIO;
+                    type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR || type == TYPE_HEADER_RADIO ||
+                    type == TYPE_CHAT_APPEARANCE_HEADER || type == TYPE_CHAT_APPEARANCE_PREVIEW;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo) {
@@ -2580,14 +2582,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_CHAT_APPEARANCE_PREVIEW: {
                     ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(mContext, parentLayout, 0) {
                         @Override
-                        public boolean onInterceptTouchEvent(MotionEvent event) {
-                            return true;
+                        public boolean dispatchTouchEvent(MotionEvent event) {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean onTouchEvent(MotionEvent event) {
+                            return false;
                         }
                     };
-                    preview.setOnClickListener(v -> toggleChatAppearance());
-                    preview.setContentDescription(getString(R.string.Chats));
+                    preview.setContentDescription(getString(R.string.OriGramChatAppearance));
                     preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                     for (ChatMessageCell cell : preview.getCells()) {
+                        cell.setClickable(false);
+                        cell.setLongClickable(false);
                         cell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
                     }
                     view = preview;

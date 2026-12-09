@@ -12227,4 +12227,5 @@
     <string name="OriGramUpdateHide">Hide</string>
     <string name="OriGramUpdateInstall">Update</string>
     <string name="OriGramShowSeconds">Show seconds</string>
+    <string name="OriGramChatAppearance">Chats</string>
 </resources>
