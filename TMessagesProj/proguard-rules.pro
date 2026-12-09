@@ -97,3 +97,5 @@
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate
+# MapLibre native JNI entry points
+-keep class org.maplibre.** { *; }
