@@ -1,150 +1,224 @@
 {
   "en": {
     "map_style_auto": "Follow app theme",
-    "map_style": "Map style"
+    "map_style": "Map style",
+    "auto_theme_geo": "By location",
+    "auto_theme_geo_manual": "Set location manually"
   },
   "ru": {
     "map_style_auto": "По теме приложения",
-    "map_style": "Стиль карты"
+    "map_style": "Стиль карты",
+    "auto_theme_geo": "По геопозиции",
+    "auto_theme_geo_manual": "Указать гео вручную"
   },
   "ar": {
     "map_style_auto": "حسب سمة التطبيق",
-    "map_style": "نمط الخريطة"
+    "map_style": "نمط الخريطة",
+    "auto_theme_geo": "حسب الموقع",
+    "auto_theme_geo_manual": "تحديد الموقع يدويًا"
   },
   "de": {
     "map_style_auto": "Wie App-Design",
-    "map_style": "Kartenstil"
+    "map_style": "Kartenstil",
+    "auto_theme_geo": "Nach Standort",
+    "auto_theme_geo_manual": "Standort manuell festlegen"
   },
   "es": {
     "map_style_auto": "Según el tema de la app",
-    "map_style": "Estilo del mapa"
+    "map_style": "Estilo del mapa",
+    "auto_theme_geo": "Por ubicación",
+    "auto_theme_geo_manual": "Indicar ubicación manualmente"
   },
   "it": {
     "map_style_auto": "Come il tema dell’app",
-    "map_style": "Stile mappa"
+    "map_style": "Stile mappa",
+    "auto_theme_geo": "In base alla posizione",
+    "auto_theme_geo_manual": "Imposta posizione manualmente"
   },
   "nl": {
     "map_style_auto": "Volgens app-thema",
-    "map_style": "Kaartstijl"
+    "map_style": "Kaartstijl",
+    "auto_theme_geo": "Op basis van locatie",
+    "auto_theme_geo_manual": "Locatie handmatig instellen"
   },
   "pt": {
     "map_style_auto": "Seguir tema do app",
-    "map_style": "Estilo do mapa"
+    "map_style": "Estilo do mapa",
+    "auto_theme_geo": "Por localização",
+    "auto_theme_geo_manual": "Definir localização manualmente"
   },
   "ko": {
     "map_style_auto": "앱 테마 따르기",
-    "map_style": "지도 스타일"
+    "map_style": "지도 스타일",
+    "auto_theme_geo": "위치 기준",
+    "auto_theme_geo_manual": "위치 직접 지정"
   },
   "uk": {
     "map_style_auto": "За темою застосунку",
-    "map_style": "Стиль мапи"
+    "map_style": "Стиль мапи",
+    "auto_theme_geo": "За геопозицією",
+    "auto_theme_geo_manual": "Вказати геопозицію вручну"
   },
   "fr": {
     "map_style_auto": "Suivre le thème de l’application",
-    "map_style": "Style de carte"
+    "map_style": "Style de carte",
+    "auto_theme_geo": "Selon la position",
+    "auto_theme_geo_manual": "Définir la position manuellement"
   },
   "tr": {
     "map_style_auto": "Uygulama temasını izle",
-    "map_style": "Harita stili"
+    "map_style": "Harita stili",
+    "auto_theme_geo": "Konuma göre",
+    "auto_theme_geo_manual": "Konumu elle seç"
   },
   "fa": {
     "map_style_auto": "مطابق پوسته برنامه",
-    "map_style": "سبک نقشه"
+    "map_style": "سبک نقشه",
+    "auto_theme_geo": "بر اساس موقعیت",
+    "auto_theme_geo_manual": "تعیین دستی موقعیت"
   },
   "he": {
     "map_style_auto": "לפי ערכת הנושא של היישום",
-    "map_style": "סגנון מפה"
+    "map_style": "סגנון מפה",
+    "auto_theme_geo": "לפי מיקום",
+    "auto_theme_geo_manual": "הגדרת מיקום ידנית"
   },
   "ja": {
     "map_style_auto": "アプリのテーマに合わせる",
-    "map_style": "地図スタイル"
+    "map_style": "地図スタイル",
+    "auto_theme_geo": "位置情報に基づく",
+    "auto_theme_geo_manual": "位置を手動で指定"
   },
   "zh": {
     "map_style_auto": "跟随应用主题",
-    "map_style": "地图样式"
+    "map_style": "地图样式",
+    "auto_theme_geo": "按地理位置",
+    "auto_theme_geo_manual": "手动设置位置"
   },
   "zh_tw": {
     "map_style_auto": "跟隨應用程式主題",
-    "map_style": "地圖樣式"
+    "map_style": "地圖樣式",
+    "auto_theme_geo": "依地理位置",
+    "auto_theme_geo_manual": "手動設定位置"
   },
   "pl": {
     "map_style_auto": "Zgodnie z motywem aplikacji",
-    "map_style": "Styl mapy"
+    "map_style": "Styl mapy",
+    "auto_theme_geo": "Według lokalizacji",
+    "auto_theme_geo_manual": "Ustaw lokalizację ręcznie"
   },
   "id": {
     "map_style_auto": "Ikuti tema aplikasi",
-    "map_style": "Gaya peta"
+    "map_style": "Gaya peta",
+    "auto_theme_geo": "Berdasarkan lokasi",
+    "auto_theme_geo_manual": "Atur lokasi secara manual"
   },
   "ms": {
     "map_style_auto": "Ikut tema aplikasi",
-    "map_style": "Gaya peta"
+    "map_style": "Gaya peta",
+    "auto_theme_geo": "Mengikut lokasi",
+    "auto_theme_geo_manual": "Tetapkan lokasi secara manual"
   },
   "vi": {
     "map_style_auto": "Theo giao diện ứng dụng",
-    "map_style": "Kiểu bản đồ"
+    "map_style": "Kiểu bản đồ",
+    "auto_theme_geo": "Theo vị trí",
+    "auto_theme_geo_manual": "Chọn vị trí thủ công"
   },
   "fi": {
     "map_style_auto": "Sovelluksen teeman mukaan",
-    "map_style": "Karttatyyli"
+    "map_style": "Karttatyyli",
+    "auto_theme_geo": "Sijainnin mukaan",
+    "auto_theme_geo_manual": "Aseta sijainti käsin"
   },
   "sv": {
     "map_style_auto": "Följ appens tema",
-    "map_style": "Kartstil"
+    "map_style": "Kartstil",
+    "auto_theme_geo": "Efter plats",
+    "auto_theme_geo_manual": "Ange plats manuellt"
   },
   "cs": {
     "map_style_auto": "Podle motivu aplikace",
-    "map_style": "Styl mapy"
+    "map_style": "Styl mapy",
+    "auto_theme_geo": "Podle polohy",
+    "auto_theme_geo_manual": "Zadat polohu ručně"
   },
   "ro": {
     "map_style_auto": "Urmează tema aplicației",
-    "map_style": "Stilul hărții"
+    "map_style": "Stilul hărții",
+    "auto_theme_geo": "După locație",
+    "auto_theme_geo_manual": "Setează locația manual"
   },
   "uz": {
     "map_style_auto": "Ilova mavzusiga mos",
-    "map_style": "Xarita uslubi"
+    "map_style": "Xarita uslubi",
+    "auto_theme_geo": "Joylashuv bo‘yicha",
+    "auto_theme_geo_manual": "Joylashuvni qo‘lda belgilash"
   },
   "kk": {
     "map_style_auto": "Қолданба тақырыбына сай",
-    "map_style": "Карта стилі"
+    "map_style": "Карта стилі",
+    "auto_theme_geo": "Геолокация бойынша",
+    "auto_theme_geo_manual": "Орналасуды қолмен көрсету"
   },
   "be": {
     "map_style_auto": "Паводле тэмы праграмы",
-    "map_style": "Стыль карты"
+    "map_style": "Стыль карты",
+    "auto_theme_geo": "Паводле геапазіцыі",
+    "auto_theme_geo_manual": "Указаць геапазіцыю ўручную"
   },
   "ca": {
     "map_style_auto": "Segueix el tema de l’aplicació",
-    "map_style": "Estil del mapa"
+    "map_style": "Estil del mapa",
+    "auto_theme_geo": "Segons la ubicació",
+    "auto_theme_geo_manual": "Indica la ubicació manualment"
   },
   "hr": {
     "map_style_auto": "Prema temi aplikacije",
-    "map_style": "Stil karte"
+    "map_style": "Stil karte",
+    "auto_theme_geo": "Prema lokaciji",
+    "auto_theme_geo_manual": "Ručno odredi lokaciju"
   },
   "fil": {
     "map_style_auto": "Sundin ang tema ng app",
-    "map_style": "Estilo ng mapa"
+    "map_style": "Estilo ng mapa",
+    "auto_theme_geo": "Ayon sa lokasyon",
+    "auto_theme_geo_manual": "Manu-manong itakda ang lokasyon"
   },
   "hu": {
     "map_style_auto": "Az alkalmazás témája szerint",
-    "map_style": "Térképstílus"
+    "map_style": "Térképstílus",
+    "auto_theme_geo": "Helyzet alapján",
+    "auto_theme_geo_manual": "Hely megadása kézzel"
   },
   "ga": {
     "map_style_auto": "Lean téama an aip",
-    "map_style": "Stíl léarscáile"
+    "map_style": "Stíl léarscáile",
+    "auto_theme_geo": "De réir suímh",
+    "auto_theme_geo_manual": "Socraigh suíomh de láimh"
   },
   "nb": {
     "map_style_auto": "Følg appens tema",
-    "map_style": "Kartstil"
+    "map_style": "Kartstil",
+    "auto_theme_geo": "Etter posisjon",
+    "auto_theme_geo_manual": "Angi posisjon manuelt"
   },
   "sr": {
     "map_style_auto": "Према теми апликације",
-    "map_style": "Стил мапе"
+    "map_style": "Стил мапе",
+    "auto_theme_geo": "Према локацији",
+    "auto_theme_geo_manual": "Ручно подеси локацију"
   },
   "sk": {
     "map_style_auto": "Podľa motívu aplikácie",
-    "map_style": "Štýl mapy"
+    "map_style": "Štýl mapy",
+    "auto_theme_geo": "Podľa polohy",
+    "auto_theme_geo_manual": "Zadať polohu ručne"
   },
   "ta": {
     "map_style_auto": "செயலியின் தீமைப் பின்பற்று",
-    "map_style": "வரைபடப் பாணி"
+    "map_style": "வரைபடப் பாணி",
+    "auto_theme_geo": "இருப்பிடத்தின் அடிப்படையில்",
+    "auto_theme_geo_manual": "இருப்பிடத்தைக் கைமுறையாக அமைக்கவும்"
   }
 }
