@@ -2735,6 +2735,53 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         }
     }
 
+    /** Extra actions are only installed for the theme-sharing entry point. */
+    public void setThemeShareActions(CharSequence exportLabel, Runnable exportAction,
+                                     CharSequence linkLabel, Runnable linkAction) {
+        if (darkTheme || pickerBottomLayout == null || pickerBottomLayout.getChildCount() != 1
+                || !(pickerBottomLayout.getChildAt(0) instanceof TextView)) return;
+
+        TextView copy = (TextView) pickerBottomLayout.getChildAt(0);
+        pickerBottomLayout.removeView(copy);
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        pickerBottomLayout.addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
+        copy.setText(LocaleController.getString(R.string.Copy));
+        styleThemeShareAction(copy);
+        row.addView(copy, new LinearLayout.LayoutParams(0, LayoutHelper.MATCH_PARENT, 1f));
+        addThemeShareAction(row, exportLabel, exportAction);
+        if (linkLabel != null && linkAction != null) addThemeShareAction(row, linkLabel, linkAction);
+    }
+
+    private void styleThemeShareAction(TextView button) {
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(4), 0, dp(4), 0);
+        button.setSingleLine(true);
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        if (Build.VERSION.SDK_INT >= 26) {
+            button.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP);
+        }
+    }
+
+    private void addThemeShareAction(LinearLayout row, CharSequence label, Runnable action) {
+        if (label == null || action == null) return;
+        TextView button = new TextView(getContext());
+        button.setText(label);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        button.setTypeface(AndroidUtilities.bold());
+        ThemeBind.textColor(button, Theme.key_dialogTextBlue2, resourcesProvider);
+        ThemeBind.selectorBackground(button, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 20, 20),
+                null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        styleThemeShareAction(button);
+        button.setOnClickListener(v -> {
+            if (selectedDialogs.size() != 0) return;
+            dismiss();
+            AndroidUtilities.runOnUIThread(action);
+        });
+        row.addView(button, new LinearLayout.LayoutParams(0, LayoutHelper.MATCH_PARENT, 1f));
+    }
+
     private void copyLink(Context context) {
         if (exportedMessageLink == null && linkToCopy[0] == null) {
             return;

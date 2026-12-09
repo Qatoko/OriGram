@@ -2027,16 +2027,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             Theme.ThemeInfo themeInfo = (Theme.ThemeInfo) args[0];
             Theme.ThemeAccent accent = (Theme.ThemeAccent) args[1];
             if (themeInfo == sharingTheme && accent == sharingAccent) {
-                String link = "https://" + getMessagesController().linkPrefix + "/addtheme/" + (accent != null ? accent.info.slug : themeInfo.info.slug);
-                showDialog(new ShareAlert(getParentActivity(), null, link, false, link, false));
                 if (sharingProgressDialog != null) {
                     sharingProgressDialog.dismiss();
+                }
+                if (accent == null) {
+                    showThemeShare(themeInfo);
+                } else {
+                    String link = "https://" + getMessagesController().linkPrefix + "/addtheme/" + accent.info.slug;
+                    showDialog(new ShareAlert(getParentActivity(), null, link, false, link, false));
                 }
             }
         } else if (id == NotificationCenter.themeUploadError) {
             Theme.ThemeInfo themeInfo = (Theme.ThemeInfo) args[0];
             Theme.ThemeAccent accent = (Theme.ThemeAccent) args[1];
-            if (themeInfo == sharingTheme && accent == sharingAccent && sharingProgressDialog == null) {
+            if (themeInfo == sharingTheme && accent == sharingAccent && sharingProgressDialog != null) {
                 sharingProgressDialog.dismiss();
             }
         } else if (id == NotificationCenter.needShareTheme) {
@@ -2680,6 +2684,118 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         Theme.ThemeInfo currentTheme = Theme.getCurrentTheme();
         Theme.ThemeAccent accent = currentTheme.getAccent(false);
         presentFragment(new ThemePreviewActivity(currentTheme, false, ThemePreviewActivity.SCREEN_TYPE_ACCENT_COLOR, accent.id >= 100, currentType == THEME_TYPE_NIGHT));
+    }
+
+    private String themeShareExportLabel() {
+        return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Экспорт" : getString(R.string.ExportTheme);
+    }
+
+    private String themeShareLinkLabel() {
+        return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Ссылка" : getString(R.string.ThemeSetUrl);
+    }
+
+    private void showThemeShare(Theme.ThemeInfo themeInfo) {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        if (themeInfo.info != null && !TextUtils.isEmpty(themeInfo.info.slug)) {
+            String link = "https://" + getMessagesController().linkPrefix + "/addtheme/" + themeInfo.info.slug;
+            ShareAlert alert = new ShareAlert(activity, null, link, false, link, false);
+            alert.setThemeShareActions(themeShareExportLabel(), () -> exportThemeFile(themeInfo),
+                    themeInfo.info.creator ? themeShareLinkLabel() : null,
+                    themeInfo.info.creator ? () -> presentFragment(new ThemeSetUrlActivity(themeInfo, null, false)) : null);
+            showDialog(alert);
+        } else if (themeInfo.pathToFile == null) {
+            // Built-in themes have no server link; share the actual theme file.
+            exportThemeFile(themeInfo);
+        } else {
+            // A local theme can be exported without publishing it to Telegram.
+            boolean canSetLink = themeInfo.info != null && themeInfo.info.creator;
+            boolean canPublish = themeInfo.info == null;
+            AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+            builder.setItems(new CharSequence[]{
+                    canPublish ? getString(R.string.ShareFile) : null,
+                    themeShareExportLabel(),
+                    canSetLink ? themeShareLinkLabel() : null
+            }, new int[]{R.drawable.msg_share, R.drawable.msg_shareout, R.drawable.msg_link}, (dialog, which) -> {
+                if (getParentActivity() == null) return;
+                if (which == 0 && canPublish) {
+                    getMessagesController().saveThemeToServer(themeInfo, null);
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needShareTheme, themeInfo, null);
+                } else if (which == 1) {
+                    exportThemeFile(themeInfo);
+                } else if (which == 2 && canSetLink) {
+                    presentFragment(new ThemeSetUrlActivity(themeInfo, null, false));
+                }
+            });
+            showDialog(builder.create());
+        }
+    }
+
+    private void exportThemeFile(Theme.ThemeInfo themeInfo) {
+        if (getParentActivity() == null) return;
+        File currentFile;
+        if (themeInfo.pathToFile == null && themeInfo.assetName == null) {
+            StringBuilder result = new StringBuilder();
+            int[] defaultColors = Theme.getDefaultColors();
+            for (int i = 0; i < defaultColors.length; i++) {
+                result.append(ThemeColors.getStringName(i)).append("=").append(defaultColors[i]).append("\n");
+            }
+            currentFile = new File(ApplicationLoader.getFilesDirFixed(), "default_theme.attheme");
+            FileOutputStream stream = null;
+            try {
+                stream = new FileOutputStream(currentFile);
+                stream.write(AndroidUtilities.getStringBytes(result.toString()));
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                try {
+                    if (stream != null) {
+                        stream.close();
+                    }
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+        } else if (themeInfo.assetName != null) {
+            currentFile = Theme.getAssetFile(themeInfo.assetName);
+        } else {
+            currentFile = new File(themeInfo.pathToFile);
+        }
+        // Export the visible name, without changing the theme's storage or server identity.
+        String name = themeInfo.getName();
+        if (name == null) name = themeInfo.name;
+        if (name.toLowerCase(Locale.ROOT).endsWith(".attheme")) {
+            name = name.substring(0, name.length() - 8);
+        }
+        name = FileLoader.fixFileName(name);
+        if (TextUtils.isEmpty(name) || ".".equals(name) || "..".equals(name)) {
+            name = "theme";
+        }
+        // Leave room for the extension even with multibyte Unicode names.
+        while (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240) {
+            name = name.substring(0, name.offsetByCodePoints(name.length(), -1));
+        }
+        File finalFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), name + ".attheme");
+        try {
+            if (!AndroidUtilities.copyFile(currentFile, finalFile)) {
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_SEND);
+            intent.setType("text/xml");
+            if (Build.VERSION.SDK_INT >= 24) {
+                try {
+                    intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", finalFile));
+                    intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignore) {
+                    intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
+                }
+            } else {
+                intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
+            }
+            startActivityForResult(Intent.createChooser(intent, getString("ShareFile", R.string.ShareFile)), 500);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     private void renameTheme(Theme.ThemeInfo themeInfo) {
@@ -3358,132 +3474,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
 
+            boolean hasDelete = themeInfo.pathToFile != null && (themeInfo.info == null || !themeInfo.info.isDefault);
+            boolean canEdit = themeInfo.pathToFile != null && (themeInfo.info == null || !themeInfo.info.isDefault && themeInfo.info.creator);
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            CharSequence[] items;
-            int[] icons;
-            boolean hasDelete;
-            if (themeInfo.pathToFile == null) {
-                hasDelete = false;
-                items = new CharSequence[]{
-                        null,
-                        getString("ExportTheme", R.string.ExportTheme),
-                        null,
-                        null,
-                        getString(R.string.Rename)
-                };
-                icons = new int[]{
-                        0,
-                        R.drawable.msg_shareout,
-                        0,
-                        0,
-                        R.drawable.msg_edit
-                };
-            } else {
-                hasDelete = themeInfo.info == null || !themeInfo.info.isDefault;
-                items = new CharSequence[]{
-                        getString("ShareFile", R.string.ShareFile),
-                        getString("ExportTheme", R.string.ExportTheme),
-                        themeInfo.info == null || !themeInfo.info.isDefault && themeInfo.info.creator
-                                ? ("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Редактировать" : getString(R.string.Edit)) : null,
-                        themeInfo.info != null && themeInfo.info.creator ? getString("ThemeSetUrl", R.string.ThemeSetUrl) : null,
-                        getString(R.string.Rename),
-                        hasDelete ? getString("Delete", R.string.Delete) : null};
-                icons = new int[]{
-                        R.drawable.msg_share,
-                        R.drawable.msg_shareout,
-                        R.drawable.msg_edit,
-                        R.drawable.msg_link,
-                        R.drawable.msg_edit,
-                        R.drawable.msg_delete
-                };
-            }
+            CharSequence[] items = {
+                    getString(R.string.ShareFile),
+                    canEdit ? ("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Редактировать" : getString(R.string.Edit)) : null,
+                    getString(R.string.Rename),
+                    hasDelete ? getString(R.string.Delete) : null
+            };
+            int[] icons = {R.drawable.msg_share, R.drawable.msg_edit, R.drawable.msg_edit, R.drawable.msg_delete};
             builder.setItems(items, icons, (dialog, which) -> {
-                if (getParentActivity() == null) {
-                    return;
-                }
+                if (getParentActivity() == null) return;
                 if (which == 0) {
-                    if (themeInfo.info == null) {
-                        getMessagesController().saveThemeToServer(themeInfo, null);
-                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needShareTheme, themeInfo, null);
-                    } else {
-                        String link = "https://" + getMessagesController().linkPrefix + "/addtheme/" + themeInfo.info.slug;
-                        showDialog(new ShareAlert(getParentActivity(), null, link, false, link, false));
-                    }
+                    showThemeShare(themeInfo);
                 } else if (which == 1) {
-                    File currentFile;
-                    if (themeInfo.pathToFile == null && themeInfo.assetName == null) {
-                        StringBuilder result = new StringBuilder();
-                        int[] defaultColors = Theme.getDefaultColors();
-                        for (int i = 0; i < defaultColors.length; i++) {
-                            result.append(ThemeColors.getStringName(i)).append("=").append(defaultColors[i]).append("\n");
-                        }
-                        currentFile = new File(ApplicationLoader.getFilesDirFixed(), "default_theme.attheme");
-                        FileOutputStream stream = null;
-                        try {
-                            stream = new FileOutputStream(currentFile);
-                            stream.write(AndroidUtilities.getStringBytes(result.toString()));
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        } finally {
-                            try {
-                                if (stream != null) {
-                                    stream.close();
-                                }
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                        }
-                    } else if (themeInfo.assetName != null) {
-                        currentFile = Theme.getAssetFile(themeInfo.assetName);
-                    } else {
-                        currentFile = new File(themeInfo.pathToFile);
-                    }
-                    // Export the visible name, without changing the theme's storage or server identity.
-                    String name = themeInfo.getName();
-                    if (name == null) name = themeInfo.name;
-                    if (name.toLowerCase(Locale.ROOT).endsWith(".attheme")) {
-                        name = name.substring(0, name.length() - 8);
-                    }
-                    name = FileLoader.fixFileName(name);
-                    if (TextUtils.isEmpty(name) || ".".equals(name) || "..".equals(name)) {
-                        name = "theme";
-                    }
-                    // Leave room for the extension even with multibyte Unicode names.
-                    while (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240) {
-                        name = name.substring(0, name.offsetByCodePoints(name.length(), -1));
-                    }
-                    File finalFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), name + ".attheme");
-                    try {
-                        if (!AndroidUtilities.copyFile(currentFile, finalFile)) {
-                            return;
-                        }
-                        Intent intent = new Intent(Intent.ACTION_SEND);
-                        intent.setType("text/xml");
-                        if (Build.VERSION.SDK_INT >= 24) {
-                            try {
-                                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", finalFile));
-                                intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            } catch (Exception ignore) {
-                                intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
-                            }
-                        } else {
-                            intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
-                        }
-                        startActivityForResult(Intent.createChooser(intent, getString("ShareFile", R.string.ShareFile)), 500);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                } else if (which == 2) {
                     if (parentLayout != null) {
                         Theme.applyTheme(themeInfo);
                         parentLayout.rebuildAllFragmentViews(true, true);
                         new ThemeEditorView().show(getParentActivity(), themeInfo);
                     }
-                } else if (which == 3) {
-                    presentFragment(new ThemeSetUrlActivity(themeInfo, null, false));
-                } else if (which == 4) {
+                } else if (which == 2) {
                     renameTheme(themeInfo);
-                } else {
+                } else if (which == 3 && hasDelete) {
                     if (getParentActivity() == null) {
                         return;
                     }
@@ -3513,7 +3526,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
-        @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view;
