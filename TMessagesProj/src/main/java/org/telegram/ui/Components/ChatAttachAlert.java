@@ -1761,6 +1761,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
+                if (currentAttachLayout == locationLayout && locationLayout != null && locationLayout.onHeaderDrag(ev)) {
+                    return true;
+                }
                 if (currentAttachLayout.onContainerViewTouchEvent(ev)) {
                     return true;
                 }
@@ -1774,6 +1777,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
+                if (currentAttachLayout == locationLayout && locationLayout != null && locationLayout.onHeaderDrag(event)) {
+                    return true;
+                }
                 if (currentAttachLayout.onContainerViewTouchEvent(event)) {
                     return true;
                 }
@@ -6826,8 +6832,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.sheetTop = AttachSheetMetrics.lerp(Math.max(base, 0), 0, m.pin) - m.openOvershoot;
         m.round = 1f - m.pin;
         // The location picker remains a rounded sheet even at its upper stop.
-        if (currentAttachLayout == locationLayout && !m.switching && !m.sliding) {
-            m.sheetTop = Math.max(m.insetTop + getLocationSheetTopInset(), m.sheetTop);
+        if (currentAttachLayout == locationLayout && locationLayout != null && !m.switching && !m.sliding) {
+            // The first row drives the sheet in both directions, without full-screen pinning.
+            final float minTop = m.insetTop + getLocationSheetTopInset();
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) locationLayout.getLayoutParams();
+            final int itemMin = locationLayout.getButtonsHideOffset() + (lp == null ? 0 : lp.topMargin) - dp(11);
+            m.sheetTop = minTop + Math.max(0, m.itemTop[0] - itemMin);
             m.round = 1f;
         }
         m.backgroundColor = sheetBackgroundColor;
@@ -7268,8 +7278,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             simpleActionBar.setTitleClickListener(click, titleArrow);
         }
         final boolean locationHeader = owner == locationLayout;
-        final int backIcon = locationHeader && !simpleActionBar.isSearchFieldVisible()
-                ? 0 : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
+        // Keep the search layout's left inset stable while its field animates.
+        final int backIcon = spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
         if (backIcon != appliedBackIcon || locationHeader && ownerChanged) {
             if (backIcon != 0 && appliedBackIcon != 0 && animated) {
                 simpleActionBar.setBackButtonImageAnimated(backIcon);
@@ -7341,7 +7351,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
             final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
-            final float backAlpha = locationHeader ? (simpleActionBar.isSearchFieldVisible() ? 1f : 0f) : m.pin;
+            final float backAlpha = locationHeader ? simpleActionBar.getSearchFactor() : m.pin;
             if (back.getAlpha() != backAlpha) {
                 back.setAlpha(backAlpha);
             }
@@ -7351,7 +7361,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         }
         // the half state's band is part of the sheet: a drag that starts on it (not on its buttons) moves the sheet
-        simpleActionBar.setForceSkipTouches(m.pin < 0.5f);
+        simpleActionBar.setForceSkipTouches(appliedSpecOwner == locationLayout && locationLayout != null || m.pin < 0.5f);
         if (simpleActionBar.getDoneButton() != null) {
             // in the band the done button fits it: as far under the sheet's edge as from the column's side (the bar's
             // 6 dp), as far above the band's end; it grows to its own size as the header pins
@@ -7495,7 +7505,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** The one pin rule: the sheet's edge, {@code itemTop} less the header offset, has reached the header. */
     private boolean isPinnedAt(AttachAlertLayout layout, int itemTop) {
         if (layout == locationLayout) {
-            return itemTop <= layout.getButtonsHideOffset();
+            // Location has its own upper stop and never uses the full-screen header.
+            return false;
         }
         return itemTop - (getSheetHeaderOffset() - dp(13)) <= layout.getButtonsHideOffset();
     }
