@@ -8,7 +8,6 @@ import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_AC
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.content.Context;
-import android.content.ComponentCallbacks2;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -825,9 +824,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            // Like News, retain the visited profile in this account's pager cache.
-            // Under memory pressure release it once it is no longer visible.
-            releaseCachedProfileIfNeeded();
+            // Keep the stock lifecycle: profile is released on exit; News uses the normal pager cache.
+            if (currentPosition != positionProfile()) {
+                dropFragmentAtPosition(positionProfile());
+            }
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
@@ -1151,10 +1151,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 updateLayout.updateAppUpdateViews(currentAccount, LaunchActivity.instance.getMainFragmentsStackSize() == 1);
             }
         } else if (id == NotificationCenter.needSetDayNightTheme) {
-            if (viewPager != null && viewPager.getCurrentPosition() != positionProfile()
-                    && viewPager.getPositionVisibility(positionProfile()) <= 0f) {
-                dropFragmentAtPosition(positionProfile());
-            }
             clearAllHiddenFragments();
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
@@ -1283,53 +1279,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         // goes through checkOptionalTabs(), which moves the pages with them
         checkOptionalTabs();
 
-        final boolean created = super.onFragmentCreate();
-        if (created) {
-            ApplicationLoader.applicationContext.registerComponentCallbacks(profileMemoryCallbacks);
-            profileMemoryCallbacksRegistered = true;
-        }
-        return created;
+        return super.onFragmentCreate();
     }
 
     private boolean destroyed;
-    private boolean profileMemoryCallbacksRegistered;
-    private boolean releaseCachedProfileRequested;
-    private final ComponentCallbacks2 profileMemoryCallbacks = new ComponentCallbacks2() {
-        @Override public void onConfigurationChanged(Configuration configuration) {}
-        @Override public void onLowMemory() {
-            requestCachedProfileRelease();
-        }
-        @Override public void onTrimMemory(int level) {
-            // Merely sending the app to the background isn't memory pressure.
-            if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) {
-                requestCachedProfileRelease();
-            }
-        }
-    };
-
-    private void requestCachedProfileRelease() {
-        AndroidUtilities.runOnUIThread(() -> {
-            if (destroyed) return;
-            releaseCachedProfileRequested = true;
-            releaseCachedProfileIfNeeded();
-        });
-    }
-
-    private void releaseCachedProfileIfNeeded() {
-        if (!releaseCachedProfileRequested || viewPager == null
-                || viewPager.getCurrentPosition() == positionProfile()
-                || viewPager.getPositionVisibility(positionProfile()) > 0f) return;
-        releaseCachedProfileRequested = false;
-        dropFragmentAtPosition(positionProfile());
-    }
 
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
-        if (profileMemoryCallbacksRegistered) {
-            ApplicationLoader.applicationContext.unregisterComponentCallbacks(profileMemoryCallbacks);
-            profileMemoryCallbacksRegistered = false;
-        }
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
         Bulletin.removeDelegate(this);
