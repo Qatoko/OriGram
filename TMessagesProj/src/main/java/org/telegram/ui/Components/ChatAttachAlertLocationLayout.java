@@ -134,7 +134,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     private boolean currentMapStyleDark;
 
-    private boolean checkGpsEnabled = true;
     private boolean askedForLocation = false;
     private boolean locationDenied = false;
 
@@ -383,15 +382,25 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         LayoutParams layoutParams1 = LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 9, 12);
         mapViewClip.addView(locationButton, layoutParams1);
         locationButton.setOnClickListener(v -> {
+            if (getParentActivity() == null) return;
+            if (!checkGpsEnabled()) return;
             if (Build.VERSION.SDK_INT >= 23) {
                 Activity activity = getParentActivity();
                 if (activity != null) {
                     if (activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                        AlertsCreator.createLocationRequiredDialog(getParentActivity(), true).show();
+                        if (!askedForLocation && checkPermission) {
+                            checkPermission = false;
+                            askedForLocation = true;
+                            adapter.setMyLocationDenied(locationDenied, true);
+                            activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, BasePermissionsActivity.REQUEST_CODE_GEOLOCATION);
+                        } else {
+                            AlertsCreator.createLocationRequiredDialog(getParentActivity(), true).show();
+                        }
                         return;
                     }
                 }
             }
+            if (myLocation == null) positionMarker();
             if (myLocation != null && map != null) {
                 ThemeBind.colorFilter(locationButton, Theme.key_location_actionActiveIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
                 locationButton.setTag(Theme.key_location_actionActiveIcon);
@@ -985,6 +994,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
+    public ChatAttachAlert.HeaderSpec getHeaderSpec() {
+        ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
+        if (!parentAlert.isBizLocationPicker) {
+            spec.halfTitle = LocaleController.getString(R.string.ShareLocation);
+        }
+        return spec;
+    }
+
+    @Override
     public int needsActionBar() {
         return 1;
     }
@@ -1206,12 +1224,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }, 200);
 
-        if (checkGpsEnabled && getParentActivity() != null) {
-            checkGpsEnabled = false;
+        updateClipView();
+    }
+
+    private boolean checkGpsEnabled() {
+        if (getParentActivity() == null) return false;
             Activity parentActivity;
             PackageManager packageManager;
             if ((parentActivity = getParentActivity()) != null && (packageManager = parentActivity.getPackageManager()) != null && !packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)) {
-                return;
+                return true;
             }
             try {
                 LocationManager lm = (LocationManager) ApplicationLoader.applicationContext.getSystemService(Context.LOCATION_SERVICE);
@@ -1231,12 +1252,13 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     });
                     builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
                     builder.show();
+                    return false;
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             }
-        }
-        updateClipView();
+
+        return true;
     }
 
     private void resetMapPosition(double lat, double _long) {
@@ -1802,7 +1824,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         fixLayoutInternal(true);
         boolean keyboardVisible = parentAlert.delegate.needEnterComment();
         AndroidUtilities.runOnUIThread(() -> {
-            if (checkPermission && Build.VERSION.SDK_INT >= 23) {
+            if (checkPermission && parentAlert.isStoryLocationPicker && parentAlert.storyLocationPickerPhotoFile != null && Build.VERSION.SDK_INT >= 23) {
                 Activity activity = getParentActivity();
                 if (activity != null) {
                     checkPermission = false;
