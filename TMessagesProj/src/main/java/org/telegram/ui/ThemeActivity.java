@@ -3526,6 +3526,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
+        @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view;
