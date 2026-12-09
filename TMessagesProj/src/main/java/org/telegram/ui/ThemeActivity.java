@@ -3383,7 +3383,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 items = new CharSequence[]{
                         getString("ShareFile", R.string.ShareFile),
                         getString("ExportTheme", R.string.ExportTheme),
-                        themeInfo.info == null || !themeInfo.info.isDefault && themeInfo.info.creator ? getString("Edit", R.string.Edit) : null,
+                        themeInfo.info == null || !themeInfo.info.isDefault && themeInfo.info.creator
+                                ? ("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Редактировать" : getString(R.string.Edit)) : null,
                         themeInfo.info != null && themeInfo.info.creator ? getString("ThemeSetUrl", R.string.ThemeSetUrl) : null,
                         getString(R.string.Rename),
                         hasDelete ? getString("Delete", R.string.Delete) : null};
@@ -3437,11 +3438,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else {
                         currentFile = new File(themeInfo.pathToFile);
                     }
-                    String name = themeInfo.name;
-                    if (!name.endsWith(".attheme")) {
-                        name += ".attheme";
+                    // Export the visible name, without changing the theme's storage or server identity.
+                    String name = themeInfo.getName();
+                    if (name == null) name = themeInfo.name;
+                    if (name.toLowerCase(Locale.ROOT).endsWith(".attheme")) {
+                        name = name.substring(0, name.length() - 8);
                     }
-                    File finalFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), FileLoader.fixFileName(name));
+                    name = FileLoader.fixFileName(name);
+                    if (TextUtils.isEmpty(name) || ".".equals(name) || "..".equals(name)) {
+                        name = "theme";
+                    }
+                    // Leave room for the extension even with multibyte Unicode names.
+                    while (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240) {
+                        name = name.substring(0, name.offsetByCodePoints(name.length(), -1));
+                    }
+                    File finalFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), name + ".attheme");
                     try {
                         if (!AndroidUtilities.copyFile(currentFile, finalFile)) {
                             return;
