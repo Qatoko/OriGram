@@ -77,6 +77,7 @@ import org.telegram.ui.Components.AnimationProperties;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
@@ -255,6 +256,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
+    private float oriGramDismissVelocity;
     private boolean applyBottomPadding = true;
 
     private ArrayList<BottomSheetCell> itemViews = new ArrayList<>();
@@ -360,6 +362,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private Rect rect = new Rect();
         private Paint backgroundPaint = new Paint();
         private boolean keyboardChanged;
+        private float oriGramNestedVelocity;
 
         public ContainerView(Context context) {
             super(context);
@@ -376,6 +379,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         @Override
         public void onNestedScrollAccepted(@NonNull View child, @NonNull View target, int nestedScrollAxes) {
             nestedScrollingParentHelper.onNestedScrollAccepted(child, target, nestedScrollAxes);
+            oriGramNestedVelocity = 0f;
             if (dismissed || !allowNestedScroll) {
                 return;
             }
@@ -388,7 +392,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (dismissed || !allowNestedScroll) {
                 return;
             }
-            checkDismiss(0, 0);
+            checkDismiss(0, oriGramDragHandle ? oriGramNestedVelocity : 0);
+            oriGramNestedVelocity = 0f;
         }
 
         @Override
@@ -435,6 +440,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onNestedPreFling(@NonNull View target, float velocityX, float velocityY) {
+            if (oriGramDragHandle && containerView.getTranslationY() > 0f
+                    && Math.abs(velocityY) > Math.abs(velocityX)) {
+                oriGramNestedVelocity = -velocityY;
+                return true;
+            }
             return false;
         }
 
@@ -446,11 +456,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private void checkDismiss(float velX, float velY) {
             float translationY = containerView.getTranslationY();
             boolean backAnimation = translationY < AndroidUtilities.getPixelsInCM(0.8f, false) && (velY < 3500 || Math.abs(velY) < Math.abs(velX)) || velY < 0 && Math.abs(velY) >= 3500;
+            if (oriGramDragHandle) {
+                backAnimation = !OriGramSheetMotion.shouldDismiss(translationY, velX, velY,
+                        AndroidUtilities.getPixelsInCM(0.8f, false));
+            }
             if (!backAnimation) {
+                if (oriGramDragHandle) oriGramDismissVelocity = Math.max(0, velY);
                 boolean allowOld = allowCustomAnimation;
                 allowCustomAnimation = false;
                 useFastDismiss = true;
                 dismiss();
+                oriGramDismissVelocity = 0f;
                 allowCustomAnimation = allowOld;
             } else {
                 maybeStartTracking = false;
@@ -466,8 +482,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     ObjectAnimator.ofFloat(containerView, "translationY", 0),
                     invalidateContainer
                 );
-                currentAnimation.setDuration((int) (250 * (Math.max(0, translationY) / AndroidUtilities.getPixelsInCM(0.8f, false))));
-                currentAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                currentAnimation.setDuration(oriGramDragHandle
+                        ? OriGramSheetMotion.settleDuration(Math.max(0, translationY), velY)
+                        : (int) (250 * (Math.max(0, translationY) / AndroidUtilities.getPixelsInCM(0.8f, false))));
+                currentAnimation.setInterpolator(oriGramDragHandle ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.DEFAULT);
                 currentAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
@@ -600,8 +618,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     startedTrackingPointerId = ev.getPointerId(0);
                     maybeStartTracking = true;
                     cancelCurrentAnimation();
+                    if (oriGramDragHandle) {
+                        y = Math.max(0f, containerView.getTranslationY());
+                        if (velocityTracker == null) velocityTracker = VelocityTracker.obtain();
+                    }
                     if (velocityTracker != null) {
                         velocityTracker.clear();
+                        if (oriGramDragHandle) velocityTracker.addMovement(ev);
                     }
                 } else if (canDismissWithSwipe() && ev != null && ev.getAction() == MotionEvent.ACTION_MOVE && ev.getPointerId(0) == startedTrackingPointerId) {
                     if (velocityTracker == null) {
@@ -629,10 +652,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     if (velocityTracker == null) {
                         velocityTracker = VelocityTracker.obtain();
                     }
+                    if (oriGramDragHandle && ev != null) velocityTracker.addMovement(ev);
                     velocityTracker.computeCurrentVelocity(1000);
                     onScrollUpEnd(y);
                     if (startedTracking || y > 0) {
-                        checkDismiss(velocityTracker.getXVelocity(), velocityTracker.getYVelocity());
+                        if (oriGramDragHandle && (ev == null || ev.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
+                            checkDismiss(0f, -AndroidUtilities.dp(1000));
+                        } else {
+                            checkDismiss(velocityTracker.getXVelocity(), velocityTracker.getYVelocity());
+                        }
                     } else {
                         maybeStartTracking = false;
                     }
@@ -1869,7 +1897,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         bigTitle = big;
     }
 
-    /** Enable the common OriGram sheet handle before showing a standard sheet. */
+    /** Opt into OriGram's shared handle and gesture physics before showing a native sheet. */
     public void setOriGramDragHandle(boolean value) {
         oriGramDragHandle = value;
     }
@@ -2282,8 +2310,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentSheetAnimation.setDuration(200);
                     currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    currentSheetAnimation.setDuration(duration = 250);
-                    currentSheetAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                    currentSheetAnimation.setDuration(duration = oriGramDragHandle && oriGramDismissVelocity > 0f
+                            ? OriGramSheetMotion.settleDuration(Math.max(0, getContainerViewHeight() - containerView.getTranslationY()), oriGramDismissVelocity)
+                            : 250);
+                    currentSheetAnimation.setInterpolator(oriGramDragHandle ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
                 }
                 currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override
