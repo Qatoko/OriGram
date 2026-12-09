@@ -2682,6 +2682,70 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         presentFragment(new ThemePreviewActivity(currentTheme, false, ThemePreviewActivity.SCREEN_TYPE_ACCENT_COLOR, accent.id >= 100, currentType == THEME_TYPE_NIGHT));
     }
 
+    private void renameTheme(Theme.ThemeInfo themeInfo) {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+
+        android.widget.EditText input = new android.widget.EditText(activity);
+        input.setSingleLine(true);
+        input.setTextSize(16);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                Theme.getColor(Theme.key_dialogInputFieldActivated, getResourceProvider())));
+        input.setHint(getString(R.string.EnterThemeName));
+        String current = themeInfo.getName();
+        if (current != null && current.toLowerCase(Locale.ROOT).endsWith(".attheme")) {
+            current = current.substring(0, current.length() - 8);
+        }
+        input.setText(current);
+        input.setSelectAllOnFocus(true);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(4), dp(24), dp(8));
+        content.addView(input, LayoutHelper.createLinear(-1, -2));
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(getString(R.string.Rename))
+                .setView(content)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.Save), (d, which) -> {})
+                .create();
+        dialog.setOnShowListener(d -> AndroidUtilities.runOnUIThread(() -> {
+            if (!dialog.isShowing()) return;
+            input.requestFocus();
+            input.selectAll();
+            AndroidUtilities.showKeyboard(input);
+        }));
+        if (showDialog(dialog) == null) return;
+        Runnable save = () -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) {
+                AndroidUtilities.shakeView(input);
+                return;
+            }
+            themeInfo.setLocalDisplayName(name);
+            AndroidUtilities.hideKeyboard(input);
+            dialog.dismiss();
+            if (themesHorizontalListCell != null) themesHorizontalListCell.refreshThemeNames();
+            if (autoThemePanel != null && autoThemePanel.alternativeThemes != null) {
+                autoThemePanel.alternativeThemes.refreshThemeNames();
+            }
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
+        };
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> save.run());
+        input.setOnEditorActionListener((v, action, event) -> {
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                save.run();
+                return true;
+            }
+            return false;
+        });
+        input.requestFocus();
+    }
+
     private void createNewTheme() {
         if (getParentActivity() == null) {
             return;
@@ -3302,11 +3366,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 hasDelete = false;
                 items = new CharSequence[]{
                         null,
-                        getString("ExportTheme", R.string.ExportTheme)
+                        getString("ExportTheme", R.string.ExportTheme),
+                        null,
+                        null,
+                        getString(R.string.Rename)
                 };
                 icons = new int[]{
                         0,
-                        R.drawable.msg_shareout
+                        R.drawable.msg_shareout,
+                        0,
+                        0,
+                        R.drawable.msg_edit
                 };
             } else {
                 hasDelete = themeInfo.info == null || !themeInfo.info.isDefault;
@@ -3315,12 +3385,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         getString("ExportTheme", R.string.ExportTheme),
                         themeInfo.info == null || !themeInfo.info.isDefault && themeInfo.info.creator ? getString("Edit", R.string.Edit) : null,
                         themeInfo.info != null && themeInfo.info.creator ? getString("ThemeSetUrl", R.string.ThemeSetUrl) : null,
+                        getString(R.string.Rename),
                         hasDelete ? getString("Delete", R.string.Delete) : null};
                 icons = new int[]{
                         R.drawable.msg_share,
                         R.drawable.msg_shareout,
                         R.drawable.msg_edit,
                         R.drawable.msg_link,
+                        R.drawable.msg_edit,
                         R.drawable.msg_delete
                 };
             }
@@ -3398,6 +3470,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                 } else if (which == 3) {
                     presentFragment(new ThemeSetUrlActivity(themeInfo, null, false));
+                } else if (which == 4) {
+                    renameTheme(themeInfo);
                 } else {
                     if (getParentActivity() == null) {
                         return;

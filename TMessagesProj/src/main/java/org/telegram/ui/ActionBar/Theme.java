@@ -1240,7 +1240,33 @@ public class Theme {
             }
         }
 
+        private String localDisplayNameKey() {
+            if (info != null) return "origram_theme_name_remote_" + info.id;
+            if (pathToFile != null) return "origram_theme_name_file_" + pathToFile;
+            return "origram_theme_name_builtin_" + name;
+        }
+
+        public void setLocalDisplayName(String displayName) {
+            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
+            SharedPreferences.Editor editor = preferences.edit();
+            if (TextUtils.isEmpty(displayName) || displayName.equals(getOriginalName())) {
+                editor.remove(localDisplayNameKey());
+            } else {
+                editor.putString(localDisplayNameKey(), displayName);
+            }
+            editor.apply();
+        }
+
         public String getName() {
+            if (ApplicationLoader.applicationContext != null) {
+                String alias = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE)
+                        .getString(localDisplayNameKey(), null);
+                if (!TextUtils.isEmpty(alias)) return alias;
+            }
+            return getOriginalName();
+        }
+
+        private String getOriginalName() {
             if ("Blue".equals(name)) {
                 String classic = getString(R.string.ThemeClassic);
                 // Keep all other language packs (including custom names) intact.
@@ -6585,6 +6611,7 @@ public class Theme {
             currentNightTheme = themesDict.get("Dark Blue");
         }
 
+        themeInfo.setLocalDisplayName(null);
         themeInfo.removeObservers();
         otherThemes.remove(themeInfo);
         themesDict.remove(themeInfo.name);

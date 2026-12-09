@@ -917,6 +917,12 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
 
     }
 
+    public void refreshThemeNames() {
+        for (int i = 0; i < getChildCount(); i++) {
+            getChildAt(i).invalidate();
+        }
+    }
+
     public void setDrawDivider(boolean draw) {
         drawDivider = draw;
     }
