@@ -74,6 +74,13 @@ final class AttachSheetChrome {
         }
     }
 
+    /** Always above the map/grid and independent of the header's opening fade. */
+    void drawSharedHandle(Canvas canvas, AttachSheetMetrics m, int color) {
+        float y = m.sheetTop - backgroundPaddingTop + dp(20);
+        OriGramSheetMotion.drawHandle(canvas, handlePaint, (m.columnLeft + m.columnRight) / 2f, y,
+                color, Color.alpha(color));
+    }
+
     private void drawBackgroundPart(@NonNull Canvas canvas, @NonNull AttachSheetMetrics m, int width, int top, float left, float partTop, float right, float partBottom) {
         if (right <= left || partBottom <= partTop) {
             return;
