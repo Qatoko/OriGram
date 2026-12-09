@@ -6826,7 +6826,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
             if (isCappedMediaSheet(layout)) {
-                m.restTop[i] = Math.max(m.insetTop + getLocationSheetTopInset(), m.restTop[i] - dp(12));
+                m.restTop[i] = Math.max(m.insetTop + getMediaSheetTopInset(), m.restTop[i] - dp(12));
             }
         }
         m.sliding = nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview);
@@ -6848,13 +6848,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean mediaNext = isCappedMediaSheet(nextAttachLayout);
         if (mediaCurrent && (!m.switching && !m.sliding || mediaNext)) {
             // The native pin still controls albums, selection and fast scrolling, not the sheet's edge.
-            final float minTop = m.insetTop + getLocationSheetTopInset();
+            final float minTop = m.insetTop + getMediaSheetTopInset();
             m.sheetTop = Math.max(minTop, base - m.openOvershoot);
             m.round = 1f;
         } else if (mediaCurrent || mediaNext) {
             final float progress = m.switching ? m.switchFade : m.sliding ? m.slide : 0f;
             final float weight = AttachSheetMetrics.lerp(mediaCurrent ? 1f : 0f, mediaNext ? 1f : 0f, progress);
-            m.sheetTop = Math.max(m.sheetTop, (m.insetTop + getLocationSheetTopInset()) * weight);
+            m.sheetTop = Math.max(m.sheetTop, (m.insetTop + getMediaSheetTopInset()) * weight);
             m.round = Math.max(m.round, weight);
         }
         // The location picker remains a rounded sheet even at its upper stop.
@@ -6927,8 +6927,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float noPanelBottom = isCappedMediaSheet(headerOwner)
                 ? m.headerRowTop + getHeaderRowHeight() + dp(6)
                 : m.insetTop + getHeaderRowHeight() + dp(6);
-        m.topFadeBottom = m.topPanel.isEmpty() ? noPanelBottom : Math.max(noPanelBottom,
-                AttachSheetMetrics.lerp(noPanelBottom, m.topPanel.bottom + dp(5.33f), m.topPanelAlpha));
+        m.topFadeBottom = m.topPanel.isEmpty() ? noPanelBottom :
+                AttachSheetMetrics.lerp(noPanelBottom, m.topPanel.bottom + dp(5.33f), m.topPanelAlpha);
+        if (isCappedMediaSheet(headerOwner)) {
+            m.topFadeBottom = Math.max(noPanelBottom, m.topFadeBottom);
+        }
         m.topFadeAlpha = headerOwner.disableTopFade() ? 0 : getSimpleHeaderShown();
         m.bottomFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
         m.bottomFadeAlpha = m.bottomPanelAlpha * bottomWeight;
@@ -7235,8 +7238,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
     }
 
+    private int getMediaSheetTopInset() {
+        return getHeaderRowHeight();
+    }
+
     int getMediaSheetReserve(AttachAlertLayout layout) {
-        return isCappedMediaSheet(layout) ? getLocationSheetTopInset() + dp(12) : 0;
+        return isCappedMediaSheet(layout) ? getMediaSheetTopInset() + dp(12) : 0;
+    }
+
+    private int limitMediaHeaderTravel(int dy) {
+        // A handle fling changes the height; normal swipes on the grid scroll the media.
+        return dy > 0 ? Math.min(dy, Math.max(0,
+                Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop - getMediaSheetTopInset()))) : dy;
     }
 
     private VelocityTracker mediaHeaderVelocity;
@@ -7276,10 +7289,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_MOVE:
                 if (mediaHeaderList == null) return false;
                 mediaHeaderVelocity.addMovement(event);
-                final int delta = (int) (mediaHeaderY - event.getRawY());
+                final int delta = limitMediaHeaderTravel((int) (mediaHeaderY - event.getRawY()));
+                mediaHeaderY = event.getRawY();
                 if (delta != 0) {
                     mediaHeaderList.scrollBy(0, delta);
-                    mediaHeaderY -= delta;
                 }
                 return true;
             case MotionEvent.ACTION_UP:
@@ -7289,7 +7302,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     mediaHeaderVelocity.addMovement(event);
                     mediaHeaderVelocity.computeCurrentVelocity(1000);
                     final float vy = -mediaHeaderVelocity.getYVelocity();
-                    final int travel = Math.round(OriGramSheetMotion.projectedTravel(vy));
+                    final int travel = limitMediaHeaderTravel(Math.round(OriGramSheetMotion.projectedTravel(vy)));
                     if (travel != 0) mediaHeaderList.smoothScrollBy(0, travel,
                             OriGramSheetMotion.flingDuration(Math.abs(travel), vy), CubicBezierInterpolator.EASE_OUT_QUINT);
                 }
@@ -9074,6 +9087,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void dismiss() {
+        releaseMediaHeaderDrag();
         if (currentAttachLayout.onDismiss() || isDismissed()) {
             return;
         }
