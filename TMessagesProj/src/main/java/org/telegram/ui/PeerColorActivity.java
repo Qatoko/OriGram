@@ -1567,8 +1567,16 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     }
 
     private boolean startAtProfile;
+    private boolean startAtName;
     public PeerColorActivity startOnProfile() {
         this.startAtProfile = true;
+        this.startAtName = false;
+        return this;
+    }
+
+    public PeerColorActivity startOnName() {
+        this.startAtName = true;
+        this.startAtProfile = false;
         return this;
     }
 
@@ -1773,6 +1781,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         });
         actionBarContainer.addView(dayNightItem, LayoutHelper.createFrame(54, 54, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         dayNightItem.setImageDrawable(sunDrawable);
+
+        if (startAtName && !isChannel) {
+            viewPager.setPosition(PAGE_NAME);
+        }
 
         colorBar.updateColors();
 
@@ -2321,6 +2333,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
         private final Drawable drawable;
         private final Text buttonText;
+        private Text oriGramCapsuleText;
+        private final Paint oriGramArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path oriGramArrow = new Path();
         private LevelLock lock;
 
         private final Paint userTextBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2378,6 +2393,26 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             updateColors();
         }
 
+        public void setOriGramCapsule() {
+            if (isChannelOrGroup) return;
+            oriGramCapsuleText = new Text(getString(R.string.ChangeUserNameColor), 15, AndroidUtilities.bold());
+            oriGramArrowPaint.setStyle(Paint.Style.STROKE);
+            oriGramArrowPaint.setStrokeWidth(dp(2));
+            oriGramArrowPaint.setStrokeCap(Paint.Cap.ROUND);
+            oriGramArrowPaint.setStrokeJoin(Paint.Join.ROUND);
+            setFocusable(true);
+            updateColors();
+            requestLayout();
+        }
+
+        private int oriGramSurfaceColor() {
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            if (surface == Theme.getColor(Theme.key_dialogBackground, resourcesProvider)) {
+                surface = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+            }
+            return surface;
+        }
+
         private boolean drawableColorSet;
         private int drawableColor;
 
@@ -2392,6 +2427,13 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             }
             buttonText.setColor(Theme.getColor(isChannelOrGroup ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider));
 
+            if (oriGramCapsuleText != null) {
+                oriGramCapsuleText.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                oriGramArrowPaint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+                setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), oriGramSurfaceColor(),
+                        Theme.getColor(Theme.key_listSelector, resourcesProvider), Color.BLACK));
+                invalidate();
+            }
             if (userText != null && userTextBackgroundPaint != null && userTextColorKey != -1) {
                 final int color = Theme.getColor(userTextColorKey, resourcesProvider);
                 userText.setColor(color);
@@ -2518,7 +2560,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(50) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(oriGramCapsuleText != null
+                    ? dp(48) : dp(50) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
         }
 
         private int rtl(int x) {
@@ -2528,8 +2571,45 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             return LocaleController.isRTL ? getMeasuredWidth() - x : x;
         }
 
+        private void drawOriGramCapsule(Canvas canvas) {
+            final float cy = getHeight() / 2f;
+            final int width = getWidth();
+            DrawableUtils.setBounds(drawable, rtl(dp(22)), cy, Gravity.CENTER);
+            drawable.draw(canvas);
+
+            float reserve = dp(76);
+            oriGramCapsuleText.ellipsize(Math.max(dp(1), width - 2 * reserve));
+            oriGramCapsuleText.draw(canvas, (width - oriGramCapsuleText.getWidth()) / 2f, cy);
+
+            final float arrowX = rtl(width - dp(16));
+            final int direction = LocaleController.isRTL ? -1 : 1;
+            oriGramArrow.rewind();
+            oriGramArrow.moveTo(arrowX - direction * dp(3), cy - dp(5));
+            oriGramArrow.lineTo(arrowX + direction * dp(2), cy);
+            oriGramArrow.lineTo(arrowX - direction * dp(3), cy + dp(5));
+            canvas.drawPath(oriGramArrow, oriGramArrowPaint);
+
+            // Keep the original Telegram color drawables, including collectible styles.
+            if (color2Drawable != null) {
+                drawOriGramColor(canvas, color2Drawable, rtl(width - dp(38)), cy);
+            }
+            if (color1Drawable != null) {
+                drawOriGramColor(canvas, color1Drawable, rtl(width - dp(color2Drawable != null ? 54 : 38)), cy);
+            }
+        }
+
+        private void drawOriGramColor(Canvas canvas, PeerColorDrawable color, float cx, float cy) {
+            color.setBounds((int) cx - dp(6), (int) cy - dp(6), (int) cx + dp(6), (int) cy + dp(6));
+            color.stroke(dpf2(3), oriGramSurfaceColor());
+            color.draw(canvas);
+        }
+
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (oriGramCapsuleText != null) {
+                drawOriGramCapsule(canvas);
+                return;
+            }
             DrawableUtils.setBounds(drawable, rtl(dp(64) / 2), getMeasuredHeight() / 2f, Gravity.CENTER);
             drawable.draw(canvas);
             buttonText.ellipsize(getMeasuredWidth() - dp(64 + 7 + 100) - (lock != null ? lock.getIntrinsicWidth() + dp(8) : 0));

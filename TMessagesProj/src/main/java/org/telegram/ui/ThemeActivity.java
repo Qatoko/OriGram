@@ -1055,6 +1055,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final PeerColorActivity.ChangeNameColorCell nameCell;
+        final FrameLayout wallpaperButton;
+        final ImageView wallpaperIcon;
+        final TextView wallpaperLabel;
+        final View wallpaperArrow;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
         final TextView seconds;
@@ -1239,17 +1243,50 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             content.addView(seconds, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            TextCell wallpaper = new TextCell(context);
-            wallpaper.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-            wallpaper.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, true);
-            wallpaper.setBackground(Theme.getSelectorDrawable(false));
-            wallpaper.setOnClickListener(v -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
-            content.addView(wallpaper, LayoutHelper.createLinear(-1, 48));
+            wallpaperButton = new FrameLayout(context);
+            wallpaperButton.setFocusable(true);
+            wallpaperButton.setContentDescription(getString(R.string.ChangeChatBackground));
+            wallpaperButton.setOnClickListener(v -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
+            wallpaperLabel = new TextView(context);
+            wallpaperLabel.setText(getString(R.string.ChangeChatBackground));
+            wallpaperLabel.setTextSize(15);
+            wallpaperLabel.setTypeface(AndroidUtilities.bold());
+            wallpaperLabel.setGravity(Gravity.CENTER);
+            wallpaperLabel.setMaxLines(2);
+            wallpaperLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            wallpaperButton.addView(wallpaperLabel, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 44, 0, 44, 0));
+
+            wallpaperIcon = new ImageView(context);
+            wallpaperIcon.setImageResource(R.drawable.msg_background);
+            wallpaperIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            wallpaperIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            wallpaperButton.addView(wallpaperIcon, LayoutHelper.createFrame(44, -1, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
+            wallpaperArrow = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final Path path = new Path();
+                @Override protected void onDraw(Canvas canvas) {
+                    paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()));
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(2));
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    paint.setStrokeJoin(Paint.Join.ROUND);
+                    float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                    int direction = LocaleController.isRTL ? -1 : 1;
+                    path.rewind();
+                    path.moveTo(cx - direction * dp(3), cy - dp(5));
+                    path.lineTo(cx + direction * dp(2), cy);
+                    path.lineTo(cx - direction * dp(3), cy + dp(5));
+                    canvas.drawPath(path, paint);
+                }
+            };
+            wallpaperArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            wallpaperButton.addView(wallpaperArrow, LayoutHelper.createFrame(32, -1, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL));
+            content.addView(wallpaperButton, LayoutHelper.createLinear(-1, 48, 0, 0, 0, 6));
 
             nameCell = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, context, getResourceProvider());
+            nameCell.setOriGramCapsule();
             nameCell.set(getUserConfig().getCurrentUser());
-            nameCell.setBackground(Theme.getSelectorDrawable(false));
-            nameCell.setOnClickListener(v -> presentFragment(new PeerColorActivity(0).setOnApplied(ThemeActivity.this)));
+            nameCell.setOnClickListener(v -> presentFragment(new PeerColorActivity(0).startOnName().setOnApplied(ThemeActivity.this)));
             content.addView(nameCell, LayoutHelper.createLinear(-1, -2));
             updateEditorColors();
         }
@@ -1284,6 +1321,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius.reload();
             bubbleRadius.updateColors();
             updateSecondsButton();
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+            if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
+                surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            }
+            wallpaperButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
+                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
+            wallpaperLabel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            wallpaperIcon.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider()));
+            wallpaperArrow.invalidate();
         }
 
         void updateInsets() {
@@ -2009,7 +2055,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == backgroundRow) {
                 presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
             } else if (position == changeUserColor) {
-                presentFragment(new PeerColorActivity(0).setOnApplied(this));
+                presentFragment(new PeerColorActivity(0).startOnName().setOnApplied(this));
             } else if (position == sendByEnterRow) {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                 boolean send = preferences.getBoolean("send_by_enter", false);
