@@ -2843,8 +2843,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         reset.setFocusable(true);
         row.addView(reset, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
+        final Runnable[] cancelRename = new Runnable[1];
         org.telegram.ui.Components.EditTextBoldCursor input = new org.telegram.ui.Components.EditTextBoldCursor(activity) {
             private boolean initialKeyboardRequested;
+
+            @Override
+            public boolean onKeyPreIme(int keyCode, android.view.KeyEvent event) {
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && cancelRename[0] != null) {
+                    if (event.getAction() == android.view.KeyEvent.ACTION_UP && !event.isCanceled()) {
+                        cancelRename[0].run();
+                    }
+                    return true;
+                }
+                return super.onKeyPreIme(keyCode, event);
+            }
 
             @Override
             public void onWindowFocusChanged(boolean hasWindowFocus) {
@@ -2894,6 +2906,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         // Keep BottomSheet's keyboard/inset handling, but omit its panel surface.
         final View underlyingContent = fragmentView;
         BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
+            private boolean keyboardWasVisible;
             private BaseFragmentSimpleGlass renameGlass;
             private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable renameGlassDrawable;
 
@@ -2940,6 +2953,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             }
 
+            private boolean isRenameKeyboardVisible() {
+                if (android.os.Build.VERSION.SDK_INT >= 30 && getContainer().getRootWindowInsets() != null) {
+                    return getContainer().getRootWindowInsets().isVisible(android.view.WindowInsets.Type.ime());
+                }
+                return isKeyboardVisible();
+            }
+
+            @Override
+            protected void onContainerLayout(int l, int t, int r, int b) {
+                super.onContainerLayout(l, t, r, b);
+                if (isDismissed() || !isShowing()) return;
+                if (isRenameKeyboardVisible()) {
+                    keyboardWasVisible = true;
+                } else if (keyboardWasVisible) {
+                    // Gesture navigation can hide the IME without delivering KEYCODE_BACK.
+                    // Do not close during the initial keyboard opening.
+                    getContainer().post(() -> {
+                        if (isShowing() && !isDismissed() && !isRenameKeyboardVisible()) {
+                            dismiss();
+                        }
+                    });
+                }
+            }
+
             @Override
             public void dismissInternal() {
                 glassEngine.setRoot(null);
@@ -2958,7 +2995,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         sheet.setApplyBottomPadding(false);
         sheet.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         sheet.fixNavigationBar();
-        sheet.setDimBehindAlpha(12);
+        sheet.setDimBehindAlpha(51);
+        cancelRename[0] = () -> {
+            if (sheet.isShowing() && !sheet.isDismissed()) {
+                sheet.dismiss();
+            }
+        };
         sheet.setOpenNoDelay(true);
         sheet.setCanDismissWithSwipe(false);
         sheet.smoothKeyboardAnimationEnabled = true;
