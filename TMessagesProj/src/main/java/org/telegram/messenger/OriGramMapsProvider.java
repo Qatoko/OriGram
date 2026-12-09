@@ -231,10 +231,40 @@ public class OriGramMapsProvider implements IMapsProvider {
         private boolean started;
         private boolean resumed;
         private boolean destroyed;
+        private final Runnable repaint = () -> {
+            if (!destroyed && resumed && map != null && viewIsVisible()) {
+                map.requestRepaint();
+            }
+        };
+
+        private boolean viewIsVisible() {
+            return view != null && view.isShown() && view.getWindowVisibility() == View.VISIBLE;
+        }
+
+        private void refreshRenderer() {
+            if (destroyed || !resumed || map == null || !viewIsVisible()) return;
+            view.removeCallbacks(repaint);
+            repaint.run();
+            view.postOnAnimation(repaint);
+            view.postDelayed(repaint, 120);
+            view.postDelayed(repaint, 350);
+        }
 
         private OriGramMapView(Context context, String styleBase) {
             this.styleBase = styleBase;
             view = new FrameLayout(context) {
+                @Override
+                public void onWindowFocusChanged(boolean hasWindowFocus) {
+                    super.onWindowFocusChanged(hasWindowFocus);
+                    if (hasWindowFocus) refreshRenderer();
+                }
+
+                @Override
+                protected void onWindowVisibilityChanged(int visibility) {
+                    super.onWindowVisibilityChanged(visibility);
+                    if (visibility == View.VISIBLE) refreshRenderer();
+                }
+
                 @Override
                 public boolean dispatchTouchEvent(MotionEvent ev) {
                     if (dispatchInterceptor != null) {
@@ -358,6 +388,7 @@ public class OriGramMapsProvider implements IMapsProvider {
                 }
                 callback.accept(map);
                 map.start();
+                refreshRenderer();
             });
         }
 
@@ -375,7 +406,9 @@ public class OriGramMapsProvider implements IMapsProvider {
         // MapLibre also has onStart and onStop, which the screens do not call: tiles load only between them.
         @Override
         public void onResume() {
-            if (mapView == null || destroyed || resumed) {
+            if (mapView == null || destroyed) return;
+            if (resumed) {
+                refreshRenderer();
                 return;
             }
             if (!started) {
@@ -387,6 +420,7 @@ public class OriGramMapsProvider implements IMapsProvider {
             if (map != null) {
                 map.onResume();
             }
+            refreshRenderer();
         }
 
         @Override
@@ -394,6 +428,7 @@ public class OriGramMapsProvider implements IMapsProvider {
             if (mapView == null || destroyed) {
                 return;
             }
+            view.removeCallbacks(repaint);
             if (resumed) {
                 resumed = false;
                 if (map != null) {
@@ -571,6 +606,12 @@ public class OriGramMapsProvider implements IMapsProvider {
 
         private String nextId(String kind) {
             return "origram-" + kind + "-" + (++lastId);
+        }
+
+        private void requestRepaint() {
+            map.triggerRepaint();
+            owner.mapView.invalidate();
+            owner.view.invalidate();
         }
 
         private void onResume() {
