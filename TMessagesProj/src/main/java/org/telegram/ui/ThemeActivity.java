@@ -2016,7 +2016,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         } else if (id == NotificationCenter.themeListUpdated) {
             updateRows(true);
-            if (autoThemePanel != null) autoThemePanel.rebuildDetails(false);
+            if (autoThemePanel != null) autoThemePanel.refreshAlternativeThemes();
         } else if (id == NotificationCenter.themeUploadedToServer) {
             Theme.ThemeInfo themeInfo = (Theme.ThemeInfo) args[0];
             Theme.ThemeAccent accent = (Theme.ThemeAccent) args[1];
@@ -4067,6 +4067,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final LinearLayout content;
         private final LinearLayout modesLayout;
         private final LinearLayout details;
+        private final LinearLayout alternativeSection;
+        private ThemesHorizontalListCell alternativeThemes;
+        private ArrayList<Theme.ThemeInfo> alternativeDefaults, alternativeCustom;
         private final AutoThemeModeButton[] modeRows;
         private final int[] modes = {Theme.AUTO_NIGHT_TYPE_NONE, Theme.AUTO_NIGHT_TYPE_SCHEDULED,
                 Theme.AUTO_NIGHT_TYPE_AUTOMATIC, Theme.AUTO_NIGHT_TYPE_SYSTEM};
@@ -4135,6 +4138,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             details = new LinearLayout(context);
             details.setOrientation(LinearLayout.VERTICAL);
             content.addView(details, LayoutHelper.createLinear(-1, -2));
+            alternativeSection = new LinearLayout(context);
+            alternativeSection.setOrientation(LinearLayout.VERTICAL);
+            content.addView(alternativeSection, LayoutHelper.createLinear(-1, -2));
             rebuildDetails(false);
         }
 
@@ -4224,8 +4230,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             details.removeAllViews();
             cityRow = null;
             sunInfo = null;
-            accentContainer = null;
             int mode = Theme.selectedAutoNightType;
+            alternativeSection.setVisibility(mode == Theme.AUTO_NIGHT_TYPE_NONE ? View.GONE : View.VISIBLE);
             if (mode == Theme.AUTO_NIGHT_TYPE_NONE) return;
             Theme.ensureDistinctAutoTheme();
 
@@ -4258,7 +4264,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 details.addView(slider, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
             }
 
-            addHeader(R.string.OriGramAlternativeTheme);
+            refreshAlternativeThemes();
+        }
+
+        private void refreshAlternativeThemes() {
+            if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE) return;
             ArrayList<Theme.ThemeInfo> defaults = new ArrayList<>();
             ArrayList<Theme.ThemeInfo> custom = new ArrayList<>();
             for (Theme.ThemeInfo info : Theme.themes) {
@@ -4267,8 +4277,33 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else custom.add(info);
             }
             Collections.sort(defaults, (a, b) -> Integer.compare(a.sortIndex, b.sortIndex));
+            if (alternativeThemes != null && defaults.equals(alternativeDefaults) && custom.equals(alternativeCustom)) {
+                alternativeThemes.setDrawDivider(Theme.getCurrentNightTheme().hasAccentColors());
+                alternativeThemes.invalidate();
+                refreshAccents();
+                return;
+            }
+            alternativeDefaults = defaults;
+            alternativeCustom = custom;
+            alternativeSection.removeAllViews();
+            HeaderCell header = new HeaderCell(context);
+            header.setText(getString(R.string.OriGramAlternativeTheme));
+            header.getTextView().setGravity(Gravity.CENTER);
+            alternativeSection.addView(header, LayoutHelper.createLinear(-1, -2));
             ThemesHorizontalListCell themes = new ThemesHorizontalListCell(context, ThemeActivity.this,
                     THEME_TYPE_NIGHT, defaults, custom) {
+                private boolean initialPositionSet;
+
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    int width = View.MeasureSpec.getSize(widthMeasureSpec);
+                    if (!initialPositionSet && width > 0) {
+                        initialPositionSet = true;
+                        scrollToCurrentTheme(width, false);
+                    }
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                }
+
                 @Override
                 protected void updateRows() {
                     Theme.saveAutoNightThemeConfig();
@@ -4279,12 +4314,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             ThemeBind.backgroundColor(themes, Theme.key_dialogBackground);
             themes.setDrawDivider(Theme.getCurrentNightTheme().hasAccentColors());
-            details.addView(themes, LayoutHelper.createLinear(-1, 148));
-            themes.post(() -> themes.scrollToCurrentTheme(themes.getMeasuredWidth(), false));
+            alternativeThemes = themes;
+            alternativeSection.addView(themes, LayoutHelper.createLinear(-1, 148));
 
             accentContainer = new LinearLayout(context);
             accentContainer.setOrientation(LinearLayout.VERTICAL);
-            details.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
+            alternativeSection.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
             refreshAccents();
         }
 
