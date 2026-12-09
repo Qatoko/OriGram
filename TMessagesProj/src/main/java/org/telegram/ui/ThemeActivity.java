@@ -1054,6 +1054,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final ScrollView previewViewport;
         final LinearLayout panel;
         final ScrollView settingsScroll;
+        final LinearLayout tabs;
+        final LinearLayout[] pages = new LinearLayout[4];
+        final TextView[] tabLabels = new TextView[4];
+        final ArrayList<TextView> auxiliaryButtons = new ArrayList<>();
+        final ArrayList<View> wallpaperSwatches = new ArrayList<>();
+        final ArrayList<WallpapersListActivity.ColorWallpaper> quickWallpapers = new ArrayList<>();
+        int selectedTab;
+        int selectedWallpaper = -1;
         final PeerColorActivity.ChangeNameColorCell nameCell;
         final FrameLayout wallpaperButton;
         final ImageView wallpaperIcon;
@@ -1191,6 +1199,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             panel.addView(handle, LayoutHelper.createLinear(-1, 24));
 
+            tabs = new LinearLayout(context);
+            tabs.setOrientation(HORIZONTAL);
+            tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            tabs.setPadding(dp(20), 0, dp(20), 0);
+            int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers,
+                    R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
+            for (int i = 0; i < tabLabels.length; i++) {
+                final int index = i;
+                TextView label = new TextView(context);
+                label.setText(getString(tabTitles[i]));
+                label.setTextSize(13);
+                label.setTypeface(AndroidUtilities.bold());
+                label.setGravity(Gravity.CENTER);
+                label.setSingleLine(true);
+                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                label.setFocusable(true);
+                label.setOnClickListener(v -> selectEditorTab(index));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+                if (i > 0) lp.leftMargin = dp(4);
+                tabs.addView(label, lp);
+                tabLabels[i] = label;
+            }
+            panel.addView(tabs, LayoutHelper.createLinear(-1, 36, 0, 0, 0, 6));
+
             settingsScroll = new ScrollView(context) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -1206,10 +1238,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             settingsScroll.setFillViewport(false);
             settingsScroll.setNestedScrollingEnabled(false);
             panel.addView(settingsScroll, LayoutHelper.createLinear(-1, -2));
-            LinearLayout content = new LinearLayout(context);
-            content.setOrientation(VERTICAL);
-            content.setPadding(dp(20), 0, dp(20), dp(8));
-            settingsScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+            FrameLayout pageHost = new FrameLayout(context);
+            pageHost.setPadding(dp(20), 0, dp(20), dp(8));
+            settingsScroll.addView(pageHost, new ScrollView.LayoutParams(-1, -2));
+            for (int i = 0; i < pages.length; i++) {
+                pages[i] = new LinearLayout(context);
+                pages[i].setOrientation(VERTICAL);
+                pages[i].setVisibility(i == 0 ? VISIBLE : GONE);
+                pageHost.addView(pages[i], LayoutHelper.createFrame(-1, -2, Gravity.TOP));
+            }
+            LinearLayout content = pages[0];
 
             fontSize = new TextSizeCell(context);
             content.addView(fontSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
@@ -1229,7 +1267,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             seconds.setTypeface(AndroidUtilities.bold());
             seconds.setGravity(Gravity.CENTER);
             seconds.setPadding(dp(12), dp(8), dp(12), dp(8));
-            seconds.setMinHeight(dp(48));
+            seconds.setMinHeight(dp(44));
             seconds.setFocusable(true);
             seconds.setOnClickListener(v -> {
                 SharedConfig.toggleOriGramShowSeconds();
@@ -1246,7 +1284,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperButton = new FrameLayout(context);
             wallpaperButton.setFocusable(true);
             wallpaperButton.setContentDescription(getString(R.string.ChangeChatBackground));
-            wallpaperButton.setOnClickListener(v -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
+            wallpaperButton.setOnClickListener(v -> openEditorSheet(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
             wallpaperLabel = new TextView(context);
             wallpaperLabel.setText(getString(R.string.ChangeChatBackground));
             wallpaperLabel.setTextSize(15);
@@ -1281,14 +1319,159 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             wallpaperArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             wallpaperButton.addView(wallpaperArrow, LayoutHelper.createFrame(32, -1, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL));
-            content.addView(wallpaperButton, LayoutHelper.createLinear(-1, 48, 0, 0, 0, 6));
+            addWallpaperChoices(context, pages[1]);
+            pages[1].addView(wallpaperButton, LayoutHelper.createLinear(-1, 44));
 
             nameCell = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, context, getResourceProvider());
             nameCell.setOriGramCapsule();
             nameCell.set(getUserConfig().getCurrentUser());
-            nameCell.setOnClickListener(v -> presentFragment(new PeerColorActivity(0).startOnName().setOnApplied(ThemeActivity.this)));
-            content.addView(nameCell, LayoutHelper.createLinear(-1, -2));
+            nameCell.setOnClickListener(v -> openEditorSheet(new PeerColorActivity(0).startOnName().setOnApplied(ThemeActivity.this)));
+            pages[2].addView(nameCell, LayoutHelper.createLinear(-1, -2));
+            TextView quickReaction = auxiliaryButton(context, getString(R.string.DoubleTapSetting),
+                    () -> openEditorSheet(new ReactionsDoubleTapManageActivity()));
+            pages[3].addView(quickReaction, LayoutHelper.createLinear(-1, 44));
             updateEditorColors();
+        }
+
+        private void selectEditorTab(int index) {
+            if (selectedTab == index) return;
+            int previous = selectedTab;
+            selectedTab = index;
+            if (previous == 1) {
+                selectedWallpaper = -1;
+                preview.setOverrideBackground(null);
+                updateWallpaperSelection();
+            }
+            pages[previous].animate().cancel();
+            pages[previous].setVisibility(GONE);
+            pages[index].animate().cancel();
+            pages[index].setAlpha(0f);
+            pages[index].setVisibility(VISIBLE);
+            pages[index].animate().alpha(1f).setDuration(150).start();
+            requestedPanelHeight = -1;
+            settingsScroll.scrollTo(0, 0);
+            updateTabColors();
+            requestLayout();
+        }
+
+        private TextView auxiliaryButton(Context context, String title, Runnable action) {
+            TextView button = new TextView(context);
+            button.setText(title);
+            button.setTextSize(15);
+            button.setTypeface(AndroidUtilities.bold());
+            button.setGravity(Gravity.CENTER);
+            button.setMaxLines(2);
+            button.setFocusable(true);
+            button.setOnClickListener(v -> action.run());
+            auxiliaryButtons.add(button);
+            return button;
+        }
+
+        private void addWallpaperChoices(Context context, LinearLayout page) {
+            ArrayList<Object> presets = new ArrayList<>();
+            WallpapersListActivity.fillDefaultColors(presets, Theme.isCurrentThemeDark());
+            LinearLayout strip = new LinearLayout(context);
+            strip.setOrientation(HORIZONTAL);
+            strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            for (Object preset : presets) {
+                if (!(preset instanceof WallpapersListActivity.ColorWallpaper)) continue;
+                if (quickWallpapers.size() >= 5) break;
+                WallpapersListActivity.ColorWallpaper wallpaper = (WallpapersListActivity.ColorWallpaper) preset;
+                final int index = quickWallpapers.size();
+                quickWallpapers.add(wallpaper);
+                View swatch = new View(context);
+                swatch.setContentDescription(getString(R.string.WallpaperPreview) + " " + (index + 1));
+                swatch.setFocusable(true);
+                swatch.setOnClickListener(v -> {
+                    selectedWallpaper = index;
+                    preview.setOverrideBackground(wallpaperDrawable(wallpaper));
+                    updateWallpaperSelection();
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+                if (index > 0) lp.leftMargin = dp(5);
+                strip.addView(swatch, lp);
+                wallpaperSwatches.add(swatch);
+            }
+            page.addView(strip, LayoutHelper.createLinear(-1, 48, 0, 0, 0, 6));
+            TextView apply = auxiliaryButton(context, getString(R.string.ApplyWallpaper), () -> {
+                if (selectedWallpaper < 0 || selectedWallpaper >= quickWallpapers.size()) return;
+                WallpapersListActivity.ColorWallpaper wallpaper = quickWallpapers.get(selectedWallpaper);
+                openEditorSheet(new ThemePreviewActivity(wallpaper, null, true, false) {
+                    @Override public boolean insideBottomSheet() { return true; }
+                });
+            });
+            page.addView(apply, LayoutHelper.createLinear(-1, 40, 0, 0, 0, 6));
+            updateWallpaperSelection();
+        }
+
+        private GradientDrawable wallpaperDrawable(WallpapersListActivity.ColorWallpaper wallpaper) {
+            GradientDrawable drawable;
+            if (wallpaper.gradientColor1 == 0) {
+                drawable = new GradientDrawable();
+                drawable.setColor(wallpaper.color);
+            } else {
+                int[] colors = wallpaper.gradientColor3 != 0
+                        ? new int[]{wallpaper.color, wallpaper.gradientColor1, wallpaper.gradientColor2, wallpaper.gradientColor3}
+                        : wallpaper.gradientColor2 != 0
+                        ? new int[]{wallpaper.color, wallpaper.gradientColor1, wallpaper.gradientColor2}
+                        : new int[]{wallpaper.color, wallpaper.gradientColor1};
+                drawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+            }
+            return drawable;
+        }
+
+        private void updateWallpaperSelection() {
+            int accent = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
+            for (int i = 0; i < wallpaperSwatches.size(); i++) {
+                GradientDrawable drawable = wallpaperDrawable(quickWallpapers.get(i));
+                drawable.setCornerRadius(dp(12));
+                if (i == selectedWallpaper) drawable.setStroke(dp(2), accent);
+                wallpaperSwatches.get(i).setBackground(drawable);
+                wallpaperSwatches.get(i).setSelected(i == selectedWallpaper);
+            }
+            if (!auxiliaryButtons.isEmpty()) {
+                TextView apply = auxiliaryButtons.get(0);
+                apply.setEnabled(selectedWallpaper >= 0);
+                apply.setAlpha(selectedWallpaper >= 0 ? 1f : .45f);
+            }
+        }
+
+        private void openEditorSheet(BaseFragment fragment) {
+            fragment.setCurrentAccount(currentAccount);
+            BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
+            params.occupyNavigationBar = true;
+            params.allowNestedScroll = false;
+            params.onDismiss = () -> {
+                if (chatAppearanceEditor != this || closing) return;
+                selectedWallpaper = -1;
+                preview.setOverrideBackground(null);
+                updateEditorColors();
+                refreshChatAppearancePreview();
+            };
+            showAsSheet(fragment, params);
+        }
+
+        private void updateTabColors() {
+            int active = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
+            int normal = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+            if (normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
+                normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            }
+            int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
+            for (int i = 0; i < tabLabels.length; i++) {
+                TextView label = tabLabels[i];
+                boolean selected = i == selectedTab;
+                label.setSelected(selected);
+                label.setTextColor(Theme.getColor(selected ? Theme.key_featuredStickers_buttonText
+                        : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                label.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
+                        selected ? active : normal, pressed, 0xFF000000));
+            }
+            for (TextView button : auxiliaryButtons) {
+                button.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), normal, pressed, 0xFF000000));
+            }
+            updateWallpaperSelection();
         }
 
         void updateSecondsButton() {
@@ -1321,6 +1504,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius.reload();
             bubbleRadius.updateColors();
             updateSecondsButton();
+            updateTabColors();
             int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
             if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
                 surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
@@ -1341,7 +1525,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
-            minimumPanelHeight = dp(24) + panel.getPaddingBottom();
+            minimumPanelHeight = dp(24 + 36 + 6) + panel.getPaddingBottom();
             // Reserve the actual full preview height, including its vertical margins.
             // A large text size or a narrow screen can change that height.
             int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)

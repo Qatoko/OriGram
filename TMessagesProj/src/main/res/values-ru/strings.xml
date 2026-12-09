@@ -321,4 +321,8 @@
     <string name="OriGramPreviewPunchline">Прости, уже подтёрся им 😔</string>
     <string name="OriGramThemes">Темы</string>
     <string name="OriGramThemeEditor">Редактор темы</string>
+    <string name="OriGramChatTabAppearance">Вид</string>
+    <string name="OriGramChatTabWallpapers">Обои</string>
+    <string name="OriGramChatTabColors">Цвета</string>
+    <string name="OriGramChatTabActions">Действия</string>
 </resources>
