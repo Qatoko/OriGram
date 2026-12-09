@@ -12239,8 +12239,8 @@
     <string name="OriGramAutoThemeBrightnessThreshold">Ambient light threshold</string>
     <string name="OriGramAlternativeTheme">Alternative theme</string>
     <string name="OriGramAutoThemeAmbientNow">Now</string>
-    <string name="OriGramAutoThemeBelow">← Alternative</string>
-    <string name="OriGramAutoThemeAbove">Primary →</string>
+    <string name="OriGramAutoThemeBelow">← Primary</string>
+    <string name="OriGramAutoThemeAbove">Alternative →</string>
     <string name="OriGramChatTabAppearance">Appearance</string>
     <string name="OriGramChatTabWallpapers">Wallpapers</string>
     <string name="OriGramChatTabColors">Colors</string>

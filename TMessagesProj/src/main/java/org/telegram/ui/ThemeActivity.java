@@ -529,6 +529,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private final int slop;
             private float downX, downY;
             private boolean dragging;
+            private float ambientPosition = -1f;
+            private int ambientTarget = -1;
+            private ValueAnimator ambientAnimator;
 
             Slider(Context context) {
                 super(context);
@@ -563,10 +566,42 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 String displayed = current() + (brightness ? "%" : "");
                 if (brightness) {
                     int ambient = Theme.getAutoThemeAmbientPercent();
+                    updateAmbientMarker(ambient);
                     displayed += " · " + getString(R.string.OriGramAutoThemeAmbientNow) + ": " + (ambient < 0 ? "—" : ambient + "%");
                 }
                 if (!TextUtils.equals(value.getText(), displayed)) value.setText(displayed);
                 invalidate();
+            }
+
+            private void updateAmbientMarker(int ambient) {
+                if (ambientTarget == ambient) return;
+                ambientTarget = ambient;
+                if (ambientAnimator != null) {
+                    ambientAnimator.cancel();
+                    ambientAnimator = null;
+                }
+                if (ambient < 0 || ambientPosition < 0 || !isAttachedToWindow()) {
+                    ambientPosition = ambient;
+                    invalidate();
+                    return;
+                }
+                ambientAnimator = ValueAnimator.ofFloat(ambientPosition, ambient);
+                ambientAnimator.setDuration(300);
+                ambientAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                ambientAnimator.addUpdateListener(animation -> {
+                    ambientPosition = (Float) animation.getAnimatedValue();
+                    invalidate();
+                });
+                ambientAnimator.start();
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                if (ambientAnimator != null) {
+                    ambientAnimator.cancel();
+                    ambientAnimator = null;
+                }
+                ambientPosition = ambientTarget = -1;
+                super.onDetachedFromWindow();
             }
 
             void updateColors() {
@@ -595,28 +630,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                     canvas.restore();
                 }
-                if (brightness) {
-                    int ambient = Theme.getAutoThemeAmbientPercent();
-                    if (ambient >= 0) {
-                        float x = Math.max(dp(2), Math.min(getWidth() - dp(2), getWidth() * ambient / 100f));
-                        // Current light is a separate marker, not the threshold fill.
-                        // Draw behind the labels, with a quiet stem and high-contrast end caps.
-                        int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-                        int outline = surface();
-                        clip.rewind();
-                        clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
-                        canvas.save();
-                        canvas.clipPath(clip);
-                        paint.setColor(Theme.multAlpha(ink, .32f));
-                        canvas.drawRoundRect(x - dp(1), dp(4), x + dp(1), getHeight() - dp(4), dp(1), dp(1), paint);
-                        paint.setColor(outline);
-                        canvas.drawCircle(x, dp(5), dp(4), paint);
-                        canvas.drawCircle(x, getHeight() - dp(5), dp(4), paint);
-                        paint.setColor(ink);
-                        canvas.drawCircle(x, dp(5), dp(2.5f), paint);
-                        canvas.drawCircle(x, getHeight() - dp(5), dp(2.5f), paint);
-                        canvas.restore();
-                    }
+                if (brightness && ambientPosition >= 0f && getWidth() > dp(14)) {
+                    // One small moving dot, independent of the threshold fill.
+                    float inset = dp(7);
+                    float x = inset + (getWidth() - 2f * inset) * ambientPosition / 100f;
+                    paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                    canvas.drawCircle(x, dp(7), dp(3), paint);
                 }
             }
 

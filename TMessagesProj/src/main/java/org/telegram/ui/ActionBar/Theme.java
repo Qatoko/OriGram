@@ -6277,12 +6277,12 @@ public class Theme {
     private static boolean shouldUseAlternativeForBrightness() {
         // A 3 percentage point dead band on each side prevents oscillation.
         // At the endpoints the user can explicitly force one of the slots.
-        if (autoNightBrighnessThreshold <= 0f) return false;
-        if (autoNightBrighnessThreshold >= 1f) return true;
+        if (autoNightBrighnessThreshold <= 0f) return true;
+        if (autoNightBrighnessThreshold >= 1f) return false;
         float threshold = isInNigthMode
-                ? Math.min(1f, autoNightBrighnessThreshold + ORIGRAM_AUTO_THEME_HYSTERESIS)
-                : Math.max(0f, autoNightBrighnessThreshold - ORIGRAM_AUTO_THEME_HYSTERESIS);
-        return lastBrightnessValue <= threshold;
+                ? Math.max(0f, autoNightBrighnessThreshold - ORIGRAM_AUTO_THEME_HYSTERESIS)
+                : Math.min(1f, autoNightBrighnessThreshold + ORIGRAM_AUTO_THEME_HYSTERESIS);
+        return isInNigthMode ? lastBrightnessValue > threshold : lastBrightnessValue >= threshold;
     }
 
     private static void saveAutoThemeActiveSlot(boolean alternative) {
