@@ -362,7 +362,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         mapTypeButton.setOutlineProvider(ViewOutlineProviderImpl.BOUNDS_OVAL);
         ThemeBind.selectorBackground(mapTypeButton, drawable, ThemeBind.of(Theme.key_location_actionBackground), ThemeBind.of(Theme.key_location_actionPressedBackground), resourcesProvider);
         mapTypeButton.setIcon(R.drawable.msg_map_type);
-        mapViewClip.addView(mapTypeButton, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.TOP, 0, 12, 12, 0));
+        mapViewClip.addView(mapTypeButton, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.TOP, 0, 12, 9, 0));
         mapTypeButton.setOnClickListener(v -> {
             OriGramMapStyleMenu.refresh(mapTypeButton);
             mapTypeButton.toggleSubMenu();
@@ -380,7 +380,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         ThemeBind.colorFilter(locationButton, Theme.key_location_actionActiveIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         locationButton.setTag(Theme.key_location_actionActiveIcon);
         locationButton.setContentDescription(LocaleController.getString(R.string.AccDescrMyLocation));
-        LayoutParams layoutParams1 = LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 12, 12);
+        LayoutParams layoutParams1 = LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 9, 12);
         mapViewClip.addView(locationButton, layoutParams1);
         locationButton.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 23) {
@@ -1484,13 +1484,12 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         final int mapCenter = (int) Math.ceil(centerMax) + getMapExtraTop();
         final float mapViewTop = center - mapCenter;
         final int cut = getMapSurfaceCut(mapTop, mapViewTop);
-        if (cut != mapSurfaceCut) {
-            mapSurfaceCut = cut;
-            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mapView.getView().getLayoutParams();
-            if (lp != null && lp.height != getMapContentHeight() - cut) {
-                lp.height = getMapContentHeight() - cut;
-                mapView.getView().setLayoutParams(lp);
-            }
+        mapSurfaceCut = cut;
+        final FrameLayout.LayoutParams mapParams = (FrameLayout.LayoutParams) mapView.getView().getLayoutParams();
+        final int contentHeight = Math.max(1, getMapContentHeight() - cut);
+        if (mapParams != null && mapParams.height != contentHeight) {
+            mapParams.height = contentHeight;
+            mapView.getView().setLayoutParams(mapParams);
         }
         mapView.getView().setTranslationY(mapViewTop + cut - mapTop);
 
@@ -1501,7 +1500,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
         // the padding keeps the camera at mapCenter, its bottom at the cards for the logo: the map doesn't move with it
         // a cut map view (see getMapSurfaceCut) starts that much lower: the same camera center on the screen
-        final int viewHeight = cut > 0 ? getMapContentHeight() - cut : mapView.getView().getMeasuredHeight() > 0 ? mapView.getView().getMeasuredHeight() : getMapContentHeight();
+        final int viewHeight = contentHeight;
         final int centerInView = mapCenter - cut;
         final int padBottom = Math.max(0, (int) (viewHeight - (bottom - mapViewTop - cut)));
         final int padTop = 2 * centerInView - viewHeight + padBottom;
@@ -1632,7 +1631,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         adapter.setOverScrollHeight(overScrollHeight);
         layoutParams = (FrameLayout.LayoutParams) mapView.getView().getLayoutParams();
         if (layoutParams != null) {
-            layoutParams.height = mapHeight + AndroidUtilities.dp(10);
+            layoutParams.height = Math.max(1, getMapContentHeight() - mapSurfaceCut);
             mapView.getView().setLayoutParams(layoutParams);
         }
 
@@ -1778,7 +1777,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         setHeaderTitle(LocaleController.getString(R.string.ShareLocation));
         if (mapView.getView().getParent() == null) {
-            mapViewClip.addView(mapView.getView(), 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, overScrollHeight + AndroidUtilities.dp(10), Gravity.TOP | Gravity.LEFT));
+            mapViewClip.addView(mapView.getView(), 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, Math.max(1, getMapContentHeight() - mapSurfaceCut), Gravity.TOP | Gravity.LEFT));
             mapViewClip.addView(loadingMapView, 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
         glassShown = true;
