@@ -55,6 +55,43 @@ import java.util.List;
 // Changes: OpenFreeMap public styles, no Pluma server config, OriGram naming.
 public class OriGramMapsProvider implements IMapsProvider {
 
+    public static final int STYLE_AUTO = 100;
+    public static final int STYLE_LIBERTY = 101;
+    public static final int STYLE_BRIGHT = 102;
+    public static final int STYLE_POSITRON = 103;
+    public static final int STYLE_DARK = 104;
+    public static final int STYLE_FIORD = 105;
+
+    public static boolean isStyleId(int id) {
+        return id >= STYLE_AUTO && id <= STYLE_FIORD;
+    }
+
+    private static android.content.SharedPreferences stylePreferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("origram_maps", Context.MODE_PRIVATE);
+    }
+
+    public static int getSelectedStyle() {
+        int id = stylePreferences().getInt("style", STYLE_AUTO);
+        return isStyleId(id) ? id : STYLE_AUTO;
+    }
+
+    public static void selectStyle(int id) {
+        if (isStyleId(id) && id != getSelectedStyle()) {
+            stylePreferences().edit().putInt("style", id).apply();
+        }
+    }
+
+    private static String styleName(boolean dark) {
+        switch (getSelectedStyle()) {
+            case STYLE_LIBERTY: return "liberty";
+            case STYLE_BRIGHT: return "bright";
+            case STYLE_POSITRON: return "positron";
+            case STYLE_DARK: return "dark";
+            case STYLE_FIORD: return "fiord";
+            default: return dark ? "dark" : "liberty";
+        }
+    }
+
     // The screens ask for getMaxZoomLevel() - 4 (a street) and getMinZoomLevel() + 4 (a country), as with
     // zoom levels of 256-pixel tiles; MapLibre's levels are of 512-pixel tiles, one lower for the same scale.
     private static final double MIN_ZOOM = 1;
@@ -238,7 +275,7 @@ public class OriGramMapsProvider implements IMapsProvider {
         }
 
         private String styleUrl(boolean dark) {
-            return styleBase + (dark ? "dark" : "liberty");
+            return styleBase + styleName(dark);
         }
 
         @Override
@@ -464,7 +501,9 @@ public class OriGramMapsProvider implements IMapsProvider {
             for (OriGramCircle circle : circles) {
                 circle.attached = false;
             }
-            map.setStyle(new Style.Builder().fromUri(url), this::onStyleLoaded);
+            map.setStyle(new Style.Builder().fromUri(url), loaded -> {
+                if (url.equals(styleUrl)) onStyleLoaded(loaded);
+            });
         }
 
         // A new style has none of the map's own sources, layers and images: they are added again, the circles
@@ -492,6 +531,7 @@ public class OriGramMapsProvider implements IMapsProvider {
         }
 
         private void onResume() {
+            loadStyle();
             updateLocationUpdates();
         }
 
@@ -518,9 +558,13 @@ public class OriGramMapsProvider implements IMapsProvider {
             return false;
         }
 
-        // Satellite and hybrid maps need imagery the server does not have: always the map.
+        // These style IDs select vector-map appearances, not satellite imagery.
         @Override
         public void setMapType(int mapType) {
+            if (isStyleId(mapType)) {
+                selectStyle(mapType);
+                loadStyle();
+            }
         }
 
         @Override
