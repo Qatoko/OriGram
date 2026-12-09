@@ -277,6 +277,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .add(NotificationCenter.blockedUsersDidLoad)
             .add(NotificationCenter.musicListLoaded)
             .add(NotificationCenter.profileMusicUpdated)
+            .add(NotificationCenter.stickersDidLoad)
+            .add(NotificationCenter.recentDocumentsDidLoad)
             .add(NotificationCenter.premiumPromoUpdated)
             .add(NotificationCenter.currentUserPremiumStatusChanged)
             .add(NotificationCenter.userInfoDidLoad)
@@ -420,7 +422,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
             this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic,
-            () -> presentSettingFragment(new PrivacyUsersActivity()));
+            () -> presentSettingFragment(new PrivacyUsersActivity()),
+            () -> presentSettingFragment(new StickersActivity(MediaDataController.TYPE_EMOJIPACKS, null)),
+            () -> presentSettingFragment(new StickersActivity(MediaDataController.TYPE_IMAGE, null)));
         updateMosaicDeviceCount();
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
             @Override
@@ -678,6 +682,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (mosaicMusicList != null && args.length > 0 && args[0] == mosaicMusicList) {
                 refreshMosaicMusicCount();
             }
+        } else if (id == NotificationCenter.stickersDidLoad || id == NotificationCenter.recentDocumentsDidLoad && args.length > 0 && Boolean.TRUE.equals(args[0])) {
+            if (account == currentAccount && oriSettingsMosaic != null) oriSettingsMosaic.refreshMediaCounts(currentAccount);
         } else if (id == NotificationCenter.profileMusicUpdated) {
             mosaicMusicList = null;
             refreshMosaicMusic();
@@ -2230,6 +2236,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (oriSettingsMosaic != null) {
             oriSettingsMosaic.refreshStorage(true);
             oriSettingsMosaic.refreshAccountDetails(currentAccount);
+            getMediaDataController().checkStickers(MediaDataController.TYPE_IMAGE);
+            getMediaDataController().checkStickers(MediaDataController.TYPE_EMOJIPACKS);
+            getMediaDataController().loadRecents(MediaDataController.TYPE_IMAGE, true, true, false);
             getMediaDataController().loadPremiumPromo(false);
             oriSettingsMosaic.refreshStars(currentAccount);
             StarsController controller = StarsController.getInstance(currentAccount);
@@ -2750,7 +2759,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
         private final ArrayList<CapsuleDivider> dividers = new ArrayList<>();
         private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
-        private CornerButton notificationsButton;
+        private CornerButton notificationsButton, stickersButton, emojiButton, gifButton;
         private TextView premiumInfo, freeFeaturesButton;
         private int batteryPercent = -1;
         private boolean batteryReceiverRegistered;
@@ -2781,7 +2790,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openBlocked) {
+                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openBlocked,
+                          Runnable openEmoji, Runnable openStickers) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.openDevices = openDevices;
@@ -2807,7 +2817,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, ogText("albums"), true, false,
                 () -> android.widget.Toast.makeText(context, ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
             albums.setValue("0");
-            addWeighted(row(PERSONALIZATION_HEIGHT), withBottomActions(appearance, foldersButton, sounds, musicButton, albums), 1f, false);
+            emojiButton = cornerButton(29, 0xFFE0B66A, getString(R.string.Emoji), true, false, openEmoji);
+            stickersButton = cornerButton(30, 0xFFB098E0, getString(R.string.StickersName), true, false, openStickers);
+            gifButton = cornerButton(31, 0xFF5C9CD1, "GIF", true, false,
+                () -> showFutureSection("GIF", ogText("coming_soon")));
+            FrameLayout appearanceGroup = withBottomActions(appearance, sounds, albums, gifButton, musicButton, foldersButton);
+            int upperHeight = PERSONALIZATION_HEIGHT - SHORTCUT_HEIGHT - 5;
+            appearanceGroup.addView(emojiButton, logicalFrame(SIDE_WIDTH, upperHeight, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
+            appearanceGroup.addView(stickersButton, logicalFrame(SIDE_WIDTH, upperHeight, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
+            addDivider(appearanceGroup, true, LayoutHelper.createFrame(1, upperHeight, Gravity.TOP | Gravity.LEFT, SIDE_WIDTH, 0, 0, 0));
+            addDivider(appearanceGroup, true, LayoutHelper.createFrame(1, upperHeight, Gravity.TOP | Gravity.RIGHT, 0, 0, SIDE_WIDTH, 0));
+            addWeighted(row(PERSONALIZATION_HEIGHT), appearanceGroup, 1f, false);
 
             Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
             logicTile.setOnClickListener(v -> openLogic.run());
@@ -3394,6 +3414,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return new TextView[] {
                 foldersButton == null ? null : foldersButton.value,
                 musicButton == null ? null : musicButton.value,
+                emojiButton == null ? null : emojiButton.value,
+                stickersButton == null ? null : stickersButton.value,
+                gifButton == null ? null : gifButton.value,
                 deviceButton == null ? null : deviceButton.value,
                 starsButton == null ? null : starsButton.value,
                 blockedButton == null ? null : blockedButton.value, notificationsButton == null ? null : notificationsButton.value, premiumInfo, versionStatus
@@ -3437,7 +3460,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         }
 
+        void refreshMediaCounts(int account) {
+            MediaDataController media = MediaDataController.getInstance(account);
+            if (emojiButton != null) emojiButton.setValue(media.areStickersLoaded(MediaDataController.TYPE_EMOJIPACKS)
+                ? Integer.toString(media.getStickerSets(MediaDataController.TYPE_EMOJIPACKS).size()) : "");
+            if (stickersButton != null) stickersButton.setValue(media.areStickersLoaded(MediaDataController.TYPE_IMAGE)
+                ? Integer.toString(media.getStickerSets(MediaDataController.TYPE_IMAGE).size()) : "");
+            if (gifButton != null) gifButton.setValue(Integer.toString(media.getRecentGifs().size()));
+        }
+
         void refreshAccountDetails(int account) {
+            refreshMediaCounts(account);
             if (blockedButton != null) {
                 int count = MessagesController.getInstance(account).totalBlockedCount;
                 blockedButton.setValue(count < 0 ? "" : Integer.toString(count));
@@ -3749,8 +3782,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (Build.VERSION.SDK_INT >= 26) label.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
                 boolean fullWidth = type == 9 || type == 19;
                 boolean upperLabel = fullWidth || type == 13 || type == 14;
-                int inset = fullWidth ? 10 : SIDE_WIDTH + 4;
-                int titleHeight = type == 19 ? PERSONALIZATION_HEIGHT - SHORTCUT_HEIGHT : 32;
+                int inset = type == 9 ? 10 : SIDE_WIDTH + 4;
+                int titleHeight = type == 19 ? PERSONALIZATION_HEIGHT - SHORTCUT_HEIGHT - 5 : 32;
                 addView(label, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, titleHeight,
                     (upperLabel ? Gravity.TOP : Gravity.CENTER_VERTICAL) | Gravity.CENTER_HORIZONTAL,
                     inset, upperLabel && type != 19 ? 3 : 0, inset, 0));
@@ -4026,6 +4059,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 28: // clipboard-list
                         addPath("M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 12h6 M9 16h6 M9 19h4");
                         addRect(8f, 2f, 16f, 6f, 2f);
+                        break;
+                    case 29: // smile
+                        addCircle(12f, 12f, 10f, false);
+                        addPath("M8 14s1.5 2 4 2 4-2 4-2 M9 9h.01 M15 9h.01");
+                        break;
+                    case 30: // sticker
+                        addPath("M15.5 22H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v10.5L15.5 22z M15 22v-4a3 3 0 0 1 3-3h4 M8 13s1.5 2 4 2 M8 8h.01 M16 8h.01");
+                        break;
+                    case 31: // film
+                        addRect(2f, 2f, 22f, 22f, 2f);
+                        addPath("M7 2v20 M17 2v20 M2 7h5 M2 12h20 M2 17h5 M17 7h5 M17 17h5");
                         break;
                 }
             }
