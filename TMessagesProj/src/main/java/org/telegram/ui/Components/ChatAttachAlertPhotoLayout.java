@@ -204,6 +204,114 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public static int lastImageId = -1;
     private boolean cancelTakingPhotos;
     private boolean checkCameraWhenShown;
+    private static final long OFFSCREEN_CAMERA_RELEASE_DELAY = 350;
+    private boolean cameraReleaseScheduled, cameraRestoreScheduled;
+    private boolean cameraPreviewExternallyPaused;
+    private boolean cameraPreviewPausedForViewer;
+    private boolean openCameraWhenReady;
+    private boolean offscreenCameraPolicy() {
+        return parentAlert.isCappedMediaSheet(this);
+    }
+
+    private boolean cameraPreviewCanRun() {
+        return !parentAlert.destroyed && !parentAlert.isDismissed() && parentAlert.isShowing()
+                && parentAlert.getCurrentAttachLayout() == this && !parentAlert.paused && !isHidden
+                && !cameraPreviewExternallyPaused && !cameraPreviewPausedForViewer
+                && mediaEnabled && deviceHasGoodCamera && !noCameraPermissions
+                && SharedConfig.inappCamera && CameraView.isCameraAllowed();
+    }
+
+    /** Test the real camera tile against the same top/bottom occlusion bounds as its live texture. */
+    private boolean isCameraTileVisible() {
+        if (gridView == null || adapter == null || !adapter.hasCamera || selectedAlbumEntry != galleryAlbumEntry
+                || noGalleryPermissions || gridView.getVisibility() != VISIBLE || !gridView.isShown()) return false;
+        final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
+        if (metrics.containerHeight <= 0 || itemSize <= 0) return false;
+        View tile = null;
+        for (int i = 0; i < gridView.getChildCount(); i++) {
+            View child = gridView.getChildAt(i);
+            if (child instanceof PhotoAttachCameraCell && child.isAttachedToWindow()) {
+                tile = child;
+                break;
+            }
+        }
+        if (tile == null) return false;
+        final float top = tile.getY() + gridView.getY() + getY();
+        final float bottom = top + tile.getMeasuredHeight();
+        float visibleTop = Math.max(metrics.headerRowTop + metrics.headerRowHeight,
+                metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop);
+        float visibleBottom = metrics.bottomFadeAlpha > 0 ? metrics.bottomFadeTop : metrics.containerHeight;
+        if (parentAlert.mentionContainer != null) {
+            if (parentAlert.mentionContainer.isReversed()) {
+                visibleTop = Math.max(visibleTop, parentAlert.mentionContainer.getY() + parentAlert.mentionContainer.clipTop());
+            }
+            visibleBottom -= Math.max(0, parentAlert.mentionContainer.clipBottom() - dp(6));
+        }
+        return Math.min(bottom, visibleBottom) > Math.max(top, visibleTop);
+    }
+
+    private final Runnable releaseOffscreenCamera = () -> {
+        cameraReleaseScheduled = false;
+        if (!offscreenCameraPolicy() || cameraOpened || cameraAnimationInProgress || takingPhoto || openCameraWhenReady) return;
+        if (!cameraPreviewCanRun() || !isCameraTileVisible()) {
+            if (cameraView != null) {
+                isCameraFrontfaceBeforeEnteringEditMode = cameraView.isFrontface();
+                cameraView.setVisibility(INVISIBLE);
+                hideCamera(true);
+            }
+        }
+    };
+
+    private final Runnable restoreVisibleCamera = () -> {
+        cameraRestoreScheduled = false;
+        if (offscreenCameraPolicy() && cameraPreviewCanRun() && cameraView == null
+                && (isCameraTileVisible() || openCameraWhenReady)) showCamera();
+    };
+
+    void updateCameraPreviewVisibility() {
+        if (!offscreenCameraPolicy() || cameraOpened || cameraAnimationInProgress || takingPhoto) {
+            cancelCameraVisibilityWork();
+            return;
+        }
+        final boolean visible = cameraPreviewCanRun() && (isCameraTileVisible() || openCameraWhenReady);
+        if (visible) {
+            if (cameraReleaseScheduled) {
+                AndroidUtilities.cancelRunOnUIThread(releaseOffscreenCamera);
+                cameraReleaseScheduled = false;
+            }
+            if (cameraView == null && !cameraRestoreScheduled) {
+                cameraRestoreScheduled = true;
+                AndroidUtilities.runOnUIThread(restoreVisibleCamera);
+            }
+        } else {
+            if (cameraRestoreScheduled) {
+                AndroidUtilities.cancelRunOnUIThread(restoreVisibleCamera);
+                cameraRestoreScheduled = false;
+            }
+            if (cameraView != null && !cameraReleaseScheduled && !openCameraWhenReady) {
+                cameraReleaseScheduled = true;
+                AndroidUtilities.runOnUIThread(releaseOffscreenCamera, OFFSCREEN_CAMERA_RELEASE_DELAY);
+            }
+        }
+    }
+
+    private void cancelCameraVisibilityWork() {
+        if (cameraReleaseScheduled) AndroidUtilities.cancelRunOnUIThread(releaseOffscreenCamera);
+        if (cameraRestoreScheduled) AndroidUtilities.cancelRunOnUIThread(restoreVisibleCamera);
+        cameraReleaseScheduled = cameraRestoreScheduled = false;
+    }
+
+    private void openPendingCamera() {
+        if (!openCameraWhenReady) return;
+        if (!cameraPreviewCanRun()) {
+            openCameraWhenReady = false;
+            return;
+        }
+        if (cameraView != null && cameraView.isInited() && cameraInitAnimation == null) {
+            openCameraWhenReady = false;
+            openCamera(true);
+        }
+    }
 
     private boolean mediaEnabled;
     private boolean videoEnabled;
@@ -1602,7 +1710,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     private void openCameraByClick() {
         if (SharedConfig.inappCamera) {
-            openCamera(true);
+            if (offscreenCameraPolicy() && (cameraView == null || !cameraView.isInited() || cameraInitAnimation != null)) {
+                openCameraWhenReady = true;
+                checkCamera(false);
+                if (cameraView != null) cameraView.initTexture();
+                openPendingCamera();
+            } else {
+                openCamera(true);
+            }
         } else {
             if (parentAlert.delegate != null) {
                 parentAlert.delegate.didPressedButton(0, false, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, 0);
@@ -2550,7 +2665,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             adapter.notifyDataSetChanged();
         }
         if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened) {
-            showCamera();
+            if (offscreenCameraPolicy()) {
+                updateCameraPreviewVisibility();
+            } else {
+                showCamera();
+            }
         }
     }
 
@@ -2832,6 +2951,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (parentAlert.paused || !mediaEnabled || !CameraView.isCameraAllowed()) {
             return;
         }
+        if (offscreenCameraPolicy() && !cameraOpened
+                && (!cameraPreviewCanRun() || !isCameraTileVisible() && !openCameraWhenReady)) return;
         if (cameraView == null) {
             final boolean lazy = !LiteMode.isEnabled(LiteMode.FLAGS_CHAT);
             cameraView = new CameraViewInternal(getContext(), isCameraFrontfaceBeforeEnteringEditMode != null ? isCameraFrontfaceBeforeEnteringEditMode : parentAlert.openWithFrontFaceCamera, lazy);
@@ -2866,10 +2987,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             // right above the sheet
             final ViewGroup root = parentAlert.getContainer();
             root.addView(cameraView, root.indexOfChild(parentAlert.getSheetContainer()) + 1, new FrameLayout.LayoutParams(itemSize, itemSize));
+            final CameraViewInternal initializingView = cameraView;
             cameraView.setDelegate(new CameraView.CameraViewDelegate() {
                 @Override
                 public void onCameraInit() {
-                    if (cameraView == null || cameraView.getCameraSession() == null) {
+                    if (cameraView != initializingView || cameraView.getCameraSession() == null) {
                         // the camera was released (another tab) before it finished opening
                         return;
                     }
@@ -2904,6 +3026,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                                 if (animation.equals(cameraInitAnimation)) {
                                     canSaveCameraPreview = true;
                                     cameraInitAnimation = null;
+                                    openPendingCamera();
                                 }
                             }
 
@@ -2917,11 +3040,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     if (afterCameraInitRunnable != null) {
                         afterCameraInitRunnable.run();
                     }
+                    if (openCameraWhenReady) AndroidUtilities.runOnUIThread(ChatAttachAlertPhotoLayout.this::openPendingCamera);
                 }
             });
 
             cameraView.setAlpha(mediaEnabled ? 1.0f : 0.2f);
             cameraView.setEnabled(mediaEnabled);
+            if (openCameraWhenReady) cameraView.initTexture();
             if (isHidden) {
                 cameraView.setVisibility(GONE);
 
@@ -2947,7 +3072,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public void hideCamera(boolean async) {
-        if (!deviceHasGoodCamera || cameraView == null) {
+        cancelCameraVisibilityWork();
+        openCameraWhenReady = false;
+        if (cameraView == null) {
             return;
         }
         saveLastCameraBitmap();
@@ -3398,6 +3525,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 cameraViewLocation[0] = left;
                 cameraViewLocation[1] = top;
                 applyCameraViewPosition();
+                updateCameraPreviewVisibility();
                 return;
             }
         }
@@ -3416,6 +3544,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         cameraViewLocation[1] = 0;
 
         applyCameraViewPosition();
+        updateCameraPreviewVisibility();
     }
 
     private void applyCameraViewPosition() {
@@ -3937,6 +4066,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onDestroy() {
+        cancelCameraVisibilityWork();
+        openCameraWhenReady = false;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.cameraInitied);
         GalleryStore.getInstance().removeListener(galleryListener);
         // a gallery waiting for the viewer to close must not reach the shared pool from a closed layout
@@ -3946,6 +4077,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onPause() {
+        cancelCameraVisibilityWork();
+        openCameraWhenReady = false;
         if (shutterButton == null) {
             return;
         }
@@ -4174,6 +4307,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onShown() {
         isHidden = false;
+        cameraPreviewPausedForViewer = false;
+        updateCameraPreviewVisibility();
         if (cameraView != null) {
             cameraView.setVisibility(VISIBLE);
         }
@@ -4201,6 +4336,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHide() {
+        cancelCameraVisibilityWork();
+        openCameraWhenReady = false;
         isHidden = true;
         // the preview of the selected photos is still the gallery: the camera only pauses there; another tab releases it
         final boolean releaseCamera = !(parentAlert.getNextAttachLayout() instanceof ChatAttachAlertPhotoLayoutPreview) && !cameraOpened;
@@ -4236,6 +4373,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void pauseCameraPreview() {
+        cameraPreviewPausedForViewer = true;
+        updateCameraPreviewVisibility();
         try {
             if (cameraView != null) {
                 CameraController.getInstance().stopPreview(cameraView.getCameraSessionObject());
@@ -4246,6 +4385,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void resumeCameraPreview() {
+        cameraPreviewPausedForViewer = false;
         try {
             checkCamera(false);
             if (cameraView != null) {
@@ -4275,6 +4415,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public void pauseCamera(boolean pause) {
+        cameraPreviewExternallyPaused = pause;
+        if (pause) {
+            cancelCameraVisibilityWork();
+            openCameraWhenReady = false;
+        }
         if (needCamera && !noCameraPermissions) {
             if (pause) {
                 if (cameraView != null) {
@@ -5401,7 +5546,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             c.restore();
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && cameraView != null) {
                 // no onDescendantInvalidated below O: a new preview frame can't be noticed, so redraw every frame
                 gridView.invalidate();
             }
