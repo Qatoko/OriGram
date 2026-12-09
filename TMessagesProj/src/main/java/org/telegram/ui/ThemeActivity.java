@@ -2006,6 +2006,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (id == NotificationCenter.locationPermissionGranted) {
             if (currentType == THEME_TYPE_NIGHT || autoThemePanel != null && Theme.autoNightScheduleByLocation && Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SCHEDULED) updateSunTime(null, true);
         } else if (id == NotificationCenter.didSetNewWallpapper || id == NotificationCenter.emojiLoaded) {
+            if (id == NotificationCenter.didSetNewWallpapper) {
+                Theme.ThemeInfo activeTheme = Theme.getCurrentTheme();
+                if (themesHorizontalListCell != null) themesHorizontalListCell.refreshThemePreview(activeTheme);
+                if (autoThemePanel != null && autoThemePanel.alternativeThemes != null) {
+                    autoThemePanel.alternativeThemes.refreshThemePreview(activeTheme);
+                }
+            }
             if (listView != null && listView.isAttachedToWindow()) {
                 listView.invalidateViews();
             }

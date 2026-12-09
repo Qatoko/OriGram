@@ -6734,6 +6734,7 @@ public class Theme {
             }
         }
         FileOutputStream stream = null;
+        boolean saved = false;
         try {
             stream = new FileOutputStream(themeInfo.pathToFile);
             if (result.length() == 0 && !(wallpaperToSave instanceof BitmapDrawable) && TextUtils.isEmpty(wallpaperLink)) {
@@ -6780,6 +6781,7 @@ public class Theme {
                 editor.putString("theme", currentDayTheme.getKey());
                 editor.apply();
             }
+            saved = true;
         } catch (Exception e) {
             FileLog.e(e);
         } finally {
@@ -6789,6 +6791,12 @@ public class Theme {
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            }
+        }
+        if (saved && !upload) {
+            themeInfo.previewParsed = false;
+            if (finalSave) {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
             }
         }
         if (finalSave) {
