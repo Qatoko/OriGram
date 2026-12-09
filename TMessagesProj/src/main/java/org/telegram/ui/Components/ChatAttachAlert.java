@@ -7212,6 +7212,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachAlertLayout owner = nextAttachLayout != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         final HeaderSpec spec = owner.getHeaderSpec();
+        simpleActionBar.setPersistentTitleBackground(owner instanceof ChatAttachAlertLocationLayout);
         // the gallery and its preview share the list's place and both have a band: it stays, only its title changes
         final boolean ownerChanged = owner != appliedSpecOwner && !(appliedSpecOwner != null && sharesListPosition(owner, appliedSpecOwner));
         if (header.getAlpha() == 0 && halfShown > 0 && (spec.halfTitle == null || ownerChanged || !owner.usesSimpleHeader())) {
