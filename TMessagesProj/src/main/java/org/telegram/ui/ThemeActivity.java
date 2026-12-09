@@ -4194,11 +4194,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private class AutoThemeModeButton extends TextView implements Theme.Colorable {
             private final int mode;
+            private final boolean fixedChecked;
+            private final boolean toggle;
 
             AutoThemeModeButton(Context context, int mode, int title) {
+                this(context, mode, getString(title), false, false);
+            }
+
+            AutoThemeModeButton(Context context, int mode, CharSequence title, boolean fixedChecked, boolean toggle) {
                 super(context);
                 this.mode = mode;
-                setText(getString(title));
+                this.fixedChecked = fixedChecked;
+                this.toggle = toggle;
+                setText(title);
                 setGravity(Gravity.CENTER);
                 setTextSize(15);
                 setTypeface(AndroidUtilities.bold());
@@ -4211,7 +4219,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
 
             @Override public void updateColors() {
-                boolean checked = Theme.selectedAutoNightType == mode;
+                boolean checked = isChecked();
                 int normal = Theme.getColor(checked ? Theme.key_featuredStickers_addButton
                         : Theme.key_windowBackgroundWhite, getResourceProvider());
                 if (!checked && normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
@@ -4236,11 +4244,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 keys.add(Theme.key_listSelector);
             }
 
+            private boolean isChecked() {
+                return mode >= 0 ? Theme.selectedAutoNightType == mode : fixedChecked;
+            }
+
             @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(info);
-                info.setClassName("android.widget.RadioButton");
-                info.setCheckable(true);
-                info.setChecked(Theme.selectedAutoNightType == mode);
+                info.setClassName(mode >= 0 ? "android.widget.RadioButton" : toggle ? "android.widget.Switch" : "android.widget.Button");
+                info.setCheckable(mode >= 0 || toggle);
+                if (mode >= 0 || toggle) info.setChecked(isChecked());
             }
         }
 
@@ -4285,9 +4297,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             if (mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED) {
                 addHeader(R.string.AutoNightSchedule);
-                TextCheckCell location = new TextCheckCell(context);
-                location.setTextAndCheck(getString(R.string.AutoNightLocation), Theme.autoNightScheduleByLocation, true);
-                setRowBackground(location);
+                AutoThemeModeButton location = new AutoThemeModeButton(context, -1,
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("auto_theme_local_time"),
+                        Theme.autoNightScheduleByLocation, true);
                 details.addView(location, LayoutHelper.createLinear(-1, -2));
                 location.setOnClickListener(v -> {
                     Theme.autoNightScheduleByLocation = !Theme.autoNightScheduleByLocation;
@@ -4304,8 +4316,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     cityRow.setOnClickListener(v -> updateSunTime(null, true));
                     sunInfo = addInfo(getLocationSunString());
                 } else {
-                    addTimeRow(true);
-                    addTimeRow(false);
+                    LinearLayout times = new LinearLayout(context);
+                    times.setOrientation(LinearLayout.HORIZONTAL);
+                    times.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                    details.addView(times, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
+                    addTimeButton(times, true);
+                    times.addView(new View(context), new LinearLayout.LayoutParams(dp(6), 1));
+                    addTimeButton(times, false);
                 }
             } else if (mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC) {
                 AppearanceSlider slider = new AppearanceSlider(context, false, true);
@@ -4375,25 +4392,78 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return String.format("%02d:%02d", minutes / 60, minutes % 60);
         }
 
-        private void addTimeRow(boolean from) {
-            TextSettingsCell row = new TextSettingsCell(context);
+        private void addTimeButton(LinearLayout row, boolean from) {
             int title = from ? R.string.AutoNightFrom : R.string.AutoNightTo;
             int minutes = from ? Theme.autoNightDayStartTime : Theme.autoNightDayEndTime;
-            row.setTextAndValue(getString(title), timeText(minutes), from);
-            setRowBackground(row);
-            details.addView(row, LayoutHelper.createLinear(-1, -2));
-            row.setOnClickListener(v -> {
-                int current = from ? Theme.autoNightDayStartTime : Theme.autoNightDayEndTime;
-                TimePickerDialog dialog = new TimePickerDialog(context, (picker, hour, minute) -> {
-                    int time = hour * 60 + minute;
-                    if (from) Theme.autoNightDayStartTime = time;
-                    else Theme.autoNightDayEndTime = time;
-                    row.setTextAndValue(getString(title), timeText(time), from);
-                    saveAndApply();
-                }, current / 60, current % 60, true);
-                // BaseFragment.showDialog would dismiss the parent sheet.
-                dialog.show();
+            AutoThemeModeButton button = new AutoThemeModeButton(context, -1,
+                    getString(title) + "\n" + timeText(minutes), false, false);
+            row.addView(button, new LinearLayout.LayoutParams(0, -2, 1f));
+            button.setOnClickListener(v -> showTimeSheet(from, button));
+        }
+
+        private void showTimeSheet(boolean from, AutoThemeModeButton button) {
+            int title = from ? R.string.AutoNightFrom : R.string.AutoNightTo;
+            int current = from ? Theme.autoNightDayStartTime : Theme.autoNightDayEndTime;
+            LinearLayout panel = new LinearLayout(context);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(12), dp(12), dp(12), dp(8));
+            PersonalizationHeaderCell header = new PersonalizationHeaderCell(context);
+            header.setText(getString(title));
+            header.getTextView().setGravity(Gravity.CENTER);
+            panel.addView(header, LayoutHelper.createLinear(-1, -2));
+
+            LinearLayout wheels = new LinearLayout(context);
+            wheels.setOrientation(LinearLayout.HORIZONTAL);
+            wheels.setGravity(Gravity.CENTER);
+            wheels.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            panel.addView(wheels, LayoutHelper.createLinear(-1, 150));
+            org.telegram.ui.Components.NumberPicker hours = new org.telegram.ui.Components.NumberPicker(context, 22, getResourceProvider());
+            hours.setMinValue(0);
+            hours.setMaxValue(23);
+            hours.setFormatter(value -> String.format(Locale.getDefault(), "%02d", value));
+            hours.setValue(current / 60);
+            hours.setWrapSelectorWheel(true);
+            org.telegram.ui.Components.NumberPicker minutes = new org.telegram.ui.Components.NumberPicker(context, 22, getResourceProvider());
+            minutes.setMinValue(0);
+            minutes.setMaxValue(59);
+            minutes.setFormatter(value -> String.format(Locale.getDefault(), "%02d", value));
+            minutes.setValue(current % 60);
+            minutes.setWrapSelectorWheel(true);
+            wheels.addView(hours, new LinearLayout.LayoutParams(dp(88), -1));
+            TextView colon = new TextView(context);
+            colon.setText(":");
+            colon.setTextSize(22);
+            colon.setGravity(Gravity.CENTER);
+            ThemeBind.textColor(colon, Theme.key_dialogTextBlack, getResourceProvider());
+            wheels.addView(colon, new LinearLayout.LayoutParams(dp(20), -1));
+            wheels.addView(minutes, new LinearLayout.LayoutParams(dp(88), -1));
+
+            LinearLayout actions = new LinearLayout(context);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            panel.addView(actions, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
+            AutoThemeModeButton cancel = new AutoThemeModeButton(context, -1, getString(R.string.Cancel), false, false);
+            AutoThemeModeButton save = new AutoThemeModeButton(context, -1, getString(R.string.Save), true, false);
+            actions.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
+            actions.addView(new View(context), new LinearLayout.LayoutParams(dp(6), 1));
+            actions.addView(save, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            BottomSheet picker = new BottomSheet.Builder(context, false, getResourceProvider())
+                    .setCustomView(panel).create();
+            picker.setOriGramDragHandle(true);
+            cancel.setOnClickListener(v -> picker.dismiss());
+            save.setOnClickListener(v -> {
+                hours.finishScroll();
+                minutes.finishScroll();
+                int time = hours.getValue() * 60 + minutes.getValue();
+                if (from) Theme.autoNightDayStartTime = time;
+                else Theme.autoNightDayEndTime = time;
+                button.setText(getString(title) + "\n" + timeText(time));
+                picker.dismiss();
+                saveAndApply();
             });
+            // Direct show keeps the auto-theme sheet underneath, unlike BaseFragment.showDialog.
+            picker.show();
         }
 
         private void refreshLocation() {

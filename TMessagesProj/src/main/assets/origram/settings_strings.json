@@ -38,7 +38,8 @@
     "debug_hold": "Hold the version to open debug settings",
     "remember_folder_scroll": "Remember folder scroll position",
     "optimization": "Optimization",
-    "recording": "Recording"
+    "recording": "Recording",
+    "auto_theme_local_time": "Local time"
   },
   "ru": {
     "section_interface": "Интерфейс и контент",
@@ -79,7 +80,8 @@
     "debug_hold": "Удерживайте версию для открытия отладки",
     "remember_folder_scroll": "Сохранять позицию в папках",
     "optimization": "Оптимизация",
-    "recording": "Запись"
+    "recording": "Запись",
+    "auto_theme_local_time": "Местное время"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -120,7 +122,8 @@
     "debug_hold": "اضغط مطولًا على الإصدار لفتح إعدادات التصحيح",
     "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات",
     "optimization": "التحسين",
-    "recording": "التسجيل"
+    "recording": "التسجيل",
+    "auto_theme_local_time": "التوقيت المحلي"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -161,7 +164,8 @@
     "debug_hold": "Version gedrückt halten, um die Debug-Einstellungen zu öffnen",
     "remember_folder_scroll": "Scrollposition in Ordnern merken",
     "optimization": "Optimierung",
-    "recording": "Aufnahme"
+    "recording": "Aufnahme",
+    "auto_theme_local_time": "Ortszeit"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -202,7 +206,8 @@
     "debug_hold": "Mantén pulsada la versión para abrir la depuración",
     "remember_folder_scroll": "Recordar posición en carpetas",
     "optimization": "Optimización",
-    "recording": "Grabación"
+    "recording": "Grabación",
+    "auto_theme_local_time": "Hora local"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -243,7 +248,8 @@
     "debug_hold": "Tieni premuta la versione per aprire il debug",
     "remember_folder_scroll": "Ricorda la posizione nelle cartelle",
     "optimization": "Ottimizzazione",
-    "recording": "Registrazione"
+    "recording": "Registrazione",
+    "auto_theme_local_time": "Ora locale"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -284,7 +290,8 @@
     "debug_hold": "Houd de versie ingedrukt voor foutopsporing",
     "remember_folder_scroll": "Scrollpositie in mappen onthouden",
     "optimization": "Optimalisatie",
-    "recording": "Opname"
+    "recording": "Opname",
+    "auto_theme_local_time": "Lokale tijd"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -325,7 +332,8 @@
     "debug_hold": "Pressione a versão para abrir a depuração",
     "remember_folder_scroll": "Lembrar posição nas pastas",
     "optimization": "Otimização",
-    "recording": "Gravação"
+    "recording": "Gravação",
+    "auto_theme_local_time": "Hora local"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -366,7 +374,8 @@
     "debug_hold": "버전을 길게 눌러 디버그 설정 열기",
     "remember_folder_scroll": "폴더 스크롤 위치 기억",
     "optimization": "최적화",
-    "recording": "녹음·녹화"
+    "recording": "녹음·녹화",
+    "auto_theme_local_time": "현지 시간"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -407,7 +416,8 @@
     "debug_hold": "Утримуйте версію, щоб відкрити налагодження",
     "remember_folder_scroll": "Зберігати позицію в папках",
     "optimization": "Оптимізація",
-    "recording": "Запис"
+    "recording": "Запис",
+    "auto_theme_local_time": "Місцевий час"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -448,7 +458,8 @@
     "debug_hold": "Maintenez la version pour ouvrir le débogage",
     "remember_folder_scroll": "Mémoriser la position dans les dossiers",
     "optimization": "Optimisation",
-    "recording": "Enregistrement"
+    "recording": "Enregistrement",
+    "auto_theme_local_time": "Heure locale"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -489,7 +500,8 @@
     "debug_hold": "Hata ayıklamayı açmak için sürüme basılı tutun",
     "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla",
     "optimization": "Optimizasyon",
-    "recording": "Kayıt"
+    "recording": "Kayıt",
+    "auto_theme_local_time": "Yerel saat"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -530,7 +542,8 @@
     "debug_hold": "برای باز کردن اشکال‌زدایی، نسخه را نگه دارید",
     "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها",
     "optimization": "بهینه‌سازی",
-    "recording": "ضبط"
+    "recording": "ضبط",
+    "auto_theme_local_time": "زمان محلی"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -571,7 +584,8 @@
     "debug_hold": "לחצו לחיצה ארוכה על הגרסה לפתיחת ניפוי שגיאות",
     "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות",
     "optimization": "מיטוב",
-    "recording": "הקלטה"
+    "recording": "הקלטה",
+    "auto_theme_local_time": "זמן מקומי"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -612,7 +626,8 @@
     "debug_hold": "バージョンを長押ししてデバッグ設定を開く",
     "remember_folder_scroll": "フォルダーのスクロール位置を記憶",
     "optimization": "最適化",
-    "recording": "録音・録画"
+    "recording": "録音・録画",
+    "auto_theme_local_time": "現地時間"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -653,7 +668,8 @@
     "debug_hold": "长按版本号打开调试设置",
     "remember_folder_scroll": "记住文件夹滚动位置",
     "optimization": "优化",
-    "recording": "录制"
+    "recording": "录制",
+    "auto_theme_local_time": "当地时间"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -694,7 +710,8 @@
     "debug_hold": "長按版本號開啟偵錯設定",
     "remember_folder_scroll": "記住資料夾捲動位置",
     "optimization": "最佳化",
-    "recording": "錄製"
+    "recording": "錄製",
+    "auto_theme_local_time": "當地時間"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -735,7 +752,8 @@
     "debug_hold": "Przytrzymaj wersję, aby otworzyć debugowanie",
     "remember_folder_scroll": "Zapamiętuj pozycję w folderach",
     "optimization": "Optymalizacja",
-    "recording": "Nagrywanie"
+    "recording": "Nagrywanie",
+    "auto_theme_local_time": "Czas lokalny"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -776,7 +794,8 @@
     "debug_hold": "Tekan lama versi untuk membuka debug",
     "remember_folder_scroll": "Ingat posisi gulir dalam folder",
     "optimization": "Optimasi",
-    "recording": "Perekaman"
+    "recording": "Perekaman",
+    "auto_theme_local_time": "Waktu setempat"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -817,7 +836,8 @@
     "debug_hold": "Tekan lama versi untuk membuka nyahpepijat",
     "remember_folder_scroll": "Ingat kedudukan tatal dalam folder",
     "optimization": "Pengoptimuman",
-    "recording": "Rakaman"
+    "recording": "Rakaman",
+    "auto_theme_local_time": "Waktu tempatan"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -858,7 +878,8 @@
     "debug_hold": "Nhấn giữ phiên bản để mở gỡ lỗi",
     "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục",
     "optimization": "Tối ưu hóa",
-    "recording": "Ghi âm, hình"
+    "recording": "Ghi âm, hình",
+    "auto_theme_local_time": "Giờ địa phương"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -899,7 +920,8 @@
     "debug_hold": "Avaa virheenkorjaus painamalla versiota pitkään",
     "remember_folder_scroll": "Muista kansioiden vierityskohta",
     "optimization": "Optimointi",
-    "recording": "Tallennus"
+    "recording": "Tallennus",
+    "auto_theme_local_time": "Paikallinen aika"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -940,7 +962,8 @@
     "debug_hold": "Håll ned versionen för att öppna felsökning",
     "remember_folder_scroll": "Kom ihåg rullningsposition i mappar",
     "optimization": "Optimering",
-    "recording": "Inspelning"
+    "recording": "Inspelning",
+    "auto_theme_local_time": "Lokal tid"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -981,7 +1004,8 @@
     "debug_hold": "Podržením verze otevřete ladění",
     "remember_folder_scroll": "Pamatovat pozici posunu ve složkách",
     "optimization": "Optimalizace",
-    "recording": "Nahrávání"
+    "recording": "Nahrávání",
+    "auto_theme_local_time": "Místní čas"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1022,7 +1046,8 @@
     "debug_hold": "Ține apăsată versiunea pentru depanare",
     "remember_folder_scroll": "Memorează poziția în dosare",
     "optimization": "Optimizare",
-    "recording": "Înregistrare"
+    "recording": "Înregistrare",
+    "auto_theme_local_time": "Ora locală"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1063,7 +1088,8 @@
     "debug_hold": "Nosozliklarni tuzatish sozlamalari uchun versiyani bosib turing",
     "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish",
     "optimization": "Optimallashtirish",
-    "recording": "Yozib olish"
+    "recording": "Yozib olish",
+    "auto_theme_local_time": "Mahalliy vaqt"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1104,7 +1130,8 @@
     "debug_hold": "Жөндеу баптауларын ашу үшін нұсқаны басып тұрыңыз",
     "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау",
     "optimization": "Оңтайландыру",
-    "recording": "Жазу"
+    "recording": "Жазу",
+    "auto_theme_local_time": "Жергілікті уақыт"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1145,7 +1172,8 @@
     "debug_hold": "Утрымлівайце версію, каб адкрыць адладку",
     "remember_folder_scroll": "Захоўваць пазіцыю ў папках",
     "optimization": "Аптымізацыя",
-    "recording": "Запіс"
+    "recording": "Запіс",
+    "auto_theme_local_time": "Мясцовы час"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1186,7 +1214,8 @@
     "debug_hold": "Mantén premuda la versió per obrir la depuració",
     "remember_folder_scroll": "Recorda la posició a les carpetes",
     "optimization": "Optimització",
-    "recording": "Enregistrament"
+    "recording": "Enregistrament",
+    "auto_theme_local_time": "Hora local"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1227,7 +1256,8 @@
     "debug_hold": "Držite verziju za otvaranje postavki otklanjanja pogrešaka",
     "remember_folder_scroll": "Pamti položaj pomicanja u mapama",
     "optimization": "Optimizacija",
-    "recording": "Snimanje"
+    "recording": "Snimanje",
+    "auto_theme_local_time": "Lokalno vrijeme"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1268,7 +1298,8 @@
     "debug_hold": "Pindutin nang matagal ang bersyon para sa debug",
     "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder",
     "optimization": "Pag-optimize",
-    "recording": "Pagre-record"
+    "recording": "Pagre-record",
+    "auto_theme_local_time": "Lokal na oras"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1309,7 +1340,8 @@
     "debug_hold": "Tartsa lenyomva a verziót a hibakereséshez",
     "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése",
     "optimization": "Optimalizálás",
-    "recording": "Felvétel"
+    "recording": "Felvétel",
+    "auto_theme_local_time": "Helyi idő"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1350,7 +1382,8 @@
     "debug_hold": "Coinnigh an leagan brúite chun dífhabhtú a oscailt",
     "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin",
     "optimization": "Barrfheabhsú",
-    "recording": "Taifeadadh"
+    "recording": "Taifeadadh",
+    "auto_theme_local_time": "Am áitiúil"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1391,7 +1424,8 @@
     "debug_hold": "Hold inne versjonen for å åpne feilsøking",
     "remember_folder_scroll": "Husk rulleposisjon i mapper",
     "optimization": "Optimalisering",
-    "recording": "Opptak"
+    "recording": "Opptak",
+    "auto_theme_local_time": "Lokal tid"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1432,7 +1466,8 @@
     "debug_hold": "Задржите верзију за отварање отклањања грешака",
     "remember_folder_scroll": "Памти положај померања у фасциклама",
     "optimization": "Оптимизација",
-    "recording": "Снимање"
+    "recording": "Снимање",
+    "auto_theme_local_time": "Локално време"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1473,7 +1508,8 @@
     "debug_hold": "Podržaním verzie otvoríte ladenie",
     "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch",
     "optimization": "Optimalizácia",
-    "recording": "Nahrávanie"
+    "recording": "Nahrávanie",
+    "auto_theme_local_time": "Miestny čas"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1514,6 +1550,7 @@
     "debug_hold": "பிழைத்திருத்த அமைப்புகளைத் திறக்க பதிப்பை அழுத்திப் பிடிக்கவும்",
     "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்",
     "optimization": "மேம்படுத்தல்",
-    "recording": "பதிவு"
+    "recording": "பதிவு",
+    "auto_theme_local_time": "உள்ளூர் நேரம்"
   }
 }
