@@ -713,7 +713,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int naturalHeight = -1;
 
         ChatAppearancePreview(Context context) {
-            super(context, ThemeActivity.this.parentLayout, 0);
+            super(context, ThemeActivity.this.parentLayout, 0, 0, null, true);
         }
 
         @Override

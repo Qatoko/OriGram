@@ -12228,4 +12228,7 @@
     <string name="OriGramUpdateInstall">Update</string>
     <string name="OriGramShowSeconds">Show seconds</string>
     <string name="OriGramChatAppearance">Chats</string>
+    <string name="OriGramPreviewQuestion">Where do we start? 👀</string>
+    <string name="OriGramPreviewAnswer">With a clean sheet!</string>
+    <string name="OriGramPreviewPunchline">Sorry, I already wiped with it 😔</string>
 </resources>

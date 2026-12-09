@@ -45,6 +45,8 @@ import org.telegram.ui.Components.Reactions.ReactionsEffectOverlay;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Stories.recorder.StoryEntry;
 
+import java.util.Calendar;
+
 public class ThemePreviewMessagesCell extends LinearLayout {
 
     public final static int TYPE_REACTIONS_DOUBLE_TAP = 2;
@@ -86,8 +88,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         this(context, layout, type, dialogId, null);
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     public ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider) {
+        this(context, layout, type, dialogId, resourcesProvider, false);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    protected ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, boolean oriGramAppearance) {
         super(context);
         this.type = type;
         int currentAccount = UserConfig.selectedAccount;
@@ -100,6 +106,21 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         shadowDrawable = Theme.getThemedDrawableByKey(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow, resourcesProvider);
 
         int date = (int) (System.currentTimeMillis() / 1000) - 60 * 60;
+        int incomingDate = date + 60;
+        int outgoingDate = date + 960;
+        if (oriGramAppearance) {
+            // Fixed local clock times: October 24 and November 11, origami days.
+            Calendar clock = Calendar.getInstance();
+            clock.set(Calendar.HOUR_OF_DAY, 10);
+            clock.set(Calendar.MINUTE, 24);
+            clock.set(Calendar.SECOND, 11);
+            clock.set(Calendar.MILLISECOND, 0);
+            incomingDate = (int) (clock.getTimeInMillis() / 1000);
+            clock.set(Calendar.HOUR_OF_DAY, 11);
+            clock.set(Calendar.MINUTE, 11);
+            clock.set(Calendar.SECOND, 24);
+            outgoingDate = (int) (clock.getTimeInMillis() / 1000);
+        }
 
         MessageObject message1 = null;
         MessageObject message2 = null;
@@ -188,7 +209,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message1.overrideLinkEmoji = 0;
         } else {
             TLRPC.Message message = new TLRPC.TL_message();
-            if (type == 0) {
+            if (oriGramAppearance) {
+                message.message = LocaleController.getString(R.string.OriGramPreviewQuestion);
+            } else if (type == 0) {
                 message.message = LocaleController.getString(R.string.FontSizePreviewReply);
             } else {
                 message.message = LocaleController.getString(R.string.NewThemePreviewReply);
@@ -212,10 +235,15 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.out = true;
             message.peer_id = new TLRPC.TL_peerUser();
             message.peer_id.user_id = 0;
+            if (oriGramAppearance) {
+                message.date = incomingDate - 60;
+            }
             MessageObject replyMessageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
 
             message = new TLRPC.TL_message();
-            if (type == 0) {
+            if (oriGramAppearance) {
+                message.message = LocaleController.getString(R.string.OriGramPreviewPunchline);
+            } else if (type == 0) {
                 message.message = LocaleController.getString(R.string.FontSizePreviewLine2);
             } else {
                 String text = LocaleController.getString(R.string.NewThemePreviewLine3);
@@ -242,7 +270,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 entity.document_id = 5373141891321699086L;
                 message.entities.add(entity);
             }
-            message.date = date + 960;
+            message.date = outgoingDate;
             message.dialog_id = 1;
             message.flags = 259;
             message.from_id = new TLRPC.TL_peerUser();
@@ -259,12 +287,14 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message1.eventId = 1;
 
             message = new TLRPC.TL_message();
-            if (type == 0) {
+            if (oriGramAppearance) {
+                message.message = LocaleController.getString(R.string.OriGramPreviewAnswer);
+            } else if (type == 0) {
                 message.message = LocaleController.getString(R.string.FontSizePreviewLine1);
             } else {
                 message.message = LocaleController.getString(R.string.NewThemePreviewLine1);
             }
-            message.date = date + 60;
+            message.date = incomingDate;
             message.dialog_id = 1;
             message.flags = 257 + 8;
             message.from_id = new TLRPC.TL_peerUser();
