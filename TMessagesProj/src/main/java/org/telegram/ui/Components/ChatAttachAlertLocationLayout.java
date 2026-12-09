@@ -243,8 +243,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public void onSearchExpand() {
                 searching = true;
-                parentAlert.simpleActionBar.setLeftGlassAnchor(null);
-                parentAlert.invalidateHeaderSpec();
                 parentAlert.makeFocusable(searchItem.getSearchField(), true);
             }
 
@@ -252,10 +250,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             public void onSearchCollapse() {
                 searching = false;
                 searchWas = false;
-                if (headerOwned) {
-                    parentAlert.simpleActionBar.setLeftGlassAnchor(mapTypeButton);
-                    parentAlert.invalidateHeaderSpec();
-                }
                 searchAdapter.searchDelayed(null);
                 updateEmptyView();
 
@@ -282,8 +276,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     if (otherItem != null) {
                         otherItem.setVisibility(GONE);
                     }
-                    listView.setVisibility(GONE);
-                    mapViewClip.setVisibility(GONE);
+                    // Keep the map and its backing list measured while results cover them.
+                    listView.setVisibility(INVISIBLE);
+                    mapViewClip.setVisibility(INVISIBLE);
                     updateMapSnapshotRunning();
                     if (searchListView.getAdapter() != searchAdapter) {
                         searchListView.setAdapter(searchAdapter);
@@ -508,18 +503,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 if (!scrolling && forceUpdate != null) {
                     forceUpdate = null;
                 }
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    int offset = parentAlert.getSheetHeaderOffset();
-                    int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
-                    int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
-                    if (top + backgroundPaddingTop < parentAlert.getHeaderRowHeight()) {
-                        // close to the top: pulled up all the way
-                        RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForAdapterPosition(0);
-                        if (holder != null && holder.itemView.getTop() > 0) {
-                            listView.smoothScrollBy(0, holder.itemView.getTop());
-                        }
-                    }
-                }
+                // The location sheet may rest at any height, including just below its upper stop.
             }
 
             @Override
@@ -836,7 +820,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         searchItem.setVisibility(owned && !parentAlert.isBizLocationPicker ? VISIBLE : GONE);
         mapTypeButton.setVisibility(owned ? VISIBLE : GONE);
         if (owned) {
-            parentAlert.simpleActionBar.setLeftGlassAnchor(searching ? null : mapTypeButton);
+            parentAlert.simpleActionBar.setLeftGlassAnchor(mapTypeButton);
         } else {
             parentAlert.simpleActionBar.setLeftGlassAnchor(null);
         }
@@ -1062,11 +1046,50 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         return getListTopPadding() + getButtonsHideOffset();
     }
 
+    private int normalListPadding = -1;
+    private boolean headerDragging;
+    private float headerDragY;
+
+    /** Drag the handle or the center of the header, never either action button. */
+    boolean onHeaderDrag(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
+                final float x = event.getX();
+                final float y = event.getY();
+                headerDragging = !searching && !parentAlert.simpleActionBar.isSearchFieldVisible()
+                        && y >= metrics.sheetTop && y <= metrics.headerRowTop + metrics.headerRowHeight
+                        && (y < metrics.headerRowTop || x >= metrics.columnLeft + dp(60) && x <= metrics.columnRight - dp(60));
+                if (headerDragging) {
+                    headerDragY = event.getRawY();
+                    listView.stopScroll();
+                }
+                return headerDragging;
+            case MotionEvent.ACTION_MOVE:
+                if (!headerDragging) return false;
+                final float dy = headerDragY - event.getRawY();
+                final int delta = (int) dy;
+                if (delta != 0) {
+                    listView.scrollBy(0, delta);
+                    headerDragY -= delta;
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                final boolean handled = headerDragging;
+                headerDragging = false;
+                return handled;
+            default:
+                return headerDragging;
+        }
+    }
+
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
         int padding;
         if (parentAlert.simpleActionBar.isSearchFieldVisible() || parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
-            padding = 0;
+            // Preserve the sheet's geometry while the search keyboard opens and closes.
+            padding = normalListPadding >= 0 ? normalListPadding : listView.getPaddingTop();
             parentAlert.setAllowNestedScroll(false);
         } else {
             if (parentAlert.isLandscapeSheet()) {
@@ -1078,6 +1101,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             if (padding < 0) {
                 padding = 0;
             }
+            normalListPadding = padding;
             parentAlert.setAllowNestedScroll(true);
         }
         // the list ends over the navigation bar, the cards keep over the tabs themselves (getBottomInset); the room to
@@ -1454,6 +1478,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public void onSheetMetricsChanged(@NonNull AttachSheetMetrics metrics) {
         sheetRound = metrics.round;
+        if (searchListView != null) {
+            searchListView.setTranslationY(Math.max(0, metrics.sheetTop - metrics.insetTop - parentAlert.getLocationSheetTopInset()));
+        }
         positionMap();
     }
 
@@ -1462,7 +1489,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
      * screen, under the cards and the tabs; its camera centered between the top of the sheet's content and the cards.
      */
     private void positionMap() {
-        if (mapView == null || mapViewClip == null || listView == null) {
+        if (mapView == null || mapViewClip == null || listView == null || searching && searchWas && searchListView.getVisibility() == VISIBLE) {
             return;
         }
         final RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(0);
