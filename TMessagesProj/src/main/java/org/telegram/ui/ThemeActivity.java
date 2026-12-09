@@ -4494,7 +4494,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
             // WRAP_CONTENT lets the sheet shrink when disabled. AT_MOST from BottomSheet
             // caps it on shorter displays; nested scrolling handles the remaining content.
-            androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(context);
+            androidx.core.widget.NestedScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedNestedScrollView(context);
             scroll.setFillViewport(false);
             scroll.setVerticalScrollBarEnabled(false);
             content = new LinearLayout(context);
