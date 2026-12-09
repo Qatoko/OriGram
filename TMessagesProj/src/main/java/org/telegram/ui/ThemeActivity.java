@@ -3074,6 +3074,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onResume() {
         super.onResume();
+        if (autoThemePanel != null && autoThemePanel.awaitingLocationSettings) {
+            autoThemePanel.awaitingLocationSettings = false;
+            if (hasAutoThemeLocationPermission()) autoThemePanel.setLocationSchedule(true);
+        }
         if (listAdapter != null) {
             updateRows(true);
         }
@@ -4382,6 +4386,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private AutoThemePanel autoThemePanel;
+    private static final int AUTO_THEME_LOCATION_PERMISSION = 19731;
+
+    private boolean hasAutoThemeLocationPermission() {
+        Activity activity = getParentActivity();
+        return Build.VERSION.SDK_INT < 23 || activity != null
+                && activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+        if (requestCode == AUTO_THEME_LOCATION_PERMISSION && autoThemePanel != null) {
+            autoThemePanel.onLocationPermissionResult();
+        }
+    }
 
     private void showAutoThemeSheet() {
         if (getParentActivity() == null) return;
@@ -4419,6 +4438,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private android.widget.HorizontalScrollView accentScroll;
         private LinearLayout accentSwatches;
         private Theme.ThemeInfo renderedAccentTheme;
+        private boolean awaitingLocationPermission;
+        private boolean awaitingLocationSettings;
 
         AutoThemePanel(Context context) {
             this.context = context;
@@ -4592,11 +4613,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         Theme.autoNightScheduleByLocation, true);
                 details.addView(location, LayoutHelper.createLinear(-1, -2));
                 location.setOnClickListener(v -> {
-                    Theme.autoNightScheduleByLocation = !Theme.autoNightScheduleByLocation;
-                    rebuildDetails(true);
-                    saveAndApply();
-                    if (Theme.autoNightScheduleByLocation) updateSunTime(null, true);
-                    else stopLocationUpdate();
+                    if (!hasAutoThemeLocationPermission()) {
+                        requestLocationPermission();
+                        return;
+                    }
+                    setLocationSchedule(!Theme.autoNightScheduleByLocation);
                 });
                 if (Theme.autoNightScheduleByLocation) {
                     cityRow = new TextSettingsCell(context);
@@ -4622,6 +4643,52 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             refreshAlternativeThemes();
         }
 
+        private void setLocationSchedule(boolean enabled) {
+            if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_SCHEDULED) return;
+            Theme.autoNightScheduleByLocation = enabled;
+            rebuildDetails(true);
+            Theme.saveAutoNightThemeConfig();
+            if (enabled) updateSunTime(null, true);
+            else stopLocationUpdate();
+            saveAndApply();
+        }
+
+        private void requestLocationPermission() {
+            Activity activity = getParentActivity();
+            if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission) return;
+            awaitingLocationPermission = true;
+            activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION}, AUTO_THEME_LOCATION_PERMISSION);
+        }
+
+        private void onLocationPermissionResult() {
+            if (!awaitingLocationPermission) return;
+            awaitingLocationPermission = false;
+            if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_SCHEDULED) return;
+            if (hasAutoThemeLocationPermission()) {
+                setLocationSchedule(true);
+                return;
+            }
+            Activity activity = getParentActivity();
+            if (activity == null || Build.VERSION.SDK_INT < 23
+                    || activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) return;
+            new AlertDialog.Builder(activity)
+                    .setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText("auto_theme_local_time"))
+                    .setMessage(getString(R.string.AutoNightLocation))
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialog, which) -> {
+                        try {
+                            awaitingLocationSettings = true;
+                            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:" + activity.getPackageName()));
+                            activity.startActivity(intent);
+                        } catch (Exception e) {
+                            awaitingLocationSettings = false;
+                            FileLog.e(e);
+                        }
+                    }).create().show();
+        }
+
         private void refreshAlternativeThemes() {
             if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE) return;
             ArrayList<Theme.ThemeInfo> defaults = new ArrayList<>();
@@ -4644,6 +4711,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             HeaderCell header = new PersonalizationHeaderCell(context);
             header.setText(getString(R.string.OriGramAlternativeTheme));
             header.getTextView().setGravity(Gravity.CENTER);
+            header.setHeight(24);
             alternativeSection.addView(header, LayoutHelper.createLinear(-1, -2));
             ThemesHorizontalListCell themes = new ThemesHorizontalListCell(context, ThemeActivity.this,
                     THEME_TYPE_NIGHT, defaults, custom) {
