@@ -4,258 +4,295 @@
     "map_style": "Map style",
     "auto_theme_geo": "By location",
     "auto_theme_geo_manual": "Set location manually",
-    "choose_location": "Choose location"
+    "choose_location": "Choose location",
+    "choose_media": "Choose media"
   },
   "ru": {
     "map_style_auto": "По теме приложения",
     "map_style": "Стиль карты",
     "auto_theme_geo": "По геопозиции",
     "auto_theme_geo_manual": "Указать гео вручную",
-    "choose_location": "Выберите геопозицию"
+    "choose_location": "Выберите геопозицию",
+    "choose_media": "Выберите медиафайлы"
   },
   "ar": {
     "map_style_auto": "حسب سمة التطبيق",
     "map_style": "نمط الخريطة",
     "auto_theme_geo": "حسب الموقع",
     "auto_theme_geo_manual": "تحديد الموقع يدويًا",
-    "choose_location": "اختر الموقع"
+    "choose_location": "اختر الموقع",
+    "choose_media": "اختر الوسائط"
   },
   "de": {
     "map_style_auto": "Wie App-Design",
     "map_style": "Kartenstil",
     "auto_theme_geo": "Nach Standort",
     "auto_theme_geo_manual": "Standort manuell festlegen",
-    "choose_location": "Standort auswählen"
+    "choose_location": "Standort auswählen",
+    "choose_media": "Medien auswählen"
   },
   "es": {
     "map_style_auto": "Según el tema de la app",
     "map_style": "Estilo del mapa",
     "auto_theme_geo": "Por ubicación",
     "auto_theme_geo_manual": "Indicar ubicación manualmente",
-    "choose_location": "Elige una ubicación"
+    "choose_location": "Elige una ubicación",
+    "choose_media": "Selecciona archivos multimedia"
   },
   "it": {
     "map_style_auto": "Come il tema dell’app",
     "map_style": "Stile mappa",
     "auto_theme_geo": "In base alla posizione",
     "auto_theme_geo_manual": "Imposta posizione manualmente",
-    "choose_location": "Scegli una posizione"
+    "choose_location": "Scegli una posizione",
+    "choose_media": "Scegli i media"
   },
   "nl": {
     "map_style_auto": "Volgens app-thema",
     "map_style": "Kaartstijl",
     "auto_theme_geo": "Op basis van locatie",
     "auto_theme_geo_manual": "Locatie handmatig instellen",
-    "choose_location": "Kies een locatie"
+    "choose_location": "Kies een locatie",
+    "choose_media": "Kies media"
   },
   "pt": {
     "map_style_auto": "Seguir tema do app",
     "map_style": "Estilo do mapa",
     "auto_theme_geo": "Por localização",
     "auto_theme_geo_manual": "Definir localização manualmente",
-    "choose_location": "Escolha uma localização"
+    "choose_location": "Escolha uma localização",
+    "choose_media": "Escolha mídias"
   },
   "ko": {
     "map_style_auto": "앱 테마 따르기",
     "map_style": "지도 스타일",
     "auto_theme_geo": "위치 기준",
     "auto_theme_geo_manual": "위치 직접 지정",
-    "choose_location": "위치 선택"
+    "choose_location": "위치 선택",
+    "choose_media": "미디어 선택"
   },
   "uk": {
     "map_style_auto": "За темою застосунку",
     "map_style": "Стиль мапи",
     "auto_theme_geo": "За геопозицією",
     "auto_theme_geo_manual": "Вказати геопозицію вручну",
-    "choose_location": "Виберіть геопозицію"
+    "choose_location": "Виберіть геопозицію",
+    "choose_media": "Виберіть медіафайли"
   },
   "fr": {
     "map_style_auto": "Suivre le thème de l’application",
     "map_style": "Style de carte",
     "auto_theme_geo": "Selon la position",
     "auto_theme_geo_manual": "Définir la position manuellement",
-    "choose_location": "Choisissez un lieu"
+    "choose_location": "Choisissez un lieu",
+    "choose_media": "Choisissez des médias"
   },
   "tr": {
     "map_style_auto": "Uygulama temasını izle",
     "map_style": "Harita stili",
     "auto_theme_geo": "Konuma göre",
     "auto_theme_geo_manual": "Konumu elle seç",
-    "choose_location": "Konum seçin"
+    "choose_location": "Konum seçin",
+    "choose_media": "Medya seçin"
   },
   "fa": {
     "map_style_auto": "مطابق پوسته برنامه",
     "map_style": "سبک نقشه",
     "auto_theme_geo": "بر اساس موقعیت",
     "auto_theme_geo_manual": "تعیین دستی موقعیت",
-    "choose_location": "مکان را انتخاب کنید"
+    "choose_location": "مکان را انتخاب کنید",
+    "choose_media": "رسانه را انتخاب کنید"
   },
   "he": {
     "map_style_auto": "לפי ערכת הנושא של היישום",
     "map_style": "סגנון מפה",
     "auto_theme_geo": "לפי מיקום",
     "auto_theme_geo_manual": "הגדרת מיקום ידנית",
-    "choose_location": "בחר מיקום"
+    "choose_location": "בחר מיקום",
+    "choose_media": "בחר מדיה"
   },
   "ja": {
     "map_style_auto": "アプリのテーマに合わせる",
     "map_style": "地図スタイル",
     "auto_theme_geo": "位置情報に基づく",
     "auto_theme_geo_manual": "位置を手動で指定",
-    "choose_location": "位置情報を選択"
+    "choose_location": "位置情報を選択",
+    "choose_media": "メディアを選択"
   },
   "zh": {
     "map_style_auto": "跟随应用主题",
     "map_style": "地图样式",
     "auto_theme_geo": "按地理位置",
     "auto_theme_geo_manual": "手动设置位置",
-    "choose_location": "选择位置"
+    "choose_location": "选择位置",
+    "choose_media": "选择媒体"
   },
   "zh_tw": {
     "map_style_auto": "跟隨應用程式主題",
     "map_style": "地圖樣式",
     "auto_theme_geo": "依地理位置",
     "auto_theme_geo_manual": "手動設定位置",
-    "choose_location": "選擇位置"
+    "choose_location": "選擇位置",
+    "choose_media": "選擇媒體"
   },
   "pl": {
     "map_style_auto": "Zgodnie z motywem aplikacji",
     "map_style": "Styl mapy",
     "auto_theme_geo": "Według lokalizacji",
     "auto_theme_geo_manual": "Ustaw lokalizację ręcznie",
-    "choose_location": "Wybierz lokalizację"
+    "choose_location": "Wybierz lokalizację",
+    "choose_media": "Wybierz multimedia"
   },
   "id": {
     "map_style_auto": "Ikuti tema aplikasi",
     "map_style": "Gaya peta",
     "auto_theme_geo": "Berdasarkan lokasi",
     "auto_theme_geo_manual": "Atur lokasi secara manual",
-    "choose_location": "Pilih lokasi"
+    "choose_location": "Pilih lokasi",
+    "choose_media": "Pilih media"
   },
   "ms": {
     "map_style_auto": "Ikut tema aplikasi",
     "map_style": "Gaya peta",
     "auto_theme_geo": "Mengikut lokasi",
     "auto_theme_geo_manual": "Tetapkan lokasi secara manual",
-    "choose_location": "Pilih lokasi"
+    "choose_location": "Pilih lokasi",
+    "choose_media": "Pilih media"
   },
   "vi": {
     "map_style_auto": "Theo giao diện ứng dụng",
     "map_style": "Kiểu bản đồ",
     "auto_theme_geo": "Theo vị trí",
     "auto_theme_geo_manual": "Chọn vị trí thủ công",
-    "choose_location": "Chọn vị trí"
+    "choose_location": "Chọn vị trí",
+    "choose_media": "Chọn phương tiện"
   },
   "fi": {
     "map_style_auto": "Sovelluksen teeman mukaan",
     "map_style": "Karttatyyli",
     "auto_theme_geo": "Sijainnin mukaan",
     "auto_theme_geo_manual": "Aseta sijainti käsin",
-    "choose_location": "Valitse sijainti"
+    "choose_location": "Valitse sijainti",
+    "choose_media": "Valitse media"
   },
   "sv": {
     "map_style_auto": "Följ appens tema",
     "map_style": "Kartstil",
     "auto_theme_geo": "Efter plats",
     "auto_theme_geo_manual": "Ange plats manuellt",
-    "choose_location": "Välj plats"
+    "choose_location": "Välj plats",
+    "choose_media": "Välj media"
   },
   "cs": {
     "map_style_auto": "Podle motivu aplikace",
     "map_style": "Styl mapy",
     "auto_theme_geo": "Podle polohy",
     "auto_theme_geo_manual": "Zadat polohu ručně",
-    "choose_location": "Vyberte polohu"
+    "choose_location": "Vyberte polohu",
+    "choose_media": "Vyberte média"
   },
   "ro": {
     "map_style_auto": "Urmează tema aplicației",
     "map_style": "Stilul hărții",
     "auto_theme_geo": "După locație",
     "auto_theme_geo_manual": "Setează locația manual",
-    "choose_location": "Alegeți locația"
+    "choose_location": "Alegeți locația",
+    "choose_media": "Alegeți fișiere media"
   },
   "uz": {
     "map_style_auto": "Ilova mavzusiga mos",
     "map_style": "Xarita uslubi",
     "auto_theme_geo": "Joylashuv bo‘yicha",
     "auto_theme_geo_manual": "Joylashuvni qo‘lda belgilash",
-    "choose_location": "Joylashuvni tanlang"
+    "choose_location": "Joylashuvni tanlang",
+    "choose_media": "Mediafayllarni tanlang"
   },
   "kk": {
     "map_style_auto": "Қолданба тақырыбына сай",
     "map_style": "Карта стилі",
     "auto_theme_geo": "Геолокация бойынша",
     "auto_theme_geo_manual": "Орналасуды қолмен көрсету",
-    "choose_location": "Орналасқан жерді таңдаңыз"
+    "choose_location": "Орналасқан жерді таңдаңыз",
+    "choose_media": "Медиафайлдарды таңдаңыз"
   },
   "be": {
     "map_style_auto": "Паводле тэмы праграмы",
     "map_style": "Стыль карты",
     "auto_theme_geo": "Паводле геапазіцыі",
     "auto_theme_geo_manual": "Указаць геапазіцыю ўручную",
-    "choose_location": "Выберыце геапазіцыю"
+    "choose_location": "Выберыце геапазіцыю",
+    "choose_media": "Выберыце медыяфайлы"
   },
   "ca": {
     "map_style_auto": "Segueix el tema de l’aplicació",
     "map_style": "Estil del mapa",
     "auto_theme_geo": "Segons la ubicació",
     "auto_theme_geo_manual": "Indica la ubicació manualment",
-    "choose_location": "Tria una ubicació"
+    "choose_location": "Tria una ubicació",
+    "choose_media": "Tria fitxers multimèdia"
   },
   "hr": {
     "map_style_auto": "Prema temi aplikacije",
     "map_style": "Stil karte",
     "auto_theme_geo": "Prema lokaciji",
     "auto_theme_geo_manual": "Ručno odredi lokaciju",
-    "choose_location": "Odaberite lokaciju"
+    "choose_location": "Odaberite lokaciju",
+    "choose_media": "Odaberite medije"
   },
   "fil": {
     "map_style_auto": "Sundin ang tema ng app",
     "map_style": "Estilo ng mapa",
     "auto_theme_geo": "Ayon sa lokasyon",
     "auto_theme_geo_manual": "Manu-manong itakda ang lokasyon",
-    "choose_location": "Pumili ng lokasyon"
+    "choose_location": "Pumili ng lokasyon",
+    "choose_media": "Pumili ng media"
   },
   "hu": {
     "map_style_auto": "Az alkalmazás témája szerint",
     "map_style": "Térképstílus",
     "auto_theme_geo": "Helyzet alapján",
     "auto_theme_geo_manual": "Hely megadása kézzel",
-    "choose_location": "Hely kiválasztása"
+    "choose_location": "Hely kiválasztása",
+    "choose_media": "Média kiválasztása"
   },
   "ga": {
     "map_style_auto": "Lean téama an aip",
     "map_style": "Stíl léarscáile",
     "auto_theme_geo": "De réir suímh",
     "auto_theme_geo_manual": "Socraigh suíomh de láimh",
-    "choose_location": "Roghnaigh suíomh"
+    "choose_location": "Roghnaigh suíomh",
+    "choose_media": "Roghnaigh meáin"
   },
   "nb": {
     "map_style_auto": "Følg appens tema",
     "map_style": "Kartstil",
     "auto_theme_geo": "Etter posisjon",
     "auto_theme_geo_manual": "Angi posisjon manuelt",
-    "choose_location": "Velg posisjon"
+    "choose_location": "Velg posisjon",
+    "choose_media": "Velg medier"
   },
   "sr": {
     "map_style_auto": "Према теми апликације",
     "map_style": "Стил мапе",
     "auto_theme_geo": "Према локацији",
     "auto_theme_geo_manual": "Ручно подеси локацију",
-    "choose_location": "Изаберите локацију"
+    "choose_location": "Изаберите локацију",
+    "choose_media": "Изаберите медије"
   },
   "sk": {
     "map_style_auto": "Podľa motívu aplikácie",
     "map_style": "Štýl mapy",
     "auto_theme_geo": "Podľa polohy",
     "auto_theme_geo_manual": "Zadať polohu ručne",
-    "choose_location": "Vyberte polohu"
+    "choose_location": "Vyberte polohu",
+    "choose_media": "Vyberte médiá"
   },
   "ta": {
     "map_style_auto": "செயலியின் தீமைப் பின்பற்று",
     "map_style": "வரைபடப் பாணி",
     "auto_theme_geo": "இருப்பிடத்தின் அடிப்படையில்",
     "auto_theme_geo_manual": "இருப்பிடத்தைக் கைமுறையாக அமைக்கவும்",
-    "choose_location": "இருப்பிடத்தைத் தேர்ந்தெடுக்கவும்"
+    "choose_location": "இருப்பிடத்தைத் தேர்ந்தெடுக்கவும்",
+    "choose_media": "ஊடகத்தைத் தேர்ந்தெடுக்கவும்"
   }
 }
