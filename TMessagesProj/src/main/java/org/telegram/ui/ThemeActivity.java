@@ -749,31 +749,32 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void closeChatAppearance(boolean animated) {
         ChatAppearanceEditor editor = chatAppearanceEditor;
-        if (editor == null || editor.closing) return;
+        if (editor == null || editor.closing && animated) return;
         editor.closing = true;
         if (editor.backgroundAnimator != null) {
             editor.backgroundAnimator.cancel();
             editor.backgroundAnimator = null;
         }
-        if (simpleActionBar != null) {
-            if (animated) simpleActionBar.setTitleAnimated(getPersonalizationTitle(), false, 220);
-            else simpleActionBar.setTitle(getPersonalizationTitle());
-        }
+        editor.animate().cancel();
+        editor.panel.animate().cancel();
+        editor.previewViewport.animate().cancel();
+
         if (!(editor.getParent() instanceof FrameLayout)) {
             chatAppearanceEditor = null;
             chatAppearanceListState = null;
             return;
         }
         FrameLayout root = (FrameLayout) editor.getParent();
-        boolean reattaching = listView.getParent() == null;
-        if (reattaching) {
-            listView.setAlpha(animated ? 0f : 1f);
-            root.addView(listView, root.indexOfChild(editor), LayoutHelper.createFrame(-1, -1));
-            if (chatAppearanceListState != null) {
-                layoutManager.onRestoreInstanceState(chatAppearanceListState);
+        Runnable restoreList = () -> {
+            if (listView.getParent() == null) {
+                listView.setAlpha(1f);
+                root.addView(listView, root.indexOfChild(editor), LayoutHelper.createFrame(-1, -1));
+                if (chatAppearanceListState != null) {
+                    layoutManager.onRestoreInstanceState(chatAppearanceListState);
+                }
+                listAdapter.notifyDataSetChanged();
             }
-            listAdapter.notifyDataSetChanged();
-        }
+        };
         Runnable finish = () -> {
             listView.setAlpha(1f);
             if (editor.getParent() == root) root.removeView(editor);
@@ -782,50 +783,87 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 chatAppearanceListState = null;
             }
         };
-        editor.animate().cancel();
-        editor.panel.animate().cancel();
-        editor.previewViewport.animate().cancel();
         if (!animated || !root.isAttachedToWindow()) {
+            restoreList.run();
+            if (simpleActionBar != null) simpleActionBar.setTitle(getPersonalizationTitle());
             finish.run();
             return;
         }
-        // Animate the background itself, not the editor View's alpha: the solid
-        // overlay must remain in place until the restored list has been laid out.
-        Runnable animateClose = () -> {
+
+        // Phase one: move the preview back and slide the controls out while the
+        // personalization list stays completely covered (and detached).
+        editor.editorBackground.setAlpha(255);
+        final float panelStart = editor.panel.getTranslationY();
+        final float panelEnd = editor.panel.getHeight();
+        final float previewStart = editor.previewViewport.getTranslationY();
+        final float previewEnd = editor.originalPreviewY < 0 ? previewStart
+                : editor.originalPreviewY - (editor.previewArea.getTop() + editor.previewViewport.getTop());
+        final float panelAlpha = editor.panel.getAlpha();
+        final float previewAlpha = editor.previewViewport.getAlpha();
+
+        Runnable revealList = () -> {
             if (chatAppearanceEditor != editor || editor.getParent() != root) return;
-            final int fromAlpha = editor.editorBackground.getAlpha();
-            final float fromListAlpha = listView.getAlpha();
-            editor.panel.animate().translationY(editor.panel.getHeight()).alpha(0f).setDuration(300)
-                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-            editor.previewViewport.animate().alpha(0f).setDuration(300)
-                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-            editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
-            editor.backgroundAnimator.setDuration(300);
-            editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            editor.backgroundAnimator.addUpdateListener(animation -> {
-                if (chatAppearanceEditor != editor) return;
-                float progress = (Float) animation.getAnimatedValue();
-                editor.editorBackground.setAlpha(Math.round(fromAlpha * (1f - progress)));
-                listView.setAlpha(fromListAlpha + (1f - fromListAlpha) * progress);
-                if (progress >= 1f) finish.run();
-            });
-            editor.backgroundAnimator.start();
-        };
-        if (reattaching) {
+            restoreList.run();
+            if (simpleActionBar != null) {
+                simpleActionBar.setTitleAnimated(getPersonalizationTitle(), false, 220);
+            }
+            // Phase two: reveal the list only after its restored layout is ready.
+            Runnable fade = () -> {
+                if (chatAppearanceEditor != editor || editor.getParent() != root) return;
+                editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
+                editor.backgroundAnimator.setDuration(240);
+                editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                editor.backgroundAnimator.addUpdateListener(animation -> {
+                    float progress = (Float) animation.getAnimatedValue();
+                    editor.editorBackground.setAlpha(Math.round(255f * (1f - progress)));
+                    editor.previewViewport.setAlpha(previewAlpha * (1f - progress));
+                });
+                editor.backgroundAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                    boolean cancelled;
+                    @Override
+                    public void onAnimationCancel(android.animation.Animator animation) {
+                        cancelled = true;
+                    }
+                    @Override
+                    public void onAnimationEnd(android.animation.Animator animation) {
+                        if (!cancelled && chatAppearanceEditor == editor) finish.run();
+                    }
+                });
+                editor.backgroundAnimator.start();
+            };
             root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
                 @Override
                 public boolean onPreDraw() {
                     if (root.getViewTreeObserver().isAlive()) {
                         root.getViewTreeObserver().removeOnPreDrawListener(this);
                     }
-                    animateClose.run();
+                    fade.run();
                     return true;
                 }
             });
             root.invalidate();
-        } else {
-            animateClose.run();
-        }
+        };
+        editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
+        editor.backgroundAnimator.setDuration(240);
+        editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        editor.backgroundAnimator.addUpdateListener(animation -> {
+            float progress = (Float) animation.getAnimatedValue();
+            editor.panel.setTranslationY(panelStart + (panelEnd - panelStart) * progress);
+            editor.panel.setAlpha(panelAlpha * (1f - progress));
+            editor.previewViewport.setTranslationY(previewStart + (previewEnd - previewStart) * progress);
+        });
+        editor.backgroundAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled;
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                cancelled = true;
+            }
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (!cancelled && chatAppearanceEditor == editor) revealList.run();
+            }
+        });
+        editor.backgroundAnimator.start();
     }
 
     @Override
@@ -862,6 +900,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         boolean closing;
         int maxSettingsHeight;
         int requestedPanelHeight = -1;
+        int originalPreviewY = -1;
         int availablePanelHeight;
         int minimumPanelHeight;
 
@@ -1066,7 +1105,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
             minimumPanelHeight = dp(24) + panel.getPaddingBottom();
-            availablePanelHeight = Math.max(minimumPanelHeight, height - Math.min(dp(112), height / 3));
+            // Reserve the actual full preview height, including its vertical margins.
+            // A large text size or a narrow screen can change that height.
+            int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
+                    - getPaddingLeft() - getPaddingRight() - dp(24));
+            preview.measure(MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            int previewSpace = preview.getMeasuredHeight() + dp(16);
+            availablePanelHeight = Math.max(minimumPanelHeight, height - previewSpace);
             int panelSpace = requestedPanelHeight < 0
                     ? clampPanelHeight(Math.round(height * 0.62f))
                     : clampPanelHeight(requestedPanelHeight);
@@ -1077,6 +1123,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void animateOpen(int startY) {
+            originalPreviewY = startY;
             panel.setAlpha(0f);
             previewViewport.setAlpha(0f);
             addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
