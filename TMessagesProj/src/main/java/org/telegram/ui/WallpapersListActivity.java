@@ -119,6 +119,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     private SearchAdapter searchAdapter;
     private LinearLayoutManager layoutManager;
     private ActionBarMenuItem searchItem;
+    private BaseFragment embeddedHost;
+    private org.telegram.messenger.Utilities.Callback<BaseFragment> embeddedOpenSheet;
     private EmptyTextProgressView searchEmptyView;
     private AlertDialog progressDialog;
 
@@ -475,6 +477,41 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         return true;
     }
 
+    View createEmbeddedView(Context context, BaseFragment host, ActionBarMenuItem hostSearch,
+                            org.telegram.messenger.Utilities.Callback<BaseFragment> openSheet) {
+        embeddedHost = host;
+        embeddedOpenSheet = openSheet;
+        View content = createView(context);
+        searchItem = hostSearch;
+        onFragmentCreate();
+        onResume();
+        listView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        searchEmptyView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        return content;
+    }
+
+    void setEmbeddedSearching(boolean searching) {
+        if (embeddedHost == null || listView == null) return;
+        listView.setAdapter(searching ? searchAdapter : listAdapter);
+        if (!searching) {
+            searchAdapter.clearColor();
+            searchItem.setSearchFieldCaption(null);
+            searchItem.setSearchFieldHint(LocaleController.getString(R.string.SearchBackgrounds));
+        }
+        listView.invalidate();
+    }
+
+    void searchEmbedded(String text) {
+        if (embeddedHost != null && listView != null && listView.getAdapter() == searchAdapter) searchAdapter.processSearch(text, false);
+    }
+
+    void clearEmbeddedSearchColor() {
+        if (embeddedHost != null && searchAdapter != null) {
+            searchAdapter.clearColor();
+            searchItem.setSearchFieldHint(LocaleController.getString(R.string.SearchBackgrounds));
+        }
+    }
+
     @Override
     public View createView(Context context) {
         colorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -483,7 +520,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         colorFramePaint.setStyle(Paint.Style.STROKE);
         colorFramePaint.setColor(0x33000000);
 
-        updater = new WallpaperUpdater(getParentActivity(), this, new WallpaperUpdater.WallpaperUpdaterDelegate() {
+        updater = new WallpaperUpdater(getParentActivity(), embeddedHost != null ? embeddedHost : this, new WallpaperUpdater.WallpaperUpdaterDelegate() {
             @Override
             public void didSelectWallpaper(File file, Bitmap bitmap, boolean gallery) {
                 ThemePreviewActivity themePreviewActivity = new ThemePreviewActivity(new FileWallpaper("", file, file), bitmap);
@@ -491,7 +528,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 if (dialogId != 0) {
                     themePreviewActivity.setDelegate(wallPaper -> WallpapersListActivity.this.removeSelfFromStack());
                 }
-                presentFragment(themePreviewActivity, gallery);
+                if (embeddedOpenSheet != null) embeddedOpenSheet.run(themePreviewActivity);
+                else presentFragment(themePreviewActivity, gallery);
             }
 
             @Override
@@ -732,7 +770,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             } else if (position == setColorRow) {
                 WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR);
                 activity.patterns = patterns;
-                presentFragment(activity);
+                if (embeddedOpenSheet != null) embeddedOpenSheet.run(activity);
+                else presentFragment(activity);
             } else if (position == resetRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(LocaleController.getString(R.string.ResetChatBackgroundsAlertTitle));
@@ -880,7 +919,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     }
 
     private boolean onItemLongClick(WallpaperCell view, Object object, int index) {
-        if (currentType == TYPE_CHANNEL_PATTERNS || currentType == TYPE_CHANNEL_CUSTOM) {
+        if (embeddedHost != null || currentType == TYPE_CHANNEL_PATTERNS || currentType == TYPE_CHANNEL_CUSTOM) {
             return false;
         }
         Object originalObject = object;
@@ -954,6 +993,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     }
 
     private void showAsSheet(ThemePreviewActivity themePreviewActivity) {
+        if (embeddedOpenSheet != null) {
+            embeddedOpenSheet.run(themePreviewActivity);
+            return;
+        }
         BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
         params.transitionFromLeft = true;
         params.allowNestedScroll = false;
@@ -1066,7 +1109,9 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             if (listView != null) {
                 listView.invalidateViews();
             }
-            if (simpleActionBar != null) {
+            if (embeddedHost != null) {
+                onResume();
+            } else if (simpleActionBar != null) {
                 simpleActionBar.closeSearchField();
             }
         } else if (id == NotificationCenter.wallpapersNeedReload) {
@@ -1490,6 +1535,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         }
 
         public void onDestroy() {
+            if (searchRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+                searchRunnable = null;
+            }
             if (imageReqId != 0) {
                 ConnectionsManager.getInstance(currentAccount).cancelRequest(imageReqId, true);
                 imageReqId = 0;
@@ -1692,7 +1741,11 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     view = new WallpaperCell(mContext) {
                         @Override
                         protected void onWallpaperClick(Object wallPaper, int index) {
-                            presentFragment(new ThemePreviewActivity(wallPaper, null, true, false));
+                            if (embeddedOpenSheet != null) {
+                                showAsSheet(new ThemePreviewActivity(wallPaper, null, true, false) {
+                                    @Override public boolean insideBottomSheet() { return true; }
+                                });
+                            } else presentFragment(new ThemePreviewActivity(wallPaper, null, true, false));
                         }
                     };
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
