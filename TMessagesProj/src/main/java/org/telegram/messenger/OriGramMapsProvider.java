@@ -15,6 +15,13 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.graphics.drawable.GradientDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.URLSpan;
+import android.text.method.LinkMovementMethod;
 
 import androidx.core.util.Consumer;
 
@@ -214,6 +221,7 @@ public class OriGramMapsProvider implements IMapsProvider {
         private final FrameLayout view;
         private final MapView mapView;
         private final String styleBase;
+        private final TextView attribution;
 
         private ITouchInterceptor dispatchInterceptor;
         private ITouchInterceptor interceptInterceptor;
@@ -257,6 +265,7 @@ public class OriGramMapsProvider implements IMapsProvider {
             };
             if (styleBase == null) {
                 mapView = null;
+                attribution = null;
                 return;
             }
             // A texture, not a surface: the map moves, fades and is clipped with the sheets over it, and the
@@ -268,10 +277,42 @@ public class OriGramMapsProvider implements IMapsProvider {
                     .maxZoomPreference(MAX_ZOOM)
                     .compassEnabled(false)
                     .logoEnabled(false)
-                    // The data is OpenStreetMap's: its attribution stays on the map (ODbL).
-                    .attributionEnabled(true);
+                    // Replace the SDK info icon with explicit linked attribution below.
+                    .attributionEnabled(false);
             mapView = new MapView(context, options);
             view.addView(mapView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            attribution = new TextView(context);
+            attribution.setTextSize(11);
+            attribution.setTextColor(Color.WHITE);
+            attribution.setLinkTextColor(Color.WHITE);
+            attribution.setSingleLine(true);
+            attribution.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(2), AndroidUtilities.dp(4), AndroidUtilities.dp(2));
+            GradientDrawable creditBackground = new GradientDrawable();
+            creditBackground.setColor(0xB3000000);
+            creditBackground.setCornerRadius(AndroidUtilities.dp(4));
+            attribution.setBackground(creditBackground);
+            String credit = "© OpenMapTiles · © OpenStreetMap";
+            SpannableString links = new SpannableString(credit);
+            links.setSpan(new URLSpan("https://openmaptiles.org/"), 0, credit.indexOf(" · "), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            links.setSpan(new URLSpan("https://www.openstreetmap.org/copyright"), credit.lastIndexOf("©"), credit.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            attribution.setText(links);
+            attribution.setMovementMethod(LinkMovementMethod.getInstance());
+            FrameLayout.LayoutParams creditParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT);
+            creditParams.leftMargin = AndroidUtilities.dp(8);
+            creditParams.bottomMargin = AndroidUtilities.dp(8);
+            view.addView(attribution, creditParams);
+        }
+
+        private void setAttributionPadding(int left, int bottom) {
+            if (attribution == null) return;
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) attribution.getLayoutParams();
+            int newLeft = AndroidUtilities.dp(8) + left;
+            int newBottom = AndroidUtilities.dp(8) + bottom;
+            if (params.leftMargin != newLeft || params.bottomMargin != newBottom) {
+                params.leftMargin = newLeft;
+                params.bottomMargin = newBottom;
+                attribution.setLayoutParams(params);
+            }
         }
 
         private String styleUrl(boolean dark) {
@@ -386,7 +427,6 @@ public class OriGramMapsProvider implements IMapsProvider {
     public final static class OriGramMap implements IMap {
         private final OriGramMapView owner;
         private final MapLibreMap map;
-        private final int[] attributionMargins;
 
         private boolean started;
         private boolean dark;
@@ -430,9 +470,6 @@ public class OriGramMapsProvider implements IMapsProvider {
         private OriGramMap(OriGramMapView owner, MapLibreMap map) {
             this.owner = owner;
             this.map = map;
-            UiSettings ui = map.getUiSettings();
-            attributionMargins = new int[]{ui.getAttributionMarginLeft(), ui.getAttributionMarginTop(),
-                    ui.getAttributionMarginRight(), ui.getAttributionMarginBottom()};
             map.addOnCameraIdleListener(() -> {
                 if (onCameraIdle != null) {
                     onCameraIdle.run();
@@ -701,8 +738,7 @@ public class OriGramMapsProvider implements IMapsProvider {
             } else {
                 map.moveCamera(CameraUpdateFactory.paddingTo(left, top, right, bottom));
             }
-            map.getUiSettings().setAttributionMargins(attributionMargins[0] + left, attributionMargins[1] + top,
-                    attributionMargins[2] + right, attributionMargins[3] + bottom);
+            owner.setAttributionPadding(left, bottom);
         }
 
         @Override
