@@ -146,7 +146,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     private Paint backgroundPaint = new Paint();
 
 
-    private AnimatorSet animatorSet;
 
     private boolean checkPermission = true;
 
@@ -607,24 +606,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             if (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) {
                 pokeMapSnapshot();
             }
-            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                if (animatorSet != null) {
-                    animatorSet.cancel();
-                }
-                animatorSet = new AnimatorSet();
-                animatorSet.setDuration(200);
-                animatorSet.playTogether(ObjectAnimator.ofFloat(markerImageView, View.TRANSLATION_Y, markerTop - AndroidUtilities.dp(10)));
-                animatorSet.start();
-            } else if (ev.getAction() == MotionEvent.ACTION_UP) {
-                if (animatorSet != null) {
-                    animatorSet.cancel();
-                }
+            if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                 yOffset = 0;
-                animatorSet = new AnimatorSet();
-                animatorSet.setDuration(200);
-                animatorSet.playTogether(ObjectAnimator.ofFloat(markerImageView, View.TRANSLATION_Y, markerTop));
-                animatorSet.start();
-//                adapter.fetchLocationAddress();
             }
             if (ev.getAction() == MotionEvent.ACTION_MOVE) {
                 if (!userLocationMoved) {
