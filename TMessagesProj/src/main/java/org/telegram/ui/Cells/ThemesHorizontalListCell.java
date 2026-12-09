@@ -88,6 +88,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     private final ArrayList<Theme.ThemeInfo> orderedThemes = new ArrayList<>();
     private ItemTouchHelper themeDragHelper;
     private boolean draggingTheme;
+    private boolean themeOptionsGesture;
     private boolean themeOrderChanged;
     private BaseFragment fragment;
 
@@ -192,9 +193,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 return super.onTouchEvent(event);
             }
             int action = event.getActionMasked();
-            boolean onOptions = event.getX() >= rect.right - AndroidUtilities.dp(24)
-                    && event.getX() <= rect.right && event.getY() >= rect.top
-                    && event.getY() <= rect.top + AndroidUtilities.dp(26);
+            boolean onOptions = isOptionsHit(event.getX(), event.getY());
             if (action == MotionEvent.ACTION_DOWN) {
                 pressed = onOptions;
                 return pressed;
@@ -210,6 +209,13 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 }
             }
             return wasPressed;
+        }
+
+        private boolean isOptionsHit(float x, float y) {
+            return optionsDrawable != null && themeInfo != null
+                    && (themeInfo.info == null || themeInfo.themeLoaded)
+                    && x >= rect.right - AndroidUtilities.dp(24) && x <= rect.right
+                    && y >= rect.top && y <= rect.top + AndroidUtilities.dp(26);
         }
 
         private boolean parseTheme() {
@@ -729,19 +735,12 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         });
         if (type == ThemeActivity.THEME_TYPE_BASIC) {
             setupThemeDrag();
+        } else {
+            setOnItemLongClickListener((view12, position) -> {
+                showOptionsForTheme(((InnerThemeView) view12).themeInfo);
+                return true;
+            });
         }
-        setOnItemLongClickListener((view12, position) -> {
-            InnerThemeView innerThemeView = (InnerThemeView) view12;
-            if (themeDragHelper != null) {
-                RecyclerView.ViewHolder holder = getChildViewHolder(view12);
-                if (holder.getAdapterPosition() == RecyclerView.NO_POSITION) return false;
-                themeDragHelper.startDrag(holder);
-                cancelClickRunnables(true);
-            } else {
-                showOptionsForTheme(innerThemeView.themeInfo);
-            }
-            return true;
-        });
     }
 
     private SharedPreferences themeOrderPreferences() {
@@ -787,7 +786,12 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
             @Override
             public boolean isLongPressDragEnabled() {
-                return false; // The list's own long press leaves the overflow button independent.
+                return true;
+            }
+
+            @Override
+            public int getDragDirs(RecyclerView recyclerView, RecyclerView.ViewHolder holder) {
+                return themeOptionsGesture ? 0 : super.getDragDirs(recyclerView, holder);
             }
 
             @Override
@@ -809,6 +813,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 super.onSelectedChanged(holder, actionState);
                 draggingTheme = actionState == ItemTouchHelper.ACTION_STATE_DRAG;
                 if (draggingTheme && holder != null) {
+                    cancelClickRunnables(true);
                     holder.itemView.animate().scaleX(0.9f).scaleY(0.9f).setDuration(120).start();
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 } else if (themeOrderChanged) {
@@ -894,6 +899,30 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         if (prevThemeInfo != t) {
             scrollToCurrentTheme(width, false);
         }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            View child = findChildViewUnder(event.getX(), event.getY());
+            themeOptionsGesture = child instanceof InnerThemeView
+                    && ((InnerThemeView) child).isOptionsHit(event.getX() - child.getX(), event.getY() - child.getY());
+        }
+        if (draggingTheme && getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        boolean handled = super.dispatchTouchEvent(event);
+        // RecyclerListView releases its parent's interception lock in onTouchEvent.
+        // Keep ownership of the gesture until ItemTouchHelper actually finishes the drag.
+        if (draggingTheme && getParent() != null
+                && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            themeOptionsGesture = false;
+        }
+        return handled;
     }
 
     @Override
