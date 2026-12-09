@@ -2968,6 +2968,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean instantProfileOpening;
     private boolean instantProfileScheduled;
     private boolean instantProfileFirstDrawn;
+    private boolean instantProfileDataRequested;
     private long instantProfileStartTime;
 
     private void logInstantProfile(String stage) {
@@ -3065,7 +3066,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 getMediaDataController().loadBotInfo(user.id, user.id, true, classGuid);
             }
             userInfo = getMessagesController().getUserFull(userId);
-            getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
+            if (!instantProfileDataRequested) {
+                getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
+            }
             participantsMap = null;
 
             if (UserObject.isUserSelf(user)) {
@@ -3340,7 +3343,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             getNotificationCenter().removeObserver(this, NotificationCenter.userInfoDidLoad);
             getNotificationCenter().removeObserver(this, NotificationCenter.privacyRulesUpdated);
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.reloadInterface);
-            if (!instantProfilePending) getMessagesController().cancelLoadFullUser(userId);
+            if (!instantProfilePending || instantProfileDataRequested) getMessagesController().cancelLoadFullUser(userId);
         } else if (chatId != 0) {
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.uploadStoryEnd);
             getNotificationCenter().removeObserver(this, NotificationCenter.chatWasBoostedByUser);
@@ -3516,11 +3519,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private boolean canPopulateInstantProfile() {
         if (!isInstantProfileActive() || !instantProfileFirstDrawn) return false;
-        // The pager normally reports full visibility. Also accept actual full-width
-        // visibility when a direct tab change or interrupted transition skips that callback.
-        return fullyVisible || (fragmentView.getWidth() > 0
-                && fragmentView.getLocalVisibleRect(instantProfileVisibleRect)
-                && instantProfileVisibleRect.width() >= fragmentView.getWidth() - 1);
+        // A partially visible page is enough: never wait for the pager to settle.
+        return fragmentView.getLocalVisibleRect(instantProfileVisibleRect)
+                && !instantProfileVisibleRect.isEmpty();
     }
 
     private void scheduleInstantProfileOpen() {
@@ -3547,6 +3548,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             scheduleInstantProfileOpen();
             return;
         }
+        // Start the nonblocking request independently of view construction.
+        // The controller caches the result; createProfileFragment reads it again.
+        if (!instantProfileDataRequested) {
+            instantProfileDataRequested = true;
+            getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
+            logInstantProfile("data requested");
+        }
         instantProfileScheduled = true;
         fragmentView.postOnAnimation(instantProfilePopulate);
     };
@@ -3558,7 +3566,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         final View root = fragmentView;
-        logInstantProfile("populate started");
+        logInstantProfile("populate started (transition=" + transitionAnimationInProress + ")");
         if (!createProfileFragment()) {
             finishFragment();
             return;
@@ -3572,6 +3580,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (simpleActionBar != null) simpleActionBar.setAlpha(1f);
         if (flagSecure != null) flagSecure.invalidate();
         resumeProfile(false);
+        if (actionsView != null && transitionAnimationInProress) actionsView.startAnimatedActions();
         writeButtonSetBackground();
         scheduleProfileReveal();
         createBirthdayEffect();
@@ -11414,8 +11423,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
-        if (instantProfilePending) {
+        if (instantProfileOpening) {
             super.onTransitionAnimationEnd(isOpen, backward);
+            if (isOpen) logInstantProfile("transition finished");
+        }
+        if (instantProfilePending) {
             transitionAnimationInProress = false;
             if (isOpen) scheduleInstantProfileOpen();
             return;
@@ -11460,6 +11472,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         transitionAnimationInProress = false;
         checkPhotoDescriptionAlpha();
+        if (instantProfileOpening && isOpen && fragmentView != null) {
+            invalidateScroll = true;
+            fragmentView.requestLayout();
+            scheduleProfileReveal();
+        }
     }
 
     @Keep
