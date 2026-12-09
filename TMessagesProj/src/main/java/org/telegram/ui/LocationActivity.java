@@ -74,6 +74,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.IMapsProvider;
+import org.telegram.ui.Components.OriGramMapStyleMenu;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.ILocationServiceProvider;
@@ -457,18 +458,15 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                     openShareLiveLocation(false, 0);
                 } else if (id == get_directions) {
                     openDirections(null);
-                } else if ((id == map_list_menu_map || id == map_list_menu_satellite || id == map_list_menu_hybrid) && map != null) {
+                } else if (OriGramMapStyleMenu.handle(id, map, mapTypeButton)) {
                     pokeMapSnapshot();
-                    map.setMapType(id == map_list_menu_satellite ? IMapsProvider.MAP_TYPE_SATELLITE : id == map_list_menu_hybrid ? IMapsProvider.MAP_TYPE_HYBRID : IMapsProvider.MAP_TYPE_NORMAL);
                 }
             }
         });
 
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
         mapTypeButton = menu.addItem(0, R.drawable.msg_map_type);
-        mapTypeButton.addSubItem(map_list_menu_map, R.drawable.msg_map, getString(R.string.Map));
-        mapTypeButton.setContentDescription(getString(R.string.AccDescrMoreOptions));
-        mapTypeButton.setVisibility(View.GONE);
+        OriGramMapStyleMenu.populate(mapTypeButton, getResourceProvider());
         if (chatLocation != null) {
             simpleActionBar.setTitle(getString(R.string.ChatLocation));
         } else if (messageObject != null) {
@@ -3004,6 +3002,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        OriGramMapStyleMenu.refresh(mapTypeButton);
         AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
         AndroidUtilities.removeAdjustResize(getParentActivity(), classGuid);
         if (mapView != null && mapsInitialized) {
