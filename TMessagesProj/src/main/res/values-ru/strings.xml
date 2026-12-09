@@ -327,6 +327,8 @@
     <string name="OriGramAutoThemeBrightnessThreshold">Порог освещённости</string>
     <string name="OriGramAlternativeTheme">Альтернативная тема</string>
     <string name="OriGramAutoThemeAmbientNow">Сейчас</string>
+    <string name="OriGramAutoThemeBelow">← Альтернативная</string>
+    <string name="OriGramAutoThemeAbove">Основная →</string>
     <string name="OriGramChatTabAppearance">Вид</string>
     <string name="OriGramChatTabWallpapers">Обои</string>
     <string name="OriGramChatTabColors">Цвета</string>

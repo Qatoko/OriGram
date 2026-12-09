@@ -599,8 +599,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     int ambient = Theme.getAutoThemeAmbientPercent();
                     if (ambient >= 0) {
                         float x = Math.max(dp(2), Math.min(getWidth() - dp(2), getWidth() * ambient / 100f));
-                        paint.setColor(accent());
-                        canvas.drawRoundRect(x - dp(1), dp(3), x + dp(1), dp(10), dp(1), dp(1), paint);
+                        // Current light is a separate marker, not the threshold fill.
+                        // Draw behind the labels, with a quiet stem and high-contrast end caps.
+                        int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+                        int outline = surface();
+                        clip.rewind();
+                        clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+                        canvas.save();
+                        canvas.clipPath(clip);
+                        paint.setColor(Theme.multAlpha(ink, .32f));
+                        canvas.drawRoundRect(x - dp(1), dp(4), x + dp(1), getHeight() - dp(4), dp(1), dp(1), paint);
+                        paint.setColor(outline);
+                        canvas.drawCircle(x, dp(5), dp(4), paint);
+                        canvas.drawCircle(x, getHeight() - dp(5), dp(4), paint);
+                        paint.setColor(ink);
+                        canvas.drawCircle(x, dp(5), dp(2.5f), paint);
+                        canvas.drawCircle(x, getHeight() - dp(5), dp(2.5f), paint);
+                        canvas.restore();
                     }
                 }
             }
@@ -4143,6 +4158,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC) {
                 AppearanceSlider slider = new AppearanceSlider(context, false, true);
                 details.addView(slider, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
+                LinearLayout directions = new LinearLayout(context);
+                directions.setOrientation(LinearLayout.HORIZONTAL);
+                // The percentage scale increases left-to-right even in RTL.
+                directions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                directions.setPadding(dp(42), dp(4), dp(42), 0);
+                TextView below = new TextView(context);
+                below.setText(getString(R.string.OriGramAutoThemeBelow));
+                below.setTextSize(11);
+                below.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                ThemeBind.textColor(below, Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider());
+                directions.addView(below, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView above = new TextView(context);
+                above.setText(getString(R.string.OriGramAutoThemeAbove));
+                above.setTextSize(11);
+                above.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                ThemeBind.textColor(above, Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider());
+                directions.addView(above, new LinearLayout.LayoutParams(0, -2, 1f));
+                details.addView(directions, LayoutHelper.createLinear(-1, -2));
             }
 
             addHeader(R.string.OriGramAlternativeTheme);
