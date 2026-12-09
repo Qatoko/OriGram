@@ -421,7 +421,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
-            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic,
+            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities,
             () -> presentSettingFragment(new PrivacyUsersActivity()),
             () -> presentSettingFragment(new StickersActivity(MediaDataController.TYPE_EMOJIPACKS, null)),
             () -> presentSettingFragment(new StickersActivity(MediaDataController.TYPE_IMAGE, null)));
@@ -1630,8 +1630,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicLogic() {
-        presentSettingFragment(new OriGramRecordingSettingsActivity()
+        presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_LOGIC)
             .withSettingsTitle(ogText("behavior")));
+    }
+
+    private void openMosaicUtilities() {
+        presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_UTILITIES)
+            .withSettingsTitle(OriSettingsMosaic.utilitiesTitle()));
     }
 
     private void refreshMosaicMusic() {
@@ -2790,7 +2795,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openBlocked,
+                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openBlocked,
                           Runnable openEmoji, Runnable openStickers) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2835,7 +2840,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CornerButton fun = cornerButton(21, 0xFFD6B66C, ogText("fun"), false, true,
                 () -> showFutureSection(ogText("fun"), ogText("coming_soon")));
             CornerButton tools = cornerButton(6, 0xFF88A6BA, utilitiesTitle(), false, true,
-                () -> showFutureSection(utilitiesTitle(), ogText("coming_soon")));
+                openUtilities);
             addWeighted(row(54), withSides(logicTile, fun, tools, false), 1f, false);
 
             Tile dataTile = tile(systemTitle(), 9, 0xFF8599CB, false);

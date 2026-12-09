@@ -187,6 +187,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public final static int THEME_TYPE_NIGHT = 1;
     public final static int THEME_TYPE_OTHER = 2;
     public final static int THEME_TYPE_THEMES_BROWSER = 3;
+    public final static int THEME_TYPE_LOGIC = 4;
+    public final static int THEME_TYPE_UTILITIES = 5;
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
@@ -220,7 +222,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int settingsRow;
     private int directShareRow;
     @Keep
-    private int sensitiveContentRow;
     private int raiseToSpeakRow;
     @Keep
     private int raiseToListenRow;
@@ -336,10 +337,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return this;
     }
 
-    private boolean highlightSensitiveRow;
-    public ThemeActivity highlightSensitiveRow() {
-        this.highlightSensitiveRow = true;
-        return this;
+    public PrivacySettingsActivity highlightSensitiveRow() {
+        return new PrivacySettingsActivity().highlightSensitiveRow();
     }
 
     private class GpsLocationListener implements LocationListener {
@@ -1609,7 +1608,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         changeUserColor = -1;
         settingsRow = -1;
         directShareRow = -1;
-        sensitiveContentRow = -1;
         enableAnimationsRow = -1;
         raiseToSpeakRow = -1;
         raiseToListenRow = -1;
@@ -1680,6 +1678,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             createNewThemeRow = rowCount++;
             lastShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_BASIC) {
+            appIconHeaderRow = rowCount++;
+            appIconSelectorRow = rowCount++;
+            appIconShadowRow = rowCount++;
+
             // Keep the theme builder directly accessible without the duplicate emoji preset carousel.
             themeHeaderRow = rowCount++;
             themeListRow = rowCount++;
@@ -1698,10 +1700,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             createNewThemeRow = rowCount++;
             themeInfoRow = rowCount++;
 
-            appIconHeaderRow = rowCount++;
-            appIconSelectorRow = rowCount++;
-            appIconShadowRow = rowCount++;
-
             chatAppearanceHeaderRow = rowCount++;
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
@@ -1715,9 +1713,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             swipeGestureInfoRow = rowCount++;
 
             nightThemeRow = rowCount++;
-            browserRow = rowCount++;
-            if (org.telegram.ui.Dictation.DictationAsr.isSupported()) speechRow = rowCount++; // [DICTATION] only with the server's models
             stickersSectionRow = rowCount++;
+
+            headerColorRow = rowCount++;
+            headerColorAccentRow = rowCount++;
+            headerColorGlassRow = rowCount++;
+            headerColorInfoRow = rowCount++;
+            headerShapeRow = rowCount++;
+            headerShapeIconRow = rowCount++;
+            headerShapeTextRow = rowCount++;
+            headerShapeShadowRow = rowCount++;
+        } else if (currentType == THEME_TYPE_LOGIC) {
+            otherHeaderRow = rowCount++;
+            sendByEnterRow = rowCount++;
+            directShareRow = rowCount++;
+            distanceRow = rowCount++;
+            otherSectionRow = rowCount++;
 
             mediaSoundHeaderRow = rowCount++;
             nextMediaTapRow = rowCount++;
@@ -1729,24 +1740,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             pauseOnMediaRow = rowCount++;
             bluetoothScoRow = rowCount++;
             mediaSoundSectionRow = rowCount++;
-
-            otherHeaderRow = rowCount++;
-            directShareRow = rowCount++;
-            TL_account.contentSettings contentSettings = getMessagesController().getContentSettings();
-            if (contentSettings != null && contentSettings.sensitive_can_change) {
-                sensitiveContentRow = rowCount++;
+            browserRow = rowCount++;
+            lastShadowRow = rowCount++;
+        } else if (currentType == THEME_TYPE_UTILITIES) {
+            if (org.telegram.ui.Dictation.DictationAsr.isSupported()) {
+                speechRow = rowCount++;
+                lastShadowRow = rowCount++;
             }
-            sendByEnterRow = rowCount++;
-            distanceRow = rowCount++;
-            otherSectionRow = rowCount++;
-            headerColorRow = rowCount++;
-            headerColorAccentRow = rowCount++;
-            headerColorGlassRow = rowCount++;
-            headerColorInfoRow = rowCount++;
-            headerShapeRow = rowCount++;
-            headerShapeIconRow = rowCount++;
-            headerShapeTextRow = rowCount++;
-            headerShapeShadowRow = rowCount++;
         } else {
             nightDisabledRow = rowCount++;  // TYPE_THEME_TYPE
             nightScheduledRow = rowCount++; // TYPE_THEME_TYPE
@@ -1883,7 +1883,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.needSetDayNightTheme);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiPreviewThemesChanged);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.appConfigUpdated);
-        getNotificationCenter().addWeakObserver(this, NotificationCenter.contentSettingsLoaded);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.themeUploadedToServer);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.themeUploadError);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.webBrowserSettingsUpdate);
@@ -1908,7 +1907,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.needSetDayNightTheme);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiPreviewThemesChanged);
         getNotificationCenter().removeObserver(this, NotificationCenter.appConfigUpdated);
-        getNotificationCenter().removeObserver(this, NotificationCenter.contentSettingsLoaded);
         getNotificationCenter().removeObserver(this, NotificationCenter.themeUploadedToServer);
         getNotificationCenter().removeObserver(this, NotificationCenter.themeUploadError);
         getNotificationCenter().removeObserver(this, NotificationCenter.webBrowserSettingsUpdate);
@@ -1971,10 +1969,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (themeListRow2 >= 0) {
                 listAdapter.notifyItemChanged(themeListRow2);
             }
-        } else if (id == NotificationCenter.contentSettingsLoaded || id == NotificationCenter.appConfigUpdated) {
-            if (sensitiveContentRow >= 0) {
-                listAdapter.notifyItemChanged(sensitiveContentRow);
-            }
         }
     }
 
@@ -2031,17 +2025,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             menuItem.addSubItem(create_theme, R.drawable.msg_palette, getString("CreateNewThemeMenu", R.string.CreateNewThemeMenu));
             menuItem.addSubItem(reset_settings, R.drawable.msg_reset, getString("ThemeResetToDefaults", R.string.ThemeResetToDefaults));
 
-            if (getMessagesController().getContentSettings() == null) {
-                getMessagesController().getContentSettings(settings -> {
-                    if (listView != null && listView.isAttachedToWindow() && listAdapter != null) {
-                        if ((sensitiveContentRow >= 0) == (settings != null && settings.sensitive_can_change)) {
-                            listAdapter.notifyItemChanged(sensitiveContentRow);
-                        } else {
-                            updateRows(true);
-                        }
-                    }
-                });
-            }
+        } else if (currentType == THEME_TYPE_LOGIC || currentType == THEME_TYPE_UTILITIES) {
+            simpleActionBar.setTitle(settingsTitleOverride != null ? settingsTitleOverride : org.telegram.messenger.OriGramSettingsStrings.ogText("behavior"));
         } else {
             simpleActionBar.setTitle(getString(R.string.AutoNightTheme));
         }
@@ -2424,38 +2409,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(SharedConfig.directShare);
                 }
-            } else if (position == sensitiveContentRow) {
-                if (!getMessagesController().showSensitiveContent()) {
-                    Runnable set = () -> {
-                        getMessagesController().setContentSettings(true);
-                        if (view instanceof TextCheckCell) {
-                            ((TextCheckCell) view).setChecked(getMessagesController().showSensitiveContent());
-                        }
-                    };
-                    showDialog(
-                        new AlertDialog.Builder(context, resourceProvider)
-                            .setTitle(getString(R.string.ConfirmSensitiveContentTitle))
-                            .setMessage(getString(R.string.ConfirmSensitiveContentText))
-                            .setPositiveButton(getString(R.string.Confirm), (di, w) -> {
-                                verifyAge(getContext(), currentAccount, passed -> {
-                                    if (passed) {
-                                        set.run();
-                                    } else {
-                                        BulletinFactory.of(this)
-                                            .createSimpleBulletin(R.raw.error, getString(R.string.AgeVerificationFailedTitle), getString(R.string.AgeVerificationFailedText))
-                                            .show();
-                                    }
-                                }, getResourceProvider());
-                            })
-                            .setNegativeButton(getString(R.string.Cancel), null)
-                            .create()
-                    );
-                } else {
-                    getMessagesController().setContentSettings(false);
-                    if (view instanceof TextCheckCell) {
-                        ((TextCheckCell) view).setChecked(getMessagesController().showSensitiveContent());
-                    }
-                }
             } else if (position == contactsReimportRow) {
                 //not implemented
             } else if (position == contactsSortRow) {
@@ -2605,16 +2558,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             listView.setItemAnimator(itemAnimator);
         }
 
-        if (highlightSensitiveRow) {
-            updateRows(false);
-            highlightSensitiveRow = false;
-            if (sensitiveContentRow >= 0) {
-                listView.scrollToPosition(sensitiveContentRow);
-                AndroidUtilities.runOnUIThread(() -> {
-                    listView.highlightRow(() -> sensitiveContentRow);
-                }, 200);
-            }
-        }
         if (scrollToHeaderSettings && headerColorRow >= 0) {
             scrollToHeaderSettings = false;
             listView.scrollToPosition(rowCount - 1);
@@ -3794,9 +3737,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == pauseOnMediaRow) {
                         textCheckCell.setTextAndCheck(getString(R.string.PauseMusicOnMedia), SharedConfig.pauseMusicOnMedia, true);
                     } else if (position == directShareRow) {
-                        textCheckCell.setTextAndValueAndCheck(getString("DirectShare", R.string.DirectShare), getString("DirectShareInfo", R.string.DirectShareInfo), SharedConfig.directShare, false, true);
-                    } else if (position == sensitiveContentRow) {
-                        textCheckCell.setTextAndValueAndCheck(getString(R.string.ShowSensitiveContent), getString(R.string.ShowSensitiveContentInfo), getMessagesController().showSensitiveContent(), true, true);
+                        textCheckCell.setTextAndValueAndCheck(getString("DirectShare", R.string.DirectShare), getString("DirectShareInfo", R.string.DirectShareInfo), SharedConfig.directShare, true, true);
+
                     }
                     break;
                 }
@@ -3961,7 +3903,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_BRIGHTNESS;
             } else if (position == appIconSystemRow || position == scheduleLocationRow || position == sendByEnterRow ||
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
-                    position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow) {
+                    position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow) {
                 return TYPE_TEXT_CHECK;
             } else if (position == chatAppearanceHeaderRow) {
                 return TYPE_CHAT_APPEARANCE_HEADER;

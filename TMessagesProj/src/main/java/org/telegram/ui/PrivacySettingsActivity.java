@@ -166,6 +166,25 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     @Keep
     private int secretWebpageRow;
     private int secretDetailRow;
+    private int sensitiveContentRow = -1;
+    private int sensitiveContentShadowRow = -1;
+    private boolean highlightSensitiveContent;
+
+    public PrivacySettingsActivity highlightSensitiveRow() {
+        highlightSensitiveContent = true;
+        return this;
+    }
+
+    private void refreshSensitiveContent() {
+        updateRows();
+        if (highlightSensitiveContent && sensitiveContentRow >= 0 && listView != null) {
+            highlightSensitiveContent = false;
+            listView.scrollToPosition(sensitiveContentRow);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (listView != null && sensitiveContentRow >= 0) listView.highlightRow(() -> sensitiveContentRow);
+            }, 200);
+        }
+    }
     private int rowCount;
 
     private final ArrayList<BotBiometry.Bot> biometryBots = new ArrayList<>();
@@ -207,6 +226,11 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         getNotificationCenter().addWeakObserver(this, NotificationCenter.blockedUsersDidLoad);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateGlobalAutoDeleteTimer);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.contentSettingsLoaded);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.appConfigUpdated);
+        if (getMessagesController().getContentSettings() == null) {
+            getMessagesController().getContentSettings(settings -> refreshSensitiveContent());
+        }
 
         getUserConfig().loadGlobalTTl();
 
@@ -239,6 +263,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         getNotificationCenter().removeObserver(this, NotificationCenter.blockedUsersDidLoad);
         getNotificationCenter().removeObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
         getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateGlobalAutoDeleteTimer);
+        getNotificationCenter().removeObserver(this, NotificationCenter.contentSettingsLoaded);
+        getNotificationCenter().removeObserver(this, NotificationCenter.appConfigUpdated);
         boolean save = false;
         if (currentSync != newSync) {
             getUserConfig().syncContacts = newSync;
@@ -327,7 +353,28 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             if (!view.isEnabled()) {
                 return;
             }
-            if (position == autoDeleteMesages) {
+            if (position == sensitiveContentRow) {
+                if (!getMessagesController().showSensitiveContent()) {
+                    showDialog(new AlertDialog.Builder(context, getResourceProvider())
+                        .setTitle(getString(R.string.ConfirmSensitiveContentTitle))
+                        .setMessage(getString(R.string.ConfirmSensitiveContentText))
+                        .setPositiveButton(getString(R.string.Confirm), (di, w) -> {
+                            ThemeActivity.verifyAge(getContext(), currentAccount, passed -> {
+                                if (passed) {
+                                    getMessagesController().setContentSettings(true);
+                                    refreshSensitiveContent();
+                                } else {
+                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                                        getString(R.string.AgeVerificationFailedTitle), getString(R.string.AgeVerificationFailedText)).show();
+                                }
+                            }, getResourceProvider());
+                        })
+                        .setNegativeButton(getString(R.string.Cancel), null).create());
+                } else {
+                    getMessagesController().setContentSettings(false);
+                    refreshSensitiveContent();
+                }
+            } else if (position == autoDeleteMesages) {
                 if (getUserConfig().getGlobalTTl() >= 0) {
                     presentFragment(new AutoDeleteMessagesActivity());
                 }
@@ -687,7 +734,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.privacyRulesUpdated) {
+        if (id == NotificationCenter.contentSettingsLoaded || id == NotificationCenter.appConfigUpdated) {
+            refreshSensitiveContent();
+        } else if (id == NotificationCenter.privacyRulesUpdated) {
             TLRPC.GlobalPrivacySettings privacySettings = getContactsController().getGlobalPrivacySettings();
             if (privacySettings != null) {
                 archiveChats = privacySettings.archive_and_mute_new_noncontact_peers;
@@ -811,6 +860,12 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         secretMapRow = rowCount++;
         secretWebpageRow = rowCount++;
         secretDetailRow = rowCount++;
+        sensitiveContentRow = sensitiveContentShadowRow = -1;
+        TL_account.contentSettings contentSettings = getMessagesController().getContentSettings();
+        if (contentSettings != null && contentSettings.sensitive_can_change) {
+            sensitiveContentRow = rowCount++;
+            sensitiveContentShadowRow = rowCount++;
+        }
         if (listAdapter != null && notify) {
             listAdapter.notifyDataSetChanged();
         }
@@ -1020,9 +1075,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     @Override
     public void onResume() {
         super.onResume();
-        if (listAdapter != null) {
-            listAdapter.notifyDataSetChanged();
-        }
+        refreshSensitiveContent();
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
@@ -1036,7 +1089,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == passcodeRow || position == passwordRow || position == passkeysRow || position == blockedRow || position == sessionsRow || position == secretWebpageRow || position == webSessionsRow ||
+            return position == sensitiveContentRow || position == passcodeRow || position == passwordRow || position == passkeysRow || position == blockedRow || position == sessionsRow || position == secretWebpageRow || position == webSessionsRow ||
                     position == groupsRow && !getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_INVITE) ||
                     position == lastSeenRow && !getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_LASTSEEN) ||
                     position == callsRow && !getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_CALLS) ||
@@ -1292,7 +1345,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     break;
                 case 3:
                     TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
-                    if (position == secretWebpageRow) {
+                    if (position == sensitiveContentRow) {
+                        textCheckCell.setTextAndValueAndCheck(getString(R.string.ShowSensitiveContent), getString(R.string.ShowSensitiveContentInfo), getMessagesController().showSensitiveContent(), false, true);
+                    } else if (position == secretWebpageRow) {
                         textCheckCell.setTextAndCheck(getString("SecretWebPage", R.string.SecretWebPage), getMessagesController().secretWebpagePreview == 1, false);
                     } else if (position == contactsSyncRow) {
                         textCheckCell.setTextAndCheck(getString("SyncContacts", R.string.SyncContacts), newSync, true);
@@ -1413,9 +1468,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 return 1;
             } else if (position == securitySectionRow || position == advancedSectionRow || position == privacySectionRow || position == secretSectionRow || position == botsSectionRow || position == contactsSectionRow || position == newChatsHeaderRow) {
                 return 2;
-            } else if (position == secretWebpageRow || position == contactsSyncRow || position == contactsSuggestRow || position == newChatsRow) {
+            } else if (position == sensitiveContentRow || position == secretWebpageRow || position == contactsSyncRow || position == contactsSuggestRow || position == newChatsRow) {
                 return 3;
-            } else if (position == botsAndWebsitesShadowRow) {
+            } else if (position == sensitiveContentShadowRow || position == botsAndWebsitesShadowRow) {
                 return 4;
             } else if (position == autoDeleteMesages || position == sessionsRow || position == emailLoginRow || position == passwordRow || position == passkeysRow || position == passcodeRow || position == blockedRow) {
                 return 5;
