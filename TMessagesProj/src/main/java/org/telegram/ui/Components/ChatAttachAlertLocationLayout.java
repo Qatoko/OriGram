@@ -1099,8 +1099,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                         final int max = Math.max(top, listView.getPaddingTop());
                         final int travel = Math.max(top - max, Math.min(top, Math.round(OriGramSheetMotion.projectedTravel(vy))));
                         if (travel != 0) {
-                            listView.smoothScrollBy(0, travel, CubicBezierInterpolator.EASE_OUT_QUINT,
-                                    OriGramSheetMotion.flingDuration(Math.abs(travel), vy));
+                            listView.smoothScrollBy(0, travel, OriGramSheetMotion.flingDuration(Math.abs(travel), vy),
+                                    CubicBezierInterpolator.EASE_OUT_QUINT);
                         }
                     }
                 }
