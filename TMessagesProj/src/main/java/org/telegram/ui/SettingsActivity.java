@@ -2799,7 +2799,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     .getInt(DIVIDER_MODE, DIVIDER_WIDE);
             if (dividerMode != DIVIDER_NONE) dividerMode = DIVIDER_WIDE;
             setOrientation(VERTICAL);
-            // Telegram disables platform RTL; keep physical layouts LTR and mirror explicitly.
+            // The mosaic uses physical screen positions independently of language.
+            // Text retains its normal bidirectional rendering.
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             setWillNotDraw(false);
             setPadding(dp(12), dp(10), dp(12), dp(6));
@@ -2823,8 +2824,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 () -> showFutureSection("GIF", ogText("coming_soon")));
             FrameLayout appearanceGroup = withBottomActions(appearance, sounds, albums, gifButton, musicButton, foldersButton);
             int upperHeight = PERSONALIZATION_HEIGHT - SHORTCUT_HEIGHT - 5;
-            appearanceGroup.addView(emojiButton, logicalFrame(SIDE_WIDTH, upperHeight, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
-            appearanceGroup.addView(stickersButton, logicalFrame(SIDE_WIDTH, upperHeight, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
+            appearanceGroup.addView(emojiButton, LayoutHelper.createFrame(SIDE_WIDTH, upperHeight, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
+            appearanceGroup.addView(stickersButton, LayoutHelper.createFrame(SIDE_WIDTH, upperHeight, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
             addDivider(appearanceGroup, true, LayoutHelper.createFrame(1, upperHeight, Gravity.TOP | Gravity.LEFT, SIDE_WIDTH, 0, 0, 0));
             addDivider(appearanceGroup, true, LayoutHelper.createFrame(1, upperHeight, Gravity.TOP | Gravity.RIGHT, 0, 0, SIDE_WIDTH, 0));
             addWeighted(row(PERSONALIZATION_HEIGHT), appearanceGroup, 1f, false);
@@ -3066,11 +3067,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private void addWeighted(LinearLayout row, View view, float weight, boolean gapAfter) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight);
-            if (gapAfter) {
-                if (LocaleController.isRTL) lp.leftMargin = dp(GAP);
-                else lp.rightMargin = dp(GAP);
-            }
-            row.addView(view, LocaleController.isRTL ? 0 : row.getChildCount(), lp);
+            if (gapAfter) lp.rightMargin = dp(GAP);
+            row.addView(view, lp);
         }
 
         private void addStacked(LinearLayout column, View view, int height, boolean gapAfter) {
@@ -3083,20 +3081,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile tile = new Tile(getContext(), title, type, hue, compact);
             tiles.add(tile);
             return tile;
-        }
-
-        // Mirror physical frame gravity and margins together. The arguments describe LTR geometry.
-        private static FrameLayout.LayoutParams logicalFrame(int width, int height, int gravity,
-                int start, int top, int end, int bottom) {
-            if (LocaleController.isRTL) {
-                int horizontal = gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-                if (horizontal == Gravity.LEFT || horizontal == Gravity.RIGHT) {
-                    gravity = (gravity & ~Gravity.HORIZONTAL_GRAVITY_MASK)
-                        | (horizontal == Gravity.LEFT ? Gravity.RIGHT : Gravity.LEFT);
-                }
-                return LayoutHelper.createFrame(width, height, gravity, end, top, start, bottom);
-            }
-            return LayoutHelper.createFrame(width, height, gravity, start, top, end, bottom);
         }
 
         private FrameLayout actionGroup(Tile main) {
@@ -3117,8 +3101,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             for (CornerButton button : buttons) {
-                strip.addView(button, LocaleController.isRTL ? 0 : strip.getChildCount(),
-                    new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
+                strip.addView(button, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
             }
             group.addView(strip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, SHORTCUT_HEIGHT, Gravity.BOTTOM));
             // The storage meter already separates the two regions in System.
@@ -3131,8 +3114,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             FrameLayout group = actionGroup(main);
             int height = top ? 58 : LayoutHelper.MATCH_PARENT;
             int vertical = top ? Gravity.TOP : Gravity.CENTER_VERTICAL;
-            group.addView(start, logicalFrame(SIDE_WIDTH, height, Gravity.LEFT | vertical, 0, 0, 0, 0));
-            group.addView(end, logicalFrame(SIDE_WIDTH, height, Gravity.RIGHT | vertical, 0, 0, 0, 0));
+            group.addView(start, LayoutHelper.createFrame(SIDE_WIDTH, height, Gravity.LEFT | vertical, 0, 0, 0, 0));
+            group.addView(end, LayoutHelper.createFrame(SIDE_WIDTH, height, Gravity.RIGHT | vertical, 0, 0, 0, 0));
             addDivider(group, true, LayoutHelper.createFrame(1, height, Gravity.LEFT | vertical, SIDE_WIDTH, 0, 0, 0));
             addDivider(group, true, LayoutHelper.createFrame(1, height, Gravity.RIGHT | vertical, 0, 0, SIDE_WIDTH, 0));
             return group;
@@ -3723,8 +3706,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 paint.setColor(fill);
                 float w = getWidth() * fraction;
                 if (w > 0) {
-                    if (LocaleController.isRTL) canvas.drawRoundRect(getWidth() - w, 0, getWidth(), getHeight(), r, r, paint);
-                    else canvas.drawRoundRect(0, 0, w, getHeight(), r, r, paint);
+                    canvas.drawRoundRect(0, 0, w, getHeight(), r, r, paint);
                 }
             }
         }
@@ -3824,7 +3806,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     updateBadge.setVisibility(View.GONE);
                     updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                     addView(updateBadge, LayoutHelper.createFrame(15, 15, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 0));
-                    updateBadge.setTranslationX(dp(46) * (LocaleController.isRTL ? -1 : 1));
+                    updateBadge.setTranslationX(dp(46));
                     updateBadge.setTranslationY(dp(7));
                 }
             }
