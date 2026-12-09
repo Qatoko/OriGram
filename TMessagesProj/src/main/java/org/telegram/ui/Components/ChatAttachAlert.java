@@ -7269,7 +7269,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean locationHeader = owner == locationLayout;
         final int backIcon = locationHeader && !simpleActionBar.isSearchFieldVisible()
                 ? 0 : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
-        if (backIcon != appliedBackIcon) {
+        if (backIcon != appliedBackIcon || locationHeader && ownerChanged) {
             if (backIcon != 0 && appliedBackIcon != 0 && animated) {
                 simpleActionBar.setBackButtonImageAnimated(backIcon);
             } else {
