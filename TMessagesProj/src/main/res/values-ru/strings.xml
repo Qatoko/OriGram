@@ -314,4 +314,5 @@
     <string name="OriGramUpdateVersionsSoon">Выбор версий пока не реализован</string>
     <string name="OriGramUpdateHide">Скрыть</string>
     <string name="OriGramUpdateInstall">Обновить</string>
+    <string name="OriGramShowSeconds">Показывать секунды</string>
 </resources>

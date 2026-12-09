@@ -64,6 +64,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.time.SunDate;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
@@ -199,6 +200,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int textSizeHeaderRow;
     @Keep
     private int textSizeRow;
+    private int chatAppearanceHeaderRow;
+    private int chatAppearancePreviewRow;
+    private int showSecondsRow;
+    private boolean chatAppearanceExpanded;
+    private boolean updatingChatAppearance;
     private int settingsRow;
     private int directShareRow;
     @Keep
@@ -357,15 +363,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private class TextSizeCell extends FrameLayout implements Theme.Colorable {
 
-        private ThemePreviewMessagesCell messagesCell;
         private SeekBarView sizeBar;
         private TextCheckCell compactModeCell;
         private int startFontSize = 12;
         private int endFontSize = 30;
 
         private TextPaint textPaint;
-        private int lastWidth;
-
         public TextSizeCell(Context context) {
             super(context);
 
@@ -408,12 +411,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 SharedConfig.toggleCompactMode();
                 Theme.applyChatTheme(false, false);
                 compactModeCell.setChecked(SharedConfig.compactMode);
-                for (ChatMessageCell cell : messagesCell.getCells()) {
-                    cell.getMessageObject().resetLayout();
-                    cell.forceResetMessageObject();
-                    cell.requestLayout();
-                }
-                messagesCell.invalidate();
+                refreshChatAppearancePreview();
                 // e.g. the tablet background follows compact mode
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
             });
@@ -421,11 +419,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 addView(compactModeCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, 0, 48, 0, 0));
             }
 
-            messagesCell = new ThemePreviewMessagesCell(context, parentLayout, 0);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                messagesCell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            }
-            addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 53 + (showCompactMode ? 50 : 0), 0, 0));
+            setMinimumHeight(dp(53 + (showCompactMode ? 50 : 0)));
         }
 
         @Override
@@ -437,18 +431,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            if (lastWidth != width) {
-                sizeBar.setProgress((SharedConfig.fontSize - startFontSize) / (float) (endFontSize - startFontSize));
-                lastWidth = width;
-            }
+            sizeBar.setProgress((SharedConfig.fontSize - startFontSize) / (float) (endFontSize - startFontSize));
         }
 
         @Override
         public void invalidate() {
             super.invalidate();
-            messagesCell.invalidate();
-            sizeBar.invalidate();
+            if (sizeBar != null) {
+                sizeBar.invalidate();
+            }
         }
 
         @Override
@@ -634,18 +625,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             editor.putInt("bubbleRadius", SharedConfig.bubbleRadius);
             editor.commit();
 
-            RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(textSizeRow);
-            if (holder != null && holder.itemView instanceof TextSizeCell) {
-                TextSizeCell cell = (TextSizeCell) holder.itemView;
-                ChatMessageCell[] cells = cell.messagesCell.getCells();
-                for (int a = 0; a < cells.length; a++) {
-                    cells[a].getMessageObject().resetLayout();
-                    cells[a].requestLayout();
-                }
-                cell.invalidate();
-            }
+            refreshChatAppearancePreview();
 
-            holder = listView.findViewHolderForAdapterPosition(bubbleRadiusRow);
+            RecyclerView.ViewHolder holder = bubbleRadiusRow < 0 ? null : listView.findViewHolderForAdapterPosition(bubbleRadiusRow);
             if (holder != null && holder.itemView instanceof BubbleRadiusCell) {
                 BubbleRadiusCell cell = (BubbleRadiusCell) holder.itemView;
                 if (layout) {
@@ -675,19 +657,94 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             Theme.createCommonMessageResources();
 
-            RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(textSizeRow);
-            if (holder != null && holder.itemView instanceof TextSizeCell) {
-                TextSizeCell cell = (TextSizeCell) holder.itemView;
-                ChatMessageCell[] cells = cell.messagesCell.getCells();
-                for (int a = 0; a < cells.length; a++) {
-                    cells[a].getMessageObject().resetLayout();
-                    cells[a].requestLayout();
-                }
+            refreshChatAppearancePreview();
+            RecyclerView.ViewHolder holder = textSizeRow < 0 ? null : listView.findViewHolderForAdapterPosition(textSizeRow);
+            if (holder != null) {
+                holder.itemView.invalidate();
             }
             updateMenuItem();
             return true;
         }
         return false;
+    }
+
+    private void refreshChatAppearancePreview() {
+        if (listView == null || chatAppearancePreviewRow < 0) {
+            return;
+        }
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
+        if (holder != null && holder.itemView instanceof ThemePreviewMessagesCell) {
+            ThemePreviewMessagesCell preview = (ThemePreviewMessagesCell) holder.itemView;
+            for (ChatMessageCell cell : preview.getCells()) {
+                if (cell != null && cell.getMessageObject() != null) {
+                    cell.getMessageObject().resetLayout();
+                    cell.forceResetMessageObject();
+                    cell.requestLayout();
+                }
+            }
+            preview.invalidate();
+        }
+    }
+
+    private void toggleChatAppearance() {
+        if (listAdapter == null || chatAppearanceHeaderRow < 0 || listView.isComputingLayout()) {
+            return;
+        }
+        int previousCount = rowCount;
+        int insertionStart = chatAppearancePreviewRow + 1;
+        chatAppearanceExpanded = !chatAppearanceExpanded;
+        updatingChatAppearance = true;
+        try {
+            updateRows(false);
+        } finally {
+            updatingChatAppearance = false;
+        }
+        int difference = rowCount - previousCount;
+        if (difference > 0) {
+            listAdapter.notifyItemRangeInserted(insertionStart, difference);
+        } else if (difference < 0) {
+            listAdapter.notifyItemRangeRemoved(insertionStart, -difference);
+        }
+        RecyclerView.ViewHolder header = listView.findViewHolderForAdapterPosition(chatAppearanceHeaderRow);
+        if (header != null && header.itemView instanceof ChatAppearanceHeaderCell) {
+            ((ChatAppearanceHeaderCell) header.itemView).updateExpanded(true);
+        }
+    }
+
+    private class ChatAppearanceHeaderCell extends HeaderCell {
+        private final View arrow;
+        private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        ChatAppearanceHeaderCell(Context context) {
+            super(context);
+            setText(getString(R.string.Chats));
+            arrow = new View(context) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    arrowPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+                    arrowPaint.setStrokeWidth(dp(2));
+                    arrowPaint.setStrokeCap(Paint.Cap.ROUND);
+                    float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                    canvas.drawLine(cx - dp(5), cy - dp(2), cx, cy + dp(3), arrowPaint);
+                    canvas.drawLine(cx, cy + dp(3), cx + dp(5), cy - dp(2), arrowPaint);
+                }
+            };
+            addView(arrow, LayoutHelper.createFrame(24, 24,
+                    Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 16, 0, 16, 0));
+            setOnClickListener(v -> toggleChatAppearance());
+            updateExpanded(false);
+        }
+
+        void updateExpanded(boolean animated) {
+            arrow.animate().cancel();
+            float rotation = chatAppearanceExpanded ? 180f : 0f;
+            if (animated) {
+                arrow.animate().rotation(rotation).setDuration(220).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            } else {
+                arrow.setRotation(rotation);
+            }
+            setSelected(chatAppearanceExpanded);
+        }
     }
 
     private void updateRows(boolean notify) {
@@ -747,6 +804,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         liteModeInfoRow = -1;
 
         textSizeRow = -1;
+        chatAppearanceHeaderRow = -1;
+        chatAppearancePreviewRow = -1;
+        showSecondsRow = -1;
         backgroundRow = -1;
         changeUserColor = -1;
         settingsRow = -1;
@@ -840,15 +900,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             createNewThemeRow = rowCount++;
             themeInfoRow = rowCount++;
 
-            textSizeHeaderRow = rowCount++;
-            textSizeRow = rowCount++;
-            backgroundRow = rowCount++;
-            changeUserColor = rowCount++;
+            chatAppearanceHeaderRow = rowCount++;
+            chatAppearancePreviewRow = rowCount++;
+            if (chatAppearanceExpanded) {
+                textSizeHeaderRow = rowCount++;
+                textSizeRow = rowCount++;
+                bubbleRadiusHeaderRow = rowCount++;
+                bubbleRadiusRow = rowCount++;
+                showSecondsRow = rowCount++;
+                backgroundRow = rowCount++;
+                changeUserColor = rowCount++;
+            }
             newThemeInfoRow = rowCount++;
-
-            bubbleRadiusHeaderRow = rowCount++;
-            bubbleRadiusRow = rowCount++;
-            bubbleRadiusInfoRow = rowCount++;
 
             chatListHeaderRow = rowCount++;
             chatListRow = rowCount++;
@@ -939,7 +1002,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             themesHorizontalListCell.notifyDataSetChanged(listView.getWidth());
         }
 
-        if (listAdapter != null) {
+        if (listAdapter != null && !updatingChatAppearance) {
             if (currentType != THEME_TYPE_NIGHT || previousUpdatedType == Theme.selectedAutoNightType || previousUpdatedType == -1) {
                 if (notify || previousUpdatedType == -1) {
                     listAdapter.notifyDataSetChanged();
@@ -1212,8 +1275,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             changed = true;
                         }
                         if (changed) {
-                            listAdapter.notifyItemChanged(textSizeRow, new Object());
-                            listAdapter.notifyItemChanged(bubbleRadiusRow, new Object());
+                            if (textSizeRow >= 0) listAdapter.notifyItemChanged(textSizeRow, new Object());
+                            if (bubbleRadiusRow >= 0) listAdapter.notifyItemChanged(bubbleRadiusRow, new Object());
                         }
                         if (themesHorizontalListCell != null) {
                             Theme.ThemeInfo themeInfo = Theme.getTheme("Blue");
@@ -1333,6 +1396,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 editor.commit();
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(!animations);
+                }
+            } else if (position == showSecondsRow) {
+                SharedConfig.toggleOriGramShowSeconds();
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(SharedConfig.oriGramShowSeconds);
+                }
+                refreshChatAppearancePreview();
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    if (UserConfig.getInstance(account).isClientActivated()) {
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                    }
                 }
             } else if (position == backgroundRow) {
                 presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
@@ -2297,6 +2371,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_APP_ICON = 20;
         private final static int TYPE_CHOOSE_COLOR = 21;
         private final static int TYPE_HEADER_RADIO = 22;
+        private final static int TYPE_CHAT_APPEARANCE_HEADER = 23;
+        private final static int TYPE_CHAT_APPEARANCE_PREVIEW = 24;
 
         private Context mContext;
         private boolean first = true;
@@ -2498,6 +2574,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_TEXT_CHECK:
                     view = new TextCheckCell(mContext);
                     break;
+                case TYPE_CHAT_APPEARANCE_HEADER:
+                    view = new ChatAppearanceHeaderCell(mContext);
+                    break;
+                case TYPE_CHAT_APPEARANCE_PREVIEW: {
+                    ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(mContext, parentLayout, 0) {
+                        @Override
+                        public boolean onInterceptTouchEvent(MotionEvent event) {
+                            return true;
+                        }
+                    };
+                    preview.setOnClickListener(v -> toggleChatAppearance());
+                    preview.setContentDescription(getString(R.string.Chats));
+                    preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                    for (ChatMessageCell cell : preview.getCells()) {
+                        cell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                    }
+                    view = preview;
+                    break;
+                }
                 case TYPE_TEXT_SIZE:
                     view = new TextSizeCell(mContext);
                     break;
@@ -2702,6 +2797,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_CHAT_APPEARANCE_HEADER:
+                    ((ChatAppearanceHeaderCell) holder.itemView).updateExpanded(false);
+                    break;
+                case TYPE_CHAT_APPEARANCE_PREVIEW: {
+                    ThemePreviewMessagesCell preview = (ThemePreviewMessagesCell) holder.itemView;
+                    for (ChatMessageCell cell : preview.getCells()) {
+                        if (cell != null && cell.getMessageObject() != null) {
+                            cell.getMessageObject().resetLayout();
+                            cell.forceResetMessageObject();
+                        }
+                    }
+                    preview.invalidate();
+                    break;
+                }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                     if (position == nightThemeRow) {
@@ -2840,6 +2949,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == enableAnimationsRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("EnableAnimations", R.string.EnableAnimations), preferences.getBoolean("view_animations", true), true);
+                    } else if (position == showSecondsRow) {
+                        textCheckCell.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
                     } else if (position == sendByEnterRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("SendByEnter", R.string.SendByEnter), preferences.getBoolean("send_by_enter", false), true);
@@ -3020,6 +3131,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
                     position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow) {
                 return TYPE_TEXT_CHECK;
+            } else if (position == chatAppearanceHeaderRow) {
+                return TYPE_CHAT_APPEARANCE_HEADER;
+            } else if (position == chatAppearancePreviewRow) {
+                return TYPE_CHAT_APPEARANCE_PREVIEW;
+            } else if (position == showSecondsRow) {
+                return TYPE_TEXT_CHECK;
             } else if (position == textSizeRow) {
                 return TYPE_TEXT_SIZE;
             } else if (position == chatListRow) {
@@ -3062,7 +3179,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, RadioCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, RadioCell.class, HeaderCell.class, ChatAppearanceHeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
