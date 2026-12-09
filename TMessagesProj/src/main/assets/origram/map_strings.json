@@ -1,0 +1,150 @@
+{
+  "en": {
+    "map_style_auto": "Follow app theme",
+    "map_style": "Map style"
+  },
+  "ru": {
+    "map_style_auto": "По теме приложения",
+    "map_style": "Стиль карты"
+  },
+  "ar": {
+    "map_style_auto": "حسب سمة التطبيق",
+    "map_style": "نمط الخريطة"
+  },
+  "de": {
+    "map_style_auto": "Wie App-Design",
+    "map_style": "Kartenstil"
+  },
+  "es": {
+    "map_style_auto": "Según el tema de la app",
+    "map_style": "Estilo del mapa"
+  },
+  "it": {
+    "map_style_auto": "Come il tema dell’app",
+    "map_style": "Stile mappa"
+  },
+  "nl": {
+    "map_style_auto": "Volgens app-thema",
+    "map_style": "Kaartstijl"
+  },
+  "pt": {
+    "map_style_auto": "Seguir tema do app",
+    "map_style": "Estilo do mapa"
+  },
+  "ko": {
+    "map_style_auto": "앱 테마 따르기",
+    "map_style": "지도 스타일"
+  },
+  "uk": {
+    "map_style_auto": "За темою застосунку",
+    "map_style": "Стиль мапи"
+  },
+  "fr": {
+    "map_style_auto": "Suivre le thème de l’application",
+    "map_style": "Style de carte"
+  },
+  "tr": {
+    "map_style_auto": "Uygulama temasını izle",
+    "map_style": "Harita stili"
+  },
+  "fa": {
+    "map_style_auto": "مطابق پوسته برنامه",
+    "map_style": "سبک نقشه"
+  },
+  "he": {
+    "map_style_auto": "לפי ערכת הנושא של היישום",
+    "map_style": "סגנון מפה"
+  },
+  "ja": {
+    "map_style_auto": "アプリのテーマに合わせる",
+    "map_style": "地図スタイル"
+  },
+  "zh": {
+    "map_style_auto": "跟随应用主题",
+    "map_style": "地图样式"
+  },
+  "zh_tw": {
+    "map_style_auto": "跟隨應用程式主題",
+    "map_style": "地圖樣式"
+  },
+  "pl": {
+    "map_style_auto": "Zgodnie z motywem aplikacji",
+    "map_style": "Styl mapy"
+  },
+  "id": {
+    "map_style_auto": "Ikuti tema aplikasi",
+    "map_style": "Gaya peta"
+  },
+  "ms": {
+    "map_style_auto": "Ikut tema aplikasi",
+    "map_style": "Gaya peta"
+  },
+  "vi": {
+    "map_style_auto": "Theo giao diện ứng dụng",
+    "map_style": "Kiểu bản đồ"
+  },
+  "fi": {
+    "map_style_auto": "Sovelluksen teeman mukaan",
+    "map_style": "Karttatyyli"
+  },
+  "sv": {
+    "map_style_auto": "Följ appens tema",
+    "map_style": "Kartstil"
+  },
+  "cs": {
+    "map_style_auto": "Podle motivu aplikace",
+    "map_style": "Styl mapy"
+  },
+  "ro": {
+    "map_style_auto": "Urmează tema aplicației",
+    "map_style": "Stilul hărții"
+  },
+  "uz": {
+    "map_style_auto": "Ilova mavzusiga mos",
+    "map_style": "Xarita uslubi"
+  },
+  "kk": {
+    "map_style_auto": "Қолданба тақырыбына сай",
+    "map_style": "Карта стилі"
+  },
+  "be": {
+    "map_style_auto": "Паводле тэмы праграмы",
+    "map_style": "Стыль карты"
+  },
+  "ca": {
+    "map_style_auto": "Segueix el tema de l’aplicació",
+    "map_style": "Estil del mapa"
+  },
+  "hr": {
+    "map_style_auto": "Prema temi aplikacije",
+    "map_style": "Stil karte"
+  },
+  "fil": {
+    "map_style_auto": "Sundin ang tema ng app",
+    "map_style": "Estilo ng mapa"
+  },
+  "hu": {
+    "map_style_auto": "Az alkalmazás témája szerint",
+    "map_style": "Térképstílus"
+  },
+  "ga": {
+    "map_style_auto": "Lean téama an aip",
+    "map_style": "Stíl léarscáile"
+  },
+  "nb": {
+    "map_style_auto": "Følg appens tema",
+    "map_style": "Kartstil"
+  },
+  "sr": {
+    "map_style_auto": "Према теми апликације",
+    "map_style": "Стил мапе"
+  },
+  "sk": {
+    "map_style_auto": "Podľa motívu aplikácie",
+    "map_style": "Štýl mapy"
+  },
+  "ta": {
+    "map_style_auto": "செயலியின் தீமைப் பின்பற்று",
+    "map_style": "வரைபடப் பாணி"
+  }
+}
