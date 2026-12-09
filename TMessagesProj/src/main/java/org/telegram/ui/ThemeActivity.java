@@ -2535,7 +2535,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == scheduleUpdateLocationRow) {
                 updateSunTime(null, true);
             } else if (position == createNewThemeRow) {
-                createNewTheme();
+                // The personalization row has two independent clickable children.
+                if (currentType != THEME_TYPE_BASIC) createNewTheme();
             } else if (position == editThemeRow) {
                 editTheme();
             } else if (position == stickersRow) {
@@ -4001,7 +4002,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         showDialog(sheet);
     }
 
-    private class ThemeEditorButtonCell extends FrameLayout {
+    private class ThemeEditorButtonCell extends LinearLayout {
         private final FrameLayout editorButton;
         private final FrameLayout autoButton;
         private final TextView editorLabel;
@@ -4011,21 +4012,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         ThemeEditorButtonCell(Context context) {
             super(context);
-            LinearLayout actions = new LinearLayout(context);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            addView(actions, LayoutHelper.createFrame(-1, 48, Gravity.TOP, 20, 4, 20, 8));
+            setOrientation(LinearLayout.HORIZONTAL);
+            setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            setPadding(dp(20), dp(4), dp(20), dp(8));
 
+            // RecyclerListView only checks direct clickable children when dispatching taps.
             editorButton = new FrameLayout(context);
             autoButton = new FrameLayout(context);
-            actions.addView(editorButton, new LinearLayout.LayoutParams(0, -1, 1f));
+            addView(editorButton, new LinearLayout.LayoutParams(0, -1, 1f));
             View gap = new View(context);
-            actions.addView(gap, new LinearLayout.LayoutParams(dp(6), -1));
-            actions.addView(autoButton, new LinearLayout.LayoutParams(0, -1, 1f));
+            addView(gap, new LinearLayout.LayoutParams(dp(6), -1));
+            addView(autoButton, new LinearLayout.LayoutParams(0, -1, 1f));
             editorLabel = addLabel(context, editorButton, R.string.OriGramEditorShort);
             autoLabel = addLabel(context, autoButton, R.string.OriGramAutoThemeShort);
-            editorIcon = addIcon(context, editorButton, R.drawable.msg_colors);
-            autoIcon = addIcon(context, autoButton, R.drawable.menu_night_mode_24);
+            editorIcon = addIcon(context, editorButton, R.drawable.msg_colors, true);
+            autoIcon = addIcon(context, autoButton, R.drawable.menu_night_mode_24, false);
             editorButton.setOnClickListener(v -> createNewTheme());
             autoButton.setOnClickListener(v -> showAutoThemeSheet());
             setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
@@ -4042,17 +4043,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             label.setGravity(Gravity.CENTER);
             label.setMaxLines(2);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 28, 0, 28, 0));
+            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 38, 0, 38, 0));
             return label;
         }
 
-        private ImageView addIcon(Context context, FrameLayout button, int resId) {
+        private ImageView addIcon(Context context, FrameLayout button, int resId, boolean start) {
             ImageView icon = new ImageView(context);
             icon.setImageResource(resId);
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            button.addView(icon, LayoutHelper.createFrame(28, -1,
-                    (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
+            boolean left = start != LocaleController.isRTL;
+            button.addView(icon, LayoutHelper.createFrame(24, 24,
+                    (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL,
+                    left ? 10 : 0, 0, left ? 0 : 10, 0));
             return icon;
         }
 

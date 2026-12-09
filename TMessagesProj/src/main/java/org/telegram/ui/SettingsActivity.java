@@ -4043,9 +4043,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         addCircle(10f, 7f, 4f, false);
                         addPath("M2 21v-2a7 7 0 0 1 11-5.7 M17 15l5 5 M22 15l-5 5");
                         break;
-                    case 28: // clipboard-list
-                        addPath("M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 12h6 M9 16h6 M9 19h4");
-                        addRect(8f, 2f, 16f, 6f, 2f);
+                    case 28: // clipboard-list (Lucide v0.456.0)
+                        addRect(8f, 2f, 16f, 6f, 1f);
+                        addPath("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2");
+                        addPath("M12 11h4");
+                        addPath("M12 16h4");
+                        addPath("M8 11h.01");
+                        addPath("M8 16h.01");
                         break;
                     case 29: // smile
                         addCircle(12f, 12f, 10f, false);
