@@ -2047,12 +2047,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (child.getAlpha() <= 0f) {
                         return false;
                     }
-                    final boolean cappedMedia = isCappedMediaSheet((AttachAlertLayout) child);
-                    if (sheetMetrics.switching || cappedMedia) {
+                    final boolean unifiedMedia = usesUnifiedMediaSheet((AttachAlertLayout) child);
+                    if (sheetMetrics.switching || unifiedMedia) {
                         // Keep the chat and the shared header clear of scrolled media rows.
                         canvas.save();
                         sheetChrome.clipToBody(canvas, sheetMetrics);
-                        if (cappedMedia) {
+                        if (unifiedMedia) {
                             canvas.clipRect(sheetMetrics.columnLeft,
                                     sheetMetrics.headerRowTop + sheetMetrics.headerRowHeight,
                                     sheetMetrics.columnRight, getHeight());
@@ -6831,8 +6831,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         for (int i = 0; i < 2; i++) {
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
-            if (isCappedMediaSheet(layout)) {
-                m.restTop[i] = Math.max(m.insetTop + getMediaSheetTopInset(), m.restTop[i] - dp(12));
+            if (usesUnifiedMediaSheet(layout)) {
+                m.restTop[i] = Math.max(m.insetTop, m.restTop[i] - dp(12));
             }
         }
         m.sliding = nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview);
@@ -6850,23 +6850,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // pinned, the body's edge is at the container's top
         m.sheetTop = AttachSheetMetrics.lerp(Math.max(base, 0), 0, m.pin) - m.openOvershoot;
         m.round = 1f - m.pin;
-        final boolean mediaCurrent = isCappedMediaSheet(currentAttachLayout);
-        final boolean mediaNext = isCappedMediaSheet(nextAttachLayout);
+        final boolean mediaCurrent = usesUnifiedMediaSheet(currentAttachLayout);
+        final boolean mediaNext = usesUnifiedMediaSheet(nextAttachLayout);
         if (mediaCurrent && (!m.switching && !m.sliding || mediaNext)) {
             // The native pin still controls albums, selection and fast scrolling, not the sheet's edge.
-            final float minTop = m.insetTop + getMediaSheetTopInset();
+            final float minTop = m.insetTop;
             m.sheetTop = Math.max(minTop, base - m.openOvershoot);
             m.round = 1f;
         } else if (mediaCurrent || mediaNext) {
             final float progress = m.switching ? m.switchFade : m.sliding ? m.slide : 0f;
             final float weight = AttachSheetMetrics.lerp(mediaCurrent ? 1f : 0f, mediaNext ? 1f : 0f, progress);
-            m.sheetTop = Math.max(m.sheetTop, (m.insetTop + getMediaSheetTopInset()) * weight);
+            m.sheetTop = Math.max(m.sheetTop, m.insetTop * weight);
             m.round = Math.max(m.round, weight);
         }
         // The location picker remains a rounded sheet even at its upper stop.
         if (currentAttachLayout == locationLayout && locationLayout != null && !m.switching && !m.sliding) {
             // The first row drives the sheet in both directions, without full-screen pinning.
-            final float minTop = m.insetTop + getLocationSheetTopInset();
+            final float minTop = m.insetTop;
             final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) locationLayout.getLayoutParams();
             final int itemMin = locationLayout.getButtonsHideOffset() + (lp == null ? 0 : lp.topMargin) - dp(11);
             m.sheetTop = minTop + Math.max(0, m.itemTop[0] - itemMin);
@@ -6922,7 +6922,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // the top fade is the header's: its owner's (the same rule as applyHeaderSpec); the bottom one cross-fades with
         // the layouts
         final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
-        if (headerOwner == locationLayout || isCappedMediaSheet(headerOwner)) {
+        if (headerOwner == locationLayout || usesUnifiedMediaSheet(headerOwner)) {
             m.headerRowTop += dp(12);
         }
         float bottomWeight = currentAttachLayout.disableBottomFade() ? 0f : 1f;
@@ -6930,12 +6930,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
             bottomWeight = AttachSheetMetrics.lerp(bottomWeight, nextAttachLayout.disableBottomFade() ? 0f : 1f, t);
         }
-        final float noPanelBottom = isCappedMediaSheet(headerOwner)
+        final float noPanelBottom = usesUnifiedMediaSheet(headerOwner)
                 ? m.headerRowTop + getHeaderRowHeight() + dp(6)
                 : m.insetTop + getHeaderRowHeight() + dp(6);
         m.topFadeBottom = m.topPanel.isEmpty() ? noPanelBottom :
                 AttachSheetMetrics.lerp(noPanelBottom, m.topPanel.bottom + dp(5.33f), m.topPanelAlpha);
-        if (isCappedMediaSheet(headerOwner)) {
+        if (usesUnifiedMediaSheet(headerOwner)) {
             m.topFadeBottom = Math.max(noPanelBottom, m.topFadeBottom);
         }
         m.topFadeAlpha = headerOwner.disableTopFade() ? 0 : getSimpleHeaderShown();
@@ -7123,7 +7123,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float docked = getTopCommentDocked();
         final float underBand = AndroidUtilities.lerp(getHalfBand() + dp(9), docked - dp(1), halfShown);
         return Math.max(docked, m.sheetTop - topCommentContainer.getTop() + underBand
-                + (isCappedMediaSheet(currentAttachLayout) ? dp(12) : 0));
+                + (usesUnifiedMediaSheet(currentAttachLayout) ? dp(12) : 0));
     }
 
     /** The caption above's top under the header's row, from the row's top. */
@@ -7232,35 +7232,27 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return readHeaderRowHeight();
     }
 
-    /** Leave the chat header uncovered; keep enough room for the map in landscape. */
-    int getLocationSheetTopInset() {
-        return isLandscapeSheet() ? dp(8) : getHeaderRowHeight();
-    }
-
-    /** Only chat attachments, not avatar, sticker or story pickers, keep the chat header visible. */
+    /** Shared chrome for chat attachments, independent of how far the panel is expanded. */
     private boolean hasSharedAttachmentHandle() {
-        return currentAttachLayout != null && (currentAttachLayout == locationLayout || isCappedMediaSheet(currentAttachLayout))
-                || nextAttachLayout != null && (nextAttachLayout == locationLayout || isCappedMediaSheet(nextAttachLayout));
+        return currentAttachLayout != null && (currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
+                || nextAttachLayout != null && (nextAttachLayout == locationLayout || usesUnifiedMediaSheet(nextAttachLayout));
     }
 
-    boolean isCappedMediaSheet(AttachAlertLayout layout) {
+    boolean usesUnifiedMediaSheet(AttachAlertLayout layout) {
         return layout != null && (layout == photoLayout || layout == photoPreviewLayout)
                 && baseFragment instanceof ChatActivity && avatarPicker == 0
                 && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
     }
 
-    private int getMediaSheetTopInset() {
-        return getHeaderRowHeight();
-    }
-
     int getMediaSheetReserve(AttachAlertLayout layout) {
-        return isCappedMediaSheet(layout) ? getMediaSheetTopInset() + dp(12) : 0;
+        // Only the grab-handle band remains reserved; no chat-header-sized gap.
+        return usesUnifiedMediaSheet(layout) ? dp(12) : 0;
     }
 
     private int limitMediaHeaderTravel(int dy) {
         // A handle fling changes the height; normal swipes on the grid scroll the media.
         return dy > 0 ? Math.min(dy, Math.max(0,
-                Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop - getMediaSheetTopInset()))) : dy;
+                Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop))) : dy;
     }
 
     private VelocityTracker mediaHeaderVelocity;
@@ -7277,7 +7269,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** The handle is a drag target without taking taps away from the title or the menu. */
     private boolean onMediaHeaderDrag(MotionEvent event) {
-        if (event == null || !isCappedMediaSheet(currentAttachLayout)
+        if (event == null || !usesUnifiedMediaSheet(currentAttachLayout)
                 || nextAttachLayout != null || photoLayout != null && photoLayout.cameraOpened) {
             releaseMediaHeaderDrag();
             return false;
@@ -7362,7 +7354,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachAlertLayout owner = nextAttachLayout != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         final HeaderSpec spec = owner.getHeaderSpec();
-        simpleActionBar.setFlatSheetHeader(owner instanceof ChatAttachAlertLocationLayout || isCappedMediaSheet(owner));
+        simpleActionBar.setFlatSheetHeader(owner instanceof ChatAttachAlertLocationLayout || usesUnifiedMediaSheet(owner));
         simpleActionBar.setPersistentTitleBackground(false);
         // the gallery and its preview share the list's place and both have a band: it stays, only its title changes
         final boolean ownerChanged = owner != appliedSpecOwner && !(appliedSpecOwner != null && sharesListPosition(owner, appliedSpecOwner));
@@ -7479,7 +7471,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (back != null) {
             final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
             final float backAlpha = locationHeader ? simpleActionBar.getSearchFactor()
-                    : isCappedMediaSheet(appliedSpecOwner) ? 0f : m.pin;
+                    : usesUnifiedMediaSheet(appliedSpecOwner) ? 0f : m.pin;
             if (back.getAlpha() != backAlpha) {
                 back.setAlpha(backAlpha);
             }
@@ -7490,7 +7482,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         // the half state's band is part of the sheet: a drag that starts on it (not on its buttons) moves the sheet
         simpleActionBar.setForceSkipTouches(appliedSpecOwner == locationLayout && locationLayout != null
-                || isCappedMediaSheet(appliedSpecOwner) || m.pin < 0.5f);
+                || usesUnifiedMediaSheet(appliedSpecOwner) || m.pin < 0.5f);
         if (simpleActionBar.getDoneButton() != null) {
             // in the band the done button fits it: as far under the sheet's edge as from the column's side (the bar's
             // 6 dp), as far above the band's end; it grows to its own size as the header pins
@@ -7514,7 +7506,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         }
         final boolean photo = !preview && photoLayout != null;
-        if (photo && isCappedMediaSheet(photoLayout) && !menuShowed) {
+        if (photo && usesUnifiedMediaSheet(photoLayout) && !menuShowed) {
             final CharSequence choose = org.telegram.messenger.OriGramSettingsStrings.ogText("choose_media");
             spec.halfTitle = TextUtils.equals(spec.title, getString(R.string.ChatGallery)) || TextUtils.isEmpty(spec.title)
                     ? choose : spec.title;
@@ -7699,7 +7691,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             top = layout.getY() + grid.getY();
             // one pixel inside the grid on every side: the background and the grid's own fill overlap there
             final float holeTop = Math.max(m.sheetTop + dp(AttachSheetChrome.CORNER_EXTENT_DP) + 1,
-                    isCappedMediaSheet(layout) ? m.headerRowTop + m.headerRowHeight + 1 : m.sheetTop);
+                    usesUnifiedMediaSheet(layout) ? m.headerRowTop + m.headerRowHeight + 1 : m.sheetTop);
             sheetBackgroundHoleNext.set(left + 1, holeTop, left + grid.getWidth() - 1, top + grid.getHeight() - 1);
             active = !sheetBackgroundHoleNext.isEmpty();
         }
