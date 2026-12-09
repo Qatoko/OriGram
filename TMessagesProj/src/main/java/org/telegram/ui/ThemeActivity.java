@@ -2975,6 +2975,42 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return LocaleController.formatString("AutoNightUpdateLocationInfo", R.string.AutoNightUpdateLocationInfo, sunsetTimeStr, sunriseTimeStr);
     }
 
+    private static final int VISIBLE_ACCENTS = 6;
+
+    private static int visibleAccentCount(int width, int count) {
+        return Math.max(1, Math.min(Math.min(VISIBLE_ACCENTS, count), Math.max(1, width / dp(44))));
+    }
+
+    private static int accentSlotWidth(int width, int count, int position) {
+        int visible = visibleAccentCount(width, count);
+        return Math.max(dp(40), width / visible + (Math.max(0, position) % visible < width % visible ? 1 : 0));
+    }
+
+    private static int measureAccentWidth(View view, int widthSpec) {
+        if (view.getParent() instanceof AccentCarousel) {
+            AccentCarousel list = (AccentCarousel) view.getParent();
+            int width = list.viewportWidth > 0 ? list.viewportWidth : dp(372);
+            int count = list.getAdapter() != null ? list.getAdapter().getItemCount() : VISIBLE_ACCENTS;
+            return accentSlotWidth(width, count, list.getChildLayoutPosition(view));
+        }
+        return View.MeasureSpec.getMode(widthSpec) == View.MeasureSpec.EXACTLY
+                ? View.MeasureSpec.getSize(widthSpec) : dp(62);
+    }
+
+    private static class AccentCarousel extends TintRecyclerListView {
+        private int viewportWidth;
+
+        AccentCarousel(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            viewportWidth = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+    }
+
     private static class InnerAccentView extends View {
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -3029,7 +3065,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(dp(62), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(62), MeasureSpec.EXACTLY));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(measureAccentWidth(this, widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(62), MeasureSpec.EXACTLY));
         }
 
         @Override
@@ -3093,7 +3129,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
-                    MeasureSpec.makeMeasureSpec(dp(62), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(measureAccentWidth(this, widthMeasureSpec), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(dp(62), MeasureSpec.EXACTLY)
             );
         }
@@ -3485,7 +3521,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(148)));
                     break;
                 case TYPE_THEME_ACCENT_LIST: {
-                    RecyclerListView accentsListView = new TintRecyclerListView(mContext) {
+                    RecyclerListView accentsListView = new AccentCarousel(mContext) {
                         @Override
                         public boolean onInterceptTouchEvent(MotionEvent e) {
                             if (getParent() != null && getParent().getParent() != null) {
@@ -3497,10 +3533,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     accentsListView.setFocusable(false);
                     accentsListView.setItemAnimator(null);
                     accentsListView.setLayoutAnimation(null);
-                    accentsListView.setPadding(dp(11), 0, dp(11), 0);
+                    accentsListView.setPadding(0, 0, 0, 0);
                     accentsListView.setClipToPadding(false);
                     LinearLayoutManager accentsLayoutManager = new LinearLayoutManager(mContext);
                     accentsLayoutManager.setOrientation(LinearLayoutManager.HORIZONTAL);
+                    accentsLayoutManager.setMeasurementCacheEnabled(false);
                     accentsListView.setLayoutManager(accentsLayoutManager);
                     ThemeAccentsListAdapter accentsAdapter = new ThemeAccentsListAdapter(mContext);
                     accentsListView.setAdapter(accentsAdapter);
@@ -3527,11 +3564,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
                         int left = view1.getLeft();
                         int right = view1.getRight();
-                        int extra = dp(52);
-                        if (left - extra < 0) {
-                            accentsListView.smoothScrollBy(left - extra, 0);
-                        } else if (right + extra > accentsListView.getMeasuredWidth()) {
-                            accentsListView.smoothScrollBy(right + extra - accentsListView.getMeasuredWidth(), 0);
+                        if (left < 0) {
+                            accentsListView.smoothScrollBy(left, 0);
+                        } else if (right > accentsListView.getMeasuredWidth()) {
+                            accentsListView.smoothScrollBy(right - accentsListView.getMeasuredWidth(), 0);
                         }
 
                         int count = accentsListView.getChildCount();
@@ -3877,7 +3913,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         int pos = adapter.findCurrentAccent();
                         if (pos == -1) pos = adapter.getItemCount() - 1;
                         if (pos >= 0) {
-                            ((LinearLayoutManager) accentsList.getLayoutManager()).scrollToPositionWithOffset(pos, listView.getMeasuredWidth() / 2 - dp(42));
+                            int width = accentsList.getMeasuredWidth() > 0 ? accentsList.getMeasuredWidth() : listView.getMeasuredWidth();
+                            if (width <= 0) width = dp(372);
+                            int visible = visibleAccentCount(width, adapter.getItemCount());
+                            int firstAccent = pos < visible ? 0 : Math.min(pos - visible / 2, Math.max(0, adapter.getItemCount() - visible));
+                            ((LinearLayoutManager) accentsList.getLayoutManager()).scrollToPositionWithOffset(firstAccent, 0);
                         }
                     }
                     break;
@@ -4391,7 +4431,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
             accentContainer.removeAllViews();
-            android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context);
+            android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context) {
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    if (getChildCount() != 0 && getChildAt(0) instanceof LinearLayout) {
+                        LinearLayout row = (LinearLayout) getChildAt(0);
+                        int width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+                        int count = row.getChildCount();
+                        for (int i = 0; i < count; i++) {
+                            View child = row.getChildAt(i);
+                            int slot = accentSlotWidth(width, count, i);
+                            if (child.getLayoutParams().width != slot) {
+                                child.getLayoutParams().width = slot;
+                                child.requestLayout();
+                            }
+                        }
+                    }
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                }
+            };
             scroll.setHorizontalScrollBarEnabled(false);
             LinearLayout accents = new LinearLayout(context);
             accents.setOrientation(LinearLayout.HORIZONTAL);
@@ -4424,7 +4482,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 });
                 if (!sameTheme && night.currentAccentId == accent.id) {
                     scroll.post(() -> {
-                        if (accentScroll == scroll) scroll.scrollTo(Math.max(0, swatch.getLeft() - (scroll.getWidth() - swatch.getWidth()) / 2), 0);
+                        if (accentScroll == scroll && (swatch.getLeft() < 0 || swatch.getRight() > scroll.getWidth())) {
+                            scroll.scrollTo(Math.max(0, swatch.getLeft() - (scroll.getWidth() - swatch.getWidth()) / 2), 0);
+                        }
                     });
                 }
             }

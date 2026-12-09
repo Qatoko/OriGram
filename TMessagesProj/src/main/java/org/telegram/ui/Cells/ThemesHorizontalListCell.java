@@ -74,6 +74,8 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
 
     public static byte[] bytes = new byte[1024];
 
+    private static final int VISIBLE_THEMES = 4;
+    private int themeViewportWidth;
     private boolean drawDivider;
     private LinearLayoutManager horizontalLayoutManager;
     private HashMap<String, Theme.ThemeInfo> loadingThemes = new HashMap<>();
@@ -91,6 +93,21 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     private boolean themeOptionsGesture;
     private boolean themeOrderChanged;
     private BaseFragment fragment;
+
+    private boolean useEvenSlots() {
+        return currentType == ThemeActivity.THEME_TYPE_BASIC || currentType == ThemeActivity.THEME_TYPE_NIGHT;
+    }
+
+    private int visibleThemeCount(int width) {
+        return Math.max(1, Math.min(Math.min(VISIBLE_THEMES, orderedThemes.size()),
+                Math.max(1, width / AndroidUtilities.dp(80))));
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        themeViewportWidth = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
 
     private class ThemesListAdapter extends RecyclerListView.SelectionAdapter {
 
@@ -184,7 +201,17 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(76 + (isLast ? 22 : 15) + (isFirst ? 22 : 0)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(148), MeasureSpec.EXACTLY));
+            int width = AndroidUtilities.dp(76 + (isLast ? 22 : 15) + (isFirst ? 22 : 0));
+            if (useEvenSlots()) {
+                int viewport = themeViewportWidth > 0 ? themeViewportWidth : AndroidUtilities.dp(380);
+                int visible = visibleThemeCount(viewport);
+                int position = Math.max(0, ThemesHorizontalListCell.this.getChildLayoutPosition(this));
+                width = viewport / visible + (position % visible < viewport % visible ? 1 : 0);
+                width = Math.max(AndroidUtilities.dp(76), width);
+                FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
+                params.leftMargin = (width - AndroidUtilities.dp(22)) / 2;
+            }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(148), MeasureSpec.EXACTLY));
         }
 
         @Override
@@ -535,12 +562,12 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 updateColors(true);
             }
 
-            int x = isFirst ? AndroidUtilities.dp(22) : 0;
+            int x = useEvenSlots() ? (getMeasuredWidth() - AndroidUtilities.dp(76)) / 2 : isFirst ? AndroidUtilities.dp(22) : 0;
             int y = AndroidUtilities.dp(11);
             rect.set(x, y, x + AndroidUtilities.dp(76), y + AndroidUtilities.dp(97));
 
             String name = getThemeName();
-            int maxWidth = getMeasuredWidth() - AndroidUtilities.dp(isFirst ? 10 : 15) - (isLast ? AndroidUtilities.dp(7) : 0);
+            int maxWidth = useEvenSlots() ? Math.max(1, getMeasuredWidth() - AndroidUtilities.dp(4)) : getMeasuredWidth() - AndroidUtilities.dp(isFirst ? 10 : 15) - (isLast ? AndroidUtilities.dp(7) : 0);
             String text = TextUtils.ellipsize(name, textPaint, maxWidth, TextUtils.TruncateAt.END).toString();
             int width = (int) Math.ceil(textPaint.measureText(text));
             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
@@ -721,6 +748,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         setPadding(0, 0, 0, 0);
         setClipToPadding(false);
         horizontalLayoutManager.setOrientation(LinearLayoutManager.HORIZONTAL);
+        if (useEvenSlots()) horizontalLayoutManager.setMeasurementCacheEnabled(false);
         setLayoutManager(horizontalLayoutManager);
         setAdapter(adapter = new ThemesListAdapter(context));
         setOnItemClickListener((view1, position) -> {
@@ -1022,7 +1050,13 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         if (animated) {
             smoothScrollToPosition(index);
         } else {
-            horizontalLayoutManager.scrollToPositionWithOffset(index, (width - AndroidUtilities.dp(76)) / 2);
+            if (useEvenSlots()) {
+                int visible = visibleThemeCount(themeViewportWidth > 0 ? themeViewportWidth : width);
+                int first = index < visible ? 0 : Math.min(index - visible / 2, Math.max(0, orderedThemes.size() - visible));
+                horizontalLayoutManager.scrollToPositionWithOffset(first, 0);
+            } else {
+                horizontalLayoutManager.scrollToPositionWithOffset(index, (width - AndroidUtilities.dp(76)) / 2);
+            }
         }
     }
 
