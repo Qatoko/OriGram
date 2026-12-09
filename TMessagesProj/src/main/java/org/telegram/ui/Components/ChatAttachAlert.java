@@ -5491,6 +5491,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean rose = metrics.lastTargetShift == 0 && targetShift > 0;
         metrics.lastTargetShift = targetShift;
         final AttachAlertLayout layout = currentAttachLayout;
+        if (rose && usesUnifiedMediaSheet(layout) && mediaSheetOffset > 0f) {
+            stopMediaHeaderFling();
+            setMediaSheetOffset(0f);
+        }
         setKeyboardFlingGuard(targetShift > 0 && canKeyboardPin(layout) ? layout.getKeyboardList() : null);
         if (rose && keyboardPinList == null && !pinnedToTop && nextAttachLayout == null && viewChangeAnimator == null && canKeyboardPin(layout)) {
             final int top = layout.getCurrentItemTop();
@@ -6843,6 +6847,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.columnLeft = backgroundPaddingLeft;
         m.columnRight = containerView.getWidth() - backgroundPaddingLeft;
         m.headerOffset = getSheetHeaderOffset();
+        if (mediaSheetOffset > 0f && usesUnifiedMediaSheet(currentAttachLayout) && nextAttachLayout == null
+                && m.containerHeight > 0) {
+            final float naturalTop = Math.max(m.insetTop, m.insetTop + m.itemTop[0] - m.headerOffset - dp(12));
+            mediaSheetOffset = Math.min(mediaSheetOffset, Math.max(0,
+                    m.containerHeight - m.headerRowHeight - dp(120) - naturalTop));
+        }
+        m.put(mediaSheetOffset);
         for (int i = 0; i < 2; i++) {
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
@@ -7272,6 +7283,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void updateUnifiedStatusBar() {
         if (!hasUnifiedStatusBar()) {
+            if (unifiedStatusBarLight != null && baseFragment != null && (photoLayout == null || !photoLayout.cameraOpened)) {
+                AndroidUtilities.setLightStatusBar(this, header != null && header.isPinned()
+                        ? isLightStatusBar() : baseFragment.isLightStatusBar());
+            }
             unifiedStatusBarLight = null;
             return;
         }
@@ -7652,6 +7667,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (typeButtonsAvailable && frameLayout2.getTag() == null) {
             buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
         }
+        unifiedStatusBarLight = null;
         if (baseFragment != null) {
             AndroidUtilities.setLightStatusBar(this, baseFragment.isLightStatusBar());
         }
