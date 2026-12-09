@@ -136,7 +136,6 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
                 } else {
                     menu.addText(org.telegram.messenger.OriGramSettingsStrings.ogText("apk_size",
                             AndroidUtilities.formatFileSize(offer.getSize())), 14);
-                    menu.add(LocaleController.getString(R.string.Cancel), () -> {});
                     menu.add(LocaleController.getString(R.string.WebDownloadAlertYes), offer::download);
                 }
                 menu.show();
