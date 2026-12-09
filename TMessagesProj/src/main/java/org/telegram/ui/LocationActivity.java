@@ -215,7 +215,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
 
     private boolean currentMapStyleDark;
 
-    private boolean checkGpsEnabled = true;
     private boolean locationDenied = false;
 
     private boolean isFirstLocation = true;
@@ -493,7 +492,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         } else {
             simpleActionBar.setTitle(getString(autoThemeLocationPicker ? R.string.BusinessLocationMap : R.string.ShareLocation));
 
-            if (locationType != LOCATION_TYPE_GROUP) {
+            if (locationType != LOCATION_TYPE_GROUP || autoThemeLocationPicker) {
                 searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                     @Override
                     public void onSearchExpand() {
@@ -624,7 +623,12 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                 Activity activity = getParentActivity();
                 if (activity != null) {
                     if (activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                        showPermissionAlert(false);
+                        if (checkPermission) {
+                            checkPermission = false;
+                            activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, 2);
+                        } else {
+                            showPermissionAlert(false);
+                        }
                         return;
                     }
                 }
@@ -1204,7 +1208,9 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                     userLocationMoved = true;
                     simpleActionBar.closeSearchField(true);
                     final float zoom = "pin".equals(object.icon) ? this.map.getMaxZoomLevel() - 4 : this.map.getMaxZoomLevel() - 9;
-                    this.map.animateCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(new IMapsProvider.LatLng(object.geo.lat, object.geo._long), zoom));
+                    IMapsProvider.ICameraUpdate resultPosition = ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(new IMapsProvider.LatLng(object.geo.lat, object.geo._long), zoom);
+                    if (autoThemeLocationPicker) this.map.moveCamera(resultPosition);
+                    else this.map.animateCamera(resultPosition);
                     if (userLocation != null) {
                         userLocation.setLatitude(object.geo.lat);
                         userLocation.setLongitude(object.geo._long);
@@ -2134,10 +2140,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         startCompass();
         startLocationUpdates();
 
-        if (checkGpsEnabled && getParentActivity() != null) {
-            checkGpsEnabled = false;
-            checkGpsEnabled();
-        }
 
         if (proximityButton != null && proximityButton.getVisibility() == View.VISIBLE) {
             LocationController.SharingLocationInfo myInfo = getLocationController().getSharingLocationInfo(dialogId);
@@ -3006,7 +3008,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         fixLayoutInternal(true);
         if (disablePermissionCheck()) {
             checkPermission = false;
-        } else if (checkPermission && Build.VERSION.SDK_INT >= 23) {
+        } else if (checkPermission && messageObject == null && chatLocation == null && Build.VERSION.SDK_INT >= 23) {
             Activity activity = getParentActivity();
             if (activity != null) {
                 checkPermission = false;
