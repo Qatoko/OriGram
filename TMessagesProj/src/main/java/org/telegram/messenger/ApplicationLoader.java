@@ -104,7 +104,7 @@ public class ApplicationLoader extends Application {
     }
 
     protected IMapsProvider onCreateMapsProvider() {
-        return new GoogleMapsProvider();
+        return new OriGramMapsProvider();
     }
 
     public static PushListenerController.IPushListenerServiceProvider getPushProvider() {
