@@ -21,6 +21,8 @@ public final class OriGramSettingsStrings {
     private static final SparseArray<String> RESOURCE_KEYS = new SparseArray<>();
     private static final HashMap<String, String> NAMED_KEYS = new HashMap<>();
     static {
+        register(R.string.OriGramMapStyleAuto, "OriGramMapStyleAuto", "map_style_auto");
+        register(R.string.OriGramMapStyle, "OriGramMapStyle", "map_style");
         register(R.string.OriGramIconDark, "OriGramIconDark", "icon_dark");
         register(R.string.OriGramIconLight, "OriGramIconLight", "icon_light");
         register(R.string.OriGramIconSky, "OriGramIconSky", "icon_sky");
@@ -82,7 +84,7 @@ public final class OriGramSettingsStrings {
         synchronized (OriGramSettingsStrings.class) {
             if (dictionary == null) {
                 JSONObject merged = new JSONObject();
-                for (String file : new String[] {"settings_strings.json", "update_strings.json", "icon_strings.json"}) {
+                for (String file : new String[] {"settings_strings.json", "update_strings.json", "icon_strings.json", "map_strings.json"}) {
                     try (InputStream input = ApplicationLoader.applicationContext.getAssets().open("origram/" + file);
                          ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                         byte[] buffer = new byte[8192];
