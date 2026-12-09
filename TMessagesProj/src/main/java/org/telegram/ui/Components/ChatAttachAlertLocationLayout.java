@@ -36,6 +36,7 @@ import android.view.Gravity;
 import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -756,6 +757,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onDestroy() {
+        releaseHeaderVelocity();
+        headerDragging = false;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.locationPermissionGranted);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.locationPermissionDenied);
         doNotDrawMap = true;
@@ -828,6 +831,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onHidden() {
+        releaseHeaderVelocity();
+        headerDragging = false;
+        listView.stopScroll();
         glassShown = false;
         updateMapSnapshotRunning();
     }
@@ -1049,11 +1055,13 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     private int normalListPadding = -1;
     private boolean headerDragging;
     private float headerDragY;
+    private VelocityTracker headerVelocity;
 
     /** Drag the handle or the center of the header, never either action button. */
     boolean onHeaderDrag(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                releaseHeaderVelocity();
                 final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
                 final float x = event.getX();
                 final float y = event.getY();
@@ -1063,10 +1071,13 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 if (headerDragging) {
                     headerDragY = event.getRawY();
                     listView.stopScroll();
+                    headerVelocity = VelocityTracker.obtain();
+                    headerVelocity.addMovement(event);
                 }
                 return headerDragging;
             case MotionEvent.ACTION_MOVE:
                 if (!headerDragging) return false;
+                if (headerVelocity != null) headerVelocity.addMovement(event);
                 final float dy = headerDragY - event.getRawY();
                 final int delta = (int) dy;
                 if (delta != 0) {
@@ -1078,9 +1089,32 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             case MotionEvent.ACTION_CANCEL:
                 final boolean handled = headerDragging;
                 headerDragging = false;
+                if (handled && event.getActionMasked() == MotionEvent.ACTION_UP && headerVelocity != null) {
+                    headerVelocity.addMovement(event);
+                    headerVelocity.computeCurrentVelocity(1000);
+                    final float vy = -headerVelocity.getYVelocity();
+                    final RecyclerView.ViewHolder first = listView.findViewHolderForAdapterPosition(0);
+                    if (first != null) {
+                        final int top = Math.max(0, first.itemView.getTop());
+                        final int max = Math.max(top, listView.getPaddingTop());
+                        final int travel = Math.max(top - max, Math.min(top, Math.round(OriGramSheetMotion.projectedTravel(vy))));
+                        if (travel != 0) {
+                            listView.smoothScrollBy(0, travel, CubicBezierInterpolator.EASE_OUT_QUINT,
+                                    OriGramSheetMotion.flingDuration(Math.abs(travel), vy));
+                        }
+                    }
+                }
+                releaseHeaderVelocity();
                 return handled;
             default:
                 return headerDragging;
+        }
+    }
+
+    private void releaseHeaderVelocity() {
+        if (headerVelocity != null) {
+            headerVelocity.recycle();
+            headerVelocity = null;
         }
     }
 
