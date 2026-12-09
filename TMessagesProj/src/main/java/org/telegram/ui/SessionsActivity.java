@@ -1181,7 +1181,6 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             next = new StepButton(context, 1);
             addView(previous, new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT));
             LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            center.leftMargin = center.rightMargin = dp(6);
             addView(slider, center);
             addView(next, new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT));
             updateColors();
@@ -1193,6 +1192,10 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         }
 
         @Override public void updateColors() {
+            android.graphics.drawable.GradientDrawable group = new android.graphics.drawable.GradientDrawable();
+            group.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            group.setCornerRadius(dp(16));
+            setBackground(group);
             slider.updateColors();
             previous.updateColors();
             next.updateColors();
@@ -1325,7 +1328,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             float radius = dp(16);
             int surface = getThemedColor(Theme.key_windowBackgroundWhite);
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-            paint.setColor(surface);
+            paint.setColor(ColorUtils.blendARGB(surface,
+                    getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .055f));
             canvas.drawRoundRect(bounds, radius, radius, paint);
             if (progress > 0) {
                 clip.rewind();

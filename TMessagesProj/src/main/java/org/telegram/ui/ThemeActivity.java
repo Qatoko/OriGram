@@ -391,7 +391,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             next = new StepButton(context, 1);
             addView(previous, new LinearLayout.LayoutParams(dp(42), -1));
             LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(0, -2, 1f);
-            center.leftMargin = center.rightMargin = dp(6);
             addView(slider, center);
             addView(next, new LinearLayout.LayoutParams(dp(42), -1));
             updateColors();
@@ -428,6 +427,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         @Override public void updateColors() {
+            GradientDrawable group = new GradientDrawable();
+            group.setColor(surface());
+            group.setCornerRadius(dp(16));
+            setBackground(group);
             slider.updateColors();
             previous.updateColors();
             next.updateColors();
@@ -543,7 +546,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 float progress = (current() - min) / (float) (max - min);
                 bounds.set(0, 0, getWidth(), getHeight());
                 float radius = dp(16);
-                paint.setColor(surface());
+                // The common surface closes the gaps; a slight tint keeps the
+                // rounded track visible even at its minimum value.
+                paint.setColor(ColorUtils.blendARGB(surface(),
+                        Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()), .055f));
                 canvas.drawRoundRect(bounds, radius, radius, paint);
                 if (progress > 0) {
                     clip.rewind();
@@ -1051,6 +1057,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final PeerColorActivity.ChangeNameColorCell nameCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
+        final TextView seconds;
         final ColorDrawable editorBackground = new ColorDrawable();
         ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
@@ -1205,12 +1212,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius = new BubbleRadiusCell(context);
             content.addView(bubbleRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            TextCheckCell seconds = new TextCheckCell(context);
-            seconds.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
-            seconds.setBackground(Theme.getSelectorDrawable(false));
+            seconds = new TextView(context) {
+                @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(info);
+                    info.setClassName("android.widget.Switch");
+                    info.setCheckable(true);
+                    info.setChecked(SharedConfig.oriGramShowSeconds);
+                }
+            };
+            seconds.setText(getString(R.string.OriGramShowSeconds));
+            seconds.setTextSize(15);
+            seconds.setTypeface(AndroidUtilities.bold());
+            seconds.setGravity(Gravity.CENTER);
+            seconds.setPadding(dp(12), dp(8), dp(12), dp(8));
+            seconds.setMinHeight(dp(48));
+            seconds.setFocusable(true);
             seconds.setOnClickListener(v -> {
                 SharedConfig.toggleOriGramShowSeconds();
-                seconds.setChecked(SharedConfig.oriGramShowSeconds);
+                updateSecondsButton();
                 refreshChatAppearancePreview();
                 for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
                     if (UserConfig.getInstance(account).isClientActivated()) {
@@ -1218,7 +1237,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                 }
             });
-            content.addView(seconds, LayoutHelper.createLinear(-1, -2));
+            content.addView(seconds, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
             TextCell wallpaper = new TextCell(context);
             wallpaper.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
@@ -1235,6 +1254,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateEditorColors();
         }
 
+        void updateSecondsButton() {
+            boolean checked = SharedConfig.oriGramShowSeconds;
+            int normal = Theme.getColor(checked ? Theme.key_featuredStickers_addButton
+                    : Theme.key_windowBackgroundWhite, getResourceProvider());
+            int panelColor = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
+            if (!checked && normal == panelColor) {
+                normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            }
+            int pressed = Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
+                    : Theme.key_listSelector, getResourceProvider());
+            seconds.setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
+                    : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            seconds.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xFF000000));
+            seconds.setSelected(checked);
+        }
+
         void updateEditorColors() {
             int alpha = editorBackground.getAlpha();
             editorBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
@@ -1248,6 +1283,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             fontSize.updateColors();
             bubbleRadius.reload();
             bubbleRadius.updateColors();
+            updateSecondsButton();
         }
 
         void updateInsets() {
