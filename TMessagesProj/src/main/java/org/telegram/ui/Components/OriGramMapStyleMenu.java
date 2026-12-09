@@ -1,6 +1,9 @@
 package org.telegram.ui.Components;
 
 import android.view.View;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import org.telegram.messenger.AndroidUtilities;
 
 import org.telegram.messenger.IMapsProvider;
 import org.telegram.messenger.OriGramSettingsStrings;
@@ -25,9 +28,13 @@ public final class OriGramMapStyleMenu {
         for (int i = 0; i < NAMES.length; i++) {
             int id = OriGramMapsProvider.STYLE_AUTO + i;
             CharSequence label = i == 0 ? localized(button, R.string.OriGramMapStyleAuto) : NAMES[i];
-            ActionBarMenuSubItem item = button.addSubItem(id, R.drawable.msg_map, null, label, true, false, resourcesProvider);
-            item.makeCheckView(2);
-            item.setTextAndIcon(label, R.drawable.msg_map);
+            ActionBarMenuSubItem item = button.addSubItem(id, 0, null, label, true, false, resourcesProvider);
+            item.setPadding(AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6), 0);
+            item.textView.setGravity(Gravity.CENTER);
+            item.textView.setPadding(AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8), 0);
+            item.textView.setTypeface(AndroidUtilities.bold());
+            item.textView.setLayoutParams(new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40), Gravity.CENTER));
         }
         button.setContentDescription(localized(button, R.string.OriGramMapStyle));
         refresh(button);
@@ -40,7 +47,13 @@ public final class OriGramMapStyleMenu {
             int id = OriGramMapsProvider.STYLE_AUTO + i;
             View item = button.getSubItem(id);
             if (item instanceof ActionBarMenuSubItem) {
-                ((ActionBarMenuSubItem) item).setChecked(id == selected);
+                ActionBarMenuSubItem row = (ActionBarMenuSubItem) item;
+                boolean active = id == selected;
+                row.setSelected(active);
+                row.setTextColor(Theme.getColor(active ? Theme.key_featuredStickers_buttonText
+                        : Theme.key_actionBarDefaultSubmenuItem));
+                row.textView.setBackground(active ? Theme.createRoundRectDrawable(
+                        AndroidUtilities.dp(16), Theme.getColor(Theme.key_featuredStickers_addButton)) : null);
             }
         }
     }
