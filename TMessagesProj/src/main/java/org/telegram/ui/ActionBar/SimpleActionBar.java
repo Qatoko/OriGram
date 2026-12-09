@@ -159,6 +159,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** The title on glass of its own, see {@link #setTitleGlass}. */
     private BlurredBackgroundDrawable glassTitle;
     private boolean titleGlass;
+    private boolean persistentTitleBackground;
     // the glass is there while the title is a button (its menu), it fades in and out with that
     private final AnimatedFloat titleGlassAlpha = new AnimatedFloat(this, 0, DURATION, CubicBezierInterpolator.EASE_OUT_QUINT);
     private float glassMenuRadius = -1;
@@ -230,7 +231,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         glassMenu = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
         glassDone = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
         glassSearchClose = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
-        glassTitle = titleGlass ? factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6)) : null;
+        glassTitle = (titleGlass || persistentTitleBackground) ? factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6)) : null;
         glassMenuRadius = dp(23);
         invalidate();
     }
@@ -240,6 +241,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      * photos), while it can be tapped ({@link #setTitleClickListener}); its menu (see {@link #openTitleMenu}) grows out
      * of that glass.
      */
+    public void setPersistentTitleBackground(boolean value) {
+        if (persistentTitleBackground == value) return;
+        persistentTitleBackground = value;
+        if (!titleGlass) createButtonsGlass();
+        invalidate();
+    }
+
     public void setTitleGlass(boolean value) {
         if (titleGlass != value) {
             titleGlass = value;
@@ -592,13 +600,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         // the glass is under a title with a menu: the shown one while it can be tapped, and one fading out with it; when
         // both have it, one pill goes from the old title's width to the new one's
-        final float clickable = titleGlassAlpha.set(titleLayout.onClick != null && titleLayout.viewArrows[0] == TITLE_ARROW_MENU);
+        final float clickable = titleGlassAlpha.set(persistentTitleBackground || titleLayout.onClick != null && titleLayout.viewArrows[0] == TITLE_ARROW_MENU);
         if (glassTitle != null) {
             final float layoutAlpha = titleLayout.getVisibility() == VISIBLE ? titleLayout.getAlpha() : 0;
             float weight = 0, left = 0, right = 0;
             for (int i = 0; i < 2; i++) {
                 final SimpleTextView title = titleLayout.titleViews[i];
-                if (title == null || title.getVisibility() != VISIBLE || (i == 0 ? clickable <= 0 : titleLayout.viewArrows[1] != TITLE_ARROW_MENU)) {
+                if (title == null || title.getVisibility() != VISIBLE || TextUtils.isEmpty(title.getText()) || (i == 0 ? clickable <= 0 : !persistentTitleBackground && titleLayout.viewArrows[1] != TITLE_ARROW_MENU)) {
                     continue;
                 }
                 final float a = title.getAlpha() * (i == 0 ? clickable : 1f);
@@ -615,7 +623,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 titlePillRect.right = right / weight;
                 glassTitle.setBounds((int) titlePillRect.left - p, (int) titlePillRect.top - p, (int) titlePillRect.right + p, (int) titlePillRect.bottom + p);
                 glassTitle.setAlpha(getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)));
-                glassTitle.draw(canvas);
+                if (persistentTitleBackground) {
+                    drawOpaqueButton(canvas, titlePillRect, getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)) / 255f);
+                } else {
+                    glassTitle.draw(canvas);
+                }
             }
         }
 
