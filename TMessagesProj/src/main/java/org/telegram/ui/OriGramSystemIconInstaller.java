@@ -314,9 +314,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private BaseFragment fragment;
     private UpdateOffer displayedOffer;
     private boolean iconFallback;
-    private boolean iconChange, iconStarted;
-    private TLRPC.Message iconOfferMessage;
-    private TLRPC.Document iconOfferDocument;
+    private boolean iconChange;
     private int downloadPercent;
     private File readyUpdateFile;
     private String downloadMessage, downloadAmount = "—", downloadSpeedText = "—", downloadRemaining = "—";
@@ -346,7 +344,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private final Runnable speedTick = new Runnable() {
         @Override
         public void run() {
-            if (closed || verifying || !observing || (progress == null && updateSheet == null)) return;
+            if (closed || verifying || !observing || (progress == null && updateSheet == null && !iconChange)) return;
             if (SystemClock.elapsedRealtime() - lastAdvanceTime >= 120000) {
                 fail(R.string.OriGramSystemIconDownloadFailed);
                 return;
@@ -360,7 +358,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private void onCatalogTimeout() {
         if (closed) return;
         if (checkingCatalog) fail(R.string.OriGramUpdateCheckFailed);
-        else if (document == null && filename != null && (!iconChange || iconOfferDocument == null)) {
+        else if (document == null && filename != null) {
             if (update && !iconChange && displayedOffer != null && downloadIcon != LauncherIconController.LauncherIcon.DEFAULT) {
                 if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
                 requestId = 0;
@@ -435,7 +433,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean isIconDownloading(LauncherIconController.LauncherIcon icon) {
-        return active != null && active.iconChange && active.iconStarted && !active.closed && active.downloadIcon == icon;
+        return active != null && active.iconChange && !active.closed && active.downloadIcon == icon;
     }
 
     public static boolean isIconReady(LauncherIconController.LauncherIcon icon) {
@@ -446,14 +444,18 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return isIconDownloading(icon) ? active.downloadPercent : 0;
     }
 
+    public static void cancelIcon(LauncherIconController.LauncherIcon icon) {
+        if (isIconDownloading(icon) && !isIconReady(icon)) active.close(true);
+    }
+
     public static void request(BaseFragment fragment, int account, LauncherIconController.LauncherIcon icon) {
         Activity activity = fragment.getParentActivity();
         if (activity == null || activity.isFinishing() || icon.key.startsWith("Telegram")) return;
         if (active != null && active.backgroundCheck) active.close(true);
         if (active != null) {
-            if (active.iconChange && active.downloadIcon == icon && active.iconOfferDocument != null) {
+            if (isIconDownloading(icon)) {
                 active.fragment = fragment;
-                active.showIconSheet();
+                if (isIconReady(icon)) active.installReadyUpdate();
             } else {
                 android.widget.Toast.makeText(activity, ogText("busy"), android.widget.Toast.LENGTH_SHORT).show();
             }
@@ -465,42 +467,11 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         active.start();
     }
 
-    private void showIconSheet() {
-        Activity activity = fragment.getParentActivity();
-        if (closed || activity == null || activity.isFinishing() || iconOfferDocument == null) return;
-        if (updateSheet != null && updateSheet.isShowing()) return;
-        final OriGramUpdateSheet panel = new OriGramUpdateSheet(activity, fragment.getResourceProvider(),
-            updateVersion, updateCommit, "", false, downloadIcon, iconOfferDocument.size);
-        updateSheet = panel;
-        panel.setActions(() -> {
-            if (closed || iconStarted) return;
-            iconStarted = true;
-            setProgressMessage(text(R.string.OriGramUpdateDownloading));
-            panel.showDownloading(downloadMessage, () -> close(true));
-            notifyUpdateListeners();
-            load(iconOfferMessage, iconOfferDocument);
-        }, () -> {});
-        if (iconStarted) {
-            if (readyUpdateFile != null) panel.showReady(this::installReadyUpdate);
-            else {
-                panel.showDownloading(downloadMessage, () -> close(true));
-                panel.setDownloadAmount(downloadAmount);
-                panel.setDownloadStats(downloadSpeedText, downloadRemaining);
-                panel.setDownloadProgress(downloadPercent);
-            }
-        }
-        if (fragment.showDialog(panel, dialog -> {
-            if (updateSheet == panel && !iconStarted) close(false);
-        }) == null && !iconStarted) close(false);
-    }
-
     private void iconOffer(TLRPC.Message item, TLRPC.Document candidate) {
         if (closed) return;
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         checkingCatalog = false;
-        iconOfferMessage = item;
-        iconOfferDocument = candidate;
-        showIconSheet();
+        load(item, candidate);
     }
 
     private static String apkName(String version, String commit, LauncherIconController.LauncherIcon icon) {
@@ -554,7 +525,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     requestId = 0;
                     if (closed) return;
                     AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
-                    if (!backgroundCheck && fragment.isPaused()) {
+                    if (!backgroundCheck && !iconChange && fragment.isPaused()) {
                         close(false);
                         return;
                     }
@@ -900,7 +871,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             TLRPC.Document candidate = MessageObject.getDocument(item);
             if (item.peer_id == null || item.peer_id.channel_id != BUILD_CHANNEL || candidate == null
                     || !filename.equals(FileLoader.getDocumentFileName(candidate))) continue;
-            if (iconChange && !iconStarted) iconOffer(item, candidate);
+            if (iconChange) iconOffer(item, candidate);
             else load(item, candidate);
             return true;
         }
@@ -1073,9 +1044,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }
                 if (update) {
                     readyUpdateFile = file;
-                    if (iconChange) {
-                        if (updateSheet != null) updateSheet.showReady(this::installReadyUpdate);
-                    } else showReadyUpdate();
+                    if (!iconChange) showReadyUpdate();
                     notifyUpdateListeners();
                     return;
                 }

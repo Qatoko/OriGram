@@ -3666,22 +3666,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_CHAT_APPEARANCE_HEADER || type == TYPE_CHAT_APPEARANCE_PREVIEW;
         }
 
-        private void showOptionsForTheme(Theme.ThemeInfo themeInfo) {
+        private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
             if (getParentActivity() == null || themeInfo.info != null && !themeInfo.themeLoaded || currentType == THEME_TYPE_NIGHT) {
                 return;
             }
 
             boolean hasDelete = themeInfo.pathToFile != null && (themeInfo.info == null || !themeInfo.info.isDefault);
             boolean canEdit = themeInfo.pathToFile != null && (themeInfo.info == null || !themeInfo.info.isDefault && themeInfo.info.creator);
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            CharSequence[] items = {
-                    getString(R.string.ShareFile),
-                    canEdit ? ("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Редактировать" : getString(R.string.Edit)) : null,
-                    getString(R.string.Rename),
-                    hasDelete ? getString(R.string.Delete) : null
-            };
-            int[] icons = {R.drawable.msg_share, R.drawable.msg_edit, R.drawable.msg_origram_rename, R.drawable.msg_delete};
-            builder.setItems(items, icons, (dialog, which) -> {
+            if (anchor == null || !anchor.isAttachedToWindow()) return;
+            java.util.function.IntConsumer action = which -> {
                 if (getParentActivity() == null) return;
                 if (which == 0) {
                     showThemeShare(themeInfo);
@@ -3715,12 +3708,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         ThemeBind.textColor(button, Theme.key_text_RedBold);
                     }
                 }
-            });
-            AlertDialog alertDialog = builder.create();
-            showDialog(alertDialog);
-            if (hasDelete) {
-                alertDialog.setItemColor(alertDialog.getItemsCount() - 1, Theme.getColor(Theme.key_text_RedBold), Theme.getColor(Theme.key_text_RedRegular));
-            }
+            };
+            org.telegram.ui.Components.ItemOptions.makeOptions(ThemeActivity.this, anchor)
+                    .setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT)
+                    .add(R.drawable.msg_share, getString(R.string.ShareFile), () -> action.accept(0))
+                    .addIf(canEdit, R.drawable.msg_edit, "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Редактировать" : getString(R.string.Edit), () -> action.accept(1))
+                    .add(R.drawable.msg_origram_rename, getString(R.string.Rename), () -> action.accept(2))
+                    .addIf(hasDelete, R.drawable.msg_delete, getString(R.string.Delete), true, () -> action.accept(3))
+                    .show();
         }
 
         @NonNull
@@ -3807,8 +3802,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     first = true;
                     themesHorizontalListCell = new ThemesHorizontalListCell(mContext, ThemeActivity.this, currentType, defaultThemes, darkThemes) {
                         @Override
-                        protected void showOptionsForTheme(Theme.ThemeInfo themeInfo) {
-                            listAdapter.showOptionsForTheme(themeInfo);
+                        protected void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
+                            listAdapter.showOptionsForTheme(themeInfo, anchor);
                         }
 
                         @Override

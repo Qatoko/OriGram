@@ -108,7 +108,19 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
             }
             if (position < CUSTOM_ICON_COUNT || position >= availableIcons.size() + CUSTOM_ICON_COUNT) return;
             LauncherIconController.LauncherIcon icon = availableIcons.get(position - CUSTOM_ICON_COUNT);
-            OriGramSystemIconInstaller.request(fragment, currentAccount, icon);
+            if (OriGramSystemIconInstaller.isIconReady(icon)) {
+                OriGramSystemIconInstaller.request(fragment, currentAccount, icon);
+                return;
+            }
+            if (isSelectedIcon(icon)) return;
+            org.telegram.ui.Components.ItemOptions menu = org.telegram.ui.Components.ItemOptions.makeOptions(fragment, view)
+                    .setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
+            if (OriGramSystemIconInstaller.isIconDownloading(icon)) {
+                menu.add(LocaleController.getString(R.string.Cancel), () -> OriGramSystemIconInstaller.cancelIcon(icon));
+            } else {
+                menu.add(LocaleController.getString(R.string.Apply), () -> OriGramSystemIconInstaller.request(fragment, currentAccount, icon));
+            }
+            menu.show();
         });
         updateIconsVisibility();
     }
@@ -280,7 +292,10 @@ public class AppIconsSelectorCell extends HorizontalGestureListView implements N
                     canvas.drawLine(cx, cy-AndroidUtilities.dp(9), cx, cy+AndroidUtilities.dp(5), downloadPaint);
                     canvas.drawLine(cx-AndroidUtilities.dp(5),cy,cx,cy+AndroidUtilities.dp(5),downloadPaint);
                     canvas.drawLine(cx+AndroidUtilities.dp(5),cy,cx,cy+AndroidUtilities.dp(5),downloadPaint);
-                    canvas.drawLine(cx-AndroidUtilities.dp(9),cy+AndroidUtilities.dp(10),cx+AndroidUtilities.dp(9),cy+AndroidUtilities.dp(10),downloadPaint);
+                    float tray = cy + AndroidUtilities.dp(10), half = AndroidUtilities.dp(9);
+                    canvas.drawLine(cx-half, tray, cx+half, tray, downloadPaint);
+                    canvas.drawLine(cx-half, tray, cx-half, cy+AndroidUtilities.dp(3), downloadPaint);
+                    canvas.drawLine(cx+half, tray, cx+half, cy+AndroidUtilities.dp(3), downloadPaint);
                 } else {
                     downloadPaint.setTextSize(AndroidUtilities.dp(14));
                     downloadPaint.setTextAlign(Paint.Align.CENTER);

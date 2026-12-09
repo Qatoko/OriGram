@@ -236,7 +236,7 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
                     try {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     } catch (Exception ignored) {}
-                    showOptionsForTheme(themeInfo);
+                    showOptionsForTheme(themeInfo, this);
                 }
             }
             return wasPressed;
@@ -830,7 +830,7 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
             setupThemeDrag();
         } else {
             setOnItemLongClickListener((view12, position) -> {
-                showOptionsForTheme(((InnerThemeView) view12).themeInfo);
+                showOptionsForTheme(((InnerThemeView) view12).themeInfo, view12);
                 return true;
             });
         }
@@ -1148,6 +1148,10 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
                 horizontalLayoutManager.scrollToPositionWithOffset(index, (width - AndroidUtilities.dp(76)) / 2);
             }
         }
+    }
+
+    protected void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
+        showOptionsForTheme(themeInfo);
     }
 
     protected void showOptionsForTheme(Theme.ThemeInfo themeInfo) {
