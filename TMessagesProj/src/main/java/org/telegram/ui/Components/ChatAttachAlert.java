@@ -6929,7 +6929,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         fadeBounds.set(m.columnLeft, (int) Math.floor(m.bottomFadeTop), m.columnRight, m.containerHeight);
         fadeBounds.offset(-dx, -dy);
         bottomFadeDrawable.setBounds(fadeBounds);
-        bottomFadeDrawable.setAlpha((int) (255 * m.bottomFadeAlpha));
+        // A map is a continuous backdrop under its cards and attachment tabs.
+        final boolean locationBackdrop = currentAttachLayout == locationLayout && locationLayout != null;
+        bottomFadeDrawable.setAlpha(locationBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
         fadeHost.invalidate();
         if (photoLayout != null && photoLayout.gridView != null && photoLayout.gridView.getFastScroll() != null) {
             // the gallery's fast scroll starts where the top fade ends (under the header, or the caption above as it is
