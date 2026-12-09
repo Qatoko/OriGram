@@ -1282,6 +1282,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         navigationBarFadeView.setBackground(glass.createNavigationBarFadeDrawable(navigationBarFadeView));
         frameLayout.addView(navigationBarFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
 
+        simpleActionBar.setPersistentTitleBackground(true);
         glass.setViews(frameLayout, simpleActionBar, getResourceProvider());
         glass.setCapture(this::captureGlass);
         // no blur under the header: the map stays clear up to the screen top
