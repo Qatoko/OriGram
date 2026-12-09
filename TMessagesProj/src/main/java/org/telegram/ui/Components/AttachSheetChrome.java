@@ -46,7 +46,7 @@ final class AttachSheetChrome {
      * squares at the top of the screen its corners fill in, except {@code hole}, which a layout covers itself. Then the
      * handle.
      */
-    void drawBehind(@NonNull Canvas canvas, @NonNull AttachSheetMetrics m, int width, float handleAlpha, int handleColor, @Nullable RectF hole) {
+    void drawBehind(@NonNull Canvas canvas, @NonNull AttachSheetMetrics m, int width, float handleAlpha, int handleColor, @Nullable RectF hole, boolean oriGramHandle) {
         final int top = Math.round(m.sheetTop);
         if (hole == null) {
             drawBackground(canvas, m, width, top);
@@ -62,11 +62,15 @@ final class AttachSheetChrome {
         final int alpha = (int) (Color.alpha(handleColor) * handleAlpha * m.round);
         if (alpha > 0) {
             final float y = top - backgroundPaddingTop + dp(20);
-            final int w = dp(36);
-            rect.set((width - w) / 2f, y, (width + w) / 2f, y + dp(4));
-            handlePaint.setColor(handleColor);
-            handlePaint.setAlpha(alpha);
-            canvas.drawRoundRect(rect, dp(2), dp(2), handlePaint);
+            if (oriGramHandle) {
+                OriGramSheetMotion.drawHandle(canvas, handlePaint, width / 2f, y, handleColor, alpha);
+            } else {
+                final int w = dp(36);
+                rect.set((width - w) / 2f, y, (width + w) / 2f, y + dp(4));
+                handlePaint.setColor(handleColor);
+                handlePaint.setAlpha(alpha);
+                canvas.drawRoundRect(rect, dp(2), dp(2), handlePaint);
+            }
         }
     }
 
