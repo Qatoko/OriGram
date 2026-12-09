@@ -1913,7 +1913,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.locationPermissionGranted) {
-            updateSunTime(null, true);
+            if (currentType == THEME_TYPE_NIGHT || autoThemePanel != null && Theme.autoNightScheduleByLocation && Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SCHEDULED) updateSunTime(null, true);
         } else if (id == NotificationCenter.didSetNewWallpapper || id == NotificationCenter.emojiLoaded) {
             if (listView != null && listView.isAttachedToWindow()) {
                 listView.invalidateViews();
@@ -1925,11 +1925,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 listAdapter.notifyItemChanged(browserRow);
             }
         } else if (id == NotificationCenter.themeAccentListUpdated) {
+            if (autoThemePanel != null) autoThemePanel.refreshAccents();
             if (listAdapter != null && themeAccentListRow != -1) {
                 listAdapter.notifyItemChanged(themeAccentListRow, new Object());
             }
         } else if (id == NotificationCenter.themeListUpdated) {
             updateRows(true);
+            if (autoThemePanel != null) autoThemePanel.rebuildDetails(false);
         } else if (id == NotificationCenter.themeUploadedToServer) {
             Theme.ThemeInfo themeInfo = (Theme.ThemeInfo) args[0];
             Theme.ThemeAccent accent = (Theme.ThemeAccent) args[1];
@@ -2780,7 +2782,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     });
                     builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-                    showDialog(builder.create());
+                    if (autoThemePanel != null) builder.create().show();
+                    else showDialog(builder.create());
                     return;
                 }
             } catch (Exception e) {
@@ -2833,7 +2836,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     Theme.autoNightCityName = String.format("(%.06f, %.06f)", Theme.autoNightLocationLatitude, Theme.autoNightLocationLongitude);
                 }
                 Theme.saveAutoNightThemeConfig();
-                if (listView != null) {
+                if (autoThemePanel != null) autoThemePanel.refreshLocation();
+                if (listView != null && scheduleUpdateLocationRow >= 0) {
                     RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForAdapterPosition(scheduleUpdateLocationRow);
                     if (holder != null && holder.itemView instanceof TextSettingsCell) {
                         ((TextSettingsCell) holder.itemView).setTextAndValue(getString("AutoNightUpdateLocation", R.string.AutoNightUpdateLocation), Theme.autoNightCityName, false);
@@ -2841,7 +2845,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             });
         });
-        RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForAdapterPosition(scheduleLocationInfoRow);
+        if (autoThemePanel != null) autoThemePanel.refreshLocation();
+        RecyclerListView.Holder holder = listView != null && scheduleLocationInfoRow >= 0 ? (RecyclerListView.Holder) listView.findViewHolderForAdapterPosition(scheduleLocationInfoRow) : null;
         if (holder != null && holder.itemView instanceof TextInfoPrivacyCell) {
             ((TextInfoPrivacyCell) holder.itemView).setText(getLocationSunString());
         }
@@ -3944,62 +3949,274 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private AutoThemePanel autoThemePanel;
+
     private void showAutoThemeSheet() {
         if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12), dp(12), dp(12), dp(8));
-        builder.setCustomView(content);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
+        AutoThemePanel panel = new AutoThemePanel(getParentActivity());
+        autoThemePanel = panel;
+        if (showDialog(panel.sheet, dialog -> {
+            Theme.saveAutoNightThemeConfig();
+            if (autoThemePanel == panel) {
+                autoThemePanel = null;
+                stopLocationUpdate();
+            }
+        }) == null) {
+            autoThemePanel = null;
+        }
+    }
 
-        final int[] modes = {Theme.AUTO_NIGHT_TYPE_NONE, Theme.AUTO_NIGHT_TYPE_SCHEDULED,
+    /** Native auto-night controls in a single, wrap-content OriGram bottom sheet. */
+    private class AutoThemePanel {
+        private final Context context;
+        private final BottomSheet sheet;
+        private final LinearLayout content;
+        private final LinearLayout modesLayout;
+        private final LinearLayout details;
+        private final RadioCell[] modeRows;
+        private final int[] modes = {Theme.AUTO_NIGHT_TYPE_NONE, Theme.AUTO_NIGHT_TYPE_SCHEDULED,
                 Theme.AUTO_NIGHT_TYPE_AUTOMATIC, Theme.AUTO_NIGHT_TYPE_SYSTEM};
-        final int[] names = {R.string.AutoNightDisabled, R.string.AutoNightScheduled,
+        private final int[] names = {R.string.AutoNightDisabled, R.string.AutoNightScheduled,
                 R.string.AutoNightAdaptive, R.string.AutoNightSystemDefault};
-        final int count = Build.VERSION.SDK_INT >= 29 ? 4 : 3;
-        for (int i = 0; i < count; i++) {
-            final int mode = modes[i];
-            RadioCell row = new RadioCell(context, true, 16, getResourceProvider());
-            row.setText(getString(names[i]), Theme.selectedAutoNightType == mode, i < count - 1);
+        private TextSettingsCell cityRow;
+        private TextInfoPrivacyCell sunInfo;
+        private LinearLayout accentContainer;
+
+        AutoThemePanel(Context context) {
+            this.context = context;
+            BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+            // WRAP_CONTENT lets the sheet shrink when disabled. AT_MOST from BottomSheet
+            // caps it on shorter displays; nested scrolling handles the remaining content.
+            androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(context);
+            scroll.setFillViewport(false);
+            scroll.setVerticalScrollBarEnabled(false);
+            content = new LinearLayout(context);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(12), dp(12), dp(12), dp(8));
+            scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
+            builder.setCustomView(scroll);
+            sheet = builder.create();
+            sheet.setOriGramDragHandle(true);
+            sheet.setCanDismissWithSwipe(false);
+            sheet.setAllowNestedScroll(true);
+
+            modesLayout = new LinearLayout(context);
+            modesLayout.setOrientation(LinearLayout.VERTICAL);
+            content.addView(modesLayout, LayoutHelper.createLinear(-1, -2));
+            int count = Build.VERSION.SDK_INT >= 29 ? 4 : 3;
+            modeRows = new RadioCell[count];
+            for (int i = 0; i < count; i++) {
+                final int mode = modes[i];
+                RadioCell row = modeRows[i] = new RadioCell(context, true, 16, getResourceProvider());
+                row.setText(getString(names[i]), Theme.selectedAutoNightType == mode, i < count - 1);
+                setRowBackground(row);
+                modesLayout.addView(row, LayoutHelper.createLinear(-1, -2));
+                row.setOnClickListener(v -> {
+                    if (Theme.selectedAutoNightType == mode) return;
+                    Theme.selectedAutoNightType = mode;
+                    for (int j = 0; j < modeRows.length; j++) {
+                        modeRows[j].setChecked(modes[j] == mode, true);
+                    }
+                    rebuildDetails(true);
+                    saveAndApply();
+                    if (mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED && Theme.autoNightScheduleByLocation) {
+                        updateSunTime(null, true);
+                    } else {
+                        stopLocationUpdate();
+                    }
+                });
+            }
+            details = new LinearLayout(context);
+            details.setOrientation(LinearLayout.VERTICAL);
+            content.addView(details, LayoutHelper.createLinear(-1, -2));
+            rebuildDetails(false);
+        }
+
+        private void setRowBackground(View row) {
             row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
                     Theme.getColor(Theme.key_dialogBackground, getResourceProvider()),
                     Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
-            content.addView(row, LayoutHelper.createLinear(-1, -2));
+        }
+
+        private void saveAndApply() {
+            Theme.saveAutoNightThemeConfig();
+            Theme.checkAutoNightThemeConditions(true);
+            if (listAdapter != null && createNewThemeRow >= 0) {
+                listAdapter.notifyItemChanged(createNewThemeRow);
+            }
+        }
+
+        private void addHeader(int title) {
+            HeaderCell header = new HeaderCell(context);
+            header.setText(getString(title));
+            details.addView(header, LayoutHelper.createLinear(-1, -2));
+        }
+
+        private TextInfoPrivacyCell addInfo(CharSequence text) {
+            TextInfoPrivacyCell info = new TextInfoPrivacyCell(context);
+            info.setText(text);
+            details.addView(info, LayoutHelper.createLinear(-1, -2));
+            return info;
+        }
+
+        private void rebuildDetails(boolean animate) {
+            if (animate) sheet.smoothContainerViewLayout();
+            details.removeAllViews();
+            cityRow = null;
+            sunInfo = null;
+            accentContainer = null;
+            int mode = Theme.selectedAutoNightType;
+            if (mode == Theme.AUTO_NIGHT_TYPE_NONE) return;
+
+            if (mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED) {
+                addHeader(R.string.AutoNightSchedule);
+                TextCheckCell location = new TextCheckCell(context);
+                location.setTextAndCheck(getString(R.string.AutoNightLocation), Theme.autoNightScheduleByLocation, true);
+                setRowBackground(location);
+                details.addView(location, LayoutHelper.createLinear(-1, -2));
+                location.setOnClickListener(v -> {
+                    Theme.autoNightScheduleByLocation = !Theme.autoNightScheduleByLocation;
+                    rebuildDetails(true);
+                    saveAndApply();
+                    if (Theme.autoNightScheduleByLocation) updateSunTime(null, true);
+                    else stopLocationUpdate();
+                });
+                if (Theme.autoNightScheduleByLocation) {
+                    cityRow = new TextSettingsCell(context);
+                    cityRow.setTextAndValue(getString(R.string.AutoNightUpdateLocation), Theme.autoNightCityName, false);
+                    setRowBackground(cityRow);
+                    details.addView(cityRow, LayoutHelper.createLinear(-1, -2));
+                    cityRow.setOnClickListener(v -> updateSunTime(null, true));
+                    sunInfo = addInfo(getLocationSunString());
+                } else {
+                    addTimeRow(true);
+                    addTimeRow(false);
+                }
+            } else if (mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC) {
+                addHeader(R.string.AutoNightBrightness);
+                TextInfoPrivacyCell info = new TextInfoPrivacyCell(context);
+                info.setText(brightnessInfo());
+                BrightnessControlCell slider = new ThemedBrightnessControlCell(context, BrightnessControlCell.TYPE_DEFAULT) {
+                    @Override
+                    protected void didChangedValue(float value) {
+                        Theme.autoNightBrighnessThreshold = value;
+                        info.setText(brightnessInfo());
+                        Theme.checkAutoNightThemeConditions(true);
+                    }
+                };
+                slider.setProgress(Theme.autoNightBrighnessThreshold);
+                details.addView(slider, LayoutHelper.createLinear(-1, -2));
+                details.addView(info, LayoutHelper.createLinear(-1, -2));
+            }
+
+            addHeader(R.string.AutoNightPreferred);
+            ArrayList<Theme.ThemeInfo> defaults = new ArrayList<>();
+            ArrayList<Theme.ThemeInfo> custom = new ArrayList<>();
+            for (Theme.ThemeInfo info : Theme.themes) {
+                if (info.isLight() || info.info != null && info.info.document == null) continue;
+                if (info.pathToFile == null) defaults.add(info);
+                else custom.add(info);
+            }
+            Collections.sort(defaults, (a, b) -> Integer.compare(a.sortIndex, b.sortIndex));
+            ThemesHorizontalListCell themes = new ThemesHorizontalListCell(context, ThemeActivity.this,
+                    THEME_TYPE_NIGHT, defaults, custom) {
+                @Override
+                protected void updateRows() {
+                    Theme.saveAutoNightThemeConfig();
+                    setDrawDivider(Theme.getCurrentNightTheme().hasAccentColors());
+                    invalidate();
+                    refreshAccents();
+                }
+            };
+            ThemeBind.backgroundColor(themes, Theme.key_dialogBackground);
+            themes.setDrawDivider(Theme.getCurrentNightTheme().hasAccentColors());
+            details.addView(themes, LayoutHelper.createLinear(-1, 148));
+            themes.post(() -> themes.scrollToCurrentTheme(themes.getMeasuredWidth(), false));
+
+            accentContainer = new LinearLayout(context);
+            accentContainer.setOrientation(LinearLayout.VERTICAL);
+            details.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
+            refreshAccents();
+        }
+
+        private CharSequence brightnessInfo() {
+            return LocaleController.formatString("AutoNightBrightnessInfo", R.string.AutoNightBrightnessInfo,
+                    (int) (Theme.autoNightBrighnessThreshold * 100));
+        }
+
+        private String timeText(int minutes) {
+            return String.format("%02d:%02d", minutes / 60, minutes % 60);
+        }
+
+        private void addTimeRow(boolean from) {
+            TextSettingsCell row = new TextSettingsCell(context);
+            int title = from ? R.string.AutoNightFrom : R.string.AutoNightTo;
+            int minutes = from ? Theme.autoNightDayStartTime : Theme.autoNightDayEndTime;
+            row.setTextAndValue(getString(title), timeText(minutes), from);
+            setRowBackground(row);
+            details.addView(row, LayoutHelper.createLinear(-1, -2));
             row.setOnClickListener(v -> {
-                sheet.dismiss();
-                if (Theme.selectedAutoNightType == mode) return;
-                Theme.selectedAutoNightType = mode;
-                Theme.saveAutoNightThemeConfig();
-                if (mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED && Theme.autoNightScheduleByLocation) {
-                    updateSunTime(null, true);
-                }
-                Theme.checkAutoNightThemeConditions(true);
-                if (listAdapter != null && createNewThemeRow >= 0) {
-                    listAdapter.notifyItemChanged(createNewThemeRow);
-                }
+                int current = from ? Theme.autoNightDayStartTime : Theme.autoNightDayEndTime;
+                TimePickerDialog dialog = new TimePickerDialog(context, (picker, hour, minute) -> {
+                    int time = hour * 60 + minute;
+                    if (from) Theme.autoNightDayStartTime = time;
+                    else Theme.autoNightDayEndTime = time;
+                    row.setTextAndValue(getString(title), timeText(time), from);
+                    saveAndApply();
+                }, current / 60, current % 60, true);
+                // BaseFragment.showDialog would dismiss the parent sheet.
+                dialog.show();
             });
         }
-        // Keep the native schedule, light threshold and preferred night theme accessible.
-        if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) {
-            TextView details = new TextView(context);
-            details.setText(getString(R.string.Settings));
-            details.setTextSize(15);
-            details.setTypeface(AndroidUtilities.bold());
-            details.setGravity(Gravity.CENTER);
-            details.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2, getResourceProvider()));
-            details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
-                    Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()),
-                    Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
-            content.addView(details, LayoutHelper.createLinear(-1, 44, 0, 8, 0, 0));
-            details.setOnClickListener(v -> {
-                sheet.dismiss();
-                presentFragment(new ThemeActivity(THEME_TYPE_NIGHT));
-            });
+
+        private void refreshLocation() {
+            if (cityRow != null) cityRow.setTextAndValue(getString(R.string.AutoNightUpdateLocation),
+                    Theme.autoNightCityName, false);
+            if (sunInfo != null) sunInfo.setText(getLocationSunString());
         }
-        showDialog(sheet);
+
+        private void refreshAccents() {
+            if (accentContainer == null) return;
+            accentContainer.removeAllViews();
+            Theme.ThemeInfo night = Theme.getCurrentNightTheme();
+            if (!night.hasAccentColors() || night.themeAccents == null || night.themeAccents.isEmpty()) return;
+            android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context);
+            scroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout accents = new LinearLayout(context);
+            accents.setOrientation(LinearLayout.HORIZONTAL);
+            scroll.addView(accents, new FrameLayout.LayoutParams(-2, -2));
+            accentContainer.addView(scroll, LayoutHelper.createLinear(-1, 62));
+            for (Theme.ThemeAccent accent : night.themeAccents) {
+                InnerAccentView swatch = new InnerAccentView(context);
+                swatch.setThemeAndColor(night, accent);
+                accents.addView(swatch, LayoutHelper.createLinear(62, 62));
+                swatch.setOnClickListener(v -> {
+                    if (night.currentAccentId == accent.id) {
+                        openAccentEditor(night, accent.id >= 100);
+                    } else {
+                        Theme.switchThemeWithReveal(night, true, accent.id, swatch);
+                        EmojiThemes.saveCustomTheme(night, accent.id);
+                        Theme.saveAutoNightThemeConfig();
+                        for (int i = 0; i < accents.getChildCount(); i++) {
+                            View child = accents.getChildAt(i);
+                            if (child instanceof InnerAccentView) ((InnerAccentView) child).updateCheckedState(true);
+                        }
+                    }
+                });
+                if (night.currentAccentId == accent.id) {
+                    scroll.post(() -> scroll.smoothScrollTo(Math.max(0, swatch.getLeft() - (scroll.getWidth() - swatch.getWidth()) / 2), 0));
+                }
+            }
+            InnerCustomAccentView custom = new InnerCustomAccentView(context);
+            custom.setTheme(night);
+            accents.addView(custom, LayoutHelper.createLinear(62, 62));
+            custom.setOnClickListener(v -> openAccentEditor(night, false));
+        }
+
+        private void openAccentEditor(Theme.ThemeInfo night, boolean edit) {
+            sheet.dismiss();
+            presentFragment(new ThemePreviewActivity(night, false, ThemePreviewActivity.SCREEN_TYPE_ACCENT_COLOR, edit, true));
+        }
     }
 
     private class ThemeEditorButtonCell extends LinearLayout {
@@ -4026,7 +4243,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             editorLabel = addLabel(context, editorButton, R.string.OriGramEditorShort);
             autoLabel = addLabel(context, autoButton, R.string.OriGramAutoThemeShort);
             editorIcon = addIcon(context, editorButton, R.drawable.msg_colors, true);
-            autoIcon = addIcon(context, autoButton, R.drawable.menu_night_mode_24, false);
+            autoIcon = addIcon(context, autoButton, R.drawable.menu_night_mode_24, true);
             editorButton.setOnClickListener(v -> createNewTheme());
             autoButton.setOnClickListener(v -> showAutoThemeSheet());
             setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
