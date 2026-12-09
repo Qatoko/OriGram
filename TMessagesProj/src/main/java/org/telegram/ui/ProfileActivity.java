@@ -2969,6 +2969,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean instantProfileScheduled;
     private boolean instantProfileFirstDrawn;
     private boolean instantProfileDataRequested;
+    private boolean instantProfileContentMeasured;
+    private boolean instantProfileContentDrawn;
     private long instantProfileStartTime;
 
     private void logInstantProfile(String stage) {
@@ -3078,7 +3080,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 imageUpdater.setDelegate(this);
                 getMediaDataController().checkFeaturedStickers();
                 getMessagesController().loadSuggestedFilters();
-                getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, classGuid);
+                if (!instantProfileDataRequested) {
+                    getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, classGuid);
+                }
             }
             actionBarAnimationColorFrom = arguments.getInt("actionBarColor", 0);
         } else if (chatId != 0) {
@@ -3517,11 +3521,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private final Rect instantProfileVisibleRect = new Rect();
 
-    private boolean canPopulateInstantProfile() {
+    private boolean canRequestInstantProfileData() {
         if (!isInstantProfileActive() || !instantProfileFirstDrawn) return false;
-        // A partially visible page is enough: never wait for the pager to settle.
         return fragmentView.getLocalVisibleRect(instantProfileVisibleRect)
                 && !instantProfileVisibleRect.isEmpty();
+    }
+
+    private boolean canPopulateInstantProfile() {
+        if (!canRequestInstantProfileData()) return false;
+        // The network/storage requests can run during the swipe. Android view construction
+        // is synchronous on the UI thread, so leave it until the pager has settled.
+        // Full-width visibility also covers non-animated switches without a transition callback.
+        return fullyVisible || (fragmentView.getWidth() > 0
+                && instantProfileVisibleRect.width() >= fragmentView.getWidth() - 1);
     }
 
     private void scheduleInstantProfileOpen() {
@@ -3544,7 +3556,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final Runnable instantProfileFirstFrame = () -> {
         instantProfileScheduled = false;
         if (!isInstantProfileActive()) return;
-        if (!canPopulateInstantProfile()) {
+        if (!canRequestInstantProfileData()) {
             scheduleInstantProfileOpen();
             return;
         }
@@ -3553,7 +3565,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (!instantProfileDataRequested) {
             instantProfileDataRequested = true;
             getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
-            logInstantProfile("data requested");
+            getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, classGuid);
+            logInstantProfile("network and storage requested");
+        }
+        if (!canPopulateInstantProfile()) {
+            scheduleInstantProfileOpen();
+            return;
         }
         instantProfileScheduled = true;
         fragmentView.postOnAnimation(instantProfilePopulate);
@@ -3571,7 +3588,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             finishFragment();
             return;
         }
+        logInstantProfile("fragment initialized");
         createProfileView(root.getContext());
+        logInstantProfile("views created");
         instantProfilePending = false;
         root.setBackground(null);
         Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, root);
@@ -3580,6 +3599,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (simpleActionBar != null) simpleActionBar.setAlpha(1f);
         if (flagSecure != null) flagSecure.invalidate();
         resumeProfile(false);
+        logInstantProfile("views resumed");
         if (actionsView != null && transitionAnimationInProress) actionsView.startAnimatedActions();
         writeButtonSetBackground();
         scheduleProfileReveal();
@@ -6600,7 +6620,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                     return;
                 }
-                measureProfile(widthMeasureSpec, heightMeasureSpec);
+                if (instantProfileOpening && !instantProfileContentMeasured) {
+                    instantProfileContentMeasured = true;
+                    logInstantProfile("first content measure started");
+                    measureProfile(widthMeasureSpec, heightMeasureSpec);
+                    logInstantProfile("first content measure finished");
+                } else {
+                    measureProfile(widthMeasureSpec, heightMeasureSpec);
+                }
             }
 
             private void measureProfile(int widthMeasureSpec, int heightMeasureSpec) {
@@ -6900,6 +6927,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     canvas.drawColor(getThemedColor(Theme.key_windowBackgroundGray));
                     scheduleInstantProfileOpen();
                     return;
+                }
+                if (instantProfileOpening && !instantProfileContentDrawn) {
+                    instantProfileContentDrawn = true;
+                    logInstantProfile("first content draw");
                 }
                 drawScreenBackground(canvas);
                 whitePaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
