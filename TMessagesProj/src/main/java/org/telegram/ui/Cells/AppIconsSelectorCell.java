@@ -42,6 +42,7 @@ import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.HorizontalGestureListView;
 import org.telegram.ui.LauncherIconController;
 import org.telegram.ui.OriGramSystemIconInstaller;
 import org.telegram.ui.PremiumPreviewFragment;
@@ -51,7 +52,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-public class AppIconsSelectorCell extends RecyclerListView implements NotificationCenter.NotificationCenterDelegate {
+public class AppIconsSelectorCell extends HorizontalGestureListView implements NotificationCenter.NotificationCenterDelegate {
     public final static float ICONS_ROUND_RADIUS = 18;
     // Hidden until a trusted custom-icon APK signing service is available.
     private static final int CUSTOM_ICON_COUNT = 0;

@@ -2838,13 +2838,34 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         reset.setFocusable(true);
         row.addView(reset, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        android.widget.EditText input = new android.widget.EditText(activity);
+        org.telegram.ui.Components.EditTextBoldCursor input = new org.telegram.ui.Components.EditTextBoldCursor(activity) {
+            private boolean initialKeyboardRequested;
+
+            @Override
+            public void onWindowFocusChanged(boolean hasWindowFocus) {
+                super.onWindowFocusChanged(hasWindowFocus);
+                if (hasWindowFocus && !initialKeyboardRequested) {
+                    initialKeyboardRequested = true;
+                    requestFocus();
+                    post(() -> {
+                        if (isAttachedToWindow() && hasWindowFocus() && hasFocus()) {
+                            selectAll();
+                            AndroidUtilities.showKeyboard(this);
+                        }
+                    });
+                }
+            }
+        };
+        input.setCursorColor(accent);
+        input.setCursorSize(dp(20));
+        input.setCursorWidth(1.5f);
         input.setSingleLine(true);
         input.setTextSize(16);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
         input.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, getResourceProvider()));
+        input.setHintColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, getResourceProvider()));
         input.setBackground(Theme.createRoundRectDrawable(dp(16), surface));
         input.setPadding(dp(12), 0, dp(12), 0);
         input.setGravity(Gravity.CENTER_VERTICAL);
@@ -2877,13 +2898,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         sheet.setCanDismissWithSwipe(false);
         sheet.smoothKeyboardAnimationEnabled = true;
         sheet.smoothKeyboardByBottom = true;
+        input.setFocusableInTouchMode(true);
         input.requestFocus();
-        sheet.setOnShowListener(d -> input.post(() -> {
-            if (!sheet.isShowing()) return;
-            input.requestFocus();
-            input.selectAll();
-            AndroidUtilities.showKeyboard(input);
-        }));
+        sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
+            @Override
+            public void onOpenAnimationEnd() {
+                if (sheet.isShowing() && !sheet.isKeyboardVisible() && input.hasWindowFocus() && input.hasFocus()) {
+                    AndroidUtilities.showKeyboard(input);
+                }
+            }
+        });
 
         Runnable save = () -> {
             String name = input.getText().toString().trim();
@@ -2916,7 +2940,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return false;
         });
         if (showDialog(sheet) == null) return;
+        if (sheet.getWindow() != null) {
+            sheet.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
         input.requestFocus();
+        input.post(() -> {
+            if (sheet.isShowing() && input.hasWindowFocus() && input.hasFocus()) {
+                AndroidUtilities.showKeyboard(input);
+            }
+        });
     }
 
     private void createNewTheme() {

@@ -60,6 +60,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RadioButton;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.HorizontalGestureListView;
 import org.telegram.ui.ThemeActivity;
 import org.telegram.ui.ThemeSetUrlActivity;
 
@@ -70,7 +71,7 @@ import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.HashMap;
 
-public class ThemesHorizontalListCell extends RecyclerListView implements NotificationCenter.NotificationCenterDelegate {
+public class ThemesHorizontalListCell extends HorizontalGestureListView implements NotificationCenter.NotificationCenterDelegate {
 
     public static byte[] bytes = new byte[1024];
 
@@ -1045,11 +1046,8 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     }
 
     @Override
-    public boolean onInterceptTouchEvent(MotionEvent e) {
-        if (getParent() != null && getParent().getParent() != null) {
-            getParent().getParent().requestDisallowInterceptTouchEvent(draggingTheme || canScrollHorizontally(-1));
-        }
-        return super.onInterceptTouchEvent(e);
+    protected boolean forceHorizontalGestureOwnership() {
+        return draggingTheme;
     }
 
     @Override
