@@ -23,6 +23,7 @@ public final class OriGramSettingsStrings {
     static {
         register(R.string.OriGramMapStyleAuto, "OriGramMapStyleAuto", "map_style_auto");
         register(R.string.OriGramMapStyle, "OriGramMapStyle", "map_style");
+        register(R.string.OriGramChooseLocation, "OriGramChooseLocation", "choose_location");
         register(R.string.OriGramIconDark, "OriGramIconDark", "icon_dark");
         register(R.string.OriGramIconLight, "OriGramIconLight", "icon_light");
         register(R.string.OriGramIconSky, "OriGramIconSky", "icon_sky");
