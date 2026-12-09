@@ -1010,7 +1010,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
         if (!parentAlert.isBizLocationPicker) {
-            spec.halfTitle = LocaleController.getString(R.string.ShareLocation);
+            spec.halfTitle = LocaleController.getString(R.string.OriGramChooseLocation);
         }
         return spec;
     }
@@ -1809,7 +1809,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
-        setHeaderTitle(LocaleController.getString(R.string.ShareLocation));
+        setHeaderTitle(LocaleController.getString(R.string.OriGramChooseLocation));
         if (mapView.getView().getParent() == null) {
             mapViewClip.addView(mapView.getView(), 0, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, Math.max(1, getMapContentHeight() - mapSurfaceCut), Gravity.TOP | Gravity.LEFT));
             mapViewClip.addView(loadingMapView, 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
