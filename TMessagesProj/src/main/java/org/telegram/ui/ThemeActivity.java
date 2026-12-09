@@ -380,6 +380,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final String title;
         private final Slider slider;
         private final StepButton previous, next;
+        private final Runnable ambientRefresh = new Runnable() {
+            @Override public void run() {
+                reload();
+                postDelayed(this, 500);
+            }
+        };
 
         AppearanceSlider(Context context, boolean font) {
             this(context, font, false);
@@ -423,6 +429,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         void reload() {
             slider.reload();
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (brightness) {
+                removeCallbacks(ambientRefresh);
+                post(ambientRefresh);
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(ambientRefresh);
+            super.onDetachedFromWindow();
         }
 
         private int surface() {
@@ -542,6 +561,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             void reload() {
                 String displayed = current() + (brightness ? "%" : "");
+                if (brightness) {
+                    int ambient = Theme.getAutoThemeAmbientPercent();
+                    displayed += " · " + getString(R.string.OriGramAutoThemeAmbientNow) + ": " + (ambient < 0 ? "—" : ambient + "%");
+                }
                 if (!TextUtils.equals(value.getText(), displayed)) value.setText(displayed);
                 invalidate();
             }
@@ -571,6 +594,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     paint.setColor(ColorUtils.blendARGB(surface(), accent(), .58f));
                     canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                     canvas.restore();
+                }
+                if (brightness) {
+                    int ambient = Theme.getAutoThemeAmbientPercent();
+                    if (ambient >= 0) {
+                        float x = Math.max(dp(2), Math.min(getWidth() - dp(2), getWidth() * ambient / 100f));
+                        paint.setColor(accent());
+                        canvas.drawRoundRect(x - dp(1), dp(3), x + dp(1), dp(10), dp(1), dp(1), paint);
+                    }
                 }
             }
 
@@ -1650,7 +1681,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         for (int a = 0, N = Theme.themes.size(); a < N; a++) {
             Theme.ThemeInfo themeInfo = Theme.themes.get(a);
             if (currentType != THEME_TYPE_BASIC && currentType != THEME_TYPE_THEMES_BROWSER) {
-                if (themeInfo.isLight() || themeInfo.info != null && themeInfo.info.document == null) {
+                if ((currentType == THEME_TYPE_NIGHT ? themeInfo == Theme.getCurrentTheme() : themeInfo.isLight()) || themeInfo.info != null && themeInfo.info.document == null) {
                     continue;
                 }
             }
@@ -3435,9 +3466,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             Theme.ThemeAccent accent = accentsAdapter.themeAccents.get(position);
 
                             if (currentTheme.currentAccentId != accent.id) {
-                                Theme.switchThemeWithReveal(currentTheme, currentType == THEME_TYPE_NIGHT, accent.id, view1);
+                                if (currentType == THEME_TYPE_NIGHT && Theme.getActiveTheme() != currentTheme) {
+                                    currentTheme.setCurrentAccentId(accent.id);
+                                    Theme.saveThemeAccents(currentTheme, true, false, true, false);
+                                } else {
+                                    Theme.switchThemeWithReveal(currentTheme, currentType == THEME_TYPE_NIGHT, accent.id, view1);
+                                }
                                 EmojiThemes.saveCustomTheme(currentTheme, accent.id);
-                                Theme.turnOffAutoNight(ThemeActivity.this);
+                                if (currentType != THEME_TYPE_NIGHT) Theme.turnOffAutoNight(ThemeActivity.this);
                             } else {
                                 presentFragment(new ThemePreviewActivity(currentTheme, false, ThemePreviewActivity.SCREEN_TYPE_ACCENT_COLOR, accent.id >= 100, currentType == THEME_TYPE_NIGHT));
                             }
@@ -3687,7 +3723,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == automaticHeaderRow) {
                         headerCell.setText(getString("AutoNightBrightness", R.string.AutoNightBrightness));
                     } else if (position == preferedHeaderRow) {
-                        headerCell.setText(getString("AutoNightPreferred", R.string.AutoNightPreferred));
+                        headerCell.setText(getString(R.string.OriGramAlternativeTheme));
                     } else if (position == settingsRow) {
                         headerCell.setText(getString("SETTINGS", R.string.SETTINGS));
                     } else if (position == themeHeaderRow) {
@@ -4023,6 +4059,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 row.setOnClickListener(v -> {
                     if (Theme.selectedAutoNightType == mode) return;
                     Theme.selectedAutoNightType = mode;
+                    if (mode != Theme.AUTO_NIGHT_TYPE_NONE) Theme.ensureDistinctAutoTheme();
                     for (int j = 0; j < modeRows.length; j++) {
                         modeRows[j].setChecked(modes[j] == mode, true);
                     }
@@ -4077,6 +4114,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             accentContainer = null;
             int mode = Theme.selectedAutoNightType;
             if (mode == Theme.AUTO_NIGHT_TYPE_NONE) return;
+            Theme.ensureDistinctAutoTheme();
 
             if (mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED) {
                 addHeader(R.string.AutoNightSchedule);
@@ -4107,11 +4145,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 details.addView(slider, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
             }
 
-            addHeader(R.string.AutoNightPreferred);
+            addHeader(R.string.OriGramAlternativeTheme);
             ArrayList<Theme.ThemeInfo> defaults = new ArrayList<>();
             ArrayList<Theme.ThemeInfo> custom = new ArrayList<>();
             for (Theme.ThemeInfo info : Theme.themes) {
-                if (info.isLight() || info.info != null && info.info.document == null) continue;
+                if (info == Theme.getCurrentTheme() || info.info != null && info.info.document == null) continue;
                 if (info.pathToFile == null) defaults.add(info);
                 else custom.add(info);
             }
@@ -4187,7 +4225,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (night.currentAccentId == accent.id) {
                         openAccentEditor(night, accent.id >= 100);
                     } else {
-                        Theme.switchThemeWithReveal(night, true, accent.id, swatch);
+                        if (Theme.getActiveTheme() == night && Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) {
+                            Theme.switchThemeWithReveal(night, true, accent.id, swatch);
+                        } else {
+                            night.setCurrentAccentId(accent.id);
+                            Theme.saveThemeAccents(night, true, false, true, false);
+                        }
                         EmojiThemes.saveCustomTheme(night, accent.id);
                         Theme.saveAutoNightThemeConfig();
                         for (int i = 0; i < accents.getChildCount(); i++) {

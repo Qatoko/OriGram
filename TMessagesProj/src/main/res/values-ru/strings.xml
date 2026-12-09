@@ -324,7 +324,9 @@
     <string name="OriGramIconShort">Иконка</string>
     <string name="OriGramEditorShort">Редактор</string>
     <string name="OriGramAutoThemeShort">Автотема</string>
-    <string name="OriGramAutoThemeBrightnessThreshold">Порог яркости для переключения</string>
+    <string name="OriGramAutoThemeBrightnessThreshold">Порог освещённости</string>
+    <string name="OriGramAlternativeTheme">Альтернативная тема</string>
+    <string name="OriGramAutoThemeAmbientNow">Сейчас</string>
     <string name="OriGramChatTabAppearance">Вид</string>
     <string name="OriGramChatTabWallpapers">Обои</string>
     <string name="OriGramChatTabColors">Цвета</string>

@@ -12236,7 +12236,9 @@
     <string name="OriGramIconShort">Icon</string>
     <string name="OriGramEditorShort">Editor</string>
     <string name="OriGramAutoThemeShort">Auto theme</string>
-    <string name="OriGramAutoThemeBrightnessThreshold">Brightness threshold for switching</string>
+    <string name="OriGramAutoThemeBrightnessThreshold">Ambient light threshold</string>
+    <string name="OriGramAlternativeTheme">Alternative theme</string>
+    <string name="OriGramAutoThemeAmbientNow">Now</string>
     <string name="OriGramChatTabAppearance">Appearance</string>
     <string name="OriGramChatTabWallpapers">Wallpapers</string>
     <string name="OriGramChatTabColors">Colors</string>
