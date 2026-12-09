@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -17,6 +18,7 @@ import org.telegram.messenger.R;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LineProgressView;
 
@@ -55,7 +57,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         setOriGramDragHandle(true);
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
-        ScrollView scroll = new ScrollView(context);
+        ScrollView scroll = new AnimatedHeightScrollView(context);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(context);
@@ -156,6 +158,64 @@ public final class OriGramUpdateSheet extends BottomSheet {
         cancelButton = button(text(R.string.Cancel), false);
         download.addView(cancelButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 10, 0, 0));
         setCustomView(scroll);
+    }
+
+    // Animate the measured viewport, not a translation of the whole sheet:
+    // the bottom remains anchored and the background follows its actual height.
+    private final class AnimatedHeightScrollView extends ScrollView {
+        private ValueAnimator heightAnimator;
+        private int targetHeight = -1;
+        private int displayedHeight = -1;
+        private int lastWidthSpec, lastHeightSpec;
+
+        AnimatedHeightScrollView(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            int naturalHeight = getMeasuredHeight();
+            boolean sameConstraints = lastWidthSpec == widthMeasureSpec && lastHeightSpec == heightMeasureSpec;
+            lastWidthSpec = widthMeasureSpec;
+            lastHeightSpec = heightMeasureSpec;
+
+            if (targetHeight < 0 || !sameConstraints || !isLaidOut()
+                    || !OriGramUpdateSheet.this.isShowing() || OriGramUpdateSheet.this.isDismissed()
+                    || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+                if (heightAnimator != null) heightAnimator.cancel();
+                targetHeight = displayedHeight = naturalHeight;
+                return;
+            }
+
+            if (targetHeight != naturalHeight) {
+                if (heightAnimator != null) heightAnimator.cancel();
+                targetHeight = naturalHeight;
+                heightAnimator = ValueAnimator.ofInt(displayedHeight, targetHeight);
+                heightAnimator.setDuration(240);
+                heightAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                heightAnimator.addUpdateListener(animation -> {
+                    int next = (Integer) animation.getAnimatedValue();
+                    if (displayedHeight != next) {
+                        displayedHeight = next;
+                        requestLayout();
+                    }
+                });
+                heightAnimator.start();
+            }
+            int height = displayedHeight;
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) {
+                height = Math.min(height, MeasureSpec.getSize(heightMeasureSpec));
+            }
+            setMeasuredDimension(getMeasuredWidth(), height);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (heightAnimator != null) heightAnimator.cancel();
+            targetHeight = displayedHeight = -1;
+            super.onDetachedFromWindow();
+        }
     }
 
     private static String displayVersion(String value) {
