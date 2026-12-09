@@ -2116,12 +2116,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     } else {
                         drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
                     }
-                    final boolean sharedHandle = currentAttachLayout == locationLayout && locationLayout != null
-                            || isCappedMediaSheet(currentAttachLayout);
-                    final float handle = sharedHandle && !sheetMetrics.switching ? 1f : 1f - halfShown;
-                    sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), sharedHandle);
+                    final boolean sharedHandle = hasSharedAttachmentHandle();
+                    final float handle = sharedHandle ? 0f : 1f - halfShown;
+                    sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), false);
                 }
                 super.dispatchDraw(canvas);
+                // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
+                if (currentAttachLayout != null && hasSharedAttachmentHandle()) {
+                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp));
+                }
                 drawEmojiPanelPlaceholder(canvas);
                 drawEmojiPanelNavigationBar(canvas);
             }
@@ -6790,6 +6793,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             applyHeaderPlacement(sheetMetrics);
         }
         updateSheetBackgroundHole();
+        if (photoLayout != null && currentAttachLayout == photoLayout) {
+            photoLayout.updateCameraPreviewVisibility();
+        }
         return true;
     };
 
@@ -7232,6 +7238,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     /** Only chat attachments, not avatar, sticker or story pickers, keep the chat header visible. */
+    private boolean hasSharedAttachmentHandle() {
+        return currentAttachLayout != null && (currentAttachLayout == locationLayout || isCappedMediaSheet(currentAttachLayout))
+                || nextAttachLayout != null && (nextAttachLayout == locationLayout || isCappedMediaSheet(nextAttachLayout));
+    }
+
     boolean isCappedMediaSheet(AttachAlertLayout layout) {
         return layout != null && (layout == photoLayout || layout == photoPreviewLayout)
                 && baseFragment instanceof ChatActivity && avatarPicker == 0
