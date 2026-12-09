@@ -113,12 +113,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             Calendar clock = Calendar.getInstance();
             clock.set(Calendar.HOUR_OF_DAY, 10);
             clock.set(Calendar.MINUTE, 24);
-            clock.set(Calendar.SECOND, 11);
+            clock.set(Calendar.SECOND, 5);
             clock.set(Calendar.MILLISECOND, 0);
             incomingDate = (int) (clock.getTimeInMillis() / 1000);
             clock.set(Calendar.HOUR_OF_DAY, 11);
             clock.set(Calendar.MINUTE, 11);
-            clock.set(Calendar.SECOND, 24);
+            clock.set(Calendar.SECOND, 8);
             outgoingDate = (int) (clock.getTimeInMillis() / 1000);
         }
 

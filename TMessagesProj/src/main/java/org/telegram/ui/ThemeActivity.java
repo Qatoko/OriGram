@@ -24,6 +24,11 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.KeyEvent;
+import android.view.ViewConfiguration;
+import androidx.core.graphics.ColorUtils;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -36,7 +41,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -110,7 +114,6 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.SeekBarView;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.SimpleThemeDescription;
 import org.telegram.ui.Components.SwipeGestureSettingsView;
@@ -366,222 +369,311 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void onSizeChanged();
     }
 
-    private class TextSizeCell extends FrameLayout implements Theme.Colorable {
+    /** A filled, step-based OriGram capsule, matching the recent sessions control. */
+    private class AppearanceSlider extends LinearLayout implements Theme.Colorable {
+        private final int min, max;
+        private final boolean font;
+        private final String title;
+        private final Slider slider;
+        private final StepButton previous, next;
 
-        private SeekBarView sizeBar;
-        private TextCheckCell compactModeCell;
-        private int startFontSize = 12;
-        private int endFontSize = 30;
-
-        private TextPaint textPaint;
-        public TextSizeCell(Context context) {
+        AppearanceSlider(Context context, boolean font) {
             super(context);
+            this.font = font;
+            min = font ? 12 : 0;
+            max = font ? 30 : 17;
+            title = getString(font ? R.string.TextSizeHeader : R.string.BubbleRadius);
+            setOrientation(HORIZONTAL);
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setGravity(Gravity.CENTER_VERTICAL);
+            slider = new Slider(context);
+            previous = new StepButton(context, -1);
+            next = new StepButton(context, 1);
+            addView(previous, new LinearLayout.LayoutParams(dp(42), -1));
+            LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(0, -2, 1f);
+            center.leftMargin = center.rightMargin = dp(6);
+            addView(slider, center);
+            addView(next, new LinearLayout.LayoutParams(dp(42), -1));
+            updateColors();
+        }
 
-            setWillNotDraw(false);
+        int current() {
+            return Math.max(min, Math.min(max, font ? SharedConfig.fontSize : SharedConfig.bubbleRadius));
+        }
 
-            textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            textPaint.setTextSize(dp(16));
+        void change(int requested) {
+            int value = Math.max(min, Math.min(max, requested));
+            if (value != current()) {
+                if (font) setFontSize(value);
+                else setBubbleRadius(value, false);
+            }
+            reload();
+        }
 
-            sizeBar = new SeekBarView(context);
-            sizeBar.setReportChanges(true);
-            sizeBar.setSeparatorsCount(endFontSize - startFontSize + 1);
-            sizeBar.setDelegate(new SeekBarView.SeekBarViewDelegate() {
-                @Override
-                public void onSeekBarDrag(boolean stop, float progress) {
-                    if (setFontSize(Math.round(startFontSize + (endFontSize - startFontSize) * progress))) {
-                        TextSizeCell.this.invalidate();
-                    }
-                }
+        void reload() {
+            slider.reload();
+        }
 
-                @Override
-                public void onSeekBarPressed(boolean pressed) {
-                }
+        private int surface() {
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+            int panelColor = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
+            if (surface == panelColor) {
+                surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            }
+            return surface;
+        }
 
-                @Override
-                public CharSequence getContentDescription() {
-                    return String.valueOf(Math.round(startFontSize + (endFontSize - startFontSize) * sizeBar.getProgress()));
-                }
+        private int accent() {
+            return Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
+        }
 
-                @Override
-                public int getStepsCount() {
-                    return endFontSize - startFontSize;
-                }
-            });
-            sizeBar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 5, 5, 39, 0));
+        @Override public void updateColors() {
+            slider.updateColors();
+            previous.updateColors();
+            next.updateColors();
+        }
 
-            final boolean showCompactMode = SharedConfig.isOriGramDeveloperMode();
-            compactModeCell = new TextCheckCell(context);
-            compactModeCell.setBackground(Theme.getSelectorDrawable(false));
-            compactModeCell.setTextAndCheck(getString(R.string.CompactMode), SharedConfig.compactMode, false);
-            compactModeCell.setOnClickListener(v -> {
-                SharedConfig.toggleCompactMode();
-                Theme.applyChatTheme(false, false);
-                compactModeCell.setChecked(SharedConfig.compactMode);
-                refreshChatAppearancePreview();
-                // e.g. the tablet background follows compact mode
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
-            });
-            if (showCompactMode) {
-                addView(compactModeCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, 0, 48, 0, 0));
+        @Override public void addColorKeys(HashSet<Integer> colors) {
+            colors.add(Theme.key_windowBackgroundWhite);
+            colors.add(Theme.key_windowBackgroundGray);
+            colors.add(Theme.key_dialogBackground);
+            colors.add(Theme.key_windowBackgroundWhiteBlackText);
+            colors.add(Theme.key_featuredStickers_addButton);
+        }
+
+        private class StepButton extends View {
+            private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path chevron = new Path();
+            private final int direction;
+
+            StepButton(Context context, int direction) {
+                super(context);
+                this.direction = direction;
+                setMinimumHeight(dp(54));
+                setFocusable(true);
+                setClickable(true);
+                setContentDescription(title + (direction < 0 ? ": −" : ": +"));
+                arrow.setStyle(Paint.Style.STROKE);
+                arrow.setStrokeCap(Paint.Cap.ROUND);
+                arrow.setStrokeJoin(Paint.Join.ROUND);
+                arrow.setStrokeWidth(dp(2));
+                setOnClickListener(v -> {
+                    change(current() + direction);
+                    slider.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
+                });
             }
 
-            setMinimumHeight(dp(53 + (showCompactMode ? 50 : 0)));
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
-            canvas.drawText("" + SharedConfig.fontSize, getMeasuredWidth() - dp(39), dp(28), textPaint);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(getMinimumHeight(), MeasureSpec.EXACTLY));
-            sizeBar.setProgress((SharedConfig.fontSize - startFontSize) / (float) (endFontSize - startFontSize));
-        }
-
-        @Override
-        public void invalidate() {
-            super.invalidate();
-            if (sizeBar != null) {
-                sizeBar.invalidate();
-            }
-        }
-
-        @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            sizeBar.getSeekBarAccessibilityDelegate().onInitializeAccessibilityNodeInfoInternal(this, info);
-        }
-
-        @Override
-        public boolean performAccessibilityAction(int action, Bundle arguments) {
-            return super.performAccessibilityAction(action, arguments) || sizeBar.getSeekBarAccessibilityDelegate().performAccessibilityActionInternal(this, action, arguments);
-        }
-
-        private int themedOuterColor;
-
-        @Override
-        public void updateColors() {
-            try {
-                if (sizeBar == null) {
-                    return;
-                }
-                final int color = Theme.getColor(Theme.key_player_progress);
-                if (color != themedOuterColor) {
-                    themedOuterColor = color;
-                    sizeBar.setOuterColor(color);
-                }
+            void updateColors() {
+                arrow.setColor(accent());
+                GradientDrawable shape = new GradientDrawable();
+                shape.setColor(surface());
+                shape.setCornerRadius(dp(16));
+                GradientDrawable mask = new GradientDrawable();
+                mask.setColor(0xFFFFFFFF);
+                mask.setCornerRadius(dp(16));
+                setBackground(new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
                 invalidate();
-            } catch (Exception e) {
-                FileLog.e(e);
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                chevron.rewind();
+                chevron.moveTo(cx - direction * dp(3), cy - dp(5));
+                chevron.lineTo(cx + direction * dp(2), cy);
+                chevron.lineTo(cx - direction * dp(3), cy + dp(5));
+                canvas.drawPath(chevron, arrow);
             }
         }
 
-        @Override
-        public void addColorKeys(HashSet<Integer> colors) {
-            colors.add(Theme.key_player_progress);
+        private class Slider extends FrameLayout {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF bounds = new RectF();
+            private final Path clip = new Path();
+            private final TextView label, value;
+            private final int slop;
+            private float downX, downY;
+            private boolean dragging;
+
+            Slider(Context context) {
+                super(context);
+                setWillNotDraw(false);
+                setClickable(true);
+                setFocusable(true);
+                setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+                setMinimumHeight(dp(54));
+                slop = ViewConfiguration.get(context).getScaledTouchSlop();
+
+                LinearLayout text = new LinearLayout(context);
+                text.setOrientation(VERTICAL);
+                text.setGravity(Gravity.CENTER);
+                text.setPadding(dp(12), dp(4), dp(12), dp(4));
+                text.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                addView(text, LayoutHelper.createFrame(-1, -2, Gravity.CENTER));
+                label = new TextView(context);
+                label.setGravity(Gravity.CENTER);
+                label.setTextSize(15);
+                label.setTypeface(AndroidUtilities.bold());
+                label.setMaxLines(2);
+                label.setText(title);
+                text.addView(label, new LinearLayout.LayoutParams(-1, -2));
+                value = new TextView(context);
+                value.setTextSize(13);
+                value.setGravity(Gravity.CENTER);
+                text.addView(value, new LinearLayout.LayoutParams(-1, -2));
+                reload();
+            }
+
+            void reload() {
+                String displayed = String.valueOf(current());
+                if (!TextUtils.equals(value.getText(), displayed)) value.setText(displayed);
+                invalidate();
+            }
+
+            void updateColors() {
+                int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+                label.setTextColor(color);
+                value.setTextColor(color);
+                invalidate();
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float progress = (current() - min) / (float) (max - min);
+                bounds.set(0, 0, getWidth(), getHeight());
+                float radius = dp(16);
+                paint.setColor(surface());
+                canvas.drawRoundRect(bounds, radius, radius, paint);
+                if (progress > 0) {
+                    clip.rewind();
+                    clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+                    canvas.save();
+                    canvas.clipPath(clip);
+                    paint.setColor(ColorUtils.blendARGB(surface(), accent(), .58f));
+                    canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
+                    canvas.restore();
+                }
+            }
+
+            private void updateTouch(float x) {
+                if (getWidth() > 0) {
+                    change(min + Math.round(Math.max(0f, Math.min(1f, x / getWidth())) * (max - min)));
+                }
+            }
+
+            @Override public boolean onTouchEvent(MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getX();
+                        downY = event.getY();
+                        dragging = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!dragging && Math.abs(event.getX() - downX) > slop
+                                && Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY)) {
+                            dragging = true;
+                            getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        if (dragging) updateTouch(event.getX());
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (dragging || Math.abs(event.getY() - downY) <= slop) {
+                            updateTouch(event.getX());
+                            performClick();
+                            sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
+                        }
+                        dragging = false;
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        dragging = false;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                        return true;
+                }
+                return super.onTouchEvent(event);
+            }
+
+            @Override public boolean performClick() {
+                super.performClick();
+                return true;
+            }
+
+            @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    change(current() + (keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
+            }
+
+            @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(info);
+                info.setClassName("android.widget.SeekBar");
+                info.setContentDescription(title + ": " + current());
+                info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
+                        AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min, max, current()));
+                if (current() > min) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+                if (current() < max) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+                if (Build.VERSION.SDK_INT >= 24) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+            }
+
+            @Override public boolean performAccessibilityAction(int action, Bundle args) {
+                if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
+                    change(current() + (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : -1));
+                    return true;
+                }
+                if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId() && args != null) {
+                    change(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
+                    return true;
+                }
+                return super.performAccessibilityAction(action, args);
+            }
         }
     }
 
-    private class BubbleRadiusCell extends FrameLayout implements Theme.Colorable {
+    private class TextSizeCell extends LinearLayout implements Theme.Colorable {
+        private final AppearanceSlider control;
 
-        private SeekBarView sizeBar;
-        private int startRadius = 0;
-        private int endRadius = 17;
-
-        private TextPaint textPaint;
-
-        public BubbleRadiusCell(Context context) {
+        TextSizeCell(Context context) {
             super(context);
-
-            setWillNotDraw(false);
-
-            textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            textPaint.setTextSize(dp(16));
-
-            sizeBar = new SeekBarView(context);
-            sizeBar.setReportChanges(true);
-            sizeBar.setSeparatorsCount(endRadius - startRadius + 1);
-            sizeBar.setDelegate(new SeekBarView.SeekBarViewDelegate() {
-                @Override
-                public void onSeekBarDrag(boolean stop, float progress) {
-                    if (setBubbleRadius(Math.round(startRadius + (endRadius - startRadius) * progress), false)) {
-                        BubbleRadiusCell.this.invalidate();
-                    }
-                }
-
-                @Override
-                public void onSeekBarPressed(boolean pressed) {
-                }
-
-                @Override
-                public CharSequence getContentDescription() {
-                    return String.valueOf(Math.round(startRadius + (endRadius - startRadius) * sizeBar.getProgress()));
-                }
-
-                @Override
-                public int getStepsCount() {
-                    return endRadius - startRadius;
-                }
-            });
-            sizeBar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 5, 5, 39, 0));
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
-            canvas.drawText("" + SharedConfig.bubbleRadius, getMeasuredWidth() - dp(39), dp(28), textPaint);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), heightMeasureSpec);
-            sizeBar.setProgress((SharedConfig.bubbleRadius - startRadius) / (float) (endRadius - startRadius));
-        }
-
-        @Override
-        public void invalidate() {
-            super.invalidate();
-            sizeBar.invalidate();
-        }
-
-        @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            sizeBar.getSeekBarAccessibilityDelegate().onInitializeAccessibilityNodeInfoInternal(this, info);
-        }
-
-        @Override
-        public boolean performAccessibilityAction(int action, Bundle arguments) {
-            return super.performAccessibilityAction(action, arguments) || sizeBar.getSeekBarAccessibilityDelegate().performAccessibilityActionInternal(this, action, arguments);
-        }
-
-        private int themedOuterColor;
-
-        @Override
-        public void updateColors() {
-            try {
-                if (sizeBar == null) {
-                    return;
-                }
-                final int color = Theme.getColor(Theme.key_player_progress);
-                if (color != themedOuterColor) {
-                    themedOuterColor = color;
-                    sizeBar.setOuterColor(color);
-                }
-                invalidate();
-            } catch (Exception e) {
-                FileLog.e(e);
+            setOrientation(VERTICAL);
+            control = new AppearanceSlider(context, true);
+            addView(control, LayoutHelper.createLinear(-1, -2));
+            if (SharedConfig.isOriGramDeveloperMode()) {
+                TextCheckCell compactModeCell = new TextCheckCell(context);
+                compactModeCell.setBackground(Theme.getSelectorDrawable(false));
+                compactModeCell.setTextAndCheck(getString(R.string.CompactMode), SharedConfig.compactMode, false);
+                compactModeCell.setOnClickListener(v -> {
+                    SharedConfig.toggleCompactMode();
+                    Theme.applyChatTheme(false, false);
+                    compactModeCell.setChecked(SharedConfig.compactMode);
+                    refreshChatAppearancePreview();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
+                });
+                addView(compactModeCell, LayoutHelper.createLinear(-1, 50));
             }
         }
 
-        @Override
-        public void addColorKeys(HashSet<Integer> colors) {
-            colors.add(Theme.key_player_progress);
+        void reload() { control.reload(); }
+
+        @Override public void invalidate() {
+            super.invalidate();
+            if (control != null) control.reload();
+        }
+
+        @Override public void updateColors() { control.updateColors(); }
+        @Override public void addColorKeys(HashSet<Integer> colors) { control.addColorKeys(colors); }
+    }
+
+    private class BubbleRadiusCell extends AppearanceSlider {
+        BubbleRadiusCell(Context context) {
+            super(context, false);
+        }
+
+        @Override public void invalidate() {
+            super.invalidate();
+            // The control's value is also refreshed explicitly on reset/bind.
         }
     }
 
@@ -640,6 +732,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             RecyclerView.ViewHolder holder = bubbleRadiusRow < 0 ? null : listView.findViewHolderForAdapterPosition(bubbleRadiusRow);
             if (holder != null && holder.itemView instanceof BubbleRadiusCell) {
                 BubbleRadiusCell cell = (BubbleRadiusCell) holder.itemView;
+                cell.reload();
                 if (layout) {
                     cell.requestLayout();
                 } else {
@@ -681,6 +774,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private void refreshChatAppearancePreview() {
         if (chatAppearanceEditor != null) {
             refreshChatPreviewCell(chatAppearanceEditor.preview);
+            chatAppearanceEditor.fontSize.reload();
+            chatAppearanceEditor.bubbleRadius.reload();
         }
         if (listView == null || chatAppearancePreviewRow < 0 || !listView.isAttachedToWindow()) {
             return;
@@ -954,6 +1049,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final PeerColorActivity.ChangeNameColorCell nameCell;
+        final TextSizeCell fontSize;
+        final BubbleRadiusCell bubbleRadius;
         final ColorDrawable editorBackground = new ColorDrawable();
         ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
@@ -1103,17 +1200,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.setPadding(dp(20), 0, dp(20), dp(8));
             settingsScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
-            HeaderCell fontHeader = new HeaderCell(context);
-            fontHeader.setText(getString(R.string.TextSizeHeader));
-            content.addView(fontHeader, LayoutHelper.createLinear(-1, -2));
-            TextSizeCell fontSize = new TextSizeCell(context);
-            content.addView(fontSize, new LinearLayout.LayoutParams(-1, fontSize.getMinimumHeight()));
-
-            HeaderCell radiusHeader = new HeaderCell(context);
-            radiusHeader.setText(getString(R.string.BubbleRadius));
-            content.addView(radiusHeader, LayoutHelper.createLinear(-1, -2));
-            BubbleRadiusCell bubbleRadius = new BubbleRadiusCell(context);
-            content.addView(bubbleRadius, LayoutHelper.createLinear(-1, 48));
+            fontSize = new TextSizeCell(context);
+            content.addView(fontSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            bubbleRadius = new BubbleRadiusCell(context);
+            content.addView(bubbleRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
             TextCheckCell seconds = new TextCheckCell(context);
             seconds.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
@@ -1154,6 +1244,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
             nameCell.set(getUserConfig().getCurrentUser());
             nameCell.updateColors();
+            fontSize.reload();
+            fontSize.updateColors();
+            bubbleRadius.reload();
+            bubbleRadius.updateColors();
         }
 
         void updateInsets() {
@@ -3276,6 +3370,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_TEXT_SIZE:
+                    ((TextSizeCell) holder.itemView).reload();
+                    break;
+                case TYPE_BUBBLE_RADIUS:
+                    ((BubbleRadiusCell) holder.itemView).reload();
+                    break;
                 case TYPE_CHAT_APPEARANCE_HEADER:
                     break;
                 case TYPE_CHAT_APPEARANCE_PREVIEW: {
