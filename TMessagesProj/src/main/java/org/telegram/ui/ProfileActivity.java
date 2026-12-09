@@ -3504,22 +3504,29 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return createProfileView(context);
     }
 
-    private boolean canPopulateInstantProfile() {
-        return instantProfilePending && instantProfileOpening && fullyVisible && !isPaused()
+    private boolean isInstantProfileActive() {
+        // This is a pager child, not an item on the navigation fragment stack.
+        return instantProfilePending && instantProfileOpening && !isPaused()
                 && !isFinished && !isFinishing() && !isRemovingFromStack()
-                && !inTransitionAnimation && !transitionAnimationInProress
                 && fragmentView != null && fragmentView.isAttachedToWindow()
-                && parentLayout != null && parentLayout.getLastFragment() instanceof MainTabsActivity
-                && ((MainTabsActivity) parentLayout.getLastFragment()).getCurrentVisibleFragment() == this;
+                && fragmentView.isShown();
+    }
+
+    private final Rect instantProfileVisibleRect = new Rect();
+
+    private boolean canPopulateInstantProfile() {
+        if (!isInstantProfileActive() || !instantProfileFirstDrawn) return false;
+        // The pager normally reports full visibility. Also accept actual full-width
+        // visibility when a direct tab change or interrupted transition skips that callback.
+        return fullyVisible || (fragmentView.getWidth() > 0
+                && fragmentView.getLocalVisibleRect(instantProfileVisibleRect)
+                && instantProfileVisibleRect.width() >= fragmentView.getWidth() - 1);
     }
 
     private void scheduleInstantProfileOpen() {
-        if (!instantProfilePending || !instantProfileOpening || !fullyVisible
-                || isPaused() || isFinished || isFinishing() || isRemovingFromStack()
-                || instantProfileScheduled || fragmentView == null) return;
+        if (!isInstantProfileActive() || instantProfileScheduled) return;
         instantProfileScheduled = true;
-        // Two frame callbacks ensure the background has actually had a chance to draw
-        // even when system animations are disabled. Keep heavy UI work out of the transition.
+        // Allow a real background frame before any expensive profile initialization.
         fragmentView.postOnAnimation(instantProfileFirstFrame);
     }
 
@@ -3534,16 +3541,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final Runnable instantProfilePopulate = this::populateInstantProfile;
 
     private final Runnable instantProfileFirstFrame = () -> {
+        instantProfileScheduled = false;
+        if (!isInstantProfileActive()) return;
         if (!canPopulateInstantProfile()) {
-            instantProfileScheduled = false;
+            scheduleInstantProfileOpen();
             return;
         }
+        instantProfileScheduled = true;
         fragmentView.postOnAnimation(instantProfilePopulate);
     };
 
     private void populateInstantProfile() {
         instantProfileScheduled = false;
-        if (!canPopulateInstantProfile()) return;
+        if (!canPopulateInstantProfile()) {
+            scheduleInstantProfileOpen();
+            return;
+        }
         final View root = fragmentView;
         logInstantProfile("populate started");
         if (!createProfileFragment()) {
@@ -3553,6 +3566,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         createProfileView(root.getContext());
         instantProfilePending = false;
         root.setBackground(null);
+        Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, root);
+        scrimBlur3Factory.invalidateAllLinkedViews();
         fragmentOpened = true;
         if (simpleActionBar != null) simpleActionBar.setAlpha(1f);
         if (flagSecure != null) flagSecure.invalidate();
@@ -6874,6 +6889,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         logInstantProfile("first background draw");
                     }
                     canvas.drawColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    scheduleInstantProfileOpen();
                     return;
                 }
                 drawScreenBackground(canvas);
@@ -11087,6 +11103,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     public void onResume() {
         if (instantProfilePending) {
             super.onResume();
+            logInstantProfile("pager resumed");
             if (flagSecure != null) flagSecure.attach();
             scheduleInstantProfileOpen();
             return;
@@ -17221,6 +17238,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         super.onBecomeFullyVisible();
         fullyVisible = true;
         if (instantProfilePending) {
+            logInstantProfile("pager fully visible");
             scheduleInstantProfileOpen();
             return;
         }
