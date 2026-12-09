@@ -2830,15 +2830,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         GradientDrawable capsule = new GradientDrawable();
         capsule.setColor(surface);
         capsule.setCornerRadius(dp(24));
-        capsule.setStroke(dp(1), ColorUtils.setAlphaComponent(icons, 38));
         row.setBackground(capsule);
         floating.addView(row, LayoutHelper.createFrame(-1, 44, Gravity.BOTTOM, 7, 4, 7, 7));
 
         ImageView reset = new ImageView(activity);
         reset.setImageResource(R.drawable.msg_reset);
-        reset.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        reset.setScaleType(ImageView.ScaleType.FIT_CENTER);
         reset.setColorFilter(icons);
         reset.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(19), android.graphics.Color.TRANSPARENT, pressed, 0xFF000000));
+        reset.setPadding(dp(8), dp(8), dp(8), dp(8));
         reset.setContentDescription(getString(R.string.Reset));
         reset.setFocusable(true);
         row.addView(reset, new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -2892,7 +2892,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         row.addView(done, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         // Keep BottomSheet's keyboard/inset handling, but omit its panel surface.
+        final View underlyingContent = fragmentView;
         BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
+            private BaseFragmentSimpleGlass renameGlass;
+            private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable renameGlassDrawable;
+
             {
                 behindKeyboardColorKey = -1;
                 behindKeyboardColor = android.graphics.Color.TRANSPARENT;
@@ -2907,6 +2911,46 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     panel.setBackground(null);
                     panel.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
                 }
+
+                // Capture the settings screen, not the dialog itself (the latter
+                // would feed the glass back into its own source).
+                final FrameLayout root = getContainer();
+                if (underlyingContent != null && root != null) {
+                    renameGlass = new BaseFragmentSimpleGlass(glassEngine,
+                            () -> Theme.getColor(Theme.key_windowBackgroundWhite, ThemeActivity.this.getResourceProvider()));
+                    renameGlass.setViews(root, null, ThemeActivity.this.getResourceProvider());
+                    final int[] contentLocation = new int[2];
+                    final int[] rootLocation = new int[2];
+                    renameGlass.setCapture((canvas, position) -> {
+                        if (!underlyingContent.isAttachedToWindow()) return;
+                        underlyingContent.getLocationOnScreen(contentLocation);
+                        root.getLocationOnScreen(rootLocation);
+                        canvas.save();
+                        canvas.translate(contentLocation[0] - rootLocation[0], contentLocation[1] - rootLocation[1]);
+                        underlyingContent.draw(canvas);
+                        canvas.restore();
+                    });
+                    renameGlass.factory.setOutset(dp(8));
+                    renameGlassDrawable = renameGlass.factory.create(row,
+                            BlurredBackgroundProviderImpl.inputFieldShareAlert(ThemeActivity.this.getResourceProvider()));
+                    renameGlassDrawable.setRadius(dp(22));
+                    row.setBackground(renameGlassDrawable);
+                    row.setPadding(dp(3), dp(3), dp(3), dp(3));
+                    glassEngine.setRoot(root);
+                }
+            }
+
+            @Override
+            public void dismissInternal() {
+                glassEngine.setRoot(null);
+                if (renameGlassDrawable != null) {
+                    glassEngine.unregisterDrawable(renameGlassDrawable);
+                    row.setBackground(capsule);
+                    renameGlassDrawable = null;
+                }
+                glassEngine.setGlassInvalidationListener(null);
+                renameGlass = null;
+                super.dismissInternal();
             }
         };
         sheet.setCustomView(floating);
@@ -2914,6 +2958,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         sheet.setApplyBottomPadding(false);
         sheet.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         sheet.fixNavigationBar();
+        sheet.setDimBehindAlpha(12);
         sheet.setOpenNoDelay(true);
         sheet.setCanDismissWithSwipe(false);
         sheet.smoothKeyboardAnimationEnabled = true;
