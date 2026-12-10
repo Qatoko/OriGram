@@ -187,18 +187,55 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
      */
     public BlurredBackgroundDrawable setArrow(int side, float position, float height, float tipRadius, float filletRadius) {
         final Props p = boundProps;
-        if (p.arrowSide != side || p.arrowPosition != position || p.arrowHeight != height || p.arrowTipRadius != tipRadius || p.arrowFilletRadius != filletRadius) {
+        if (p.topBumpCount != 0 || p.arrowSide != side || p.arrowPosition != position || p.arrowHeight != height || p.arrowTipRadius != tipRadius || p.arrowFilletRadius != filletRadius) {
+            p.topBumpCount = 0;
             p.arrowSide = side;
             p.arrowPosition = position;
             p.arrowHeight = height;
             p.arrowTipRadius = tipRadius;
             p.arrowFilletRadius = filletRadius;
             p.build();
+            implInvalidated = true;
 
             onBoundPropsChanged();
             invalidateSelf();
         }
         return this;
+    }
+
+    /**
+     * A shared top contour for the composer's left, center and right zones.
+     * Positions are in drawable coordinates (like setArrow), heights in pixels.
+     * The caller extends the top of the bounds by the largest height.
+     * Arrays are copied into reusable storage; input must be ordered left to right.
+     */
+    public void setTopBumps(float[] positions, float[] heights, int count) {
+        final Props p = boundProps;
+        if (count < 1 || count > positions.length || count > heights.length) {
+            clearArrow();
+            return;
+        }
+        if (p.topBumpCount == count) {
+            boolean same = true;
+            for (int i = 0; i < count; i++) {
+                same &= p.topBumpX[i] == positions[i] && p.topBumpHeight[i] == heights[i];
+            }
+            if (same) return;
+        }
+        final boolean wasCustom = p.topBumpCount != 0;
+        if (p.topBumpX.length < count) {
+            p.topBumpX = new float[count];
+            p.topBumpHeight = new float[count];
+        }
+        System.arraycopy(positions, 0, p.topBumpX, 0, count);
+        System.arraycopy(heights, 0, p.topBumpHeight, 0, count);
+        p.topBumpCount = count;
+        p.arrowSide = ARROW_NONE;
+        p.arrowHeight = 0;
+        p.build();
+        if (!wasCustom) implInvalidated = true;
+        onBoundPropsChanged();
+        invalidateSelf();
     }
 
     public BlurredBackgroundDrawable clearArrow() {
@@ -437,6 +474,9 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
         int arrowSide = ARROW_NONE;
         float arrowPosition, arrowHeight, arrowTipRadius, arrowFilletRadius;
+        int topBumpCount;
+        float[] topBumpX = new float[0];
+        float[] topBumpHeight = new float[0];
         /** The rect without the arrow. */
         final RectF body = new RectF();
         /** The arrow along its side, from the side's start (see {@link #buildArrowPath}); half its width at the edge. */
@@ -450,7 +490,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         private final float[] arrowRadii = new float[4];
 
         boolean hasArrow() {
-            return arrowSide != ARROW_NONE && arrowHeight > 0;
+            return topBumpCount > 0 || arrowSide != ARROW_NONE && arrowHeight > 0;
         }
 
         void build() {
@@ -461,7 +501,9 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             body.set(boundsWithPadding);
 
             path.rewind();
-            if (hasArrow()) {
+            if (topBumpCount > 0) {
+                buildTopBumpPath();
+            } else if (hasArrow()) {
                 buildArrowPath();
             } else {
                 path.addRoundRect(
@@ -557,6 +599,52 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             // the subpixel position of the body in the bounds
             k = mix(k, Math.round((body.left - boundsWithPadding.left) * 4));
             k = mix(k, Math.round((body.top - boundsWithPadding.top) * 4));
+            shapeKey = k;
+        }
+
+        /** One closed silhouette, not overlapping translucent drawables. */
+        private void buildTopBumpPath() {
+            float maxHeight = 0f;
+            for (int i = 0; i < topBumpCount; i++) {
+                maxHeight = Math.max(maxHeight, topBumpHeight[i]);
+            }
+            body.top = Math.min(body.bottom, body.top + maxHeight);
+            final float w = body.width(), h = body.height();
+            final float maxRadius = Math.max(0, Math.min(w, h) / 2f);
+            final float tl = Math.min(radii[0], maxRadius);
+            final float tr = Math.min(radii[2], maxRadius);
+            final float br = Math.min(radii[4], maxRadius);
+            final float bl = Math.min(radii[6], maxRadius);
+            final float start = body.left + tl, end = body.right - tr;
+            path.moveTo(start, body.top);
+            long k = 0xcbf29ce484222325L;
+            k = mix(k, topBumpCount);
+            k = mix(k, Math.round(w * 4));
+            k = mix(k, Math.round(h * 4));
+            k = mix(k, Math.round(maxHeight * 4));
+            for (int i = 0; i < topBumpCount; i++) {
+                final float height = Math.max(0, topBumpHeight[i]);
+                final float x = Math.max(start, Math.min(end, topBumpX[i]));
+                final float before = i == 0 ? start : (topBumpX[i - 1] + x) / 2f;
+                final float after = i == topBumpCount - 1 ? end : (topBumpX[i + 1] + x) / 2f;
+                final float half = Math.min(height * 1.28f, Math.min(x - before, after - x));
+                if (height <= 0f || half <= 0f) continue;
+                final float y = body.top, peak = y - height;
+                path.lineTo(x - half, y);
+                path.cubicTo(x - half * .46f, y, x - half * .78f, peak, x, peak);
+                path.cubicTo(x + half * .78f, peak, x + half * .46f, y, x + half, y);
+                k = mix(k, Math.round((x - body.left) * 4));
+                k = mix(k, Math.round(height * 4));
+                k = mix(k, Math.round(half * 4));
+            }
+            corner(body.right - tr * 2, body.top, tr, 270);
+            corner(body.right - br * 2, body.bottom - br * 2, br, 0);
+            corner(body.left, body.bottom - bl * 2, bl, 90);
+            corner(body.left, body.top, tl, 180);
+            k = mix(k, Math.round(tl * 4));
+            k = mix(k, Math.round(tr * 4));
+            k = mix(k, Math.round(br * 4));
+            k = mix(k, Math.round(bl * 4));
             shapeKey = k;
         }
 
@@ -742,7 +830,9 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     }
 
     private boolean isLiquidGlassEffectEnabled() {
-        return liquidGlassEffectAllowed && getGlassSettings().isLiquidGlassEnabled && Build.VERSION.SDK_INT >= 33;
+        // The existing lens shader describes a single arrow only. Custom multi-bump
+        // contours retain the native frosted source rather than refracting the wrong shape.
+        return boundProps.topBumpCount == 0 && liquidGlassEffectAllowed && getGlassSettings().isLiquidGlassEnabled && Build.VERSION.SDK_INT >= 33;
     }
 
     private GlassSource pickSource() {

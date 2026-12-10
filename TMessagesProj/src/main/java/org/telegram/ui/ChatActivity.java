@@ -12764,7 +12764,7 @@ public class ChatActivity extends BaseFragment implements
 
         final int oldBumpReserve = oriGramMediaBumpListReserve;
         oriGramMediaBumpListReserve = chatInputViewsContainer == null || (isInsideContainer && parentChatActivity == null)
-                ? 0 : chatInputViewsContainer.getOriGramMediaBumpHeight();
+                ? 0 : chatInputViewsContainer.getOriGramComposerBumpHeight();
         final float paddingBottom;
         if (isInsideContainer && parentChatActivity == null) {
             paddingBottom = AndroidUtilities.navigationBarHeight;

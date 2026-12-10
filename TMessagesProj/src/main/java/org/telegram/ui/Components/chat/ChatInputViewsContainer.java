@@ -269,6 +269,37 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     // not a second translucent view stacked above it.
     private float oriGramMediaBumpProgress;
     private Runnable oriGramMediaBumpHeightChanged;
+    private final float[] oriGramComposerBumpX = new float[3];
+    private final float[] oriGramComposerBumpHeights = new float[3];
+    private float oriGramLeftBumpX, oriGramRightBumpX;
+    private float oriGramLeftBumpProgress, oriGramRightBumpProgress;
+
+    /** Side slots are independent of the gallery's central draft and gesture state. */
+    public void setOriGramSideBumps(float leftX, float leftProgress, float rightX, float rightProgress) {
+        final int oldHeight = getOriGramComposerBumpHeight();
+        leftProgress = Math.max(0f, Math.min(1f, leftProgress));
+        rightProgress = Math.max(0f, Math.min(1f, rightProgress));
+        if (oriGramLeftBumpX == leftX && oriGramRightBumpX == rightX
+                && oriGramLeftBumpProgress == leftProgress && oriGramRightBumpProgress == rightProgress) return;
+        oriGramLeftBumpX = leftX;
+        oriGramRightBumpX = rightX;
+        oriGramLeftBumpProgress = leftProgress;
+        oriGramRightBumpProgress = rightProgress;
+        notifyOriGramComposerBumpHeight(oldHeight);
+    }
+
+    public int getOriGramComposerBumpHeight() {
+        if (!drawInputBackground) return 0;
+        return Math.max(getOriGramMediaBumpHeight(),
+                Math.round(dp(28) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
+    }
+
+    private void notifyOriGramComposerBumpHeight(int oldHeight) {
+        if (oldHeight != getOriGramComposerBumpHeight() && oriGramMediaBumpHeightChanged != null) {
+            oriGramMediaBumpHeightChanged.run();
+        }
+        postInvalidateOnAnimation();
+    }
 
     public void setOriGramMediaBumpHeightChanged(Runnable listener) {
         oriGramMediaBumpHeightChanged = listener;
@@ -279,12 +310,9 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     private void updateOriGramMediaBumpProgress(float progress) {
-        final int oldHeight = getOriGramMediaBumpHeight();
+        final int oldHeight = getOriGramComposerBumpHeight();
         oriGramMediaBumpProgress = Math.max(0f, Math.min(1.75f, progress));
-        if (oldHeight != getOriGramMediaBumpHeight() && oriGramMediaBumpHeightChanged != null) {
-            oriGramMediaBumpHeightChanged.run();
-        }
-        postInvalidateOnAnimation();
+        notifyOriGramComposerBumpHeight(oldHeight);
     }
     private boolean oriGramMediaBumpShown;
     private ValueAnimator oriGramMediaBumpAnimator;
@@ -405,7 +433,26 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
 
         final float bump = getOriGramMediaBumpProgress();
-        if (bump > .001f) {
+        if (drawInputBackground && (oriGramLeftBumpProgress > .001f || oriGramRightBumpProgress > .001f)) {
+            int count = 0;
+            final float center = tmpRect.exactCenterX();
+            final float leftLimit = tmpRect.left + dp(7 + INPUT_BUBBLE_RADIUS + 12);
+            final float rightLimit = tmpRect.right - dp(7 + INPUT_BUBBLE_RADIUS + 12);
+            if (oriGramLeftBumpProgress > .001f) {
+                oriGramComposerBumpX[count] = Math.min(center, Math.max(leftLimit, oriGramLeftBumpX));
+                oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramLeftBumpProgress);
+            }
+            if (bump > .001f) {
+                oriGramComposerBumpX[count] = center;
+                oriGramComposerBumpHeights[count++] = getOriGramMediaBumpHeight();
+            }
+            if (oriGramRightBumpProgress > .001f) {
+                oriGramComposerBumpX[count] = Math.max(center, Math.min(rightLimit, oriGramRightBumpX));
+                oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramRightBumpProgress);
+            }
+            tmpRect.top -= getOriGramComposerBumpHeight();
+            blurredBackgroundDrawable.setTopBumps(oriGramComposerBumpX, oriGramComposerBumpHeights, count);
+        } else if (bump > .001f) {
             final int height = getOriGramMediaBumpHeight();
             final float center = tmpRect.exactCenterX();
             tmpRect.top -= height;
