@@ -1021,6 +1021,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.stopPanelFling();
         editor.destroyWallpaperBrowser();
         editor.destroyNameColorEditor();
+        editor.destroyQuickReactionEditor();
         if (chatWallpaperSearch != null) {
             if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             chatWallpaperSearch.setVisibility(View.GONE);
@@ -1219,6 +1220,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final float[] tabFill = new float[]{1f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
         PeerColorActivity nameColorEditor;
+        ReactionsDoubleTapManageActivity quickReactionEditor;
+        View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
         final TextView seconds;
@@ -1617,9 +1620,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(seconds, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
 
-            TextView quickReaction = auxiliaryButton(context, getString(R.string.DoubleTapSetting),
-                    () -> openEditorSheet(new ReactionsDoubleTapManageActivity()));
-            pages[3].addView(quickReaction, LayoutHelper.createLinear(-1, 44));
+            quickReactionEditor = new ReactionsDoubleTapManageActivity();
+            quickReactionEditor.setCurrentAccount(currentAccount);
+            quickReactionEditor.setParentLayout(parentLayout);
+            quickReactionCell = quickReactionEditor.createEmbeddedReactionCell(context, ThemeActivity.this);
+            pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
             updateEditorColors();
         }
 
@@ -1635,15 +1640,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperHost.setVisibility(index == 1 ? VISIBLE : GONE);
             colorsHost.setVisibility(index == 2 ? VISIBLE : GONE);
             if (chatWallpaperSearch != null) chatWallpaperSearch.setVisibility(index == 1 ? VISIBLE : GONE);
-            pages[previous].animate().cancel();
             pages[previous].setVisibility(GONE);
-            pages[index].animate().cancel();
-            pages[index].setAlpha(0f);
             pages[index].setVisibility(VISIBLE);
-            pages[index].animate().alpha(1f).setDuration(150).start();
             settingsScroll.scrollTo(0, 0);
+            // Fade the actual incoming host (including the embedded colors and wallpapers).
+            View incoming = index == 1 ? wallpaperHost : index == 2 ? colorsHost : settingsScroll;
+            for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
+                host.animate().cancel();
+                host.setAlpha(host == incoming ? 0f : 1f);
+            }
+            incoming.animate().alpha(1f).setDuration(180).start();
             updateTabColors();
             animateTabColors();
+            if (index == 3 && quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
             requestLayout();
         }
 
@@ -1678,6 +1687,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             View content = nameColorEditor.createEmbeddedNameView(getContext(), ThemeActivity.this, preview,
                     () -> openEditorSheet(new PeerColorActivity(0).startOnProfile().setOnApplied(ThemeActivity.this)));
             colorsHost.addView(content, LayoutHelper.createFrame(-1, -1));
+        }
+
+        private void destroyQuickReactionEditor() {
+            if (quickReactionEditor == null) return;
+            quickReactionEditor.destroyEmbeddedReactionCell();
+            quickReactionEditor = null;
         }
 
         private void destroyNameColorEditor() {
@@ -1733,7 +1748,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             to[selectedTab] = 1f;
             if (previewTab >= 0) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
             tabColorAnimator = ValueAnimator.ofFloat(0f, 1f);
-            tabColorAnimator.setDuration(180);
+            tabColorAnimator.setDuration(240);
             tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             tabColorAnimator.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
@@ -1744,7 +1759,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void updateTabSelectionColors() {
-            int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
             GradientDrawable capsule = new GradientDrawable();
             capsule.setColor(getTabSurface());
             capsule.setCornerRadius(dp(14));
@@ -1752,8 +1766,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             for (int i = 0; i < tabLabels.length; i++) {
                 TextView label = tabLabels[i];
                 label.setSelected(i == selectedTab);
-                label.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(0),
-                        android.graphics.Color.TRANSPARENT, pressed, 0xFF000000));
+                // The animated fill is the sole visual selection state, including taps.
+                // A native ripple over it would briefly mask the color interpolation.
+                label.setBackground(null);
             }
             applyTabColorFrame();
         }
@@ -1795,6 +1810,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panelBackground.setColor(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()));
             previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
             if (nameColorEditor != null) nameColorEditor.refreshEmbeddedNameColors();
+            if (quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
             fontSize.reload();
             fontSize.updateColors();
             bubbleRadius.reload();
@@ -4705,7 +4721,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 R.string.AutoNightAdaptive, R.string.AutoNightSystemDefault};
         private AutoThemeModeButton automaticLocationRow, manualLocationRow;
         private TextView sunInfo;
-        private boolean explainingLocationPermission;
         private LinearLayout accentContainer;
         private android.widget.HorizontalScrollView accentScroll;
         private LinearLayout accentSwatches;
@@ -5022,26 +5037,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void requestLocationPermission() {
-            Activity activity = getParentActivity();
-            if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission || explainingLocationPermission) return;
-            final String full = getLocationSunString();
-            final int split = full.lastIndexOf("\n\n");
-            if (split <= 0) {
-                requestLocationPermissionNow();
-                return;
-            }
-            explainingLocationPermission = true;
-            AlertDialog dialog = new AlertDialog.Builder(activity, getResourceProvider())
-                    .setTitle(getString(R.string.AutoNightLocation))
-                    .setMessage(full.substring(0, split).trim())
-                    .setNegativeButton(getString(R.string.Cancel), null)
-                    .setPositiveButton(getString(R.string.Continue), (di, which) -> requestLocationPermissionNow())
-                    .create();
-            dialog.setOnDismissListener(di -> explainingLocationPermission = false);
-            dialog.show();
-        }
-
-        private void requestLocationPermissionNow() {
             Activity activity = getParentActivity();
             if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission
                     || autoThemePanel != this || Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_SCHEDULED) return;

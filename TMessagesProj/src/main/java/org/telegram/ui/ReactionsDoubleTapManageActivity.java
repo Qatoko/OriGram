@@ -47,6 +47,8 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
 
     private RecyclerListView listView;
     private RecyclerView.Adapter listAdapter;
+    private BaseFragment embeddedHost;
+    private SetDefaultReactionCell embeddedCell;
 
     int previewRow;
     int infoRow;
@@ -205,18 +207,67 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
         return frameLayout;
     }
 
+    /** One native reaction selector embedded in OriGram's existing chat preview. */
+    public View createEmbeddedReactionCell(Context context, BaseFragment host) {
+        embeddedHost = host;
+        embeddedCell = new SetDefaultReactionCell(context);
+        embeddedCell.setFocusable(true);
+        embeddedCell.setOnClickListener(v -> showSelectStatusDialog(embeddedCell));
+        refreshEmbeddedReactionCell();
+        onFragmentCreate();
+        return embeddedCell;
+    }
+
+    public void refreshEmbeddedReactionCell() {
+        if (embeddedCell == null || embeddedHost == null) return;
+        Theme.ResourcesProvider provider = embeddedHost.getResourceProvider();
+        int surface = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        if (surface == Theme.getColor(Theme.key_dialogBackground, provider)) {
+            surface = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        }
+        embeddedCell.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16),
+                surface, Theme.getColor(Theme.key_listSelector, provider)));
+        embeddedCell.textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
+        embeddedCell.update(false);
+    }
+
+    public void destroyEmbeddedReactionCell() {
+        if (selectAnimatedEmojiDialog != null) selectAnimatedEmojiDialog.dismiss();
+        embeddedCell = null;
+        embeddedHost = null;
+        onFragmentDestroy();
+    }
+
+    private boolean allowReaction(String reaction) {
+        if (getUserConfig().isPremium()) return true;
+        TLRPC.TL_availableReaction available = getMediaDataController().getReactionsMap().get(reaction);
+        if (available != null && !available.premium) return true;
+        BaseFragment host = embeddedHost != null ? embeddedHost : this;
+        if (selectAnimatedEmojiDialog != null) selectAnimatedEmojiDialog.dismiss();
+        host.showDialog(new PremiumFeatureBottomSheet(host, PremiumPreviewFragment.PREMIUM_FEATURE_REACTIONS, true));
+        return false;
+    }
+
     private class SetDefaultReactionCell extends FrameLayout {
 
         private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable imageDrawable;
+        private final TextView textView;
 
         public SetDefaultReactionCell(Context context) {
             super(context);
 
-            TextView textView = new TextView(context);
+            textView = new TextView(context);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, ReactionsDoubleTapManageActivity.this.getResourceProvider());
             textView.setText(LocaleController.getString(R.string.DoubleTapSetting));
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, 48, 0));
+            if (embeddedHost != null) {
+                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                textView.setTypeface(AndroidUtilities.bold());
+                textView.setGravity(Gravity.CENTER);
+                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 48, 0, 48, 0));
+            } else {
+                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, 48, 0));
+            }
 
             imageDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, AndroidUtilities.dp(24));
         }
@@ -294,12 +345,13 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 xoff = AndroidUtilities.rectTmp2.centerX() - (AndroidUtilities.displaySize.x - AndroidUtilities.dp(12) - popupWidth);
             }
         }
-        SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(this, getContext(), false, xoff, SelectAnimatedEmojiDialog.TYPE_SET_DEFAULT_REACTION, null) {
+        SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(embeddedHost != null ? embeddedHost : this, getContext(), false, xoff, SelectAnimatedEmojiDialog.TYPE_SET_DEFAULT_REACTION, null) {
             @Override
             protected void onEmojiSelected(View emojiView, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                 if (documentId == null) {
                     return;
                 }
+                if (embeddedHost != null && !allowReaction("animated_" + documentId)) return;
                 MediaDataController.getInstance(currentAccount).setDoubleTapReaction("animated_" + documentId);
                 if (cell != null) {
                     cell.update(true);
@@ -312,6 +364,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
 
             @Override
             protected void onReactionClick(ImageViewEmoji emoji, ReactionsLayoutInBubble.VisibleReaction reaction) {
+                if (reaction == null || reaction.emojicon == null || embeddedHost != null && !allowReaction(reaction.emojicon)) return;
                 MediaDataController.getInstance(currentAccount).setDoubleTapReaction(reaction.emojicon);
                 if (cell != null) {
                     cell.update(true);
@@ -404,6 +457,11 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (account != currentAccount) return;
+        if (embeddedHost != null) {
+            refreshEmbeddedReactionCell();
+            return;
+        }
+        if (listAdapter == null) return;
         if (id == NotificationCenter.reactionsDidLoad) {
             listAdapter.notifyDataSetChanged();
         } else if (id == NotificationCenter.currentUserPremiumStatusChanged) {
