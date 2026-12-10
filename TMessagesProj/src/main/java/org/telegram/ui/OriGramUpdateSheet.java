@@ -1,6 +1,10 @@
 package org.telegram.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.text.TextUtils;
@@ -20,7 +24,6 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.LineProgressView;
 
 public final class OriGramUpdateSheet extends BottomSheet {
     private final Theme.ResourcesProvider resources;
@@ -30,7 +33,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final TextView title, updateButton, newerButton, status, percent, cancelButton;
     private final TextView amount, speed, remaining;
     private final LinearLayout progressTop, progressBottom;
-    private final LineProgressView line;
+    private final UpdateProgressRing ring;
 
     private static int dp(float value) {
         return AndroidUtilities.dp(value);
@@ -56,7 +59,11 @@ public final class OriGramUpdateSheet extends BottomSheet {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
         ImageView icon = createSheetIcon(context, resources, R.drawable.msg_download);
-        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+        FrameLayout iconContainer = new FrameLayout(context);
+        iconContainer.addView(icon, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
+        ring = new UpdateProgressRing(context);
+        iconContainer.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(iconContainer, LayoutHelper.createLinear(68, 68, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 8));
         title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
         content.addView(title, LayoutHelper.createLinear(-1, -2));
@@ -108,16 +115,10 @@ public final class OriGramUpdateSheet extends BottomSheet {
         progressHeader.addView(status, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         download.addView(progressHeader, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 10, 0, 0));
 
-        line = new LineProgressView(context);
-        line.setProgressColor(color(Theme.key_windowBackgroundWhiteValueText));
-        line.setBackColor(color(Theme.key_windowBackgroundGray));
-        line.setProgress(0, false);
-        download.addView(line, LayoutHelper.createLinear(-1, 4, Gravity.TOP, 0, 6, 0, 6));
-
         speed = metric("—", false, false);
         remaining = metric("—", true, false);
         progressBottom = metricRow(speed, remaining);
-        download.addView(progressBottom, LayoutHelper.createLinear(-1, -2));
+        download.addView(progressBottom, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 8, 0, 0));
         download.setPadding(0, 0, 0, dp(10));
         cancelButton = button(text(R.string.Cancel), false);
         cancelButton.setVisibility(View.GONE);
@@ -230,6 +231,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         updateButton.setVisibility(View.GONE);
         cancelButton.setVisibility(View.VISIBLE);
         download.setVisibility(View.VISIBLE);
+        ring.start();
         setCanDismissWithSwipe(true);
         setCanDismissWithTouchOutside(true);
         String nextTitle = ogText("update_downloading");
@@ -238,11 +240,15 @@ public final class OriGramUpdateSheet extends BottomSheet {
             title.setText(nextTitle);
             title.setAlpha(1f);
         }
-        cancelButton.setOnClickListener(v -> cancel.run());
+        cancelButton.setOnClickListener(v -> {
+            ring.stop(false);
+            cancel.run();
+        });
         setDownloadMessage(value);
     }
 
     public void showReady(Runnable install) {
+        ring.stop(true);
         title.animate().cancel();
         title.setAlpha(1f);
         title.setText(ogText("update_ready"));
@@ -288,7 +294,107 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     public void setDownloadProgress(int value) {
-        line.setProgress(value / 100f, true);
-        percent.setText(value + "%");
+        int clamped = Math.max(0, Math.min(100, value));
+        ring.setProgress(clamped / 100f);
+        percent.setText(clamped + "%");
+    }
+
+    private final class UpdateProgressRing extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private ValueAnimator progressAnimator;
+        private float progress;
+        private float targetProgress;
+        private boolean active;
+        private boolean finishPending;
+
+        UpdateProgressRing(Context context) {
+            super(context);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2.5f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            setAlpha(0f);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void start() {
+            if (active) return;
+            active = true;
+            finishPending = false;
+            animate().cancel();
+            animate().alpha(1f).setStartDelay(0).setDuration(150).start();
+        }
+
+        void stop(boolean completed) {
+            if (!active) return;
+            active = false;
+            finishPending = true;
+            if (completed) {
+                setProgress(1f);
+            } else {
+                setProgress(0f);
+            }
+            animate().cancel();
+            animate().alpha(0f).setStartDelay(180).setDuration(160).withEndAction(() -> {
+                if (!active && finishPending) {
+                    finishPending = false;
+                    resetProgress();
+                }
+            }).start();
+        }
+
+        void setProgress(float value) {
+            if (Float.compare(targetProgress, value) == 0) return;
+            targetProgress = value;
+            if (progressAnimator != null) progressAnimator.cancel();
+            if (!active && !finishPending) {
+                progress = value;
+                invalidate();
+                return;
+            }
+            progressAnimator = ValueAnimator.ofFloat(progress, value);
+            progressAnimator.setDuration(180);
+            progressAnimator.addUpdateListener(animation -> {
+                progress = (float) animation.getAnimatedValue();
+                invalidate();
+            });
+            progressAnimator.start();
+        }
+
+        private void resetProgress() {
+            if (progressAnimator != null) progressAnimator.cancel();
+            progressAnimator = null;
+            progress = targetProgress = 0f;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float radius = Math.min(getWidth(), getHeight()) / 2f - dp(2);
+            if (radius <= 0f) return;
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            bounds.set(cx - radius, cy - radius, cx + radius, cy + radius);
+            int accent = color(Theme.key_windowBackgroundWhiteValueText);
+            paint.setColor(accent);
+            paint.setAlpha(Math.round(Color.alpha(accent) * 0.20f));
+            canvas.drawCircle(cx, cy, radius, paint);
+            if (progress > 0f) {
+                paint.setColor(accent);
+                canvas.drawArc(bounds, -90f, 360f * progress, false, paint);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            animate().cancel();
+            if (progressAnimator != null) progressAnimator.cancel();
+            progressAnimator = null;
+            progress = targetProgress;
+            finishPending = false;
+            setAlpha(active ? 1f : 0f);
+        }
     }
 }
