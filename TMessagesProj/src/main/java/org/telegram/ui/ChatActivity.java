@@ -4690,6 +4690,8 @@ public class ChatActivity extends BaseFragment implements
         }
 
         chatInputViewsContainer = new ChatInputViewsContainer(context);
+        oriGramMediaBumpListReserve = 0;
+        chatInputViewsContainer.setOriGramMediaBumpHeightChanged(this::checkUi_chatListViewPaddings);
         chatInputViewsContainer.setClipChildren(false);
         chatInputViewsContainer.setWindowInsetsProvider(windowInsetsStateHolder);
         chatInputViewsContainer.setInputIslandBubbleDrawable(
@@ -12753,17 +12755,22 @@ public class ChatActivity extends BaseFragment implements
         checkUi_chatListViewPaddings();
     }
 
+    private int oriGramMediaBumpListReserve;
+
     private void checkUi_chatListViewPaddings() {
-        if (chatListView == null) {
+        if (chatListView == null || chatListViewPaddingsAnimator == null) {
             return;
         }
 
+        final int oldBumpReserve = oriGramMediaBumpListReserve;
+        oriGramMediaBumpListReserve = chatInputViewsContainer == null || (isInsideContainer && parentChatActivity == null)
+                ? 0 : chatInputViewsContainer.getOriGramMediaBumpHeight();
         final float paddingBottom;
         if (isInsideContainer && parentChatActivity == null) {
             paddingBottom = AndroidUtilities.navigationBarHeight;
         } else {
             paddingBottom = blurredViewBottomOffset + dp(9 + 7)
-                + inputIslandHeightCurrent
+                + inputIslandHeightCurrent + oriGramMediaBumpListReserve
                 + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
                 + windowInsetsStateHolder.getAnimatedMaxBottomInset();
         }
@@ -12771,6 +12778,35 @@ public class ChatActivity extends BaseFragment implements
         final int paddingTop = (int) chatListViewPaddingTop;
         if (topicsTabs != null) {
             topicsTabs.setSideMenuBackgroundMarginTop(0);//Math.max(0, paddingTop - blurredViewTopOffset - dp(5)));
+        }
+        // Reserve only the extra glass height. While reading history, anchor a
+        // visible row to the top instead of letting the reversed layout shift it.
+        final int bumpDelta = oriGramMediaBumpListReserve - oldBumpReserve;
+        final boolean bumpOnly = bumpDelta != 0 && paddingTop == chatListView.getPaddingTop()
+                && (int) paddingBottom - chatListView.getPaddingBottom() == bumpDelta;
+        if (bumpOnly && chatLayoutManager != null && !chatListView.isComputingLayout()
+                && !chatListView.fastScrollAnimationRunning && newsAnchorMessageId == 0) {
+            final boolean atBottom = forwardEndReached[0] && !chatListView.canScrollVertically(1);
+            View anchor = null;
+            int anchorEdge = atBottom ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+            for (int i = 0; i < chatListView.getChildCount(); i++) {
+                final View child = chatListView.getChildAt(i);
+                if (chatListView.getChildAdapterPosition(child) == RecyclerView.NO_POSITION
+                        || child.getBottom() <= paddingTop
+                        || child.getTop() >= chatListView.getHeight() - chatListView.getPaddingBottom()) continue;
+                final int edge = atBottom ? chatLayoutManager.getDecoratedBottom(child) : chatLayoutManager.getDecoratedTop(child);
+                if (atBottom ? edge > anchorEdge : edge < anchorEdge) {
+                    anchor = child;
+                    anchorEdge = edge;
+                }
+            }
+            if (anchor != null) {
+                final int position = chatListView.getChildAdapterPosition(anchor);
+                final int offset = atBottom
+                        ? chatListView.getHeight() - chatListView.getPaddingBottom() - anchorEdge
+                        : anchorEdge - paddingTop;
+                chatLayoutManager.scrollToPositionWithOffset(position, offset, atBottom);
+            }
         }
         chatListViewPaddingsAnimator.setPaddings(paddingTop, paddingBottom, !chatListView.fastScrollAnimationRunning && newsAnchorMessageId == 0);
         if (messageMetricsView != null) {

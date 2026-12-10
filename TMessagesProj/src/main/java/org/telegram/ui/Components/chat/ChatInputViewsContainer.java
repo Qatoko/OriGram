@@ -268,6 +268,24 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     // The minimized attachment is a deformation of the input's own glass,
     // not a second translucent view stacked above it.
     private float oriGramMediaBumpProgress;
+    private Runnable oriGramMediaBumpHeightChanged;
+
+    public void setOriGramMediaBumpHeightChanged(Runnable listener) {
+        oriGramMediaBumpHeightChanged = listener;
+    }
+
+    public int getOriGramMediaBumpHeight() {
+        return Math.round(dp(32) * getOriGramMediaBumpProgress());
+    }
+
+    private void updateOriGramMediaBumpProgress(float progress) {
+        final int oldHeight = getOriGramMediaBumpHeight();
+        oriGramMediaBumpProgress = Math.max(0f, Math.min(1f, progress));
+        if (oldHeight != getOriGramMediaBumpHeight() && oriGramMediaBumpHeightChanged != null) {
+            oriGramMediaBumpHeightChanged.run();
+        }
+        postInvalidateOnAnimation();
+    }
     private boolean oriGramMediaBumpShown;
     private ValueAnimator oriGramMediaBumpAnimator;
     private TextView oriGramMediaBumpSlideForeground;
@@ -328,8 +346,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             oriGramMediaBumpAnimator.cancel();
             oriGramMediaBumpAnimator = null;
         }
-        oriGramMediaBumpProgress = Math.max(0f, Math.min(1f, progress));
-        postInvalidateOnAnimation();
+        updateOriGramMediaBumpProgress(progress);
     }
 
     public void restoreOriGramMediaBumpAfterDrag() {
@@ -344,8 +361,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         oriGramMediaBumpAnimator.setDuration(180);
         oriGramMediaBumpAnimator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         oriGramMediaBumpAnimator.addUpdateListener(animation -> {
-            oriGramMediaBumpProgress = (Float) animation.getAnimatedValue();
-            invalidate();
+            updateOriGramMediaBumpProgress((Float) animation.getAnimatedValue());
         });
         oriGramMediaBumpAnimator.start();
     }
@@ -390,7 +406,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
         final float bump = getOriGramMediaBumpProgress();
         if (bump > .001f) {
-            final int height = Math.round(dp(32) * bump);
+            final int height = getOriGramMediaBumpHeight();
             final float center = tmpRect.exactCenterX();
             tmpRect.top -= height;
             // A rounded, broad shoulder from the same native glass path;
