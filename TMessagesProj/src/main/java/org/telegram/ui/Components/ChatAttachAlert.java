@@ -8117,19 +8117,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             positionOriGramMinimizedChip();
             return true;
         }
-        // A gallery data/layout update can leave the header owner or band
-        // in a transitional state without a tab switch or another scroll.
-        // Repair the gallery's spec before calculating its edge.
-        if (isFullscreenGalleryOwner() && (appliedSpecOwner != photoLayout
-                || !header.isAvailable() || !header.isSimple() || halfShown < 1f
-                || simpleActionBar.getVisibility() != View.VISIBLE)) {
-            applyHeaderSpec(false);
-            header.setAvailable(true);
-            header.setSimple(true);
-            setHalfShown(true, false);
-            header.setHalfShown(1f);
-            header.refresh();
-        }
+        ensureOriGramGalleryHeader();
         computeSheetMetrics();
         if (currentAttachLayout != null) {
             if (sheetMetrics.headerOffset != pinTestHeaderOffset) {
@@ -8148,6 +8136,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         return true;
     };
+
+    private void ensureOriGramGalleryHeader() {
+        // A gallery data/layout update can leave the header owner or band
+        // in a transitional state without a tab switch or another scroll.
+        // Repair the gallery's spec before calculating its edge.
+        if (isFullscreenGalleryOwner() && header != null && simpleActionBar != null
+                && (appliedSpecOwner != photoLayout || !header.isAvailable()
+                || !header.isSimple() || halfShown < 1f
+                || simpleActionBar.getVisibility() != View.VISIBLE)) {
+            applyHeaderSpec(false);
+            header.setAvailable(true);
+            header.setSimple(true);
+            setHalfShown(true, false);
+            header.setHalfShown(1f);
+            header.refresh();
+        }
+    }
 
     /** Draws the sheet's background, handle and the layouts' clip from {@link #sheetMetrics}. */
     private AttachSheetChrome sheetChrome;
