@@ -120,6 +120,9 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     private LinearLayoutManager layoutManager;
     private ActionBarMenuItem searchItem;
     private BaseFragment embeddedHost;
+    private boolean embeddedColors;
+    private boolean embeddedColorsDark;
+    private final ArrayList<Object> embeddedColorWallpapers = new ArrayList<>();
     private org.telegram.messenger.Utilities.Callback<BaseFragment> embeddedOpenSheet;
     private EmptyTextProgressView searchEmptyView;
     private AlertDialog progressDialog;
@@ -278,10 +281,6 @@ public class WallpapersListActivity extends BaseFragment implements Notification
 
     public final static int TYPE_ALL = 0;
     public final static int TYPE_COLOR = 1;
-
-    boolean isColorPicker() {
-        return currentType == TYPE_COLOR;
-    }
     public final static int TYPE_CHANNEL_PATTERNS = 2;
     public final static int TYPE_CHANNEL_CUSTOM = 3;
 
@@ -772,10 +771,13 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             if (position == uploadImageRow) {
                 updater.openGallery();
             } else if (position == setColorRow) {
-                WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR);
-                activity.patterns = patterns;
-                if (embeddedOpenSheet != null) embeddedOpenSheet.run(activity);
-                else presentFragment(activity);
+                if (embeddedHost != null) {
+                    toggleEmbeddedColors();
+                } else {
+                    WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR);
+                    activity.patterns = patterns;
+                    presentFragment(activity);
+                }
             } else if (position == resetRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(LocaleController.getString(R.string.ResetChatBackgroundsAlertTitle));
@@ -1389,6 +1391,24 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         updateRows();
     }
 
+    private void toggleEmbeddedColors() {
+        listView.stopScroll();
+        embeddedColors = !embeddedColors;
+        updateRows();
+        layoutManager.scrollToPositionWithOffset(0, 0);
+    }
+
+    private ArrayList<Object> displayedWallpapers() {
+        if (!embeddedColors) return wallPapers;
+        final boolean dark = Theme.isCurrentThemeDark();
+        if (embeddedColorWallpapers.isEmpty() || embeddedColorsDark != dark) {
+            embeddedColorWallpapers.clear();
+            fillDefaultColors(embeddedColorWallpapers, dark);
+            embeddedColorsDark = dark;
+        }
+        return embeddedColorWallpapers;
+    }
+
     private void updateRows() {
         rowCount = 0;
         if (currentType == TYPE_ALL) {
@@ -1407,14 +1427,15 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             galleryRow = -1;
             galleryHintRow = -1;
         }
-        if (!wallPapers.isEmpty()) {
-            totalWallpaperRows = (int) Math.ceil(wallPapers.size() / (float) columnsCount);
+        final ArrayList<Object> visibleWallpapers = displayedWallpapers();
+        if (!visibleWallpapers.isEmpty()) {
+            totalWallpaperRows = (int) Math.ceil(visibleWallpapers.size() / (float) columnsCount);
             wallPaperStartRow = rowCount;
             rowCount += totalWallpaperRows;
         } else {
             wallPaperStartRow = -1;
         }
-        if (currentType == TYPE_ALL) {
+        if (currentType == TYPE_ALL && !embeddedColors) {
             resetRow = rowCount++;
             resetInfoRow = rowCount++;
         } else {
@@ -1896,7 +1917,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     if (position == uploadImageRow) {
                         textCell.setTextAndIcon(LocaleController.getString(R.string.SelectFromGallery), R.drawable.msg_photos, true);
                     } else if (position == setColorRow) {
-                        textCell.setTextAndIcon(LocaleController.getString(R.string.SetColor), R.drawable.msg_palette, false);
+                        textCell.setTextAndIcon(LocaleController.getString(embeddedColors ? R.string.ChooseBackground : R.string.SetColor),
+                                embeddedColors ? R.drawable.msg_background : R.drawable.msg_palette, false);
                     } else if (position == resetRow) {
                         textCell.setText(LocaleController.getString(R.string.ResetChatBackgrounds), false);
                     } else if (position == galleryRow) {
@@ -1918,9 +1940,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     final WallpaperCell wallpaperCell = (WallpaperCell) holder.itemView;
                     position = (position - wallPaperStartRow) * columnsCount;
                     wallpaperCell.setParams(columnsCount, position == 0, position / columnsCount == totalWallpaperRows - 1);
+                    final ArrayList<Object> visibleWallpapers = displayedWallpapers();
                     for (int a = 0; a < columnsCount; a++) {
                         int p = position + a;
-                        Object object = p < wallPapers.size() ? wallPapers.get(p) : null;
+                        Object object = p < visibleWallpapers.size() ? visibleWallpapers.get(p) : null;
                         Object selectedWallpaper;
                         long id;
                         if (object instanceof TLRPC.TL_wallPaper) {
@@ -1971,7 +1994,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                                 id = 0;
                             }
                         }
-                        wallpaperCell.setWallpaper(currentType, a, object, selectedWallpaper, null, false);
+                        wallpaperCell.setWallpaper(embeddedColors ? TYPE_COLOR : currentType, a, object, selectedWallpaper, null, false);
                         if (simpleActionBar.isActionModeShowed()) {
                             wallpaperCell.setChecked(a, selectedWallPapers.indexOfKey(id) >= 0, !scrolling);
                         } else {

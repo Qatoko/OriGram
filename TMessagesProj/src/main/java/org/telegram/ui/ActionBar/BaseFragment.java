@@ -1176,32 +1176,7 @@ public abstract class BaseFragment {
                 actionBarLayout[0].showLastFragment();
                 actionBarLayout[0].getView().setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
                 ViewGroup view = actionBarLayout[0].getView();
-                if (params != null && params.maxHeightFraction < 1f) {
-                    // A fragment sheet keeps its own navigation and insets inside a compact shell.
-                    FrameLayout shell = new FrameLayout(getContext()) {
-                        private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
-                            super.dispatchDraw(canvas);
-                            org.telegram.ui.Components.OriGramSheetMotion.drawHandle(canvas, handlePaint,
-                                    getWidth() / 2f, dp(5), Theme.getColor(Theme.key_dialogTextGray2, fragment.getResourceProvider()), 96);
-                        }
-                    };
-                    android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-                    surface.setColor(Theme.getColor(Theme.key_dialogBackground, fragment.getResourceProvider()));
-                    float radius = dp(24);
-                    surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
-                    shell.setBackground(surface);
-                    shell.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                        @Override public void getOutline(View v, android.graphics.Outline outline) {
-                            outline.setRoundRect(0, 0, v.getWidth(), v.getHeight() + dp(24), dp(24));
-                        }
-                    });
-                    shell.setClipToOutline(true);
-                    shell.addView(view, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, 16, 0, 0));
-                    containerView = shell;
-                } else {
-                    containerView = view;
-                }
+                containerView = view;
                 setApplyBottomPadding(false);
                 setOnDismissListener(dialog -> {
                     fragment.onPause();
@@ -1223,12 +1198,6 @@ public abstract class BaseFragment {
                 }
                 AndroidUtilities.setLightStatusBar(this, fragment.isLightStatusBar());
                 fragment.onBottomSheetCreated();
-            }
-
-            @Override
-            protected int getMaximumContainerHeight(int availableHeight) {
-                if (params == null || params.maxHeightFraction >= 1f) return availableHeight;
-                return Math.min(availableHeight, Math.max(dp(240), Math.round(availableHeight * params.maxHeightFraction)));
             }
 
             @Override
@@ -1726,7 +1695,6 @@ public abstract class BaseFragment {
         public Runnable onOpenAnimationFinished;
         public Runnable onPreFinished;
         public boolean occupyNavigationBar;
-        public float maxHeightFraction = 1f;
     }
 
     public EdgeToEdgeSupportMode getEdgeToEdgeSupportMode() {

@@ -737,7 +737,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             isPortrait = width < height;
 
             if (containerView != null) {
-                final int sheetHeight = Math.max(0, Math.min(height, getMaximumContainerHeight(height)));
                 if (!fullWidth) {
                     int widthSpec;
                     if (AndroidUtilities.isTablet()) {
@@ -745,9 +744,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     } else {
                         widthSpec = MeasureSpec.makeMeasureSpec((getBottomSheetWidth(isPortrait, width, height)) + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY);
                     }
-                    containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(sheetHeight, MeasureSpec.AT_MOST));
+                    containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
                 } else {
-                    containerView.measure(MeasureSpec.makeMeasureSpec(width + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(sheetHeight, MeasureSpec.AT_MOST));
+                    containerView.measure(MeasureSpec.makeMeasureSpec(width + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
                 }
             }
             int childCount = getChildCount();
@@ -1057,11 +1056,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
             }
         }
-    }
-
-    /** Opt-in height limit for compact fragment sheets; the dim layer stays full-screen. */
-    protected int getMaximumContainerHeight(int availableHeight) {
-        return availableHeight;
     }
 
     protected int getBottomSheetWidth(boolean isPortrait, int width,int height) {
