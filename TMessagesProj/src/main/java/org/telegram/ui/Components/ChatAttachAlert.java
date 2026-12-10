@@ -1496,6 +1496,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** The ⋮ and the live photos buttons of the gallery in the header's pill, their floating copies are under it. */
     private SimpleActionBarMenuItem headerMoreItem, headerMotionItem;
     private SimpleActionBarMenuItem headerSearchItem, headerOptionsItem;
+    private TextView oriGramGalleryHeaderCount;
     private boolean appliedHeaderCamera;
     private static final int HEADER_MORE = -100, HEADER_MOTION = -101, HEADER_SEARCH = -102, HEADER_OPTIONS = -103, HEADER_DONE = 40;
     // private View actionBarShadow;
@@ -2379,6 +2380,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setAlpha(0.0f);
         simpleActionBar.setVisibility(View.INVISIBLE);
         simpleActionBar.setMenuOverlayProvider(this::getHeaderMenuOverlay);
+        oriGramGalleryHeaderCount = new TextView(context);
+        oriGramGalleryHeaderCount.setGravity(Gravity.CENTER);
+        oriGramGalleryHeaderCount.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        oriGramGalleryHeaderCount.setTypeface(AndroidUtilities.bold());
+        oriGramGalleryHeaderCount.setIncludeFontPadding(false);
+        oriGramGalleryHeaderCount.setSingleLine(true);
+        oriGramGalleryHeaderCount.setVisibility(View.GONE);
+        oriGramGalleryHeaderCount.setOnClickListener(v -> {
+            if (currentAttachLayout == photoLayout && nextAttachLayout == null && canOpenPreview) {
+                updatePhotoPreview(true);
+            }
+        });
+        simpleActionBar.addView(oriGramGalleryHeaderCount,
+                LayoutHelper.createFrame(38, 40, Gravity.LEFT | Gravity.TOP, 48, 0, 0, 0));
         header = new ChatAttachAlertHeader(actionBar, simpleActionBar, headerListener);
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -8070,6 +8085,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setTitleColor(textColor);
         simpleActionBar.setItemsColor(textColor, false);
         simpleActionBar.setItemsBackgroundColor(getThemedColor(forceDarkTheme ? Theme.key_voipgroup_actionBarItemsSelector : Theme.key_dialogButtonSelector), false);
+        if (oriGramGalleryHeaderCount != null) oriGramGalleryHeaderCount.setTextColor(textColor);
         simpleActionBar.updateColors();
     }
 
@@ -9065,6 +9081,30 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final int backIcon = spec.camera ? R.drawable.camera : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
         appliedHeaderCamera = spec.camera;
         simpleActionBar.setFlatSheetBackButtonVisible(spec.camera);
+        if (oriGramGalleryHeaderCount != null) {
+            final int count = owner == photoLayout && usesUnifiedMediaSheet(owner)
+                    ? photoLayout.getSelectedItemsCount() : 0;
+            final boolean showCount = count > 0;
+            if (showCount) {
+                final String countText = Integer.toString(count);
+                if (!TextUtils.equals(oriGramGalleryHeaderCount.getText(), countText)) {
+                    oriGramGalleryHeaderCount.setText(countText);
+                }
+                oriGramGalleryHeaderCount.setContentDescription(selectedTextView != null
+                        ? selectedTextView.getText() : countText);
+                oriGramGalleryHeaderCount.setClickable(canOpenPreview);
+                oriGramGalleryHeaderCount.setTextColor(getThemedColor(forceDarkTheme
+                        ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack));
+            }
+            final FrameLayout.LayoutParams countParams = (FrameLayout.LayoutParams) oriGramGalleryHeaderCount.getLayoutParams();
+            final int left = dp(spec.camera ? 48 : 6);
+            if (countParams.leftMargin != left) {
+                countParams.leftMargin = left;
+                oriGramGalleryHeaderCount.requestLayout();
+            }
+            oriGramGalleryHeaderCount.setVisibility(showCount ? View.VISIBLE : View.GONE);
+            simpleActionBar.setTitleMinSideInset(showCount ? dp(spec.camera ? 92 : 50) : 0);
+        }
         simpleActionBar.getBackButton().setContentDescription(getString(spec.camera ? R.string.AccDescrInstantCamera : R.string.AccDescrGoBack));
         if (backIcon != appliedBackIcon || locationHeader && ownerChanged) {
             if (backIcon != 0 && appliedBackIcon != 0 && animated) {
@@ -9179,7 +9219,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final boolean photo = !preview && photoLayout != null;
         spec.camera = photo && photoLayout.hasHeaderCamera() && (photosEnabled || videosEnabled);
-        if (photo && usesUnifiedMediaSheet(photoLayout) && !menuShowed) {
+        if (photo && usesUnifiedMediaSheet(photoLayout)) {
             spec.halfTitle = TextUtils.isEmpty(spec.title) ? getString(R.string.ChatGallery) : spec.title;
             spec.halfTitleClick = spec.titleClick;
             spec.halfTitleArrow = SimpleActionBar.TITLE_ARROW_MENU;
