@@ -9246,7 +9246,8 @@ public class ChatActivity extends BaseFragment implements
     @Nullable
     private WindowInsetsCompat getChatWindowInsets(@Nullable WindowInsetsCompat insets) {
         if (insets != null && chatAttachAlert != null
-                && (chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed() || chatAttachAlert.isGramSendDismissalInProgress())) {
+                && (chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
+                        && !chatAttachAlert.isOriGramChatKeyboardMode() || chatAttachAlert.isGramSendDismissalInProgress())) {
             // The attachment sheet owns this IME; it must not move the chat behind it.
             return new WindowInsetsCompat.Builder(insets)
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
@@ -14549,6 +14550,19 @@ public class ChatActivity extends BaseFragment implements
         return bottomChannelButtonsLayout.getVisibility() != View.VISIBLE && (currentChat == null || ChatObject.canSendStickers(currentChat)) ? chatActivityEnterView : null;
     }
 
+    public void onOriGramAttachmentKeyboardModeChanged(boolean typing) {
+        if (getParentActivity() == null) return;
+        if (typing) {
+            checkAdjustResize();
+        } else if (chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) {
+            AndroidUtilities.setAdjustResizeToNothing(getParentActivity(), classGuid);
+        }
+        if (contentView != null) {
+            ViewCompat.requestApplyInsets(contentView);
+            contentView.requestLayout();
+        }
+    }
+
     public ChatActivityEnterView getChatActivityEnterView() {
         return chatActivityEnterView;
     }
@@ -18340,7 +18354,8 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public int measureKeyboardHeight() {
-            if (chatAttachAlert != null && chatAttachAlert.isShowing()) {
+            if (chatAttachAlert != null && chatAttachAlert.isShowing()
+                    && !chatAttachAlert.isOriGramChatKeyboardMode()) {
                 return keyboardHeight = 0;
             }
             return super.measureKeyboardHeight();
@@ -36338,6 +36353,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (chatAttachAlert != null && chatAttachAlert.isOriGramChatKeyboardMode()) {
+            if (invoked) chatAttachAlert.hideOriGramChatKeyboard();
+            return false;
+        }
         if (chatActivityEnterView != null && (invoked ? chatActivityEnterView.closeVoiceLangMenu() : chatActivityEnterView.hasVoiceLangMenu())) return false; // [LANG-MENU-BACK]
         // the chat's menu is opened over the topics panel: it closes first
         if (actionBar != null && actionBar.getOpenMenuOverlay() != null) {

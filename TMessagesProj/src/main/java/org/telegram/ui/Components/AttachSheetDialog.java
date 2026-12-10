@@ -135,6 +135,14 @@ public abstract class AttachSheetDialog extends Dialog {
     private boolean canDismissWithTouchOutside = true;
 
     private boolean focusable;
+    private boolean oriGramChatKeyboardPassthrough;
+
+    protected final void setOriGramChatKeyboardPassthrough(boolean enabled) {
+        if (oriGramChatKeyboardPassthrough == enabled) return;
+        oriGramChatKeyboardPassthrough = enabled;
+        writeSoftInputParams();
+        if (container != null) container.requestApplyInsets();
+    }
     /** The window shows the keyboard when it gets the focus (a web view asking for it). */
     private boolean softInputStateVisible;
 
@@ -1467,8 +1475,12 @@ public abstract class AttachSheetDialog extends Dialog {
         if (focusable && softInputStateVisible) {
             mode |= WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE;
         }
-        int flags = params.flags;
-        if (focusable) {
+        int flags = params.flags & ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        if (oriGramChatKeyboardPassthrough && !focusable) {
+            // Non-focusable + ALT_FOCUSABLE_IM layers the sheet below the real
+            // IME, which receives touches directly while the chat owns focus.
+            flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+        } else if (focusable) {
             flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         } else {
             flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
@@ -1580,6 +1592,14 @@ public abstract class AttachSheetDialog extends Dialog {
 
     /* Close */
 
+    protected long getCloseAnimationDuration() {
+        return 250;
+    }
+
+    protected Interpolator getCloseAnimationInterpolator() {
+        return CubicBezierInterpolator.EASE_OUT;
+    }
+
     protected float getCloseAnimationTranslationY() {
         return getContainerViewHeight() + dp(10);
     }
@@ -1611,8 +1631,8 @@ public abstract class AttachSheetDialog extends Dialog {
             }
             animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0));
             currentSheetAnimation.playTogether(animators);
-            currentSheetAnimation.setDuration(duration = 250);
-            currentSheetAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+            currentSheetAnimation.setDuration(duration = getCloseAnimationDuration());
+            currentSheetAnimation.setInterpolator(getCloseAnimationInterpolator());
             currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -1772,6 +1792,10 @@ public abstract class AttachSheetDialog extends Dialog {
         return oriGramLastGestureOnBackground;
     }
 
+    protected boolean isOriGramBackgroundTouchBelowSheet(float y) {
+        return false;
+    }
+
     private boolean dispatchOriGramBackgroundTouch(MotionEvent ev) {
         int action = ev.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
@@ -1780,7 +1804,9 @@ public abstract class AttachSheetDialog extends Dialog {
             Activity activity = getOriGramBackgroundActivity();
             if (activity != null && !activity.isFinishing() && container.isAttachedToWindow()) {
                 container.getLocationOnScreen(oriGramTouchOrigin);
-                if (isTouchOutsideSheet(ev.getRawX() - oriGramTouchOrigin[0], ev.getRawY() - oriGramTouchOrigin[1])) {
+                final float y = ev.getRawY() - oriGramTouchOrigin[1];
+                if (isTouchOutsideSheet(ev.getRawX() - oriGramTouchOrigin[0], y)
+                        || isOriGramBackgroundTouchBelowSheet(y)) {
                     oriGramBackgroundGestureActivity = activity;
                     oriGramLastGestureOnBackground = true;
                 }

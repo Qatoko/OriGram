@@ -2154,6 +2154,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
+                final boolean typingClip = oriGramChatKeyboardProgress > 0f;
+                if (typingClip) {
+                    canvas.save();
+                    canvas.clipRect(0f, 0f, getWidth(), oriGramChatKeyboardClipBottom(sheetMetrics));
+                }
                 if (currentAttachLayout != null) {
                     // the dim of the sheet's column above its edge (the root dims the sides), riding the sheet's moves
                     final AttachSheetMetrics m = sheetMetrics;
@@ -2214,6 +2219,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 drawEmojiPanelPlaceholder(canvas);
                 drawEmojiPanelNavigationBar(canvas);
+                if (typingClip) canvas.restore();
             }
 
             /**
@@ -4476,11 +4482,195 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean oriGramClosingHeaderMenuGesture;
     private final int[] oriGramMenuTouchOrigin = new int[2];
     private boolean oriGramClosingChatMenuGesture;
+    private boolean oriGramChatInputGesture;
+    private float oriGramChatInputDownX, oriGramChatInputDownY;
+    private boolean oriGramChatKeyboardMode, oriGramChatKeyboardSeen, oriGramChatKeyboardClosing;
+    private long oriGramChatKeyboardStarted;
+    private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
+    private ValueAnimator oriGramChatKeyboardAnimator;
+    private final int[] oriGramChatInputPosition = new int[2];
+    private final int[] oriGramChatSheetPosition = new int[2];
+    private final Runnable oriGramChatKeyboardFrame = this::followOriGramChatKeyboard;
+
+    public boolean isOriGramChatKeyboardMode() {
+        return oriGramChatKeyboardMode;
+    }
+
+    private ChatActivityEnterView getOriGramChatInput() {
+        return baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getChatActivityEnterView() : null;
+    }
+
+    private boolean canUseOriGramChatKeyboard() {
+        return isOriGramChatAttachment() && nextAttachLayout == null && !isFocusable()
+                && (currentAttachLayout == photoLayout || currentAttachLayout == locationLayout)
+                && currentAttachLayout != null && (photoLayout == null || !photoLayout.cameraOpened)
+                && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
+                && locationSearchTop < 0f && getOriGramBackgroundActivity() != null;
+    }
+
+    private boolean hitsOriGramChatInput(MotionEvent event) {
+        final ChatActivityEnterView input = getOriGramChatInput();
+        final View field = input == null ? null : input.getEditField();
+        if (field == null || !field.isShown()) return false;
+        field.getLocationOnScreen(oriGramChatInputPosition);
+        final float x = event.getRawX() - oriGramChatInputPosition[0];
+        final float y = event.getRawY() - oriGramChatInputPosition[1];
+        return x >= 0f && x < field.getWidth() && y >= 0f && y < field.getHeight();
+    }
+
+    private void startOriGramChatKeyboard() {
+        if (oriGramChatKeyboardMode || !canUseOriGramChatKeyboard() || isDismissed()) return;
+        final ChatActivityEnterView input = getOriGramChatInput();
+        if (input == null || input.getEditField() == null) return;
+        stopMediaHeaderFling();
+        final RecyclerView list = currentAttachLayout.getKeyboardList();
+        if (list != null) list.stopScroll();
+        computeSheetMetrics();
+        oriGramChatKeyboardMode = true;
+        oriGramChatKeyboardSeen = false;
+        oriGramChatKeyboardClosing = false;
+        oriGramChatKeyboardStarted = android.os.SystemClock.uptimeMillis();
+        oriGramChatKeyboardDockTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, currentAttachLayout == locationLayout);
+        setOriGramChatKeyboardPassthrough(true);
+        ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(true);
+        animateOriGramChatKeyboard(1f);
+        followOriGramChatKeyboard();
+        // Wait for the activity to regain actual window focus before requesting its IME.
+        containerView.postDelayed(() -> {
+            if (!oriGramChatKeyboardMode || oriGramChatKeyboardClosing || isDismissed()) return;
+            input.getEditField().requestFocus();
+            AndroidUtilities.showKeyboard(input.getEditField());
+        }, 80);
+        containerView.postDelayed(() -> {
+            if (!oriGramChatKeyboardMode || oriGramChatKeyboardSeen || oriGramChatKeyboardClosing || isDismissed()) return;
+            input.getEditField().requestFocus();
+            AndroidUtilities.showKeyboard(input.getEditField());
+        }, 280);
+    }
+
+    private void followOriGramChatKeyboard() {
+        if (!oriGramChatKeyboardMode || containerView == null || isDismissed()) return;
+        final ChatActivityEnterView input = getOriGramChatInput();
+        final View field = input == null ? null : input.getEditField();
+        if (field == null || !field.isAttachedToWindow()) {
+            finishOriGramChatKeyboard(false);
+            return;
+        }
+        final WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(field);
+        final int ime = insets == null ? 0 : insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        final boolean keyboardVisible = ime > getSafeInsetBottom() + dp(20)
+                || ((ChatActivity) baseFragment).isKeyboardVisible();
+        if (keyboardVisible) oriGramChatKeyboardSeen = true;
+        if (!oriGramChatKeyboardClosing && !keyboardVisible
+                && (oriGramChatKeyboardSeen || android.os.SystemClock.uptimeMillis() - oriGramChatKeyboardStarted > 1500)) {
+            oriGramChatKeyboardClosing = true;
+            animateOriGramChatKeyboard(0f);
+        }
+        if (!oriGramChatKeyboardClosing) {
+            field.getLocationOnScreen(oriGramChatInputPosition);
+            containerView.getLocationOnScreen(oriGramChatSheetPosition);
+            final float fieldTop = oriGramChatInputPosition[1] - oriGramChatSheetPosition[1];
+            // Leave the actual message composer and the entire system keyboard
+            // unobstructed. The collapsed header sits just above the composer.
+            final float estimatedTop = sheetMetrics.containerHeight - Math.max(ime, getSafeInsetBottom())
+                    - field.getHeight() - dp(22);
+            final float dockBottom = Math.min(fieldTop - dp(10), estimatedTop);
+            final float top = Math.max(sheetMetrics.insetTop, dockBottom - sheetMetrics.headerRowHeight - dp(12));
+            if (Math.abs(top - oriGramChatKeyboardDockTop) >= .5f) {
+                oriGramChatKeyboardDockTop = top;
+                computeSheetMetrics();
+                containerView.invalidate();
+            }
+        }
+        if (oriGramChatKeyboardMode) {
+            containerView.removeCallbacks(oriGramChatKeyboardFrame);
+            containerView.postOnAnimation(oriGramChatKeyboardFrame);
+        }
+    }
+
+    private void animateOriGramChatKeyboard(float target) {
+        if (oriGramChatKeyboardAnimator != null) {
+            final ValueAnimator old = oriGramChatKeyboardAnimator;
+            oriGramChatKeyboardAnimator = null;
+            old.cancel();
+        }
+        final ValueAnimator animator = ValueAnimator.ofFloat(oriGramChatKeyboardProgress, target);
+        oriGramChatKeyboardAnimator = animator;
+        animator.setDuration(target > 0f ? 240 : 280);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        animator.addUpdateListener(animation -> {
+            oriGramChatKeyboardProgress = (Float) animation.getAnimatedValue();
+            computeSheetMetrics();
+            containerView.invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (oriGramChatKeyboardAnimator != animator) return;
+                oriGramChatKeyboardAnimator = null;
+                if (target == 0f) finishOriGramChatKeyboard(false);
+            }
+        });
+        animator.start();
+    }
+
+    public void hideOriGramChatKeyboard() {
+        if (!oriGramChatKeyboardMode) return;
+        final ChatActivityEnterView input = getOriGramChatInput();
+        if (input != null) input.closeKeyboard();
+        if (!oriGramChatKeyboardClosing) {
+            oriGramChatKeyboardClosing = true;
+            animateOriGramChatKeyboard(0f);
+        }
+    }
+
+    private void finishOriGramChatKeyboard(boolean hideKeyboard) {
+        if (!oriGramChatKeyboardMode && oriGramChatKeyboardProgress == 0f) return;
+        oriGramChatKeyboardMode = false;
+        oriGramChatKeyboardClosing = false;
+        oriGramChatKeyboardProgress = 0f;
+        if (oriGramChatKeyboardAnimator != null) {
+            final ValueAnimator old = oriGramChatKeyboardAnimator;
+            oriGramChatKeyboardAnimator = null;
+            old.cancel();
+        }
+        if (containerView != null) containerView.removeCallbacks(oriGramChatKeyboardFrame);
+        if (hideKeyboard) {
+            final ChatActivityEnterView input = getOriGramChatInput();
+            if (input != null) input.closeKeyboard();
+        }
+        setOriGramChatKeyboardPassthrough(false);
+        if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(false);
+        if (containerView != null && !isDismissed()) {
+            computeSheetMetrics();
+            containerView.invalidate();
+        }
+    }
+
+    @Override
+    public void setFocusable(boolean value, boolean showKeyboard) {
+        if (value && oriGramChatKeyboardMode) finishOriGramChatKeyboard(true);
+        super.setFocusable(value, showKeyboard);
+    }
+
+    private float oriGramChatKeyboardClipBottom(AttachSheetMetrics m) {
+        return AndroidUtilities.lerp(m.containerHeight,
+                Math.min(m.containerHeight, m.sheetTop + m.headerRowHeight + dp(12)), oriGramChatKeyboardProgress);
+    }
+
+    @Override
+    protected boolean isOriGramBackgroundTouchBelowSheet(float y) {
+        return oriGramChatKeyboardMode && oriGramChatKeyboardProgress > 0f
+                && y >= containerView.getY() + oriGramChatKeyboardClipBottom(sheetMetrics);
+    }
 
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            oriGramChatInputGesture = canUseOriGramChatKeyboard() && hitsOriGramChatInput(event);
+            oriGramChatInputDownX = event.getRawX();
+            oriGramChatInputDownY = event.getRawY();
             oriGramClosingHeaderMenuGesture = false;
             oriGramClosingChatMenuGesture = false;
             if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
@@ -4523,7 +4713,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return true;
         }
-        return super.dispatchTouchEvent(event);
+        final boolean handled = super.dispatchTouchEvent(event);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            final boolean inputTap = action == MotionEvent.ACTION_UP && oriGramChatInputGesture
+                    && wasLastOriGramGestureOnBackground() && hitsOriGramChatInput(event)
+                    && Math.hypot(event.getRawX() - oriGramChatInputDownX, event.getRawY() - oriGramChatInputDownY)
+                        <= ViewConfiguration.get(getContext()).getScaledTouchSlop() * 2f;
+            oriGramChatInputGesture = false;
+            if (inputTap) startOriGramChatKeyboard();
+        }
+        return handled;
     }
 
     @Override
@@ -4543,7 +4742,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void show() {
-        if (isOriGramChatAttachment()) dimBehind = false;
+        if (isOriGramChatAttachment()) {
+            dimBehind = false;
+            final ChatActivityEnterView input = getOriGramChatInput();
+            if (input != null) input.closeKeyboard();
+        }
         super.show();
         buttonPressed = false;
         updateDoneItemEnabled();
@@ -4747,6 +4950,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             currentAttachLayout.scrollToTop();
             return;
         }
+        finishOriGramChatKeyboard(true);
         if (layout == todoLayout && !UserConfig.getInstance(currentAccount).isPremium()) {
             new PremiumFeatureBottomSheet(baseFragment, PremiumPreviewFragment.PREMIUM_FEATURE_TODO, false).show();
             return;
@@ -7124,6 +7328,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             m.round = 1f;
         }
+        // Typing is a temporary visual override. Do not write manualMediaTop,
+        // manualLocationTop or the RecyclerView anchor: closing IME restores
+        // exactly the same automatic/manual sizing mode and selection.
+        if (oriGramChatKeyboardProgress > 0f && nextAttachLayout == null
+                && (currentAttachLayout == photoLayout || currentAttachLayout == locationLayout)) {
+            m.sheetTop = AndroidUtilities.lerp(m.sheetTop, oriGramChatKeyboardDockTop, oriGramChatKeyboardProgress);
+        }
+        m.put(oriGramChatKeyboardProgress);
         if (hasSharedAttachmentHandle()) {
             // Square the corners as the header meets the status bar; restore them on the way down.
             m.round = Math.min(m.round, Math.max(0f, Math.min(1f, (m.sheetTop - m.insetTop) / dp(12f))));
@@ -7677,6 +7889,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     void beginLocationSearch() {
         if (currentAttachLayout != locationLayout || locationLayout == null) return;
+        finishOriGramChatKeyboard(true);
         stopMediaHeaderFling();
         cancelLocationSearchReturn();
         cancelKeyboardPin();
@@ -7831,15 +8044,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
-        // Keep 8dp of the sheet on screen while the finger is held. Beyond the minimum,
-        // a resisted drag travels only 38% as far as the finger; reversal uses the same curve.
-        final float resistance = .38f;
+        // Integrate the visible edge, not a second accumulated raw position.
+        // Consume crossing deltas in two pieces, so reversing below the stop
+        // has exactly the same resistance and never accumulates hidden travel.
+        final float resistance = .20f;
         final float maximumTop = Math.max(minimumTop, sheetMetrics.containerHeight - dp(8));
-        final float maximumRaw = minimumTop + (maximumTop - minimumTop) / resistance;
-        attachmentDragRawTop = Math.max(sheetMetrics.insetTop, Math.min(maximumRaw, attachmentDragRawTop - dy));
-        final float top = attachmentDragRawTop <= minimumTop ? attachmentDragRawTop
-                : minimumTop + (attachmentDragRawTop - minimumTop) * resistance;
-        setAttachmentHeaderTop(clampDraggedAttachmentTop(top, sheetMetrics, location));
+        final float delta = -dy;
+        final float from = Math.max(sheetMetrics.insetTop, Math.min(maximumTop, sheetMetrics.sheetTop));
+        final float top;
+        if (delta >= 0f) {
+            final float free = Math.min(delta, Math.max(0f, minimumTop - from));
+            top = from + free + (delta - free) * resistance;
+        } else {
+            final float resisted = Math.min(-delta, Math.max(0f, from - minimumTop) / resistance);
+            top = from - resisted * resistance + delta + resisted;
+        }
+        setAttachmentHeaderTop(Math.max(sheetMetrics.insetTop, Math.min(maximumTop, top)));
     }
 
     boolean hasManualMediaHeight(AttachAlertLayout layout) {
@@ -7858,7 +8078,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private VelocityTracker mediaHeaderVelocity;
     private boolean attachmentHeaderCandidate, attachmentHeaderDragging;
     private float mediaHeaderY, mediaHeaderStartX, mediaHeaderStartY;
-    private float attachmentDragRawTop;
 
     private void releaseMediaHeaderDrag() {
         attachmentHeaderCandidate = attachmentHeaderDragging = false;
@@ -7909,7 +8128,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         locationSearchTop = locationSearchHighestTop = -1f;
                         cancelLocationSearchReturn();
                     }
-                    attachmentDragRawTop = sheetMetrics.sheetTop;
+                    if (oriGramChatKeyboardMode) {
+                        // Start the drag from the header the finger actually
+                        // grabbed, not from its saved, pre-keyboard height.
+                        final float visibleTop = sheetMetrics.sheetTop;
+                        setAttachmentHeaderTop(visibleTop);
+                        finishOriGramChatKeyboard(true);
+                    }
                     final MotionEvent cancel = MotionEvent.obtain(event);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     cancelChild.accept(cancel);
@@ -8528,6 +8753,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        finishOriGramChatKeyboard(true);
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
         mediaSheetOffset = 0;
@@ -9566,6 +9792,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     @Override
+    protected long getCloseAnimationDuration() {
+        return closingBelowAttachmentMinimum ? 360 : super.getCloseAnimationDuration();
+    }
+
+    @Override
+    protected android.view.animation.Interpolator getCloseAnimationInterpolator() {
+        return closingBelowAttachmentMinimum ? CubicBezierInterpolator.EASE_BOTH : super.getCloseAnimationInterpolator();
+    }
+
+    @Override
     protected float getCloseAnimationTranslationY() {
         if (closingBelowAttachmentMinimum && containerView != null) {
             // The manually lowered sheet is already almost offscreen. Animate only the remaining visible distance.
@@ -9635,6 +9871,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void removeFromRoot() {
+        finishOriGramChatKeyboard(true);
         if (containerView != null) {
             containerView.setVisibility(View.INVISIBLE);
         }
