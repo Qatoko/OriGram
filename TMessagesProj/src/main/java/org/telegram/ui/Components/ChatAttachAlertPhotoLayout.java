@@ -1008,7 +1008,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && !parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
                     int offset = parentAlert.getSheetHeaderOffset();
                     int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
                     int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
@@ -1023,6 +1023,19 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
         });
         layoutManager = new GridLayoutManager(context, itemSize) {
+            @Override
+            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                if (dy < 0 && parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
+                    final View first = findViewByPosition(0);
+                    if (first != null) {
+                        final int excess = first.getTop() - parentAlert.getManualMediaFirstRowLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH);
+                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                    }
+                }
+                return consumed;
+            }
+
             @Override
             public boolean supportsPredictiveItemAnimations() {
                 return false;
@@ -3444,7 +3457,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
      */
     private float getCameraFadeClipTop(View view) {
         final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
-        final float line = metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop;
+        final float line = parentAlert.usesUnifiedMediaSheet(this)
+                ? Math.max(metrics.headerRowTop + metrics.headerRowHeight, metrics.topFadeBottom)
+                : metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop;
         return lerp(parentAlert.getContainerView().getY() + line, 0, cameraOpenProgress) - view.getY();
     }
 
@@ -3505,7 +3520,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 // the camera's own view (not in the capture) never stands over a fade: it is cut where the fades end
                 parentAlert.computeSheetMetrics();
                 final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
-                float maxY = metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop;
+                float maxY = parentAlert.usesUnifiedMediaSheet(this)
+                        ? Math.max(metrics.headerRowTop + metrics.headerRowHeight, metrics.topFadeBottom)
+                        : metrics.topFadeAlpha > 0 ? metrics.topFadeBottom : metrics.sheetTop;
                 if (parentAlert.mentionContainer != null && parentAlert.mentionContainer.isReversed()) {
                     maxY = Math.max(maxY, parentAlert.mentionContainer.getY() + parentAlert.mentionContainer.clipTop());
                 }
