@@ -20817,8 +20817,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (animator != null) animator.cancel();
                 final float end = raised ? 1f : 0f;
                 animator = ValueAnimator.ofFloat(progress, end);
-                animator.setDuration(Math.max(1, Math.round(260 * Math.abs(end - progress))));
-                animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                final int duration = relocate ? (raised ? 380 : 320) : (raised ? 300 : 260);
+                animator.setDuration(Math.max(1, Math.round(duration * Math.abs(end - progress))));
+                animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
                 animator.addUpdateListener(a -> {
                     progress = (Float) a.getAnimatedValue();
                     panel.postInvalidateOnAnimation();
@@ -20827,8 +20828,10 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             final float cx, cy, alpha;
             if (relocate) {
-                final boolean transferred = progress >= .35f;
-                alpha = transferred ? (progress - .35f) / .65f : 1f - progress / .35f;
+                final boolean transferred = progress >= .45f;
+                final float phase = transferred ? (progress - .45f) / .55f : 1f - progress / .45f;
+                // Zero velocity at the relocation point and at both resting positions.
+                alpha = phase * phase * (3f - 2f * phase);
                 cx = transferred ? raisedX : inlineX;
                 cy = transferred ? raisedY + dp(12) * (1f - alpha) : inlineY;
             } else {
@@ -20837,8 +20840,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 cy = inlineY + (raisedY - inlineY) * progress;
             }
             slot.setAlpha(alpha * ChatActivityEnterView.this.getAlpha());
-            slot.setScaleX(.5f + .5f * alpha);
-            slot.setScaleY(.5f + .5f * alpha);
+            final float scale = .8f + .2f * alpha;
+            slot.setScaleX(scale);
+            slot.setScaleY(scale);
             slot.setX(cx - size / 2f);
             slot.setY(cy - size / 2f);
         }
