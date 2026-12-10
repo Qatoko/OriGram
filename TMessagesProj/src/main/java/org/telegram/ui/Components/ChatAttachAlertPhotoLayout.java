@@ -989,6 +989,44 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         parentAlert.selectedMenuItem.setFitSubItems(true);
 
         gridView = new RecyclerListView(context, resourcesProvider) {
+            private boolean stabilizeAutomaticScroll;
+            private float scrollGestureOriginY;
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                final int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    stabilizeAutomaticScroll = parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                            && !parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this);
+                    scrollGestureOriginY = event.getRawY() - event.getY();
+                }
+                try {
+                    // Child hit testing still receives the true view-local event.
+                    return super.dispatchTouchEvent(event);
+                } finally {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        stabilizeAutomaticScroll = false;
+                    }
+                }
+            }
+
+            private MotionEvent stableScrollEvent(MotionEvent event) {
+                if (!stabilizeAutomaticScroll || parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)
+                        || event.getActionMasked() == MotionEvent.ACTION_DOWN
+                        || getScrollState() != RecyclerView.SCROLL_STATE_DRAGGING) {
+                    return event;
+                }
+                // During automatic expansion the gallery itself is translated.
+                // RecyclerView otherwise counts that translation as finger motion,
+                // sending the next scroll delta in the opposite direction.
+                // Keep its drag/velocity coordinates in the initial screen frame.
+                final float dy = event.getRawY() - event.getY() - scrollGestureOriginY;
+                if (Math.abs(dy) < .01f) return event;
+                final MotionEvent stable = MotionEvent.obtain(event);
+                stable.offsetLocation(0f, dy);
+                return stable;
+            }
+
             private boolean startsAboveGrid(MotionEvent e) {
                 if (e.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
                 final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
@@ -1002,13 +1040,23 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             public boolean onTouchEvent(MotionEvent e) {
                 if (startsAboveGrid(e)) return false;
-                return super.onTouchEvent(e);
+                final MotionEvent stable = stableScrollEvent(e);
+                try {
+                    return super.onTouchEvent(stable);
+                } finally {
+                    if (stable != e) stable.recycle();
+                }
             }
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent e) {
                 if (startsAboveGrid(e)) return false;
-                return super.onInterceptTouchEvent(e);
+                final MotionEvent stable = stableScrollEvent(e);
+                try {
+                    return super.onInterceptTouchEvent(stable);
+                } finally {
+                    if (stable != e) stable.recycle();
+                }
             }
 
             @Override
