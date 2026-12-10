@@ -7366,13 +7366,37 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    private void moveAttachmentHeader(float dy) {
-        final boolean location = currentAttachLayout == locationLayout;
-        final float top = clampManualTop(sheetMetrics.sheetTop - dy, sheetMetrics, location);
-        if (location) manualLocationTop = top;
-        else manualMediaTop = top;
+    private void setAttachmentHeaderTop(float top) {
+        if (currentAttachLayout == locationLayout) {
+            manualLocationTop = top;
+        } else {
+            // Use the empty opening padding before translating the grid upwards.
+            // A deeply scrolled list never needs to move its media to resize the sheet.
+            manualMediaTop = top;
+            final float natural = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
+                    + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
+            final RecyclerView list = currentAttachLayout.getKeyboardList();
+            if (list != null && natural > top) {
+                list.scrollBy(0, Math.round(natural - top));
+            }
+        }
         computeSheetMetrics();
         containerView.invalidate();
+    }
+
+    private void moveAttachmentHeader(float dy) {
+        setAttachmentHeaderTop(clampManualTop(sheetMetrics.sheetTop - dy, sheetMetrics, currentAttachLayout == locationLayout));
+    }
+
+    boolean hasManualMediaHeight(AttachAlertLayout layout) {
+        return manualMediaTop >= 0f && usesUnifiedMediaSheet(layout);
+    }
+
+    int getManualMediaFirstRowLimit(AttachAlertLayout layout, int listAdditionalTop) {
+        if (!hasManualMediaHeight(layout)) return Integer.MAX_VALUE;
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) layout.getLayoutParams();
+        return Math.max(0, Math.round(manualMediaTop - sheetMetrics.insetTop + getSheetHeaderOffset()
+                + dp(23) - (lp == null ? 0 : lp.topMargin) + listAdditionalTop));
     }
 
     private VelocityTracker mediaHeaderVelocity;
@@ -7448,10 +7472,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         mediaHeaderFling.addUpdateListener(animation -> {
                             if (currentAttachLayout != owner || nextAttachLayout != null) return;
                             final float top = (Float) animation.getAnimatedValue();
-                            if (owner == locationLayout) manualLocationTop = top;
-                            else manualMediaTop = top;
-                            computeSheetMetrics();
-                            containerView.invalidate();
+                            setAttachmentHeaderTop(top);
                         });
                         mediaHeaderFling.start();
                     }
