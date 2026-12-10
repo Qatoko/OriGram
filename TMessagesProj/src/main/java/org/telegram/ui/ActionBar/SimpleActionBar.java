@@ -958,11 +958,19 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float doneSpace = getDoneButtonSpace(true);
         int titleSide = Math.max(hasBack ? dp(64) : dp(18), menuWidth > 0 || doneSpace > 0 ? (int) (menuWidth + doneSpace) + dp(6 + 12) : 0);
         titleSide = Math.max(titleSide, titleMinSideInset);
+        final int oldLeadingWidth = titleLeadingWidth;
         titleLeadingWidth = 0;
         if (titleLeadingView != null && titleLeadingView.getVisibility() == VISIBLE) {
             titleLeadingView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - titleSide * 2), MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.AT_MOST));
             titleLeadingWidth = titleLeadingView.getMeasuredWidth() + dp(4);
+        }
+        if (oldLeadingWidth != titleLeadingWidth) {
+            // The prefix is a sibling of TitleLayout. Its visibility/width
+            // changes do not invalidate TitleLayout's cached measure/layout
+            // when the outer header bounds and side insets stay the same.
+            // Recompute the title position with the new combined pill width.
+            titleLayout.forceLayout();
         }
         titleLayout.setSideInset(titleSide);
         setMargins(titleLayout, 0, rowTop, 0);
