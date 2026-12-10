@@ -4139,7 +4139,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramMinimizedRestoreTop = -1f;
     private boolean oriGramMinimizedRestoreAutomatic;
     private TextView oriGramMinimizedChip;
-    private boolean oriGramHostSlideForeground;
     private org.telegram.ui.Components.chat.ChatInputViewsContainer oriGramMinimizedInputIsland;
     private final RectF oriGramMinimizedInputBounds = new RectF();
     private ViewTreeObserver oriGramComposerObserver;
@@ -4183,8 +4182,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             icon.setBounds(0, 0, dp(15), dp(15));
             oriGramMinimizedChip.setCompoundDrawables(null, icon, null, null);
         }
-        // The text and icon are only the interactive foreground. Their
-        // background is drawn by the chat's own input island.
+        // The dialog keeps the touch target; the chat draws its foreground and background.
+        if (oriGramMinimizedInputIsland != null) oriGramMinimizedInputIsland.invalidate();
     }
 
     private void positionOriGramMinimizedChip() {
@@ -4211,9 +4210,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         island.setOriGramMediaBump(true);
-        // A predictive-back canvas transform is not reflected in getLocationOnScreen.
-        // During the slide, draw the foreground inside the same native glass canvas.
-        island.setOriGramMediaBumpSlideForeground(oriGramHostSlideForeground ? oriGramMinimizedChip : null);
+        // Keep the foreground in the chat from the start, including when a
+        // predictive-back gesture captures the chat in a hardware layer.
+        island.setOriGramMediaBumpSlideForeground(oriGramMinimizedChip);
         island.getLocationOnScreen(oriGramChatInputPosition);
         container.getLocationOnScreen(oriGramChatSheetPosition);
         final float progress = island.getOriGramMediaBumpProgress();
@@ -4223,8 +4222,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 + oriGramMinimizedInputBounds.top - dp(16) * progress - oriGramMinimizedChip.getHeight() / 2f;
         oriGramMinimizedChip.setTranslationX(left - oriGramMinimizedChip.getLeft());
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
-        oriGramMinimizedChip.setAlpha(Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
-        oriGramMinimizedChip.setVisibility(progress > .35f && !oriGramHostSlideForeground ? View.VISIBLE : View.INVISIBLE);
+        // A transparent, visible view still receives taps and swipe-to-dismiss.
+        oriGramMinimizedChip.setAlpha(0f);
+        oriGramMinimizedChip.setVisibility(progress > .35f ? View.VISIBLE : View.INVISIBLE);
     }
 
     private boolean minimizeOriGramGalleryOnBack() {
@@ -4359,7 +4359,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramMinimizedInputIsland.setOriGramMediaBump(false);
             oriGramMinimizedInputIsland = null;
         }
-        oriGramHostSlideForeground = false;
         if (oriGramMinimizedChip != null) {
             oriGramMinimizedChip.animate().cancel();
             container.removeView(oriGramMinimizedChip);
@@ -4721,7 +4720,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void setOriGramHostSlideX(float x) {
-        oriGramHostSlideForeground = oriGramAttachmentMinimized && Math.abs(x) > .001f;
         if (container != null) container.setTranslationX(x);
         positionOriGramMinimizedChip();
     }
