@@ -29,6 +29,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.os.Bundle;
 import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.ui.Components.OriGramSliderStyle;
 import android.net.Uri;
 import android.os.Build;
 import android.text.SpannableString;
@@ -1337,7 +1338,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 canvas.save();
                 canvas.clipPath(clip);
                 // A fixed accent tint: only the length represents the value.
-                paint.setColor(ColorUtils.blendARGB(surface, accent, .58f));
+                paint.setColor(OriGramSliderStyle.fillColor(surface, accent));
                 canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                 canvas.restore();
             }

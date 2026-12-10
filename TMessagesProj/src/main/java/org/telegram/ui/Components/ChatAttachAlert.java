@@ -5665,6 +5665,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected void onSheetContentDragStart(@NonNull View target) {
         keyboardDragHid = false;
+        if (isManualMediaScrollTarget(target)) stopMediaHeaderFling();
     }
 
     /**
@@ -5710,10 +5711,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && locationLayout.isSheetResizeList(target) || keyboardDragHid && velocityY < 0;
     }
 
-    /** A drag down of the list at its top while a keyboard is up neither drags nor dismisses the sheet. */
+    /** A manually sized gallery owns its scrolling until the user moves the header again. */
+    private boolean isManualMediaScrollTarget(@NonNull View target) {
+        final AttachAlertLayout layout = currentAttachLayout;
+        return hasManualMediaHeight(layout) && nextAttachLayout == null && layout.getKeyboardList() == target;
+    }
+
+    /** The keyboard and manually sized media lists consume their own downward gestures. */
     @Override
     protected boolean canSheetContentTakeDragDown(@NonNull View target) {
-        return currentAttachLayout == locationLayout && locationLayout != null
+        return isManualMediaScrollTarget(target)
+                || currentAttachLayout == locationLayout && locationLayout != null
                 && locationLayout.isSheetResizeList(target) || keyboardDragHid || isKeyboardDragTarget(target);
     }
 
@@ -5724,13 +5732,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             moveAttachmentHeader(-distance);
             return distance;
         }
-        if (!keyboardDragHid && !isKeyboardDragTarget(target)) {
-            return 0;
+        if (keyboardDragHid || isKeyboardDragTarget(target)) {
+            if (!keyboardDragHid) hideKeyboardForDrag();
+            return distance;
         }
-        if (!keyboardDragHid) {
-            hideKeyboardForDrag();
-        }
-        return distance;
+        // Reaching the first row is a scroll boundary, not a request to dismiss the sheet.
+        return isManualMediaScrollTarget(target) ? distance : 0;
     }
 
     /**

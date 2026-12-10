@@ -936,19 +936,25 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         parentAlert.selectedMenuItem.setFitSubItems(true);
 
         gridView = new RecyclerListView(context, resourcesProvider) {
+            private boolean startsAboveGrid(MotionEvent e) {
+                if (e.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
+                final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
+                if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
+                    final float y = e.getY() + getY() + ChatAttachAlertPhotoLayout.this.getY();
+                    return y < metrics.headerRowTop + metrics.headerRowHeight;
+                }
+                return e.getY() < metrics.itemTop[0] - dp(80);
+            }
+
             @Override
             public boolean onTouchEvent(MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN && e.getY() < parentAlert.getSheetMetrics().itemTop[0] - dp(80)) {
-                    return false;
-                }
+                if (startsAboveGrid(e)) return false;
                 return super.onTouchEvent(e);
             }
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN && e.getY() < parentAlert.getSheetMetrics().itemTop[0] - dp(80)) {
-                    return false;
-                }
+                if (startsAboveGrid(e)) return false;
                 return super.onInterceptTouchEvent(e);
             }
 

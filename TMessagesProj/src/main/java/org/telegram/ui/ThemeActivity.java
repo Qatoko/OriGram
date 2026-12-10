@@ -112,6 +112,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
+import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -632,7 +633,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
                     canvas.save();
                     canvas.clipPath(clip);
-                    paint.setColor(ColorUtils.blendARGB(surface(), accent(), .64f));
+                    paint.setColor(OriGramSliderStyle.fillColor(surface(), accent()));
                     canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
                     canvas.restore();
                 }
@@ -1665,7 +1666,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 label.setTextColor(Theme.getColor(selected ? Theme.key_featuredStickers_buttonText
                         : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
                 final int fill = selected ? active : i == previewTab
-                        ? ColorUtils.blendARGB(normal, active, .64f) : android.graphics.Color.TRANSPARENT;
+                        ? OriGramSliderStyle.fillColor(normal, active) : android.graphics.Color.TRANSPARENT;
                 label.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(0), fill, pressed, 0xFF000000));
             }
             tabs.invalidate();
