@@ -1214,7 +1214,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         WallpapersListActivity wallpaperBrowser;
         int selectedTab;
         int previewTab = -1;
-        ValueAnimator panelFling;
+        ValueAnimator panelFling, tabColorAnimator;
+        final float[] tabFill = new float[]{1f, 0f, 0f, 0f};
         final PeerColorActivity.ChangeNameColorCell nameCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
@@ -1264,6 +1265,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override protected void onDetachedFromWindow() {
             stopPanelFling();
+            if (tabColorAnimator != null) {
+                tabColorAnimator.cancel();
+                tabColorAnimator = null;
+            }
             super.onDetachedFromWindow();
         }
 
@@ -1271,7 +1276,57 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             final int next = index == selectedTab ? -1 : index;
             if (previewTab != next) {
                 previewTab = next;
-                updateTabSelectionColors();
+                animateTabColors();
+            }
+        }
+
+        /** Shared raw-coordinate height gesture for the handle and the tab row. */
+        private final class PanelHeightDrag {
+            private float lastY;
+            private int dragHeight;
+            private VelocityTracker velocity;
+
+            void begin(MotionEvent event) {
+                stopPanelFling();
+                panel.animate().cancel();
+                panel.setTranslationY(0f);
+                panel.setAlpha(1f);
+                lastY = event.getRawY();
+                dragHeight = requestedPanelHeight >= 0 ? clampPanelHeight(requestedPanelHeight) : panel.getHeight();
+                release();
+                velocity = VelocityTracker.obtain();
+                track(event);
+            }
+
+            private void track(MotionEvent event) {
+                if (velocity == null) return;
+                MotionEvent raw = MotionEvent.obtain(event);
+                raw.offsetLocation(event.getRawX() - event.getX(), event.getRawY() - event.getY());
+                velocity.addMovement(raw);
+                raw.recycle();
+            }
+
+            void move(MotionEvent event) {
+                track(event);
+                dragHeight = clampPanelHeight(dragHeight - Math.round(event.getRawY() - lastY));
+                lastY = event.getRawY();
+                setPanelHeight(dragHeight);
+            }
+
+            void finish(MotionEvent event) {
+                move(event);
+                if (velocity != null) {
+                    velocity.computeCurrentVelocity(1000);
+                    flingPanelHeight(dragHeight, -velocity.getYVelocity());
+                }
+                release();
+            }
+
+            void release() {
+                if (velocity != null) {
+                    velocity.recycle();
+                    velocity = null;
+                }
             }
         }
 
@@ -1328,68 +1383,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             handle.setContentDescription(getString(R.string.Close));
             handle.setOnTouchListener(new View.OnTouchListener() {
-                float lastY;
-                int dragHeight;
-                VelocityTracker velocity;
+                final PanelHeightDrag drag = new PanelHeightDrag();
 
-                private void recycleVelocity() {
-                    if (velocity != null) {
-                        velocity.recycle();
-                        velocity = null;
-                    }
-                }
-
-                private void trackRaw(MotionEvent event) {
-                    if (velocity == null) return;
-                    MotionEvent raw = MotionEvent.obtain(event);
-                    raw.offsetLocation(event.getRawX() - event.getX(), event.getRawY() - event.getY());
-                    velocity.addMovement(raw);
-                    raw.recycle();
-                }
-
-                private void move(MotionEvent event) {
-                    dragHeight = clampPanelHeight(dragHeight - Math.round(event.getRawY() - lastY));
-                    lastY = event.getRawY();
-                    setPanelHeight(dragHeight);
-                }
-
-                @Override
-                public boolean onTouch(View v, MotionEvent event) {
+                @Override public boolean onTouch(View v, MotionEvent event) {
                     if (closing) {
-                        recycleVelocity();
+                        drag.release();
                         return true;
                     }
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
-                            stopPanelFling();
-                            panel.animate().cancel();
-                            panel.setTranslationY(0f);
-                            panel.setAlpha(1f);
-                            lastY = event.getRawY();
-                            dragHeight = panel.getHeight();
-                            recycleVelocity();
-                            velocity = VelocityTracker.obtain();
-                            trackRaw(event);
+                            drag.begin(event);
                             v.getParent().requestDisallowInterceptTouchEvent(true);
-                            return true;
+                            break;
                         case MotionEvent.ACTION_MOVE:
-                            trackRaw(event);
-                            move(event);
-                            return true;
+                            drag.move(event);
+                            break;
                         case MotionEvent.ACTION_UP:
-                            trackRaw(event);
-                            move(event);
-                            if (velocity != null) {
-                                velocity.computeCurrentVelocity(1000);
-                                flingPanelHeight(dragHeight, -velocity.getYVelocity());
-                            }
-                            recycleVelocity();
+                            drag.finish(event);
                             v.getParent().requestDisallowInterceptTouchEvent(false);
-                            return true;
+                            break;
                         case MotionEvent.ACTION_CANCEL:
-                            recycleVelocity();
+                            drag.release();
                             v.getParent().requestDisallowInterceptTouchEvent(false);
-                            return true;
+                            break;
                     }
                     return true;
                 }
@@ -1414,61 +1430,75 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             tabs = new LinearLayout(context) {
                 final Paint separator = new Paint(Paint.ANTI_ALIAS_FLAG);
+                final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+                final PanelHeightDrag heightDrag = new PanelHeightDrag();
                 float downX, downY;
-                int startTab;
-                boolean swiping;
+                // 0: tap candidate; 1: horizontal tab selection; 2: vertical resize.
+                int gesture;
 
                 private int target(float x) {
-                    float step = getWidth() / (float) tabLabels.length;
-                    if (step <= 0f) return startTab;
-                    return Math.max(0, Math.min(tabLabels.length - 1,
-                            startTab + Math.round((x - downX) / step)));
+                    for (int i = 0; i < getChildCount(); i++) {
+                        if (x < getChildAt(i).getRight()) return i;
+                    }
+                    return Math.max(0, getChildCount() - 1);
                 }
 
                 @Override public boolean onInterceptTouchEvent(MotionEvent event) {
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
-                            downX = event.getX();
-                            downY = event.getY();
-                            startTab = selectedTab;
-                            swiping = false;
+                            downX = event.getRawX();
+                            downY = event.getRawY();
+                            gesture = 0;
                             setPreviewTab(-1);
+                            heightDrag.begin(event);
                             break;
                         case MotionEvent.ACTION_MOVE:
-                            float dx = event.getX() - downX;
-                            float dy = event.getY() - downY;
-                            if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
-                                swiping = true;
+                            float dx = event.getRawX() - downX;
+                            float dy = event.getRawY() - downY;
+                            if (Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop) {
+                                gesture = Math.abs(dx) > Math.abs(dy) ? 1 : 2;
                                 getParent().requestDisallowInterceptTouchEvent(true);
-                                setPreviewTab(target(event.getX()));
+                                if (gesture == 1) {
+                                    heightDrag.release();
+                                    setPreviewTab(target(event.getX()));
+                                } else {
+                                    heightDrag.move(event);
+                                }
                                 return true;
                             }
                             break;
                         case MotionEvent.ACTION_UP:
                         case MotionEvent.ACTION_CANCEL:
+                            heightDrag.release();
                             setPreviewTab(-1);
-                            swiping = false;
+                            gesture = 0;
                             break;
                     }
                     return super.onInterceptTouchEvent(event);
                 }
 
                 @Override public boolean onTouchEvent(MotionEvent event) {
-                    if (!swiping) return super.onTouchEvent(event);
+                    if (gesture == 0) return super.onTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_MOVE:
-                            setPreviewTab(target(event.getX()));
+                            if (gesture == 1) setPreviewTab(target(event.getX()));
+                            else heightDrag.move(event);
                             break;
                         case MotionEvent.ACTION_UP:
-                            int index = target(event.getX());
-                            swiping = false;
-                            setPreviewTab(-1);
+                            if (gesture == 1) {
+                                final int index = target(event.getX());
+                                if (index == selectedTab) setPreviewTab(-1);
+                                else selectEditorTab(index);
+                            } else {
+                                heightDrag.finish(event);
+                            }
+                            gesture = 0;
                             getParent().requestDisallowInterceptTouchEvent(false);
-                            selectEditorTab(index);
                             break;
                         case MotionEvent.ACTION_CANCEL:
-                            swiping = false;
+                            heightDrag.release();
+                            gesture = 0;
                             setPreviewTab(-1);
                             getParent().requestDisallowInterceptTouchEvent(false);
                             break;
@@ -1477,11 +1507,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
 
                 @Override protected void dispatchDraw(Canvas canvas) {
+                    final int active = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
+                    final int normal = getTabSurface();
+                    for (int i = 0; i < getChildCount(); i++) {
+                        if (tabFill[i] <= 0f) continue;
+                        View child = getChildAt(i);
+                        fillPaint.setColor(ColorUtils.blendARGB(normal, active, tabFill[i]));
+                        canvas.drawRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom(), fillPaint);
+                    }
                     super.dispatchDraw(canvas);
                     separator.setColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
-                    separator.setAlpha(70);
                     for (int i = 1; i < getChildCount(); i++) {
-                        if (i == selectedTab || i - 1 == selectedTab || i == previewTab || i - 1 == previewTab) continue;
+                        float alpha = 1f - Math.max(tabFill[i], tabFill[i - 1]) / OriGramSliderStyle.FILL_ACCENT_FRACTION;
+                        if (alpha <= 0f) continue;
+                        separator.setAlpha(Math.round(70 * alpha));
                         float x = getChildAt(i).getLeft();
                         canvas.drawRect(x - dp(0.5f), dp(8), x + dp(0.5f), getHeight() - dp(8), separator);
                     }
@@ -1587,6 +1626,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (selectedTab == index) return;
             int previous = selectedTab;
             selectedTab = index;
+            previewTab = -1;
             if (previous == 1 && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             if (index == 1) ensureWallpaperBrowser();
             settingsScroll.setVisibility(index == 1 ? GONE : VISIBLE);
@@ -1600,6 +1640,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             pages[index].animate().alpha(1f).setDuration(150).start();
             settingsScroll.scrollTo(0, 0);
             updateTabColors();
+            animateTabColors();
             requestLayout();
         }
 
@@ -1648,28 +1689,53 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             showAsSheet(fragment, params);
         }
 
-        private void updateTabSelectionColors() {
-            int active = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
+        private int getTabSurface() {
             int normal = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
             if (normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
                 normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
             }
+            return normal;
+        }
+
+        private void applyTabColorFrame() {
+            final int normalText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+            final int activeText = Theme.getColor(Theme.key_featuredStickers_buttonText, getResourceProvider());
+            for (int i = 0; i < tabLabels.length; i++) {
+                tabLabels[i].setTextColor(ColorUtils.blendARGB(normalText, activeText, tabFill[i]));
+            }
+            tabs.invalidate();
+        }
+
+        private void animateTabColors() {
+            if (tabColorAnimator != null) tabColorAnimator.cancel();
+            final float[] from = tabFill.clone();
+            final float[] to = new float[tabFill.length];
+            to[selectedTab] = 1f;
+            if (previewTab >= 0) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
+            tabColorAnimator = ValueAnimator.ofFloat(0f, 1f);
+            tabColorAnimator.setDuration(180);
+            tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            tabColorAnimator.addUpdateListener(animation -> {
+                float t = (Float) animation.getAnimatedValue();
+                for (int i = 0; i < tabFill.length; i++) tabFill[i] = from[i] + (to[i] - from[i]) * t;
+                applyTabColorFrame();
+            });
+            tabColorAnimator.start();
+        }
+
+        private void updateTabSelectionColors() {
             int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
             GradientDrawable capsule = new GradientDrawable();
-            capsule.setColor(normal);
+            capsule.setColor(getTabSurface());
             capsule.setCornerRadius(dp(14));
             tabs.setBackground(capsule);
             for (int i = 0; i < tabLabels.length; i++) {
                 TextView label = tabLabels[i];
-                boolean selected = i == selectedTab;
-                label.setSelected(selected);
-                label.setTextColor(Theme.getColor(selected ? Theme.key_featuredStickers_buttonText
-                        : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                final int fill = selected ? active : i == previewTab
-                        ? OriGramSliderStyle.fillColor(normal, active) : android.graphics.Color.TRANSPARENT;
-                label.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(0), fill, pressed, 0xFF000000));
+                label.setSelected(i == selectedTab);
+                label.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(0),
+                        android.graphics.Color.TRANSPARENT, pressed, 0xFF000000));
             }
-            tabs.invalidate();
+            applyTabColorFrame();
         }
 
         private void updateTabColors() {
