@@ -1114,7 +1114,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             popupLayout.useAccentForPlus = true;
             popupLayout.setSelected(selectedEmoji == 0 ? null : selectedEmoji);
             popupLayout.setSaveState(3);
-            popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
+            // The embedded row remains visible beneath the popup. Do not draw a
+            // second, differently positioned copy of its emoji in the popup scrim.
+            if (!isEmbeddedName()) popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
             popup[0] = selectAnimatedEmojiDialog = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
                 @Override
                 public void dismiss() {

@@ -3505,22 +3505,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             try {
                 LocationManager lm = (LocationManager) ApplicationLoader.applicationContext.getSystemService(Context.LOCATION_SERVICE);
                 if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                    builder.setTopAnimation(R.raw.permission_request_location, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
-                    builder.setMessage(getString("GpsDisabledAlertText", R.string.GpsDisabledAlertText));
-                    builder.setPositiveButton(getString("ConnectingToProxyEnable", R.string.ConnectingToProxyEnable), (dialog, id) -> {
-                        if (getParentActivity() == null) {
-                            return;
-                        }
-                        try {
-                            getParentActivity().startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-                        } catch (Exception ignore) {
-
-                        }
-                    });
-                    builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-                    if (autoThemePanel != null) builder.create().show();
-                    else showDialog(builder.create());
+                    org.telegram.ui.Components.OriGramGpsRequiredSheet.show(getParentActivity(), getResourceProvider(), null);
                     return;
                 }
             } catch (Exception e) {
@@ -4977,12 +4962,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void showGpsRequiredDialog() {
             Activity activity = getParentActivity();
             if (activity == null) return;
-            AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider());
-            builder.setTopAnimation(R.raw.permission_request_location, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground, getResourceProvider()));
-            builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, getResourceProvider());
-            builder.setMessage(getString(R.string.GpsDisabledAlertText));
-            builder.setNegativeButton(getString(R.string.Cancel), null);
-            builder.setPositiveButton(getString(R.string.ConnectingToProxyEnable), (dialog, id) -> {
+            org.telegram.ui.Components.OriGramGpsRequiredSheet.show(activity, getResourceProvider(), () -> {
                 awaitingLocationSettings = true;
                 awaitingGpsSettings = true;
                 try {
@@ -4992,7 +4972,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     FileLog.e(e);
                 }
             });
-            builder.create().show();
         }
 
         private void selectAutomaticLocation() {

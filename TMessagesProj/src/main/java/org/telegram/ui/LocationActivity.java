@@ -2159,22 +2159,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         try {
             LocationManager lm = (LocationManager) ApplicationLoader.applicationContext.getSystemService(Context.LOCATION_SERVICE);
             if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTopAnimation(R.raw.permission_request_location, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, getThemedColor(Theme.key_dialogTopBackground));
-                builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, getResourceProvider());
-                builder.setMessage(getString(R.string.GpsDisabledAlertText));
-                builder.setPositiveButton(getString(R.string.ConnectingToProxyEnable), (dialog, id) -> {
-                    if (getParentActivity() == null) {
-                        return;
-                    }
-                    try {
-                        getParentActivity().startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-                    } catch (Exception ignore) {
-
-                    }
-                });
-                builder.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(builder.create());
+                org.telegram.ui.Components.OriGramGpsRequiredSheet.show(getParentActivity(), getResourceProvider(), null);
                 return false;
             }
         } catch (Exception e) {
