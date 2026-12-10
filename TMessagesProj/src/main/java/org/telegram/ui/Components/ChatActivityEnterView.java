@@ -20705,8 +20705,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (sideButtons != null && sideButtons.isButtonVisible(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH)) {
             sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, false);
         }
-        panel.setOriGramSideBumps(raisedLeft, oriGramSecondarySlot == null ? 0f : oriGramSecondarySlot.progress,
-                raisedRight, oriGramAttachSlot.progress);
+        final float leftProgress = oriGramSecondarySlot == null ? 0f : oriGramSecondarySlot.progress;
+        // Match SlopGram: the glass follows the travelling attachment icon,
+        // while the secondary protrusion mirrors its edge-relative motion.
+        final float travel = inlineRight - raisedRight;
+        panel.setOriGramSideBumps(raisedLeft - travel * (1f - leftProgress), leftProgress,
+                raisedRight + travel * (1f - oriGramAttachSlot.progress), oriGramAttachSlot.progress);
         return true;
     }
 
