@@ -997,6 +997,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             public boolean dispatchTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    parentAlert.registerOriGramGalleryTouch(ChatAttachAlertPhotoLayout.this, event);
                     stabilizeAutomaticScroll = parentAlert.isGalleryHeightAutomatic(ChatAttachAlertPhotoLayout.this);
                     scrollGestureOriginY = event.getRawY() - event.getY();
                 }
