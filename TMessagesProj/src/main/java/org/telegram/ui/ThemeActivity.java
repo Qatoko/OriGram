@@ -5270,7 +5270,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 rebuildDetails(true);
                 saveAndApply();
             });
-            // Keep the auto-theme sheet underneath; both panels use the same interactive host.
+            // Keep the auto-theme sheet underneath; outside touches dismiss only the top dialog.
             picker.show();
         }
 

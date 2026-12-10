@@ -256,6 +256,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
+    private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private BaseFragment oriGramWindowHost;
     private BottomSheet oriGramWindowParent;
@@ -1926,17 +1927,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
-        if (oriGramDragHandle) {
+        if (oriGramInteractiveBackground) {
             dimBehind = false;
             backDrawable.setAlpha(0);
         }
-        if (oriGramWindowHost != null) {
+        if (oriGramInteractiveBackground && oriGramWindowHost != null) {
             oriGramWindowGestureActivity = null;
             oriGramWindowGestureParent = null;
             setCanceledOnTouchOutside(false);
         }
-        // A branded panel shown directly (including a nested panel) uses the same
-        // screen-attached host as one opened through BaseFragment.showDialog.
+        // Only explicitly nonmodal panels use a screen-attached host.
+        // Ordinary branded sheets retain the normal modal dialog lifecycle.
         if (wantsOriGramInteractiveBackground() && !oriGramInteractiveAttached) {
             BaseFragment host = attachedFragment != null ? attachedFragment : LaunchActivity.getSafeLastFragment();
             if (host != null && host.getParentActivity() == AndroidUtilities.findActivity(getContext())) {
@@ -2023,33 +2024,28 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         bigTitle = big;
     }
 
-    /** Opt into OriGram's shared handle and gesture physics before showing a native sheet. */
+    /** Shared handle and gesture physics are independent of background interaction. */
     public void setOriGramDragHandle(boolean value) {
         oriGramDragHandle = value;
-        if (value) {
-            dimBehind = false;
-            backDrawable.setAlpha(0);
-        }
     }
 
-    /** Compatibility for existing callers; all branded panels are interactive. */
-    @Deprecated
+    /** Explicit opt-in before showing a sheet; ordinary settings sheets remain modal. */
     public void setOriGramInteractiveBackground(boolean value) {
+        oriGramInteractiveBackground = value;
+        dimBehind = !value;
+        if (value) backDrawable.setAlpha(0);
+        if (oriGramWindowHost != null) setCanDismissWithTouchOutside(!value);
     }
 
-    /** All branded OriGram panels are interactive; native Telegram dialogs are unchanged. */
-    /**
-     * Keep a regular dialog lifecycle for hosts that need a real window,
-     * while preserving the same nonmodal touch behavior.
-     */
+    /** Keep a real dialog window for hosts that need one, optionally forwarding background touches. */
     public void setOriGramWindowHost(BaseFragment host, BottomSheet parent) {
         oriGramWindowHost = host;
         oriGramWindowParent = parent;
-        setCanDismissWithTouchOutside(false);
+        if (oriGramInteractiveBackground) setCanDismissWithTouchOutside(false);
     }
 
     public boolean wantsOriGramInteractiveBackground() {
-        return oriGramDragHandle && oriGramWindowHost == null;
+        return oriGramInteractiveBackground && oriGramWindowHost == null;
     }
 
     public boolean isOriGramInteractiveAttached() {
@@ -2254,7 +2250,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public BottomSheet setDimBehind(boolean value) {
-        dimBehind = value && !oriGramDragHandle;
+        dimBehind = value && !oriGramInteractiveBackground;
         return this;
     }
 
@@ -2376,7 +2372,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     private boolean dispatchOriGramWindowBackground(MotionEvent ev) {
-        if (oriGramWindowHost == null) return false;
+        if (!oriGramInteractiveBackground || oriGramWindowHost == null) return false;
         final int action = ev.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             oriGramWindowGestureActivity = null;
