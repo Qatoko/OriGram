@@ -4886,15 +4886,29 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         local.recycle();
                     }
                 }
+                final float dismissDistance = Math.max(slop, dp(18));
+                if (oriGramMinimizedChipSwipe && action == MotionEvent.ACTION_MOVE
+                        && oriGramMinimizedInputIsland != null) {
+                    // The same threshold drives the visible deformation and the
+                    // release decision. Reversing the gesture restores the bump.
+                    final float drag = dy > Math.abs(dx) ? Math.max(0f, dy) : 0f;
+                    oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(
+                            1f - Math.min(1f, drag / dismissDistance));
+                }
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    final boolean wasSwipe = oriGramMinimizedChipSwipe;
                     final boolean discard = action == MotionEvent.ACTION_UP
-                            && oriGramMinimizedChipSwipe && dy >= Math.max(slop, dp(18))
-                            && dy > Math.abs(dx);
+                            && wasSwipe && dy >= dismissDistance && dy > Math.abs(dx);
                     oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
                     if (discard) {
                         // This explicit gesture discards the entire pending attachment.
                         // The normal close/reopen path resets the gallery selection.
+                        if (oriGramMinimizedInputIsland != null) {
+                            oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(0f);
+                        }
                         dismiss(true);
+                    } else if (wasSwipe && oriGramMinimizedInputIsland != null) {
+                        oriGramMinimizedInputIsland.restoreOriGramMediaBumpAfterDrag();
                     }
                 }
                 return true;
