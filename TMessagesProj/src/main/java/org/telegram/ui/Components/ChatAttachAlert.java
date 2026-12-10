@@ -2205,8 +2205,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
                 if (currentAttachLayout != null && hasSharedAttachmentHandle()
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
-                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp),
-                            1f - galleryFullscreenProgress(sheetMetrics));
+                    drawOriGramAttachmentHandle(canvas, 1f - galleryFullscreenProgress(sheetMetrics));
                 }
                 // The gesture navigation area is fully transparent at full height.
                 // Keep the normal themed backing for three-button navigation.
@@ -8034,6 +8033,47 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private final Paint oriGramWaveHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path oriGramWaveHandlePath = new Path();
+    private float oriGramHandleWaveFrom, oriGramHandleWaveTo;
+    private long oriGramHandleWaveStarted;
+
+    private void drawOriGramAttachmentHandle(Canvas canvas, float alpha) {
+        final AttachSheetMetrics m = sheetMetrics;
+        final int color = getThemedColor(Theme.key_sheet_scrollUp);
+        final long now = android.os.SystemClock.uptimeMillis();
+        final float height = Math.max(0f, m.containerHeight - m.insetTop - m.insetBottom);
+        final float nativeTop = m.insetTop + height * (isLandscapeSheet() ? 1f / 3.5f : .40f);
+        final float target = isFullscreenGalleryOwner() && manualMediaTop >= 0f
+                && m.sheetTop > nativeTop + dp(4) && !oriGramChatKeyboardMode ? 1f : 0f;
+        final float t = Math.min(1f, (now - oriGramHandleWaveStarted) / 180f);
+        final float wave = AndroidUtilities.lerp(oriGramHandleWaveFrom, oriGramHandleWaveTo,
+                t * t * (3f - 2f * t));
+        if (target != oriGramHandleWaveTo) {
+            oriGramHandleWaveFrom = wave;
+            oriGramHandleWaveTo = target;
+            oriGramHandleWaveStarted = now;
+        }
+        if (t < 1f || target != wave) containerView.postInvalidateOnAnimation();
+        if (wave <= .001f || !isFullscreenGalleryOwner()) {
+            sheetChrome.drawSharedHandle(canvas, m, color, alpha);
+            return;
+        }
+        final float cx = (m.columnLeft + m.columnRight) / 2f;
+        final float cy = m.sheetTop - backgroundPaddingTop + dp(22);
+        final float w = dp(14), a = dpf2(2.5f) * wave;
+        oriGramWaveHandlePaint.setColor(color);
+        oriGramWaveHandlePaint.setAlpha(Math.round(Color.alpha(color) * alpha));
+        oriGramWaveHandlePaint.setStyle(Paint.Style.STROKE);
+        oriGramWaveHandlePaint.setStrokeWidth(dp(4));
+        oriGramWaveHandlePaint.setStrokeCap(Paint.Cap.ROUND);
+        oriGramWaveHandlePath.rewind();
+        oriGramWaveHandlePath.moveTo(cx - w, cy);
+        oriGramWaveHandlePath.cubicTo(cx - w * .67f, cy - a, cx - w * .33f, cy - a, cx, cy);
+        oriGramWaveHandlePath.cubicTo(cx + w * .33f, cy + a, cx + w * .67f, cy + a, cx + w, cy);
+        canvas.drawPath(oriGramWaveHandlePath, oriGramWaveHandlePaint);
+    }
+
     /** Shared chrome for chat attachments, independent of how far the panel is expanded. */
     private boolean hasSharedAttachmentHandle() {
         return currentAttachLayout != null && (currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
@@ -8241,9 +8281,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // A slightly shorter gallery than the native opening, not a
                 // header-only resting state. Keep room for media on small screens.
                 final float height = Math.max(0f, m.containerHeight - m.insetTop - m.insetBottom);
-                final float galleryStop = m.insetTop + height * (isLandscapeSheet() ? .36f : .48f);
+                final float galleryStop = m.insetTop + height * (isLandscapeSheet() ? .46f : .60f);
                 maximumTop = Math.max(m.insetTop, Math.min(galleryStop,
-                        m.containerHeight - m.insetBottom - m.headerRowHeight - dp(132)));
+                        m.containerHeight - m.insetBottom - m.headerRowHeight - dp(120)));
             }
             return Math.max(m.insetTop, Math.min(top, maximumTop));
         }
@@ -8453,7 +8493,28 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final boolean handled = attachmentHeaderDragging;
                 if (handled && isOriGramChatAttachment()) {
                     final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, currentAttachLayout == locationLayout);
-                    if (event.getActionMasked() == MotionEvent.ACTION_UP && canMinimizeOriGramGallery()
+                    final boolean up = event.getActionMasked() == MotionEvent.ACTION_UP;
+                    final boolean emptyGallery = currentAttachLayout == photoLayout && photoLayout != null
+                            && photoLayout.getSelectedItemsCount() == 0;
+                    boolean decisiveDown = false;
+                    if (up && emptyGallery && mediaHeaderVelocity != null) {
+                        mediaHeaderVelocity.addMovement(event);
+                        mediaHeaderVelocity.computeCurrentVelocity(1000);
+                        final float vy = mediaHeaderVelocity.getYVelocity();
+                        decisiveDown = event.getRawY() - mediaHeaderStartY >= dp(24)
+                                && vy >= dp(1650) && vy > Math.abs(mediaHeaderVelocity.getXVelocity());
+                    }
+                    if (up && emptyGallery && (decisiveDown || sheetMetrics.sheetTop > minimumTop + .5f)) {
+                        closingBelowAttachmentMinimum = true;
+                        releaseMediaHeaderDrag();
+                        dismiss();
+                        if (!isDismissed()) {
+                            closingBelowAttachmentMinimum = false;
+                            setAttachmentHeaderTop(Math.min(minimumTop, sheetMetrics.sheetTop));
+                        }
+                        return true;
+                    }
+                    if (up && canMinimizeOriGramGallery()
                             && sheetMetrics.sheetTop > minimumTop + .5f) {
                         final float previousTop = oriGramHeaderGestureStartTop;
                         releaseMediaHeaderDrag();
@@ -8727,7 +8788,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!hasSharedAttachmentHandle()) return;
                 canvas.save();
                 canvas.translate(-headerMenuOverlay.getX(), -headerMenuOverlay.getY());
-                sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp),
+                drawOriGramAttachmentHandle(canvas,
                         (1f - galleryFullscreenProgress(sheetMetrics)) * (1f - headerMenuOverlay.getMenuExpansion()));
                 canvas.restore();
             });
@@ -9078,6 +9139,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         manualMediaTop = manualLocationTop = -1f;
         manualGalleryAnchorTop = -1f;
         closingBelowAttachmentMinimum = false;
+        oriGramHandleWaveFrom = oriGramHandleWaveTo = 0f;
+        oriGramHandleWaveStarted = 0L;
         if (compactBottomPanelOffset != 0) {
             final View[] panels = getBottomPanels();
             if (panels != null) for (View panel : panels) panel.offsetTopAndBottom(-compactBottomPanelOffset);
