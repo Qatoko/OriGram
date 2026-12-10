@@ -7007,6 +7007,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         updateSheetBackgroundHole();
         updateUnifiedStatusBar();
         if (photoLayout != null && currentAttachLayout == photoLayout) {
+            photoLayout.updateSheetFastScroll(sheetMetrics);
             photoLayout.updateCameraPreviewVisibility();
         }
         return true;
@@ -7579,7 +7580,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return t * t * (3f - 2f * t);
     }
 
-    private float galleryFullscreenProgress(AttachSheetMetrics m) {
+    float galleryFullscreenProgress(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
         return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(48));
     }

@@ -660,6 +660,28 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         long startTime;
         float visibilityAlpha;
         float viewAlpha = 1f;
+        private boolean externalVisibilityProgress;
+
+        /** Opt-in for a moving sheet: its geometry owns the thumb's opacity.
+         * A negative value restores the normal adapter-owned visibility. */
+        public void setExternalVisibilityProgress(float progress) {
+            if (progress < 0f) {
+                if (externalVisibilityProgress) {
+                    externalVisibilityProgress = false;
+                    visibilityAlpha = isVisible ? 1f : 0f;
+                    super.setAlpha(viewAlpha * visibilityAlpha);
+                }
+                return;
+            }
+            final float alpha = Math.max(0f, Math.min(1f, progress));
+            final boolean visible = alpha > .5f || pressed && alpha > 0f;
+            if (externalVisibilityProgress && viewAlpha == alpha && isVisible == visible) return;
+            externalVisibilityProgress = true;
+            isVisible = visible;
+            visibilityAlpha = 1f;
+            viewAlpha = alpha;
+            super.setAlpha(alpha);
+        }
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
@@ -1057,6 +1079,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
 
         public void setIsVisible(boolean visible) {
+            if (externalVisibilityProgress) return;
             if (isVisible != visible) {
                 this.isVisible = visible;
                 visibilityAlpha = visible ? 1f : 0f;

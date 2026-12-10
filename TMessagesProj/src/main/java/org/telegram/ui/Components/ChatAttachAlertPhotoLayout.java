@@ -1048,7 +1048,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     return;
                 }
                 parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, true, dy);
-                if (adapter.getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT) {
+                if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
+                    // In the draggable gallery the thumb follows the sheet, not
+                    // the legacy list's pinned/unpinned threshold.
+                    updateSheetFastScroll(parentAlert.getSheetMetrics());
+                } else if (adapter.getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT) {
                     if (parentPinnedToTop != parentAlert.pinnedToTop) {
                         parentPinnedToTop = parentAlert.pinnedToTop;
                         animateFastScrollAlpha(parentPinnedToTop ? 1f : 0f);
@@ -2236,6 +2240,20 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             topOffset = Math.max(0, (int) (metrics.topFadeBottom - metrics.insetTop) + listAdditionalH
                     - parentAlert.getMediaSheetReserve(this));
             bottomOffset = 0;
+        }
+        if (unified) {
+            if (fastScrollAlphaAnimator != null) {
+                fastScrollAlphaAnimator.cancel();
+                fastScrollAlphaAnimator = null;
+            }
+            final float viewport = Math.max(0f, gridView.getMeasuredHeight() - topOffset
+                    - gridView.getPaddingBottom() - bottomOffset);
+            final float room = Math.max(0f, Math.min(1f, (viewport - dp(54)) / dp(24)));
+            final float alpha = adapter != null && adapter.hasFastScrollContent()
+                    ? parentAlert.galleryFullscreenProgress(metrics) * room : 0f;
+            fastScroll.setExternalVisibilityProgress(alpha);
+        } else {
+            fastScroll.setExternalVisibilityProgress(-1f);
         }
         if (fastScroll.topOffset != topOffset || fastScroll.bottomOffset != bottomOffset) {
             fastScroll.topOffset = topOffset;
@@ -5370,11 +5388,19 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return "";
         }
 
+        private boolean hasFastScrollContent() {
+            return (!cameraPhotos.isEmpty() || selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0)
+                    && getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT;
+        }
+
         @Override
         public boolean fastScrollIsVisible(RecyclerListView listView) {
-            return (!cameraPhotos.isEmpty() || selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0)
-                    && parentAlert.pinnedToTop && getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT
-                    && (!parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this) || getFastScrollViewport(listView) > dp(54));
+            if (!hasFastScrollContent()) return false;
+            if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
+                return parentAlert.galleryFullscreenProgress(parentAlert.getSheetMetrics()) > 0f
+                        && getFastScrollViewport(listView) > dp(54);
+            }
+            return parentAlert.pinnedToTop;
         }
 
         @Override
