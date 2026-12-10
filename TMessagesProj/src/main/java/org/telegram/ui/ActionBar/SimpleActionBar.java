@@ -2568,7 +2568,18 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 final int textTop = hasSubtitle
                     ? (rowHeight / 2 - view.getTextHeight()) / 2 + dp(5)
                     : (rowHeight - view.getTextHeight()) / 2;
-                final int l = (width - view.getMeasuredWidth() + titleLeadingWidth) / 2;
+                final int l;
+                if (titleLeadingView != null && (titleLeadingWidth > 0
+                        || viewArrows[view == titleViews[0] ? 0 : 1] == TITLE_ARROW_MENU)) {
+                    // Center the actual pill contents, not the measured text
+                    // view (which can include unused space). Use the same
+                    // text/arrow bounds as the glass and its touch target.
+                    final float contentStart = view.getTextStartX() - view.getX();
+                    final float contentWidth = view.getTextWidth() + view.getSideDrawablesSize();
+                    l = Math.round((width + titleLeadingWidth - contentWidth) / 2f - contentStart);
+                } else {
+                    l = (width - view.getMeasuredWidth()) / 2;
+                }
                 final int t = textTop - view.getPaddingTop();
                 view.layout(l, t, l + view.getMeasuredWidth(), t + view.getMeasuredHeight());
             }
