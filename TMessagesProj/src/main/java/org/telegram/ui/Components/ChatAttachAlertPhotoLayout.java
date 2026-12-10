@@ -997,11 +997,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             public boolean dispatchTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
-                    parentAlert.registerOriGramGalleryTouch(ChatAttachAlertPhotoLayout.this, event);
                     stabilizeAutomaticScroll = parentAlert.isGalleryHeightAutomatic(ChatAttachAlertPhotoLayout.this);
                     scrollGestureOriginY = event.getRawY() - event.getY();
                 }
                 try {
+                    // Keep the gallery's resize gesture on the actual grid
+                    // for its whole lifetime; the header has its own owner.
+                    if (parentAlert.onOriGramGalleryGesture(ChatAttachAlertPhotoLayout.this, event,
+                            cancel -> super.dispatchTouchEvent(cancel))) return true;
                     // Child hit testing still receives the true view-local event.
                     return super.dispatchTouchEvent(event);
                 } finally {
