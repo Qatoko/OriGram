@@ -10862,6 +10862,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        setOriGramComposerPanel(null);
         aiAlwaysCancel(false); // [AI-ALWAYS]
         if (voiceLive != null) { // [VOICE-LIVE]
             voiceLive.onDestroy();
@@ -20580,6 +20581,279 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void setInAppInsetsController(WindowInsetsInAppController inAppInsetsController) {
         this.windowInsetsInAppController = inAppInsetsController;
+    }
+
+
+    // Adaptive native composer controls, with independent left and right slots.
+    private org.telegram.ui.Components.chat.ChatInputViewsContainer oriGramComposerPanel;
+    private OriGramAdaptiveSlot oriGramAttachSlot, oriGramSecondarySlot;
+    private final RectF oriGramComposerBounds = new RectF();
+    private final int[] oriGramPanelXY = new int[2], oriGramActionXY = new int[2],
+            oriGramEmojiXY = new int[2], oriGramEditorXY = new int[2];
+    private final android.view.ViewTreeObserver.OnPreDrawListener oriGramComposerPreDraw =
+            this::updateOriGramAdaptiveComposer;
+    private android.view.ViewTreeObserver oriGramComposerObserver;
+    private final View.OnAttachStateChangeListener oriGramComposerAttachListener = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View v) { registerOriGramComposerObserver(); }
+        @Override public void onViewDetachedFromWindow(View v) {
+            unregisterOriGramComposerObserver();
+            clearOriGramAdaptiveSlots();
+        }
+    };
+
+    public void setOriGramComposerPanel(org.telegram.ui.Components.chat.ChatInputViewsContainer panel) {
+        if (oriGramComposerPanel == panel) return;
+        unregisterOriGramComposerObserver();
+        clearOriGramAdaptiveSlots();
+        if (oriGramComposerPanel != null) {
+            oriGramComposerPanel.removeOnAttachStateChangeListener(oriGramComposerAttachListener);
+        }
+        oriGramComposerPanel = panel;
+        if (panel != null) {
+            panel.addOnAttachStateChangeListener(oriGramComposerAttachListener);
+            if (panel.isAttachedToWindow()) registerOriGramComposerObserver();
+        }
+    }
+
+    private void registerOriGramComposerObserver() {
+        if (oriGramComposerPanel == null) return;
+        unregisterOriGramComposerObserver();
+        oriGramComposerObserver = oriGramComposerPanel.getViewTreeObserver();
+        if (oriGramComposerObserver.isAlive()) oriGramComposerObserver.addOnPreDrawListener(oriGramComposerPreDraw);
+    }
+
+    private void unregisterOriGramComposerObserver() {
+        if (oriGramComposerObserver != null && oriGramComposerObserver.isAlive()) {
+            oriGramComposerObserver.removeOnPreDrawListener(oriGramComposerPreDraw);
+        }
+        oriGramComposerObserver = null;
+    }
+
+    private void clearOriGramAdaptiveSlots() {
+        final boolean hadSlots = oriGramAttachSlot != null || oriGramSecondarySlot != null;
+        if (oriGramAttachSlot != null) oriGramAttachSlot.restore();
+        if (oriGramSecondarySlot != null) oriGramSecondarySlot.restore();
+        oriGramAttachSlot = null;
+        oriGramSecondarySlot = null;
+        if (oriGramComposerPanel != null && hadSlots) oriGramComposerPanel.setOriGramSideBumps(0, 0, 0, 0);
+    }
+
+    private boolean updateOriGramAdaptiveComposer() {
+        final org.telegram.ui.Components.chat.ChatInputViewsContainer panel = oriGramComposerPanel;
+        if (panel == null || destroyed || parentFragment == null || parentFragment.getChatMode() != 0
+                || !isShown() || getAlpha() <= .001f || !panel.drawInputBackground
+                || messageEditText == null || !messageEditText.isShown() || messageEditText.getWidth() == 0
+                || attachButton == null || !attachButton.isEnabled() || attachButton.getVisibility() != VISIBLE
+                || emojiButton == null || emojiButton.getWidth() == 0
+                || sendButton == null || sendButtonContainer == null || sendButtonContainer.getWidth() == 0
+                || !sendButtonContainer.isShown() || attachLayoutPaddingAlpha < .5f
+                || editingMessageObject != null || isEditingBusinessLink() || richDraftActive
+                || isStories || isLiveComment || recordingAudioVideo || recordInterfaceState != 0
+                || audioToSend != null || videoToSendMessageObject != null || voiceLiveClipActive()
+                || dictationButtonsHidden > 0f || SystemClock.uptimeMillis() < clipHoldUntil
+                || (slowModeTimer > 0 && !isSlowModeIgnored())
+                || !panel.getOriGramMediaBumpAnchor(oriGramComposerBounds)
+                || oriGramComposerBounds.width() < dp(200)) {
+            clearOriGramAdaptiveSlots();
+            return true;
+        }
+
+        final boolean hasScheduled = delegate != null && delegate.hasScheduledMessages();
+        if (hasScheduled && scheduledButton == null) createScheduledButton();
+        final ImageView secondary = hasScheduled ? scheduledButton : canWriteToChannel ? notifyButton : null;
+        boolean changed = false;
+        if (oriGramAttachSlot == null) {
+            oriGramAttachSlot = new OriGramAdaptiveSlot(panel, attachButton, false);
+            changed = true;
+        }
+        if (oriGramSecondarySlot != null && oriGramSecondarySlot.source != secondary) {
+            oriGramSecondarySlot.restore();
+            oriGramSecondarySlot = null;
+            changed = true;
+        }
+        if (secondary != null && oriGramSecondarySlot == null) {
+            oriGramSecondarySlot = new OriGramAdaptiveSlot(panel, secondary, true);
+            changed = true;
+        }
+        if (changed) {
+            updateFieldRight(lastAttachVisible);
+            panel.postInvalidateOnAnimation();
+            return false;
+        }
+
+        panel.getLocationInWindow(oriGramPanelXY);
+        sendButtonContainer.getLocationInWindow(oriGramActionXY);
+        emojiButton.getLocationInWindow(oriGramEmojiXY);
+        final float slotWidth = dp(48);
+        final float row = oriGramEmojiXY[1] + emojiButton.getHeight() / 2f - oriGramPanelXY[1];
+        final float actionRight = oriGramActionXY[0] + sendButtonContainer.getWidth() - oriGramPanelXY[0];
+        final float inlineRight = actionRight - Math.max(dp(DEFAULT_HEIGHT), sendButton.width()) - slotWidth / 2f;
+        final float inlineLeft = inlineRight - slotWidth;
+        final float minX = oriGramComposerBounds.left + dp(org.telegram.ui.Components.chat.ChatInputViewsContainer.INPUT_BUBBLE_RADIUS + 25);
+        final float maxX = oriGramComposerBounds.right - dp(org.telegram.ui.Components.chat.ChatInputViewsContainer.INPUT_BUBBLE_RADIUS + 25);
+        final float raisedRight = Math.max(minX, Math.min(maxX, inlineRight));
+        final float leftTarget = senderSelectView != null && senderSelectView.isShown()
+                && senderSelectView.getAlpha() > .5f
+                ? oriGramEmojiXY[0] + emojiButton.getWidth() / 2f - oriGramPanelXY[0]
+                : oriGramComposerBounds.left + oriGramComposerBounds.right - raisedRight;
+        final float raisedLeft = Math.max(minX, Math.min(maxX, leftTarget));
+        final float raisedY = oriGramComposerBounds.top - dp(12);
+        final int overlap = oriGramComposerOverlap(inlineRight, inlineLeft, row, oriGramSecondarySlot != null);
+
+        oriGramAttachSlot.place(inlineRight, row, raisedRight, raisedY, (overlap & 1) != 0);
+        if (oriGramSecondarySlot != null) oriGramSecondarySlot.place(inlineLeft, row, raisedLeft, raisedY, (overlap & 2) != 0);
+        if (sideButtons != null && sideButtons.isButtonVisible(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH)) {
+            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, false);
+        }
+        panel.setOriGramSideBumps(raisedLeft, oriGramSecondarySlot == null ? 0f : oriGramSecondarySlot.progress,
+                raisedRight, oriGramAttachSlot.progress);
+        return true;
+    }
+
+    private int oriGramComposerOverlap(float right, float left, float row, boolean secondary) {
+        if (messageEditText.length() == 0) return 0;
+        final android.text.Layout layout = messageEditText.getLayout();
+        if (layout == null || layout.getLineCount() == 0) return 0;
+        messageEditText.getLocationInWindow(oriGramEditorXY);
+        final float x = oriGramEditorXY[0] - oriGramPanelXY[0] + messageEditText.getTotalPaddingLeft() - messageEditText.getScrollX();
+        final float y = oriGramEditorXY[1] - oriGramPanelXY[1] + messageEditText.getTotalPaddingTop() - messageEditText.getScrollY();
+        final float half = dp(DEFAULT_HEIGHT) / 2f;
+        final int first = layout.getLineForVertical((int) (row - half - y));
+        final int last = layout.getLineForVertical((int) (row + half - y));
+        int mask = 0;
+        for (int line = first; line <= last; line++) {
+            if (y + layout.getLineBottom(line) <= row - half || y + layout.getLineTop(line) >= row + half
+                    || layout.getLineVisibleEnd(line) <= layout.getLineStart(line)) continue;
+            final float lineLeft = x + layout.getLineLeft(line);
+            final float lineRight = x + layout.getLineRight(line);
+            if (lineRight >= right - half && lineLeft <= right + half) mask |= 1;
+            if (secondary && lineRight >= left - half && lineLeft <= left + half) mask |= 2;
+            if (mask == (secondary ? 3 : 1)) break;
+        }
+        return mask;
+    }
+
+    private final class OriGramAdaptiveSlot {
+        final org.telegram.ui.Components.chat.ChatInputViewsContainer panel;
+        final ImageView source;
+        final ViewGroup nativeParent;
+        final ViewGroup.LayoutParams nativeLayout;
+        final int nativeIndex, size;
+        final FrameLayout slot;
+        final boolean relocate;
+        final float[] matrixOrigin = new float[2];
+        int nativeVisibility;
+        float nativeAlpha, nativeScaleX, nativeScaleY, nativeTx, nativeTy;
+        float progress;
+        boolean initialized, target;
+        ValueAnimator animator;
+
+        OriGramAdaptiveSlot(org.telegram.ui.Components.chat.ChatInputViewsContainer panel, ImageView source, boolean relocate) {
+            this.panel = panel;
+            this.source = source;
+            this.relocate = relocate;
+            nativeParent = (ViewGroup) source.getParent();
+            nativeIndex = nativeParent.indexOfChild(source);
+            nativeLayout = source.getLayoutParams();
+            size = Math.max(dp(DEFAULT_HEIGHT), source.getWidth());
+            nativeVisibility = source.getVisibility();
+            nativeAlpha = source.getAlpha();
+            nativeScaleX = source.getScaleX();
+            nativeScaleY = source.getScaleY();
+            nativeTx = source.getTranslationX();
+            nativeTy = source.getTranslationY();
+            slot = new FrameLayout(getContext()) {
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && getAlpha() < .5f) return false;
+                    return super.dispatchTouchEvent(event);
+                }
+            };
+            slot.setClipChildren(false);
+            slot.setClipToPadding(false);
+            slot.setTranslationZ(dp(8));
+            nativeParent.removeView(source);
+            slot.addView(source, new FrameLayout.LayoutParams(-1, -1));
+            panel.addView(slot, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
+            normalize();
+        }
+
+        private void captureNativeState() {
+            if (source.getVisibility() != VISIBLE) nativeVisibility = source.getVisibility();
+            if (source.getAlpha() != 1f) nativeAlpha = source.getAlpha();
+            if (source.getScaleX() != 1f) nativeScaleX = source.getScaleX();
+            if (source.getScaleY() != 1f) nativeScaleY = source.getScaleY();
+            if (source.getTranslationX() != 0f) nativeTx = source.getTranslationX();
+            if (source.getTranslationY() != 0f) nativeTy = source.getTranslationY();
+        }
+
+        private void normalize() {
+            captureNativeState();
+            if (source.getVisibility() != VISIBLE) source.setVisibility(VISIBLE);
+            if (source.getAlpha() != 1f) source.setAlpha(1f);
+            if (source.getScaleX() != 1f) source.setScaleX(1f);
+            if (source.getScaleY() != 1f) source.setScaleY(1f);
+            if (source.getTranslationX() != 0f) source.setTranslationX(0f);
+            if (source.getTranslationY() != 0f) source.setTranslationY(0f);
+            matrixOrigin[0] = matrixOrigin[1] = 0f;
+            source.getMatrix().mapPoints(matrixOrigin);
+            final int dx = -source.getLeft() - Math.round(matrixOrigin[0]);
+            final int dy = -source.getTop() - Math.round(matrixOrigin[1]);
+            if (dx != 0) source.offsetLeftAndRight(dx);
+            if (dy != 0) source.offsetTopAndBottom(dy);
+        }
+
+        void place(float inlineX, float inlineY, float raisedX, float raisedY, boolean raised) {
+            normalize();
+            if (!initialized) {
+                initialized = true;
+                target = raised;
+                progress = raised ? 1f : 0f;
+            } else if (target != raised) {
+                target = raised;
+                if (animator != null) animator.cancel();
+                final float end = raised ? 1f : 0f;
+                animator = ValueAnimator.ofFloat(progress, end);
+                animator.setDuration(Math.max(1, Math.round(260 * Math.abs(end - progress))));
+                animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                animator.addUpdateListener(a -> {
+                    progress = (Float) a.getAnimatedValue();
+                    panel.postInvalidateOnAnimation();
+                });
+                animator.start();
+            }
+            final float cx, cy, alpha;
+            if (relocate) {
+                final boolean transferred = progress >= .35f;
+                alpha = transferred ? (progress - .35f) / .65f : 1f - progress / .35f;
+                cx = transferred ? raisedX : inlineX;
+                cy = transferred ? raisedY + dp(12) * (1f - alpha) : inlineY;
+            } else {
+                alpha = 1f;
+                cx = inlineX + (raisedX - inlineX) * progress;
+                cy = inlineY + (raisedY - inlineY) * progress;
+            }
+            slot.setAlpha(alpha * ChatActivityEnterView.this.getAlpha());
+            slot.setScaleX(.5f + .5f * alpha);
+            slot.setScaleY(.5f + .5f * alpha);
+            slot.setX(cx - size / 2f);
+            slot.setY(cy - size / 2f);
+        }
+
+        void restore() {
+            if (animator != null) animator.cancel();
+            captureNativeState();
+            if (source.getParent() == slot) {
+                slot.removeView(source);
+                nativeParent.addView(source, Math.min(nativeIndex, nativeParent.getChildCount()), nativeLayout);
+                source.setVisibility(nativeVisibility);
+                source.setAlpha(nativeAlpha);
+                source.setScaleX(nativeScaleX);
+                source.setScaleY(nativeScaleY);
+                source.setTranslationX(nativeTx);
+                source.setTranslationY(nativeTy);
+            }
+            panel.removeView(slot);
+        }
     }
 
     private ChatActivitySideControlsButtonsLayout sideButtons;

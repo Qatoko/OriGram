@@ -188,6 +188,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     public BlurredBackgroundDrawable setArrow(int side, float position, float height, float tipRadius, float filletRadius) {
         final Props p = boundProps;
         if (p.topBumpCount != 0 || p.arrowSide != side || p.arrowPosition != position || p.arrowHeight != height || p.arrowTipRadius != tipRadius || p.arrowFilletRadius != filletRadius) {
+            final boolean wasCustom = p.topBumpCount != 0;
             p.topBumpCount = 0;
             p.arrowSide = side;
             p.arrowPosition = position;
@@ -195,7 +196,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             p.arrowTipRadius = tipRadius;
             p.arrowFilletRadius = filletRadius;
             p.build();
-            implInvalidated = true;
+            if (wasCustom) implInvalidated = true;
 
             onBoundPropsChanged();
             invalidateSelf();
@@ -627,7 +628,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 final float x = Math.max(start, Math.min(end, topBumpX[i]));
                 final float before = i == 0 ? start : (topBumpX[i - 1] + x) / 2f;
                 final float after = i == topBumpCount - 1 ? end : (topBumpX[i + 1] + x) / 2f;
-                final float half = Math.min(height * 1.28f, Math.min(x - before, after - x));
+                final float half = Math.min(height * .95f, Math.min(x - before, after - x));
                 if (height <= 0f || half <= 0f) continue;
                 final float y = body.top, peak = y - height;
                 path.lineTo(x - half, y);

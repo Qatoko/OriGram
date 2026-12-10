@@ -436,8 +436,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (drawInputBackground && (oriGramLeftBumpProgress > .001f || oriGramRightBumpProgress > .001f)) {
             int count = 0;
             final float center = tmpRect.exactCenterX();
-            final float leftLimit = tmpRect.left + dp(7 + INPUT_BUBBLE_RADIUS + 12);
-            final float rightLimit = tmpRect.right - dp(7 + INPUT_BUBBLE_RADIUS + 12);
+            final float leftLimit = tmpRect.left + dp(7 + INPUT_BUBBLE_RADIUS + 25);
+            final float rightLimit = tmpRect.right - dp(7 + INPUT_BUBBLE_RADIUS + 25);
             if (oriGramLeftBumpProgress > .001f) {
                 oriGramComposerBumpX[count] = Math.min(center, Math.max(leftLimit, oriGramLeftBumpX));
                 oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramLeftBumpProgress);
