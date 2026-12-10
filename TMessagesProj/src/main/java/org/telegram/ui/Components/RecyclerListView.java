@@ -566,6 +566,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         boolean isRtl;
         public int topOffset;
+        /** Additional bottom clip for a list translated inside a resizable sheet. */
+        public int bottomOffset;
 
         Runnable hideFloatingDateRunnable = new Runnable() {
             @Override
@@ -661,7 +663,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (!isVisible) {
+            if (!isVisible || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30)) {
                 pressed = false;
                 return false;
             }
@@ -1689,7 +1691,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     private void measureFastScroll() {
         if (fastScroll != null && fastScroll.getLayoutParams() != null) {
             int topPadding = fastScroll.usePadding ? getPaddingTop() : fastScroll.topOffset;
-            int height = getMeasuredHeight() - topPadding - getPaddingBottom();
+            int height = Math.max(0, getMeasuredHeight() - topPadding - getPaddingBottom() - fastScroll.bottomOffset);
             fastScroll.getLayoutParams().height = height;
             fastScroll.measure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(132), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
         }

@@ -1056,6 +1056,31 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         return getListTopPadding() + getButtonsHideOffset();
     }
 
+    /** Cards and the original narrow map grab strip resize the same sheet as the header. */
+    boolean isSheetResizeRegion(float x, float y) {
+        if (searching || parentAlert.simpleActionBar.isSearchFieldVisible() || listView == null
+                || x < listView.getLeft() || x > listView.getRight()) {
+            return false;
+        }
+        final float listY = y - listView.getY();
+        final int cardHeight = cardsHeight >= 0 ? cardsHeight : buttonsHeight();
+        if (listY >= cardsTop && listY < cardsTop + cardHeight) {
+            return true;
+        }
+        if (!parentAlert.hasManualLocationHeight()) {
+            final RecyclerView.ViewHolder first = listView.findViewHolderForAdapterPosition(0);
+            if (first != null) {
+                final int top = Math.max(0, first.itemView.getTop());
+                return listY >= top && listY < top + dp(MAP_GRAB_HEIGHT);
+            }
+        }
+        return false;
+    }
+
+    boolean isSheetResizeList(View target) {
+        return target == listView && !searching && !parentAlert.simpleActionBar.isSearchFieldVisible();
+    }
+
     private int normalListPadding = -1;
     private boolean headerDragging;
     private float headerDragY;

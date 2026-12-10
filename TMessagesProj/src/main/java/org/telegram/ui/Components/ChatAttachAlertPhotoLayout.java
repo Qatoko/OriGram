@@ -2153,6 +2153,41 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         return spec;
     }
 
+    /** The thumb's track is expressed in grid-local coordinates after the sheet has moved. */
+    void updateSheetFastScroll(AttachSheetMetrics metrics) {
+        if (gridView == null || gridView.getFastScroll() == null) return;
+        final RecyclerListView.FastScroll fastScroll = gridView.getFastScroll();
+        final boolean unified = parentAlert.usesUnifiedMediaSheet(this);
+        final int topOffset;
+        final int bottomOffset;
+        if (unified) {
+            final float gridTop = getY() + gridView.getY();
+            topOffset = Math.max(0, Math.round(metrics.topFadeBottom - gridTop));
+            final float bottom = metrics.bottomPanel.isEmpty()
+                    ? metrics.containerHeight - metrics.insetBottom : metrics.bottomFadeTop;
+            bottomOffset = Math.max(0, Math.round(gridTop + gridView.getMeasuredHeight()
+                    - gridView.getPaddingBottom() - bottom));
+        } else {
+            topOffset = Math.max(0, (int) (metrics.topFadeBottom - metrics.insetTop) + listAdditionalH
+                    - parentAlert.getMediaSheetReserve(this));
+            bottomOffset = 0;
+        }
+        if (fastScroll.topOffset != topOffset || fastScroll.bottomOffset != bottomOffset) {
+            fastScroll.topOffset = topOffset;
+            fastScroll.bottomOffset = bottomOffset;
+            gridView.relayoutFastScroll();
+            if (adapter != null && !fastScroll.isPressed()) {
+                fastScroll.setIsVisible(adapter.fastScrollIsVisible(gridView));
+                fastScroll.setProgress(adapter.getScrollProgress(gridView));
+            }
+        }
+    }
+
+    private int getFastScrollViewport(RecyclerListView list) {
+        final RecyclerListView.FastScroll scroll = list.getFastScroll();
+        return Math.max(0, list.getMeasuredHeight() - scroll.topOffset - list.getPaddingBottom() - scroll.bottomOffset);
+    }
+
     private ObjectAnimator fastScrollAlphaAnimator;
 
     /**
@@ -5197,6 +5232,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         @Override
         public float getScrollProgress(RecyclerListView listView) {
+            if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
+                if (listView.getChildCount() == 0 || !listView.canScrollVertically(-1)) return 0f;
+                if (!listView.canScrollVertically(1)) return 1f;
+                final View first = listView.getChildAt(0);
+                final int position = listView.getChildAdapterPosition(first);
+                if (position < 0) return 0f;
+                final int stride = Math.max(1, itemSize + dp(GAP));
+                final int rows = (int) Math.ceil(Math.max(0, itemsCount - 1) / (float) itemsPerRow);
+                final float range = Math.max(1, rows * stride - getFastScrollViewport(listView));
+                final float offset = (position / itemsPerRow) * stride + listView.getFastScroll().topOffset - first.getTop();
+                return Utilities.clamp(offset / range, 1f, 0f);
+            }
             int parentCount = itemsPerRow;
             int cellCount = (int) Math.ceil(itemsCount / (float) parentCount);
             if (listView.getChildCount() == 0) {
@@ -5240,11 +5287,24 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         @Override
         public boolean fastScrollIsVisible(RecyclerListView listView) {
-            return (!cameraPhotos.isEmpty() || selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0) && parentAlert.pinnedToTop && getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT;
+            return (!cameraPhotos.isEmpty() || selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0)
+                    && parentAlert.pinnedToTop && getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT
+                    && (!parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this) || getFastScrollViewport(listView) > dp(54));
         }
 
         @Override
         public void getPositionForScrollProgress(RecyclerListView listView, float progress, int[] position) {
+            if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
+                final int stride = Math.max(1, itemSize + dp(GAP));
+                final int count = Math.max(0, getTotalItemsCount() - 1);
+                final int rows = (int) Math.ceil(count / (float) itemsPerRow);
+                final float offset = Utilities.clamp(progress, 1f, 0f)
+                        * Math.max(0, rows * stride - getFastScrollViewport(listView));
+                final int row = Math.min(Math.max(0, rows - 1), (int) (offset / stride));
+                position[0] = Math.min(Math.max(0, count - 1), row * itemsPerRow);
+                position[1] = Math.round(offset - row * stride) + listView.getPaddingTop() - listView.getFastScroll().topOffset;
+                return;
+            }
             int topH = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();
 
             int viewHeight = listView.getChildAt(0).getMeasuredHeight();

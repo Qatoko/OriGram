@@ -5674,6 +5674,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      */
     @Override
     protected int onSheetContentPreScroll(@NonNull View target, int dy) {
+        if (currentAttachLayout == locationLayout && locationLayout != null
+                && locationLayout.isSheetResizeList(target)) {
+            stopMediaHeaderFling();
+            moveAttachmentHeader(dy);
+            return dy;
+        }
         if (dy >= 0) {
             return 0;
         }
@@ -5700,17 +5706,24 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** The gesture that hid the keyboard ends where it took the list: no fling of it unpins the sheet. */
     @Override
     protected boolean onSheetContentPreFling(@NonNull View target, float velocityY) {
-        return keyboardDragHid && velocityY < 0;
+        return currentAttachLayout == locationLayout && locationLayout != null
+                && locationLayout.isSheetResizeList(target) || keyboardDragHid && velocityY < 0;
     }
 
     /** A drag down of the list at its top while a keyboard is up neither drags nor dismisses the sheet. */
     @Override
     protected boolean canSheetContentTakeDragDown(@NonNull View target) {
-        return keyboardDragHid || isKeyboardDragTarget(target);
+        return currentAttachLayout == locationLayout && locationLayout != null
+                && locationLayout.isSheetResizeList(target) || keyboardDragHid || isKeyboardDragTarget(target);
     }
 
     @Override
     protected int onSheetContentDraggedDown(@NonNull View target, int distance) {
+        if (currentAttachLayout == locationLayout && locationLayout != null
+                && locationLayout.isSheetResizeList(target)) {
+            moveAttachmentHeader(-distance);
+            return distance;
+        }
         if (!keyboardDragHid && !isKeyboardDragTarget(target)) {
             return 0;
         }
@@ -7025,16 +7038,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean locationBackdrop = currentAttachLayout == locationLayout && locationLayout != null;
         bottomFadeDrawable.setAlpha(locationBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
         fadeHost.invalidate();
-        if (photoLayout != null && photoLayout.gridView != null && photoLayout.gridView.getFastScroll() != null) {
-            // the gallery's fast scroll starts where the top fade ends (under the header, or the caption above as it is
-            // now): laid out again with it, the list's layout does not follow the fade
-            final int topOffset = (int) (m.topFadeBottom - m.insetTop) + photoLayout.listAdditionalH
-                    - getMediaSheetReserve(photoLayout);
-            if (photoLayout.gridView.getFastScroll().topOffset != topOffset) {
-                photoLayout.gridView.getFastScroll().topOffset = topOffset;
-                photoLayout.gridView.relayoutFastScroll();
-            }
-        }
+
     }
 
     /** applySheetMetrics runs: a computation it causes (a layout reading the geometry) returns at once. */
@@ -7065,6 +7069,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
                 setLayoutTranslationY(nextAttachLayout, manualMediaTop >= 0f ? manualMediaTop - natural : 0f);
             }
+        }
+        // The scroll thumb uses the translated grid's coordinates, not the sheet's absolute top.
+        if (photoLayout != null && (currentAttachLayout == photoLayout || nextAttachLayout == photoLayout)) {
+            photoLayout.updateSheetFastScroll(m);
         }
         for (int a = 0; a < 2; a++) {
             final AttachAlertLayout layout = a == 0 ? currentAttachLayout : nextAttachLayout;
@@ -7425,8 +7433,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_DOWN:
                 releaseMediaHeaderDrag();
                 final AttachSheetMetrics m = sheetMetrics;
-                attachmentHeaderCandidate = event.getX() >= m.columnLeft && event.getX() <= m.columnRight
-                        && event.getY() >= m.sheetTop && event.getY() <= m.headerRowTop + m.headerRowHeight;
+                final boolean withinSheet = event.getX() >= m.columnLeft && event.getX() <= m.columnRight
+                        && event.getY() >= m.sheetTop;
+                attachmentHeaderCandidate = withinSheet && (event.getY() <= m.headerRowTop + m.headerRowHeight
+                        || currentAttachLayout == locationLayout && locationLayout.isSheetResizeRegion(
+                                event.getX() - locationLayout.getX(), event.getY() - locationLayout.getY()));
                 if (attachmentHeaderCandidate) {
                     stopMediaHeaderFling();
                     mediaHeaderStartX = event.getRawX();
