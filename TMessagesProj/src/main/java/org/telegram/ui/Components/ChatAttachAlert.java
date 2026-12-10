@@ -2388,8 +2388,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramGalleryHeaderCount.setSingleLine(true);
         oriGramGalleryHeaderCount.setVisibility(View.GONE);
         oriGramGalleryHeaderCount.setOnClickListener(v -> {
-            if (currentAttachLayout == photoLayout && nextAttachLayout == null && canOpenPreview) {
-                updatePhotoPreview(true);
+            if (currentAttachLayout == photoLayout && nextAttachLayout == null
+                    && photoLayout.getSelectedItemsCount() > 0) {
+                openOriGramSendPreview(true, v);
             }
         });
         simpleActionBar.addView(oriGramGalleryHeaderCount,
@@ -3698,474 +3699,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         writeButton.setOnClickListener(v -> {
             onWriteButtonPressed();
         });
-        writeButton.setOnLongClickListener(view -> {
-            if ((dialogId == 0 && !(baseFragment instanceof ChatActivity)) || currentLimit - codepointCount < 0 || animatorEphemeralMessageVisibility.getValue()) {
-                return false;
-            }
-            ChatActivity chatActivity = null;
-            TLRPC.User user = null;
-            long dialogId = this.dialogId;
-            MessageObject replyMessage = null;
-            MessageObject replyTopMessage = null;
-            if (baseFragment instanceof ChatActivity) {
-                chatActivity = (ChatActivity) baseFragment;
-                TLRPC.Chat chat = chatActivity.getCurrentChat();
-                user = chatActivity.getCurrentUser();
-                replyMessage = chatActivity.getReplyMessage();
-                replyTopMessage = chatActivity.getReplyTopMessage();
-                if (chatActivity.isInScheduleMode() || chatActivity.getChatMode() == ChatActivity.MODE_QUICK_REPLIES) {
-                    return false;
-                }
-                dialogId = chatActivity.getDialogId();
-            } else {
-                user = MessagesController.getInstance(currentAccount).getUser(dialogId);
-            }
-
-            if (messageSendPreview != null) {
-                messageSendPreview.dismiss();
-            }
-            messageSendPreview = new MessageSendPreview(context, resourcesProvider) {
-                @Override
-                protected void onEffectChange(long effectId) {
-                    writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
-                    super.onEffectChange(effectId);
-                }
-            };
-            messageSendPreview.setSendButton(writeButton, false, v -> {
-                final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
-                writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
-                if (currentLimit - codepointCount < 0) {
-                    AndroidUtilities.shakeView(captionLimitView);
-                    AndroidUtilities.shakeView(topCaptionLimitView);
-                    try {
-                        writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                    } catch (Exception ignored) {}
-                    if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {
-                        showCaptionLimitBulletin(parentFragment);
-                    }
-                    if (messageSendPreview != null) {
-                        messageSendPreview.dismiss(false);
-                        messageSendPreview = null;
-                    }
-                    return;
-                }
-                if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
-                    trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
-                        boolean shownDialog = false;
-                        if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-                            shownDialog = sendPressed(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove());
-                        } else {
-                            if (!currentAttachLayout.sendSelectedItems(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove())) {
-                                allowPassConfirmationAlert = true;
-                                dismiss();
-                            }
-                        }
-                        if (messageSendPreview != null) {
-                            messageSendPreview.dismiss(!shownDialog);
-                            messageSendPreview = null;
-                        }
-                    }, resourcesProvider));
-                } else {
-                    boolean shownDialog = false;
-                    if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-                        shownDialog = sendPressed(true, 0, 0, effectId, isCaptionAbove());
-                    } else {
-                        if (!currentAttachLayout.sendSelectedItems(true, 0, 0, effectId, isCaptionAbove())) {
-                            allowPassConfirmationAlert = true;
-                            dismiss();
-                        }
-                    }
-                    if (messageSendPreview != null) {
-                        messageSendPreview.dismiss(!shownDialog);
-                        messageSendPreview = null;
-                    }
-                }
-                setCaptionAbove(false, false);
-            });
-
-            boolean hasMessageToEffect = false;
-            MessageObject messageWithCaption = null;
-
-            boolean canHaveStars = false;
-            ArrayList<MessageObject> messageObjects = new ArrayList<>();
-            int id = 0;
-            if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-                HashMap<Object, Object> selectedPhotos = photoLayout.getSelectedPhotos();
-                ArrayList<Object> selectedPhotosOrder = photoLayout.getSelectedPhotosOrder();
-                if (!selectedPhotos.isEmpty()) {
-                    final int albumsCount = (int) Math.ceil(selectedPhotos.size() / 10f);
-                    for (int i = 0; i < albumsCount; ++i) {
-                        int count = Math.min(10, selectedPhotos.size() - (i * 10));
-                        long group_id = Utilities.random.nextLong();
-                        for (int a = 0; a < count; a++) {
-                            if (i * 10 + a >= selectedPhotosOrder.size()) {
-                                continue;
-                            }
-                            MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) selectedPhotos.get(selectedPhotosOrder.get(i * 10 + a));
-                            TLRPC.TL_message msg = new TLRPC.TL_message();
-                            msg.id = id++;
-                            msg.out = true;
-                            msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
-                            msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
-                            if (!photoEntry.isVideo && photoEntry.imagePath != null) {
-                                msg.attachPath = photoEntry.imagePath;
-                            } else if (photoEntry.path != null) {
-                                msg.attachPath = photoEntry.path;
-                            }
-                            if (count > 0) {
-                                msg.grouped_id = group_id;
-                            }
-                            int w = photoEntry.width;
-                            int h = photoEntry.height;
-                            int orientation = photoEntry.orientation;
-                            if (photoEntry.isVideo) {
-                                if (photoEntry.videoOrientation == -1) {
-                                    MediaMetadataRetriever retriever = null;
-                                    ParcelFileDescriptor fd = null;
-                                    try {
-                                        retriever = new MediaMetadataRetriever();
-                                        if (photoEntry.isLivePhoto() && photoEntry.livePhotoVideoOffset > 0) {
-                                            final File file = new File(photoEntry.path);
-                                            fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-                                            retriever.setDataSource(fd.getFileDescriptor(), photoEntry.livePhotoVideoOffset, file.length() - photoEntry.livePhotoVideoOffset);
-                                        } else {
-                                            retriever.setDataSource(photoEntry.path);
-                                        }
-                                        photoEntry.videoOrientation = Integer.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
-                                    } catch (Exception e) {
-                                        photoEntry.videoOrientation = 0;
-                                        FileLog.e(e);
-                                    } finally {
-                                        if (retriever != null) {
-                                            try {
-                                                retriever.release();
-                                            } catch (IOException e) {
-                                                FileLog.e(e);
-                                            }
-                                        }
-                                        if (fd != null) {
-                                            try {
-                                                fd.close();
-                                            } catch (IOException e) {
-                                                FileLog.e(e);
-                                            }
-                                        }
-                                    }
-                                }
-                                orientation = photoEntry.videoOrientation;
-                            }
-                            if (orientation / 90 % 2 != 0) {
-                                int _w = w;
-                                w = h;
-                                h = _w;
-                            }
-                            if (photoEntry.isLivePhoto()) {
-                                msg.media = new TLRPC.TL_messageMediaPhoto();
-                                msg.media.live_photo = true;
-                                msg.media.photo = new TLRPC.TL_photo();
-                                TLRPC.TL_photoSize photoSize = new TLRPC.TL_photoSize();
-                                photoSize.w = w;
-                                photoSize.h = h;
-                                photoSize.location = new TLRPC.TL_fileLocationToBeDeprecated();
-                                msg.media.photo.sizes.add(photoSize);
-                                msg.media.document = new TLRPC.TL_document();
-                                msg.media.document.mime_type = MimeTypeMap.getSingleton().getExtensionFromMimeType(msg.attachPath);
-                                TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
-                                attr.w = w;
-                                attr.h = h;
-                                attr.duration = photoEntry.duration;
-                                msg.media.document.attributes.add(attr);
-                            } else if (photoEntry.isVideo) {
-                                msg.media = new TLRPC.TL_messageMediaDocument();
-                                msg.media.document = new TLRPC.TL_document();
-                                msg.media.document.mime_type = MimeTypeMap.getSingleton().getExtensionFromMimeType(msg.attachPath);
-                                TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
-                                attr.w = w;
-                                attr.h = h;
-                                attr.duration = photoEntry.duration;
-                                msg.media.document.attributes.add(attr);
-                            } else {
-                                msg.media = new TLRPC.TL_messageMediaPhoto();
-                                msg.media.photo = new TLRPC.TL_photo();
-                                TLRPC.TL_photoSize photoSize = new TLRPC.TL_photoSize();
-                                photoSize.w = w;
-                                photoSize.h = h;
-                                photoSize.location = new TLRPC.TL_fileLocationToBeDeprecated();
-                                msg.media.photo.sizes.add(photoSize);
-                            }
-                            msg.media.spoiler = photoEntry.hasSpoiler;
-                            msg.message = photoEntry.caption == null ? "" : photoEntry.caption.toString();
-                            if (TextUtils.isEmpty(msg.message) && i == 0 && a == 0) {
-                                CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
-                                MessageObject.addLinks(true, message[0]);
-                                msg.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
-                                msg.message = message[0].toString();
-                            }
-                            if (i == 0 && replyMessage != null && !replyMessage.isTopicMainMessage) {
-                                TLRPC.TL_messageReplyHeader reply_to = new TLRPC.TL_messageReplyHeader();
-                                if (replyTopMessage != null) {
-                                    reply_to.flags |= 2;
-                                    reply_to.reply_to_top_id = replyTopMessage.getId();
-                                }
-                                reply_to.flags |= 16;
-                                reply_to.reply_to_msg_id = replyMessage.getId();
-                                msg.reply_to = reply_to;
-                            }
-                            MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
-                            if (i == 0 && replyMessage != null && !replyMessage.isTopicMainMessage) {
-                                messageObject.replyMessageObject = replyMessage;
-                            }
-                            messageObject.sendPreviewEntry = photoEntry;
-                            messageObject.sendPreview = true;
-                            messageObject.notime = true;
-                            messageObject.isOutOwnerCached = true;
-                            hasMessageToEffect = true;
-                            messageObjects.add(messageObject);
-                            if (messageWithCaption == null && !TextUtils.isEmpty(msg.message)) {
-                                messageWithCaption = messageObject;
-                            }
-                            canHaveStars = true;
-                        }
-                    }
-                }
-            } else {
-                if (currentAttachLayout == contactsLayout) {
-                    if (!TextUtils.isEmpty(getCommentView().getText())) {
-                        hasMessageToEffect = true;
-                        TLRPC.TL_message msg = new TLRPC.TL_message();
-                        msg.id = id++;
-                        msg.out = true;
-                        msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
-                        msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
-                        CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
-                        MessageObject.addLinks(true, message[0]);
-                        msg.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
-                        msg.message = message[0].toString();
-                        MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
-                        messageObject.sendPreview = true;
-                        messageObject.notime = true;
-                        messageObject.isOutOwnerCached = true;
-                        messageObjects.add(messageObject);
-                    }
-                    ArrayList<TLRPC.User> users = contactsLayout.getSelected();
-                    for (int i = 0; i < users.size(); ++i) {
-                        TLRPC.User contact = users.get(i);
-                        hasMessageToEffect = true;
-                        TLRPC.TL_message msg = new TLRPC.TL_message();
-                        msg.id = id++;
-                        msg.out = true;
-                        msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
-                        msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
-                        msg.media = new TLRPC.TL_messageMediaContact();
-                        msg.media.phone_number = contact.phone;
-                        msg.media.first_name = contact.first_name;
-                        msg.media.last_name = contact.last_name;
-                        if (!contact.restriction_reason.isEmpty() && contact.restriction_reason.get(0).text.startsWith("BEGIN:VCARD")) {
-                            msg.media.vcard = contact.restriction_reason.get(0).text;
-                        } else {
-                            msg.media.vcard = "";
-                        }
-                        msg.media.user_id = contact.id;
-                        MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
-                        messageObject.sendPreview = true;
-                        messageObject.notime = true;
-                        messageObject.isOutOwnerCached = true;
-                        messageObjects.add(messageObject);
-                    }
-                } else if (currentAttachLayout == documentLayout) {
-                    for (int i = 0; i < documentLayout.selectedFilesOrder.size(); ++i) {
-                        final String path = documentLayout.selectedFilesOrder.get(i);
-                        if (path == null) continue;
-                        int index = path.lastIndexOf(File.separator);
-                        String filename = index < 0 ? path : path.substring(index + 1);
-                        if (TextUtils.isEmpty(filename)) continue;
-                        TLRPC.TL_message msg = new TLRPC.TL_message();
-                        msg.id = id++;
-                        msg.out = true;
-                        msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
-                        msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
-                        msg.media = new TLRPC.TL_messageMediaDocument();
-                        msg.attachPath = path;
-                        msg.media.document = new TLRPC.TL_document();
-                        msg.media.document.file_name = filename;
-                        msg.media.document.size = new File(path).length();
-                        if (TextUtils.isEmpty(msg.message) && i == 0) {
-                            CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
-                            msg.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
-                            msg.message = message[0].toString();
-                        }
-                        MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
-                        messageObject.attachPathExists = true;
-                        messageObject.sendPreview = true;
-                        messageObject.notime = true;
-                        messageObject.isOutOwnerCached = true;
-                        messageObjects.add(messageObject);
-                        hasMessageToEffect = true;
-                        if (i == 0 && messageWithCaption == null && !TextUtils.isEmpty(msg.message)) {
-                            messageWithCaption = messageObject;
-                        }
-                    }
-                } else if (currentAttachLayout == audioLayout) {
-                    hasMessageToEffect = true;
-                    messageObjects.addAll(audioLayout.getSelected());
-                    if (!messageObjects.isEmpty()) {
-                        MessageObject firstMessageObject = messageObjects.get(0);
-                        CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
-                        MessageObject.addLinks(true, message[0]);
-                        firstMessageObject.messageOwner.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
-                        firstMessageObject.messageOwner.message = message[0].toString();
-                        if (!TextUtils.isEmpty(firstMessageObject.messageOwner.message)) {
-                            messageWithCaption = firstMessageObject;
-                            firstMessageObject.generateCaption();
-                        }
-                    }
-                    if (messageObjects.size() > 1) {
-                        for (int i = 0; i < Math.ceil(messageObjects.size() / 10f); ++i) {
-                            int count = Math.min(10, messageObjects.size() - (i * 10));
-                            long group_id = Utilities.random.nextLong();
-                            for (int a = 0; a < count; a++) {
-                                final int j = i * 10 + a;
-                                if (j >= messageObjects.size()) {
-                                    continue;
-                                }
-                                messageObjects.get(j).messageOwner.grouped_id = group_id;
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (messageObjects.isEmpty()) {
-                return false;
-            }
-
-            ItemOptions options = ItemOptions.makeOptions(containerView, resourcesProvider, writeButton);
-            if (messageWithCaption != null && (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout)) {
-                MessagePreviewView.ToggleButton button = new MessagePreviewView.ToggleButton(
-                    context,
-                    R.raw.position_below, getString(R.string.CaptionAbove),
-                    R.raw.position_above, getString(R.string.CaptionBelow),
-                    resourcesProvider
-                );
-                final MessageObject msg = messageWithCaption;
-                button.setState(!(msg.messageOwner.invert_media = captionAbove), false);
-                button.setOnClickListener(v -> {
-                    setCaptionAbove(!captionAbove);
-                    msg.messageOwner.invert_media = captionAbove;
-                    button.setState(!captionAbove, true);
-                    messageSendPreview.changeMessage(msg);
-                    if (photoLayout != null && photoLayout.captionItem != null) {
-                        photoLayout.captionItem.setState(!captionAbove, true);
-                    }
-                    messageSendPreview.scrollTo(!captionAbove);
-                });
-                options.addView(button);
-                if (editingMessageObject == null) {
-                    options.addGap();
-                }
-            }
-            final boolean self = UserObject.isUserSelf(user);
-            if (editingMessageObject == null && (chatActivity == null || !ChatObject.isMonoForum(chatActivity.getCurrentChat())) && ((chatActivity != null && chatActivity.canScheduleMessage()) || currentAttachLayout.canScheduleMessages())) {
-                final long finalDialogId = dialogId;
-                options.add(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () -> {
-                    trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), finalDialogId, (notify, scheduleDate, scheduleRepeatPeriod) -> {
-                        final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
-                        writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
-                        boolean shownDialog = false;
-                        if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-                            shownDialog = sendPressed(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove());
-                        } else {
-                            if (!currentAttachLayout.sendSelectedItems(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove())) {
-                                dismiss();
-                            }
-                        }
-                        if (messageSendPreview != null) {
-                            messageSendPreview.dismiss(!shownDialog);
-                            messageSendPreview = null;
-                        }
-                    }, resourcesProvider));
-                });
-            }
-            if ((currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) && currentAttachLayout.getSelectedItemsCount() == 1 && chatActivity != null && ChatObject.isMonoForum(chatActivity.getCurrentChat())) {
-                final ChatActivity finalChatActivity = chatActivity;
-                final long finalDialogId1 = dialogId;
-                options.add(R.drawable.input_suggest_paid_24, getString(R.string.PostSuggestionsSendWithOffer), () -> {
-                    new MessageSuggestionOfferSheet(getContext(), currentAccount, finalDialogId1,
-                            finalChatActivity.messageSuggestionParams != null ? finalChatActivity.messageSuggestionParams: MessageSuggestionParams.empty(),
-                            finalChatActivity, resourcesProvider, MessageSuggestionOfferSheet.MODE_INPUT, (params) -> {
-
-                        finalChatActivity.messageSuggestionParams = params;
-                        final boolean shownDialog = sendPressed(true, 0, 0, effectId, isCaptionAbove());
-                        if (messageSendPreview != null) {
-                            messageSendPreview.dismiss(!shownDialog);
-                            messageSendPreview = null;
-                        }
-                    }).show();
-                });
-            }
-            if (editingMessageObject == null && !self) {
-                options.add(R.drawable.input_notify_off, getString(R.string.SendWithoutSound), () -> {
-                    final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
-                    writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
-                    boolean shownDialog = false;
-                    if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-                        shownDialog = sendPressed(false, 0, 0, effectId, isCaptionAbove());
-                    } else {
-                        if (!currentAttachLayout.sendSelectedItems(false, 0, 0, effectId, isCaptionAbove())) {
-                            dismiss();
-                        }
-                    }
-                    if (messageSendPreview != null) {
-                        messageSendPreview.dismiss(!shownDialog);
-                        messageSendPreview = null;
-                    }
-                });
-            }
-            if (editingMessageObject == null && canHaveStars && chatActivity != null && ChatObject.isChannelAndNotMegaGroup(chatActivity.getCurrentChat()) && chatActivity.getCurrentChatInfo() != null && chatActivity.getCurrentChatInfo().paid_media_allowed) {
-                ActionBarMenuSubItem item = options.add(R.drawable.menu_feature_paid, getString(R.string.PaidMediaButton), null).getLast();
-                item.setOnClickListener(v -> {
-                    if (photoLayout == null) return;
-                    StarsIntroActivity.showMediaPriceSheet(context, photoLayout.getStarsPrice(), true, (amount, done) -> {
-                        done.run();
-                        photoLayout.setStarsPrice(amount);
-                        if (amount != null && amount > 0) {
-                            item.setText(getString(R.string.PaidMediaPriceButton));
-                            item.setSubtext(formatPluralString("Stars", (int) (long) amount));
-                            messageSendPreview.setStars(amount);
-                        } else {
-                            item.setText(getString(R.string.PaidMediaButton));
-                            item.setSubtext(null);
-                            messageSendPreview.setStars(0);
-                        }
-                    }, resourcesProvider);
-                });
-                long amount = photoLayout.getStarsPrice();
-                if (amount > 0) {
-                    item.setText(getString(R.string.PaidMediaPriceButton));
-                    item.setSubtext(formatPluralString("Stars", (int) amount));
-                } else {
-                    item.setText(getString(R.string.PaidMediaButton));
-                    item.setSubtext(null);
-                }
-                messageSendPreview.setStars(amount);
-            }
-            options.setupSelectors();
-            messageSendPreview.setItemOptions(options);
-
-            messageSendPreview.setMessageObjects(messageObjects);
-            if (editingMessageObject == null && dialogId >= 0 && hasMessageToEffect) {
-                messageSendPreview.allowEffectSelector(parentFragment);
-                messageSendPreview.setEffectId(effectId);
-            }
-
-            messageSendPreview.show();
-
-            try {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignored) {}
-
-            return true;
-        });
+        writeButton.setOnLongClickListener(view -> openOriGramSendPreview(false, view));
 
         textPaint.setTextSize(dp(12));
         textPaint.setTypeface(AndroidUtilities.bold());
@@ -6712,7 +6246,489 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return photoPreviewLayout;
     }
 
+    /** Both gallery entry points use the same native outgoing-message preview. */
+    private boolean openOriGramSendPreview(boolean editOnly, View view) {
+        final Context context = getContext();
+        if (editOnly && (currentAttachLayout != photoLayout || photoLayout.getSelectedItemsCount() == 0
+                || nextAttachLayout != null || oriGramAttachmentMinimized)) return false;
+        if ((dialogId == 0 && !(baseFragment instanceof ChatActivity)) || (!editOnly && currentLimit - codepointCount < 0) || animatorEphemeralMessageVisibility.getValue()) {
+            return false;
+        }
+        ChatActivity chatActivity = null;
+        TLRPC.User user = null;
+        long dialogId = this.dialogId;
+        MessageObject replyMessage = null;
+        MessageObject replyTopMessage = null;
+        if (baseFragment instanceof ChatActivity) {
+            chatActivity = (ChatActivity) baseFragment;
+            TLRPC.Chat chat = chatActivity.getCurrentChat();
+            user = chatActivity.getCurrentUser();
+            replyMessage = chatActivity.getReplyMessage();
+            replyTopMessage = chatActivity.getReplyTopMessage();
+            if (!editOnly && (chatActivity.isInScheduleMode() || chatActivity.getChatMode() == ChatActivity.MODE_QUICK_REPLIES)) {
+                return false;
+            }
+            dialogId = chatActivity.getDialogId();
+        } else {
+            user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+        }
+
+        if (messageSendPreview != null) {
+            messageSendPreview.dismiss();
+        }
+        messageSendPreview = new MessageSendPreview(context, resourcesProvider) {
+            @Override
+            protected void onEffectChange(long effectId) {
+                writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
+                super.onEffectChange(effectId);
+            }
+        };
+        messageSendPreview.setEditOnly(editOnly);
+        messageSendPreview.setSendButton(writeButton, false, v -> {
+            if (editOnly) return;
+            final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
+            writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
+            if (currentLimit - codepointCount < 0) {
+                AndroidUtilities.shakeView(captionLimitView);
+                AndroidUtilities.shakeView(topCaptionLimitView);
+                try {
+                    writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                } catch (Exception ignored) {}
+                if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {
+                    showCaptionLimitBulletin(parentFragment);
+                }
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+                return;
+            }
+            if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
+                trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
+                    boolean shownDialog = false;
+                    if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
+                        shownDialog = sendPressed(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove());
+                    } else {
+                        if (!currentAttachLayout.sendSelectedItems(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove())) {
+                            allowPassConfirmationAlert = true;
+                            dismiss();
+                        }
+                    }
+                    if (messageSendPreview != null) {
+                        messageSendPreview.dismiss(!shownDialog);
+                        messageSendPreview = null;
+                    }
+                }, resourcesProvider));
+            } else {
+                boolean shownDialog = false;
+                if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
+                    shownDialog = sendPressed(true, 0, 0, effectId, isCaptionAbove());
+                } else {
+                    if (!currentAttachLayout.sendSelectedItems(true, 0, 0, effectId, isCaptionAbove())) {
+                        allowPassConfirmationAlert = true;
+                        dismiss();
+                    }
+                }
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(!shownDialog);
+                    messageSendPreview = null;
+                }
+            }
+            setCaptionAbove(false, false);
+        });
+
+        boolean hasMessageToEffect = false;
+        MessageObject messageWithCaption = null;
+
+        boolean canHaveStars = false;
+        ArrayList<MessageObject> messageObjects = new ArrayList<>();
+        int id = 0;
+        if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
+            HashMap<Object, Object> selectedPhotos = photoLayout.getSelectedPhotos();
+            ArrayList<Object> selectedPhotosOrder = photoLayout.getSelectedPhotosOrder();
+            if (!selectedPhotos.isEmpty()) {
+                final int albumsCount = (int) Math.ceil(selectedPhotos.size() / 10f);
+                for (int i = 0; i < albumsCount; ++i) {
+                    int count = Math.min(10, selectedPhotos.size() - (i * 10));
+                    long group_id = Utilities.random.nextLong();
+                    for (int a = 0; a < count; a++) {
+                        if (i * 10 + a >= selectedPhotosOrder.size()) {
+                            continue;
+                        }
+                        MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) selectedPhotos.get(selectedPhotosOrder.get(i * 10 + a));
+                        TLRPC.TL_message msg = new TLRPC.TL_message();
+                        msg.id = id++;
+                        msg.out = true;
+                        msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
+                        msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
+                        if (!photoEntry.isVideo && photoEntry.imagePath != null) {
+                            msg.attachPath = photoEntry.imagePath;
+                        } else if (photoEntry.path != null) {
+                            msg.attachPath = photoEntry.path;
+                        }
+                        if (count > 0) {
+                            msg.grouped_id = group_id;
+                        }
+                        int w = photoEntry.width;
+                        int h = photoEntry.height;
+                        int orientation = photoEntry.orientation;
+                        if (photoEntry.isVideo) {
+                            if (photoEntry.videoOrientation == -1) {
+                                MediaMetadataRetriever retriever = null;
+                                ParcelFileDescriptor fd = null;
+                                try {
+                                    retriever = new MediaMetadataRetriever();
+                                    if (photoEntry.isLivePhoto() && photoEntry.livePhotoVideoOffset > 0) {
+                                        final File file = new File(photoEntry.path);
+                                        fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+                                        retriever.setDataSource(fd.getFileDescriptor(), photoEntry.livePhotoVideoOffset, file.length() - photoEntry.livePhotoVideoOffset);
+                                    } else {
+                                        retriever.setDataSource(photoEntry.path);
+                                    }
+                                    photoEntry.videoOrientation = Integer.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+                                } catch (Exception e) {
+                                    photoEntry.videoOrientation = 0;
+                                    FileLog.e(e);
+                                } finally {
+                                    if (retriever != null) {
+                                        try {
+                                            retriever.release();
+                                        } catch (IOException e) {
+                                            FileLog.e(e);
+                                        }
+                                    }
+                                    if (fd != null) {
+                                        try {
+                                            fd.close();
+                                        } catch (IOException e) {
+                                            FileLog.e(e);
+                                        }
+                                    }
+                                }
+                            }
+                            orientation = photoEntry.videoOrientation;
+                        }
+                        if (orientation / 90 % 2 != 0) {
+                            int _w = w;
+                            w = h;
+                            h = _w;
+                        }
+                        if (photoEntry.isLivePhoto()) {
+                            msg.media = new TLRPC.TL_messageMediaPhoto();
+                            msg.media.live_photo = true;
+                            msg.media.photo = new TLRPC.TL_photo();
+                            TLRPC.TL_photoSize photoSize = new TLRPC.TL_photoSize();
+                            photoSize.w = w;
+                            photoSize.h = h;
+                            photoSize.location = new TLRPC.TL_fileLocationToBeDeprecated();
+                            msg.media.photo.sizes.add(photoSize);
+                            msg.media.document = new TLRPC.TL_document();
+                            msg.media.document.mime_type = MimeTypeMap.getSingleton().getExtensionFromMimeType(msg.attachPath);
+                            TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
+                            attr.w = w;
+                            attr.h = h;
+                            attr.duration = photoEntry.duration;
+                            msg.media.document.attributes.add(attr);
+                        } else if (photoEntry.isVideo) {
+                            msg.media = new TLRPC.TL_messageMediaDocument();
+                            msg.media.document = new TLRPC.TL_document();
+                            msg.media.document.mime_type = MimeTypeMap.getSingleton().getExtensionFromMimeType(msg.attachPath);
+                            TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
+                            attr.w = w;
+                            attr.h = h;
+                            attr.duration = photoEntry.duration;
+                            msg.media.document.attributes.add(attr);
+                        } else {
+                            msg.media = new TLRPC.TL_messageMediaPhoto();
+                            msg.media.photo = new TLRPC.TL_photo();
+                            TLRPC.TL_photoSize photoSize = new TLRPC.TL_photoSize();
+                            photoSize.w = w;
+                            photoSize.h = h;
+                            photoSize.location = new TLRPC.TL_fileLocationToBeDeprecated();
+                            msg.media.photo.sizes.add(photoSize);
+                        }
+                        msg.media.spoiler = photoEntry.hasSpoiler;
+                        msg.message = photoEntry.caption == null ? "" : photoEntry.caption.toString();
+                        if (TextUtils.isEmpty(msg.message) && i == 0 && a == 0) {
+                            CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
+                            MessageObject.addLinks(true, message[0]);
+                            msg.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+                            msg.message = message[0].toString();
+                        }
+                        if (i == 0 && replyMessage != null && !replyMessage.isTopicMainMessage) {
+                            TLRPC.TL_messageReplyHeader reply_to = new TLRPC.TL_messageReplyHeader();
+                            if (replyTopMessage != null) {
+                                reply_to.flags |= 2;
+                                reply_to.reply_to_top_id = replyTopMessage.getId();
+                            }
+                            reply_to.flags |= 16;
+                            reply_to.reply_to_msg_id = replyMessage.getId();
+                            msg.reply_to = reply_to;
+                        }
+                        MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
+                        if (i == 0 && replyMessage != null && !replyMessage.isTopicMainMessage) {
+                            messageObject.replyMessageObject = replyMessage;
+                        }
+                        messageObject.sendPreviewEntry = photoEntry;
+                        messageObject.sendPreview = true;
+                        messageObject.notime = true;
+                        messageObject.isOutOwnerCached = true;
+                        hasMessageToEffect = true;
+                        messageObjects.add(messageObject);
+                        if (messageWithCaption == null && !TextUtils.isEmpty(msg.message)) {
+                            messageWithCaption = messageObject;
+                        }
+                        canHaveStars = true;
+                    }
+                }
+            }
+        } else {
+            if (currentAttachLayout == contactsLayout) {
+                if (!TextUtils.isEmpty(getCommentView().getText())) {
+                    hasMessageToEffect = true;
+                    TLRPC.TL_message msg = new TLRPC.TL_message();
+                    msg.id = id++;
+                    msg.out = true;
+                    msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
+                    msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
+                    CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
+                    MessageObject.addLinks(true, message[0]);
+                    msg.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+                    msg.message = message[0].toString();
+                    MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
+                    messageObject.sendPreview = true;
+                    messageObject.notime = true;
+                    messageObject.isOutOwnerCached = true;
+                    messageObjects.add(messageObject);
+                }
+                ArrayList<TLRPC.User> users = contactsLayout.getSelected();
+                for (int i = 0; i < users.size(); ++i) {
+                    TLRPC.User contact = users.get(i);
+                    hasMessageToEffect = true;
+                    TLRPC.TL_message msg = new TLRPC.TL_message();
+                    msg.id = id++;
+                    msg.out = true;
+                    msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
+                    msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
+                    msg.media = new TLRPC.TL_messageMediaContact();
+                    msg.media.phone_number = contact.phone;
+                    msg.media.first_name = contact.first_name;
+                    msg.media.last_name = contact.last_name;
+                    if (!contact.restriction_reason.isEmpty() && contact.restriction_reason.get(0).text.startsWith("BEGIN:VCARD")) {
+                        msg.media.vcard = contact.restriction_reason.get(0).text;
+                    } else {
+                        msg.media.vcard = "";
+                    }
+                    msg.media.user_id = contact.id;
+                    MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
+                    messageObject.sendPreview = true;
+                    messageObject.notime = true;
+                    messageObject.isOutOwnerCached = true;
+                    messageObjects.add(messageObject);
+                }
+            } else if (currentAttachLayout == documentLayout) {
+                for (int i = 0; i < documentLayout.selectedFilesOrder.size(); ++i) {
+                    final String path = documentLayout.selectedFilesOrder.get(i);
+                    if (path == null) continue;
+                    int index = path.lastIndexOf(File.separator);
+                    String filename = index < 0 ? path : path.substring(index + 1);
+                    if (TextUtils.isEmpty(filename)) continue;
+                    TLRPC.TL_message msg = new TLRPC.TL_message();
+                    msg.id = id++;
+                    msg.out = true;
+                    msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
+                    msg.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
+                    msg.media = new TLRPC.TL_messageMediaDocument();
+                    msg.attachPath = path;
+                    msg.media.document = new TLRPC.TL_document();
+                    msg.media.document.file_name = filename;
+                    msg.media.document.size = new File(path).length();
+                    if (TextUtils.isEmpty(msg.message) && i == 0) {
+                        CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
+                        msg.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+                        msg.message = message[0].toString();
+                    }
+                    MessageObject messageObject = new MessageObject(currentAccount, msg, true, false);
+                    messageObject.attachPathExists = true;
+                    messageObject.sendPreview = true;
+                    messageObject.notime = true;
+                    messageObject.isOutOwnerCached = true;
+                    messageObjects.add(messageObject);
+                    hasMessageToEffect = true;
+                    if (i == 0 && messageWithCaption == null && !TextUtils.isEmpty(msg.message)) {
+                        messageWithCaption = messageObject;
+                    }
+                }
+            } else if (currentAttachLayout == audioLayout) {
+                hasMessageToEffect = true;
+                messageObjects.addAll(audioLayout.getSelected());
+                if (!messageObjects.isEmpty()) {
+                    MessageObject firstMessageObject = messageObjects.get(0);
+                    CharSequence[] message = new CharSequence[]{ getCommentView().getText() };
+                    MessageObject.addLinks(true, message[0]);
+                    firstMessageObject.messageOwner.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+                    firstMessageObject.messageOwner.message = message[0].toString();
+                    if (!TextUtils.isEmpty(firstMessageObject.messageOwner.message)) {
+                        messageWithCaption = firstMessageObject;
+                        firstMessageObject.generateCaption();
+                    }
+                }
+                if (messageObjects.size() > 1) {
+                    for (int i = 0; i < Math.ceil(messageObjects.size() / 10f); ++i) {
+                        int count = Math.min(10, messageObjects.size() - (i * 10));
+                        long group_id = Utilities.random.nextLong();
+                        for (int a = 0; a < count; a++) {
+                            final int j = i * 10 + a;
+                            if (j >= messageObjects.size()) {
+                                continue;
+                            }
+                            messageObjects.get(j).messageOwner.grouped_id = group_id;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (messageObjects.isEmpty()) {
+            messageSendPreview = null;
+            return false;
+        }
+
+        ItemOptions options = ItemOptions.makeOptions(containerView, resourcesProvider, writeButton);
+        if (messageWithCaption != null && (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout)) {
+            MessagePreviewView.ToggleButton button = new MessagePreviewView.ToggleButton(
+                context,
+                R.raw.position_below, getString(R.string.CaptionAbove),
+                R.raw.position_above, getString(R.string.CaptionBelow),
+                resourcesProvider
+            );
+            final MessageObject msg = messageWithCaption;
+            button.setState(!(msg.messageOwner.invert_media = captionAbove), false);
+            button.setOnClickListener(v -> {
+                setCaptionAbove(!captionAbove);
+                msg.messageOwner.invert_media = captionAbove;
+                button.setState(!captionAbove, true);
+                messageSendPreview.changeMessage(msg);
+                if (photoLayout != null && photoLayout.captionItem != null) {
+                    photoLayout.captionItem.setState(!captionAbove, true);
+                }
+                messageSendPreview.scrollTo(!captionAbove);
+            });
+            options.addView(button);
+            if (!editOnly && editingMessageObject == null) {
+                options.addGap();
+            }
+        }
+        final boolean self = UserObject.isUserSelf(user);
+        if (!editOnly && editingMessageObject == null && (chatActivity == null || !ChatObject.isMonoForum(chatActivity.getCurrentChat())) && ((chatActivity != null && chatActivity.canScheduleMessage()) || currentAttachLayout.canScheduleMessages())) {
+            final long finalDialogId = dialogId;
+            options.add(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () -> {
+                trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), finalDialogId, (notify, scheduleDate, scheduleRepeatPeriod) -> {
+                    final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
+                    writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
+                    boolean shownDialog = false;
+                    if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
+                        shownDialog = sendPressed(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove());
+                    } else {
+                        if (!currentAttachLayout.sendSelectedItems(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove())) {
+                            dismiss();
+                        }
+                    }
+                    if (messageSendPreview != null) {
+                        messageSendPreview.dismiss(!shownDialog);
+                        messageSendPreview = null;
+                    }
+                }, resourcesProvider));
+            });
+        }
+        if (!editOnly && (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) && currentAttachLayout.getSelectedItemsCount() == 1 && chatActivity != null && ChatObject.isMonoForum(chatActivity.getCurrentChat())) {
+            final ChatActivity finalChatActivity = chatActivity;
+            final long finalDialogId1 = dialogId;
+            options.add(R.drawable.input_suggest_paid_24, getString(R.string.PostSuggestionsSendWithOffer), () -> {
+                new MessageSuggestionOfferSheet(getContext(), currentAccount, finalDialogId1,
+                        finalChatActivity.messageSuggestionParams != null ? finalChatActivity.messageSuggestionParams: MessageSuggestionParams.empty(),
+                        finalChatActivity, resourcesProvider, MessageSuggestionOfferSheet.MODE_INPUT, (params) -> {
+
+                    finalChatActivity.messageSuggestionParams = params;
+                    final boolean shownDialog = sendPressed(true, 0, 0, effectId, isCaptionAbove());
+                    if (messageSendPreview != null) {
+                        messageSendPreview.dismiss(!shownDialog);
+                        messageSendPreview = null;
+                    }
+                }).show();
+            });
+        }
+        if (!editOnly && editingMessageObject == null && !self) {
+            options.add(R.drawable.input_notify_off, getString(R.string.SendWithoutSound), () -> {
+                final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
+                writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
+                boolean shownDialog = false;
+                if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
+                    shownDialog = sendPressed(false, 0, 0, effectId, isCaptionAbove());
+                } else {
+                    if (!currentAttachLayout.sendSelectedItems(false, 0, 0, effectId, isCaptionAbove())) {
+                        dismiss();
+                    }
+                }
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(!shownDialog);
+                    messageSendPreview = null;
+                }
+            });
+        }
+        if (editingMessageObject == null && canHaveStars && chatActivity != null && ChatObject.isChannelAndNotMegaGroup(chatActivity.getCurrentChat()) && chatActivity.getCurrentChatInfo() != null && chatActivity.getCurrentChatInfo().paid_media_allowed) {
+            ActionBarMenuSubItem item = options.add(R.drawable.menu_feature_paid, getString(R.string.PaidMediaButton), null).getLast();
+            item.setOnClickListener(v -> {
+                if (photoLayout == null) return;
+                StarsIntroActivity.showMediaPriceSheet(context, photoLayout.getStarsPrice(), true, (amount, done) -> {
+                    done.run();
+                    photoLayout.setStarsPrice(amount);
+                    if (amount != null && amount > 0) {
+                        item.setText(getString(R.string.PaidMediaPriceButton));
+                        item.setSubtext(formatPluralString("Stars", (int) (long) amount));
+                        messageSendPreview.setStars(amount);
+                    } else {
+                        item.setText(getString(R.string.PaidMediaButton));
+                        item.setSubtext(null);
+                        messageSendPreview.setStars(0);
+                    }
+                }, resourcesProvider);
+            });
+            long amount = photoLayout.getStarsPrice();
+            if (amount > 0) {
+                item.setText(getString(R.string.PaidMediaPriceButton));
+                item.setSubtext(formatPluralString("Stars", (int) amount));
+            } else {
+                item.setText(getString(R.string.PaidMediaButton));
+                item.setSubtext(null);
+            }
+            messageSendPreview.setStars(amount);
+        }
+        if (options.getItemsCount() > 0) {
+            options.setupSelectors();
+            messageSendPreview.setItemOptions(options);
+        }
+
+        messageSendPreview.setMessageObjects(messageObjects);
+        if (editingMessageObject == null && dialogId >= 0 && hasMessageToEffect) {
+            messageSendPreview.allowEffectSelector(parentFragment);
+            messageSendPreview.setEffectId(effectId);
+        }
+
+        messageSendPreview.show();
+
+        try {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignored) {}
+
+        return true;
+    }
+
     public void updatePhotoPreview(boolean show) {
+        if (show && currentAttachLayout == photoLayout && usesUnifiedMediaSheet(photoLayout)) {
+            openOriGramSendPreview(true, oriGramGalleryHeaderCount);
+            return;
+        }
         if (show) {
             if (!canOpenPreview) {
                 return;
@@ -9092,7 +9108,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 oriGramGalleryHeaderCount.setContentDescription(selectedTextView != null
                         ? selectedTextView.getText() : countText);
-                oriGramGalleryHeaderCount.setClickable(canOpenPreview);
+                oriGramGalleryHeaderCount.setClickable(true);
                 oriGramGalleryHeaderCount.setTextColor(getThemedColor(forceDarkTheme
                         ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack));
             }

@@ -129,6 +129,17 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     private Utilities.Callback<Canvas> drawEditTextBackground;
     private ChatActivityEnterView.SendButton anchorSendButton;
     private ChatActivityEnterView.SendButton sendButton;
+    private boolean editOnly;
+
+    /** Keep the existing layout anchor, but do not expose a sending action. */
+    public void setEditOnly(boolean editOnly) {
+        this.editOnly = editOnly;
+        if (sendButton != null) {
+            sendButton.setVisibility(editOnly ? View.INVISIBLE : View.VISIBLE);
+            sendButton.setEnabled(!editOnly);
+            sendButton.setClickable(!editOnly);
+        }
+    }
     private int sendButtonWidth, sendButtonRight;
     private View optionsView;
     private EmojiAnimationsOverlay effectOverlay;
@@ -397,6 +408,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                         setAnchorHidden(true, 1f);
                         firstOpenFrame2 = false;
                     }
+                    if (!editOnly) {
                     canvas.save();
                     canvas.translate(
                         AndroidUtilities.lerp(sendButtonInitialPosition[0] - (sendButton.getWidth() - sendButton.width(sendButton.getHeight())) + dp(6), sendButton.getX(), openProgress),
@@ -410,6 +422,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                         canvas.restore();
                     }
                     canvas.restore();
+                    }
                 }
                 super.dispatchDraw(canvas);
                 if (cameraRect != null) {
@@ -1319,7 +1332,10 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         this.sendButton.setScaleY(anchorSendButton.getScaleY());
         this.anchorSendButton.copyTo(this.sendButton);
         this.sendButton.open.set(sendButton.open.get(), true);
-        this.sendButton.setOnClickListener(onClick);
+        this.sendButton.setOnClickListener(editOnly ? null : onClick);
+        this.sendButton.setEnabled(!editOnly);
+        this.sendButton.setClickable(!editOnly);
+        this.sendButton.setVisibility(editOnly ? View.INVISIBLE : View.VISIBLE);
         containerView.addView(this.sendButton, new ViewGroup.LayoutParams(sendButton.getWidth(), sendButton.getHeight()));
         sendButtonWidth = anchorSendButton.width(sendButton.getHeight());
         anchorPosition(sendButtonInitialPosition);
