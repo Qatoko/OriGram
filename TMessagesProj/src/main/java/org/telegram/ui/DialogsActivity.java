@@ -664,6 +664,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean floatingForceVisible;
 
     private boolean checkPermission = true;
+    private static boolean miuiLockscreenWarningShown;
+    private static boolean fsiLockscreenWarningShown;
 
     private int currentConnectionState;
 
@@ -7402,9 +7404,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         listViews.moved();
     }
 
-    private void showLockscreenPermissionSheet(int messageRes, String preference, Runnable openSettings) {
+    private boolean showLockscreenPermissionSheet(int messageRes, Runnable openSettings) {
         Activity activity = getParentActivity();
-        if (activity == null) return;
+        if (activity == null) return false;
 
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -7425,9 +7427,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         content.addView(settings, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
         final long[] actionsUnlockAt = {Long.MAX_VALUE};
-        final boolean[] openingSettings = {false};
-        Runnable hideWarning = () -> MessagesController.getGlobalNotificationsSettings()
-                .edit().putBoolean(preference, true).apply();
         BottomSheet sheet = new BottomSheet(activity, false, getResourceProvider()) {
             private boolean guardActive() {
                 return android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0];
@@ -7447,22 +7446,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 // A gesture begun during opening stays blocked even if its UP is later.
                 if (event.getDownTime() < actionsUnlockAt[0]) return true;
-                boolean wasDismissed = isDismissed();
-                boolean handled = super.dispatchTouchEvent(event);
-                if (!wasDismissed && isDismissed() && !openingSettings[0]) {
-                    hideWarning.run();
-                }
-                return handled;
+                return super.dispatchTouchEvent(event);
             }
 
             @Override
             public void onBackPressed() {
                 if (guardActive()) return;
-                boolean wasDismissed = isDismissed();
                 super.onBackPressed();
-                if (!wasDismissed && isDismissed() && !openingSettings[0]) {
-                    hideWarning.run();
-                }
             }
         };
         sheet.setCustomView(content);
@@ -7472,7 +7462,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
         settings.setOnClickListener(v -> {
             if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
-            openingSettings[0] = true;
             sheet.dismiss();
             openSettings.run();
         });
@@ -7486,6 +7475,52 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     sheet.setCanceledOnTouchOutside(true);
                 }
             }, 1500L);
+            return true;
+        }
+        return false;
+    }
+
+    private void maybeShowLockscreenPermissionSheet() {
+        if (isPaused || onlySelect || folderId != 0 || communityId != 0 ||
+                getParentActivity() == null || (!afterSignup && getUserConfig().unacceptedTermsOfService != null)) {
+            return;
+        }
+        Dialog visible = getVisibleDialog();
+        if (visible != null && visible.isShowing()) return;
+
+        if (!miuiLockscreenWarningShown && XiaomiUtilities.isMIUI() &&
+                !XiaomiUtilities.isCustomPermissionGranted(XiaomiUtilities.OP_SHOW_WHEN_LOCKED)) {
+            miuiLockscreenWarningShown = showLockscreenPermissionSheet(R.string.PermissionXiaomiLockscreen, () -> {
+                Intent intent = XiaomiUtilities.getPermissionManagerIntent();
+                if (intent != null) {
+                    try {
+                        getParentActivity().startActivity(intent);
+                    } catch (Exception x) {
+                        try {
+                            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
+                            getParentActivity().startActivity(intent);
+                        } catch (Exception xx) {
+                            FileLog.e(xx);
+                        }
+                    }
+                }
+            });
+            if (miuiLockscreenWarningShown) return;
+        }
+        if (!fsiLockscreenWarningShown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            NotificationManager notificationManager = (NotificationManager) getParentActivity().getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager != null && !notificationManager.canUseFullScreenIntent()) {
+                fsiLockscreenWarningShown = showLockscreenPermissionSheet(R.string.PermissionFSILockscreen, () -> {
+                    Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                    intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
+                    try {
+                        getParentActivity().startActivity(intent);
+                    } catch (Exception x) {
+                        FileLog.e(x);
+                    }
+                });
+            }
         }
     }
 
@@ -7533,7 +7568,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else {
             tosAccepted = true;
         }
-        final NotificationManager notificationManager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         if (tosAccepted && folderId == 0 && communityId == 0 && checkPermission && !onlySelect && Build.VERSION.SDK_INT >= 23) {
             Activity activity = getParentActivity();
             if (activity != null) {
@@ -7576,48 +7610,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         } else {
                             askForPermissons(true);
                         }
+                    } else {
+                        maybeShowLockscreenPermissionSheet();
                     }
                 }, afterSignup && (hasNotContactsPermission || hasNotNotificationsPermission) ? 4000 : 0);
             }
-        } else if (!onlySelect && folderId == 0 && communityId == 0 && XiaomiUtilities.isMIUI() && !XiaomiUtilities.isCustomPermissionGranted(XiaomiUtilities.OP_SHOW_WHEN_LOCKED)) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            if (!MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutMiuiLockscreen", false)) {
-                showLockscreenPermissionSheet(R.string.PermissionXiaomiLockscreen, "askedAboutMiuiLockscreen", () -> {
-                        Intent intent = XiaomiUtilities.getPermissionManagerIntent();
-                        if (intent != null) {
-                            try {
-                                getParentActivity().startActivity(intent);
-                            } catch (Exception x) {
-                                try {
-                                    intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                                    intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                                    getParentActivity().startActivity(intent);
-                                } catch (Exception xx) {
-                                    FileLog.e(xx);
-                                }
-                            }
-                        }
-                });
-            }
-        } else if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !notificationManager.canUseFullScreenIntent()) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            if (!MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutFSILockscreen", false)) {
-                showLockscreenPermissionSheet(R.string.PermissionFSILockscreen, "askedAboutFSILockscreen", () -> {
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
-                        intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                        if (intent != null) {
-                            try {
-                                getParentActivity().startActivity(intent);
-                            } catch (Exception x) {
-                                FileLog.e(x);
-                            }
-                        }
-                });
-            }
+        } else {
+            maybeShowLockscreenPermissionSheet();
         }
         showFiltersHint();
         if (viewPages != null) {
@@ -11040,6 +11039,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 askingForPermissions = false;
                 showFiltersHint();
             }
+            AndroidUtilities.runOnUIThread(this::maybeShowLockscreenPermissionSheet);
             return;
         }
         String[] items = permissons.toArray(new String[0]);
@@ -11099,6 +11099,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 askingForPermissions = false;
                 showFiltersHint();
             }
+            AndroidUtilities.runOnUIThread(this::maybeShowLockscreenPermissionSheet);
         } else if (requestCode == 4) {
             boolean allGranted = true;
             for (int a = 0; a < grantResults.length; a++) {
