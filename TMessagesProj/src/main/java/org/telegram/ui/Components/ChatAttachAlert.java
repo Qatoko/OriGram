@@ -847,7 +847,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         /** The back button's icon, 0 for the back arrow. */
         public int backIcon;
         /** The gallery's pill buttons, the pickers' search and options. */
-        public boolean more, motion, search, options;
+        public boolean more, motion, search, options, camera;
         /** A done button ("Create" of the poll), shown in both states; doneEnabled: it can be done. */
         public boolean done, doneEnabled;
         public CharSequence doneText;
@@ -1494,6 +1494,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** The ⋮ and the live photos buttons of the gallery in the header's pill, their floating copies are under it. */
     private SimpleActionBarMenuItem headerMoreItem, headerMotionItem;
     private SimpleActionBarMenuItem headerSearchItem, headerOptionsItem;
+    private boolean appliedHeaderCamera;
     private static final int HEADER_MORE = -100, HEADER_MOTION = -101, HEADER_SEARCH = -102, HEADER_OPTIONS = -103, HEADER_DONE = 40;
     // private View actionBarShadow;
     private AnimatorSet actionBarAnimation;
@@ -2364,7 +2365,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == HEADER_MORE) {
+                if (id == -1 && appliedHeaderCamera) {
+                    if (currentAttachLayout == photoLayout && nextAttachLayout == null && photoLayout != null) photoLayout.openCameraFromHeader();
+                } else if (id == HEADER_MORE) {
                     simpleActionBar.openMenu(headerMoreItem, selectedMenuItem);
                 } else if (id == HEADER_MOTION) {
                     motionItem.callOnClick();
@@ -4458,7 +4461,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 .show();
     }
 
-    private boolean isOriGramChatAttachment() {
+    boolean isOriGramChatAttachment() {
         return baseFragment instanceof ChatActivity && avatarPicker == 0
                 && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
     }
@@ -6086,6 +6089,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == 18 && photoLayout != null) {
+            photoLayout.onHeaderCameraPermissionResult(grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
         if (requestCode == BasePermissionsActivity.REQUEST_CODE_ATTACH_CONTACT && grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             openContactsLayout();
         }
@@ -7852,7 +7858,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final boolean locationHeader = owner == locationLayout;
         // Keep the search layout's left inset stable while its field animates.
-        final int backIcon = spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
+        final int backIcon = spec.camera ? R.drawable.camera : spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
+        appliedHeaderCamera = spec.camera;
+        simpleActionBar.setFlatSheetBackButtonVisible(spec.camera);
+        simpleActionBar.getBackButton().setContentDescription(getString(spec.camera ? R.string.AccDescrInstantCamera : R.string.AccDescrGoBack));
         if (backIcon != appliedBackIcon || locationHeader && ownerChanged) {
             if (backIcon != 0 && appliedBackIcon != 0 && animated) {
                 simpleActionBar.setBackButtonImageAnimated(backIcon);
@@ -7924,7 +7933,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
             final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
-            final float backAlpha = locationHeader ? simpleActionBar.getSearchFactor()
+            final float backAlpha = appliedHeaderCamera ? 1f : locationHeader ? simpleActionBar.getSearchFactor()
                     : usesUnifiedMediaSheet(appliedSpecOwner) ? 0f : m.pin;
             if (back.getAlpha() != backAlpha) {
                 back.setAlpha(backAlpha);
@@ -7960,6 +7969,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         }
         final boolean photo = !preview && photoLayout != null;
+        spec.camera = photo && photoLayout.hasHeaderCamera() && (photosEnabled || videosEnabled);
         if (photo && usesUnifiedMediaSheet(photoLayout) && !menuShowed) {
             final CharSequence choose = org.telegram.messenger.OriGramSettingsStrings.ogText("choose_media");
             spec.halfTitle = TextUtils.equals(spec.title, getString(R.string.ChatGallery)) || TextUtils.isEmpty(spec.title)

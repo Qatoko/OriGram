@@ -104,6 +104,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private View leftGlassAnchor;
     private boolean opaqueButtonBackgrounds;
     private boolean flatSheetHeader;
+    private boolean flatSheetBackButtonVisible;
+
+    public void setFlatSheetBackButtonVisible(boolean visible) {
+        if (flatSheetBackButtonVisible == visible) return;
+        flatSheetBackButtonVisible = visible;
+        applyFactors();
+    }
 
     /** A sheet with one shared surface instead of separate idle glass capsules. */
     public void setFlatSheetHeader(boolean flat) {
@@ -2090,7 +2097,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             searchLayout.setTranslationX(Math.max(0, menuPillRect.left - getSearchPillLeft()));
         }
         if (hasBackButton()) {
-            final float backAlpha = flatSheetHeader ? s : 1f;
+            final float backAlpha = flatSheetHeader && !flatSheetBackButtonVisible ? s : 1f;
             backButton.setVisibility(backAlpha > 0f ? VISIBLE : INVISIBLE);
             backButton.setAlpha(backAlpha);
             backButton.setScaleX(1f);
