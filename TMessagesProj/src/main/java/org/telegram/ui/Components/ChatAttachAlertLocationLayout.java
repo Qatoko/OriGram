@@ -1562,6 +1562,12 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         updateClipView();
     }
 
+    float getCompactCardsRestTop() {
+        if (listView == null || listView.getMeasuredHeight() <= 0) return Float.MAX_VALUE;
+        final int cards = cardsHeight >= 0 ? cardsHeight : buttonsHeight();
+        return getY() + listView.getY() + listView.getMeasuredHeight() - getBottomInset() - cards;
+    }
+
     private void updateClipView() {
         if (mapView == null || mapViewClip == null) {
             return;
@@ -1570,7 +1576,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         final int top = holder != null ? holder.itemView.getTop() : -mapViewClip.getMeasuredHeight();
         // the cards stay at the bottom of the sheet, over the tabs while they are there
         final int cards = cardsHeight >= 0 ? cardsHeight : buttonsHeight();
-        cardsTop = listView.getMeasuredHeight() - getBottomInset() - cards;
+        cardsTop = listView.getMeasuredHeight() - getBottomInset() - cards
+                + (parentAlert.isOriGramChatAttachment() ? parentAlert.getCompactBottomPanelOffset() : 0);
         if (holder != null) {
             final int shift = cardsTop - holder.itemView.getBottom();
             for (int i = 0, count = listView.getChildCount(); i < count; i++) {
@@ -1594,7 +1601,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (searchListView != null) {
             searchListView.setTranslationY(Math.max(0, metrics.sheetTop - metrics.insetTop));
         }
-        positionMap();
+        updateClipView();
     }
 
     /**

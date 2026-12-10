@@ -343,6 +343,27 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     private void openPendingCamera() {
         if (!openCameraWhenReady) return;
+        if (hasHeaderCamera()) {
+            if (parentAlert.destroyed || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this) {
+                openCameraWhenReady = false;
+                return;
+            }
+            if (!cameraPreviewCanRun()) return; // CameraController may still be discovering cameras.
+            if (cameraView == null) {
+                showCamera();
+                return;
+            }
+            openCameraWhenReady = false;
+            AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
+            // A TextureView hidden outside the sheet cannot reliably deliver its first frame.
+            // Expand the camera now, and let its existing session callback enable the controls.
+            openCamera(false);
+            if (cameraView != null) {
+                cameraView.setAlpha(1f);
+                cameraView.setEnabled(true);
+            }
+            return;
+        }
         if (!cameraPreviewCanRun()) {
             openCameraWhenReady = false;
             return;
@@ -350,15 +371,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (cameraView != null && cameraView.isInited() && cameraInitAnimation == null) {
             openCameraWhenReady = false;
             AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
-            if (hasHeaderCamera()) {
-                openCamera(false);
-                if (cameraView != null) {
-                    cameraView.setAlpha(1f);
-                    cameraView.setEnabled(true);
-                }
-            } else {
-                openCamera(true);
-            }
+            openCamera(true);
         }
     }
 
@@ -1784,7 +1797,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (offscreenCameraPolicy() && (cameraView == null || !cameraView.isInited() || cameraInitAnimation != null)) {
                 openCameraWhenReady = true;
                 AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
-                AndroidUtilities.runOnUIThread(expirePendingCameraOpen, 4000);
+                AndroidUtilities.runOnUIThread(expirePendingCameraOpen, hasHeaderCamera() ? 10000 : 4000);
                 checkCamera(true);
                 if (cameraView != null) cameraView.initTexture();
                 openPendingCamera();
@@ -2777,7 +2790,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             adapter.notifyDataSetChanged();
         }
         if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && (hasHeaderCamera() || parentAlert.getBackDrawable().getAlpha() != 0) && !cameraOpened) {
-            if (offscreenCameraPolicy()) {
+            if (hasHeaderCamera() && openCameraWhenReady) {
+                openPendingCamera();
+            } else if (offscreenCameraPolicy()) {
                 updateCameraPreviewVisibility();
             } else {
                 showCamera();
@@ -3156,16 +3171,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
             });
 
-            cameraView.setAlpha(hasHeaderCamera() && !cameraOpened ? 0f : mediaEnabled ? 1.0f : 0.2f);
-            cameraView.setEnabled(mediaEnabled && (!hasHeaderCamera() || cameraOpened));
+            cameraView.setAlpha(mediaEnabled ? 1.0f : 0.2f);
+            cameraView.setEnabled(mediaEnabled);
             if (openCameraWhenReady) cameraView.initTexture();
             if (isHidden) {
                 cameraView.setVisibility(GONE);
 
             }
-            if (cameraOpened) {
-
-            } else {
+            if (!cameraOpened && !hasHeaderCamera()) {
                 checkCameraViewPosition();
             }
             if (gridView != null) {
@@ -3178,8 +3191,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             cameraZoom = 0.0f;
         }
         if (!cameraOpened) {
-            cameraView.setTranslationX(cameraViewLocation[0]);
-            // cameraView.setTranslationY(cameraViewLocation[1]);
+            if (hasHeaderCamera() && openCameraWhenReady) {
+                openPendingCamera();
+            } else {
+                cameraView.setTranslationX(cameraViewLocation[0]);
+                // cameraView.setTranslationY(cameraViewLocation[1]);
+            }
         }
     }
 

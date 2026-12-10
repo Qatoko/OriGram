@@ -4468,12 +4468,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean oriGramClosingHeaderMenuGesture;
     private final int[] oriGramMenuTouchOrigin = new int[2];
+    private boolean oriGramClosingChatMenuGesture;
 
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             oriGramClosingHeaderMenuGesture = false;
+            oriGramClosingChatMenuGesture = false;
             if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
                 container.getLocationOnScreen(oriGramMenuTouchOrigin);
                 if (isTouchOutsideSheet(event.getRawX() - oriGramMenuTouchOrigin[0],
@@ -4486,6 +4488,31 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramClosingHeaderMenuGesture) {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 oriGramClosingHeaderMenuGesture = false;
+            }
+            return true;
+        }
+        // A message popup belongs to a different window. Activity.dispatchTouchEvent
+        // does not generate its normal outside-touch notification.
+        if (action == MotionEvent.ACTION_DOWN && isOriGramChatAttachment()
+                && baseFragment instanceof ChatActivity
+                && (currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))) {
+            final ChatActivity chat = (ChatActivity) baseFragment;
+            if (chat.scrimPopupWindow != null && chat.scrimPopupWindow.isShowing()) {
+                final View popup = chat.scrimPopupWindow.getContentView();
+                if (popup != null) {
+                    popup.getLocationOnScreen(oriGramMenuTouchOrigin);
+                    final float x = event.getRawX() - oriGramMenuTouchOrigin[0];
+                    final float y = event.getRawY() - oriGramMenuTouchOrigin[1];
+                    if (x < 0 || y < 0 || x >= popup.getWidth() || y >= popup.getHeight()) {
+                        oriGramClosingChatMenuGesture = true;
+                        chat.closeMenu();
+                    }
+                }
+            }
+        }
+        if (oriGramClosingChatMenuGesture) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                oriGramClosingChatMenuGesture = false;
             }
             return true;
         }
@@ -7097,6 +7124,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ? sheetBackgroundColor | 0xff000000 : sheetBackgroundColor;
         m.backgroundOpaque = Color.alpha(m.backgroundColor) == 255 && !inBubbleMode;
         updateCompactBottomPanels(m);
+        m.put(compactBottomPanelOffset);
         computeSheetPanels(m);
         if (m.commit(currentAttachLayout, nextAttachLayout)) {
             applyingMetrics = true;
@@ -7624,6 +7652,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private int compactBottomPanelOffset;
+
+    int getCompactBottomPanelOffset() {
+        return compactBottomPanelOffset;
+    }
+
     private boolean closingBelowAttachmentMinimum;
 
     private boolean isManualChatAttachment() {
@@ -7639,9 +7672,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (isManualChatAttachment()) {
             final float headerBottom = m.sheetTop + dp(11) + m.headerRowHeight;
             final float tabsTop = m.containerHeight - m.insetBottom - dp(70);
-            final float progress = Math.max(0f, Math.min(1f, (headerBottom - tabsTop + dp(44)) / dp(44)));
+            final float groupTop = currentAttachLayout == locationLayout && locationLayout != null
+                    ? Math.min(tabsTop, locationLayout.getCompactCardsRestTop()) : tabsTop;
+            final float progress = Math.max(0f, Math.min(1f, (headerBottom - groupTop + dp(44)) / dp(44)));
             if (progress > 0) {
-                float distance = dp(70) + m.insetBottom;
+                float distance = Math.max(dp(70) + m.insetBottom, m.containerHeight - groupTop);
                 for (View panel : panels) {
                     if (panel.getVisibility() == View.VISIBLE && panel.getAlpha() > 0f) {
                         distance = Math.max(distance, m.containerHeight - panel.getY() + compactBottomPanelOffset);
