@@ -1,5 +1,6 @@
 {
   "en": {
+    "auto_theme_swap": "Swap themes",
     "style_installed": "Installed",
     "map_style_auto": "Follow app theme",
     "map_style": "Map style",
@@ -9,6 +10,7 @@
     "choose_media": "Choose media"
   },
   "ru": {
+    "auto_theme_swap": "Поменять темы местами",
     "style_installed": "Установлен",
     "map_style_auto": "По теме приложения",
     "map_style": "Стиль карты",
@@ -18,6 +20,7 @@
     "choose_media": "Выберите медиафайлы"
   },
   "ar": {
+    "auto_theme_swap": "تبديل السمتين",
     "map_style_auto": "حسب سمة التطبيق",
     "map_style": "نمط الخريطة",
     "auto_theme_geo": "حسب الموقع",
@@ -26,6 +29,7 @@
     "choose_media": "اختر الوسائط"
   },
   "de": {
+    "auto_theme_swap": "Designs tauschen",
     "map_style_auto": "Wie App-Design",
     "map_style": "Kartenstil",
     "auto_theme_geo": "Nach Standort",
@@ -34,6 +38,7 @@
     "choose_media": "Medien auswählen"
   },
   "es": {
+    "auto_theme_swap": "Intercambiar temas",
     "map_style_auto": "Según el tema de la app",
     "map_style": "Estilo del mapa",
     "auto_theme_geo": "Por ubicación",
@@ -42,6 +47,7 @@
     "choose_media": "Selecciona archivos multimedia"
   },
   "it": {
+    "auto_theme_swap": "Scambia temi",
     "map_style_auto": "Come il tema dell’app",
     "map_style": "Stile mappa",
     "auto_theme_geo": "In base alla posizione",
@@ -50,6 +56,7 @@
     "choose_media": "Scegli i media"
   },
   "nl": {
+    "auto_theme_swap": "Thema’s omwisselen",
     "map_style_auto": "Volgens app-thema",
     "map_style": "Kaartstijl",
     "auto_theme_geo": "Op basis van locatie",
@@ -58,6 +65,7 @@
     "choose_media": "Kies media"
   },
   "pt": {
+    "auto_theme_swap": "Trocar temas",
     "map_style_auto": "Seguir tema do app",
     "map_style": "Estilo do mapa",
     "auto_theme_geo": "Por localização",
@@ -66,6 +74,7 @@
     "choose_media": "Escolha mídias"
   },
   "ko": {
+    "auto_theme_swap": "테마 서로 바꾸기",
     "map_style_auto": "앱 테마 따르기",
     "map_style": "지도 스타일",
     "auto_theme_geo": "위치 기준",
@@ -74,6 +83,7 @@
     "choose_media": "미디어 선택"
   },
   "uk": {
+    "auto_theme_swap": "Поміняти теми місцями",
     "map_style_auto": "За темою застосунку",
     "map_style": "Стиль мапи",
     "auto_theme_geo": "За геопозицією",
@@ -82,6 +92,7 @@
     "choose_media": "Виберіть медіафайли"
   },
   "fr": {
+    "auto_theme_swap": "Permuter les thèmes",
     "map_style_auto": "Suivre le thème de l’application",
     "map_style": "Style de carte",
     "auto_theme_geo": "Selon la position",
@@ -90,6 +101,7 @@
     "choose_media": "Choisissez des médias"
   },
   "tr": {
+    "auto_theme_swap": "Temaların yerini değiştir",
     "map_style_auto": "Uygulama temasını izle",
     "map_style": "Harita stili",
     "auto_theme_geo": "Konuma göre",
@@ -98,6 +110,7 @@
     "choose_media": "Medya seçin"
   },
   "fa": {
+    "auto_theme_swap": "جابه‌جایی پوسته‌ها",
     "map_style_auto": "مطابق پوسته برنامه",
     "map_style": "سبک نقشه",
     "auto_theme_geo": "بر اساس موقعیت",
@@ -106,6 +119,7 @@
     "choose_media": "رسانه را انتخاب کنید"
   },
   "he": {
+    "auto_theme_swap": "החלפת ערכות הנושא",
     "map_style_auto": "לפי ערכת הנושא של היישום",
     "map_style": "סגנון מפה",
     "auto_theme_geo": "לפי מיקום",
@@ -114,6 +128,7 @@
     "choose_media": "בחר מדיה"
   },
   "ja": {
+    "auto_theme_swap": "テーマを入れ替える",
     "map_style_auto": "アプリのテーマに合わせる",
     "map_style": "地図スタイル",
     "auto_theme_geo": "位置情報に基づく",
@@ -122,6 +137,7 @@
     "choose_media": "メディアを選択"
   },
   "zh": {
+    "auto_theme_swap": "交换主题",
     "map_style_auto": "跟随应用主题",
     "map_style": "地图样式",
     "auto_theme_geo": "按地理位置",
@@ -130,6 +146,7 @@
     "choose_media": "选择媒体"
   },
   "zh_tw": {
+    "auto_theme_swap": "交換主題",
     "map_style_auto": "跟隨應用程式主題",
     "map_style": "地圖樣式",
     "auto_theme_geo": "依地理位置",
@@ -138,6 +155,7 @@
     "choose_media": "選擇媒體"
   },
   "pl": {
+    "auto_theme_swap": "Zamień motywy",
     "map_style_auto": "Zgodnie z motywem aplikacji",
     "map_style": "Styl mapy",
     "auto_theme_geo": "Według lokalizacji",
@@ -146,6 +164,7 @@
     "choose_media": "Wybierz multimedia"
   },
   "id": {
+    "auto_theme_swap": "Tukar tema",
     "map_style_auto": "Ikuti tema aplikasi",
     "map_style": "Gaya peta",
     "auto_theme_geo": "Berdasarkan lokasi",
@@ -154,6 +173,7 @@
     "choose_media": "Pilih media"
   },
   "ms": {
+    "auto_theme_swap": "Tukar tema",
     "map_style_auto": "Ikut tema aplikasi",
     "map_style": "Gaya peta",
     "auto_theme_geo": "Mengikut lokasi",
@@ -162,6 +182,7 @@
     "choose_media": "Pilih media"
   },
   "vi": {
+    "auto_theme_swap": "Hoán đổi chủ đề",
     "map_style_auto": "Theo giao diện ứng dụng",
     "map_style": "Kiểu bản đồ",
     "auto_theme_geo": "Theo vị trí",
@@ -170,6 +191,7 @@
     "choose_media": "Chọn phương tiện"
   },
   "fi": {
+    "auto_theme_swap": "Vaihda teemojen paikat",
     "map_style_auto": "Sovelluksen teeman mukaan",
     "map_style": "Karttatyyli",
     "auto_theme_geo": "Sijainnin mukaan",
@@ -178,6 +200,7 @@
     "choose_media": "Valitse media"
   },
   "sv": {
+    "auto_theme_swap": "Byt plats på teman",
     "map_style_auto": "Följ appens tema",
     "map_style": "Kartstil",
     "auto_theme_geo": "Efter plats",
@@ -186,6 +209,7 @@
     "choose_media": "Välj media"
   },
   "cs": {
+    "auto_theme_swap": "Prohodit motivy",
     "map_style_auto": "Podle motivu aplikace",
     "map_style": "Styl mapy",
     "auto_theme_geo": "Podle polohy",
@@ -194,6 +218,7 @@
     "choose_media": "Vyberte média"
   },
   "ro": {
+    "auto_theme_swap": "Inversează temele",
     "map_style_auto": "Urmează tema aplicației",
     "map_style": "Stilul hărții",
     "auto_theme_geo": "După locație",
@@ -202,6 +227,7 @@
     "choose_media": "Alegeți fișiere media"
   },
   "uz": {
+    "auto_theme_swap": "Mavzularni almashtirish",
     "map_style_auto": "Ilova mavzusiga mos",
     "map_style": "Xarita uslubi",
     "auto_theme_geo": "Joylashuv bo‘yicha",
@@ -210,6 +236,7 @@
     "choose_media": "Mediafayllarni tanlang"
   },
   "kk": {
+    "auto_theme_swap": "Тақырыптардың орнын ауыстыру",
     "map_style_auto": "Қолданба тақырыбына сай",
     "map_style": "Карта стилі",
     "auto_theme_geo": "Геолокация бойынша",
@@ -218,6 +245,7 @@
     "choose_media": "Медиафайлдарды таңдаңыз"
   },
   "be": {
+    "auto_theme_swap": "Памяняць тэмы месцамі",
     "map_style_auto": "Паводле тэмы праграмы",
     "map_style": "Стыль карты",
     "auto_theme_geo": "Паводле геапазіцыі",
@@ -226,6 +254,7 @@
     "choose_media": "Выберыце медыяфайлы"
   },
   "ca": {
+    "auto_theme_swap": "Intercanvia els temes",
     "map_style_auto": "Segueix el tema de l’aplicació",
     "map_style": "Estil del mapa",
     "auto_theme_geo": "Segons la ubicació",
@@ -234,6 +263,7 @@
     "choose_media": "Tria fitxers multimèdia"
   },
   "hr": {
+    "auto_theme_swap": "Zamijeni teme",
     "map_style_auto": "Prema temi aplikacije",
     "map_style": "Stil karte",
     "auto_theme_geo": "Prema lokaciji",
@@ -242,6 +272,7 @@
     "choose_media": "Odaberite medije"
   },
   "fil": {
+    "auto_theme_swap": "Pagpalitin ang mga tema",
     "map_style_auto": "Sundin ang tema ng app",
     "map_style": "Estilo ng mapa",
     "auto_theme_geo": "Ayon sa lokasyon",
@@ -250,6 +281,7 @@
     "choose_media": "Pumili ng media"
   },
   "hu": {
+    "auto_theme_swap": "Témák felcserélése",
     "map_style_auto": "Az alkalmazás témája szerint",
     "map_style": "Térképstílus",
     "auto_theme_geo": "Helyzet alapján",
@@ -258,6 +290,7 @@
     "choose_media": "Média kiválasztása"
   },
   "ga": {
+    "auto_theme_swap": "Malartaigh na téamaí",
     "map_style_auto": "Lean téama an aip",
     "map_style": "Stíl léarscáile",
     "auto_theme_geo": "De réir suímh",
@@ -266,6 +299,7 @@
     "choose_media": "Roghnaigh meáin"
   },
   "nb": {
+    "auto_theme_swap": "Bytt om temaene",
     "map_style_auto": "Følg appens tema",
     "map_style": "Kartstil",
     "auto_theme_geo": "Etter posisjon",
@@ -274,6 +308,7 @@
     "choose_media": "Velg medier"
   },
   "sr": {
+    "auto_theme_swap": "Замени теме",
     "map_style_auto": "Према теми апликације",
     "map_style": "Стил мапе",
     "auto_theme_geo": "Према локацији",
@@ -282,6 +317,7 @@
     "choose_media": "Изаберите медије"
   },
   "sk": {
+    "auto_theme_swap": "Vymeniť motívy",
     "map_style_auto": "Podľa motívu aplikácie",
     "map_style": "Štýl mapy",
     "auto_theme_geo": "Podľa polohy",
@@ -290,6 +326,7 @@
     "choose_media": "Vyberte médiá"
   },
   "ta": {
+    "auto_theme_swap": "தீம்களை இடமாற்று",
     "map_style_auto": "செயலியின் தீமைப் பின்பற்று",
     "map_style": "வரைபடப் பாணி",
     "auto_theme_geo": "இருப்பிடத்தின் அடிப்படையில்",

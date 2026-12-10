@@ -260,6 +260,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean isSoundPicker = false;
     public boolean isStoryLocationPicker = false;
     public boolean isBizLocationPicker = false;
+    public boolean isAutoThemeLocationPicker;
+    public double autoThemePickerLatitude = Double.NaN, autoThemePickerLongitude = Double.NaN;
     public boolean isLocationPicker = false;
     public boolean isStoryAudioPicker = false;
     private ImageUpdater.AvatarFor setAvatarFor;
@@ -8265,6 +8267,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     locationLayout.setDelegate((location, live, notify, scheduleDate, payStars) -> ((ChatActivity) baseFragment).didSelectLocation(location, live, notify, scheduleDate, 0));
                 }
             }
+            if (isAutoThemeLocationPicker) typeButtonsAvailable = false;
             selectedId = 5;
             layoutToSet = locationLayout;
         } else if (isStoryAudioPicker) {
@@ -8542,6 +8545,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public boolean storyLocationPickerFileIsVideo;
     public File storyLocationPickerPhotoFile;
     public double[] storyLocationPickerLatLong;
+
+    public void setAutoThemeLocationPicker(double latitude, double longitude) {
+        isAutoThemeLocationPicker = true;
+        setBusinessLocationPicker();
+        if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+            autoThemePickerLatitude = latitude;
+            autoThemePickerLongitude = longitude;
+        }
+    }
 
     public void setBusinessLocationPicker() {
         isBizLocationPicker = true;

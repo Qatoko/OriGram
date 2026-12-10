@@ -379,6 +379,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         ThemeBind.colorFilter(locationButton, Theme.key_location_actionActiveIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         locationButton.setTag(Theme.key_location_actionActiveIcon);
         locationButton.setContentDescription(LocaleController.getString(R.string.AccDescrMyLocation));
+        if (parentAlert.isAutoThemeLocationPicker) locationButton.setVisibility(GONE);
         LayoutParams layoutParams1 = LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 9, 12);
         mapViewClip.addView(locationButton, layoutParams1);
         locationButton.setOnClickListener(v -> {
@@ -534,6 +535,18 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     return;
                 }
             } else if (position == 1) {
+                if (parentAlert.isAutoThemeLocationPicker) {
+                    if (delegate != null && map != null && userLocation != null) {
+                        IMapsProvider.LatLng target = map.getCameraPosition().target;
+                        TLRPC.TL_messageMediaGeo location = new TLRPC.TL_messageMediaGeo();
+                        location.geo = new TLRPC.TL_geoPoint();
+                        location.geo.lat = AndroidUtilities.fixLocationCoord(target.latitude);
+                        location.geo._long = AndroidUtilities.fixLocationCoord(target.longitude);
+                        delegate.didSelectLocation(location, locationType, true, 0, 0);
+                        parentAlert.dismiss(true);
+                    }
+                    return;
+                }
                 if (delegate != null && userLocation != null) {
                     TLRPC.TL_messageMediaGeo location = new TLRPC.TL_messageMediaGeo();
                     location.geo = new TLRPC.TL_geoPoint();
@@ -763,6 +776,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onDestroy() {
+        if (doNotDrawMap) return;
         releaseHeaderVelocity();
         headerDragging = false;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.locationPermissionGranted);
@@ -826,7 +840,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     protected void onHeaderOwned(boolean owned) {
         headerOwned = owned;
-        searchItem.setVisibility(owned && !parentAlert.isBizLocationPicker ? VISIBLE : GONE);
+        searchItem.setVisibility(owned && (!parentAlert.isBizLocationPicker || parentAlert.isAutoThemeLocationPicker) ? VISIBLE : GONE);
         mapTypeButton.setVisibility(owned ? VISIBLE : GONE);
         if (owned) {
             parentAlert.simpleActionBar.setLeftGlassAnchor(mapTypeButton);
@@ -1005,7 +1019,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
-        if (!parentAlert.isBizLocationPicker) {
+        if (!parentAlert.isBizLocationPicker || parentAlert.isAutoThemeLocationPicker) {
             spec.halfTitle = LocaleController.getString(R.string.OriGramChooseLocation);
         }
         return spec;
@@ -1265,7 +1279,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         userLocation.setLongitude(-11.406250);
 
         try {
-            map.setMyLocationEnabled(true);
+            map.setMyLocationEnabled(!parentAlert.isAutoThemeLocationPicker);
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1308,7 +1322,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             adapter.fetchLocationAddress();
         });
         map.setOnMyLocationChangeListener(location -> {
-            if (parentAlert == null || parentAlert.baseFragment == null) {
+            if (parentAlert == null || parentAlert.baseFragment == null || parentAlert.isAutoThemeLocationPicker) {
                 return;
             }
             positionMarker(location);
@@ -1319,7 +1333,19 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             isFirstLocation = false;
         });
         map.setOnMarkerClickListener(marker -> true);
-        positionMarker();
+        if (parentAlert.isAutoThemeLocationPicker) {
+            if (!Double.isNaN(parentAlert.autoThemePickerLatitude) && !Double.isNaN(parentAlert.autoThemePickerLongitude)) {
+                resetMapPosition(parentAlert.autoThemePickerLatitude, parentAlert.autoThemePickerLongitude);
+            } else {
+                userLocationMoved = true;
+                userLocation.setLatitude(map.getCameraPosition().target.latitude);
+                userLocation.setLongitude(map.getCameraPosition().target.longitude);
+                adapter.setCustomLocation(userLocation);
+                adapter.fetchLocationAddress();
+            }
+        } else {
+            positionMarker();
+        }
         AndroidUtilities.runOnUIThread(() -> {
             if (loadingMapView.getTag() == null) {
                 loadingMapView.animate().alpha(0.0f).setDuration(180).start();
@@ -1365,6 +1391,20 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     private void resetMapPosition(double lat, double _long) {
         if (map == null) {
+            return;
+        }
+        if (parentAlert.isAutoThemeLocationPicker) {
+            userLocation = new Location("");
+            userLocation.setLatitude(lat);
+            userLocation.setLongitude(_long);
+            userLocationMoved = true;
+            IMapsProvider.ICameraUpdate position = ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(
+                    new IMapsProvider.LatLng(lat, _long), map.getMaxZoomLevel() - 4);
+            ignoreIdleCamera = true;
+            map.moveCamera(position);
+            adapter.setCustomLocation(userLocation);
+            adapter.fetchLocationAddress();
+            pokeMapSnapshot();
             return;
         }
         if (lat != 0 && _long != 0) {
@@ -1787,6 +1827,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     private void positionMarker() {
+        if (parentAlert.isAutoThemeLocationPicker) return;
         if (parentAlert.isStoryLocationPicker) {
             if (parentAlert.storyLocationPickerLatLong != null) {
                 AndroidUtilities.runOnUIThread(() -> resetMapPosition(parentAlert.storyLocationPickerLatLong[0], parentAlert.storyLocationPickerLatLong[1]));
@@ -1836,7 +1877,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     private void positionMarker(Location location) {
-        if (location == null) {
+        if (parentAlert.isAutoThemeLocationPicker || location == null) {
             return;
         }
         myLocation = new Location(location);
@@ -1875,7 +1916,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
             if (map != null) {
                 try {
-                    map.setMyLocationEnabled(true);
+                    map.setMyLocationEnabled(!parentAlert.isAutoThemeLocationPicker);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -1890,7 +1931,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
         fixLayoutInternal(true);
-        searchItem.setVisibility(headerOwned && !parentAlert.isBizLocationPicker ? View.VISIBLE : View.GONE);
+        searchItem.setVisibility(headerOwned && (!parentAlert.isBizLocationPicker || parentAlert.isAutoThemeLocationPicker) ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -1927,7 +1968,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         updateMapSnapshotRunning();
         if (map != null) {
             try {
-                map.setMyLocationEnabled(true);
+                map.setMyLocationEnabled(!parentAlert.isAutoThemeLocationPicker);
             } catch (Exception e) {
                 FileLog.e(e);
             }

@@ -109,6 +109,7 @@ import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Cells.ThemeTypeCell;
 import org.telegram.ui.Cells.ThemesHorizontalListCell;
 import org.telegram.ui.Components.AlertsCreator;
+import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
@@ -3356,12 +3357,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (isOpen) {
             AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
             AndroidUtilities.setAdjustResizeToNothing(getParentActivity(), classGuid);
-            if (backward && reopenAutoThemeAfterMap) {
-                reopenAutoThemeAfterMap = false;
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (!isPaused() && getParentActivity() != null && autoThemePanel == null) showAutoThemeSheet();
-                });
-            }
         }
     }
 
@@ -4666,7 +4661,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private AutoThemePanel autoThemePanel;
-    private boolean reopenAutoThemeAfterMap;
     private static final int AUTO_THEME_LOCATION_PERMISSION = 19731;
 
     private boolean hasAutoThemeLocationPermission() {
@@ -4701,6 +4695,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (autoThemePanel == panel) {
                 autoThemePanel = null;
                 stopLocationUpdate();
+                if (panel.openingManualMap) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!isPaused() && getParentActivity() != null && autoThemePanel == null) panel.openManualMap();
+                    });
+                }
             }
         }) == null) {
             autoThemePanel = null;
@@ -4732,6 +4731,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean awaitingLocationSettings;
         private boolean awaitingGpsSettings;
         private boolean awaitingLocationFix;
+        private boolean openingManualMap;
         private int locationRequestGeneration;
         private boolean locationPermissionBlocked;
 
@@ -5085,28 +5085,37 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void chooseSunLocation() {
+            if (openingManualMap) return;
             awaitingLocationFix = false;
             stopLocationUpdate();
-            LocationActivity picker = new LocationActivity(LocationActivity.LOCATION_TYPE_GROUP);
-            picker.setAutoThemeLocationPicker();
-            if (Theme.autoNightLocationLatitude >= -90 && Theme.autoNightLocationLatitude <= 90
-                    && Theme.autoNightLocationLongitude >= -180 && Theme.autoNightLocationLongitude <= 180) {
-                TLRPC.TL_channelLocation initial = new TLRPC.TL_channelLocation();
-                initial.geo_point = new TLRPC.TL_geoPoint();
-                initial.geo_point.lat = Theme.autoNightLocationLatitude;
-                initial.geo_point._long = Theme.autoNightLocationLongitude;
-                picker.setInitialLocation(initial);
-            }
-            picker.setDelegate((media, type, notify, scheduleDate, payStars) -> {
+            openingManualMap = true;
+            sheet.dismiss();
+        }
+
+        private void openManualMap() {
+            Activity activity = getParentActivity();
+            if (activity == null) return;
+            ChatAttachAlert picker = new ChatAttachAlert(activity, ThemeActivity.this, false, false, false, getResourceProvider());
+            picker.setAutoThemeLocationPicker(Theme.autoNightLocationLatitude, Theme.autoNightLocationLongitude);
+            picker.setAllowEnterCaption(false);
+            picker.setDelegate((button, arg, notify, scheduleDate, repeat, effect, invert, forceDocument, stars) -> {});
+            picker.setLocationActivityDelegate((media, type, notify, scheduleDate, payStars) -> {
                 if (media == null || media.geo == null) return;
                 stopLocationUpdate();
                 Theme.autoNightManualLocation = true;
                 Theme.autoNightScheduleByLocation = true;
                 applySunLocation(media.geo.lat, media.geo._long);
             });
-            reopenAutoThemeAfterMap = true;
-            sheet.dismiss();
-            if (!presentFragment(picker)) reopenAutoThemeAfterMap = false;
+            picker.init();
+            if (showDialog(picker, dialog -> {
+                picker.onDestroy();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!isPaused() && getParentActivity() != null && autoThemePanel == null) showAutoThemeSheet();
+                });
+            }) == null) {
+                picker.onDestroy();
+                if (!isPaused() && autoThemePanel == null) showAutoThemeSheet();
+            }
         }
 
         private void refreshAlternativeThemes() {
@@ -5163,6 +5172,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             accentContainer = new LinearLayout(context);
             accentContainer.setOrientation(LinearLayout.VERTICAL);
             alternativeSection.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
+            AutoThemeModeButton swap = new AutoThemeModeButton(context, -1,
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("auto_theme_swap"), false, false);
+            alternativeSection.addView(swap, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
+            swap.setOnClickListener(v -> {
+                if (Theme.swapAutoThemeSlots()) refreshAlternativeThemes();
+            });
             refreshAccents();
         }
 
