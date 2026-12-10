@@ -4680,9 +4680,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (autoThemePanel == panel) {
                 autoThemePanel = null;
                 stopLocationUpdate();
-                if (panel.openingManualMap) {
+                if (panel.openingManualMap || panel.openingAlternativeWallpaper) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (!isPaused() && getParentActivity() != null && autoThemePanel == null) panel.openManualMap();
+                        if (!isPaused() && getParentActivity() != null && autoThemePanel == null) {
+                            if (panel.openingManualMap) panel.openManualMap();
+                            else panel.openAlternativeWallpaper();
+                        }
                     });
                 }
             }
@@ -4717,6 +4720,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean awaitingGpsSettings;
         private boolean awaitingLocationFix;
         private boolean openingManualMap;
+        private boolean openingAlternativeWallpaper;
         private int locationRequestGeneration;
         private boolean locationPermissionBlocked;
 
@@ -5152,7 +5156,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             accentContainer = new LinearLayout(context);
             accentContainer.setOrientation(LinearLayout.VERTICAL);
             alternativeSection.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
+            AutoThemeModeButton wallpaper = new AutoThemeModeButton(context, -1,
+                    getString(R.string.ChatBackground), false, false);
+            alternativeSection.addView(wallpaper, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
+            wallpaper.setOnClickListener(v -> {
+                if (openingAlternativeWallpaper || openingManualMap) return;
+                openingAlternativeWallpaper = true;
+                sheet.dismiss();
+            });
             refreshAccents();
+        }
+
+        private void openAlternativeWallpaper() {
+            Theme.ThemeInfo target = Theme.getCurrentNightTheme();
+            if (target == null) return;
+            WallpapersListActivity browser = new WallpapersListActivity(WallpapersListActivity.TYPE_ALL);
+            browser.setCurrentAccount(currentAccount);
+            browser.setWallpaperTargetTheme(target);
+            BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
+            params.occupyNavigationBar = true;
+            params.allowNestedScroll = false;
+            params.onDismiss = () -> AndroidUtilities.runOnUIThread(() -> {
+                if (!isPaused() && getParentActivity() != null && autoThemePanel == null) showAutoThemeSheet();
+            });
+            if (showAsSheet(browser, params) == null && autoThemePanel == null) showAutoThemeSheet();
         }
 
         private String timeText(int minutes) {

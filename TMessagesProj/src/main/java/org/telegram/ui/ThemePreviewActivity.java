@@ -525,6 +525,24 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         void didSetNewBackground(TLRPC.WallPaper wallpaper);
     }
 
+    private Theme.ThemeInfo wallpaperTargetTheme;
+
+    public void setWallpaperTargetTheme(Theme.ThemeInfo theme) {
+        wallpaperTargetTheme = theme;
+        if (currentWallpaper instanceof WallpapersListActivity.ColorWallpaper && selectedPattern != null) {
+            currentIntensity = ((WallpapersListActivity.ColorWallpaper) currentWallpaper).intensity;
+            if (currentIntensity < 0 && !wallpaperThemeDark()) currentIntensity = -currentIntensity;
+        }
+    }
+
+    private Theme.ThemeInfo wallpaperTheme() {
+        return wallpaperTargetTheme != null ? wallpaperTargetTheme : Theme.getActiveTheme();
+    }
+
+    private boolean wallpaperThemeDark() {
+        return wallpaperTargetTheme != null ? wallpaperTargetTheme.isDark() : Theme.getActiveTheme().isDark();
+    }
+
     public ThemePreviewActivity(Object wallPaper, Bitmap bitmap) {
         this(wallPaper, bitmap, false, false);
     }
@@ -2485,7 +2503,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
 
         boolean done;
         boolean sameFile = false;
-        Theme.ThemeInfo theme = Theme.getActiveTheme();
+        Theme.ThemeInfo theme = wallpaperTheme();
         String originalFileName = theme.generateWallpaperName(null, isBlurred);
         String fileName = isBlurred ? theme.generateWallpaperName(null, false) : originalFileName;
         File toFile = WallpaperFiles.userPicture(originalFileName);
@@ -2667,7 +2685,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 slugStr = null;
             }
             float intensity = colorWallpaper.intensity;
-            if (intensity < 0 && !Theme.getActiveTheme().isDark()) {
+            if (intensity < 0 && !wallpaperThemeDark()) {
                 intensity *= -1;
             }
             if (colorWallpaper.parentWallpaper != null && colorWallpaper.color == color &&
@@ -2685,7 +2703,9 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             }
         }
         wallpaperInfo.forBoth = forBoth;
-        MessagesController.getInstance(currentAccount).saveWallpaperToServer(path, wallpaperInfo, slug != null && dialogId == 0, 0);
+        if (wallpaperTargetTheme == null) {
+            MessagesController.getInstance(currentAccount).saveWallpaperToServer(path, wallpaperInfo, slug != null && dialogId == 0, 0);
+        }
 
         boolean needFinishFragment = true;
         if (done) {
@@ -2741,12 +2761,12 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 }
                 finishFragment();
             } else {
-                Theme.serviceMessageColorBackup = getThemedColor(Theme.key_chat_serviceBackground);
+                if (theme == Theme.getActiveTheme()) Theme.serviceMessageColorBackup = getThemedColor(Theme.key_chat_serviceBackground);
                 if (Theme.THEME_BACKGROUND_SLUG.equals(wallpaperInfo.slug)) {
                     wallpaperInfo = null;
                 }
-                Theme.getActiveTheme().setOverrideWallpaper(wallpaperInfo);
-                Theme.reloadWallpaper(true);
+                theme.setOverrideWallpaper(wallpaperInfo);
+                if (theme == Theme.getActiveTheme()) Theme.reloadWallpaper(true);
                 if (!sameFile) {
                     ImageLoader.getInstance().removeImage(ImageLoader.getHttpFileName(toFile.getAbsolutePath()) + "@100_100");
                 }
@@ -4361,7 +4381,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             }
         }
         if (backgroundGradientColor2 != 0) {
-            if (intensitySeekBar != null && Theme.getActiveTheme().isDark()) {
+            if (intensitySeekBar != null && wallpaperThemeDark()) {
                 intensitySeekBar.setTwoSided(true);
             }
             Drawable currentBackground = backgroundImage.getBackground();

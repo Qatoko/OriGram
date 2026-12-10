@@ -119,6 +119,28 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     private LinearLayoutManager layoutManager;
     private ActionBarMenuItem searchItem;
     private BaseFragment embeddedHost;
+    private Theme.ThemeInfo wallpaperTargetTheme;
+
+    public void setWallpaperTargetTheme(Theme.ThemeInfo theme) {
+        wallpaperTargetTheme = theme;
+    }
+
+    private Theme.ThemeInfo wallpaperTheme() {
+        return wallpaperTargetTheme != null ? wallpaperTargetTheme : Theme.getActiveTheme();
+    }
+
+    private boolean wallpaperThemeDark() {
+        return wallpaperTargetTheme != null ? wallpaperTargetTheme.isDark() : Theme.isCurrentThemeDark();
+    }
+
+    private boolean usesInlineColors() {
+        return embeddedHost != null || wallpaperTargetTheme != null;
+    }
+
+    private boolean hasVisibleThemeWallpaper() {
+        return (wallpaperTargetTheme == null || wallpaperTargetTheme == Theme.getActiveTheme())
+                && Theme.hasWallpaperFromTheme();
+    }
     private boolean embeddedColors;
     private boolean embeddedColorsDark;
     private final ArrayList<Object> embeddedColorWallpapers = new ArrayList<>();
@@ -439,7 +461,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.wallpapersNeedReload);
             getMessagesStorage().getWallpapers();
         } else {
-            fillDefaultColors(wallPapers, Theme.isCurrentThemeDark());
+            fillDefaultColors(wallPapers, wallpaperThemeDark());
             if (currentType == TYPE_COLOR && patterns.isEmpty()) {
                 NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.wallpapersDidLoad);
                 getMessagesStorage().getWallpapers();
@@ -531,7 +553,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 if (dialogId != 0) {
                     themePreviewActivity.setDelegate(wallPaper -> WallpapersListActivity.this.removeSelfFromStack());
                 }
-                if (embeddedOpenSheet != null) embeddedOpenSheet.run(themePreviewActivity);
+                if (wallpaperTargetTheme != null) showAsSheet(themePreviewActivity);
+                else if (embeddedOpenSheet != null) embeddedOpenSheet.run(themePreviewActivity);
                 else presentFragment(themePreviewActivity, gallery);
             }
 
@@ -608,8 +631,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                             }
 
                             if (wallPaper.slug != null && wallPaper.slug.equals(selectedBackgroundSlug)) {
-                                selectedBackgroundSlug = Theme.hasWallpaperFromTheme() ? Theme.THEME_BACKGROUND_SLUG : Theme.DEFAULT_BACKGROUND_SLUG;
-                                Theme.getActiveTheme().setOverrideWallpaper(null);
+                                selectedBackgroundSlug = hasVisibleThemeWallpaper() ? Theme.THEME_BACKGROUND_SLUG : Theme.DEFAULT_BACKGROUND_SLUG;
+                                wallpaperTheme().setOverrideWallpaper(null);
                                 Theme.reloadWallpaper(true);
                             }
 
@@ -766,7 +789,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             }
         });
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
-        if (embeddedHost != null) {
+        if (usesInlineColors()) {
             listView.setFastScrollEnabled(RecyclerListView.FastScroll.LETTER_TYPE);
             listView.getFastScroll().setIsVisible(false);
         }
@@ -780,7 +803,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             if (position == uploadImageRow) {
                 updater.openGallery();
             } else if (position == setColorRow) {
-                if (embeddedHost != null) {
+                if (usesInlineColors()) {
                     toggleEmbeddedColors();
                 } else {
                     WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR);
@@ -788,6 +811,12 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     presentFragment(activity);
                 }
             } else if (position == resetRow) {
+                if (wallpaperTargetTheme != null) {
+                    wallpaperTargetTheme.setOverrideWallpaper(null);
+                    if (wallpaperTargetTheme == Theme.getActiveTheme()) Theme.reloadWallpaper(true);
+                    onResume();
+                    return;
+                }
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(LocaleController.getString(R.string.ResetChatBackgroundsAlertTitle));
                 builder.setMessage(LocaleController.getString(R.string.ResetChatBackgroundsAlert));
@@ -860,7 +889,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     public void onResume() {
         super.onResume();
         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        Theme.ThemeInfo themeInfo = Theme.getActiveTheme();
+        Theme.ThemeInfo themeInfo = wallpaperTheme();
         if (dialogId != 0) {
             TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null && userFull.wallpaper != null) {
@@ -895,7 +924,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 selectedBackgroundMotion = overrideWallpaper.isMotion;
                 selectedBackgroundBlurred = overrideWallpaper.isBlurred;
             } else {
-                selectedBackgroundSlug = Theme.hasWallpaperFromTheme() ? Theme.THEME_BACKGROUND_SLUG : Theme.DEFAULT_BACKGROUND_SLUG;
+                selectedBackgroundSlug = hasVisibleThemeWallpaper() ? Theme.THEME_BACKGROUND_SLUG : Theme.DEFAULT_BACKGROUND_SLUG;
                 selectedColor = 0;
                 selectedGradientColor1 = 0;
                 selectedGradientColor2 = 0;
@@ -935,7 +964,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     }
 
     private boolean onItemLongClick(WallpaperCell view, Object object, int index) {
-        if (embeddedHost != null || currentType == TYPE_CHANNEL_PATTERNS || currentType == TYPE_CHANNEL_CUSTOM) {
+        if (usesInlineColors() || currentType == TYPE_CHANNEL_PATTERNS || currentType == TYPE_CHANNEL_CUSTOM) {
             return false;
         }
         Object originalObject = object;
@@ -1009,6 +1038,11 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     }
 
     private void showAsSheet(ThemePreviewActivity themePreviewActivity) {
+        if (wallpaperTargetTheme != null) {
+            themePreviewActivity.setWallpaperTargetTheme(wallpaperTargetTheme);
+            themePreviewActivity.setCurrentAccount(currentAccount);
+            themePreviewActivity.setPatterns(patterns);
+        }
         if (embeddedOpenSheet != null) {
             embeddedOpenSheet.run(themePreviewActivity);
             return;
@@ -1021,6 +1055,9 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             PhotoViewer.getInstance().closePhoto(false, false);
         };
         params.occupyNavigationBar = true;
+        if (wallpaperTargetTheme != null) params.onDismiss = () -> {
+            if (listView != null && listView.isAttachedToWindow()) onResume();
+        };
         showAsSheet(themePreviewActivity, params);
     }
 
@@ -1077,7 +1114,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     }
                     allWallPapersDict.put(wallPaper.slug, wallPaper);
                     if (currentType != TYPE_COLOR && (!wallPaper.pattern || wallPaper.settings != null && wallPaper.settings.background_color != 0) && (currentType != TYPE_CHANNEL_PATTERNS || wallPaper.pattern)) {
-                        if (!Theme.isCurrentThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
+                        if (!wallpaperThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
                             continue;
                         }
                         wallPapers.add(wallPaper);
@@ -1105,7 +1142,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                         localWallPapers.add(colorWallpaper);
                         localDict.put(hash, colorWallpaper);
                     }
-                    if (!Theme.isCurrentThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
+                    if (!wallpaperThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
                         continue;
                     }
                     wallPapers.add(colorWallpaper);
@@ -1116,7 +1153,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     getMessagesStorage().deleteWallpaper(wallPapersToDelete.get(a).id);
                 }
             }
-            if (dialogId == 0) {
+            if (dialogId == 0 && wallpaperTargetTheme == null) {
                 selectedBackgroundSlug = Theme.getSelectedBackgroundSlug();
             }
             fillWallpapersWithCustom();
@@ -1125,7 +1162,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             if (listView != null) {
                 listView.invalidateViews();
             }
-            if (embeddedHost != null) {
+            if (usesInlineColors()) {
                 onResume();
             } else if (simpleActionBar != null) {
                 simpleActionBar.closeSearchField();
@@ -1176,13 +1213,13 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                             patternsDict.put(wallPaper.document.id, wallPaper);
                         }
                         if (currentType != TYPE_COLOR && (!wallPaper.pattern || wallPaper.settings != null && wallPaper.settings.background_color != 0) && (currentType != TYPE_CHANNEL_PATTERNS || wallPaper.pattern)) {
-                            if (!Theme.isCurrentThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
+                            if (!wallpaperThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
                                 continue;
                             }
                             wallPapers.add(wallPaper);
                         }
                     } else if (wallPaper.settings.background_color != 0) {
-                        if (!Theme.isCurrentThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
+                        if (!wallpaperThemeDark() && wallPaper.settings != null && wallPaper.settings.intensity < 0) {
                             continue;
                         }
                         ColorWallpaper colorWallpaper;
@@ -1270,7 +1307,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         long idFinal;
         if (object instanceof TLRPC.WallPaper) {
             TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) object;
-            Theme.OverrideWallpaperInfo info = Theme.getActiveTheme().overrideWallpaper;
+            Theme.OverrideWallpaperInfo info = wallpaperTheme().overrideWallpaper;
             if (wallPaper.settings == null || wallPaper.settings != null &&
                     (selectedColor != Theme.getWallpaperColor(wallPaper.settings.background_color) ||
                     selectedGradientColor1 != Theme.getWallpaperColor(wallPaper.settings.second_background_color) ||
@@ -1293,7 +1330,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 idFinal = 0;
             }
         }
-        boolean currentThemeDark = Theme.getCurrentTheme().isDark();
+        boolean currentThemeDark = (wallpaperTargetTheme != null ? wallpaperTargetTheme.isDark() : Theme.getCurrentTheme().isDark());
         try {
             Collections.sort(wallPapers, (o1, o2) -> {
                 if (o1 instanceof ColorWallpaper) {
@@ -1354,7 +1391,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         } catch (Exception e) {
             FileLog.e(e);
         }
-        if (Theme.hasWallpaperFromTheme() && !Theme.isThemeWallpaperPublic()) {
+        if (hasVisibleThemeWallpaper() && !Theme.isThemeWallpaperPublic()) {
             if (themeWallpaper == null) {
                 themeWallpaper = new FileWallpaper(Theme.THEME_BACKGROUND_SLUG, -2, -2);
             }
@@ -1362,7 +1399,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         } else {
             themeWallpaper = null;
         }
-        Theme.ThemeInfo themeInfo = Theme.getActiveTheme();
+        Theme.ThemeInfo themeInfo = wallpaperTheme();
         if (TextUtils.isEmpty(selectedBackgroundSlug) || !Theme.DEFAULT_BACKGROUND_SLUG.equals(selectedBackgroundSlug) && object == null) {
             if (!Theme.COLOR_BACKGROUND_SLUG.equals(selectedBackgroundSlug) && selectedColor != 0) {
                 if (themeInfo.overrideWallpaper != null) {
@@ -1410,7 +1447,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
 
     private ArrayList<Object> displayedWallpapers() {
         if (!embeddedColors) return wallPapers;
-        final boolean dark = Theme.isCurrentThemeDark();
+        final boolean dark = wallpaperThemeDark();
         if (embeddedColorWallpapers.isEmpty() || embeddedColorsDark != dark) {
             embeddedColorWallpapers.clear();
             fillDefaultColors(embeddedColorWallpapers, dark);
@@ -1447,7 +1484,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         }
         if (currentType == TYPE_ALL && !embeddedColors) {
             resetRow = rowCount++;
-            resetInfoRow = rowCount++;
+            resetInfoRow = wallpaperTargetTheme == null ? rowCount++ : -1;
         } else {
             resetRow = -1;
             resetInfoRow = -1;
@@ -1776,7 +1813,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     view = new WallpaperCell(mContext) {
                         @Override
                         protected void onWallpaperClick(Object wallPaper, int index) {
-                            if (embeddedOpenSheet != null) {
+                            if (embeddedOpenSheet != null || wallpaperTargetTheme != null) {
                                 showAsSheet(new ThemePreviewActivity(wallPaper, null, true, false) {
                                     @Override public boolean insideBottomSheet() { return true; }
                                 });
@@ -2005,7 +2042,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                         long id;
                         if (object instanceof TLRPC.TL_wallPaper) {
                             TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) object;
-                            Theme.OverrideWallpaperInfo info = Theme.getActiveTheme().overrideWallpaper;
+                            Theme.OverrideWallpaperInfo info = wallpaperTheme().overrideWallpaper;
                             if (!selectedBackgroundSlug.equals(wallPaper.slug) ||
                                     selectedBackgroundSlug.equals(wallPaper.slug) && wallPaper.settings != null &&
                                     (selectedColor != Theme.getWallpaperColor(wallPaper.settings.background_color) ||
