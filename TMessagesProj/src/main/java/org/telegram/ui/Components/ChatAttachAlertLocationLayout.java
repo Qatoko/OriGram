@@ -450,7 +450,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 // the sheet that pulls it, see MAP_GRAB_HEIGHT
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && ev.getY() < cardsTop && mapViewClip != null && mapViewClip.getVisibility() == VISIBLE) {
                     final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
-                    if (first != null && ev.getY() >= Math.max(0, first.itemView.getTop()) + AndroidUtilities.dp(MAP_GRAB_HEIGHT)) {
+                    final float grabTop = parentAlert.hasManualLocationHeight()
+                            ? Math.max(0, parentAlert.getSheetMetrics().headerRowTop + parentAlert.getHeaderRowHeight()
+                                - ChatAttachAlertLocationLayout.this.getY() - getTop())
+                            : first != null ? Math.max(0, first.itemView.getTop()) : Float.MAX_VALUE;
+                    if (ev.getY() >= grabTop + AndroidUtilities.dp(MAP_GRAB_HEIGHT)) {
                         return false;
                     }
                 }
@@ -1411,6 +1415,10 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     /** Under the cards: the tabs with a gap over them, as long as they are shown (see shouldHideBottomButtons). */
+    int getMinimumMapSheetContentHeight() {
+        return getBottomInset() + (cardsHeight >= 0 ? cardsHeight : buttonsHeight()) + dp(72);
+    }
+
     private int getBottomInset() {
         final float hidden = hasTabs() && shouldHideBottomButtons() ? parentAlert.getHeaderAlpha() : 0;
         return (int) AndroidUtilities.lerp(getDefaultBottomInset(), getMinBottomInset(), hidden);
@@ -1527,8 +1535,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             return;
         }
         final RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(0);
-        final int rowTop = holder != null ? listView.getTop() + holder.itemView.getTop() : Integer.MAX_VALUE;
-        if (holder == null || rowTop >= getMeasuredHeight()) {
+        final boolean manual = parentAlert.hasManualLocationHeight();
+        final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
+        final int rowTop = manual ? Math.round(metrics.headerRowTop + metrics.headerRowHeight - getY())
+                : holder != null ? listView.getTop() + holder.itemView.getTop() : Integer.MAX_VALUE;
+        if ((!manual && holder == null) || rowTop >= getMeasuredHeight()) {
             if (mapView.getView().getVisibility() == View.VISIBLE) {
                 mapView.getView().setVisibility(INVISIBLE);
                 mapViewClip.setVisibility(INVISIBLE);
@@ -1551,7 +1562,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         top = Math.max(top, -getMapExtraTop());
         final int mapTop = (int) top;
 
-        final int freeTop = listView.getTop() + Math.max(0, holder.itemView.getTop()) - mapTop;
+        final int freeTop = manual ? 0 : listView.getTop() + Math.max(0, holder.itemView.getTop()) - mapTop;
         final int freeBottom = listView.getTop() + Math.min(cardsTop, listView.getMeasuredHeight()) - mapTop;
         mapFreeTop = freeTop + AndroidUtilities.dp(MAP_GRAB_HEIGHT);
         mapFreeBottom = freeBottom;
@@ -1568,7 +1579,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         final int listTop = listView.getTop();
         final int bottom = mapTop + freeBottom;
         final float centerMin = (listTop + bottom) / 2f;
-        final float centerMax = Math.max(centerMin, (listTop + listView.getPaddingTop() + bottom) / 2f);
+        final float centerMax = Math.max(centerMin, (Math.max(listTop + listView.getPaddingTop(), manual ? mapTop : listTop) + bottom) / 2f);
         final int travel = (int) Math.ceil(centerMax - centerMin);
         if (travel != mapTravel) {
             mapTravel = travel;
