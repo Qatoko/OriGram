@@ -45,24 +45,14 @@ public final class OriGramGpsRequiredSheet {
         message.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resources));
         panel.addView(message, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
 
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);
-        panel.addView(actions, LayoutHelper.createLinear(-1, -2));
-
-        TextView cancel = button(activity, resources, getString(R.string.Cancel), false);
-        TextView enable = button(activity, resources, getString(R.string.ConnectingToProxyEnable), true);
-        actions.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1);
-        right.leftMargin = dp(8);
-        actions.addView(enable, right);
+        TextView enable = button(activity, resources, getString(R.string.ConnectingToProxyEnable));
+        panel.addView(enable, LayoutHelper.createLinear(-1, -2));
 
         builder.setCustomView(panel);
         builder.setApplyTopPadding(false);
         builder.setApplyBottomPadding(true);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
-        cancel.setOnClickListener(v -> sheet.dismiss());
         enable.setOnClickListener(v -> {
             sheet.dismiss();
             if (enableAction != null) {
@@ -78,7 +68,7 @@ public final class OriGramGpsRequiredSheet {
         sheet.show();
     }
 
-    private static TextView button(Activity activity, Theme.ResourcesProvider resources, CharSequence label, boolean accent) {
+    private static TextView button(Activity activity, Theme.ResourcesProvider resources, CharSequence label) {
         TextView view = new TextView(activity);
         view.setText(label);
         view.setTextSize(15);
@@ -86,12 +76,9 @@ public final class OriGramGpsRequiredSheet {
         view.setGravity(Gravity.CENTER);
         view.setMinimumHeight(dp(48));
         view.setPadding(dp(8), dp(8), dp(8), dp(8));
-        int normal = Theme.getColor(accent ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundWhite, resources);
-        if (!accent && normal == Theme.getColor(Theme.key_dialogBackground, resources)) {
-            normal = Theme.getColor(Theme.key_windowBackgroundGray, resources);
-        }
-        int pressed = Theme.getColor(accent ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, resources);
-        view.setTextColor(Theme.getColor(accent ? Theme.key_featuredStickers_buttonText : Theme.key_dialogTextBlack, resources));
+        int normal = Theme.getColor(Theme.key_featuredStickers_addButton, resources);
+        int pressed = Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resources);
+        view.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText, resources));
         view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), normal, pressed, Color.BLACK));
         return view;
     }
