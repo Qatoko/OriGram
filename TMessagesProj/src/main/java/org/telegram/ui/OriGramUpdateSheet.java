@@ -25,9 +25,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final Theme.ResourcesProvider resources;
     private final LinearLayout content;
     private final LinearLayout actions;
-    private final LinearLayout actionRow;
     private final LinearLayout download;
-    private final TextView title, updateButton, allButton, status, percent, cancelButton;
+    private final TextView title, updateButton, newerButton, status, percent, cancelButton;
     private final TextView amount, speed, remaining;
     private final LinearLayout progressTop, progressBottom;
     private final LineProgressView line;
@@ -90,17 +89,14 @@ public final class OriGramUpdateSheet extends BottomSheet {
         actions = new LinearLayout(context);
         actions.setOrientation(LinearLayout.VERTICAL);
         content.addView(actions, LayoutHelper.createLinear(-1, -2));
-        allButton = button(text(R.string.OriGramUpdateAllVersions), false);
-        allButton.setOnClickListener(v -> android.widget.Toast.makeText(context,
-                text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show());
-        LinearLayout row = actionRow = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        newerButton = button("", false);
+        newerButton.setVisibility(View.GONE);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.VERTICAL);
         actions.addView(row, LayoutHelper.createLinear(-1, -2));
         updateButton = button(text(R.string.OriGramUpdateInstall), true);
-        row.addView(allButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        right.leftMargin = dp(10);
-        row.addView(updateButton, right);
+        row.addView(newerButton, new LinearLayout.LayoutParams(-1, dp(56)));
+        row.addView(updateButton, new LinearLayout.LayoutParams(-1, dp(48)));
 
         download = new LinearLayout(context);
         download.setOrientation(LinearLayout.VERTICAL);
@@ -224,23 +220,21 @@ public final class OriGramUpdateSheet extends BottomSheet {
         title.setText(ogText("update_ready"));
         download.setVisibility(View.GONE);
         actions.setVisibility(View.VISIBLE);
-        allButton.setVisibility(View.GONE);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        updateButton.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
+        newerButton.setVisibility(View.GONE);
+        updateButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         updateButton.setOnClickListener(v -> install.run());
         updateButton.setText(text(R.string.OriGramUpdateInstall));
     }
 
     public void setNewerUpdate(String value, Runnable action) {
         smoothContainerViewLayout();
-        actionRow.setOrientation(LinearLayout.VERTICAL);
-        allButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
+        newerButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
         LinearLayout.LayoutParams installParams = new LinearLayout.LayoutParams(-1, dp(48));
         installParams.topMargin = dp(8);
         updateButton.setLayoutParams(installParams);
-        allButton.setText(value);
-        allButton.setVisibility(View.VISIBLE);
-        allButton.setOnClickListener(v -> action.run());
+        newerButton.setText(value);
+        newerButton.setVisibility(View.VISIBLE);
+        newerButton.setOnClickListener(v -> action.run());
     }
 
     public void setDownloadMessage(String value) {

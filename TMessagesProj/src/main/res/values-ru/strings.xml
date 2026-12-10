@@ -309,7 +309,7 @@
     <string name="OriGramCustomIconPickerFailed">Не удалось открыть выбор изображений</string>
     <string name="OriGramDownloadSpeed">%1$s/с</string>
     <string name="OriGramDownloadRemaining">Осталось ≈ %1$s</string>
-    <string name="OriGramUpdateChanges">Что нового</string>
+    <string name="OriGramUpdateChanges">Что сделано</string>
     <string name="OriGramUpdateAllVersions">Все версии</string>
     <string name="OriGramUpdateVersionsSoon">Выбор версий пока не реализован</string>
     <string name="OriGramUpdateHide">Скрыть</string>
