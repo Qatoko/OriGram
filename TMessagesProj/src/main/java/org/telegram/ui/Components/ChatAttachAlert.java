@@ -5260,6 +5260,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
 
+        if (currentAttachLayout == photoLayout && usesUnifiedMediaSheet(photoLayout)
+                && !usesUnifiedMediaSheet(layout)) {
+            cancelGalleryListFling();
+            stopMediaHeaderFling();
+            computeSheetMetrics();
+            savedGalleryTabTop = manualMediaTop >= 0f
+                    ? clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false) : -1f;
+            savedGalleryTabAnchor = manualGalleryAnchorTop;
+            savedGalleryTabAutomatic = isGalleryHeightAutomatic(photoLayout);
+            hasSavedGalleryTabGeometry = true;
+        }
+
         animatorToggleCaptionSupported.setValue(newId == LAYOUT_TYPE_PHOTO, animated);
         animatorCurrentVisibleLayout.replace(newId, animated);
 
@@ -6449,13 +6461,34 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return getGalleryNaturalTopForItem(m, photoLayout.getOriGramSavedItemTop());
     }
 
+    private float getGalleryTabReturnTop(AttachSheetMetrics m) {
+        if (!hasSavedGalleryTabGeometry) return getGalleryNativeOpeningTop(m);
+        if (savedGalleryTabTop < 0f) return getGallerySavedNaturalTop(m);
+        return Math.max(m.insetTop, Math.min(savedGalleryTabTop,
+                getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight)));
+    }
+
+    private float getGalleryTabReturnAnchor(AttachSheetMetrics m) {
+        return hasSavedGalleryTabGeometry && savedGalleryTabTop >= 0f && savedGalleryTabAnchor >= 0f
+                ? savedGalleryTabAnchor : getGallerySavedNaturalTop(m);
+    }
+
     /** A layout switch ended: the tabs follow the layout shown; a keyboard up pins the sheet there too. */
     private void onLayoutSwitchEnd() {
         if (currentAttachLayout == photoLayout && photoLayout != null && photoLayout.isOriGramGalleryReturning()) {
-            manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
-            manualMediaTop = getGalleryNativeOpeningTop(sheetMetrics);
-            galleryListControlsHeight = true;
+            if (hasSavedGalleryTabGeometry && savedGalleryTabTop < 0f) {
+                // A native automatic list needs no artificial height anchor.
+                manualMediaTop = manualGalleryAnchorTop = -1f;
+                mediaSheetOffset = 0f;
+                galleryListControlsHeight = false;
+            } else {
+                manualGalleryAnchorTop = getGalleryTabReturnAnchor(sheetMetrics);
+                manualMediaTop = getGalleryTabReturnTop(sheetMetrics);
+                galleryListControlsHeight = !hasSavedGalleryTabGeometry || savedGalleryTabAutomatic;
+            }
+            hasSavedGalleryTabGeometry = false;
             photoLayout.finishOriGramGalleryReturn();
+            updateLayout(photoLayout, false, 0);
             computeSheetMetrics();
         } else if (!usesUnifiedMediaSheet(currentAttachLayout)) {
             mediaSheetOffset = 0;
@@ -7614,7 +7647,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
             if (usesUnifiedMediaSheet(layout)) {
                 m.restTop[i] = i == 1 && layout == photoLayout && photoLayout.isOriGramGalleryReturning()
-                        ? getGalleryNativeOpeningTop(m) : manualMediaTop >= 0f
+                        ? getGalleryTabReturnTop(m) : manualMediaTop >= 0f
                         ? manualMediaTop : Math.max(m.insetTop, m.restTop[i] - dp(12));
             }
         }
@@ -7857,7 +7890,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             setLayoutTranslationY(currentAttachLayout, m.sheetTop - m.switchFromEdge
                     + (usesUnifiedMediaSheet(currentAttachLayout) ? mediaSheetOffset : 0));
             if (nextAttachLayout == photoLayout && photoLayout.isOriGramGalleryReturning()) {
-                setLayoutTranslationY(nextAttachLayout, m.sheetTop - getGallerySavedNaturalTop(m));
+                setLayoutTranslationY(nextAttachLayout, m.sheetTop - getGalleryTabReturnAnchor(m));
             } else {
                 setLayoutTranslationY(nextAttachLayout, m.sheetTop - m.restTop[1]
                         + (usesUnifiedMediaSheet(nextAttachLayout) ? mediaSheetOffset : 0));
@@ -8248,6 +8281,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // The gallery's native top at the last resize, not a moving scroll position.
     private float manualGalleryAnchorTop = -1f;
     private float manualMediaTop = -1f, manualLocationTop = -1f;
+    // A tab switch is not a new gallery session. Retain the actual height
+    // mode and the translation anchor separately from the other attachment.
+    private boolean hasSavedGalleryTabGeometry, savedGalleryTabAutomatic;
+    private float savedGalleryTabTop = -1f, savedGalleryTabAnchor = -1f;
     // Explicit header resize locks an intermediate height. A gallery-driven
     // resize keeps automatic expansion enabled, even with a translated grid.
     private boolean galleryListControlsHeight;
@@ -9522,6 +9559,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         mediaSheetOffset = 0;
         manualMediaTop = manualLocationTop = -1f;
         manualGalleryAnchorTop = -1f;
+        hasSavedGalleryTabGeometry = false;
+        savedGalleryTabTop = savedGalleryTabAnchor = -1f;
         galleryListControlsHeight = false;
         closingBelowAttachmentMinimum = false;
         oriGramHandleWaveFrom = oriGramHandleWaveTo = 0f;
