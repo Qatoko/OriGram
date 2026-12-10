@@ -575,8 +575,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                         }
                         AndroidUtilities.runOnUIThread(() -> {
                             sending = true;
-                            // OriGram hides the target star button; apply without a fly-to-bubble animation.
-                            pending.apply();
+                            animate3dIcon(pending::apply);
                             AndroidUtilities.runOnUIThread(this::dismiss, 240);
                         });
                     }
@@ -856,7 +855,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         final ReactionsLayoutInBubble reactionsLayout;
         final ReactionsLayoutInBubble.ReactionButton button;
         if (messageObject == null || chatActivity.fragmentView == null || !chatActivity.fragmentView.isAttachedToWindow()) {
-            if (commentsView == null) return;
+            if (commentsView == null) {
+                if (pushed != null) pushed.run();
+                return;
+            }
             cell = null;
             reactionsLayout = null;
             button = null;
@@ -888,13 +890,19 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                         _cell = chatActivity.findMessageCell(msg.getId(), false);
                     }
                 }
-                if (_cell == null) return;
+                if (_cell == null) {
+                    if (pushed != null) pushed.run();
+                    return;
+                }
                 if (_cell instanceof ChatMessageCell) {
                     reactionsLayoutInBubble = ((ChatMessageCell) _cell).reactionsLayoutInBubble;
                     _button = reactionsLayoutInBubble.getReactionButton(ReactionsLayoutInBubble.VisibleReaction.asStar());
                 }
             }
             if (_button == null) {
+                // A zero-count paid reaction has no visible destination in OriGram.
+                // Complete sending even when there is no button to animate towards.
+                if (pushed != null) pushed.run();
                 return;
             }
 

@@ -185,10 +185,7 @@ public class ReactionsLayoutInBubble {
             if (messageObject.messageOwner.reactions != null && messageObject.messageOwner.reactions.results != null) {
                 int totalCount = 0;
                 for (int i = 0; i < messageObject.messageOwner.reactions.results.size(); i++) {
-                    TLRPC.ReactionCount reactionCount = messageObject.messageOwner.reactions.results.get(i);
-                    if (!(reactionCount.reaction instanceof TLRPC.TL_reactionPaid)) {
-                        totalCount += reactionCount.count;
-                    }
+                    totalCount += messageObject.messageOwner.reactions.results.get(i).count;
                 }
                 boolean includeEmptyLikeButton = forceLikeDislikeReactions;
                 boolean includeEmptyDislikeButton = forceLikeDislikeReactions;
@@ -231,8 +228,8 @@ public class ReactionsLayoutInBubble {
                     } else {
                         reactionCount = messageObject.messageOwner.reactions.results.get(i);
                     }
-                    // OriGram: keep paid reactions in the message data and picker, not in the bubble.
-                    if (reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
+                    // OriGram: show paid stars only once at least one star has been sent.
+                    if (reactionCount.reaction instanceof TLRPC.TL_reactionPaid && reactionCount.count <= 0) {
                         continue;
                     }
                     ReactionButton old = null;
