@@ -14324,6 +14324,10 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
+        if (chatAttachAlert != null && chatAttachAlert.isShowing() && chatAttachAlert.isOriGramAttachmentMinimized()) {
+            chatAttachAlert.restoreOriGramAttachment();
+            return;
+        }
         final boolean isEphemeralMessage = chatActivityEnterView != null && chatActivityEnterView.isEphemeralMessageVisible();
 
         createChatAttachView();
@@ -36379,7 +36383,13 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public boolean onBackPressed(boolean invoked) {
         if (chatAttachAlert != null && chatAttachAlert.isOriGramChatKeyboardMode()) {
-            if (invoked) chatAttachAlert.hideOriGramChatKeyboard();
+            if (invoked) {
+                if (chatAttachAlert.isOriGramAttachmentMinimized() && !isKeyboardVisible()) {
+                    chatAttachAlert.dismiss();
+                } else {
+                    chatAttachAlert.hideOriGramChatKeyboard();
+                }
+            }
             return false;
         }
         if (chatActivityEnterView != null && (invoked ? chatActivityEnterView.closeVoiceLangMenu() : chatActivityEnterView.hasVoiceLangMenu())) return false; // [LANG-MENU-BACK]

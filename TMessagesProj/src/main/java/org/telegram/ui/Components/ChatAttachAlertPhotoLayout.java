@@ -252,6 +252,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     private boolean cameraPreviewCanRun() {
         return !parentAlert.destroyed && !parentAlert.isDismissed() && parentAlert.isShowing()
+                && !parentAlert.isOriGramAttachmentMinimized()
                 && parentAlert.getCurrentAttachLayout() == this && !parentAlert.paused && !isHidden
                 && !cameraPreviewExternallyPaused && !cameraPreviewPausedForViewer
                 && mediaEnabled && deviceHasGoodCamera && !noCameraPermissions
