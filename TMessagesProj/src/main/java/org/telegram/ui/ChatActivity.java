@@ -32289,6 +32289,32 @@ public class ChatActivity extends BaseFragment implements
         return createMenu(v, single, listView, x, y, true, longpress);
     }
 
+    private ActionBarPopupWindow oriGramAttachmentMessagePopup;
+
+    private void showMessageScrimPopup(int x, int y) {
+        final ActionBarPopupWindow popup = scrimPopupWindow;
+        if (popup == null) return;
+        final View anchor = chatAttachAlert == null ? null : chatAttachAlert.getOriGramMessagePopupAnchor();
+        if (anchor != null) {
+            // A subwindow of the attachment dialog is above that dialog.
+            // Its touch dispatch and outside dismissal stay native.
+            popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_ABOVE_SUB_PANEL);
+            oriGramAttachmentMessagePopup = popup;
+            popup.showAtLocation(anchor, Gravity.LEFT | Gravity.TOP, x, y);
+        } else {
+            oriGramAttachmentMessagePopup = null;
+            popup.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, x, y);
+        }
+        keepScrimPopupAboveKeyboard(popup);
+    }
+
+    public void closeOriGramAttachmentMessagePopup() {
+        if (oriGramAttachmentMessagePopup != null && scrimPopupWindow == oriGramAttachmentMessagePopup) {
+            closeMenu();
+        }
+        oriGramAttachmentMessagePopup = null;
+    }
+
     private void keepScrimPopupAboveKeyboard(ActionBarPopupWindow popupWindow) {
         // the keyboard is usually drawn below the popup, but it's put on top of it when another window
         // (e.g. an overlay of another app) is the ime layering target: then the popup gets the ime inset
@@ -34115,8 +34141,7 @@ public class ChatActivity extends BaseFragment implements
                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
-                scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
-                keepScrimPopupAboveKeyboard(scrimPopupWindow);
+                showMessageScrimPopup(finalPopupX, finalPopupY);
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
                     finalReactionsLayout.startEnterAnimation(true);
                 }
@@ -42298,8 +42323,7 @@ public class ChatActivity extends BaseFragment implements
             if (scrimPopupContainerLayout.getVisibility() != View.VISIBLE) {
                 scrimViewReactionOffset = 0;
             }
-            scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, scrimPopupX = popupX, scrimPopupY = popupY);
-            keepScrimPopupAboveKeyboard(scrimPopupWindow);
+            showMessageScrimPopup(scrimPopupX = popupX, scrimPopupY = popupY);
 
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);
@@ -47056,8 +47080,7 @@ public class ChatActivity extends BaseFragment implements
             if (scrimPopupContainerLayout.getVisibility() != View.VISIBLE) {
                 scrimViewReactionOffset = 0;
             }
-            scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, scrimPopupX = popupX, scrimPopupY = popupY);
-            keepScrimPopupAboveKeyboard(scrimPopupWindow);
+            showMessageScrimPopup(scrimPopupX = popupX, scrimPopupY = popupY);
 
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);

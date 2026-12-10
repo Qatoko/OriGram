@@ -2154,10 +2154,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                final boolean typingClip = oriGramChatKeyboardProgress > 0f;
+                final float visibleBottom = oriGramChatKeyboardClipBottom(sheetMetrics);
+                final boolean typingClip = visibleBottom < getHeight();
                 if (typingClip) {
                     canvas.save();
-                    canvas.clipRect(0f, 0f, getWidth(), oriGramChatKeyboardClipBottom(sheetMetrics));
+                    canvas.clipRect(0f, 0f, getWidth(), visibleBottom);
                 }
                 if (currentAttachLayout != null) {
                     // the dim of the sheet's column above its edge (the root dims the sides), riding the sheet's moves
@@ -4490,6 +4491,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean oriGramChatKeyboardMode, oriGramChatKeyboardSeen, oriGramChatKeyboardClosing;
     private long oriGramChatKeyboardStarted;
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
+    private float oriGramComposerRestInset, oriGramRestClipBottom;
     private ValueAnimator oriGramChatKeyboardAnimator;
     private final int[] oriGramChatInputPosition = new int[2];
     private final int[] oriGramChatSheetPosition = new int[2];
@@ -4509,6 +4511,59 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && currentAttachLayout != null && (photoLayout == null || !photoLayout.cameraOpened)
                 && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
                 && locationSearchTop < 0f && getOriGramBackgroundActivity() != null;
+    }
+
+    /**
+     * The message menu is a popup subwindow. Give it this dialog's token,
+     * rather than the underlying Activity's token, so Android puts it above
+     * the attachment window and delivers touches to its real menu items.
+     */
+    @Nullable
+    public View getOriGramMessagePopupAnchor() {
+        if (!isShowing() || isDismissed() || getOriGramBackgroundActivity() == null
+                || getWindow() == null) return null;
+        final View decor = getWindow().getDecorView();
+        return decor.isAttachedToWindow() && decor.getWindowToken() != null ? decor : null;
+    }
+
+    private float oriGramComposerRestBottom(AttachSheetMetrics m) {
+        if (!isOriGramChatAttachment() || nextAttachLayout != null || isFocusable()
+                || !(currentAttachLayout == photoLayout || currentAttachLayout == locationLayout)
+                || photoLayout != null && photoLayout.cameraOpened
+                || simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
+                || locationSearchTop >= 0f || m.containerHeight <= 0) return m.containerHeight;
+        final ChatActivityEnterView input = getOriGramChatInput();
+        final View field = input == null ? null : input.getEditField();
+        if (field == null || !field.isShown() || !input.isShown()
+                || !input.isAttachedToWindow() || input.getHeight() <= 0) return m.containerHeight;
+        final WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(field);
+        final boolean imeVisible = insets != null && insets.isVisible(WindowInsetsCompat.Type.ime());
+        // Keep the keyboard-free geometry while the host's composer follows
+        // the IME; otherwise the saved manual height would shrink with it.
+        if (!oriGramChatKeyboardMode && !imeVisible) {
+            input.getLocationOnScreen(oriGramChatInputPosition);
+            containerView.getLocationOnScreen(oriGramChatSheetPosition);
+            final float top = oriGramChatInputPosition[1] - oriGramChatSheetPosition[1]
+                    + containerView.getTranslationY() - dp(6);
+            final float reserve = m.containerHeight - top;
+            if (top >= m.insetTop + m.headerRowHeight + dp(11)
+                    && reserve > m.insetBottom && reserve <= m.containerHeight / 2f) {
+                oriGramComposerRestInset = reserve;
+            }
+        }
+        return Math.max(m.insetTop, m.containerHeight - oriGramComposerRestInset);
+    }
+
+    private float computeOriGramRestClipBottom(AttachSheetMetrics m) {
+        if (!isManualChatAttachment()) return m.containerHeight;
+        final float composerTop = oriGramComposerRestBottom(m);
+        if (composerTop >= m.containerHeight) return m.containerHeight;
+        final float headerBottom = m.sheetTop + m.headerRowHeight + dp(11);
+        final float reveal = Math.max(0f, Math.min(1f, (headerBottom - composerTop + dp(44)) / dp(44)));
+        // At the minimum only the header remains; let the actual chat
+        // composer show through below it. A drag past the stop can still close.
+        return AndroidUtilities.lerp(m.containerHeight,
+                Math.min(m.containerHeight, Math.max(composerTop, headerBottom)), reveal);
     }
 
     private boolean hitsOriGramChatInput(MotionEvent event) {
@@ -4657,14 +4712,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float oriGramChatKeyboardClipBottom(AttachSheetMetrics m) {
-        return AndroidUtilities.lerp(m.containerHeight,
+        final float restBottom = oriGramRestClipBottom > 0f
+                ? Math.min(m.containerHeight, oriGramRestClipBottom) : m.containerHeight;
+        return AndroidUtilities.lerp(restBottom,
                 Math.min(m.containerHeight, m.sheetTop + m.headerRowHeight + dp(12)), oriGramChatKeyboardProgress);
     }
 
     @Override
     protected boolean isOriGramBackgroundTouchBelowSheet(float y) {
-        return oriGramChatKeyboardMode && oriGramChatKeyboardProgress > 0f
-                && y >= containerView.getY() + oriGramChatKeyboardClipBottom(sheetMetrics);
+        if (containerView == null || isOpening()) return false;
+        final float visibleBottom = oriGramChatKeyboardClipBottom(sheetMetrics);
+        return visibleBottom < sheetMetrics.containerHeight
+                && y >= containerView.getY() + visibleBottom;
     }
 
     @Override
@@ -7331,6 +7390,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             m.round = 1f;
         }
+        oriGramRestClipBottom = computeOriGramRestClipBottom(m);
+        m.put(oriGramRestClipBottom);
         // Typing is a temporary visual override. Do not write manualMediaTop,
         // manualLocationTop or the RecyclerView anchor: closing IME restores
         // exactly the same automatic/manual sizing mode and selection.
@@ -7975,10 +8036,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
         if (isOriGramChatAttachment()) {
-            // The handle band and header are the only minimum; stop just
-            // above the system navigation inset, not above the attachment tabs.
-            return Math.max(m.insetTop, Math.min(top,
-                    m.containerHeight - m.insetBottom - m.headerRowHeight - dp(11)));
+            // Keep the header-only stop above the actual composer when
+            // available; otherwise keep the original navigation-inset stop.
+            final float bottom = Math.min(m.containerHeight - m.insetBottom, oriGramComposerRestBottom(m));
+            return Math.max(m.insetTop, Math.min(top, bottom - m.headerRowHeight - dp(11)));
         }
         final int content = location && locationLayout != null
                 ? locationLayout.getMinimumMapSheetContentHeight() : dp(120);
@@ -8757,6 +8818,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      */
     private void resetForOpen() {
         finishOriGramChatKeyboard(true);
+        oriGramComposerRestInset = oriGramRestClipBottom = 0f;
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
         mediaSheetOffset = 0;
@@ -9875,6 +9937,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void removeFromRoot() {
+        if (baseFragment instanceof ChatActivity) {
+            ((ChatActivity) baseFragment).closeOriGramAttachmentMessagePopup();
+        }
         finishOriGramChatKeyboard(true);
         if (containerView != null) {
             containerView.setVisibility(View.INVISIBLE);
