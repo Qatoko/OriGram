@@ -28,6 +28,8 @@ public class CrossOutDrawable extends Drawable {
 
     int color;
     int colorKey;
+    private final Theme.ResourcesProvider resourcesProvider;
+    private final PorterDuff.Mode tintMode;
     float progress;
     boolean cross;
 
@@ -36,8 +38,18 @@ public class CrossOutDrawable extends Drawable {
     private float lenOffsetBottom;
 
     public CrossOutDrawable(Context context, int iconRes, int colorKey) {
-        iconDrawable = ContextCompat.getDrawable(context, iconRes);
+        this(context, iconRes, colorKey, null, PorterDuff.Mode.MULTIPLY);
+    }
+
+    public CrossOutDrawable(Context context, int iconRes, int colorKey, Theme.ResourcesProvider resourcesProvider) {
+        this(context, iconRes, colorKey, resourcesProvider, PorterDuff.Mode.SRC_IN);
+    }
+
+    private CrossOutDrawable(Context context, int iconRes, int colorKey, Theme.ResourcesProvider resourcesProvider, PorterDuff.Mode tintMode) {
+        iconDrawable = ContextCompat.getDrawable(context, iconRes).mutate();
         this.colorKey = colorKey;
+        this.resourcesProvider = resourcesProvider;
+        this.tintMode = tintMode;
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(AndroidUtilities.dpf2(1.7f));
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -74,11 +86,11 @@ public class CrossOutDrawable extends Drawable {
                 progress = 0;
             }
         }
-        int newColor = colorKey < 0 ? Color.WHITE : Theme.getColor(colorKey);
+        int newColor = colorKey < 0 ? Color.WHITE : Theme.getColor(colorKey, resourcesProvider);
         if (color != newColor) {
             color = newColor;
             paint.setColor(newColor);
-            iconDrawable.setColorFilter(new PorterDuffColorFilter(newColor, PorterDuff.Mode.MULTIPLY));
+            iconDrawable.setColorFilter(new PorterDuffColorFilter(newColor, tintMode));
         }
         if (progress == 0) {
             iconDrawable.draw(canvas);
