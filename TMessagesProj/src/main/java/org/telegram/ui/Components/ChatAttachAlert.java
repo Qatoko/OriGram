@@ -8820,15 +8820,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || sheetMetrics.sheetTop > sheetMetrics.insetTop + .5f) return;
         final RecyclerView list = photoLayout.gridView;
         if (list == null) return;
-        // Transfer the explicit translation into the list scroll position
-        // before restoring the native automatic geometry.
-        final int shift = Math.round(-mediaSheetOffset);
-        manualMediaTop = manualGalleryAnchorTop = -1f;
-        mediaSheetOffset = 0f;
-        galleryListControlsHeight = false;
-        if (shift != 0) list.scrollBy(0, shift);
-        updateLayout(photoLayout, false, 0);
-        computeSheetMetrics();
+        // The manual anchor is a translation reference, not the current
+        // first-row position. The grid may have scrolled since it was captured.
+        // Transfer the actual edge and keep a scrolled-away first row untouched.
+        finishOriGramGalleryRestore(sheetMetrics.insetTop, true);
     }
 
     private float clampDraggedAttachmentTop(float top, AttachSheetMetrics m, boolean location) {
@@ -9042,10 +9037,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         final float step = event.getRawY() - mediaHeaderY;
                         final boolean lift = step < 0f && manualMediaTop >= 0f
                                 && galleryListControlsHeight && sheetMetrics.sheetTop > sheetMetrics.insetTop + .5f;
+                        // In native automatic mode the opening spacer already
+                        // covers fullscreen down to the minimum. Only take over
+                        // at its real end, not at the fullscreen first row.
                         final boolean lower = step > 0f && galleryList != null && !galleryReturnStopsAtFullscreen
-                                && (galleryListReachedBoundary || isGalleryAtScrollStart(galleryList)
+                                && (isGalleryAtScrollStart(galleryList)
+                                || manualMediaTop >= 0f && (galleryListReachedBoundary
                                 || sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)
-                                && isGalleryAtFullscreenListStart(galleryList));
+                                && isGalleryAtFullscreenListStart(galleryList)));
                         if (step < 0f) galleryListReachedBoundary = false;
                         if (galleryList == null || !isOriGramGalleryDragTarget(galleryList)
                                 || !galleryCanResizeFromList(sheetMetrics)
@@ -9160,6 +9159,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float max = clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
                     final boolean gallery = owner == photoLayout && isOriGramChatAttachment();
+                    final boolean automaticGalleryDrag = gallery && galleryBodyDragCandidate && galleryListControlsHeight;
                     final boolean collapseByInertia = gallery && vy < -dp(100)
                             && getGalleryFlingDistance(vy) >= Math.max(0f, max - from) + getGalleryInertialCollapseReserve();
                     final float restoreTop = oriGramHeaderGestureStartTop;
@@ -9198,16 +9198,27 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                                     finishGalleryInertialCollapse(restoreTop);
                                 }
                             });
-                        } else if (owner == photoLayout && to <= min + .5f) {
+                        } else if (owner == photoLayout && (automaticGalleryDrag || to <= min + .5f)) {
                             mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
                                 @Override public void onAnimationEnd(Animator animation) {
-                                    if (mediaHeaderFling == animation && !attachmentHeaderDragging) unlockGalleryAtFullHeight();
+                                    if (mediaHeaderFling != animation || attachmentHeaderDragging
+                                            || currentAttachLayout != owner || nextAttachLayout != null) return;
+                                    mediaHeaderFling = null;
+                                    if (automaticGalleryDrag) {
+                                        finishOriGramGalleryRestore(to, true);
+                                    } else {
+                                        unlockGalleryAtFullHeight();
+                                    }
                                 }
                             });
                         }
                         mediaHeaderFling.start();
                     } else if (owner == photoLayout) {
-                        unlockGalleryAtFullHeight();
+                        if (automaticGalleryDrag) {
+                            finishOriGramGalleryRestore(from, true);
+                        } else {
+                            unlockGalleryAtFullHeight();
+                        }
                     }
                 }
                 releaseMediaHeaderDrag();
