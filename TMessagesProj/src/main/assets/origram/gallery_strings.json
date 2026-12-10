@@ -1,9 +1,19 @@
 {
   "en": {
-    "all_gifs": "All GIFs"
+    "all_gifs": "All GIFs",
+    "gallery_cache_title": "Gallery cache",
+    "gallery_cache_off": "Disabled",
+    "gallery_cache_unlimited": "Unlimited",
+    "gallery_cache_clear": "Clear gallery cache",
+    "gallery_cache_info": "Prepares local photo and video previews for faster gallery browsing. Originals are not copied."
   },
   "ru": {
-    "all_gifs": "Все GIF"
+    "all_gifs": "Все GIF",
+    "gallery_cache_title": "Кэш галереи",
+    "gallery_cache_off": "Отключён",
+    "gallery_cache_unlimited": "Без ограничений",
+    "gallery_cache_clear": "Очистить кэш галереи",
+    "gallery_cache_info": "Заранее подготавливает миниатюры фотографий и видео для быстрого открытия галереи. Оригиналы не копируются."
   },
   "ar": {
     "all_gifs": "كل ملفات GIF"

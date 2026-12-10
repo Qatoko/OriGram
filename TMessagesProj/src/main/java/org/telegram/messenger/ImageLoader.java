@@ -918,6 +918,12 @@ public class ImageLoader {
                 }
             }
 
+            final Bitmap galleryPreview = org.telegram.utils.gallery.GalleryThumbnailCache.read(cacheImage.imageLocation.path, cacheImage.filter);
+            if (galleryPreview != null) {
+                onPostExecute(new BitmapDrawable(galleryPreview));
+                return;
+            }
+
             if (cacheImage.imageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize) {
                 TLRPC.TL_photoStrippedSize photoSize = (TLRPC.TL_photoStrippedSize) cacheImage.imageLocation.photoSize;
                 Bitmap bitmap = getStrippedPhotoBitmap(photoSize.bytes, "b");

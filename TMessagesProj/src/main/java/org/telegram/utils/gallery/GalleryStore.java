@@ -334,6 +334,7 @@ public final class GalleryStore {
                         }
                     }
                 }
+                if (updated != null) GalleryThumbnailCache.request(updated);
                 runPending();
             });
         });

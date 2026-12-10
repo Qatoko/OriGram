@@ -1,0 +1,268 @@
+package org.telegram.utils.gallery;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Build;
+import android.os.PowerManager;
+import android.os.Process;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+
+import org.telegram.messenger.ApplicationLoader;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** App-private, disposable gallery previews. Never changes the source files or the gallery index. */
+public final class GalleryThumbnailCache {
+    private static final long MIB = 1024L * 1024L;
+    private static final long FREE_RESERVE = 512 * MIB;
+    private static final int EDGE = 512;
+    private static final String LIMIT = "gallery_thumbnail_cache_limit_mb";
+    private static final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+        r.run();
+    }, "oriGalleryPreviews"));
+    private static volatile GallerySnapshot snapshot;
+    private static volatile long bytes = -1;
+    private static boolean running, pending, clearRequested;
+    private static volatile boolean clearing;
+
+    private GalleryThumbnailCache() {}
+
+    private static Context context() {
+        return ApplicationLoader.applicationContext;
+    }
+
+    private static File directory() {
+        return new File(context().getCacheDir(), "ori_gallery_thumbnails_v1");
+    }
+
+    /** -1 disables, zero is unlimited; positive values are MiB. */
+    public static int limitMb() {
+        return context().getSharedPreferences("ori_gallery_cache", Context.MODE_PRIVATE).getInt(LIMIT, 0);
+    }
+
+    public static long sizeBytes() {
+        return bytes;
+    }
+
+    public static void setLimitMb(int limit) {
+        context().getSharedPreferences("ori_gallery_cache", Context.MODE_PRIVATE).edit().putInt(LIMIT, limit).apply();
+        if (limit < 0) {
+            clear();
+        } else {
+            request(snapshot);
+        }
+    }
+
+    /** Called with an authoritative immutable snapshot, after the gallery has been queried. */
+    public static synchronized void request(GallerySnapshot current) {
+        if (current != null) snapshot = current;
+        pending = true;
+        startLocked();
+    }
+
+    public static synchronized void clear() {
+        clearRequested = true;
+        clearing = true;
+        pending = false;
+        startLocked();
+    }
+
+    private static void startLocked() {
+        if (running) return;
+        running = true;
+        worker.execute(() -> {
+            for (;;) {
+                final GallerySnapshot current;
+                final boolean clear;
+                synchronized (GalleryThumbnailCache.class) {
+                    if (!pending && !clearRequested) {
+                        running = false;
+                        return;
+                    }
+                    clear = clearRequested;
+                    clearRequested = false;
+                    current = snapshot;
+                    pending = false;
+                }
+                try {
+                    if (clear || limitMb() < 0) {
+                        deleteAll();
+                    } else if (current != null) {
+                        fill(current);
+                    }
+                } catch (Exception ignored) {
+                    // A broken/unmounted cache must never break the gallery.
+                } finally {
+                    synchronized (GalleryThumbnailCache.class) {
+                        if (clear && !clearRequested) clearing = false;
+                    }
+                }
+            }
+        });
+    }
+
+    private static boolean permitted(boolean video) {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        final String permission = Build.VERSION.SDK_INT >= 33
+            ? (video ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_MEDIA_IMAGES)
+            : Manifest.permission.READ_EXTERNAL_STORAGE;
+        // Do not retain or serve previews in Android's selected-photos-only mode.
+        return context().checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static String key(GalleryItem item) throws Exception {
+        final String input = item.key() + ":" + item.date + ":" + item.size + ":" + item.orientation
+            + ":" + item.width + ":" + item.height + ":" + item.path;
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
+        StringBuilder out = new StringBuilder(64);
+        final char[] hex = "0123456789abcdef".toCharArray();
+        for (byte b : digest) {
+            out.append(hex[(b >>> 4) & 15]).append(hex[b & 15]);
+        }
+        return out.append(".thumb").toString();
+    }
+
+    /** Only static local gallery thumbnail requests, never originals or remote media. ImageLoader worker only. */
+    public static Bitmap read(String location, String filter) {
+        if (location == null || (filter != null && !"120_120".equals(filter)) || clearing || limitMb() < 0) return null;
+        final boolean video = location.startsWith("vthumb://");
+        if (!video && !location.startsWith("thumb://")) return null;
+        try {
+            int start = video ? 9 : 8;
+            int separator = location.indexOf(':', start);
+            if (separator < 0 || !permitted(video)) return null;
+            GallerySnapshot current = snapshot;
+            if (current == null) return null;
+            GalleryItem item = current.find(Integer.parseInt(location.substring(start, separator)), video);
+            if (item == null || !location.substring(separator + 1).equals(item.path)
+                || !new File(item.path).canRead()) return null;
+            File file = new File(directory(), key(item));
+            return file.isFile() ? BitmapFactory.decodeFile(file.getAbsolutePath()) : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean shouldStop(GallerySnapshot current, int limit) {
+        if (clearing || snapshot != current || limitMb() != limit || ApplicationLoader.mainInterfacePaused) return true;
+        PowerManager power = (PowerManager) context().getSystemService(Context.POWER_SERVICE);
+        return (Build.VERSION.SDK_INT >= 21 && power != null && power.isPowerSaveMode())
+            || directory().getUsableSpace() < FREE_RESERVE;
+    }
+
+    private static void fill(GallerySnapshot current) throws Exception {
+        final int limit = limitMb();
+        final File dir = directory();
+        if (!dir.isDirectory() && !dir.mkdirs()) return;
+        final GalleryItem[] items = current.allMedia == null ? new GalleryItem[0] : current.allMedia.items;
+        final boolean photos = permitted(false), videos = permitted(true);
+        final long cap = limit == 0 ? Long.MAX_VALUE : limit * MIB;
+        // One authoritative list, one preview per row; drop removed or changed media and abandoned temp files.
+        HashSet<String> valid = new HashSet<>();
+        for (GalleryItem item : items) {
+            if (clearing || snapshot != current || limitMb() != limit) return;
+            if (item.path != null && (item.video ? videos : photos)) valid.add(key(item));
+        }
+        long total = 0;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (clearing || snapshot != current || limitMb() != limit) return;
+                if (!valid.contains(file.getName())) {
+                    file.delete();
+                } else {
+                    total += file.length();
+                }
+            }
+        }
+        bytes = total;
+        // Keep the newest previews when the user imposes a smaller limit.
+        if (total > cap) {
+            for (int i = items.length - 1; i >= 0 && total > cap; i--) {
+                File file = new File(dir, key(items[i]));
+                long length = file.length();
+                if (file.delete()) total -= length;
+            }
+            bytes = total;
+        }
+        int index = 0;
+        for (GalleryItem item : items) {
+            if (clearing || snapshot != current || limitMb() != limit) return;
+            if ((index++ & 15) == 0 && shouldStop(current, limit)) return;
+            if (total >= cap) return;
+            if (item.path == null || !(item.video ? videos : photos)) continue;
+            File file = new File(dir, key(item));
+            if (file.isFile() && file.length() > 0) continue;
+            if (shouldStop(current, limit) || !permitted(item.video)) return;
+            Bitmap bitmap = null;
+            File temp = new File(dir, file.getName() + ".tmp");
+            try {
+                bitmap = create(item);
+                if (bitmap == null) continue;
+                try (FileOutputStream stream = new FileOutputStream(temp)) {
+                    // Photos remain in their raw orientation: the existing grid applies MediaStore rotation.
+                    if (!bitmap.compress(bitmap.hasAlpha() ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 85, stream)) continue;
+                }
+                if (!shouldStop(current, limit) && permitted(item.video) && temp.length() <= cap - total && temp.renameTo(file)) {
+                    total += file.length();
+                    bytes = total;
+                }
+            } catch (Exception ignored) {
+                // Inaccessible or corrupt media is still handled by native ImageLoader.
+            } finally {
+                if (bitmap != null) bitmap.recycle();
+                temp.delete();
+                // Do not compete with UI decoding or run at full CPU speed.
+                SystemClock.sleep(20);
+            }
+        }
+    }
+
+    private static Bitmap create(GalleryItem item) {
+        if (!new File(item.path).canRead()) return null;
+        Bitmap bitmap;
+        if (item.video) {
+            bitmap = MediaStore.Video.Thumbnails.getThumbnail(context().getContentResolver(), item.id,
+                MediaStore.Video.Thumbnails.MINI_KIND, null);
+        } else {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(item.path, options);
+            if (options.outWidth <= 0 || options.outHeight <= 0) return null;
+            int edge = Math.max(options.outWidth, options.outHeight);
+            options.inSampleSize = 1;
+            while (edge / options.inSampleSize > EDGE * 2) options.inSampleSize *= 2;
+            options.inJustDecodeBounds = false;
+            bitmap = BitmapFactory.decodeFile(item.path, options);
+        }
+        if (bitmap == null) return null;
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        if (Math.max(w, h) <= EDGE) return bitmap;
+        float scale = EDGE / (float) Math.max(w, h);
+        Bitmap scaled = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+        if (scaled != bitmap) bitmap.recycle();
+        return scaled;
+    }
+
+    private static void deleteAll() {
+        File[] files = directory().listFiles();
+        long remaining = 0;
+        if (files != null) {
+            for (File file : files) {
+                if (!file.delete()) remaining += file.length();
+            }
+        }
+        bytes = remaining;
+    }
+}

@@ -83,6 +83,7 @@ public class DataSettingsActivity extends BaseFragment {
     private int mediaDownloadSection2Row;
     private int usageSectionRow;
     private int storageUsageRow;
+    private int galleryCacheRow;
     private int dataUsageRow;
     private int usageSection2Row;
     private int streamSectionRow;
@@ -133,11 +134,47 @@ public class DataSettingsActivity extends BaseFragment {
         return true;
     }
 
+    private static String galleryText(String key) {
+        return org.telegram.messenger.OriGramSettingsStrings.ogText(key);
+    }
+
+    private static String galleryLimitLabel(int limit) {
+        if (limit < 0) return galleryText("gallery_cache_off");
+        if (limit == 0) return galleryText("gallery_cache_unlimited");
+        return org.telegram.messenger.OriGramSettingsStrings.formatFileSize(limit * 1024L * 1024L);
+    }
+
+    private void showGalleryCacheSettings() {
+        if (getParentActivity() == null) return;
+        final int[] limits = {-1, 128, 256, 512, 1024, 0};
+        final CharSequence[] choices = new CharSequence[limits.length + 1];
+        final int selected = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
+        for (int i = 0; i < limits.length; i++) {
+            choices[i] = (selected == limits[i] ? "✓  " : "") + galleryLimitLabel(limits[i]);
+        }
+        choices[limits.length] = galleryText("gallery_cache_clear");
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(galleryText("gallery_cache_title"));
+        long bytes = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+        builder.setMessage(galleryText("gallery_cache_info") + (bytes < 0 ? "" : "\n" + org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes)));
+        builder.setItems(choices, (dialog, which) -> {
+            if (which == limits.length) {
+                org.telegram.utils.gallery.GalleryThumbnailCache.clear();
+            } else if (which >= 0 && which < limits.length) {
+                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(limits[which]);
+            }
+            rebind(galleryCacheRow);
+        });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
     private void updateRows(boolean fullNotify) {
 
         rowCount = 0;
         usageSectionRow = rowCount++;
         storageUsageRow = rowCount++;
+        galleryCacheRow = rowCount++;
         dataUsageRow = rowCount++;
         storageNumRow = -1;
         storageDirs = AndroidUtilities.getRootDirs();
@@ -432,6 +469,8 @@ public class DataSettingsActivity extends BaseFragment {
                 if (button != null) {
                     ThemeBind.textColor(button, Theme.key_text_RedBold);
                 }
+            } else if (position == galleryCacheRow) {
+                showGalleryCacheSettings();
             } else if (position == storageUsageRow) {
                 presentFragment(new CacheControlActivity());
             } else if (position == useLessDataForCallsRow) {
@@ -703,7 +742,10 @@ public class DataSettingsActivity extends BaseFragment {
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     textCell.setCanDisable(false);
                     ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText);
-                    if (position == useLessDataForCallsRow) {
+                    if (position == galleryCacheRow) {
+                        textCell.setIcon(0);
+                        textCell.setTextAndValue(galleryText("gallery_cache_title"), galleryLimitLabel(org.telegram.utils.gallery.GalleryThumbnailCache.limitMb()), false, false);
+                    } else if (position == useLessDataForCallsRow) {
                         textCell.setIcon(0);
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         String value = null;
@@ -891,7 +933,7 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         public boolean isRowEnabled(int position) {
-            return position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
+            return position == galleryCacheRow || position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
                     position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayVideoRow || position == autoplayGifsRow ||
                     position == storageNumRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow || position == resetDownloadRow;
         }
