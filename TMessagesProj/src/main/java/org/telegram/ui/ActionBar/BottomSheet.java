@@ -266,6 +266,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private OnDismissListener oriGramAttachedDismissListener;
     private OnDismissListener oriGramDirectDismissListener;
     private float oriGramDismissVelocity;
+    private float oriGramHandleAccentFrom, oriGramHandleAccentTo;
+    private long oriGramHandleAccentStarted;
     private boolean applyBottomPadding = true;
 
     private ArrayList<BottomSheetCell> itemViews = new ArrayList<>();
@@ -382,6 +384,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private int oriGramResizeMinimum;
         private boolean oriGramResizeFromMinimum;
 
+        private boolean oriGramShouldDismiss(float translation, float vx, float vy) {
+            return OriGramSheetMotion.shouldDismiss(translation, vx, vy,
+                    AndroidUtilities.getPixelsInCM(0.8f, false));
+        }
+
+        private void updateOriGramDismissHint() {
+            if (oriGramDragHandle) {
+                setOriGramDismissHint(oriGramShouldDismiss(containerView.getTranslationY(), 0f, 0f));
+            }
+        }
+
         private boolean canOriGramResizeHeight() {
             return oriGramDragHandle && (customView instanceof android.widget.ScrollView
                     || customView instanceof androidx.core.widget.NestedScrollView
@@ -395,6 +408,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (action == MotionEvent.ACTION_DOWN) {
                 oriGramResizeGesture = canOriGramResizeHeight() && oriGramHandleGesture;
                 if (!oriGramResizeGesture) return false;
+                setOriGramDismissHint(false);
                 oriGramResizeStartY = event.getRawY();
                 oriGramResizeStartHeight = containerView.getHeight();
                 oriGramResizeOriginalLimit = oriGramHeightLimit;
@@ -413,6 +427,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 oriGramHeightLimit = desired >= natural ? Integer.MAX_VALUE : Math.max(minimum, desired);
                 // Reaching the minimum on a resize does not start a dismiss.
                 containerView.setTranslationY(oriGramResizeFromMinimum ? Math.max(0, minimum - desired) : 0);
+                setOriGramDismissHint(oriGramResizeFromMinimum && event.getRawY() - oriGramResizeStartY > dp(64));
                 onContainerViewTranslation();
                 requestLayout();
                 invalidate();
@@ -422,8 +437,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 oriGramHandleGesture = false;
                 if (action == MotionEvent.ACTION_UP && oriGramResizeFromMinimum
                         && event.getRawY() - oriGramResizeStartY > dp(64)) {
+                    setOriGramDismissHint(true);
                     dismiss();
                 } else {
+                    setOriGramDismissHint(false);
                     if (action == MotionEvent.ACTION_CANCEL) oriGramHeightLimit = oriGramResizeOriginalLimit;
                     containerView.setTranslationY(0);
                     onContainerViewTranslation();
@@ -475,6 +492,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         public void onNestedScrollAccepted(@NonNull View child, @NonNull View target, int nestedScrollAxes) {
             nestedScrollingParentHelper.onNestedScrollAccepted(child, target, nestedScrollAxes);
             oriGramNestedVelocity = 0f;
+            setOriGramDismissHint(false);
             if (dismissed || !allowNestedScroll) {
                 return;
             }
@@ -504,6 +522,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentTranslation = 0;
                 }
                 containerView.setTranslationY(currentTranslation);
+                updateOriGramDismissHint();
                 onContainerViewTranslation();
                 container.invalidate();
             }
@@ -523,6 +542,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentTranslation = 0;
                 }
                 containerView.setTranslationY(currentTranslation);
+                updateOriGramDismissHint();
                 onContainerViewTranslation();
                 container.invalidate();
             }
@@ -552,8 +572,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             float translationY = containerView.getTranslationY();
             boolean backAnimation = translationY < AndroidUtilities.getPixelsInCM(0.8f, false) && (velY < 3500 || Math.abs(velY) < Math.abs(velX)) || velY < 0 && Math.abs(velY) >= 3500;
             if (oriGramDragHandle) {
-                backAnimation = !OriGramSheetMotion.shouldDismiss(translationY, velX, velY,
-                        AndroidUtilities.getPixelsInCM(0.8f, false));
+                backAnimation = !oriGramShouldDismiss(translationY, velX, velY);
+                setOriGramDismissHint(!backAnimation);
             }
             if (!backAnimation) {
                 if (oriGramDragHandle) oriGramDismissVelocity = Math.max(0, velY);
@@ -716,6 +736,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     cancelCurrentAnimation();
                     if (oriGramDragHandle) {
                         y = Math.max(0f, containerView.getTranslationY());
+                        updateOriGramDismissHint();
                         if (velocityTracker == null) velocityTracker = VelocityTracker.obtain();
                     }
                     if (velocityTracker != null) {
@@ -740,6 +761,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         if (!canScrollUp)
                             y = Math.max(y, 0);
                         containerView.setTranslationY(Math.max(y, 0));
+                        updateOriGramDismissHint();
                         onContainerViewTranslation();
                         startedTrackingY = (int) ev.getY();
                         container.invalidate();
@@ -1705,9 +1727,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
                     if (oriGramDragHandle) {
-                        int tint = getThemedColor(Theme.key_dialogTextGray2);
+                        float accent = oriGramHandleAccent();
+                        int tint = ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2),
+                                getThemedColor(Theme.key_featuredStickers_addButton), accent);
                         OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
-                                backgroundPaddingTop + dp(5), tint, 96);
+                                backgroundPaddingTop + dp(5), tint, Math.round(96 + 159 * accent));
+                        if (accent != oriGramHandleAccentTo) postInvalidateOnAnimation();
                     }
                 }
 
@@ -1927,6 +1952,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
+        oriGramHandleAccentFrom = oriGramHandleAccentTo = 0f;
+        oriGramHandleAccentStarted = 0L;
         if (oriGramInteractiveBackground) {
             dimBehind = false;
             backDrawable.setAlpha(0);
@@ -2022,6 +2049,21 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     public void setTitle(CharSequence value, boolean big) {
         title = value;
         bigTitle = big;
+    }
+
+    private float oriGramHandleAccent() {
+        float t = Math.min(1f, (android.os.SystemClock.uptimeMillis() - oriGramHandleAccentStarted) / 180f);
+        return AndroidUtilities.lerp(oriGramHandleAccentFrom, oriGramHandleAccentTo, t * t * (3f - 2f * t));
+    }
+
+    private void setOriGramDismissHint(boolean willDismiss) {
+        if (!oriGramDragHandle) return;
+        float target = willDismiss ? 1f : 0f;
+        if (target == oriGramHandleAccentTo) return;
+        oriGramHandleAccentFrom = oriGramHandleAccent();
+        oriGramHandleAccentTo = target;
+        oriGramHandleAccentStarted = android.os.SystemClock.uptimeMillis();
+        if (containerView != null) containerView.postInvalidateOnAnimation();
     }
 
     /** Shared handle and gesture physics are independent of background interaction. */
