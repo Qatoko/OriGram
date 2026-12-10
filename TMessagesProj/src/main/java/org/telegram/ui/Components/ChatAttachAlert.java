@@ -2363,7 +2363,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    if (currentAttachLayout.onBackPressed()) {
+                    if (currentAttachLayout.onBackPressed() || minimizeOriGramGalleryOnBack()) {
                         return;
                     }
                     dismiss();
@@ -4134,6 +4134,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
         oriGramMinimizedChip.setAlpha(Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
         oriGramMinimizedChip.setVisibility(progress > .35f ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private boolean minimizeOriGramGalleryOnBack() {
+        if (oriGramAttachmentMinimized || !canMinimizeOriGramGallery()
+                || photoLayout.getSelectedItemsCount() <= 0) return false;
+        computeSheetMetrics();
+        // Back has no header drag to supply the saved height and mode.
+        final float previousTop = sheetMetrics.sheetTop;
+        oriGramHeaderGestureStartAutomatic = isGalleryHeightAutomatic(photoLayout);
+        stopMediaHeaderFling();
+        cancelGalleryListFling();
+        releaseMediaHeaderDrag();
+        minimizeOriGramGallery(previousTop);
+        return true;
     }
 
     private void minimizeOriGramGallery(float previousTop) {
@@ -10956,6 +10970,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (getCommentView() != null && getCommentView().isPopupShowing()) {
             getCommentView().hidePopup(true);
+            return;
+        }
+        if (minimizeOriGramGalleryOnBack()) {
             return;
         }
         super.onBackPressed();
