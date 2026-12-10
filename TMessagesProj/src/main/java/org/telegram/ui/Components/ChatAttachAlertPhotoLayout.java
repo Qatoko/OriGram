@@ -1076,7 +1076,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     final View first = findViewByPosition(0);
                     if (first != null) {
                         final int excess = first.getTop() - parentAlert.getManualMediaFirstRowLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH);
-                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                        if (excess > 0 && consumed < 0) {
+                            consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                        }
                     }
                 }
                 return consumed;

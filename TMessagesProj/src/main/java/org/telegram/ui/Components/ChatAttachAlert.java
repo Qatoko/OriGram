@@ -5624,6 +5624,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (rose && usesUnifiedMediaSheet(layout) && manualMediaTop >= 0f) {
             stopMediaHeaderFling();
             manualMediaTop = -1f;
+            manualGalleryAnchorTop = -1f;
             mediaSheetOffset = 0f;
             computeSheetMetrics();
         }
@@ -5879,6 +5880,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!usesUnifiedMediaSheet(currentAttachLayout)) {
             mediaSheetOffset = 0;
             manualMediaTop = -1f;
+            manualGalleryAnchorTop = -1f;
         }
         if (currentAttachLayout != locationLayout) {
             cancelLocationSearchReturn();
@@ -7009,7 +7011,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (manualMediaTop >= 0f && usesUnifiedMediaSheet(currentAttachLayout) && m.containerHeight > 0) {
             manualMediaTop = clampDraggedAttachmentTop(manualMediaTop, m, false);
             final float naturalTop = Math.max(m.insetTop, m.insetTop + m.itemTop[0] - m.headerOffset - dp(12));
-            mediaSheetOffset = manualMediaTop - naturalTop;
+            if (currentAttachLayout == photoLayout) {
+                if (manualGalleryAnchorTop < 0f) manualGalleryAnchorTop = naturalTop;
+                mediaSheetOffset = manualMediaTop - manualGalleryAnchorTop;
+            } else {
+                mediaSheetOffset = manualMediaTop - naturalTop;
+            }
         }
         m.put(mediaSheetOffset);
         m.put(manualLocationTop);
@@ -7248,7 +7255,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
-                setLayoutTranslationY(nextAttachLayout, manualMediaTop >= 0f ? manualMediaTop - natural : 0f);
+                final float anchor = nextAttachLayout == photoLayout && manualGalleryAnchorTop >= 0f ? manualGalleryAnchorTop : natural;
+                setLayoutTranslationY(nextAttachLayout, manualMediaTop >= 0f ? manualMediaTop - anchor
+                        - (nextAttachLayout == photoLayout ? getMediaFullscreenLift(m) : 0f) : 0f);
             }
         }
         // The scroll thumb uses the translated grid's coordinates, not the sheet's absolute top.
@@ -7521,14 +7530,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float getMediaFullscreenLift(AttachSheetMetrics m) {
-        return getMediaFullscreenRoom() * (1f - m.round);
+        // Do not move an entire header's worth of media in the last 12dp of drag.
+        final float progress = Math.max(0f, Math.min(1f, 1f - (m.sheetTop - m.insetTop) / getMediaFullscreenRoom()));
+        return getMediaFullscreenRoom() * progress * progress * (3f - 2f * progress);
     }
 
     private float getMediaFullscreenContentTop(AttachSheetMetrics m) {
-        return Math.max(0f, (m.headerRowTop + m.headerRowHeight) * m.round);
+        // Reveal the gallery behind the header on the same curve as its lift.
+        final float progress = getMediaFullscreenLift(m) / Math.max(1, getMediaFullscreenRoom());
+        return Math.max(0f, (m.headerRowTop + m.headerRowHeight) * (1f - progress));
     }
 
     private float mediaSheetOffset;
+    // The gallery's native top at the last resize, not a moving scroll position.
+    private float manualGalleryAnchorTop = -1f;
     private float manualMediaTop = -1f, manualLocationTop = -1f;
     private ValueAnimator mediaHeaderFling;
     private float locationSearchTop = -1f;
@@ -7685,13 +7700,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 locationSearchHighestTop = top;
             }
         } else {
-            // Use the empty opening padding before translating the grid upwards.
-            // A deeply scrolled list never needs to move its media to resize the sheet.
-            manualMediaTop = top;
             final float natural = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
                     + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
+            if (currentAttachLayout == photoLayout && (manualMediaTop < 0f || manualGalleryAnchorTop < 0f)) {
+                manualGalleryAnchorTop = natural;
+            }
+            manualMediaTop = top;
             final RecyclerView list = currentAttachLayout.getKeyboardList();
-            if (list != null && natural > top) {
+            if (currentAttachLayout == photoLayout) {
+                // Consume only the original blank opening padding, never media rows.
+                // Keep the remaining translation stable during ordinary gallery scrolls.
+                final float blank = Math.max(0f, natural - sheetMetrics.insetTop);
+                final int consume = Math.round(Math.min(blank, Math.max(0f, manualGalleryAnchorTop - top)));
+                if (list != null && consume > 0) {
+                    list.scrollBy(0, consume);
+                    final float after = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
+                            + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
+                    manualGalleryAnchorTop = Math.max(sheetMetrics.insetTop,
+                            manualGalleryAnchorTop - Math.max(0f, natural - after));
+                }
+            } else if (list != null && natural > top) {
                 list.scrollBy(0, Math.round(natural - top));
             }
         }
@@ -7731,8 +7759,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     int getManualMediaFirstRowLimit(AttachAlertLayout layout, int listAdditionalTop) {
         if (!hasManualMediaHeight(layout)) return Integer.MAX_VALUE;
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) layout.getLayoutParams();
-        return Math.max(0, Math.round(manualMediaTop - sheetMetrics.insetTop + getSheetHeaderOffset()
-                + dp(23) - (lp == null ? 0 : lp.topMargin) + listAdditionalTop));
+        final float anchor = layout == photoLayout && manualGalleryAnchorTop >= 0f
+                ? manualGalleryAnchorTop : manualMediaTop;
+        return Math.max(0, Math.round(anchor - sheetMetrics.insetTop + getSheetHeaderOffset()
+                + dp(23) - (lp == null ? 0 : lp.topMargin) + listAdditionalTop
+                + (layout == photoLayout ? getMediaFullscreenLift(sheetMetrics) : 0f)));
     }
 
     private VelocityTracker mediaHeaderVelocity;
@@ -8380,6 +8411,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         releaseMediaHeaderDrag();
         mediaSheetOffset = 0;
         manualMediaTop = manualLocationTop = -1f;
+        manualGalleryAnchorTop = -1f;
         closingBelowAttachmentMinimum = false;
         if (compactBottomPanelOffset != 0) {
             final View[] panels = getBottomPanels();
