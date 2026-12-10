@@ -84,6 +84,18 @@ public final class GalleryPhotoPool {
         }
     }
 
+    /** A compact detached pool, preserving the identity and edits of retained entries. */
+    public GalleryPhotoPool copyKeeping(Keep keep) {
+        final GalleryPhotoPool copy = new GalleryPhotoPool();
+        for (int i = 0; i < slots.size(); i++) {
+            final Slot slot = slots.valueAt(i);
+            if (keep.keep(slot.entry)) {
+                copy.slots.put(slots.keyAt(i), new Slot(slot.item, slot.entry));
+            }
+        }
+        return copy;
+    }
+
     public void clear() {
         slots.clear();
     }
