@@ -8559,10 +8559,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final long now = android.os.SystemClock.uptimeMillis();
         final boolean gallery = isFullscreenGalleryOwner() && !oriGramChatKeyboardMode;
         final boolean beyondMinimum = gallery && isGalleryPastCollapseThreshold(m);
-        final boolean automaticMorphDrag = oriGramHeaderGestureStartAutomatic && attachmentHeaderDragging
-                && m.sheetTop <= getGalleryCompactTransitionTop(m) + .5f;
         final boolean locked = gallery && manualMediaTop >= 0f && !galleryListControlsHeight
-                && !automaticMorphDrag && m.sheetTop > m.insetTop + dp(1);
+                && m.sheetTop > m.insetTop + dp(1);
         final float target = locked && !beyondMinimum ? 1f : 0f;
         final float accentTarget = beyondMinimum ? 1f : 0f;
         final float accentT = Math.min(1f, (now - oriGramHandleAccentStarted) / 180f);
@@ -8847,18 +8845,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void snapGalleryToEdge(float target) {
         final float from = sheetMetrics.sheetTop;
-        final boolean morph = target <= getGalleryCompactTransitionTop(sheetMetrics) + .5f;
-        final boolean automatic = manualMediaTop < 0f || galleryListControlsHeight
-                || target <= sheetMetrics.insetTop + .5f
-                || morph && attachmentHeaderDragging && oriGramHeaderGestureStartAutomatic;
+        final boolean manualHeaderDrag = attachmentHeaderDragging && !galleryBodyDragCandidate;
+        final boolean automatic = (!manualHeaderDrag && (manualMediaTop < 0f || galleryListControlsHeight))
+                || target <= sheetMetrics.insetTop + .5f;
         stopMediaHeaderFling();
         if (manualMediaTop < 0f || manualGalleryAnchorTop < 0f) {
             manualGalleryAnchorTop = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
             manualMediaTop = from;
         }
-        // A temporary translated edge is not a user-selected fixed height.
-        // Publish the real mode before the first animation frame, not at its end.
-        galleryListControlsHeight = automatic;
+        // List-driven snapping keeps the automatic handle. A direct header drag
+        // keeps the manual handle through the snap, even when landing fullscreen.
+        // Fullscreen hands control back to the list only after the landing.
+        galleryListControlsHeight = !manualHeaderDrag && automatic;
         galleryMinimumSnapBack = true;
         mediaHeaderFling = ValueAnimator.ofFloat(from, target);
         mediaHeaderFling.setDuration(180);
