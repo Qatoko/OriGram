@@ -4887,9 +4887,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int split = full.lastIndexOf("\n\n");
             if (split >= 0) {
                 String times = full.substring(split + 2).trim();
-                if (!times.isEmpty()) return times.replaceAll("\\s*\\n\\s*", "   ·   ");
+                // The native string lists sunset first, then sunrise. Show the day in chronological order.
+                String[] parts = times.split("\\s*\\n\\s*", 2);
+                if (parts.length == 2 && !parts[0].isEmpty() && !parts[1].isEmpty()) {
+                    return parts[1] + "   ·   " + parts[0];
+                }
             }
-            return "🌇 " + timeText(Theme.autoNightSunsetTime) + "   ·   🌅 " + timeText(Theme.autoNightSunriseTime);
+            return "🌅 " + timeText(Theme.autoNightSunriseTime) + "   ·   🌇 " + timeText(Theme.autoNightSunsetTime);
         }
 
         private TextView addSunTimes() {
