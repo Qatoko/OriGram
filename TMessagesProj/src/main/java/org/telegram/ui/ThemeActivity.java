@@ -1020,6 +1020,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.closing = true;
         editor.stopPanelFling();
         editor.destroyWallpaperBrowser();
+        editor.destroyNameColorEditor();
         if (chatWallpaperSearch != null) {
             if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             chatWallpaperSearch.setVisibility(View.GONE);
@@ -1216,7 +1217,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         int previewTab = -1;
         ValueAnimator panelFling, tabColorAnimator;
         final float[] tabFill = new float[]{1f, 0f, 0f, 0f};
-        final PeerColorActivity.ChangeNameColorCell nameCell;
+        final FrameLayout colorsHost;
+        PeerColorActivity nameColorEditor;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
         final TextView seconds;
@@ -1568,6 +1570,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperHost = new FrameLayout(context);
             wallpaperHost.setVisibility(GONE);
             editorContent.addView(wallpaperHost, LayoutHelper.createFrame(-1, -1, Gravity.TOP, 12, 0, 12, 0));
+            colorsHost = new FrameLayout(context);
+            colorsHost.setVisibility(GONE);
+            editorContent.addView(colorsHost, LayoutHelper.createFrame(-1, -1, Gravity.TOP, 12, 0, 12, 0));
             FrameLayout pageHost = new FrameLayout(context);
             pageHost.setPadding(dp(20), 0, dp(20), dp(8));
             settingsScroll.addView(pageHost, new ScrollView.LayoutParams(-1, -2));
@@ -1611,11 +1616,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             content.addView(seconds, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            nameCell = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, context, getResourceProvider());
-            nameCell.setOriGramCapsule();
-            nameCell.set(getUserConfig().getCurrentUser());
-            nameCell.setOnClickListener(v -> openEditorSheet(new PeerColorActivity(0).startOnName().setOnApplied(ThemeActivity.this)));
-            pages[2].addView(nameCell, LayoutHelper.createLinear(-1, -2));
+
             TextView quickReaction = auxiliaryButton(context, getString(R.string.DoubleTapSetting),
                     () -> openEditorSheet(new ReactionsDoubleTapManageActivity()));
             pages[3].addView(quickReaction, LayoutHelper.createLinear(-1, 44));
@@ -1629,8 +1630,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewTab = -1;
             if (previous == 1 && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             if (index == 1) ensureWallpaperBrowser();
-            settingsScroll.setVisibility(index == 1 ? GONE : VISIBLE);
+            if (index == 2) ensureNameColorEditor();
+            settingsScroll.setVisibility(index == 1 || index == 2 ? GONE : VISIBLE);
             wallpaperHost.setVisibility(index == 1 ? VISIBLE : GONE);
+            colorsHost.setVisibility(index == 2 ? VISIBLE : GONE);
             if (chatWallpaperSearch != null) chatWallpaperSearch.setVisibility(index == 1 ? VISIBLE : GONE);
             pages[previous].animate().cancel();
             pages[previous].setVisibility(GONE);
@@ -1665,6 +1668,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             View content = wallpaperBrowser.createEmbeddedView(getContext(), ThemeActivity.this,
                     chatWallpaperSearch, this::openEditorSheet);
             wallpaperHost.addView(content, LayoutHelper.createFrame(-1, -1));
+        }
+
+        private void ensureNameColorEditor() {
+            if (nameColorEditor != null) return;
+            nameColorEditor = new PeerColorActivity(0);
+            nameColorEditor.setCurrentAccount(currentAccount);
+            nameColorEditor.setParentLayout(parentLayout);
+            View content = nameColorEditor.createEmbeddedNameView(getContext(), ThemeActivity.this, preview,
+                    () -> openEditorSheet(new PeerColorActivity(0).startOnProfile().setOnApplied(ThemeActivity.this)));
+            colorsHost.addView(content, LayoutHelper.createFrame(-1, -1));
+        }
+
+        private void destroyNameColorEditor() {
+            if (nameColorEditor == null) return;
+            nameColorEditor.destroyEmbeddedNameView();
+            nameColorEditor = null;
+            colorsHost.removeAllViews();
         }
 
         private void destroyWallpaperBrowser() {
@@ -1774,8 +1794,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (getBackground() != editorBackground) setBackground(editorBackground);
             panelBackground.setColor(Theme.getColor(Theme.key_dialogBackground, getResourceProvider()));
             previewBackground.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
-            nameCell.set(getUserConfig().getCurrentUser());
-            nameCell.updateColors();
+            if (nameColorEditor != null) nameColorEditor.refreshEmbeddedNameColors();
             fontSize.reload();
             fontSize.updateColors();
             bubbleRadius.reload();

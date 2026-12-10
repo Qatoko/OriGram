@@ -159,6 +159,12 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     private final StarsController.GiftsList giftsWithPeerColor;
 
     private FrameLayout contentView;
+    private BaseFragment embeddedHost;
+    private ThemePreviewMessagesCell embeddedPreview;
+    private Runnable embeddedOpenProfile;
+    private boolean embeddedDestroyed;
+
+    private boolean isEmbeddedName() { return embeddedHost != null; }
     private ColoredActionBar colorBar;
 
     public static final int PAGE_PROFILE = 0;
@@ -170,7 +176,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     public Page profilePage;
 
     public Page getCurrentPage() {
-        return viewPager.getCurrentPosition() == PAGE_PROFILE ? profilePage : namePage;
+        return isEmbeddedName() ? namePage : viewPager.getCurrentPosition() == PAGE_PROFILE ? profilePage : namePage;
     }
 
     public boolean loading;
@@ -470,7 +476,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                     text = getString(isChannel ? R.string.ChannelProfileHint : R.string.UserProfileHint2);
                                 }
                                 cell.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(text, () -> {
-                                    viewPager.scrollToPosition(1 - type);
+                                    if (isEmbeddedName()) {
+                                        if (embeddedOpenProfile != null) embeddedOpenProfile.run();
+                                    } else if (viewPager != null) viewPager.scrollToPosition(1 - type);
                                 }), true));
                             } else if (position == shadowRow) {
                                 cell.setText("");
@@ -558,8 +566,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                     resaleGifts.load();
                                 }
                                 updateAfterGiftTabSelected();
-                                final Page otherPage = viewPager.getCurrentPosition() == PAGE_NAME ? profilePage : namePage;
-                                otherPage.update();
+                                final Page otherPage = isEmbeddedName() ? null : viewPager.getCurrentPosition() == PAGE_NAME ? profilePage : namePage;
+                                if (otherPage != null) otherPage.update();
                             });
                             updateTabsColors(tabsView);
                             holder.itemView.post(Page.this::updateGiftTabsPosition);
@@ -772,7 +780,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             if (type == PAGE_PROFILE) {
                 profilePreview = new ProfilePreview(getContext(), currentAccount, dialogId, resourceProvider);
                 updateProfilePreview(false);
-            } else {
+            } else if (!isEmbeddedName()) {
                 messagesCellFade2 = new View(getContext());
                 BlurredBackgroundWithFadeDrawable fade2 = new BlurredBackgroundWithFadeDrawable(iBlur3BackgroundFactory.create(messagesCellFade2));
                 fade2.setFadeHeight(-dp(16), false);
@@ -862,8 +870,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             resaleGifts.load();
                         }
                         updateAfterGiftTabSelected();
-                        final Page otherPage = viewPager.getCurrentPosition() == PAGE_NAME ? profilePage : namePage;
-                        otherPage.update();
+                        final Page otherPage = isEmbeddedName() ? null : viewPager.getCurrentPosition() == PAGE_NAME ? profilePage : namePage;
+                        if (otherPage != null) otherPage.update();
                     }
                 }), true, dp(8f / 3f), dp(1.33f), 1.0f));
                 addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 4, 32, 24));
@@ -882,6 +890,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (isEmbeddedName()) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                return;
+            }
             if (type == PAGE_NAME) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                 actionBarHeight = messagesCellPreview.getMeasuredHeight() + ActionBar.getCurrentActionBarHeight() + AndroidUtilities.statusBarHeight;
@@ -1059,7 +1071,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     xoff = AndroidUtilities.rectTmp2.centerX() - (AndroidUtilities.displaySize.x - popupWidth) + dp(12);
                 }
             }
-            SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(PeerColorActivity.this, getContext(), true, xoff, type == PAGE_NAME ? SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON : SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON_BOTTOM, true, getResourceProvider(), type == PAGE_NAME ? 24 : 16, cell.getColor()) {
+            SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(isEmbeddedName() ? embeddedHost : PeerColorActivity.this, getContext(), true, xoff, type == PAGE_NAME ? SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON : SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON_BOTTOM, true, getResourceProvider(), type == PAGE_NAME ? 24 : 16, cell.getColor()) {
                 @Override
                 protected void onEmojiSelected(View emojiView, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                     if (gift != null) {
@@ -1182,7 +1194,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     rowCount += uniqueGifts.size();
                     giftsCount += uniqueGifts.size();
                     giftsEndRow = rowCount;
-                    if (gifts.loading || !gifts.endReached) {
+                    if (giftsList.loading || !giftsList.endReached) {
                         giftsLoadingStartRow = rowCount;
                         final int spanCountLeft = 3 - (giftsCount % 3);
                         final int loadingCells = giftsCount <= 0 ? 9 : spanCountLeft <= 0 ? 3 : spanCountLeft;
@@ -1222,7 +1234,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 }
                 giftsInfoRow = rowCount++;
             }
-            buttonRow = rowCount++;
+            buttonRow = isEmbeddedName() ? -1 : rowCount++;
             if (giftTabsView != null) {
                 giftTabsView.post(this::updateGiftTabsPosition);
             }
@@ -1291,6 +1303,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         }
 
         private void updateMessages() {
+            if (isEmbeddedName()) {
+                updateEmbeddedPreview();
+                return;
+            }
             if (messagesCellPreview != null) {
                 ChatMessageCell[] cells = messagesCellPreview.getCells();
                 for (int i = 0; i < cells.length; ++i) {
@@ -1795,6 +1811,71 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         return contentView;
     }
 
+    /** The name-style page inside OriGram chat settings: same adapter, picker and payment flow, no second preview. */
+    public View createEmbeddedNameView(Context context, BaseFragment host, ThemePreviewMessagesCell preview, Runnable openProfile) {
+        embeddedHost = host;
+        embeddedPreview = preview;
+        embeddedOpenProfile = openProfile;
+        bulletinFragment = host;
+        setResourceProvider(host.getResourceProvider());
+        onFragmentCreate();
+
+        FrameLayout root = new FrameLayout(context);
+        fragmentView = contentView = root;
+        namePage = new Page(context, PAGE_NAME);
+        root.addView(namePage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        namePage.listView.setPadding(0, 0, 0, dp(68));
+        createButton(context);
+        root.addView(buttonContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        refreshEmbeddedNameColors();
+        updateEmbeddedPreview();
+        return root;
+    }
+
+    public void refreshEmbeddedNameColors() {
+        if (!isEmbeddedName() || namePage == null || embeddedDestroyed) return;
+        isDark = Theme.isCurrentThemeDark();
+        final int bg = getThemedColor(Theme.key_dialogBackground);
+        iBlur3SourceBackgroundColor.setColor(bg);
+        iBlur3SourceButtonColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        namePage.updateColors();
+        for (BlurredBackgroundDrawable d : glassAttachedDrawables) d.updateColors();
+        if (buttonContainer != null) buttonContainer.invalidate();
+    }
+
+    public void updateEmbeddedPreview() {
+        if (embeddedPreview == null || namePage == null || embeddedDestroyed) return;
+        for (ChatMessageCell cell : embeddedPreview.getCells()) {
+            if (cell == null || cell.getMessageObject() == null) continue;
+            final MessageObject msg = cell.getMessageObject();
+            msg.overrideLinkColor = namePage.selectedColor;
+            msg.overrideLinkEmoji = namePage.selectedEmoji;
+            msg.overrideLinkPeerColor = namePage.selectedPeerCollectible;
+            if (msg.replyMessageObject != null) {
+                msg.replyMessageObject.overrideLinkColor = namePage.selectedColor;
+                msg.replyMessageObject.overrideLinkEmoji = namePage.selectedEmoji;
+                msg.replyMessageObject.overrideLinkPeerColor = namePage.selectedPeerCollectible;
+            }
+            cell.setAvatar(msg);
+            cell.forceResetMessageObject();
+            cell.invalidate();
+        }
+        embeddedPreview.invalidate();
+    }
+
+    public void destroyEmbeddedNameView() {
+        if (embeddedDestroyed) return;
+        embeddedDestroyed = true;
+        if (namePage != null) {
+            if (namePage.selectAnimatedEmojiDialog != null) namePage.selectAnimatedEmojiDialog.dismiss();
+            if (namePage.resaleGifts != null) namePage.resaleGifts.cancel();
+        }
+        embeddedPreview = null;
+        embeddedOpenProfile = null;
+        Bulletin.removeDelegate(this);
+        onFragmentDestroy();
+    }
+
     private void createButton(Context context) {
         button = new ButtonWithCounterView(context, getResourceProvider());
         button.setStateListAnimator(null);
@@ -1822,6 +1903,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     }
 
     private Page getButtonPage() {
+        if (isEmbeddedName()) return namePage;
         return viewPager != null && viewPager.getPositionAnimated() >= 0.5f ? namePage : profilePage;
     }
 
@@ -1843,7 +1925,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     private RLottieDrawable sunDrawable;
 
     public boolean hasUnsavedChanged() {
-        return namePage.hasUnsavedChanged() || profilePage.hasUnsavedChanged();
+        return namePage != null && namePage.hasUnsavedChanged() || profilePage != null && profilePage.hasUnsavedChanged();
     }
 
     private void setLoading(boolean loading) {
@@ -1895,7 +1977,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             finishFragment();
         } else {
             if (!getUserConfig().isPremium()) {
-                showDialog(new PremiumFeatureBottomSheet(PeerColorActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_NAME_COLOR, true));
+                BaseFragment host = isEmbeddedName() ? embeddedHost : PeerColorActivity.this;
+                host.showDialog(new PremiumFeatureBottomSheet(host, PremiumPreviewFragment.PREMIUM_FEATURE_NAME_COLOR, true));
                 return;
             }
         }
@@ -1903,7 +1986,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         final Page page = getButtonPage();
         if (page.selectedResaleGift != null) {
             final Page otherPage = page == namePage ? profilePage : namePage;
-            otherPage.setupValues();
+            if (otherPage != null) otherPage.setupValues();
 
             loading = true;
             button.setLoading(true);
@@ -1911,21 +1994,22 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 loading = false;
                 button.setLoading(false);
                 if (bought) {
+                    if (embeddedDestroyed) return;
                     apply();
-                    finishFragment();
+                    if (!isEmbeddedName()) finishFragment();
                     showBulletin();
                 }
             });
             return;
         } else {
             final Page otherPage = page == namePage ? profilePage : namePage;
-            if (otherPage.selectedResaleGift != null) {
+            if (otherPage != null && otherPage.selectedResaleGift != null) {
                 otherPage.setupValues();
             }
         }
 
         apply();
-        finishFragment();
+        if (!isEmbeddedName()) finishFragment();
         showBulletin();
     }
 
@@ -2008,11 +2092,11 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 }
                 colorRequests.add(req);
             }
-            if (
+            if (!isEmbeddedName() && (
                     profilePage.selectedColor != UserObject.getProfileColorId(me) ||
                             profilePage.selectedEmoji != UserObject.getOnlyProfileEmojiId(me) ||
                             (profilePage.selectedEmojiCollectible == null ? 0 : profilePage.selectedEmojiCollectible.collectible_id) != UserObject.getProfileCollectibleId(me)
-            ) {
+            )) {
                 applyingProfile = true;
                 if (me.profile_color == null) {
                     me.profile_color = new TLRPC.TL_peerColor();
@@ -2047,7 +2131,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 }
                 colorRequests.add(req);
             }
-            if (!eq(me.emoji_status, profilePage.selectedEmojiCollectible) && (profilePage.selectedEmojiCollectible != null || DialogObject.isEmojiStatusCollectible(me.emoji_status))) {
+            if (!isEmbeddedName() && !eq(me.emoji_status, profilePage.selectedEmojiCollectible) && (profilePage.selectedEmojiCollectible != null || DialogObject.isEmojiStatusCollectible(me.emoji_status))) {
                 TLRPC.EmojiStatus new_emoji_status = new TLRPC.TL_emojiStatusEmpty();
                 TL_stars.TL_starGiftUnique gift = null;
                 if (profilePage.selectedEmojiCollectible != null) {
@@ -2079,10 +2163,16 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             }
             getMessagesController().putUser(me, false);
             getUserConfig().saveConfig(true);
-            finishFragment();
+            if (!isEmbeddedName()) finishFragment();
             showBulletin();
         }
-        applying = true;
+        applying = !isEmbeddedName();
+        if (isEmbeddedName()) {
+            namePage.selectedResaleGift = null;
+            namePage.updateButton(true);
+            updateEmbeddedPreview();
+            applyingName = false;
+        }
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
     }
 
@@ -2128,7 +2218,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     ).show();
                 }
             }
-            bulletinFragment = null;
+            if (!isEmbeddedName()) bulletinFragment = null;
         }
     }
 
@@ -2241,14 +2331,14 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     public void didReceivedNotification(int id, int account, Object... args) {
         if (account != currentAccount) return;
         if (id == NotificationCenter.currentUserPremiumStatusChanged) {
-            namePage.premiumChanged();
-            profilePage.premiumChanged();
+            if (namePage != null) namePage.premiumChanged();
+            if (profilePage != null) profilePage.premiumChanged();
         } else if (id == NotificationCenter.starUserGiftsLoaded) {
-            namePage.update();
-            profilePage.update();
+            if (namePage != null) namePage.update();
+            if (profilePage != null) profilePage.update();
         } else if (id == NotificationCenter.starGiftsLoaded) {
-            namePage.update();
-            profilePage.update();
+            if (namePage != null) namePage.update();
+            if (profilePage != null) profilePage.update();
         }
     }
 
