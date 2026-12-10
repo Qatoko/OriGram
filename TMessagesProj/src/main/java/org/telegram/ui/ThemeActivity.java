@@ -5172,12 +5172,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             accentContainer = new LinearLayout(context);
             accentContainer.setOrientation(LinearLayout.VERTICAL);
             alternativeSection.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
-            AutoThemeModeButton swap = new AutoThemeModeButton(context, -1,
-                    org.telegram.messenger.OriGramSettingsStrings.ogText("auto_theme_swap"), false, false);
-            alternativeSection.addView(swap, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
-            swap.setOnClickListener(v -> {
-                if (Theme.swapAutoThemeSlots()) refreshAlternativeThemes();
-            });
             refreshAccents();
         }
 

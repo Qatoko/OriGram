@@ -90,6 +90,11 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
     private ArrayList<Theme.ThemeInfo> defaultThemes;
     private int currentType;
     private static final String THEME_ORDER_KEY = "origram_theme_order";
+    private static final String ALTERNATIVE_THEME_ORDER_KEY = "origram_alternative_theme_order";
+
+    private String themeOrderKey() {
+        return currentType == ThemeActivity.THEME_TYPE_NIGHT ? ALTERNATIVE_THEME_ORDER_KEY : THEME_ORDER_KEY;
+    }
     private final ArrayList<Theme.ThemeInfo> orderedThemes = new ArrayList<>();
     private ItemTouchHelper themeDragHelper;
     private boolean draggingTheme;
@@ -795,7 +800,7 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
         } else {
             ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite);
         }
-        if (type == ThemeActivity.THEME_TYPE_BASIC) {
+        if (useEvenSlots()) {
             DefaultItemAnimator animator = new DefaultItemAnimator();
             animator.setSupportsChangeAnimations(false);
             animator.setMoveDuration(160);
@@ -826,7 +831,7 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
                 smoothScrollBy(right - getMeasuredWidth(), 0);
             }
         });
-        if (type == ThemeActivity.THEME_TYPE_BASIC) {
+        if (useEvenSlots()) {
             setupThemeDrag();
         } else {
             setOnItemLongClickListener((view12, position) -> {
@@ -844,9 +849,12 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
         ArrayList<Theme.ThemeInfo> available = new ArrayList<>(defaultThemes);
         available.addAll(customThemes);
         ArrayList<Theme.ThemeInfo> next = new ArrayList<>();
-        if (currentType == ThemeActivity.THEME_TYPE_BASIC) {
+        if (useEvenSlots()) {
             try {
-                JSONArray order = new JSONArray(themeOrderPreferences().getString(THEME_ORDER_KEY, "[]"));
+                // Start with the primary order until the alternative carousel has its own saved arrangement.
+                String saved = themeOrderPreferences().getString(themeOrderKey(),
+                        themeOrderPreferences().getString(THEME_ORDER_KEY, "[]"));
+                JSONArray order = new JSONArray(saved);
                 HashMap<String, Theme.ThemeInfo> byKey = new HashMap<>();
                 for (Theme.ThemeInfo theme : available) {
                     byKey.put(theme.getKey(), theme);
@@ -871,7 +879,8 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
     private void saveThemeOrder() {
         JSONArray order = new JSONArray();
         for (Theme.ThemeInfo theme : orderedThemes) order.put(theme.getKey());
-        themeOrderPreferences().edit().putString(THEME_ORDER_KEY, order.toString()).apply();
+        // The alternative carousel omits the primary theme; never overwrite its full order.
+        themeOrderPreferences().edit().putString(themeOrderKey(), order.toString()).apply();
     }
 
     private void setupThemeDrag() {

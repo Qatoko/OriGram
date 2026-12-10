@@ -6429,29 +6429,6 @@ public class Theme {
         }
     };
 
-    /** Swap the configured theme slots, without changing the schedule, sensor threshold or system baseline. */
-    public static boolean swapAutoThemeSlots() {
-        if (selectedAutoNightType == AUTO_NIGHT_TYPE_NONE || previousTheme != null || changingWallpaper) return false;
-        ensureDistinctAutoTheme();
-        ThemeInfo primary = getCurrentTheme();
-        ThemeInfo alternative = currentNightTheme;
-        if (alternative == null || primary == alternative) return false;
-        currentDayTheme = alternative;
-        currentNightTheme = primary;
-        MessagesController.getGlobalMainSettings().edit()
-                .putString("theme", currentDayTheme.getKey())
-                .putString("nighttheme", currentNightTheme.getKey()).apply();
-        saveAutoNightThemeConfig();
-        AndroidUtilities.cancelRunOnUIThread(recheckAutoThemeAfterPrimaryChange);
-        switchNightThemeDelay = 0;
-        // The current slot remains active even while the light sensor is waiting for its first reading.
-        final int slot = needSwitchToTheme();
-        applyDayNightThemeMaybe(slot == 0 ? isInNigthMode : slot == 2);
-        checkAutoNightThemeConditions(true);
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
-        return true;
-    }
-
     public static void setCurrentNightTheme(ThemeInfo theme) {
         if (theme == null || theme == getCurrentTheme()) return;
         boolean apply = isInNigthMode && selectedAutoNightType != AUTO_NIGHT_TYPE_NONE;
