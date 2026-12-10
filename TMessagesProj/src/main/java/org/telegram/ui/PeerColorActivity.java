@@ -1885,7 +1885,15 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         button = new ButtonWithCounterView(context, getResourceProvider());
         button.setStateListAnimator(null);
         button.setRound();
-        button.text.setHacks(true, true, true);
+        if (isEmbeddedName()) {
+            // These are distinct labels, not counters: fade whole centered phrases, never individual words.
+            button.text.setHacks(false, false, false);
+            button.text.updateAll = true;
+            button.text.sequentialFade = true;
+            button.text.setAnimationProperties(0f, 0, 180, CubicBezierInterpolator.DEFAULT);
+        } else {
+            button.text.setHacks(true, true, true);
+        }
 
         buttonContainerInternal = new FrameLayout(context);
         buttonContainerInternal.setOnClickListener(v -> buttonClick());
@@ -1946,7 +1954,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             return;
         }
         final boolean installed = isEmbeddedStyleInstalled(page);
-        button.setText(installed ? getString(R.string.OriGramStyleInstalled) : page.buttonState.text, animated);
+        final CharSequence label = installed ? getString(R.string.OriGramStyleInstalled) : page.buttonState.text;
+        if (!TextUtils.equals(button.text.getText(), label)) {
+            button.setText(label, animated);
+        }
         button.setSubText(installed ? null : page.buttonState.subText, animated);
         button.setEnabled(!installed);
         buttonContainerInternal.setEnabled(!installed && !loading);
@@ -1956,6 +1967,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             if (embeddedButtonInitialized && animated && embeddedButtonProgress != target) {
                 embeddedButtonAnimator = ValueAnimator.ofFloat(embeddedButtonProgress, target);
                 embeddedButtonAnimator.setDuration(180);
+                embeddedButtonAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 embeddedButtonAnimator.addUpdateListener(animation -> {
                     embeddedButtonProgress = (float) animation.getAnimatedValue();
                     updateEmbeddedButtonColors();
