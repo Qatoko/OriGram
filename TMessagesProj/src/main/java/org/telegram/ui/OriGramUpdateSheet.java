@@ -6,6 +6,7 @@ import android.graphics.PorterDuff;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -51,7 +52,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+        content.setPadding(dp(20), dp(12), dp(20), 0);
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
         ImageView icon = createSheetIcon(context, resources, R.drawable.msg_download);
@@ -88,7 +89,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
 
         actions = new LinearLayout(context);
         actions.setOrientation(LinearLayout.VERTICAL);
-        content.addView(actions, LayoutHelper.createLinear(-1, -2));
+        actions.setPadding(dp(20), 0, dp(20), dp(16));
         newerButton = button("", false);
         newerButton.setVisibility(View.GONE);
         LinearLayout row = new LinearLayout(context);
@@ -104,12 +105,16 @@ public final class OriGramUpdateSheet extends BottomSheet {
         content.addView(download, LayoutHelper.createLinear(-1, -2));
         status = label("", 14, Theme.key_dialogTextGray2, false);
         status.setGravity(Gravity.CENTER);
-        download.addView(status, LayoutHelper.createLinear(-1, -2));
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
 
         amount = metric("—", false, false);
         percent = metric("0%", true, true);
         progressTop = metricRow(amount, percent);
-        download.addView(progressTop, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 10, 0, 0));
+        FrameLayout progressHeader = new FrameLayout(context);
+        progressHeader.addView(progressTop, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        progressHeader.addView(status, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        download.addView(progressHeader, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 10, 0, 0));
 
         line = new LineProgressView(context);
         line.setProgressColor(color(Theme.key_windowBackgroundWhiteValueText));
@@ -121,9 +126,38 @@ public final class OriGramUpdateSheet extends BottomSheet {
         remaining = metric("—", true, false);
         progressBottom = metricRow(speed, remaining);
         download.addView(progressBottom, LayoutHelper.createLinear(-1, -2));
+        download.setPadding(0, 0, 0, dp(10));
         cancelButton = button(text(R.string.Cancel), false);
-        download.addView(cancelButton, LayoutHelper.createLinear(-1, 48, Gravity.TOP, 0, 10, 0, 0));
-        setCustomView(scroll);
+        cancelButton.setVisibility(View.GONE);
+        row.addView(cancelButton, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        // Measure the fixed action footer first. The scrollable body alone changes height,
+        // so its animated measure cannot briefly move or clip the bottom button.
+        FrameLayout root = new FrameLayout(context) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                final int width = MeasureSpec.getSize(widthSpec);
+                final int exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+                final int limit = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
+                        ? AndroidUtilities.displaySize.y : MeasureSpec.getSize(heightSpec);
+                actions.measure(exactWidth, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+                scroll.measure(exactWidth, MeasureSpec.makeMeasureSpec(
+                        Math.max(0, limit - actions.getMeasuredHeight()), MeasureSpec.AT_MOST));
+                setMeasuredDimension(width, resolveSize(
+                        scroll.getMeasuredHeight() + actions.getMeasuredHeight(), heightSpec));
+            }
+
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                final int width = right - left;
+                final int footerTop = bottom - top - actions.getMeasuredHeight();
+                scroll.layout(0, 0, width, footerTop);
+                actions.layout(0, footerTop, width, bottom - top);
+            }
+        };
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(actions, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setCustomView(root);
     }
 
     private static String displayVersion(String value) {
@@ -200,7 +234,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     public void showDownloading(String value, Runnable cancel) {
-        actions.setVisibility(View.GONE);
+        newerButton.setVisibility(View.GONE);
+        updateButton.setVisibility(View.GONE);
+        cancelButton.setVisibility(View.VISIBLE);
         download.setVisibility(View.VISIBLE);
         setCanDismissWithSwipe(true);
         setCanDismissWithTouchOutside(true);
@@ -219,7 +255,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
         title.setAlpha(1f);
         title.setText(ogText("update_ready"));
         download.setVisibility(View.GONE);
-        actions.setVisibility(View.VISIBLE);
+        cancelButton.setVisibility(View.GONE);
+        updateButton.setVisibility(View.VISIBLE);
         newerButton.setVisibility(View.GONE);
         updateButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         updateButton.setOnClickListener(v -> install.run());
@@ -240,9 +277,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
     public void setDownloadMessage(String value) {
         boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
         status.setText(value);
-        status.setVisibility(downloading || TextUtils.isEmpty(value) ? View.GONE : View.VISIBLE);
-        progressTop.setVisibility(downloading ? View.VISIBLE : View.GONE);
-        progressBottom.setVisibility(downloading ? View.VISIBLE : View.GONE);
+        status.setVisibility(downloading || TextUtils.isEmpty(value) ? View.INVISIBLE : View.VISIBLE);
+        progressTop.setVisibility(downloading ? View.VISIBLE : View.INVISIBLE);
+        progressBottom.setVisibility(downloading ? View.VISIBLE : View.INVISIBLE);
         if (!downloading) {
             speed.setText("—");
             remaining.setText("—");
