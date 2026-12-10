@@ -2194,12 +2194,12 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     BulletinFactory.of(bulletinFragment).createSimpleBulletin(
                             PeerColorDrawable.from(namePage.selectedPeerCollectible),
                             getString(isChannel ? R.string.ChannelColorApplied : R.string.UserColorApplied)
-                    ).show();
+                    ).show(isEmbeddedName());
                 } else {
                     BulletinFactory.of(bulletinFragment).createSimpleBulletin(
                             PeerColorDrawable.from(currentAccount, namePage.selectedColor),
                             getString(isChannel ? R.string.ChannelColorApplied : R.string.UserColorApplied)
-                    ).show();
+                    ).show(isEmbeddedName());
                 }
             } else if (applyingProfile && (!applyingName || getCurrentPage() == profilePage)) {
                 if (profilePage.selectedColor < 0) {
