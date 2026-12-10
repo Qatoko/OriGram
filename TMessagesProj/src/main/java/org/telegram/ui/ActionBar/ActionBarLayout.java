@@ -3575,6 +3575,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             lastSheet = getLastFragment().getLastSheet();
             if (!lastSheet.attachedToParent() || lastSheet.getWindowView() == null) lastSheet = null;
         }
+        // Interactive OriGram sheets are ordinary children of the screen container.
+        // Let ViewGroup choose the target on DOWN (sheet or background) and keep it
+        // for the whole gesture; the native direct dispatch is only for modal sheets.
+        if (lastSheet instanceof BottomSheet && ((BottomSheet) lastSheet).isOriGramInteractiveAttached()) {
+            return super.dispatchTouchEvent(ev);
+        }
         if (lastSheet != null) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                 tabsEvents = tabs;

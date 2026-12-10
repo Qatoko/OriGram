@@ -367,6 +367,59 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private boolean keyboardChanged;
         private float oriGramNestedVelocity;
         private boolean oriGramHandleGesture;
+        private boolean oriGramResizeGesture;
+        private float oriGramResizeStartY;
+        private int oriGramResizeStartHeight;
+        private int oriGramHeightLimit = Integer.MAX_VALUE;
+        private int oriGramNaturalHeight;
+        private int oriGramResizeOriginalLimit;
+
+        private boolean canOriGramResizeHeight() {
+            return oriGramInteractiveAttached && (customView instanceof android.widget.ScrollView
+                    || customView instanceof androidx.core.widget.NestedScrollView
+                    || customView instanceof androidx.recyclerview.widget.RecyclerView);
+        }
+
+        // Resize the actual viewport, not just its translation: controls at the
+        // bottom remain reachable by scrolling after the panel is lowered.
+        private boolean dispatchOriGramResize(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                oriGramResizeGesture = canOriGramResizeHeight() && oriGramHandleGesture;
+                if (!oriGramResizeGesture) return false;
+                oriGramResizeStartY = event.getRawY();
+                oriGramResizeStartHeight = containerView.getHeight();
+                oriGramResizeOriginalLimit = oriGramHeightLimit;
+                cancelCurrentAnimation();
+                return true;
+            }
+            if (!oriGramResizeGesture) return false;
+            if (action == MotionEvent.ACTION_MOVE) {
+                int desired = Math.round(oriGramResizeStartHeight - (event.getRawY() - oriGramResizeStartY));
+                int natural = Math.max(oriGramNaturalHeight, 1);
+                int minimum = Math.min(natural, dp(112));
+                oriGramHeightLimit = desired >= natural ? Integer.MAX_VALUE : Math.max(minimum, desired);
+                containerView.setTranslationY(Math.max(0, minimum - desired));
+                onContainerViewTranslation();
+                requestLayout();
+                invalidate();
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                int desired = Math.round(oriGramResizeStartHeight - (event.getRawY() - oriGramResizeStartY));
+                oriGramResizeGesture = false;
+                oriGramHandleGesture = false;
+                if (action == MotionEvent.ACTION_UP && desired <= dp(56)
+                        && event.getRawY() - oriGramResizeStartY > dp(24)) {
+                    dismiss();
+                } else {
+                    if (action == MotionEvent.ACTION_CANCEL) oriGramHeightLimit = oriGramResizeOriginalLimit;
+                    containerView.setTranslationY(0);
+                    onContainerViewTranslation();
+                    requestLayout();
+                    invalidate();
+                }
+            }
+            return true;
+        }
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
@@ -381,9 +434,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 if (oriGramDragHandle && containerView != null) {
                     float y = event.getY() - containerView.getY();
-                    oriGramHandleGesture = y >= backgroundPaddingTop && y <= backgroundPaddingTop + dp(16);
+                    oriGramHandleGesture = y >= backgroundPaddingTop && y <= backgroundPaddingTop + dp(24);
                 }
             }
+            if (dispatchOriGramResize(event)) return true;
             boolean handled = super.dispatchTouchEvent(event);
             if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                 oriGramHandleGesture = false;
@@ -773,9 +827,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     } else {
                         widthSpec = MeasureSpec.makeMeasureSpec((getBottomSheetWidth(isPortrait, width, height)) + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY);
                     }
-                    containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+                    measureOriGramSheet(widthSpec, height);
                 } else {
-                    containerView.measure(MeasureSpec.makeMeasureSpec(width + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+                    measureOriGramSheet(MeasureSpec.makeMeasureSpec(width + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY), height);
                 }
             }
             int childCount = getChildCount();
@@ -791,6 +845,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (!onCustomMeasure(child, width, height)) {
                     measureChildWithMargins(child, MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), 0, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY), 0);
                 }
+            }
+        }
+
+        private void measureOriGramSheet(int widthSpec, int availableHeight) {
+            containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight), MeasureSpec.AT_MOST));
+            oriGramNaturalHeight = containerView.getMeasuredHeight();
+            if (canOriGramResizeHeight() && oriGramHeightLimit < oriGramNaturalHeight) {
+                containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(oriGramHeightLimit, MeasureSpec.AT_MOST));
             }
         }
 
@@ -1846,6 +1908,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
+        if (oriGramDragHandle) {
+            dimBehind = false;
+            backDrawable.setAlpha(0);
+        }
         // A branded panel shown directly (including a nested panel) uses the same
         // screen-attached host as one opened through BaseFragment.showDialog.
         if (wantsOriGramInteractiveBackground() && !oriGramInteractiveAttached) {
@@ -1937,6 +2003,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     /** Opt into OriGram's shared handle and gesture physics before showing a native sheet. */
     public void setOriGramDragHandle(boolean value) {
         oriGramDragHandle = value;
+        if (value) {
+            dimBehind = false;
+            backDrawable.setAlpha(0);
+        }
+    }
+
+    /** Compatibility for existing callers; all branded panels are interactive. */
+    @Deprecated
+    public void setOriGramInteractiveBackground(boolean value) {
     }
 
     /** All branded OriGram panels are interactive; native Telegram dialogs are unchanged. */
@@ -2146,7 +2221,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public BottomSheet setDimBehind(boolean value) {
-        dimBehind = value;
+        dimBehind = value && !oriGramDragHandle;
         return this;
     }
 
@@ -2605,7 +2680,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
 
         public BottomSheet setDimBehind(boolean value) {
-            bottomSheet.dimBehind = value;
+            bottomSheet.setDimBehind(value);
             return bottomSheet;
         }
 
