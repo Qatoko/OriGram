@@ -284,7 +284,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
     private void drawOriGramMediaBumpSlideForeground(Canvas canvas, float progress) {
         final TextView chip = oriGramMediaBumpSlideForeground;
-        if (chip == null || progress <= .35f
+        if (chip == null || progress <= .001f
                 || !getOriGramMediaBumpAnchor(oriGramMediaBumpSlideBounds)) return;
         final int width = chip.getWidth() > 0 ? chip.getWidth() : dp(58);
         final int height = chip.getHeight() > 0 ? chip.getHeight() : dp(28);
@@ -292,7 +292,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         final float top = oriGramMediaBumpSlideBounds.top - dp(16) * progress - height / 2f;
         final int save = canvas.save();
         canvas.translate(left, top);
-        final int alpha = Math.round(255f * Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
+        final int alpha = Math.round(255f * progress);
+        // Shrink the content with its glass instead of cutting it off at
+        // the middle of the collapse.
+        final float scale = .65f + .35f * progress;
+        canvas.scale(scale, scale, width / 2f, height / 2f);
         if (alpha < 255) canvas.saveLayerAlpha(0, 0, width, height, alpha);
         final Drawable icon = chip.getCompoundDrawables()[1];
         if (icon != null) {
@@ -325,7 +329,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             oriGramMediaBumpAnimator = null;
         }
         oriGramMediaBumpProgress = Math.max(0f, Math.min(1f, progress));
-        invalidate();
+        postInvalidateOnAnimation();
     }
 
     public void restoreOriGramMediaBumpAfterDrag() {
