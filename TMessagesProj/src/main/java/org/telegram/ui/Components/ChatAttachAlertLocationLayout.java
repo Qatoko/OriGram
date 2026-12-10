@@ -251,7 +251,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public void onSearchCollapse() {
                 searching = false;
-                parentAlert.endLocationSearch();
+                parentAlert.endLocationSearch(searchWas);
                 searchWas = false;
                 searchAdapter.searchDelayed(null);
                 updateEmptyView();

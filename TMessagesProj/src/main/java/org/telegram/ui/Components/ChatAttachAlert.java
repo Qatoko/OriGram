@@ -1792,6 +1792,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
+                if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
+                    return false;
+                }
                 if (currentAttachLayout.onContainerViewTouchEvent(ev)) {
                     return true;
                 }
@@ -4425,6 +4428,32 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
     }
 
+    private boolean oriGramClosingHeaderMenuGesture;
+    private final int[] oriGramMenuTouchOrigin = new int[2];
+
+    @Override
+    public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            oriGramClosingHeaderMenuGesture = false;
+            if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
+                container.getLocationOnScreen(oriGramMenuTouchOrigin);
+                if (isTouchOutsideSheet(event.getRawX() - oriGramMenuTouchOrigin[0],
+                        event.getRawY() - oriGramMenuTouchOrigin[1])) {
+                    oriGramClosingHeaderMenuGesture = true;
+                    headerMenuOverlay.close(true);
+                }
+            }
+        }
+        if (oriGramClosingHeaderMenuGesture) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                oriGramClosingHeaderMenuGesture = false;
+            }
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
     @Override
     protected Activity getOriGramBackgroundActivity() {
         if (!isOriGramChatAttachment() || !baseFragment.isLastFragment()
@@ -5389,6 +5418,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final int targetShift = Math.max(0, getTargetObstruction() - getSafeInsetBottom());
         updateKeyboardPin(shift, targetShift);
+        if (currentAttachLayout == locationLayout && locationSearchTop >= 0f) {
+            // Follow every IME animation frame, not only its final inset.
+            computeSheetMetrics();
+            containerView.invalidate();
+        }
         if (keyboardTransitionLayout != null) {
             final float visibility;
             if (keyboardTransitionShowing && keyboardTransitionExtent > keyboardTransitionFrom) {
@@ -5810,7 +5844,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (currentAttachLayout != locationLayout) {
             manualLocationTop = -1f;
-            locationSearchTop = -1f;
+            locationSearchTop = locationSearchHighestTop = -1f;
             locationSearchActive = false;
         }
         if (tabsFollowAnimator == null && tabsFollowFraction != tabsFollowOf(currentAttachLayout)) {
@@ -6983,15 +7017,24 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float naturalLocationTop = minTop + Math.max(0, m.itemTop[0] - itemMin);
             m.sheetTop = manualLocationTop >= 0f ? clampDraggedAttachmentTop(manualLocationTop, m, true) : naturalLocationTop;
             if (locationSearchTop >= 0f) {
-                // The search and its keyboard do not own the vertical sheet position.
-                m.sheetTop = clampDraggedAttachmentTop(locationSearchTop, m, true);
-                if (!locationSearchActive && !isKeyboardUp() && !isKeyboardAnimating()
-                        && getImeInsetBottom() <= getSafeInsetBottom()) {
-                    // Preserve the old automatic behavior unless the hidden list was relaid out at a different top.
-                    if (Math.abs(m.sheetTop - naturalLocationTop) > 1f && manualLocationTop < 0f) {
-                        manualLocationTop = m.sheetTop;
+                // The header's bottom may not sit under the IME. Lift only
+                // as far as necessary, in sync with its animated obstruction.
+                final float obstruction = Math.max(m.insetBottom, getLastKeyboardObstruction());
+                final float keyboardTop = m.containerHeight - obstruction - m.headerRowHeight - dp(11);
+                final float lifted = clampManualTop(Math.min(locationSearchTop, keyboardTop), m, true);
+                if (locationSearchActive) {
+                    locationSearchHighestTop = Math.min(locationSearchHighestTop, lifted);
+                    // If the user hides the keyboard while still searching, keep
+                    // the raised panel instead of dropping the results.
+                    m.sheetTop = locationSearchHighestTop;
+                } else {
+                    m.sheetTop = lifted;
+                    if (!isKeyboardUp() && !isKeyboardAnimating()
+                            && obstruction <= m.insetBottom + 1f) {
+                        manualLocationTop = clampManualTop(locationSearchTop, m, true);
+                        m.sheetTop = manualLocationTop;
+                        locationSearchTop = locationSearchHighestTop = -1f;
                     }
-                    locationSearchTop = -1f;
                 }
             }
             m.round = 1f;
@@ -7431,6 +7474,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float manualMediaTop = -1f, manualLocationTop = -1f;
     private ValueAnimator mediaHeaderFling;
     private float locationSearchTop = -1f;
+    private float locationSearchHighestTop = -1f;
     private boolean locationSearchActive;
 
     void beginLocationSearch() {
@@ -7440,14 +7484,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final RecyclerView list = locationLayout.getKeyboardList();
         if (list != null) list.stopScroll();
         computeSheetMetrics();
-        locationSearchTop = sheetMetrics.sheetTop;
+        locationSearchTop = locationSearchHighestTop = sheetMetrics.sheetTop;
         locationSearchActive = true;
         containerView.invalidate();
     }
 
-    void endLocationSearch() {
+    void endLocationSearch(boolean hadQuery) {
         locationSearchActive = false;
-        if (containerView != null) containerView.invalidate();
+        if (locationSearchTop >= 0f && hadQuery) {
+            // A real search keeps the height reached while the keyboard was up.
+            manualLocationTop = Math.min(locationSearchTop, locationSearchHighestTop);
+            locationSearchTop = locationSearchHighestTop = -1f;
+        }
+        if (containerView != null) {
+            computeSheetMetrics();
+            containerView.invalidate();
+        }
     }
 
     private int compactBottomPanelOffset;
@@ -7522,8 +7574,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (currentAttachLayout == locationLayout) {
             manualLocationTop = top;
             if (locationSearchTop >= 0f) {
-                // A manual drag also moves the saved search position; IME changes still cannot move it.
-                locationSearchTop = top;
+                // Do not overwrite the pre-search height, which is needed
+                // if the search is cancelled without entering anything.
+                locationSearchHighestTop = top;
             }
         } else {
             // Use the empty opening padding before translating the grid upwards.
@@ -8199,8 +8252,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             compactBottomPanelOffset = 0;
         }
         unifiedStatusBarLight = null;
-        locationSearchTop = -1f;
+        locationSearchTop = locationSearchHighestTop = -1f;
         locationSearchActive = false;
+        oriGramClosingHeaderMenuGesture = false;
         // 1. animators
         if (viewChangeAnimator != null) {
             final Object animator = viewChangeAnimator;
@@ -9381,6 +9435,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected void onDismissWithTouchOutside() {
+        if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
+            headerMenuOverlay.close(true);
+            return;
+        }
         if (currentAttachLayout.onDismissWithTouchOutside()) {
             dismiss();
         }
