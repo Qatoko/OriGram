@@ -6088,6 +6088,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             cancelKeyboardPin();
             return;
         }
+        if (rose && isFullscreenGalleryOwner()) {
+            cancelGalleryListFling();
+            galleryReturnStopsAtCompactEdge = false;
+            stopMediaHeaderFling();
+        }
         if (rose && usesUnifiedMediaSheet(layout) && manualMediaTop >= 0f) {
             stopMediaHeaderFling();
             manualMediaTop = -1f;
@@ -6097,7 +6102,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             computeSheetMetrics();
         }
         setKeyboardFlingGuard(targetShift > 0 && canKeyboardPin(layout) ? layout.getKeyboardList() : null);
-        if (rose && keyboardPinList == null && !pinnedToTop && nextAttachLayout == null && viewChangeAnimator == null && canKeyboardPin(layout)) {
+        if (rose && keyboardPinList == null && (!pinnedToTop || isFullscreenGalleryOwner())
+                && nextAttachLayout == null && viewChangeAnimator == null && canKeyboardPin(layout)) {
             final int top = layout.getCurrentItemTop();
             final int to = getKeyboardPinTop(layout);
             if (top != Integer.MAX_VALUE && top > to) {
@@ -6181,6 +6187,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** The item top at which the sheet is pinned (the pin rule, isPinnedAt); the gallery's own rest under the header. */
     private int getKeyboardPinTop(@NonNull AttachAlertLayout layout) {
         final int pinned = layout.getButtonsHideOffset() + getSheetHeaderOffset() - dp(13);
+        if (layout == photoLayout && usesUnifiedMediaSheet(layout) && !inBubbleMode) {
+            // The unified gallery is fullscreen only when its real edge reaches
+            // the status bar, not when the legacy header considers itself pinned.
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) layout.getLayoutParams();
+            final int edgeTop = getSheetHeaderOffset() + dp(23) - (lp == null ? 0 : lp.topMargin);
+            // At that edge the full lift must also bring the first row behind
+            // the status bar; otherwise an empty strip remains above the grid.
+            final int gridTop = getGalleryFullscreenRoom() - layout.getTop();
+            return Math.max(dp(7), Math.min(edgeTop, gridTop));
+        }
         return layout == photoLayout ? Math.min(pinned, getGalleryRestTop()) : pinned;
     }
 
@@ -6417,7 +6433,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** A keyboard is up while the sheet is not pinned (a layout shown, a prompt answered): the list goes there in a short scroll. */
     private void pinForKeyboardUp() {
-        if (keyboardPinList != null || !isKeyboardUp() || pinnedToTop || nextAttachLayout != null || !canKeyboardPin(currentAttachLayout)) {
+        if (keyboardPinList != null || !isKeyboardUp() || pinnedToTop && !isFullscreenGalleryOwner()
+                || nextAttachLayout != null || !canKeyboardPin(currentAttachLayout)) {
             return;
         }
         final int top = currentAttachLayout.getCurrentItemTop();
@@ -8123,8 +8140,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.backgroundColor = usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode
                 ? sheetBackgroundColor | 0xff000000 : sheetBackgroundColor;
         m.backgroundOpaque = Color.alpha(m.backgroundColor) == 255 && !inBubbleMode;
-        if (isFullscreenGalleryOwner() && manualMediaTop < 0f && keyboardPinList == null
-                && appliedSpecOwner == photoLayout && !isKeyboardUp() && !isKeyboardAnimating()) {
+        if (isFullscreenGalleryOwner() && manualMediaTop < 0f && appliedSpecOwner == photoLayout) {
             syncGalleryPin(galleryFullscreenProgress(m));
             m.pin = header.getAlpha();
         }
@@ -9898,8 +9914,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         pinTestHeaderOffset = getSheetHeaderOffset();
-        if (isFullscreenGalleryOwner() && keyboardPinList == null
-                && (manualMediaTop >= 0f || !isKeyboardUp() && !isKeyboardAnimating())) {
+        if (isFullscreenGalleryOwner()) {
             // The first row moves the automatic sheet. The same geometry
             // owns the header pin and tabs; a legacy timed pin races that scroll.
             return;
