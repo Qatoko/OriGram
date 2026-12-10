@@ -104,7 +104,20 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private View leftGlassAnchor;
     private boolean opaqueButtonBackgrounds;
     private boolean flatSheetHeader;
+    private float flatSheetGlassProgress;
     private boolean flatSheetBackButtonVisible;
+
+    /** An expanded gallery grows its normal header capsules out of the flat sheet. */
+    public void setFlatSheetGlassProgress(float progress) {
+        progress = Math.max(0f, Math.min(1f, progress));
+        if (flatSheetGlassProgress == progress) return;
+        flatSheetGlassProgress = progress;
+        invalidate();
+    }
+
+    private float headerGlassProgress() {
+        return flatSheetHeader ? flatSheetGlassProgress : 1f;
+    }
 
     public void setFlatSheetBackButtonVisible(boolean visible) {
         if (flatSheetBackButtonVisible == visible) return;
@@ -455,7 +468,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** Without {@link #setTitleGlass} the title has no glass: the glass of its menu fades in around it. */
     @Override
     public boolean hasGlassUnderMenu(@Nullable ActionBarMenuItem item) {
-        return !flatSheetHeader && (item != null || glassTitle != null);
+        return headerGlassProgress() > 0f && (item != null || glassTitle != null);
     }
 
     /**
@@ -592,15 +605,16 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         final int p = dp(6);
 
+        final float sheetGlass = headerGlassProgress();
         final View leftGlassButton = leftGlassAnchor != null ? leftGlassAnchor : backButton;
-        if (!flatSheetHeader && glassBack != null && leftGlassButton.getVisibility() == VISIBLE && leftGlassButton.getAlpha() > 0) {
+        if (sheetGlass > 0f && glassBack != null && leftGlassButton.getVisibility() == VISIBLE && leftGlassButton.getAlpha() > 0) {
             final float cx = leftGlassButton.getX() + leftGlassButton.getWidth() / 2f, cy = leftGlassButton.getY() + leftGlassButton.getHeight() / 2f;
             final float hw = leftGlassButton.getWidth() / 2f * leftGlassButton.getScaleX(), hh = leftGlassButton.getHeight() / 2f * leftGlassButton.getScaleY();
             glassBack.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
-            glassBack.setAlpha(getGlassAlphaUnderMenu(isLeftAnchorInOverlay(), (int) (255 * leftGlassButton.getAlpha())));
+            glassBack.setAlpha(getGlassAlphaUnderMenu(isLeftAnchorInOverlay(), (int) (255 * leftGlassButton.getAlpha() * sheetGlass)));
             if (opaqueButtonBackgrounds) {
                 opaqueButtonRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
-                drawOpaqueButton(canvas, opaqueButtonRect, leftGlassButton.getAlpha());
+                drawOpaqueButton(canvas, opaqueButtonRect, leftGlassButton.getAlpha() * sheetGlass);
             } else glassBack.draw(canvas);
         }
 
@@ -616,7 +630,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         // the glass is under a title with a menu: the shown one while it can be tapped, and one fading out with it; when
         // both have it, one pill goes from the old title's width to the new one's
         final float clickable = titleGlassAlpha.set(persistentTitleBackground || titleLayout.onClick != null && titleLayout.viewArrows[0] == TITLE_ARROW_MENU);
-        if (!flatSheetHeader && glassTitle != null) {
+        if (sheetGlass > 0f && glassTitle != null) {
             final float layoutAlpha = titleLayout.getVisibility() == VISIBLE ? titleLayout.getAlpha() : 0;
             float weight = 0, left = 0, right = 0;
             for (int i = 0; i < 2; i++) {
@@ -631,7 +645,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                     right += a * getTitlePillRight(title);
                 }
             }
-            final float alpha = layoutAlpha * Math.min(1f, weight);
+            final float alpha = layoutAlpha * Math.min(1f, weight) * sheetGlass;
             if (weight > 0 && alpha > 0) {
                 getMenuItemGlassRect(null, titlePillRect);
                 titlePillRect.left = left / weight;
@@ -647,7 +661,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         if (glassMenu != null) {
-            final float alpha = computeMenuPill(menuPillRect) * (flatSheetHeader ? getSearchFactor() : 1f);
+            final float alpha = computeMenuPill(menuPillRect) * Math.max(sheetGlass, getSearchFactor());
             // a menu growing out of the pill takes over its glass
             final boolean pillInOverlay = isMenuPillInOverlay();
             if (alpha > 0 && menuPillRect.width() > 0) {
@@ -701,13 +715,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     @Override
     public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
         final View leftGlassButton = leftGlassAnchor != null ? leftGlassAnchor : backButton;
-        if (!flatSheetHeader && glassBack != null && leftGlassButton.getVisibility() == VISIBLE && leftGlassButton.getAlpha() > 0) {
+        if (headerGlassProgress() > 0f && glassBack != null && leftGlassButton.getVisibility() == VISIBLE && leftGlassButton.getAlpha() > 0) {
             addButtonOcclusion(leftGlassButton, shapes);
         }
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
             addButtonOcclusion(doneButton, shapes);
         }
-        if (glassMenu != null && (!flatSheetHeader || getSearchFactor() > 0) && computeMenuPill(occlusionRect) > 0 && occlusionRect.width() > 0) {
+        if (glassMenu != null && (headerGlassProgress() > 0f || getSearchFactor() > 0) && computeMenuPill(occlusionRect) > 0 && occlusionRect.width() > 0) {
             occlusionPath.rewind();
             occlusionPath.addRoundRect(occlusionRect, occlusionRect.height() / 2f, occlusionRect.height() / 2f, Path.Direction.CW);
             shapes.run(occlusionPath);

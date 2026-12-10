@@ -1888,10 +1888,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         layout.listPaddingBottom = getSafeInsetBottom();
                         layout.listKeyboardRoom = 0;
                     }
-                    // A manually lowered gallery is translated down. Keep its
-                    // normal viewport and bottom padding independent of the sheet edge.
+                    // Reserve the maximum fullscreen lift once, rather than relaying out
+                    // the grid (and losing its scroll anchor) on every drag frame.
                     if (layout == photoLayout && layout.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                        ((FrameLayout.LayoutParams) layout.getLayoutParams()).bottomMargin = 0;
+                        final int room = usesUnifiedMediaSheet(layout) ? getGalleryFullscreenRoom() : 0;
+                        ((FrameLayout.LayoutParams) layout.getLayoutParams()).bottomMargin = -room;
+                        layout.listPaddingBottom += room;
                     }
                     layout.onPreMeasure(widthSize, heightSize - resize);
                 }
@@ -2097,12 +2099,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (sheetMetrics.switching || unifiedMedia || compact) {
                         canvas.save();
                         if (unifiedMedia && child == photoLayout) {
-                            // Keep the gallery inside its moving sheet, including
-                            // the full-screen state. The solid header and status
-                            // bar must never be covered by translated thumbnails.
-                            sheetChrome.clipToBody(canvas, m);
-                            canvas.clipRect(m.columnLeft, m.headerRowTop + m.headerRowHeight,
-                                    m.columnRight, getHeight() - m.insetBottom);
+                            // The compact sheet stays clipped; only as its header
+                            // turns into capsules does the gallery extend behind them.
+                            clipFullscreenGallery(canvas, m);
                         } else {
                             sheetChrome.clipToBody(canvas, m);
                             if (unifiedMedia || compact) {
@@ -2192,16 +2191,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
                 if (currentAttachLayout != null && hasSharedAttachmentHandle()
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
-                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp), 1f);
+                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp),
+                            1f - galleryFullscreenProgress(sheetMetrics));
                 }
-                // The gallery may occupy the entire display, but its system
-                // navigation strip is an opaque continuation of the sheet.
+                // The full gallery goes edge to edge, with a light scrim for
+                // the system indicators rather than an opaque navigation strip.
                 if (usesUnifiedMediaSheet(currentAttachLayout) && nextAttachLayout == null
                         && (photoLayout == null || !photoLayout.cameraOpened)) {
                     final AttachSheetMetrics m = sheetMetrics;
+                    final float full = galleryFullscreenProgress(m);
+                    final float edge = gallerySystemBarProgress(m);
+                    if (edge > 0f && m.insetTop > 0) {
+                        navigationBarFillPaint.setColor(Color.BLACK);
+                        navigationBarFillPaint.setAlpha(Math.round(100f * edge));
+                        canvas.drawRect(m.columnLeft, 0, m.columnRight, m.insetTop, navigationBarFillPaint);
+                    }
                     final float top = Math.max(m.sheetTop, m.containerHeight - m.insetBottom);
                     if (top < m.containerHeight) {
-                        navigationBarFillPaint.setColor(m.backgroundColor | 0xff000000);
+                        final float nav = full * (1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(m.insetBottom));
+                        navigationBarFillPaint.setColor(ColorUtils.blendARGB(m.backgroundColor | 0xff000000,
+                                ColorUtils.setAlphaComponent(Color.BLACK, 65), nav));
                         canvas.drawRect(m.columnLeft, top, m.columnRight, m.containerHeight, navigationBarFillPaint);
                     }
                 }
@@ -7171,7 +7180,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // the layouts
         final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         if (headerOwner == locationLayout || usesUnifiedMediaSheet(headerOwner)) {
-            m.headerRowTop += dp(12);
+            final float full = headerOwner == photoLayout ? galleryFullscreenProgress(m) : 0f;
+            m.headerRowTop += dp(12) * (1f - full);
         }
         float bottomWeight = currentAttachLayout.disableBottomFade() ? 0f : 1f;
         if (nextAttachLayout != null) {
@@ -7275,12 +7285,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     + (usesUnifiedMediaSheet(nextAttachLayout) ? mediaSheetOffset : 0));
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
-                setLayoutTranslationY(currentAttachLayout, mediaSheetOffset);
+                setLayoutTranslationY(currentAttachLayout, mediaSheetOffset
+                        - (currentAttachLayout == photoLayout ? galleryFullscreenLift(m) : 0f));
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
                 final float anchor = nextAttachLayout == photoLayout && manualGalleryAnchorTop >= 0f ? manualGalleryAnchorTop : natural;
-                setLayoutTranslationY(nextAttachLayout, manualMediaTop >= 0f ? manualMediaTop - anchor : 0f);
+                setLayoutTranslationY(nextAttachLayout, (manualMediaTop >= 0f ? manualMediaTop - anchor : 0f)
+                        - (nextAttachLayout == photoLayout ? galleryFullscreenLift(m) : 0f));
             }
         }
         // The scroll thumb uses the translated grid's coordinates, not the sheet's absolute top.
@@ -7321,7 +7333,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachSheetMetrics m = sheetMetrics;
         // the one background of the sheet, as drawn (see AttachSheetChrome.drawBehind)
-        drawCaptureBackground(canvas, m.columnLeft, m.sheetTop, m.columnRight, Math.max(m.sheetTop, position.bottom), 1f);
+        final float backdropTop = m.sheetTop * (1f - gallerySystemBarProgress(m));
+        drawCaptureBackground(canvas, m.columnLeft, backdropTop, m.columnRight, Math.max(backdropTop, position.bottom), 1f);
         for (int i = 0, N = containerView.getChildCount(); i < N; i++) {
             final View child = containerView.getChildAt(i);
             if (!(child instanceof AttachAlertLayout)) {
@@ -7331,7 +7344,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (layout.getVisibility() != View.VISIBLE || layout.getAlpha() <= 0f) {
                 continue;
             }
-            if (m.switching) {
+            if (layout == photoLayout && usesUnifiedMediaSheet(layout)) {
+                canvas.save();
+                clipFullscreenGallery(canvas, m);
+                Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
+                canvas.restore();
+            } else if (m.switching) {
                 // as drawChild: the layouts are clipped to the body while they are switched
                 canvas.save();
                 canvas.clipRect(m.columnLeft, m.sheetTop, m.columnRight, Math.max(m.sheetTop, position.bottom));
@@ -7522,7 +7540,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             unifiedStatusBarLight = null;
             return;
         }
-        final boolean light = unifiedStatusBarFactor(sheetMetrics) >= 0.5f
+        final boolean light = gallerySystemBarProgress(sheetMetrics) >= 0.5f ? false
+                : unifiedStatusBarFactor(sheetMetrics) >= 0.5f
                 ? ColorUtils.calculateLuminance(sheetMetrics.backgroundColor) > 0.7f
                 : baseFragment != null && baseFragment.isLightStatusBar();
         if (unifiedStatusBarLight == null || unifiedStatusBarLight != light) {
@@ -7546,6 +7565,50 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     int getMediaSheetReserve(AttachAlertLayout layout) {
         // Only the grab-handle band remains reserved; no chat-header-sized gap.
         return usesUnifiedMediaSheet(layout) ? dp(12) : 0;
+    }
+
+    private boolean galleryFullscreenTitle;
+
+    private boolean isFullscreenGalleryOwner() {
+        return currentAttachLayout == photoLayout && usesUnifiedMediaSheet(photoLayout)
+                && nextAttachLayout == null && !inBubbleMode;
+    }
+
+    private static float smoothGalleryProgress(float value) {
+        final float t = Math.max(0f, Math.min(1f, value));
+        return t * t * (3f - 2f * t);
+    }
+
+    private float galleryFullscreenProgress(AttachSheetMetrics m) {
+        if (!isFullscreenGalleryOwner()) return 0f;
+        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(48));
+    }
+
+    private float gallerySystemBarProgress(AttachSheetMetrics m) {
+        if (!isFullscreenGalleryOwner()) return 0f;
+        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(12));
+    }
+
+    private int getGalleryFullscreenRoom() {
+        return getSafeInsetTop() + getHeaderRowHeight() + dp(18);
+    }
+
+    private float galleryFullscreenLift(AttachSheetMetrics m) {
+        if (!isFullscreenGalleryOwner()) return 0f;
+        // Move the existing grid gradually over a longer travel, never in the
+        // last few dp alone. No adapter or scroll-position change is needed.
+        final float room = getGalleryFullscreenRoom();
+        return room * smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / Math.max(dp(120), room));
+    }
+
+    private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
+        final float full = galleryFullscreenProgress(m);
+        final float edge = gallerySystemBarProgress(m);
+        final float bodyTop = m.sheetTop * (1f - edge);
+        sheetChrome.clipToBody(canvas, m, bodyTop);
+        final float top = Math.max(bodyTop, (m.headerRowTop + m.headerRowHeight) * (1f - full));
+        final float nav = full * (1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(m.insetBottom));
+        canvas.clipRect(m.columnLeft, top, m.columnRight, m.containerHeight - m.insetBottom * (1f - nav));
     }
 
     private float mediaSheetOffset;
@@ -8044,7 +8107,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (simpleActionBar == null) {
             return;
         }
+        final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : 0f;
+        simpleActionBar.setFlatSheetGlassProgress(full);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
+        final boolean fullscreenTitle = full >= .5f;
+        if (galleryFullscreenTitle != fullscreenTitle) {
+            galleryFullscreenTitle = fullscreenTitle;
+            if (appliedSpecOwner == photoLayout) applyHeaderSpec(true);
+        }
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
             final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
@@ -8088,7 +8158,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (photo && usesUnifiedMediaSheet(photoLayout) && !menuShowed) {
             final CharSequence choose = org.telegram.messenger.OriGramSettingsStrings.ogText("choose_media");
             spec.halfTitle = TextUtils.equals(spec.title, getString(R.string.ChatGallery)) || TextUtils.isEmpty(spec.title)
-                    ? choose : spec.title;
+                    ? (galleryFullscreenTitle ? getString(R.string.ChatGallery) : choose) : spec.title;
             spec.halfTitleClick = spec.titleClick;
             spec.halfTitleArrow = SimpleActionBar.TITLE_ARROW_MENU;
             // Keep the album selector accessible at every height.
@@ -8115,7 +8185,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 canvas.save();
                 canvas.translate(-headerMenuOverlay.getX(), -headerMenuOverlay.getY());
                 sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp),
-                        1f - headerMenuOverlay.getMenuExpansion());
+                        (1f - galleryFullscreenProgress(sheetMetrics)) * (1f - headerMenuOverlay.getMenuExpansion()));
                 canvas.restore();
             });
             containerView.addView(headerMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -8425,6 +8495,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         mediaSheetOffset = 0;
         manualMediaTop = manualLocationTop = -1f;
         manualGalleryAnchorTop = -1f;
+        galleryFullscreenTitle = false;
         closingBelowAttachmentMinimum = false;
         if (compactBottomPanelOffset != 0) {
             final View[] panels = getBottomPanels();

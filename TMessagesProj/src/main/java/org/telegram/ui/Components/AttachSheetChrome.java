@@ -107,20 +107,24 @@ final class AttachSheetChrome {
 
     /** Clips {@code canvas} (the container's) to the sheet's body: nothing of a layout above its edge or outside its column. */
     void clipToBody(@NonNull Canvas canvas, @NonNull AttachSheetMetrics m) {
+        clipToBody(canvas, m, m.sheetTop);
+    }
+
+    void clipToBody(@NonNull Canvas canvas, @NonNull AttachSheetMetrics m, float top) {
         final float radius = dp(CORNER_DP) * m.round;
         final float bottom = m.containerHeight + dp(45);
         if (radius < 1f) {
-            canvas.clipRect(m.columnLeft, m.sheetTop, m.columnRight, bottom);
+            canvas.clipRect(m.columnLeft, top, m.columnRight, bottom);
             return;
         }
-        if (clipPathTop != m.sheetTop || clipPathRadius != radius || clipPathLeft != m.columnLeft || clipPathRight != m.columnRight || clipPathBottom != bottom) {
-            clipPathTop = m.sheetTop;
+        if (clipPathTop != top || clipPathRadius != radius || clipPathLeft != m.columnLeft || clipPathRight != m.columnRight || clipPathBottom != bottom) {
+            clipPathTop = top;
             clipPathRadius = radius;
             clipPathLeft = m.columnLeft;
             clipPathRight = m.columnRight;
             clipPathBottom = bottom;
             clipPath.rewind();
-            rect.set(m.columnLeft, m.sheetTop, m.columnRight, bottom);
+            rect.set(m.columnLeft, top, m.columnRight, bottom);
             clipRadii[0] = clipRadii[1] = clipRadii[2] = clipRadii[3] = radius;
             clipPath.addRoundRect(rect, clipRadii, Path.Direction.CW);
         }
