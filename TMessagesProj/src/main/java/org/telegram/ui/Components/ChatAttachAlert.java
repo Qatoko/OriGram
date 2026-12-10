@@ -4588,6 +4588,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         stopMediaHeaderFling();
         finishOriGramChatKeyboard(true);
+        cancelKeyboardPin();
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
         // Remember the grid independently of the collapsed sheet geometry.
         photoLayout.gridView.stopScroll();
@@ -4657,35 +4658,58 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void restoreOriGramAttachment() {
-        if (!oriGramAttachmentMinimized || isDismissed()) return;
-        final ChatActivityEnterView input = getOriGramChatInput();
-        if (input != null) input.closeKeyboard();
+        if (!oriGramAttachmentMinimized || isDismissed() || photoLayout == null
+                || currentAttachLayout != photoLayout) return;
         stopMediaHeaderFling();
         cancelGalleryListFling();
-        final float from = clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false);
-        photoLayout.restoreOriGramGalleryPosition();
-        clearOriGramMinimizedAttachment();
+        releaseMediaHeaderDrag();
+        cancelKeyboardPin();
+        photoLayout.gridView.stopScroll();
+        final ChatActivityEnterView input = getOriGramChatInput();
+        if (input != null) input.closeKeyboard();
+
+        // Minimizing keeps the actual album and its RecyclerView alive.
+        // Do not scrollToPositionWithOffset or re-anchor the grid here:
+        // changing its layout while translating the sheet can expose only
+        // a clipped part of the album and fight the opening animation.
+        if (manualGalleryAnchorTop < 0f) {
+            updateLayout(photoLayout, false, 0);
+            manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
+        }
+        final float from = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
         final float target = getGalleryNativeOpeningTop(sheetMetrics);
-        // Keep the saved list anchor but make the height list-driven, not
-        // a manually locked height. Full expansion hands back to native scroll.
         galleryListControlsHeight = true;
-        manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
         manualMediaTop = from;
+        photoLayout.setVisibility(View.VISIBLE);
+        photoLayout.gridView.setVisibility(View.VISIBLE);
+        clearOriGramMinimizedAttachment();
         computeSheetMetrics();
         if (Math.abs(from - target) < .5f) {
-            setAttachmentHeaderTop(target);
+            manualMediaTop = target;
+            computeSheetMetrics();
         } else {
-            mediaHeaderFling = ValueAnimator.ofFloat(from, target);
-            mediaHeaderFling.setDuration(260);
-            mediaHeaderFling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            mediaHeaderFling.addUpdateListener(animator -> {
-                if (currentAttachLayout == photoLayout && nextAttachLayout == null && !isDismissed()) {
-                    setAttachmentHeaderTop((Float) animator.getAnimatedValue());
+            final ValueAnimator opening = ValueAnimator.ofFloat(from, target);
+            mediaHeaderFling = opening;
+            opening.setDuration(220);
+            opening.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            opening.addUpdateListener(animator -> {
+                if (mediaHeaderFling != opening || currentAttachLayout != photoLayout
+                        || nextAttachLayout != null || isDismissed()) return;
+                // Change only the sheet's edge, never the grid's scroll.
+                manualMediaTop = (Float) animator.getAnimatedValue();
+                computeSheetMetrics();
+                containerView.invalidate();
+            });
+            opening.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    if (mediaHeaderFling == opening) mediaHeaderFling = null;
                 }
             });
-            mediaHeaderFling.start();
+            opening.start();
         }
-        if (photoLayout != null) photoLayout.updateCameraPreviewVisibility();
+        updateLayout(photoLayout, false, 0);
+        photoLayout.updateCameraPreviewVisibility();
+        containerView.invalidate();
     }
 
     private ChatActivityEnterView getOriGramChatInput() {
@@ -6139,6 +6163,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean rose = metrics.lastTargetShift == 0 && targetShift > 0;
         metrics.lastTargetShift = targetShift;
         final AttachAlertLayout layout = currentAttachLayout;
+        // The chat's own keyboard must not pin or scroll the hidden gallery.
+        // Keep the minimized album's grid and geometry intact.
+        if (oriGramAttachmentMinimized) {
+            cancelKeyboardPin();
+            return;
+        }
         if (rose && usesUnifiedMediaSheet(layout) && manualMediaTop >= 0f) {
             stopMediaHeaderFling();
             manualMediaTop = -1f;
@@ -6401,15 +6431,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         cancelKeyboardPin();
     }
 
+    private float getGalleryNaturalTopForItem(AttachSheetMetrics m, int itemTop) {
+        // Match updateLayout(): getCurrentItemTop() is local to the list,
+        // whereas sheetMetrics.itemTop also includes the layout's reserve.
+        final int metricTop = itemTop == Integer.MAX_VALUE ? m.itemTop[0]
+                : itemTop + getMediaSheetReserve(photoLayout) - dp(11);
+        return Math.max(m.insetTop, Math.min(m.containerHeight,
+                m.insetTop + metricTop - getSheetHeaderOffset() - dp(12)));
+    }
+
     private float getGalleryNativeOpeningTop(AttachSheetMetrics m) {
-        final int nativeItemTop = photoLayout.getOriGramNativeOpeningItemTop();
-        return Math.max(m.insetTop, Math.min(getGalleryMinimumTop(m.containerHeight, m.insetTop,
-                m.insetBottom, m.headerRowHeight), m.insetTop + nativeItemTop - getSheetHeaderOffset() - dp(12)));
+        return Math.min(getGalleryMinimumTop(m.containerHeight, m.insetTop,
+                m.insetBottom, m.headerRowHeight), getGalleryNaturalTopForItem(m, photoLayout.getOriGramNativeOpeningItemTop()));
     }
 
     private float getGallerySavedNaturalTop(AttachSheetMetrics m) {
-        final int itemTop = photoLayout.getOriGramSavedItemTop();
-        return Math.max(m.insetTop, m.insetTop + itemTop - getSheetHeaderOffset() - dp(12));
+        return getGalleryNaturalTopForItem(m, photoLayout.getOriGramSavedItemTop());
     }
 
     /** A layout switch ended: the tabs follow the layout shown; a keyboard up pins the sheet there too. */
