@@ -5007,7 +5007,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final int extraPadding = paddingTop - nativePadding;
         // Keep the original opening position inside the longer scroll range.
         // Do not change the user's scroll position on subsequent measures.
-        if (!oriGramGalleryRestorePending && (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0)) {
+        final boolean resetOpening = !oriGramGalleryRestorePending && (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0);
+        if (resetOpening) {
             layoutManager.scrollToPositionWithOffset(0, -extraPadding);
             resetGalleryOpeningOffset = false;
         }
@@ -5019,7 +5020,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             // while keyboard pinning or the next user gesture is moving it.
             int anchorPosition = RecyclerView.NO_POSITION;
             int anchorTop = 0;
-            if (!oriGramGalleryRestorePending && parentAlert.isOriGramGalleryKeyboardRelayout()) {
+            if (!oriGramGalleryRestorePending && !resetOpening
+                    && parentAlert.usesUnifiedMediaSheet(this)
+                    && (parentAlert.isOriGramGalleryKeyboardRelayout()
+                    || gridView.getPaddingBottom() != listPaddingBottom + dp(48))) {
                 final View anchor = gridView.getChildCount() > 0 ? gridView.getChildAt(0) : null;
                 if (anchor != null) {
                     anchorPosition = gridView.getChildAdapterPosition(anchor);

@@ -5665,6 +5665,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private final KeyboardMetrics keyboardMetrics = new KeyboardMetrics();
+    // The caption IME lifts the gallery visually, never by scrolling its
+    // automatic opening spacer or changing its manual/automatic mode.
+    private float oriGramCaptionGalleryLift;
     /** The panels at the sheet's bottom that the keyboard moves up (see applyKeyboardShift); set once they all exist. */
     private View[] bottomPanels;
     /** The caption's field asked for the keyboard while its emoji panel was shown: the panel's room waits for it. */
@@ -5962,6 +5965,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final int targetShift = Math.max(0, getTargetObstruction() - getSafeInsetBottom());
         updateKeyboardPin(shift, targetShift);
+        if (isFullscreenGalleryOwner() || oriGramCaptionGalleryLift != 0f) {
+            computeSheetMetrics();
+        }
         if (currentAttachLayout == locationLayout && locationSearchTop >= 0f) {
             // Follow every IME animation frame, not only its final inset.
             computeSheetMetrics();
@@ -6031,6 +6037,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final RecyclerView list = currentAttachLayout != null ? currentAttachLayout.getKeyboardList() : null;
+        if (isFullscreenGalleryOwner()) {
+            // A hidden caption keyboard must not leave a second scrolling
+            // range behind. Remove its room once, outside the user's gesture.
+            if (list != null && list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+            metrics.listObstruction = target;
+            containerView.requestLayout();
+            return;
+        }
         if (list != null && list.isShown() && list.getLayoutManager() != null) {
             final int below = list.canScrollVertically(1) ? list.computeVerticalScrollRange() - list.computeVerticalScrollOffset() - list.computeVerticalScrollExtent() : 0;
             shrink = Math.min(shrink, Math.max(0, below));
@@ -6145,23 +6159,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             cancelGalleryListFling();
             cancelKeyboardPin();
         }
+        if (isFullscreenGalleryOwner()) {
+            // No IME-driven scrollBy/smoothScrollBy on the same list that
+            // determines sheet height. Its visual lift follows the IME inset.
+            if (keyboardPinList != null || keyboardFlingGuardList != null) cancelKeyboardPin();
+            return;
+        }
         if (rose && usesUnifiedMediaSheet(layout) && manualMediaTop >= 0f) {
             stopMediaHeaderFling();
-            if (isFullscreenGalleryOwner()) {
-                computeSheetMetrics();
-                finishOriGramGalleryRestore(sheetMetrics.sheetTop, true);
-                // The keyboard must have the native list as its sole owner.
-                // If the row is already offscreen, no spacer can be restored.
-                if (manualMediaTop >= 0f) {
-                    manualMediaTop = manualGalleryAnchorTop = -1f;
-                    galleryListControlsHeight = false;
-                    mediaSheetOffset = 0f;
-                }
-            } else {
-                manualMediaTop = manualGalleryAnchorTop = -1f;
-                galleryListControlsHeight = false;
-                mediaSheetOffset = 0f;
-            }
+            manualMediaTop = manualGalleryAnchorTop = -1f;
+            galleryListControlsHeight = false;
+            mediaSheetOffset = 0f;
             computeSheetMetrics();
         }
         setKeyboardFlingGuard(targetShift > 0 && canKeyboardPin(layout) ? layout.getKeyboardList() : null);
@@ -6509,7 +6517,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** A keyboard is up while the sheet is not pinned (a layout shown, a prompt answered): the list goes there in a short scroll. */
     private void pinForKeyboardUp() {
-        if (keyboardPinList != null || !isKeyboardUp() || pinnedToTop && !isFullscreenGalleryOwner()
+        if (isFullscreenGalleryOwner() || keyboardPinList != null || !isKeyboardUp() || pinnedToTop && !isFullscreenGalleryOwner()
                 || nextAttachLayout != null || !canKeyboardPin(currentAttachLayout)) {
             return;
         }
@@ -6588,6 +6596,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             applyKeyboardShift(0);
         }
         keyboardMetrics.reset();
+        oriGramCaptionGalleryLift = 0f;
         if (tabsFollowAnimator != null) {
             final ValueAnimator animator = tabsFollowAnimator;
             tabsFollowAnimator = null;
@@ -8212,6 +8221,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             m.round = 1f;
         }
+        oriGramCaptionGalleryLift = 0f;
+        if (isFullscreenGalleryOwner() && !oriGramAttachmentMinimized && !oriGramChatKeyboardMode
+                && !oriGramGalleryMinimizing && !oriGramGalleryExpanding && keyboardMetrics.bottomPanelShift > 0) {
+            oriGramCaptionGalleryLift = Math.min(Math.max(0f, m.sheetTop - m.insetTop), keyboardMetrics.bottomPanelShift);
+            m.sheetTop -= oriGramCaptionGalleryLift;
+        }
+        m.put(oriGramCaptionGalleryLift);
         oriGramRestClipBottom = computeOriGramRestClipBottom(m);
         m.put(oriGramRestClipBottom);
         // Typing is a temporary visual override. Do not write manualMediaTop,
@@ -8399,7 +8415,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
                 setLayoutTranslationY(currentAttachLayout, mediaSheetOffset
-                        - (currentAttachLayout == photoLayout ? galleryFullscreenLift(m) : 0f));
+                        - (currentAttachLayout == photoLayout ? galleryFullscreenLift(m) + oriGramCaptionGalleryLift : 0f));
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
@@ -9391,6 +9407,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (event == null || currentAttachLayout == null
                 || !(currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
                 || nextAttachLayout != null || photoLayout != null && photoLayout.cameraOpened
+                || isFullscreenGalleryOwner() && (isKeyboardUp() || isKeyboardAnimating() || keyboardMetrics.bottomPanelShift > 0)
                 || simpleActionBar == null
                 || (currentAttachLayout != locationLayout && simpleActionBar.isSearchFieldVisible())
                 || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
