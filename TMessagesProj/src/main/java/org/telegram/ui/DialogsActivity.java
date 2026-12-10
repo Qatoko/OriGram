@@ -7428,6 +7428,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         final long[] actionsUnlockAt = {Long.MAX_VALUE};
         BottomSheet sheet = new BottomSheet(activity, false, getResourceProvider()) {
+            @Override
+            public boolean wantsOriGramInteractiveBackground() {
+                // The main navigation is drawn above the fragment container.
+                // This guarded permission prompt needs its own dialog window
+                // so its settings button is above those tabs, not behind them.
+                return false;
+            }
+
             private boolean guardActive() {
                 return android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0];
             }
