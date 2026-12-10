@@ -140,6 +140,7 @@ import org.telegram.ui.BasePermissionsActivity;
 import org.telegram.ui.Business.ChatAttachAlertQuickRepliesLayout;
 import org.telegram.ui.Business.QuickRepliesController;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
@@ -4699,9 +4700,102 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && y >= containerView.getY() + visibleBottom;
     }
 
+    private MotionEvent oriGramHostSwipeDown;
+    private ActionBarLayout oriGramHostSwipeOwner;
+    private final int[] oriGramHostSwipeLocation = new int[2];
+
+    public boolean canFollowOriGramHostSlide() {
+        return isShowing() && !isDismissed() && getOriGramBackgroundActivity() != null;
+    }
+
+    public void setOriGramHostSlideX(float x) {
+        if (container != null) container.setTranslationX(x);
+        positionOriGramMinimizedChip();
+    }
+
+    private void clearOriGramHostSwipeDown() {
+        if (oriGramHostSwipeDown != null) {
+            oriGramHostSwipeDown.recycle();
+            oriGramHostSwipeDown = null;
+        }
+    }
+
+    private boolean forwardOriGramHostSwipe(ActionBarLayout owner, MotionEvent event) {
+        final MotionEvent local = MotionEvent.obtain(event);
+        try {
+            owner.getLocationOnScreen(oriGramHostSwipeLocation);
+            local.offsetLocation(event.getRawX() - event.getX() - oriGramHostSwipeLocation[0],
+                    event.getRawY() - event.getY() - oriGramHostSwipeLocation[1]);
+            return owner.dispatchOriGramAttachmentSwipe(local);
+        } finally {
+            local.recycle();
+        }
+    }
+
+    private boolean dispatchOriGramHostSwipe(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (oriGramHostSwipeOwner != null) {
+            final ActionBarLayout owner = oriGramHostSwipeOwner;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                oriGramHostSwipeOwner = null;
+            }
+            forwardOriGramHostSwipe(owner, event);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            clearOriGramHostSwipeDown();
+            if (!canFollowOriGramHostSlide() || !(baseFragment.getParentLayout() instanceof ActionBarLayout)
+                    || !(currentAttachLayout == photoLayout || oriGramAttachmentMinimized)) return false;
+            container.getLocationOnScreen(oriGramHostSwipeLocation);
+            final float x = event.getRawX() - oriGramHostSwipeLocation[0];
+            final float y = event.getRawY() - oriGramHostSwipeLocation[1];
+            boolean onPanel = !oriGramAttachmentMinimized && !isTouchOutsideSheet(x, y)
+                    && !isOriGramBackgroundTouchBelowSheet(y);
+            if (oriGramAttachmentMinimized && oriGramMinimizedChip != null && oriGramMinimizedChip.isShown()) {
+                oriGramMinimizedChip.getLocationOnScreen(oriGramHostSwipeLocation);
+                final float cx = event.getRawX() - oriGramHostSwipeLocation[0];
+                final float cy = event.getRawY() - oriGramHostSwipeLocation[1];
+                onPanel = cx >= 0 && cy >= 0 && cx < oriGramMinimizedChip.getWidth()
+                        && cy < oriGramMinimizedChip.getHeight();
+            }
+            if (onPanel) oriGramHostSwipeDown = MotionEvent.obtain(event);
+        } else if (oriGramHostSwipeDown != null) {
+            if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                final float dx = event.getRawX() - oriGramHostSwipeDown.getRawX();
+                final float dy = Math.abs(event.getRawY() - oriGramHostSwipeDown.getRawY());
+                final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (dy > slop && dy >= Math.abs(dx) || dx < -slop) {
+                    clearOriGramHostSwipeDown();
+                } else if (dx >= AndroidUtilities.getPixelsInCM(0.4f, true) && dx / 3f > dy
+                        && canFollowOriGramHostSlide() && baseFragment.getParentLayout() instanceof ActionBarLayout) {
+                    final ActionBarLayout owner = (ActionBarLayout) baseFragment.getParentLayout();
+                    forwardOriGramHostSwipe(owner, oriGramHostSwipeDown);
+                    clearOriGramHostSwipeDown();
+                    if (forwardOriGramHostSwipe(owner, event)) {
+                        // Cancel the original picker/chip target without handing it the remaining swipe.
+                        final MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        try {
+                            dispatchTouchEvent(cancel);
+                        } finally {
+                            cancel.recycle();
+                        }
+                        oriGramHostSwipeOwner = owner;
+                        return true;
+                    }
+                    owner.dispatchOriGramAttachmentSwipe(null);
+                }
+            } else if (action != MotionEvent.ACTION_MOVE || event.getPointerCount() != 1) {
+                clearOriGramHostSwipeDown();
+            }
+        }
+        return false;
+    }
+
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
         if (oriGramGalleryMinimizing || oriGramGalleryExpanding) return true;
+        if (dispatchOriGramHostSwipe(event)) return true;
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             oriGramChatInputGesture = !oriGramAttachmentMinimized
@@ -11092,6 +11186,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void removeFromRoot() {
+        clearOriGramHostSwipeDown();
+        oriGramHostSwipeOwner = null;
+        if (container != null) container.setTranslationX(0f);
         clearOriGramMinimizedAttachment();
         if (baseFragment instanceof ChatActivity) {
             ((ChatActivity) baseFragment).closeOriGramAttachmentMessagePopup();

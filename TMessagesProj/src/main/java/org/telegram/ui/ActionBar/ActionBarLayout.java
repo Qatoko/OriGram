@@ -1079,6 +1079,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final BaseFragment prevFragment = fragmentsStack.get(fragmentsStack.size() - 2);
             prevFragment.onSlideProgress(false, progress);
             final BaseFragment currFragment = fragmentsStack.get(fragmentsStack.size() - 1);
+            if (startedTracking && currFragment instanceof ChatActivity) {
+                ((ChatActivity) currFragment).setOriGramAttachmentSlideX(containerView.getTranslationX());
+            }
             float ratio = MathUtils.clamp(2f * progress, 0f, 1f);
             if (currFragment.isBeginToShow()) {
                 int currNavigationBarColor = currFragment.getNavigationBarColor();
@@ -1519,6 +1522,18 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         lastFragment.prepareFragmentToSlide(false, true);
     }
 
+    private boolean oriGramAttachmentSwipeDispatch;
+
+    /** The attachment window owns this touch; use the same native chat swipe recognizer. */
+    public boolean dispatchOriGramAttachmentSwipe(MotionEvent event) {
+        oriGramAttachmentSwipeDispatch = true;
+        try {
+            return onTouchEvent(event);
+        } finally {
+            oriGramAttachmentSwipeDispatch = false;
+        }
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         if (!checkTransitionAnimation() && !inActionMode && !animationInProgress && !predictiveBackInProgress) {
@@ -1549,7 +1564,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     velocityTracker.addMovement(ev);
                     if (!transitionAnimationInProgress && !inPreviewMode && maybeStartTracking && !startedTracking && dx >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
                         BaseFragment currentFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-                        if (currentFragment.canBeginSlide() && findScrollingChild(this, ev.getX(), ev.getY()) == null) {
+                        if (currentFragment.canBeginSlide() && (oriGramAttachmentSwipeDispatch || findScrollingChild(this, ev.getX(), ev.getY()) == null)) {
                             startedTrackingX = (int) ev.getX();
                             prepareForMoving();
                         } else {
@@ -1597,7 +1612,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         float x = containerView.getX();
                         float velX = velocityTracker.getXVelocity();
                         float velY = velocityTracker.getYVelocity();
-                        final boolean backAnimation = (newBackTransitions() ? x < dp(56) / 2 || velX < -1000 : x < containerView.getMeasuredWidth() / 3.0f) && (velX < 3500 || Math.abs(velX) < Math.abs(velY));
+                        final boolean backAnimation = oriGramAttachmentSwipeDispatch && ev.getActionMasked() == MotionEvent.ACTION_CANCEL
+                                || (newBackTransitions() ? x < dp(56) / 2 || velX < -1000 : x < containerView.getMeasuredWidth() / 3.0f) && (velX < 3500 || Math.abs(velX) < Math.abs(velY));
                         animateBackEndAnimation(backAnimation);
                     } else {
                         maybeStartTracking = false;

@@ -3399,9 +3399,29 @@ public class ChatActivity extends BaseFragment implements
     }
 
     @Override
+    public void prepareFragmentToSlide(boolean topFragment, boolean beginSlide) {
+        super.prepareFragmentToSlide(topFragment, beginSlide);
+        if (topFragment && !beginSlide) setOriGramAttachmentSlideX(0f);
+    }
+
+    public void setOriGramAttachmentSlideX(float x) {
+        if (chatAttachAlert != null && chatAttachAlert.isShowing()) {
+            chatAttachAlert.setOriGramHostSlideX(x);
+        }
+    }
+
+    @Override
     public void onBeginSlide() {
-        saveOriGramChatMediaDraft();
-        super.onBeginSlide();
+        // The attachment window is still the touch owner. Dismissing it here
+        // drops MOVE/UP and destroys the composer bump on a cancelled swipe.
+        final Dialog attachment = visibleDialog == chatAttachAlert && chatAttachAlert != null
+                && chatAttachAlert.canFollowOriGramHostSlide() ? visibleDialog : null;
+        if (attachment != null) visibleDialog = null;
+        try {
+            super.onBeginSlide();
+        } finally {
+            if (attachment != null && visibleDialog == null) visibleDialog = attachment;
+        }
 
         if (selectionReactionsOverlay != null && selectionReactionsOverlay.isVisible()) {
             selectionReactionsOverlay.setHiddenByScroll(true);
@@ -3410,7 +3430,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
-        saveOriGramChatMediaDraft();
+        if (!saveOriGramChatMediaDraft() && chatAttachAlert != null && chatAttachAlert.isShowing()
+                && !chatAttachAlert.isDismissed()) {
+            chatAttachAlert.dismissForHostRecreation();
+        }
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
