@@ -4500,7 +4500,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
     private float oriGramComposerRestInset, oriGramRestClipBottom;
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture;
-    private float oriGramExpandedRestoreTop, oriGramHeaderGestureStartTop;
+    private float oriGramHeaderGestureStartTop;
     private TextView oriGramMinimizedChip;
     private org.telegram.ui.Components.chat.ChatInputViewsContainer oriGramMinimizedInputIsland;
     private final RectF oriGramMinimizedInputBounds = new RectF();
@@ -4542,8 +4542,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (icon != null) {
             icon.mutate();
             icon.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-            icon.setBounds(0, 0, dp(18), dp(18));
-            oriGramMinimizedChip.setCompoundDrawables(icon, null, null, null);
+            icon.setBounds(0, 0, dp(15), dp(15));
+            oriGramMinimizedChip.setCompoundDrawables(null, icon, null, null);
         }
         // The text and icon are only the interactive foreground. Their
         // background is drawn by the chat's own input island.
@@ -4589,9 +4589,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         stopMediaHeaderFling();
         finishOriGramChatKeyboard(true);
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
-        // Restore the exact usable height at the start of the closing gesture.
-        oriGramExpandedRestoreTop = clampManualTop(previousTop, sheetMetrics, false);
-        setAttachmentHeaderTop(minimumTop);
+        // Remember the grid independently of the collapsed sheet geometry.
+        photoLayout.gridView.stopScroll();
+        photoLayout.rememberOriGramGalleryPosition();
+        if (manualMediaTop < 0f || manualGalleryAnchorTop < 0f) {
+            manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
+            manualMediaTop = minimumTop;
+            computeSheetMetrics();
+        } else {
+            setAttachmentHeaderTop(minimumTop);
+        }
         setFocusable(false, false);
         oriGramAttachmentMinimized = true;
         setOriGramChatKeyboardPassthrough(true);
@@ -4599,9 +4606,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramMinimizedChip == null) {
             oriGramMinimizedChip = new TextView(getContext());
             oriGramMinimizedChip.setGravity(Gravity.CENTER);
-            oriGramMinimizedChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            oriGramMinimizedChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
             oriGramMinimizedChip.setTypeface(AndroidUtilities.bold());
-            oriGramMinimizedChip.setCompoundDrawablePadding(dp(6));
+            oriGramMinimizedChip.setIncludeFontPadding(false);
+            oriGramMinimizedChip.setCompoundDrawablePadding(dp(1));
             oriGramMinimizedChip.setPadding(dp(6), 0, dp(6), 0);
             oriGramMinimizedChip.setSingleLine(true);
             oriGramMinimizedChip.setOnClickListener(view -> restoreOriGramAttachment());
@@ -4652,9 +4660,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!oriGramAttachmentMinimized || isDismissed()) return;
         final ChatActivityEnterView input = getOriGramChatInput();
         if (input != null) input.closeKeyboard();
-        final float target = clampManualTop(oriGramExpandedRestoreTop, sheetMetrics, false);
+        stopMediaHeaderFling();
+        cancelGalleryListFling();
+        final float from = clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false);
+        photoLayout.restoreOriGramGalleryPosition();
         clearOriGramMinimizedAttachment();
-        final float from = sheetMetrics.sheetTop;
+        final float target = getGalleryNativeOpeningTop(sheetMetrics);
+        // Keep the saved list anchor but make the height list-driven, not
+        // a manually locked height. Full expansion hands back to native scroll.
+        galleryListControlsHeight = true;
+        manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
+        manualMediaTop = from;
+        computeSheetMetrics();
         if (Math.abs(from - target) < .5f) {
             setAttachmentHeaderTop(target);
         } else {
@@ -6384,9 +6401,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         cancelKeyboardPin();
     }
 
+    private float getGalleryNativeOpeningTop(AttachSheetMetrics m) {
+        final int nativeItemTop = photoLayout.getOriGramNativeOpeningItemTop();
+        return Math.max(m.insetTop, Math.min(getGalleryMinimumTop(m.containerHeight, m.insetTop,
+                m.insetBottom, m.headerRowHeight), m.insetTop + nativeItemTop - getSheetHeaderOffset() - dp(12)));
+    }
+
+    private float getGallerySavedNaturalTop(AttachSheetMetrics m) {
+        final int itemTop = photoLayout.getOriGramSavedItemTop();
+        return Math.max(m.insetTop, m.insetTop + itemTop - getSheetHeaderOffset() - dp(12));
+    }
+
     /** A layout switch ended: the tabs follow the layout shown; a keyboard up pins the sheet there too. */
     private void onLayoutSwitchEnd() {
-        if (!usesUnifiedMediaSheet(currentAttachLayout)) {
+        if (currentAttachLayout == photoLayout && photoLayout != null && photoLayout.isOriGramGalleryReturning()) {
+            manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
+            manualMediaTop = getGalleryNativeOpeningTop(sheetMetrics);
+            galleryListControlsHeight = true;
+            photoLayout.finishOriGramGalleryReturn();
+            computeSheetMetrics();
+        } else if (!usesUnifiedMediaSheet(currentAttachLayout)) {
             mediaSheetOffset = 0;
             manualMediaTop = -1f;
             manualGalleryAnchorTop = -1f;
@@ -7542,7 +7576,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
             if (usesUnifiedMediaSheet(layout)) {
-                m.restTop[i] = manualMediaTop >= 0f
+                m.restTop[i] = i == 1 && layout == photoLayout && photoLayout.isOriGramGalleryReturning()
+                        ? getGalleryNativeOpeningTop(m) : manualMediaTop >= 0f
                         ? manualMediaTop : Math.max(m.insetTop, m.restTop[i] - dp(12));
             }
         }
@@ -7784,8 +7819,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // both layouts ride the one edge: the current one from where it started, the next one from its own rest
             setLayoutTranslationY(currentAttachLayout, m.sheetTop - m.switchFromEdge
                     + (usesUnifiedMediaSheet(currentAttachLayout) ? mediaSheetOffset : 0));
-            setLayoutTranslationY(nextAttachLayout, m.sheetTop - m.restTop[1]
-                    + (usesUnifiedMediaSheet(nextAttachLayout) ? mediaSheetOffset : 0));
+            if (nextAttachLayout == photoLayout && photoLayout.isOriGramGalleryReturning()) {
+                setLayoutTranslationY(nextAttachLayout, m.sheetTop - getGallerySavedNaturalTop(m));
+            } else {
+                setLayoutTranslationY(nextAttachLayout, m.sheetTop - m.restTop[1]
+                        + (usesUnifiedMediaSheet(nextAttachLayout) ? mediaSheetOffset : 0));
+            }
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
                 setLayoutTranslationY(currentAttachLayout, mediaSheetOffset

@@ -1075,6 +1075,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
+                oriGramGalleryRestorePending = false;
                 PhotoViewer.getInstance().checkCurrentImageVisibility();
             }
         };
@@ -4523,6 +4524,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
         updatePhotosCounter(false);
         cameraPhotoLayoutManager.scrollToPositionWithOffset(0, 1000000);
+        oriGramGallerySavedPosition = RecyclerView.NO_POSITION;
+        oriGramGalleryReturning = oriGramGalleryRestorePending = false;
         resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
         layoutManager.scrollToPositionWithOffset(0, resetGalleryOpeningOffset ? -galleryAutomaticExtraPadding : 1000000);
 
@@ -4616,8 +4619,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         updateHeaderTitle(previousLayout instanceof ChatAttachAlertPhotoLayoutPreview);
 
         if (!(previousLayout instanceof ChatAttachAlertPhotoLayoutPreview)) {
-            resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
-            layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
+            oriGramGalleryReturning = previousLayout != null && parentAlert.usesUnifiedMediaSheet(this)
+                    && oriGramGallerySavedPosition != RecyclerView.NO_POSITION;
+            if (oriGramGalleryReturning) {
+                restoreOriGramGalleryPosition();
+            } else {
+                resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
+                layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
+            }
         }
         // back from the preview the gallery keeps its own scroll: it stayed in the sheet meanwhile, and the slide brings
         // the sheet's edge back to it (see ChatAttachAlertPhotoLayoutPreview.setAnchor for the way in)
@@ -4659,6 +4668,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHide() {
+        if (!(parentAlert.getNextAttachLayout() instanceof ChatAttachAlertPhotoLayoutPreview)
+                && parentAlert.usesUnifiedMediaSheet(this)) {
+            gridView.stopScroll();
+            rememberOriGramGalleryPosition();
+        }
         resetGalleryScrollThumb();
         cancelCameraVisibilityWork();
         AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
@@ -4793,6 +4807,45 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public int listAdditionalH;
     private int galleryAutomaticExtraPadding;
     private boolean resetGalleryOpeningOffset;
+    private int oriGramGallerySavedPosition = RecyclerView.NO_POSITION;
+    private int oriGramGallerySavedTop, oriGramGallerySavedItemTop;
+    private boolean oriGramGalleryReturning, oriGramGalleryRestorePending;
+
+    void rememberOriGramGalleryPosition() {
+        if (!parentAlert.usesUnifiedMediaSheet(this)) return;
+        final int position = layoutManager.findFirstVisibleItemPosition();
+        final View first = position == RecyclerView.NO_POSITION ? null : layoutManager.findViewByPosition(position);
+        if (first == null) return;
+        oriGramGallerySavedPosition = position;
+        oriGramGallerySavedTop = layoutManager.getDecoratedTop(first);
+        oriGramGallerySavedItemTop = getCurrentItemTop();
+    }
+
+    void restoreOriGramGalleryPosition() {
+        if (oriGramGallerySavedPosition == RecyclerView.NO_POSITION || adapter.getItemCount() == 0) return;
+        resetGalleryOpeningOffset = false;
+        final int position = Math.min(oriGramGallerySavedPosition, adapter.getItemCount() - 1);
+        final View first = layoutManager.findViewByPosition(position);
+        if (first != null && layoutManager.getDecoratedTop(first) == oriGramGallerySavedTop) return;
+        oriGramGalleryRestorePending = true;
+        layoutManager.scrollToPositionWithOffset(position, oriGramGallerySavedTop - gridView.getPaddingTop());
+    }
+
+    int getOriGramNativeOpeningItemTop() {
+        return Math.max(dp(7), gridView.getPaddingTop() - galleryAutomaticExtraPadding - listAdditionalH);
+    }
+
+    int getOriGramSavedItemTop() {
+        return oriGramGallerySavedPosition == RecyclerView.NO_POSITION ? getCurrentItemTop() : oriGramGallerySavedItemTop;
+    }
+
+    boolean isOriGramGalleryReturning() {
+        return oriGramGalleryReturning;
+    }
+
+    void finishOriGramGalleryReturn() {
+        oriGramGalleryReturning = false;
+    }
 
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
@@ -4856,7 +4909,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final int extraPadding = paddingTop - nativePadding;
         // Keep the original opening position inside the longer scroll range.
         // Do not change the user's scroll position on subsequent measures.
-        if (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0) {
+        if (!oriGramGalleryRestorePending && (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0)) {
             layoutManager.scrollToPositionWithOffset(0, -extraPadding);
             resetGalleryOpeningOffset = false;
         }
@@ -4864,6 +4917,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         // the bottom padding is listPaddingBottom + 48dp (the grid's -48dp bottom margin): compared as set, not re-set on every measure
         if (gridView.getPaddingTop() != paddingTop || gridView.getPaddingBottom() != listPaddingBottom + dp(48)) {
             gridView.setPadding(dp(PADDING), paddingTop, dp(PADDING), listPaddingBottom + dp(48));
+        }
+        if (oriGramGalleryRestorePending && oriGramGallerySavedPosition != RecyclerView.NO_POSITION && adapter.getItemCount() > 0) {
+            layoutManager.scrollToPositionWithOffset(Math.min(oriGramGallerySavedPosition, adapter.getItemCount() - 1),
+                    oriGramGallerySavedTop - paddingTop);
         }
         dropDown.setTextSize(17);
         ignoreLayout = false;
