@@ -4246,7 +4246,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
         // A transparent, visible view still receives taps and swipe-to-dismiss.
         oriGramMinimizedChip.setAlpha(0f);
-        oriGramMinimizedChip.setVisibility(progress > .35f ? View.VISIBLE : View.INVISIBLE);
+        oriGramMinimizedChip.setVisibility(oriGramMinimizedChipGesture || progress > .15f
+                ? View.VISIBLE : View.INVISIBLE);
     }
 
     private boolean minimizeOriGramGalleryOnBack() {
@@ -4908,19 +4909,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         local.recycle();
                     }
                 }
-                final float dismissDistance = Math.max(slop, dp(18));
+                // The touch slop is a dead zone, not part of the visual travel.
+                // Give the deformation a full, finger-sized range after it.
+                final float dismissDistance = slop + dp(56);
                 if (oriGramMinimizedChipSwipe && action == MotionEvent.ACTION_MOVE
                         && oriGramMinimizedInputIsland != null) {
                     // The same threshold drives the visible deformation and the
                     // release decision. Reversing the gesture restores the bump.
-                    final float drag = dy > Math.abs(dx) ? Math.max(0f, dy) : 0f;
+                    final float drag = Math.max(0f, dy - slop);
                     oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(
-                            1f - Math.min(1f, drag / dismissDistance));
+                            1f - Math.min(1f, drag / (dismissDistance - slop)));
+                    positionOriGramMinimizedChip();
                 }
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     final boolean wasSwipe = oriGramMinimizedChipSwipe;
                     final boolean discard = action == MotionEvent.ACTION_UP
-                            && wasSwipe && dy >= dismissDistance && dy > Math.abs(dx);
+                            && wasSwipe && dy >= dismissDistance;
                     oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
                     if (discard) {
                         // This explicit gesture discards the entire pending attachment.
@@ -6115,9 +6119,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         if (rose && isFullscreenGalleryOwner()) {
-            cancelGalleryListFling();
+            // The caption keyboard takes exclusive ownership of the grid's
+            // vertical motion. Stop native inertia and invalidate deferred
+            // compact-edge snaps before the keyboard starts pinning.
             galleryReturnStopsAtCompactEdge = false;
+            cancelGalleryListFling();
             stopMediaHeaderFling();
+            releaseMediaHeaderDrag();
+            photoLayout.gridView.stopScroll();
+            cancelGalleryListFling();
+            cancelKeyboardPin();
         }
         if (rose && usesUnifiedMediaSheet(layout) && manualMediaTop >= 0f) {
             stopMediaHeaderFling();
@@ -6164,7 +6175,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         if (targetShift == 0) {
-            // the keyboard goes before the move ended: the rest goes in a short scroll
+            if (isFullscreenGalleryOwner()) {
+                // A reversed keyboard gesture must not leave a second scroll
+                // running underneath the next automatic height gesture.
+                keyboardPinList = null;
+                keyboardPinSmooth = false;
+                return;
+            }
             finishKeyboardPinSmoothly(list, top);
             return;
         }
@@ -6485,10 +6502,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void onLayoutScrolled(int dy) {
         final RecyclerView list = currentAttachLayout != null ? currentAttachLayout.getKeyboardList() : null;
         final boolean byUser = list != null && list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
-        if (byUser && !isKeyboardAnimating() && keyboardMetrics.listObstruction > getTargetObstruction()) {
+        if (byUser && !isFullscreenGalleryOwner() && !isKeyboardAnimating() && keyboardMetrics.listObstruction > getTargetObstruction()) {
             // the room kept for a list scrolled into it goes as it is scrolled back
             shrinkListObstruction(getTargetObstruction());
         }
+    }
+
+    void onOriGramGalleryScrollIdle(ChatAttachAlertPhotoLayout layout) {
+        if (layout != photoLayout || !isFullscreenGalleryOwner() || isKeyboardAnimating()
+                || keyboardMetrics.listObstruction <= getTargetObstruction()) return;
+        // Changing bottom padding during each scroll delta relays out the
+        // translated automatic grid while RecyclerView is tracking the finger.
+        containerView.post(() -> {
+            if (currentAttachLayout == layout && !isDismissed() && !isKeyboardAnimating()
+                    && layout.gridView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                shrinkListObstruction(getTargetObstruction());
+            }
+        });
     }
 
     @Override
@@ -9243,7 +9273,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     void beginOriGramGalleryScrollGesture(ChatAttachAlertPhotoLayout layout) {
         galleryReturnStopsAtCompactEdge = false;
-        if (layout != photoLayout || !isOriGramGalleryDragTarget(layout.gridView)) return;
+        if (layout != photoLayout) return;
+        if (keyboardPinList == layout.gridView) {
+            keyboardPinList = null;
+            keyboardPinSmooth = false;
+            layout.gridView.stopScroll();
+        }
+        cancelGalleryListFling();
+        if (!isOriGramGalleryDragTarget(layout.gridView)) return;
         computeSheetMetrics();
         if (sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)) {
             // Return the edge to the native spacer before setting the new scroll boundary.
