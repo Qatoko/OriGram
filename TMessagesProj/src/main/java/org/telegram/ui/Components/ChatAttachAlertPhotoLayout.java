@@ -417,7 +417,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private final Runnable pendingGalleryRunnable = this::applyPendingGallery;
     private final GalleryListener galleryListener = new GalleryListener(this);
     /** Entries of gallery rows of the current picking session: static, as {@link #selectedPhotos} that holds them is. */
-    private static final GalleryPhotoPool photoPool = new GalleryPhotoPool();
+    private static GalleryPhotoPool photoPool = new GalleryPhotoPool();
 
     private boolean loading = true;
 
@@ -4815,6 +4815,62 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private int oriGramGallerySavedPosition = RecyclerView.NO_POSITION;
     private int oriGramGallerySavedTop, oriGramGallerySavedItemTop;
     private boolean oriGramGalleryReturning, oriGramGalleryRestorePending;
+
+    // Detached picking state: never retain a View, Activity, or adapter in a chat draft.
+    static final class OriGramGalleryDraft {
+        final HashMap<Object, Object> photos = new HashMap<>(selectedPhotos);
+        final ArrayList<Object> order = new ArrayList<>(selectedPhotosOrder);
+        final ArrayList<Object> camera = new ArrayList<>(cameraPhotos);
+        final GalleryPhotoPool pool = photoPool;
+        long albumId;
+        int position, top, itemTop;
+    }
+
+    OriGramGalleryDraft takeOriGramGalleryDraft() {
+        final OriGramGalleryDraft draft = new OriGramGalleryDraft();
+        draft.albumId = selectedAlbumEntry == null ? 0 : selectedAlbumEntry.bucketId;
+        draft.position = oriGramGallerySavedPosition;
+        draft.top = oriGramGallerySavedTop;
+        draft.itemTop = oriGramGallerySavedItemTop;
+        // Transfer rather than clearSelectedPhotos(): that resets edited entries
+        // and deletes unsent camera files. The next chat gets a fresh session.
+        selectedPhotos.clear();
+        selectedPhotosOrder.clear();
+        cameraPhotos.clear();
+        photoPool = new GalleryPhotoPool();
+        return draft;
+    }
+
+    void restoreOriGramGalleryDraft(OriGramGalleryDraft draft) {
+        selectedPhotos.clear();
+        selectedPhotos.putAll(draft.photos);
+        selectedPhotosOrder.clear();
+        selectedPhotosOrder.addAll(draft.order);
+        cameraPhotos.clear();
+        cameraPhotos.addAll(draft.camera);
+        photoPool = draft.pool;
+        if (gallery != null) photoPool.sync(gallery, entry -> selectedPhotos.containsValue(entry));
+        if (dropDownAlbums != null) {
+            for (GalleryAlbum album : dropDownAlbums) {
+                if (album.bucketId == draft.albumId) {
+                    selectedAlbumEntry = album;
+                    break;
+                }
+            }
+        }
+        dropDown.setText(selectedAlbumEntry == null || selectedAlbumEntry == galleryAlbumEntry
+                ? LocaleController.getString(R.string.ChatGallery) : selectedAlbumEntry.name);
+        oriGramGallerySavedPosition = selectedAlbumEntry != null && selectedAlbumEntry.bucketId == draft.albumId
+                ? draft.position : RecyclerView.NO_POSITION;
+        oriGramGallerySavedTop = draft.top;
+        oriGramGallerySavedItemTop = draft.itemTop;
+        updateAlbumsDropDown();
+        adapter.notifyDataSetChanged();
+        cameraAttachAdapter.notifyDataSetChanged();
+        restoreOriGramGalleryPosition();
+        updatePhotosCounter(false);
+        updateHeaderTitle(false);
+    }
 
     void rememberOriGramGalleryPosition() {
         if (!parentAlert.usesUnifiedMediaSheet(this)) return;

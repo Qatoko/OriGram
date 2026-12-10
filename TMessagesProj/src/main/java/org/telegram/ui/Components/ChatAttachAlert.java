@@ -4052,7 +4052,83 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
     private float oriGramComposerRestInset, oriGramRestClipBottom;
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture, oriGramMinimizedChipSwipe;
-    private boolean oriGramGalleryMinimizing;
+    private boolean oriGramGalleryMinimizing, oriGramRestoringChatDraft;
+    private static final java.util.HashMap<String, OriGramChatMediaDraft> oriGramChatMediaDrafts = new java.util.HashMap<>();
+
+    private static final class OriGramChatMediaDraft {
+        ChatAttachAlertPhotoLayout.OriGramGalleryDraft gallery;
+        float top;
+        boolean automatic;
+    }
+
+    private String oriGramChatDraftKey() {
+        if (!isOriGramChatAttachment()) return null;
+        final ChatActivity chat = (ChatActivity) baseFragment;
+        return currentAccount + ":" + UserConfig.getInstance(currentAccount).getClientUserId()
+                + ":" + chat.getDialogId() + ":" + chat.getThreadId() + ":" + chat.getChatMode();
+    }
+
+    public static boolean hasOriGramChatMediaDraft(String key) {
+        return oriGramChatMediaDrafts.containsKey(key);
+    }
+
+    public boolean saveOriGramChatMediaDraft() {
+        if (!isShowing() || isDismissed() || sent || editingMessageObject != null
+                || restrictEphemeralMessageTypes || photoLayout == null
+                || photoLayout.getSelectedItemsCount() == 0
+                || (currentAttachLayout != photoLayout && currentAttachLayout != photoPreviewLayout)) return false;
+        final String key = oriGramChatDraftKey();
+        if (key == null) return false;
+        computeSheetMetrics();
+        final boolean collapsed = oriGramAttachmentMinimized || oriGramGalleryMinimizing || oriGramRestoringChatDraft;
+        final OriGramChatMediaDraft draft = new OriGramChatMediaDraft();
+        draft.top = collapsed ? oriGramMinimizedRestoreTop : sheetMetrics.sheetTop;
+        draft.automatic = collapsed ? oriGramMinimizedRestoreAutomatic : isGalleryHeightAutomatic(photoLayout);
+        if (!collapsed && currentAttachLayout == photoLayout) {
+            photoLayout.gridView.stopScroll();
+            photoLayout.rememberOriGramGalleryPosition();
+        }
+        draft.gallery = photoLayout.takeOriGramGalleryDraft();
+        oriGramChatMediaDrafts.put(key, draft);
+        // Detach the window synchronously, with no discard prompt or exit flight.
+        dismissForHostRecreation();
+        return true;
+    }
+
+    public void restoreOriGramChatMediaDraft(boolean minimized) {
+        final String key = oriGramChatDraftKey();
+        if (key == null || !isShowing() || isDismissed() || currentAttachLayout != photoLayout) return;
+        final OriGramChatMediaDraft draft = oriGramChatMediaDrafts.remove(key);
+        if (draft == null) return;
+        photoLayout.restoreOriGramGalleryDraft(draft.gallery);
+        updateCountButton(0);
+        if (!minimized) return;
+        oriGramRestoringChatDraft = true;
+        oriGramMinimizedRestoreTop = draft.top;
+        oriGramMinimizedRestoreAutomatic = draft.automatic;
+        // The restored dialog is shown without an opening flight. Wait for
+        // its first real geometry, then install the existing composer bump
+        // before any frame can display the expanded picker.
+        containerView.setVisibility(View.VISIBLE);
+        ATTACH_ALERT_PROGRESS.set(this, 400f);
+        openTransitionFinished = true;
+        final android.view.ViewTreeObserver observer = containerView.getViewTreeObserver();
+        observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                if (!oriGramRestoringChatDraft || isDismissed() || !isShowing()) return true;
+                oriGramRestoringChatDraft = false;
+                computeSheetMetrics();
+                oriGramMinimizedRestoreTop = draft.top < 0f ? getGalleryNativeOpeningTop(sheetMetrics)
+                        : clampManualTop(draft.top, sheetMetrics, false);
+                manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
+                manualMediaTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+                galleryListControlsHeight = draft.automatic;
+                finishMinimizeOriGramGallery();
+                return true;
+            }
+        });
+    }
     private EditTextCaption oriGramMinimizedToolbarField;
     private float oriGramMinimizedChipDownX, oriGramMinimizedChipDownY;
     private float oriGramHeaderGestureStartTop;
@@ -9822,6 +9898,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        oriGramRestoringChatDraft = false;
         cancelGalleryListFling();
         clearOriGramMinimizedAttachment();
         finishOriGramChatKeyboard(true);
@@ -11166,6 +11243,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void dismiss() {
+        // An ordinary dismissal of the minimized gallery is navigation,
+        // not the explicit downward swipe (which calls dismiss(true)).
+        if (!allowPassConfirmationAlert && oriGramAttachmentMinimized && saveOriGramChatMediaDraft()) return;
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
         if (locationSearchReturnAnimator != null) {

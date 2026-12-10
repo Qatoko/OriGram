@@ -3400,6 +3400,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onBeginSlide() {
+        saveOriGramChatMediaDraft();
         super.onBeginSlide();
 
         if (selectionReactionsOverlay != null && selectionReactionsOverlay.isVisible()) {
@@ -3409,6 +3410,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        saveOriGramChatMediaDraft();
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
@@ -3781,9 +3783,8 @@ public class ChatActivity extends BaseFragment implements
         hasOwnBackground = true;
         if (chatAttachAlert != null) {
             try {
-                if (chatAttachAlert.isShowing()) {
-                    // the view is rebuilt (a fold, a theme change) and the sheet is destroyed right below: it closes at
-                    // once, without a prompt (the selection is lost) and without a close animation
+                if (chatAttachAlert.isShowing() && !chatAttachAlert.saveOriGramChatMediaDraft()) {
+                    // Close other attachment types immediately during host recreation.
                     chatAttachAlert.dismissForHostRecreation();
                 }
             } catch (Exception ignore) {
@@ -14319,7 +14320,30 @@ public class ChatActivity extends BaseFragment implements
         return true;
     }
 
+    private String oriGramChatMediaDraftKey() {
+        return currentAccount + ":" + getUserConfig().getClientUserId()
+                + ":" + getDialogId() + ":" + getThreadId() + ":" + getChatMode();
+    }
+
+    private boolean saveOriGramChatMediaDraft() {
+        return chatAttachAlert != null && chatAttachAlert.saveOriGramChatMediaDraft();
+    }
+
+    private void restoreOriGramChatMediaDraft() {
+        if (!isFullyVisible || getParentActivity() == null || chatActivityEnterView == null
+                || chatActivityEnterView.getEditField() == null || !chatActivityEnterView.getEditField().isShown()
+                || editingMessageObject != null || chatActivityEnterView.isEphemeralMessageVisible()
+                || (chatAttachAlert != null && chatAttachAlert.isShowing())
+                || (visibleDialog != null && visibleDialog.isShowing())
+                || !ChatAttachAlert.hasOriGramChatMediaDraft(oriGramChatMediaDraftKey())) return;
+        openAttachMenu(true);
+    }
+
     private void openAttachMenu() {
+        openAttachMenu(false);
+    }
+
+    private void openAttachMenu(boolean restoreMinimized) {
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
         }
@@ -14347,7 +14371,17 @@ public class ChatActivity extends BaseFragment implements
         chatAttachAlert.init();
         chatAttachAlert.getCommentView().setText(chatActivityEnterView.getFieldText());
         chatAttachAlert.parentThemeDelegate = themeDelegate;
-        showDialog(chatAttachAlert);
+        final boolean pendingDraft = !isEphemeralMessage && editingMessageObject == null
+                && ChatAttachAlert.hasOriGramChatMediaDraft(oriGramChatMediaDraftKey());
+        if (restoreMinimized && !pendingDraft) return;
+        chatAttachAlert.setShowWithoutAnimation(restoreMinimized && pendingDraft);
+        try {
+            if (showDialog(chatAttachAlert) != null && pendingDraft) {
+                chatAttachAlert.restoreOriGramChatMediaDraft(restoreMinimized);
+            }
+        } finally {
+            chatAttachAlert.setShowWithoutAnimation(false);
+        }
     }
 
     public void openAttachMenuForCreatingSticker() {
@@ -28567,6 +28601,7 @@ public class ChatActivity extends BaseFragment implements
     public void onBecomeFullyVisible() {
         isFullyVisible = true;
         super.onBecomeFullyVisible();
+        AndroidUtilities.runOnUIThread(this::restoreOriGramChatMediaDraft);
         if (showCloseChatDialogLater) {
             showDialog(closeChatDialog);
         }
@@ -28711,7 +28746,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onBecomeFullyHidden() {
-        if (chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
+        if (!saveOriGramChatMediaDraft() && chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
                 && chatAttachAlert.wasLastOriGramGestureOnBackground()) {
             // A navigation action on the exposed chat leaves its attachment panel behind.
             chatAttachAlert.dismiss(true);
@@ -36382,14 +36417,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (chatAttachAlert != null && chatAttachAlert.isOriGramChatKeyboardMode()) {
-            if (invoked) {
-                if (chatAttachAlert.isOriGramAttachmentMinimized() && !isKeyboardVisible()) {
-                    chatAttachAlert.dismiss();
-                } else {
-                    chatAttachAlert.hideOriGramChatKeyboard();
-                }
-            }
+        final boolean minimizedGallery = chatAttachAlert != null && chatAttachAlert.isOriGramAttachmentMinimized();
+        if (chatAttachAlert != null && chatAttachAlert.isOriGramChatKeyboardMode()
+                && (!minimizedGallery || isKeyboardVisible())) {
+            if (invoked) chatAttachAlert.hideOriGramChatKeyboard();
             return false;
         }
         if (chatActivityEnterView != null && (invoked ? chatActivityEnterView.closeVoiceLangMenu() : chatActivityEnterView.hasVoiceLangMenu())) return false; // [LANG-MENU-BACK]
@@ -36417,7 +36448,7 @@ public class ChatActivity extends BaseFragment implements
         if (secretVoicePlayer != null && secretVoicePlayer.isShown()) {
             if (invoked) secretVoicePlayer.dismiss();
             return false;
-        } else if (hasShownSheet()) {
+        } else if (hasShownSheet() && !minimizedGallery) {
             if (invoked) closeSheet();
             return false;
         } else if (selectionReactionsOverlay != null && !selectionReactionsOverlay.onBackPressed(invoked)) {
@@ -36471,6 +36502,7 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
         if (invoked) {
+            saveOriGramChatMediaDraft();
             if (backToPreviousFragment != null) {
                 parentLayout.addFragmentToStack(backToPreviousFragment, parentLayout.getFragmentStack().size() - 1);
                 backToPreviousFragment = null;
