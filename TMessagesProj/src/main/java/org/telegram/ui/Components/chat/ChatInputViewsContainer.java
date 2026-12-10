@@ -433,13 +433,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
 
         final float bump = getOriGramMediaBumpProgress();
-        if (drawInputBackground && (oriGramLeftBumpProgress > .001f || oriGramRightBumpProgress > .001f)) {
+        if (drawInputBackground && (bump > .001f || oriGramLeftBumpProgress > .001f || oriGramRightBumpProgress > .001f)) {
             int count = 0;
             final float center = tmpRect.exactCenterX();
-            final float leftLimit = tmpRect.left + dp(7 + INPUT_BUBBLE_RADIUS + 25);
-            final float rightLimit = tmpRect.right - dp(7 + INPUT_BUBBLE_RADIUS + 25);
             if (oriGramLeftBumpProgress > .001f) {
-                oriGramComposerBumpX[count] = Math.min(center, Math.max(leftLimit, oriGramLeftBumpX));
+                oriGramComposerBumpX[count] = Math.min(center, oriGramLeftBumpX);
                 oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramLeftBumpProgress);
             }
             if (bump > .001f) {
@@ -447,19 +445,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 oriGramComposerBumpHeights[count++] = getOriGramMediaBumpHeight();
             }
             if (oriGramRightBumpProgress > .001f) {
-                oriGramComposerBumpX[count] = Math.max(center, Math.min(rightLimit, oriGramRightBumpX));
+                oriGramComposerBumpX[count] = Math.max(center, oriGramRightBumpX);
                 oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramRightBumpProgress);
             }
             tmpRect.top -= getOriGramComposerBumpHeight();
             blurredBackgroundDrawable.setTopBumps(oriGramComposerBumpX, oriGramComposerBumpHeights, count);
-        } else if (bump > .001f) {
-            final int height = getOriGramMediaBumpHeight();
-            final float center = tmpRect.exactCenterX();
-            tmpRect.top -= height;
-            // A rounded, broad shoulder from the same native glass path;
-            // its body stays exactly at the original input position.
-            blurredBackgroundDrawable.setArrow(BlurredBackgroundDrawable.ARROW_TOP,
-                    center, height, height, dp(14) * bump);
         } else {
             blurredBackgroundDrawable.clearArrow();
         }
