@@ -73,7 +73,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
-import org.telegram.ui.Cells.GraySectionCell;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.WallpaperCell;
@@ -1759,14 +1758,14 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         @Override
         public int getItemCount() {
             if (TextUtils.isEmpty(lastSearchString)) {
-                return 2;
+                return 1;
             }
             return (int) Math.ceil(searchResult.size() / (float) columnsCount);
         }
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return holder.getItemViewType() != 2;
+            return true;
         }
 
         @Override
@@ -1822,9 +1821,6 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     view = horizontalListView;
                     innerListView = horizontalListView;
                     break;
-                case 2:
-                    view = new GraySectionCell(mContext);
-                    break;
             }
             if (viewType == 1) {
                 view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, dp(60)));
@@ -1849,22 +1845,13 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     }
                     break;
                 }
-                case 2: {
-                    GraySectionCell cell = (GraySectionCell) holder.itemView;
-                    cell.setText(LocaleController.getString(R.string.SearchByColor));
-                    break;
-                }
             }
         }
 
         @Override
         public int getItemViewType(int position) {
             if (TextUtils.isEmpty(lastSearchString)) {
-                if (position == 0) {
-                    return 2;
-                } else {
-                    return 1;
-                }
+                return 1;
             }
             return 0;
         }
