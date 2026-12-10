@@ -478,6 +478,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         int topBumpCount;
         float[] topBumpX = new float[0];
         float[] topBumpHeight = new float[0];
+        private float[] topBumpCenters = new float[0];
+        private float[] topBumpWidths = new float[0];
         /** The rect without the arrow. */
         final RectF body = new RectF();
         /** The arrow along its side, from the side's start (see {@link #buildArrowPath}); half its width at the edge. */
@@ -623,21 +625,44 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             k = mix(k, Math.round(w * 4));
             k = mix(k, Math.round(h * 4));
             k = mix(k, Math.round(maxHeight * 4));
+            if (topBumpCenters.length < topBumpCount) {
+                topBumpCenters = new float[topBumpCount];
+                topBumpWidths = new float[topBumpCount];
+            }
+            // SlopGram's adaptive lens: 28dp tall, 50dp wide at the base.
             for (int i = 0; i < topBumpCount; i++) {
-                final float height = Math.max(0, topBumpHeight[i]);
-                final float x = Math.max(start, Math.min(end, topBumpX[i]));
-                final float before = i == 0 ? start : (topBumpX[i - 1] + x) / 2f;
-                final float after = i == topBumpCount - 1 ? end : (topBumpX[i + 1] + x) / 2f;
-                final float half = Math.min(height * .95f, Math.min(x - before, after - x));
-                if (height <= 0f || half <= 0f) continue;
-                final float y = body.top, peak = y - height;
-                path.lineTo(x - half, y);
-                path.cubicTo(x - half * .46f, y, x - half * .78f, peak, x, peak);
-                path.cubicTo(x + half * .78f, peak, x + half * .46f, y, x + half, y);
+                final float height = Math.max(0f, topBumpHeight[i]);
+                final float half = Math.min(height * (25f / 28f), Math.max(0f, (end - start) / 2f));
+                final float x = Math.max(start + half, Math.min(end - half, topBumpX[i]));
+                topBumpCenters[i] = x;
+                topBumpWidths[i] = half;
                 k = mix(k, Math.round((x - body.left) * 4));
                 k = mix(k, Math.round(height * 4));
                 k = mix(k, Math.round(half * 4));
             }
+            for (int i = 0; i < topBumpCount;) {
+                if (topBumpWidths[i] <= 0f) {
+                    i++;
+                    continue;
+                }
+                int last = i;
+                float left = topBumpCenters[i] - topBumpWidths[i];
+                float right = topBumpCenters[i] + topBumpWidths[i];
+                while (last + 1 < topBumpCount
+                        && topBumpCenters[last + 1] - topBumpWidths[last + 1] < right) {
+                    last++;
+                    left = Math.min(left, topBumpCenters[last] - topBumpWidths[last]);
+                    right = Math.max(right, topBumpCenters[last] + topBumpWidths[last]);
+                }
+                path.lineTo(left, body.top);
+                if (last == i) {
+                    appendComposerLens(topBumpCenters[i], body.top, topBumpWidths[i], topBumpHeight[i]);
+                } else {
+                    appendMergedComposerLenses(i, last, left, right, maxHeight);
+                }
+                i = last + 1;
+            }
+            path.lineTo(end, body.top);
             corner(body.right - tr * 2, body.top, tr, 270);
             corner(body.right - br * 2, body.bottom - br * 2, br, 0);
             corner(body.left, body.bottom - bl * 2, bl, 90);
@@ -647,6 +672,62 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             k = mix(k, Math.round(br * 4));
             k = mix(k, Math.round(bl * 4));
             shapeKey = k;
+        }
+
+        // Exact AdaptiveGlassShape profile from SlopGram.
+        private void appendComposerLens(float x, float y, float w, float h) {
+            path.cubicTo(x - w * (53f / 60f), y, x - w * (23f / 30f), y - h * (6f / 13f),
+                    x - w * .65f, y - h * .65f);
+            path.cubicTo(x - w * (13f / 30f), y - h, x - w * (13f / 60f), y - h, x, y - h);
+            path.cubicTo(x + w * (13f / 60f), y - h, x + w * (13f / 30f), y - h,
+                    x + w * .65f, y - h * .65f);
+            path.cubicTo(x + w * (23f / 30f), y - h * (6f / 13f), x + w * (53f / 60f), y,
+                    x + w, y);
+        }
+
+        private float composerLensHeight(int i, float x) {
+            final float w = topBumpWidths[i];
+            if (w <= 0f) return 0f;
+            final float t = Math.abs(x - topBumpCenters[i]) / w;
+            if (t >= 1f) return 0f;
+            final float f;
+            if (t <= .65f) {
+                final float q = t / .65f;
+                f = 1f - .35f * q * q * q;
+            } else {
+                final float q = (t - .65f) / .35f;
+                final float r = 1f - q;
+                f = .65f * r * r * r + 3f * (6f / 13f) * r * r * q;
+            }
+            return topBumpHeight[i] * f;
+        }
+
+        private float mergedComposerLensHeight(int first, int last, float x, float maxHeight) {
+            float height = 0f;
+            for (int i = first; i <= last; i++) {
+                final float other = composerLensHeight(i, x);
+                final float k = Math.min(height, other) * .35f;
+                final float delta = Math.abs(height - other);
+                if (k > 0f && delta < k) {
+                    final float blend = k - delta;
+                    height = Math.max(height, other) + blend * blend / (4f * k);
+                } else {
+                    height = Math.max(height, other);
+                }
+            }
+            return Math.min(maxHeight, height);
+        }
+
+        private void appendMergedComposerLenses(int first, int last, float left, float right, float maxHeight) {
+            // Sample only overlapping groups; ordinary bumps use the exact
+            // cubic path. All buffers are reused.
+            final int segments = Math.max(2, (int) Math.ceil((right - left) / Math.max(1f, dpf2(.5f))));
+            final float step = (right - left) / segments;
+            for (int i = 1; i < segments; i++) {
+                final float x = left + i * step;
+                path.lineTo(x, body.top - mergedComposerLensHeight(first, last, x, maxHeight));
+            }
+            path.lineTo(right, body.top);
         }
 
         private void corner(float left, float top, float r, float startAngle) {
