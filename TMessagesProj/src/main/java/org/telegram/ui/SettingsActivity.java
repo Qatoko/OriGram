@@ -3581,10 +3581,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         private String formatStorageSize(long bytes) {
-            String value = AndroidUtilities.formatFileSize(bytes);
-            if (!"ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())) return value;
-            return value.replace(" GB", " ГБ").replace(" MB", " МБ")
-                .replace(" KB", " КБ").replace(" B", " Б");
+            return org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes);
         }
 
         void refreshStorage() {
@@ -3606,8 +3603,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 storageMeter.setVisibility(View.VISIBLE);
                 refreshAppStorage(force);
             } catch (Exception e) {
-                storageInfo.setVisibility(View.INVISIBLE);
-                storageMeter.setVisibility(View.INVISIBLE);
+                // Keep the last valid measurement if a refresh temporarily fails.
+                if (storageTotal <= 0) {
+                    storageInfo.setVisibility(View.INVISIBLE);
+                    storageMeter.setVisibility(View.INVISIBLE);
+                }
             }
         }
 
@@ -3615,7 +3615,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (storageInfo == null || storageTotal <= 0) return;
             String value = ogText("storage_free", formatStorageSize(storageFree), formatStorageSize(storageTotal));
             if (appStorageBytes >= 0) value += " (OriGram " + formatStorageSize(appStorageBytes) + ")";
-            setMetricText(storageInfo, value);
+            // Storage is a live metric, not an account-switch reveal. Avoid
+            // dropping its alpha on periodic background refreshes.
+            if (!TextUtils.equals(storageInfo.getText(), value)) {
+                storageInfo.setText(value);
+            }
         }
 
         private void refreshAppStorage(boolean force) {
@@ -3680,15 +3684,47 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         private static final class StorageMeter extends View {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private float fraction;
+            private float fraction, targetFraction;
+            private boolean hasFraction;
+            private ValueAnimator fractionAnimator;
             private int track, fill;
 
             StorageMeter(Context context) {
                 super(context);
             }
-            void setFraction(float fraction) {
-                this.fraction = fraction;
-                invalidate();
+            void setFraction(float value) {
+                if (hasFraction && Float.compare(targetFraction, value) == 0) return;
+                if (fractionAnimator != null) {
+                    fractionAnimator.cancel();
+                    fractionAnimator = null;
+                }
+                targetFraction = value;
+                boolean animate = hasFraction && isAttachedToWindow() && isShown()
+                        && getWidth() > 0 && Math.abs(fraction - value) * getWidth() >= 0.5f;
+                hasFraction = true;
+                if (!animate) {
+                    fraction = value;
+                    invalidate();
+                    return;
+                }
+                fractionAnimator = ValueAnimator.ofFloat(fraction, value);
+                fractionAnimator.setDuration(250);
+                fractionAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                fractionAnimator.addUpdateListener(animator -> {
+                    fraction = (float) animator.getAnimatedValue();
+                    invalidate();
+                });
+                fractionAnimator.start();
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                if (fractionAnimator != null) {
+                    fractionAnimator.cancel();
+                    fractionAnimator = null;
+                }
+                fraction = targetFraction;
+                super.onDetachedFromWindow();
             }
             void setColors(int track, int fill) {
                 this.track = track;

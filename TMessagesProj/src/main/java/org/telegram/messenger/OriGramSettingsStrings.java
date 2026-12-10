@@ -141,6 +141,14 @@ public final class OriGramSettingsStrings {
         return language(controller.getCurrentLocaleInfo(), controller.getCurrentLocale(), dictionary());
     }
 
+    /** Keep Telegram's size formatting while localizing the units in OriGram UI. */
+    public static String formatFileSize(long bytes) {
+        String value = AndroidUtilities.formatFileSize(bytes);
+        if (!"ru".equals(language())) return value;
+        return value.replace(" GB", " ГБ").replace(" MB", " МБ")
+            .replace(" KB", " КБ").replace(" B", " Б");
+    }
+
     private static String language(LocaleController.LocaleInfo info, Locale locale, JSONObject translations) {
         String key = info == null ? null : resolve(info.shortName, translations);
         if (key == null && info != null) key = resolve(info.baseLangCode, translations);

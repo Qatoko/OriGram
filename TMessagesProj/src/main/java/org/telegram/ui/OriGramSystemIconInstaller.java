@@ -19,6 +19,7 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
+import static org.telegram.messenger.OriGramSettingsStrings.formatFileSize;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -961,7 +962,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             lastAdvanceTime = SystemClock.elapsedRealtime();
             totalBytes = document.size;
             if (updateSheet != null) {
-                downloadAmount = AndroidUtilities.formatFileSize(0) + " / " + AndroidUtilities.formatFileSize(totalBytes);
+                downloadAmount = formatFileSize(0) + " / " + formatFileSize(totalBytes);
                 updateSheet.setDownloadAmount(downloadAmount);
                 updateSheet.setDownloadStats("—", "—");
             }
@@ -1001,7 +1002,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 totalBytes = total;
                 setDownloadProgress((int) Math.min(100, loaded * 100.0 / total));
                 if (updateSheet != null) {
-                    downloadAmount = AndroidUtilities.formatFileSize(loaded) + " / " + AndroidUtilities.formatFileSize(total);
+                    downloadAmount = formatFileSize(loaded) + " / " + formatFileSize(total);
                     updateSheet.setDownloadAmount(downloadAmount);
                 }
             }
@@ -1025,7 +1026,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         sampleTime = now;
 
         String speed = speedMeasured
-                ? String.format(text(R.string.OriGramDownloadSpeed), AndroidUtilities.formatFileSize(Math.round(downloadSpeed)))
+                ? String.format(text(R.string.OriGramDownloadSpeed), formatFileSize(Math.round(downloadSpeed)))
                 : "—";
         String remaining = downloadSpeed >= 1
                 ? AndroidUtilities.formatDuration((int) Math.min(864000, Math.ceil((totalBytes - downloadedBytes) / downloadSpeed)), true)
@@ -1036,7 +1037,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             updateSheet.setDownloadStats(downloadSpeedText, downloadRemaining);
         } else {
             setProgressMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
-                    + AndroidUtilities.formatFileSize(downloadedBytes) + " / " + AndroidUtilities.formatFileSize(totalBytes) + "\n"
+                    + formatFileSize(downloadedBytes) + " / " + formatFileSize(totalBytes) + "\n"
                     + speed + "  •  " + String.format(text(R.string.OriGramDownloadRemaining), remaining));
         }
     }
