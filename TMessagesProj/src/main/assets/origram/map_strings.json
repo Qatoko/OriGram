@@ -1,5 +1,6 @@
 {
   "en": {
+    "style_installed": "Installed",
     "map_style_auto": "Follow app theme",
     "map_style": "Map style",
     "auto_theme_geo": "By location",
@@ -8,6 +9,7 @@
     "choose_media": "Choose media"
   },
   "ru": {
+    "style_installed": "Установлен",
     "map_style_auto": "По теме приложения",
     "map_style": "Стиль карты",
     "auto_theme_geo": "По геопозиции",

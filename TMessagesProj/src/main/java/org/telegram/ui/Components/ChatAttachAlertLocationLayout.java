@@ -243,6 +243,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
             @Override
             public void onSearchExpand() {
+                parentAlert.beginLocationSearch();
                 searching = true;
                 parentAlert.makeFocusable(searchItem.getSearchField(), true);
             }
@@ -250,6 +251,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public void onSearchCollapse() {
                 searching = false;
+                parentAlert.endLocationSearch();
                 searchWas = false;
                 searchAdapter.searchDelayed(null);
                 updateEmptyView();

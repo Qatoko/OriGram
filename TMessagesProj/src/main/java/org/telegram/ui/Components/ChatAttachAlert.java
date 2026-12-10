@@ -2045,9 +2045,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                if (child == headerMenuOverlay && child.getVisibility() == View.VISIBLE && hasSharedAttachmentHandle()) {
-                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp), sharedHandleAlpha);
-                }
                 if (child instanceof AttachAlertLayout) {
                     if (child.getAlpha() <= 0f) {
                         return false;
@@ -2135,7 +2132,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
                 if (currentAttachLayout != null && hasSharedAttachmentHandle()
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
-                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp), sharedHandleAlpha);
+                    sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp), 1f);
                 }
                 drawEmojiPanelPlaceholder(canvas);
                 drawEmojiPanelNavigationBar(canvas);
@@ -5581,7 +5578,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** Whether a rising keyboard pins the sheet in {@code layout} (see updateKeyboardPin). */
     private boolean canKeyboardPin(@Nullable AttachAlertLayout layout) {
-        return layout != null && layout.getImeMode() == AttachAlertLayout.IME_OVERLAY && layout.getKeyboardList() != null;
+        return layout != null && layout != locationLayout && layout.getImeMode() == AttachAlertLayout.IME_OVERLAY && layout.getKeyboardList() != null;
     }
 
     /** The item top at which the sheet is pinned (the pin rule, isPinnedAt); the gallery's own rest under the header. */
@@ -5755,7 +5752,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             mediaSheetOffset = 0;
             manualMediaTop = -1f;
         }
-        if (currentAttachLayout != locationLayout) manualLocationTop = -1f;
+        if (currentAttachLayout != locationLayout) {
+            manualLocationTop = -1f;
+            locationSearchTop = -1f;
+            locationSearchActive = false;
+        }
         if (tabsFollowAnimator == null && tabsFollowFraction != tabsFollowOf(currentAttachLayout)) {
             animateTabsFollow(currentAttachLayout);
         }
@@ -6838,7 +6839,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         updateSheetBackgroundHole();
         updateUnifiedStatusBar();
-        updateSharedHandleVisibility();
         if (photoLayout != null && currentAttachLayout == photoLayout) {
             photoLayout.updateCameraPreviewVisibility();
         }
@@ -6881,6 +6881,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         m.put(mediaSheetOffset);
         m.put(manualLocationTop);
+        m.put(locationSearchTop);
         for (int i = 0; i < 2; i++) {
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
@@ -6923,8 +6924,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float minTop = m.insetTop;
             final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) locationLayout.getLayoutParams();
             final int itemMin = locationLayout.getButtonsHideOffset() + (lp == null ? 0 : lp.topMargin) - dp(11);
-            m.sheetTop = manualLocationTop >= 0f ? clampManualTop(manualLocationTop, m, true)
-                    : minTop + Math.max(0, m.itemTop[0] - itemMin);
+            final float naturalLocationTop = minTop + Math.max(0, m.itemTop[0] - itemMin);
+            m.sheetTop = manualLocationTop >= 0f ? clampManualTop(manualLocationTop, m, true) : naturalLocationTop;
+            if (locationSearchTop >= 0f) {
+                // The search and its keyboard do not own the vertical sheet position.
+                m.sheetTop = clampManualTop(locationSearchTop, m, true);
+                if (!locationSearchActive && !isKeyboardUp() && !isKeyboardAnimating()
+                        && getImeInsetBottom() <= getSafeInsetBottom()) {
+                    // Preserve the old automatic behavior unless the hidden list was relaid out at a different top.
+                    if (Math.abs(m.sheetTop - naturalLocationTop) > 1f && manualLocationTop < 0f) {
+                        manualLocationTop = m.sheetTop;
+                    }
+                    locationSearchTop = -1f;
+                }
+            }
             m.round = 1f;
         }
         m.backgroundColor = sheetBackgroundColor;
@@ -7345,23 +7358,24 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float mediaSheetOffset;
     private float manualMediaTop = -1f, manualLocationTop = -1f;
     private ValueAnimator mediaHeaderFling;
-    private float sharedHandleAlpha = 1f;
-    private boolean sharedHandleTarget = true;
-    private ValueAnimator sharedHandleAnimator;
+    private float locationSearchTop = -1f;
+    private boolean locationSearchActive;
 
-    private void updateSharedHandleVisibility() {
-        final boolean show = headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE;
-        if (show == sharedHandleTarget) return;
-        sharedHandleTarget = show;
-        if (sharedHandleAnimator != null) sharedHandleAnimator.cancel();
-        sharedHandleAnimator = ValueAnimator.ofFloat(sharedHandleAlpha, show ? 1f : 0f);
-        sharedHandleAnimator.setDuration(150);
-        sharedHandleAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-        sharedHandleAnimator.addUpdateListener(animation -> {
-            sharedHandleAlpha = (Float) animation.getAnimatedValue();
-            if (containerView != null) containerView.invalidate();
-        });
-        sharedHandleAnimator.start();
+    void beginLocationSearch() {
+        if (currentAttachLayout != locationLayout || locationLayout == null) return;
+        stopMediaHeaderFling();
+        cancelKeyboardPin();
+        final RecyclerView list = locationLayout.getKeyboardList();
+        if (list != null) list.stopScroll();
+        computeSheetMetrics();
+        locationSearchTop = sheetMetrics.sheetTop;
+        locationSearchActive = true;
+        containerView.invalidate();
+    }
+
+    void endLocationSearch() {
+        locationSearchActive = false;
+        if (containerView != null) containerView.invalidate();
     }
 
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
@@ -7717,6 +7731,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (headerMenuOverlay == null) {
             headerMenuOverlay = new SimpleActionBarMenuOverlay(getContext());
+            headerMenuOverlay.setUnderlayDrawer(canvas -> {
+                if (!hasSharedAttachmentHandle()) return;
+                canvas.save();
+                canvas.translate(-headerMenuOverlay.getX(), -headerMenuOverlay.getY());
+                sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp),
+                        1f - headerMenuOverlay.getMenuExpansion());
+                canvas.restore();
+            });
             containerView.addView(headerMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
         return headerMenuOverlay;
@@ -8020,10 +8042,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         mediaSheetOffset = 0;
         manualMediaTop = manualLocationTop = -1f;
         unifiedStatusBarLight = null;
-        if (sharedHandleAnimator != null) sharedHandleAnimator.cancel();
-        sharedHandleAnimator = null;
-        sharedHandleAlpha = 1f;
-        sharedHandleTarget = true;
+        locationSearchTop = -1f;
+        locationSearchActive = false;
         // 1. animators
         if (viewChangeAnimator != null) {
             final Object animator = viewChangeAnimator;

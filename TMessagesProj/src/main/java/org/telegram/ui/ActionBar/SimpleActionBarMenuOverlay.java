@@ -171,6 +171,16 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     private Runnable onClosed;
     @Nullable private Utilities.Callback<Boolean> onShownChanged;
     private boolean reportedShown;
+    @Nullable private Utilities.Callback<Canvas> underlayDrawer;
+
+    /** Optional chrome drawn in the same frame, immediately below the menu and its dim. */
+    public void setUnderlayDrawer(@Nullable Utilities.Callback<Canvas> drawer) {
+        underlayDrawer = drawer;
+    }
+
+    public float getMenuExpansion() {
+        return Utilities.clamp01(Math.max(menuW, menuH));
+    }
 
     // the springs: two factors, the width and the height of the shape, 0 = the button, 1 = the menu
     private long animStart;
@@ -712,6 +722,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             return;
         }
         stepAnimation();
+        if (underlayDrawer != null) underlayDrawer.run(canvas);
         computeStartRect();
         computeContentRect(endRect);
 
