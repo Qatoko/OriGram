@@ -7582,7 +7582,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     float galleryFullscreenProgress(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
-        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(48));
+        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(96));
     }
 
     private float gallerySystemBarProgress(AttachSheetMetrics m) {
@@ -7596,10 +7596,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float galleryFullscreenLift(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
-        // Move the existing grid gradually over a longer travel, never in the
-        // last few dp alone. No adapter or scroll-position change is needed.
-        final float room = getGalleryFullscreenRoom();
-        return room * smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / Math.max(dp(120), room));
+        // Use the same progress as the header and thumb. Independent
+        // easing curves made the grid slide ahead of the visible chrome.
+        return getGalleryFullscreenRoom() * galleryFullscreenProgress(m);
     }
 
     private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
@@ -7782,22 +7781,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else {
             final float natural = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
                     + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
-            if (currentAttachLayout == photoLayout && (manualMediaTop < 0f || manualGalleryAnchorTop < 0f)) {
-                manualGalleryAnchorTop = natural;
-            }
+            final boolean firstManualGalleryFrame = currentAttachLayout == photoLayout
+                    && (manualMediaTop < 0f || manualGalleryAnchorTop < 0f);
             manualMediaTop = top;
             final RecyclerView list = currentAttachLayout.getKeyboardList();
             if (currentAttachLayout == photoLayout) {
-                // Consume only the original blank opening padding, never media rows.
-                // Keep the remaining translation stable during ordinary gallery scrolls.
-                final float blank = Math.max(0f, natural - sheetMetrics.insetTop);
-                final int consume = Math.round(Math.min(blank, Math.max(0f, manualGalleryAnchorTop - top)));
-                if (list != null && consume > 0) {
-                    list.scrollBy(0, consume);
-                    final float after = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
-                            + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
-                    manualGalleryAnchorTop = Math.max(sheetMetrics.insetTop,
-                            manualGalleryAnchorTop - Math.max(0f, natural - after));
+                if (firstManualGalleryFrame) {
+                    manualGalleryAnchorTop = natural;
+                    // Normalize only the empty native opening padding once.
+                    // Compensate its movement with the sheet translation; all
+                    // later drag and fling frames change translation alone.
+                    final int blank = Math.max(0, (int) (natural - sheetMetrics.insetTop));
+                    if (list != null && blank > 0) {
+                        list.scrollBy(0, blank);
+                        final float after = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
+                                + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
+                        manualGalleryAnchorTop = Math.min(natural, after);
+                    }
                 }
             } else if (list != null && natural > top) {
                 list.scrollBy(0, Math.round(natural - top));
