@@ -4502,6 +4502,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture;
     private float oriGramExpandedRestoreTop, oriGramHeaderGestureStartTop;
     private TextView oriGramMinimizedChip;
+    private org.telegram.ui.Components.chat.ChatInputViewsContainer oriGramMinimizedInputIsland;
+    private final RectF oriGramMinimizedInputBounds = new RectF();
     private ViewTreeObserver oriGramComposerObserver;
     private final ViewTreeObserver.OnPreDrawListener oriGramComposerPreDraw = () -> {
         positionOriGramMinimizedChip();
@@ -4534,7 +4536,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final int count = photoLayout.getSelectedItemsCount();
         oriGramMinimizedChip.setText(Integer.toString(count));
         oriGramMinimizedChip.setContentDescription(getString(R.string.ChatGallery) + ", " + count);
-        final int color = getThemedColor(Theme.key_dialogTextBlack);
+        final int color = getThemedColor(Theme.key_glass_defaultIcon);
         oriGramMinimizedChip.setTextColor(color);
         final Drawable icon = ContextCompat.getDrawable(getContext(), R.drawable.msg_media_gallery);
         if (icon != null) {
@@ -4543,31 +4545,39 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             icon.setBounds(0, 0, dp(18), dp(18));
             oriGramMinimizedChip.setCompoundDrawables(icon, null, null, null);
         }
-        final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(getThemedColor(Theme.key_dialogBackground));
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), ColorUtils.setAlphaComponent(color, 32));
-        oriGramMinimizedChip.setBackground(bg);
+        // The text and icon are only the interactive foreground. Their
+        // background is drawn by the chat's own input island.
     }
 
     private void positionOriGramMinimizedChip() {
         if (!oriGramAttachmentMinimized || oriGramMinimizedChip == null) return;
         final ChatActivityEnterView input = getOriGramChatInput();
+        final org.telegram.ui.Components.chat.ChatInputViewsContainer island = baseFragment instanceof ChatActivity
+                ? ((ChatActivity) baseFragment).chatInputViewsContainer : null;
+        if (oriGramMinimizedInputIsland != island) {
+            if (oriGramMinimizedInputIsland != null) oriGramMinimizedInputIsland.setOriGramMediaBump(false);
+            oriGramMinimizedInputIsland = island;
+        }
         if (input == null || !input.isAttachedToWindow() || !input.isShown()
                 || input.getEditField() == null || !input.getEditField().isShown()
+                || island == null || !island.getOriGramMediaBumpAnchor(oriGramMinimizedInputBounds)
                 || passcodeView != null && passcodeView.getVisibility() == View.VISIBLE) {
+            if (island != null) island.setOriGramMediaBump(false);
             oriGramMinimizedChip.setVisibility(View.INVISIBLE);
             return;
         }
-        input.getLocationOnScreen(oriGramChatInputPosition);
+        island.setOriGramMediaBump(true);
+        island.getLocationOnScreen(oriGramChatInputPosition);
         container.getLocationOnScreen(oriGramChatSheetPosition);
+        final float progress = island.getOriGramMediaBumpProgress();
         final float left = oriGramChatInputPosition[0] - oriGramChatSheetPosition[0]
-                + (input.getWidth() - oriGramMinimizedChip.getWidth()) / 2f;
-        final float top = Math.max(getSafeInsetTop(), oriGramChatInputPosition[1]
-                - oriGramChatSheetPosition[1] - dp(28));
+                + oriGramMinimizedInputBounds.centerX() - oriGramMinimizedChip.getWidth() / 2f;
+        final float top = oriGramChatInputPosition[1] - oriGramChatSheetPosition[1]
+                + oriGramMinimizedInputBounds.top - dp(16) * progress - oriGramMinimizedChip.getHeight() / 2f;
         oriGramMinimizedChip.setTranslationX(left - oriGramMinimizedChip.getLeft());
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
-        oriGramMinimizedChip.setVisibility(View.VISIBLE);
+        oriGramMinimizedChip.setAlpha(Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
+        oriGramMinimizedChip.setVisibility(progress > .35f ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void minimizeOriGramGallery(float previousTop) {
@@ -4592,12 +4602,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramMinimizedChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             oriGramMinimizedChip.setTypeface(AndroidUtilities.bold());
             oriGramMinimizedChip.setCompoundDrawablePadding(dp(6));
-            oriGramMinimizedChip.setPadding(dp(12), 0, dp(12), 0);
+            oriGramMinimizedChip.setPadding(dp(6), 0, dp(6), 0);
             oriGramMinimizedChip.setSingleLine(true);
             oriGramMinimizedChip.setOnClickListener(view -> restoreOriGramAttachment());
             oriGramMinimizedChip.setFocusable(true);
             oriGramMinimizedChip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            container.addView(oriGramMinimizedChip, new FrameLayout.LayoutParams(dp(82), dp(34), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+            container.addView(oriGramMinimizedChip, new FrameLayout.LayoutParams(dp(58), dp(28), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         }
         updateOriGramMinimizedChip();
         final ChatActivityEnterView input = getOriGramChatInput();
@@ -4605,11 +4615,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramComposerObserver.isAlive()) oriGramComposerObserver.addOnPreDrawListener(oriGramComposerPreDraw);
         containerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         positionOriGramMinimizedChip();
-        oriGramMinimizedChip.setAlpha(0f);
-        oriGramMinimizedChip.setScaleX(.75f);
-        oriGramMinimizedChip.setScaleY(.75f);
-        oriGramMinimizedChip.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        // Foreground follows the progress of the actual glass deformation.
         photoLayout.updateCameraPreviewVisibility();
         containerView.invalidate();
         container.invalidate();
@@ -4623,6 +4629,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramComposerObserver.removeOnPreDrawListener(oriGramComposerPreDraw);
         }
         oriGramComposerObserver = null;
+        if (oriGramMinimizedInputIsland != null) {
+            oriGramMinimizedInputIsland.setOriGramMediaBump(false);
+            oriGramMinimizedInputIsland = null;
+        }
         if (oriGramMinimizedChip != null) {
             oriGramMinimizedChip.animate().cancel();
             container.removeView(oriGramMinimizedChip);

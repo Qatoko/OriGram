@@ -2,6 +2,7 @@ package org.telegram.ui.Components.chat;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Path;
@@ -261,6 +262,43 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
     /* Render */
 
+    // The minimized attachment is a deformation of the input's own glass,
+    // not a second translucent view stacked above it.
+    private float oriGramMediaBumpProgress;
+    private boolean oriGramMediaBumpShown;
+    private ValueAnimator oriGramMediaBumpAnimator;
+
+    public void setOriGramMediaBump(boolean shown) {
+        if (oriGramMediaBumpShown == shown) return;
+        oriGramMediaBumpShown = shown;
+        if (oriGramMediaBumpAnimator != null) {
+            oriGramMediaBumpAnimator.cancel();
+        }
+        oriGramMediaBumpAnimator = ValueAnimator.ofFloat(oriGramMediaBumpProgress, shown ? 1f : 0f);
+        oriGramMediaBumpAnimator.setDuration(180);
+        oriGramMediaBumpAnimator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        oriGramMediaBumpAnimator.addUpdateListener(animation -> {
+            oriGramMediaBumpProgress = (Float) animation.getAnimatedValue();
+            invalidate();
+        });
+        oriGramMediaBumpAnimator.start();
+    }
+
+    public float getOriGramMediaBumpProgress() {
+        return drawInputBackground ? oriGramMediaBumpProgress : 0f;
+    }
+
+    /** The center and unmodified top of the real input island, in this view's coordinates. */
+    public boolean getOriGramMediaBumpAnchor(RectF out) {
+        if (!drawInputBackground || blurredBackgroundDrawable == null || inputBubbleHeightRound <= 0
+                || getMeasuredWidth() <= 0 || !isShown()) return false;
+        final float left = Math.round(inputBubbleOffsetLeft) + dp(7);
+        final float right = getMeasuredWidth() - Math.round(inputBubbleOffsetRight) - dp(7);
+        final float top = getMeasuredHeight() - currentBlurredHeight + (int) bubbleInputTranlationY;
+        out.set(left, top, right, top + inputBubbleHeightRound);
+        return right > left;
+    }
+
     private final Rect tmpRect = new Rect();
     private final RectF tmpRectF = new RectF();
 
@@ -284,6 +322,18 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         tmpRect.inset(0, -dp(7));
         tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
 
+        final float bump = getOriGramMediaBumpProgress();
+        if (bump > .001f) {
+            final int height = Math.round(dp(32) * bump);
+            final float center = tmpRect.exactCenterX();
+            tmpRect.top -= height;
+            // A rounded, broad shoulder from the same native glass path;
+            // its body stays exactly at the original input position.
+            blurredBackgroundDrawable.setArrow(BlurredBackgroundDrawable.ARROW_TOP,
+                    center, height, height, dp(14) * bump);
+        } else {
+            blurredBackgroundDrawable.clearArrow();
+        }
         blurredBackgroundDrawable.setBounds(tmpRect);
         if (drawInputBackground)
             blurredBackgroundDrawable.draw(canvas);
