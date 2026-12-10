@@ -6297,16 +6297,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             moveAttachmentHeader(dy);
             return dy;
         }
-        if (dy > 0 && isOriGramGalleryDragTarget(target) && galleryListControlsHeight
-                && manualMediaTop >= 0f && !attachmentHeaderDragging) {
-            final int lift = Math.min(dy, Math.max(0,
-                    Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop)));
-            if (lift > 0) {
-                stopMediaHeaderFling();
-                setAttachmentHeaderTop(Math.max(sheetMetrics.insetTop, sheetMetrics.sheetTop - lift));
-                return lift;
-            }
-        }
         if (dy >= 0) {
             return 0;
         }
@@ -6363,15 +6353,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return distance;
         }
         if (isOriGramGalleryDragTarget(target)) {
-            // Continue the very same list gesture past its native resting
-            // height, including the unconsumed part of the last scroll frame.
+            // Only report the list boundary; raw touch owns the height.
             if (galleryBodyDragCandidate && !attachmentHeaderDragging && galleryCanResizeFromList(sheetMetrics)) {
-                if (!galleryNestedResizeActive) {
-                    oriGramHeaderGestureStartTop = sheetMetrics.sheetTop;
-                    galleryListControlsHeight = galleryNestedResizeActive = true;
-                    stopMediaHeaderFling();
-                }
-                moveAttachmentHeader(-distance);
+                galleryListReachedBoundary = true;
             }
             return distance;
         }
@@ -8369,7 +8353,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     // Compensate its movement with the sheet translation; all
                     // later drag and fling frames change translation alone.
                     final int blank = Math.max(0, (int) (natural - sheetMetrics.insetTop));
-                    if (list != null && blank > 0) {
+                    if (list != null && blank > 0 && !galleryBodyDragCandidate) {
                         list.scrollBy(0, blank);
                         final float after = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
                                 + sheetMetrics.itemTop[0] - getSheetHeaderOffset() - dp(12));
@@ -8385,7 +8369,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float clampDraggedAttachmentTop(float top, AttachSheetMetrics m, boolean location) {
-        if (isOriGramChatAttachment() && (attachmentHeaderDragging || galleryNestedResizeActive || closingBelowAttachmentMinimum)) {
+        if (isOriGramChatAttachment() && (attachmentHeaderDragging || closingBelowAttachmentMinimum)) {
             return Math.max(m.insetTop, Math.min(top, m.containerHeight));
         }
         return clampManualTop(top, m, location);
@@ -8393,7 +8377,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void moveAttachmentHeader(float dy) {
         final boolean location = currentAttachLayout == locationLayout;
-        if (!isOriGramChatAttachment() || !(attachmentHeaderDragging || galleryNestedResizeActive)) {
+        if (!isOriGramChatAttachment() || !attachmentHeaderDragging) {
             setAttachmentHeaderTop(clampDraggedAttachmentTop(sheetMetrics.sheetTop - dy, sheetMetrics, location));
             return;
         }
@@ -8436,11 +8420,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private VelocityTracker mediaHeaderVelocity;
     private boolean attachmentHeaderCandidate, attachmentHeaderDragging, galleryBodyDragCandidate;
-    private boolean galleryNestedResizeActive;
+    private boolean galleryListReachedBoundary;
     private float mediaHeaderY, mediaHeaderStartX, mediaHeaderStartY;
 
     private void releaseMediaHeaderDrag() {
-        attachmentHeaderCandidate = attachmentHeaderDragging = galleryBodyDragCandidate = galleryNestedResizeActive = false;
+        attachmentHeaderCandidate = attachmentHeaderDragging = galleryBodyDragCandidate = galleryListReachedBoundary = false;
         if (mediaHeaderVelocity != null) {
             mediaHeaderVelocity.recycle();
             mediaHeaderVelocity = null;
@@ -8465,7 +8449,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!list.canScrollVertically(-1)) return true;
         final RecyclerView.ViewHolder first = list.findViewHolderForAdapterPosition(0);
         if (first == null) return false;
-        if (manualMediaTop < 0f) return first.itemView.getTop() >= list.getPaddingTop() - dp(2);
+        if (manualMediaTop < 0f) {
+            // Take over when the first row starts lowering the native edge.
+            return sheetMetrics.sheetTop > sheetMetrics.insetTop + dp(1)
+                    || first.itemView.getTop() >= list.getPaddingTop() - dp(2);
+        }
         if (!(list.getLayoutParams() instanceof FrameLayout.LayoutParams)) return false;
         // The manually translated grid stops its first row before its native
         // padding boundary, so RecyclerView.canScrollVertically can still be true.
@@ -8520,34 +8508,38 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return false;
             case MotionEvent.ACTION_MOVE:
                 if (!attachmentHeaderCandidate) return false;
+                if (galleryBodyDragCandidate && !attachmentHeaderDragging) computeSheetMetrics();
                 mediaHeaderVelocity.addMovement(event);
                 if (!attachmentHeaderDragging) {
                     final float dy = event.getRawY() - mediaHeaderStartY;
                     final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                     final float dx = Math.abs(event.getRawX() - mediaHeaderStartX);
                     if (galleryBodyDragCandidate) {
-                        if (!galleryNestedResizeActive && dx > slop && dx >= Math.abs(dy)) {
+                        if (dx > slop && dx >= Math.abs(dy)) {
                             releaseMediaHeaderDrag();
                             return false;
                         }
                         final RecyclerView galleryList = photoLayout.getKeyboardList();
                         final float step = event.getRawY() - mediaHeaderY;
-                        if (!galleryNestedResizeActive && (galleryList == null || !isOriGramGalleryDragTarget(galleryList)
-                                || !galleryCanResizeFromList(sheetMetrics) || step <= 0f
-                                || Math.abs(dy) <= slop || !isGalleryAtScrollStart(galleryList))) {
-                            // Let the list scroll until its first row reaches its
-                            // actual limit. Do not accumulate that travel into resize.
+                        final boolean lift = step < 0f && manualMediaTop >= 0f
+                                && galleryListControlsHeight && sheetMetrics.sheetTop > sheetMetrics.insetTop + .5f;
+                        final boolean lower = step > 0f && galleryList != null
+                                && (galleryListReachedBoundary || isGalleryAtScrollStart(galleryList));
+                        if (step < 0f) galleryListReachedBoundary = false;
+                        if (galleryList == null || !isOriGramGalleryDragTarget(galleryList)
+                                || !galleryCanResizeFromList(sheetMetrics)
+                                || Math.abs(dy) <= slop || !(lift || lower)) {
                             mediaHeaderY = event.getRawY();
                             return false;
                         }
-                        if (!galleryNestedResizeActive) oriGramHeaderGestureStartTop = sheetMetrics.sheetTop;
+                        oriGramHeaderGestureStartTop = sheetMetrics.sheetTop;
                         galleryListControlsHeight = true;
                     } else {
                         if (Math.abs(dy) <= slop || Math.abs(dy) <= dx) return false;
                         if (currentAttachLayout == photoLayout) galleryListControlsHeight = false;
                     }
                     attachmentHeaderDragging = true;
-                    galleryNestedResizeActive = false;
+                    galleryListReachedBoundary = false;
                     if (locationSearchReturnAnimator != null) {
                         manualLocationTop = sheetMetrics.sheetTop;
                         locationSearchTop = locationSearchHighestTop = -1f;
@@ -8568,19 +8560,25 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final RecyclerView list = currentAttachLayout.getKeyboardList();
                     if (list != null) list.stopScroll();
                 }
-                moveAttachmentHeader(mediaHeaderY - event.getRawY());
+                final float delta = mediaHeaderY - event.getRawY();
+                if (galleryBodyDragCandidate && currentAttachLayout == photoLayout) {
+                    final RecyclerView list = photoLayout.getKeyboardList();
+                    final float room = Math.max(0f, sheetMetrics.sheetTop - sheetMetrics.insetTop);
+                    if (delta > 0f && delta > room) {
+                        if (room > .01f) moveAttachmentHeader(room);
+                        if (list != null) list.scrollBy(0, Math.round(delta - room));
+                    } else if (delta < 0f && room <= .5f && list != null && !isGalleryAtScrollStart(list)) {
+                        list.scrollBy(0, Math.round(delta));
+                    } else {
+                        moveAttachmentHeader(delta);
+                    }
+                } else {
+                    moveAttachmentHeader(delta);
+                }
                 mediaHeaderY = event.getRawY();
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (galleryNestedResizeActive && !attachmentHeaderDragging) {
-                    attachmentHeaderDragging = true;
-                    galleryNestedResizeActive = false;
-                    final MotionEvent cancel = MotionEvent.obtain(event);
-                    cancel.setAction(MotionEvent.ACTION_CANCEL);
-                    cancelChild.accept(cancel);
-                    cancel.recycle();
-                }
                 final boolean handled = attachmentHeaderDragging;
                 if (handled && isOriGramChatAttachment()) {
                     final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, currentAttachLayout == locationLayout);
@@ -8634,7 +8632,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float max = clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
                     final float to = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
-                    if (Math.abs(to - from) > .5f) {
+                    if (galleryBodyDragCandidate && owner == photoLayout && from <= min + .5f && vy > dp(100)) {
+                        final RecyclerView list = photoLayout.getKeyboardList();
+                        if (list != null) list.fling(0, Math.round(vy));
+                    } else if (Math.abs(to - from) > .5f) {
                         mediaHeaderFling = ValueAnimator.ofFloat(from, to);
                         mediaHeaderFling.setDuration(OriGramSheetMotion.attachmentFlingDuration(Math.abs(to - from), vy));
                         mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
