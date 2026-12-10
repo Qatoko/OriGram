@@ -8810,6 +8810,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         stopMediaHeaderFling();
         computeSheetMetrics();
         if (manualMediaTop >= 0f) {
+            // A new album starts at a new row zero. The old album's translation
+            // anchor is no longer meaningful: carrying a negative offset over
+            // also moves the measured bottom of the grid above the sheet's bottom.
+            // Rebase at the visible edge without changing the height mode.
+            manualMediaTop = clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false);
+            manualGalleryAnchorTop = manualMediaTop;
+            mediaSheetOffset = 0f;
             return getManualMediaFirstRowLimit(photoLayout, listAdditionalTop);
         }
         if (sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)) return defaultTop;
