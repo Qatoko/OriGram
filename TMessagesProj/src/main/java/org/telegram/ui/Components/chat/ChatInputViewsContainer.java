@@ -314,10 +314,29 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     public void setOriGramMediaBump(boolean shown) {
         if (oriGramMediaBumpShown == shown) return;
         oriGramMediaBumpShown = shown;
+        animateOriGramMediaBump(shown ? 1f : 0f);
+    }
+
+    /** Follow the finger directly without changing whether the attachment is pending. */
+    public void setOriGramMediaBumpDragProgress(float progress) {
+        if (!oriGramMediaBumpShown) return;
+        if (oriGramMediaBumpAnimator != null) {
+            oriGramMediaBumpAnimator.cancel();
+            oriGramMediaBumpAnimator = null;
+        }
+        oriGramMediaBumpProgress = Math.max(0f, Math.min(1f, progress));
+        invalidate();
+    }
+
+    public void restoreOriGramMediaBumpAfterDrag() {
+        if (oriGramMediaBumpShown) animateOriGramMediaBump(1f);
+    }
+
+    private void animateOriGramMediaBump(float target) {
         if (oriGramMediaBumpAnimator != null) {
             oriGramMediaBumpAnimator.cancel();
         }
-        oriGramMediaBumpAnimator = ValueAnimator.ofFloat(oriGramMediaBumpProgress, shown ? 1f : 0f);
+        oriGramMediaBumpAnimator = ValueAnimator.ofFloat(oriGramMediaBumpProgress, target);
         oriGramMediaBumpAnimator.setDuration(180);
         oriGramMediaBumpAnimator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         oriGramMediaBumpAnimator.addUpdateListener(animation -> {
