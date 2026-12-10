@@ -1763,6 +1763,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             private boolean ignoreLayout;
             private float initialTranslationY;
 
+            {
+                setChildrenDrawingOrderEnabled(true);
+            }
+
+            @Override
+            protected int getChildDrawingOrder(int childCount, int drawingPosition) {
+                // In the compact state the header is above the bottom controls,
+                // both visually and in ViewGroup's touch hit testing.
+                if (isOriGramCompactAttachment(sheetMetrics)
+                        && simpleActionBar != null
+                        && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
+                    int headerIndex = indexOfChild(simpleActionBar);
+                    if (headerIndex >= 0) {
+                        if (drawingPosition == childCount - 1) return headerIndex;
+                        if (drawingPosition >= headerIndex) return drawingPosition + 1;
+                    }
+                }
+                return drawingPosition;
+            }
+
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 if (onAttachmentHeaderGesture(event, cancel -> super.dispatchTouchEvent(cancel))) return true;
@@ -2047,19 +2067,31 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                final AttachSheetMetrics m = sheetMetrics;
+                if (isOriGramCompactAttachment(m) && (isBottomPanel(child)
+                        || child == topCommentContainer || child == mentionContainer)) {
+                    final float bodyTop = m.headerRowTop + m.headerRowHeight;
+                    if (bodyTop >= m.containerHeight - m.insetBottom) return false;
+                    canvas.save();
+                    canvas.clipRect(m.columnLeft, bodyTop, m.columnRight, m.containerHeight);
+                    boolean result = super.drawChild(canvas, child, drawingTime);
+                    canvas.restore();
+                    return result;
+                }
                 if (child instanceof AttachAlertLayout) {
                     if (child.getAlpha() <= 0f) {
                         return false;
                     }
                     final boolean unifiedMedia = usesUnifiedMediaSheet((AttachAlertLayout) child);
-                    if (sheetMetrics.switching || unifiedMedia) {
+                    final boolean compact = isOriGramCompactAttachment(sheetMetrics);
+                    if (sheetMetrics.switching || unifiedMedia || compact) {
                         // Keep the chat and the shared header clear of scrolled media rows.
                         canvas.save();
                         sheetChrome.clipToBody(canvas, sheetMetrics);
-                        if (unifiedMedia) {
+                        if (unifiedMedia || compact) {
                             canvas.clipRect(sheetMetrics.columnLeft,
                                     sheetMetrics.headerRowTop + sheetMetrics.headerRowHeight,
-                                    sheetMetrics.columnRight, getHeight());
+                                    sheetMetrics.columnRight, compact ? getHeight() - sheetMetrics.insetBottom : getHeight());
                         }
                         final boolean result = super.drawChild(canvas, child, drawingTime);
                         canvas.restore();
@@ -7033,6 +7065,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
         m.bottomFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
         m.bottomFadeAlpha = m.bottomPanelAlpha * bottomWeight;
+        if (isOriGramCompactAttachment(m)) {
+            final float bodyTop = m.headerRowTop + m.headerRowHeight;
+            if (bodyTop >= m.containerHeight - m.insetBottom) {
+                m.bottomPanel.setEmpty();
+                m.bottomPanelAlpha = 0f;
+                m.bottomFadeAlpha = 0f;
+            } else {
+                m.bottomFadeTop = Math.max(bodyTop, m.bottomFadeTop);
+            }
+        }
     }
 
     /**
@@ -7401,7 +7443,27 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (containerView != null) containerView.invalidate();
     }
 
+    private boolean isOriGramCompactAttachment(AttachSheetMetrics m) {
+        if (!isOriGramChatAttachment() || nextAttachLayout != null
+                || !(usesUnifiedMediaSheet(currentAttachLayout) || currentAttachLayout == locationLayout)
+                || (currentAttachLayout == locationLayout ? manualLocationTop < 0 : manualMediaTop < 0)) return false;
+        // The bottom controls no longer reserve a minimum height. They pass
+        // under the header and are clipped when their area overlaps it.
+        final float headerBottom = m.headerRowTop + m.headerRowHeight;
+        final float bottomControlsTop = buttonsRecyclerViewWrapper != null
+                ? Math.min(buttonsRecyclerViewWrapper.getY(), m.containerHeight - m.insetBottom - dp(70))
+                : m.containerHeight - m.insetBottom - dp(70);
+        return headerBottom >= bottomControlsTop
+                || !m.bottomPanel.isEmpty() && headerBottom >= m.bottomPanel.top;
+    }
+
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
+        if (isOriGramChatAttachment()) {
+            // The handle band and header are the only minimum; stop just
+            // above the system navigation inset, not above the attachment tabs.
+            return Math.max(m.insetTop, Math.min(top,
+                    m.containerHeight - m.insetBottom - m.headerRowHeight - dp(11)));
+        }
         final int content = location && locationLayout != null
                 ? locationLayout.getMinimumMapSheetContentHeight() : dp(120);
         return Math.max(m.insetTop, Math.min(top, m.containerHeight - m.headerRowHeight - dp(12) - content));

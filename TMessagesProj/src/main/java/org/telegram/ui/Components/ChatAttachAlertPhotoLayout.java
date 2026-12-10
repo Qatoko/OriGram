@@ -1014,7 +1014,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE && !parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && !parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        && !parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
                     int offset = parentAlert.getSheetHeaderOffset();
                     int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
                     int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
@@ -2164,6 +2165,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (gridView == null || gridView.getFastScroll() == null) return;
         final RecyclerListView.FastScroll fastScroll = gridView.getFastScroll();
         final boolean unified = parentAlert.usesUnifiedMediaSheet(this);
+        // Stretch at the first row shifts the grid independently of the
+        // shared header and camera tile. Keep the upper edge fixed.
+        final int overscrollMode = unified ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS;
+        if (gridView.getOverScrollMode() != overscrollMode) gridView.setOverScrollMode(overscrollMode);
         final int topOffset;
         final int bottomOffset;
         if (unified) {
