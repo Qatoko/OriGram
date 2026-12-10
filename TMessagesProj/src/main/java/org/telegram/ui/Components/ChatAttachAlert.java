@@ -4065,12 +4065,29 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private String oriGramChatDraftKey() {
         if (!isOriGramChatAttachment()) return null;
         final ChatActivity chat = (ChatActivity) baseFragment;
-        return currentAccount + ":" + UserConfig.getInstance(currentAccount).getClientUserId()
+        final long userId = UserConfig.getInstance(currentAccount).getClientUserId();
+        if (userId == 0) return null;
+        return currentAccount + ":" + userId
                 + ":" + chat.getDialogId() + ":" + chat.getThreadId() + ":" + chat.getChatMode();
     }
 
     public static boolean hasOriGramChatMediaDraft(String key) {
         return oriGramChatMediaDrafts.containsKey(key);
+    }
+
+    /** Called on the UI thread after the account's authorization is cleared. */
+    public static void clearOriGramChatMediaDrafts(int account) {
+        final String prefix = account + ":";
+        final java.util.Iterator<java.util.Map.Entry<String, OriGramChatMediaDraft>> iterator =
+                oriGramChatMediaDrafts.entrySet().iterator();
+        while (iterator.hasNext()) {
+            final java.util.Map.Entry<String, OriGramChatMediaDraft> entry = iterator.next();
+            if (entry.getKey().startsWith(prefix)) {
+                final OriGramChatMediaDraft draft = entry.getValue();
+                iterator.remove();
+                draft.gallery.discard();
+            }
+        }
     }
 
     public boolean saveOriGramChatMediaDraft() {
@@ -4079,7 +4096,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || photoLayout.getSelectedItemsCount() == 0
                 || (currentAttachLayout != photoLayout && currentAttachLayout != photoPreviewLayout)) return false;
         final String key = oriGramChatDraftKey();
-        if (key == null) return false;
+        if (key == null) {
+            if (isOriGramChatAttachment() && !UserConfig.getInstance(currentAccount).isClientActivated()) {
+                photoLayout.discardOriGramGallerySelection();
+            }
+            return false;
+        }
         computeSheetMetrics();
         final boolean collapsed = oriGramAttachmentMinimized || oriGramGalleryMinimizing || oriGramRestoringChatDraft;
         final OriGramChatMediaDraft draft = new OriGramChatMediaDraft();
@@ -4902,9 +4924,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
                     if (discard) {
                         // This explicit gesture discards the entire pending attachment.
-                        // The normal close/reopen path resets the gallery selection.
+                        // Release the picking state now instead of retaining it
+                        // until the next open.
                         if (oriGramMinimizedInputIsland != null) {
                             oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(0f);
+                        }
+                        if (photoLayout != null) {
+                            photoLayout.discardOriGramGallerySelection();
                         }
                         dismiss(true);
                     } else if (wasSwipe && oriGramMinimizedInputIsland != null) {
