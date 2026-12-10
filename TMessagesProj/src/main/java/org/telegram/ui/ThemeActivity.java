@@ -4740,7 +4740,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sheet = builder.create();
             sheet.setOriGramDragHandle(true);
             sheet.setCanDismissWithSwipe(false);
-            sheet.setAllowNestedScroll(true);
+            sheet.setAllowNestedScroll(false);
+            // Content scrolls independently; only the grab handle resizes the panel.
+            scroll.setNestedScrollingEnabled(false);
 
             modesLayout = new LinearLayout(context);
             modesLayout.setOrientation(LinearLayout.VERTICAL);

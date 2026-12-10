@@ -28692,6 +28692,11 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onBecomeFullyHidden() {
+        if (chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
+                && chatAttachAlert.wasLastOriGramGestureOnBackground()) {
+            // A navigation action on the exposed chat leaves its attachment panel behind.
+            chatAttachAlert.dismiss(true);
+        }
         hideTagSelector();
         if (!getMessagesController().premiumFeaturesBlocked() && getMessagesController().transcribeAudioTrialWeeklyNumber <= 0 && !getMessagesController().didPressTranscribeButtonEnough() && !getUserConfig().isPremium() && messages != null) {
             for (int i = 0; i < messages.size(); ++i) {

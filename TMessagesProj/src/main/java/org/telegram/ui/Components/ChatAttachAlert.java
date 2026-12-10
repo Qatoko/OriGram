@@ -4387,8 +4387,29 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 .show();
     }
 
+    private boolean isOriGramChatAttachment() {
+        return baseFragment instanceof ChatActivity && avatarPicker == 0
+                && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
+    }
+
+    @Override
+    protected Activity getOriGramBackgroundActivity() {
+        if (!isOriGramChatAttachment() || !baseFragment.isLastFragment()
+                || currentAttachLayout == null
+                || !(currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
+                || nextAttachLayout != null || confirmationAlertShown
+                || photoLayout != null && photoLayout.cameraOpened
+                || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE
+                || messageSendPreview != null
+                || getCommentView() != null && getCommentView().isPopupShowing()) {
+            return null;
+        }
+        return baseFragment.getParentActivity();
+    }
+
     @Override
     public void show() {
+        if (isOriGramChatAttachment()) dimBehind = false;
         super.show();
         buttonPressed = false;
         updateDoneItemEnabled();

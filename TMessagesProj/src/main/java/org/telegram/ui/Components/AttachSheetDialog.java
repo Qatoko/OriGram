@@ -14,6 +14,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.TimeAnimator;
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -1517,6 +1518,8 @@ public abstract class AttachSheetDialog extends Dialog {
         if (!AndroidUtilities.isSafeToShow(getContext())) {
             return;
         }
+        oriGramBackgroundGestureActivity = null;
+        oriGramLastGestureOnBackground = false;
         super.show();
         writeSoftInputParams();
         resetKeyboardState();
@@ -1750,11 +1753,57 @@ public abstract class AttachSheetDialog extends Dialog {
         return dismissed;
     }
 
+    // The full-screen attachment dialog cannot rely on FLAG_NOT_TOUCH_MODAL:
+    // even its transparent pixels are inside the window. Forward complete
+    // outside gestures to the owning activity instead of dismissing the sheet.
+    private Activity oriGramBackgroundGestureActivity;
+    private boolean oriGramLastGestureOnBackground;
+    private final int[] oriGramTouchOrigin = new int[2];
+
+    protected Activity getOriGramBackgroundActivity() {
+        return null;
+    }
+
+    public boolean wasLastOriGramGestureOnBackground() {
+        return oriGramLastGestureOnBackground;
+    }
+
+    private boolean dispatchOriGramBackgroundTouch(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            oriGramBackgroundGestureActivity = null;
+            oriGramLastGestureOnBackground = false;
+            Activity activity = getOriGramBackgroundActivity();
+            if (activity != null && !activity.isFinishing() && container.isAttachedToWindow()) {
+                container.getLocationOnScreen(oriGramTouchOrigin);
+                if (isTouchOutsideSheet(ev.getRawX() - oriGramTouchOrigin[0], ev.getRawY() - oriGramTouchOrigin[1])) {
+                    oriGramBackgroundGestureActivity = activity;
+                    oriGramLastGestureOnBackground = true;
+                }
+            }
+        }
+        Activity activity = oriGramBackgroundGestureActivity;
+        if (activity == null) return false;
+        boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        if (end) oriGramBackgroundGestureActivity = null;
+        MotionEvent forwarded = MotionEvent.obtain(ev);
+        try {
+            activity.getWindow().getDecorView().getLocationOnScreen(oriGramTouchOrigin);
+            forwarded.offsetLocation(ev.getRawX() - ev.getX() - oriGramTouchOrigin[0],
+                    ev.getRawY() - ev.getY() - oriGramTouchOrigin[1]);
+            activity.dispatchTouchEvent(forwarded);
+        } finally {
+            forwarded.recycle();
+        }
+        return true;
+    }
+
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
         if (dismissed) {
             return false;
         }
+        if (dispatchOriGramBackgroundTouch(ev)) return true;
         trackDragVelocity(ev);
         final boolean handled = super.dispatchTouchEvent(ev);
         if (predictedIme >= 0 && ev.getActionMasked() == MotionEvent.ACTION_UP && isTap(ev)) {

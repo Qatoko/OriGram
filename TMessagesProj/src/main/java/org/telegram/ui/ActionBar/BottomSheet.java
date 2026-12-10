@@ -373,9 +373,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private int oriGramHeightLimit = Integer.MAX_VALUE;
         private int oriGramNaturalHeight;
         private int oriGramResizeOriginalLimit;
+        private int oriGramResizeMinimum;
+        private boolean oriGramResizeFromMinimum;
 
         private boolean canOriGramResizeHeight() {
-            return oriGramInteractiveAttached && (customView instanceof android.widget.ScrollView
+            return oriGramDragHandle && (customView instanceof android.widget.ScrollView
                     || customView instanceof androidx.core.widget.NestedScrollView
                     || customView instanceof androidx.recyclerview.widget.RecyclerView);
         }
@@ -390,6 +392,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 oriGramResizeStartY = event.getRawY();
                 oriGramResizeStartHeight = containerView.getHeight();
                 oriGramResizeOriginalLimit = oriGramHeightLimit;
+                oriGramNaturalHeight = Math.max(oriGramNaturalHeight, oriGramResizeStartHeight);
+                oriGramResizeMinimum = Math.min(oriGramNaturalHeight, dp(112));
+                oriGramResizeFromMinimum = oriGramHeightLimit != Integer.MAX_VALUE
+                        && oriGramResizeStartHeight <= oriGramResizeMinimum + dp(4);
                 cancelCurrentAnimation();
                 return true;
             }
@@ -397,9 +403,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (action == MotionEvent.ACTION_MOVE) {
                 int desired = Math.round(oriGramResizeStartHeight - (event.getRawY() - oriGramResizeStartY));
                 int natural = Math.max(oriGramNaturalHeight, 1);
-                int minimum = Math.min(natural, dp(112));
+                int minimum = oriGramResizeMinimum;
                 oriGramHeightLimit = desired >= natural ? Integer.MAX_VALUE : Math.max(minimum, desired);
-                containerView.setTranslationY(Math.max(0, minimum - desired));
+                // Reaching the minimum on a resize does not start a dismiss.
+                containerView.setTranslationY(oriGramResizeFromMinimum ? Math.max(0, minimum - desired) : 0);
                 onContainerViewTranslation();
                 requestLayout();
                 invalidate();
@@ -407,8 +414,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 int desired = Math.round(oriGramResizeStartHeight - (event.getRawY() - oriGramResizeStartY));
                 oriGramResizeGesture = false;
                 oriGramHandleGesture = false;
-                if (action == MotionEvent.ACTION_UP && desired <= dp(56)
-                        && event.getRawY() - oriGramResizeStartY > dp(24)) {
+                if (action == MotionEvent.ACTION_UP && oriGramResizeFromMinimum
+                        && event.getRawY() - oriGramResizeStartY > dp(64)) {
                     dismiss();
                 } else {
                     if (action == MotionEvent.ACTION_CANCEL) oriGramHeightLimit = oriGramResizeOriginalLimit;
@@ -434,7 +441,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 if (oriGramDragHandle && containerView != null) {
                     float y = event.getY() - containerView.getY();
-                    oriGramHandleGesture = y >= backgroundPaddingTop && y <= backgroundPaddingTop + dp(24);
+                    oriGramHandleGesture = y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(28);
                 }
             }
             if (dispatchOriGramResize(event)) return true;
@@ -454,7 +461,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onStartNestedScroll(@NonNull View child, @NonNull View target, int nestedScrollAxes) {
-            return !(nestedScrollChild != null && child != nestedScrollChild) &&
+            return !canOriGramResizeHeight() && !(nestedScrollChild != null && child != nestedScrollChild) &&
                     !dismissed && allowNestedScroll && nestedScrollAxes == ViewCompat.SCROLL_AXIS_VERTICAL && !canDismissWithSwipe();
         }
 
@@ -760,6 +767,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
+            if (canOriGramResizeHeight() && !oriGramHandleGesture) return true;
             return processTouchEvent(ev, false);
         }
 
@@ -849,10 +857,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
 
         private void measureOriGramSheet(int widthSpec, int availableHeight) {
-            containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight), MeasureSpec.AT_MOST));
-            oriGramNaturalHeight = containerView.getMeasuredHeight();
-            if (canOriGramResizeHeight() && oriGramHeightLimit < oriGramNaturalHeight) {
-                containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(oriGramHeightLimit, MeasureSpec.AT_MOST));
+            int available = Math.max(0, availableHeight);
+            if (canOriGramResizeHeight() && oriGramHeightLimit != Integer.MAX_VALUE) {
+                // A single constrained measure keeps AnimatedNestedScrollView from
+                // resetting its height animation twice on every frame.
+                containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.min(available, oriGramHeightLimit), MeasureSpec.AT_MOST));
+            } else {
+                containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST));
+                oriGramNaturalHeight = containerView.getMeasuredHeight();
             }
         }
 
@@ -979,6 +991,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (canOriGramResizeHeight() && !oriGramHandleGesture) return false;
             if (canDismissWithSwipe() || oriGramHandleGesture || canSwipeToBack(event)) {
                 return processTouchEvent(event, true);
             }
