@@ -1641,12 +1641,37 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     /** re-reads the background / navigation bar colors that came from theme keys */
+    private boolean usesOriGramNavigationSurface() {
+        return oriGramDragHandle && !oriGramInteractiveBackground && !occupyNavigationBar
+                && !occupyNavigationBarWithoutKeyboard && !doNotOverlayNavigationBar;
+    }
+
+    /** Draw under the system gesture inset using the sheet's actual surface, not the host screen. */
+    private void syncOriGramNavigationSurface() {
+        if (!usesOriGramNavigationSurface()) return;
+        drawNavigationBar = true;
+        drawDoubleNavigationBar = false;
+        scrollNavBar = true;
+        navBarColorKey = -1;
+        fixedNavBarColorKey = -1;
+        navBarColor = internalBackgroundColor | 0xff000000;
+        overlayDrawNavBarColor = 0;
+        if (container != null) container.invalidate();
+        if (attachedFragment == null && getWindow() != null) {
+            // Modern edge-to-edge windows draw the inset themselves; older windows need the actual bar color.
+            AndroidUtilities.setNavigationBarColor(this, Build.VERSION.SDK_INT >= 30 ? android.graphics.Color.TRANSPARENT : navBarColor, false);
+            if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+            AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(navBarColor) > .721);
+        }
+    }
+
     private void updateThemedSheetColors() {
         if (backgroundColorKey >= 0 && shadowDrawable != null && themedBackgroundFilter != null && shadowDrawable.getColorFilter() == themedBackgroundFilter) {
             final int color = getThemedColor(backgroundColorKey);
             if (color != internalBackgroundColor) {
                 shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
                 internalBackgroundColor = color;
+                syncOriGramNavigationSurface();
                 if (container != null) {
                     container.invalidate();
                 }
@@ -1939,6 +1964,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         shadowDrawable.setColorFilter(color, PorterDuff.Mode.MULTIPLY);
         if (internalBackgroundColor != color) {
             internalBackgroundColor = color;
+            syncOriGramNavigationSurface();
             if (container != null) {
                 container.invalidate(0,
                     container.getMeasuredHeight() - container.internalPaddingBottom,
@@ -1954,6 +1980,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         oriGramHandleAccentFrom = oriGramHandleAccentTo = 0f;
         oriGramHandleAccentStarted = 0L;
+        syncOriGramNavigationSurface();
         if (oriGramInteractiveBackground) {
             dimBehind = false;
             backDrawable.setAlpha(0);
@@ -1977,6 +2004,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             super.show();
         }
         setShowing(true);
+        syncOriGramNavigationSurface();
         if (focusable && !oriGramInteractiveAttached) {
             getWindow().setSoftInputMode(focusableSoftInputMode);
         }
