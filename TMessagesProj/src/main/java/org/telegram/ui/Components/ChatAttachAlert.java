@@ -6585,8 +6585,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     void onOriGramGalleryScrollIdle(ChatAttachAlertPhotoLayout layout) {
-        if (layout != photoLayout || !isFullscreenGalleryOwner() || isKeyboardAnimating()
-                || keyboardMetrics.listObstruction <= getTargetObstruction()) return;
+        if (layout != photoLayout || !isFullscreenGalleryOwner() || isKeyboardAnimating()) return;
+        // Every native fling must leave the fullscreen morph at a stable edge,
+        // not only a return gesture from a scrolled fullscreen grid.
+        final int generation = galleryFlingGeneration;
+        containerView.post(() -> {
+            if (generation != galleryFlingGeneration || isDismissed()
+                    || attachmentHeaderCandidate || attachmentHeaderDragging
+                    || mediaHeaderFling != null && mediaHeaderFling.isRunning()
+                    || !isOriGramGalleryDragTarget(layout.gridView)
+                    || layout.gridView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
+            computeSheetMetrics();
+            if (!galleryCanResizeFromList(sheetMetrics)) return;
+            final float edge = sheetMetrics.sheetTop;
+            final float landing = galleryReturnLandingTop(edge, sheetMetrics);
+            if (Math.abs(edge - landing) > .5f) snapGalleryToEdge(landing);
+        });
+        if (keyboardMetrics.listObstruction <= getTargetObstruction()) return;
         // Changing bottom padding during each scroll delta relays out the
         // translated automatic grid while RecyclerView is tracking the finger.
         containerView.post(() -> {
@@ -9221,25 +9236,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     void updateGalleryListFling(ChatAttachAlertPhotoLayout layout, int dy, boolean finished) {
         if (layout != photoLayout) return;
-        if (finished && galleryReturnStopsAtCompactEdge && !attachmentHeaderDragging
-                && manualMediaTop < 0f && isOriGramGalleryDragTarget(layout.gridView)) {
-            computeSheetMetrics();
-            final float edge = sheetMetrics.sheetTop;
-            if (edge > sheetMetrics.insetTop + .5f
-                    && Math.abs(edge - galleryReturnLandingTop(edge, sheetMetrics)) > .5f) {
-                final int generation = galleryFlingGeneration;
-                containerView.post(() -> {
-                    if (generation != galleryFlingGeneration || !galleryReturnStopsAtCompactEdge
-                            || attachmentHeaderDragging || mediaHeaderFling != null || manualMediaTop >= 0f
-                            || !isOriGramGalleryDragTarget(layout.gridView)
-                            || layout.gridView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
-                    computeSheetMetrics();
-                    final float current = sheetMetrics.sheetTop;
-                    final float landing = galleryReturnLandingTop(current, sheetMetrics);
-                    if (Math.abs(current - landing) > .5f) snapGalleryToEdge(landing);
-                });
-            }
-        }
         if (galleryFlingRemaining < 0f) return;
         if (!isOriGramGalleryDragTarget(layout.gridView) || !galleryCanResizeFromList(sheetMetrics)
                 || manualMediaTop >= 0f || dy > 0) {
