@@ -7398,6 +7398,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void setAttachmentHeaderTop(float top) {
         if (currentAttachLayout == locationLayout) {
             manualLocationTop = top;
+            if (locationSearchTop >= 0f) {
+                // A manual drag also moves the saved search position; IME changes still cannot move it.
+                locationSearchTop = top;
+            }
         } else {
             // Use the empty opening padding before translating the grid upwards.
             // A deeply scrolled list never needs to move its media to resize the sheet.
@@ -7445,7 +7449,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (event == null || currentAttachLayout == null
                 || !(currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
                 || nextAttachLayout != null || photoLayout != null && photoLayout.cameraOpened
-                || simpleActionBar == null || simpleActionBar.isSearchFieldVisible()
+                || simpleActionBar == null
+                || (currentAttachLayout != locationLayout && simpleActionBar.isSearchFieldVisible())
                 || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
             releaseMediaHeaderDrag();
             return false;

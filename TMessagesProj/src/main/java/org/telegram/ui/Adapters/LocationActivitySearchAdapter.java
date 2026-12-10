@@ -9,6 +9,7 @@
 package org.telegram.ui.Adapters;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -65,7 +66,9 @@ public class LocationActivitySearchAdapter extends BaseLocationAdapter {
         if (viewType == VIEW_TYPE_LOCATION) {
             view = new LocationCell(mContext, false, resourcesProvider);
         } else {
-            view = new GraySectionCell(mContext, resourcesProvider);
+            GraySectionCell section = new GraySectionCell(mContext, resourcesProvider);
+            section.getTextView().setGravity(Gravity.CENTER);
+            view = section;
         }
         return new RecyclerListView.Holder(view);
     }
