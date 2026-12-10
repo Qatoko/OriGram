@@ -175,7 +175,20 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                 return 1;
             }
         });
-        listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
+        listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
+            @Override
+            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                if (dy < 0 && parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayoutPreview.this)) {
+                    final View first = findViewByPosition(0);
+                    if (first != null) {
+                        final int excess = first.getTop() - parentAlert.getManualMediaFirstRowLimit(ChatAttachAlertPhotoLayoutPreview.this, 0);
+                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                    }
+                }
+                return consumed;
+            }
+        });
         listView.setClipChildren(false);
         listView.setClipToPadding(false);
         listView.setOverScrollMode(RecyclerListView.OVER_SCROLL_NEVER);
