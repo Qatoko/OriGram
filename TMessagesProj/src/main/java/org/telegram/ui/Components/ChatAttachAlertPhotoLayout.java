@@ -4511,7 +4511,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
         updatePhotosCounter(false);
         cameraPhotoLayoutManager.scrollToPositionWithOffset(0, 1000000);
-        layoutManager.scrollToPositionWithOffset(0, 1000000);
+        resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
+        layoutManager.scrollToPositionWithOffset(0, resetGalleryOpeningOffset ? -galleryAutomaticExtraPadding : 1000000);
 
         dropDown.setText(LocaleController.getString(R.string.ChatGallery));
         updateHeaderTitle(false);
@@ -4603,7 +4604,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         updateHeaderTitle(previousLayout instanceof ChatAttachAlertPhotoLayoutPreview);
 
         if (!(previousLayout instanceof ChatAttachAlertPhotoLayoutPreview)) {
-            layoutManager.scrollToPositionWithOffset(0, 0);
+            resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
+            layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
         }
         // back from the preview the gallery keeps its own scroll: it stayed in the sheet meanwhile, and the slide brings
         // the sheet's edge back to it (see ChatAttachAlertPhotoLayoutPreview.setAnchor for the way in)
@@ -4777,6 +4779,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public static final int GAP = 2;
 
     public int listAdditionalH;
+    private int galleryAutomaticExtraPadding;
+    private boolean resetGalleryOpeningOffset;
 
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
@@ -4833,6 +4837,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (paddingTop < 0) {
             paddingTop = 0;
         }
+        final int nativePadding = paddingTop;
+        if (parentAlert.usesUnifiedMediaSheet(this)) {
+            paddingTop = parentAlert.getGalleryAutomaticPadding(availableHeight, nativePadding, listAdditionalH, sheetReserve);
+        }
+        final int extraPadding = paddingTop - nativePadding;
+        // Keep the original opening position inside the longer scroll range.
+        // Do not change the user's scroll position on subsequent measures.
+        if (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0) {
+            layoutManager.scrollToPositionWithOffset(0, -extraPadding);
+            resetGalleryOpeningOffset = false;
+        }
+        galleryAutomaticExtraPadding = extraPadding;
         // the bottom padding is listPaddingBottom + 48dp (the grid's -48dp bottom margin): compared as set, not re-set on every measure
         if (gridView.getPaddingTop() != paddingTop || gridView.getPaddingBottom() != listPaddingBottom + dp(48)) {
             gridView.setPadding(dp(PADDING), paddingTop, dp(PADDING), listPaddingBottom + dp(48));

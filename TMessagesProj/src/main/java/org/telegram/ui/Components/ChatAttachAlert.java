@@ -8304,16 +8304,29 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return Math.max(m.insetTop, bottom - m.headerRowHeight - dp(11));
     }
 
+    private float getGalleryMinimumTop(int height, int insetTop, int insetBottom, int headerHeight) {
+        final float available = Math.max(0, height - insetTop - insetBottom);
+        final float stop = insetTop + available * (isLandscapeSheet() ? .49f : .65f);
+        return Math.max(insetTop, Math.min(stop, height - insetBottom - headerHeight - dp(112)));
+    }
+
+    int getGalleryAutomaticPadding(int availableHeight, int nativePadding, int additionalTop, int reserve) {
+        if (!usesUnifiedMediaSheet(photoLayout)) return nativePadding;
+        final int top = inBubbleMode ? 0 : getSafeInsetTop();
+        final float stop = getGalleryMinimumTop(availableHeight, top, getSafeInsetBottom(), getHeaderRowHeight());
+        // The native first row determines the panel edge. Extend that
+        // actual scroll range instead of intercepting the native half stop.
+        final int headerOffset = Math.max(getHalfBandHeight(), getSheetHeaderOffset());
+        return Math.max(nativePadding, Math.round(stop - top + additionalTop - reserve + dp(23) + headerOffset));
+    }
+
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
         if (isOriGramChatAttachment()) {
             float maximumTop = getOriGramHeaderDockTop(m);
             if (!location && currentAttachLayout == photoLayout) {
                 // A slightly shorter gallery than the native opening, not a
                 // header-only resting state. Keep room for media on small screens.
-                final float height = Math.max(0f, m.containerHeight - m.insetTop - m.insetBottom);
-                final float galleryStop = m.insetTop + height * (isLandscapeSheet() ? .49f : .65f);
-                maximumTop = Math.max(m.insetTop, Math.min(galleryStop,
-                        m.containerHeight - m.insetBottom - m.headerRowHeight - dp(112)));
+                maximumTop = getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
             }
             return Math.max(m.insetTop, Math.min(top, maximumTop));
         }
@@ -8368,6 +8381,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         computeSheetMetrics();
         containerView.invalidate();
+    }
+
+    private void unlockGalleryAtFullHeight() {
+        if (!isFullscreenGalleryOwner() || manualMediaTop < 0f
+                || sheetMetrics.sheetTop > sheetMetrics.insetTop + .5f) return;
+        final RecyclerView list = photoLayout.gridView;
+        if (list == null) return;
+        // Transfer the explicit translation into the list scroll position
+        // before restoring the native automatic geometry.
+        final int shift = Math.round(-mediaSheetOffset);
+        manualMediaTop = manualGalleryAnchorTop = -1f;
+        mediaSheetOffset = 0f;
+        galleryListControlsHeight = false;
+        if (shift != 0) list.scrollBy(0, shift);
+        updateLayout(photoLayout, false, 0);
+        computeSheetMetrics();
     }
 
     private float clampDraggedAttachmentTop(float top, AttachSheetMetrics m, boolean location) {
@@ -8452,15 +8481,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final RecyclerView.ViewHolder first = list.findViewHolderForAdapterPosition(0);
         if (first == null) return false;
         if (manualMediaTop < 0f) {
-            // Take over when the first row starts lowering the native edge.
-            return sheetMetrics.sheetTop > sheetMetrics.insetTop + dp(1)
-                    || first.itemView.getTop() >= getGalleryRestTop() + photoLayout.listAdditionalH - dp(2);
+            // Let RecyclerView drive the entire automatic range, including
+            // the newly extended part below its former opening position.
+            return first.itemView.getTop() >= list.getPaddingTop() - dp(2);
         }
         if (!(list.getLayoutParams() instanceof FrameLayout.LayoutParams)) return false;
         // The manually translated grid stops its first row before its native
         // padding boundary, so RecyclerView.canScrollVertically can still be true.
         final int additionalTop = -((FrameLayout.LayoutParams) list.getLayoutParams()).topMargin;
-        return first.itemView.getTop() >= getManualMediaFirstRowLimit(photoLayout, additionalTop) - dp(2);
+        return first.itemView.getTop() >= Math.min(list.getPaddingTop(),
+                getManualMediaFirstRowLimit(photoLayout, additionalTop)) - dp(2);
     }
 
     /** Gallery events are delivered directly by the thumbnail grid, not inferred from header hit testing. */
@@ -8637,6 +8667,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
                     final float to = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
                     if (galleryBodyDragCandidate && owner == photoLayout && from <= min + .5f && vy > dp(100)) {
+                        unlockGalleryAtFullHeight();
                         final RecyclerView list = photoLayout.getKeyboardList();
                         if (list != null) list.fling(0, Math.round(vy));
                     } else if (Math.abs(to - from) > .5f) {
@@ -8648,7 +8679,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             final float top = (Float) animation.getAnimatedValue();
                             setAttachmentHeaderTop(top);
                         });
+                        if (owner == photoLayout && to <= min + .5f) {
+                            mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
+                                @Override public void onAnimationEnd(Animator animation) {
+                                    if (mediaHeaderFling == animation && !attachmentHeaderDragging) unlockGalleryAtFullHeight();
+                                }
+                            });
+                        }
                         mediaHeaderFling.start();
+                    } else if (owner == photoLayout) {
+                        unlockGalleryAtFullHeight();
                     }
                 }
                 releaseMediaHeaderDrag();
