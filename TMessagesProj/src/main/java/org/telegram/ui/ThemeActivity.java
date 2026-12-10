@@ -1518,7 +1518,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         if (tabFill[i] <= 0f) continue;
                         View child = getChildAt(i);
                         fillPaint.setColor(ColorUtils.blendARGB(normal, active, tabFill[i]));
-                        canvas.drawRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom(), fillPaint);
+                        final float inset = dp(2);
+                        final float radius = Math.max(0, child.getHeight() / 2f - inset);
+                        canvas.drawRoundRect(child.getLeft() + inset, child.getTop() + inset,
+                                child.getRight() - inset, child.getBottom() - inset, radius, radius, fillPaint);
                     }
                     super.dispatchDraw(canvas);
                     separator.setColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
@@ -1761,7 +1764,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void updateTabSelectionColors() {
             GradientDrawable capsule = new GradientDrawable();
             capsule.setColor(getTabSurface());
-            capsule.setCornerRadius(dp(14));
+            capsule.setCornerRadius(dp(18));
             tabs.setBackground(capsule);
             for (int i = 0; i < tabLabels.length; i++) {
                 TextView label = tabLabels[i];
