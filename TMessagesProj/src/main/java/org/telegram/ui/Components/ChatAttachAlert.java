@@ -2394,7 +2394,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         });
         simpleActionBar.addView(oriGramGalleryHeaderCount,
-                LayoutHelper.createFrame(38, 40, Gravity.LEFT | Gravity.TOP, 48, 0, 0, 0));
+                LayoutHelper.createFrame(34, 40, Gravity.LEFT | Gravity.TOP, 0, 0, 0, 0));
         header = new ChatAttachAlertHeader(actionBar, simpleActionBar, headerListener);
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -4050,6 +4050,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramComposerRestInset, oriGramRestClipBottom;
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture;
     private float oriGramHeaderGestureStartTop;
+    private boolean oriGramHeaderGestureStartAutomatic;
+    private float oriGramMinimizedRestoreTop = -1f;
+    private boolean oriGramMinimizedRestoreAutomatic;
     private TextView oriGramMinimizedChip;
     private org.telegram.ui.Components.chat.ChatInputViewsContainer oriGramMinimizedInputIsland;
     private final RectF oriGramMinimizedInputBounds = new RectF();
@@ -4135,6 +4138,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             dismiss();
             return;
         }
+        oriGramMinimizedRestoreTop = clampManualTop(previousTop, sheetMetrics, false);
+        oriGramMinimizedRestoreAutomatic = oriGramHeaderGestureStartAutomatic;
         stopMediaHeaderFling();
         finishOriGramChatKeyboard(true);
         cancelKeyboardPin();
@@ -4217,31 +4222,37 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final ChatActivityEnterView input = getOriGramChatInput();
         if (input != null) input.closeKeyboard();
 
-        // The hidden list may still contain the large automatic opening
-        // spacer. Retaining its old anchor translates the entire viewport
-        // upwards when reopening, leaving an empty band below its last
-        // laid-out row. Normalize only that spacer while still hidden.
-        // A scrolled album already has a natural edge at the upper stop.
+        // Restore the edge that was visible before the collapse, not the
+        // default opening height. Keep the hidden list and the edge independent
+        // during the animation, then hand the edge back to the automatic list.
         updateLayout(photoLayout, false, 0);
         computeSheetMetrics();
         final float from = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
-        final float target = getGalleryNativeOpeningTop(sheetMetrics);
+        final float target = oriGramMinimizedRestoreTop >= 0f
+                ? clampManualTop(oriGramMinimizedRestoreTop, sheetMetrics, false)
+                : getGalleryNativeOpeningTop(sheetMetrics);
+        final boolean automatic = oriGramMinimizedRestoreAutomatic;
+        oriGramMinimizedRestoreTop = -1f;
         final float natural = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
-        final int spacer = Math.max(0, Math.round(natural - sheetMetrics.insetTop));
-        if (spacer > 0 && photoLayout.gridView.findViewHolderForAdapterPosition(0) != null) {
-            photoLayout.gridView.scrollBy(0, spacer);
+        if (automatic && photoLayout.gridView.findViewHolderForAdapterPosition(0) != null) {
+            // The automatic spacer must end at the restored height, not at
+            // fullscreen. Release its manual clamp before changing its scroll.
+            manualMediaTop = manualGalleryAnchorTop = -1f;
+            mediaSheetOffset = 0f;
+            galleryListControlsHeight = false;
+            final int shift = Math.round(natural - target);
+            if (shift != 0) photoLayout.gridView.scrollBy(0, shift);
             updateLayout(photoLayout, false, 0);
         }
         manualGalleryAnchorTop = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
-        galleryListControlsHeight = true;
+        galleryListControlsHeight = automatic;
         manualMediaTop = from;
         photoLayout.setVisibility(View.VISIBLE);
         photoLayout.gridView.setVisibility(View.VISIBLE);
         clearOriGramMinimizedAttachment();
         computeSheetMetrics();
         if (Math.abs(from - target) < .5f) {
-            manualMediaTop = target;
-            computeSheetMetrics();
+            finishOriGramGalleryRestore(target, automatic);
         } else {
             final ValueAnimator opening = ValueAnimator.ofFloat(from, target);
             mediaHeaderFling = opening;
@@ -4250,20 +4261,42 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             opening.addUpdateListener(animator -> {
                 if (mediaHeaderFling != opening || currentAttachLayout != photoLayout
                         || nextAttachLayout != null || isDismissed()) return;
-                // Change only the sheet's edge, never the grid's scroll.
                 manualMediaTop = (Float) animator.getAnimatedValue();
                 computeSheetMetrics();
                 containerView.invalidate();
             });
             opening.addListener(new AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(Animator animation) {
-                    if (mediaHeaderFling == opening) mediaHeaderFling = null;
+                    if (mediaHeaderFling != opening) return;
+                    mediaHeaderFling = null;
+                    if (currentAttachLayout == photoLayout && nextAttachLayout == null && !isDismissed()) {
+                        finishOriGramGalleryRestore(target, automatic);
+                    }
                 }
             });
             opening.start();
         }
         updateLayout(photoLayout, false, 0);
         photoLayout.updateCameraPreviewVisibility();
+        containerView.invalidate();
+    }
+
+    private void finishOriGramGalleryRestore(float target, boolean automatic) {
+        updateLayout(photoLayout, false, 0);
+        final float edge = clampManualTop(target, sheetMetrics, false);
+        final float natural = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
+        if (automatic && Math.abs(natural - edge) <= dp(1)) {
+            // One owner again: subsequent scrolls use the native automatic
+            // geometry rather than a translated, manually anchored grid.
+            manualMediaTop = manualGalleryAnchorTop = -1f;
+            mediaSheetOffset = 0f;
+            galleryListControlsHeight = false;
+        } else {
+            manualMediaTop = edge;
+            manualGalleryAnchorTop = natural;
+            galleryListControlsHeight = automatic;
+        }
+        computeSheetMetrics();
         containerView.invalidate();
     }
 
@@ -8725,6 +8758,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || layout == photoLayout && (galleryListControlsHeight || sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)));
     }
 
+    /** Local first-row position for an album reset without resizing the gallery. */
+    int getOriGramAlbumFirstRowTop(int listAdditionalTop, int defaultTop) {
+        if (currentAttachLayout != photoLayout || !usesUnifiedMediaSheet(photoLayout) || nextAttachLayout != null) return defaultTop;
+        cancelGalleryListFling();
+        stopMediaHeaderFling();
+        computeSheetMetrics();
+        if (manualMediaTop >= 0f) {
+            return getManualMediaFirstRowLimit(photoLayout, listAdditionalTop);
+        }
+        if (sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)) return defaultTop;
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) photoLayout.getLayoutParams();
+        return Math.max(0, Math.round(sheetMetrics.sheetTop - sheetMetrics.insetTop + getSheetHeaderOffset()
+                + dp(23) - (lp == null ? 0 : lp.topMargin) + listAdditionalTop));
+    }
+
     int getManualMediaFirstRowLimit(AttachAlertLayout layout, int listAdditionalTop) {
         if (!hasManualMediaHeight(layout)) return Integer.MAX_VALUE;
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) layout.getLayoutParams();
@@ -8817,6 +8865,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (attachmentHeaderCandidate) {
                     stopMediaHeaderFling();
                     oriGramHeaderGestureStartTop = m.sheetTop;
+                    oriGramHeaderGestureStartAutomatic = currentAttachLayout == photoLayout && isGalleryHeightAutomatic(photoLayout);
                     mediaHeaderStartX = event.getRawX();
                     mediaHeaderY = mediaHeaderStartY = event.getRawY();
                     mediaHeaderVelocity = VelocityTracker.obtain();
@@ -8850,6 +8899,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             return false;
                         }
                         oriGramHeaderGestureStartTop = sheetMetrics.sheetTop;
+                        oriGramHeaderGestureStartAutomatic = true;
                         galleryListControlsHeight = true;
                     } else {
                         if (Math.abs(dy) <= slop || Math.abs(dy) <= dx) return false;
@@ -9112,14 +9162,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 oriGramGalleryHeaderCount.setTextColor(getThemedColor(forceDarkTheme
                         ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack));
             }
-            final FrameLayout.LayoutParams countParams = (FrameLayout.LayoutParams) oriGramGalleryHeaderCount.getLayoutParams();
-            final int left = dp(spec.camera ? 48 : 6);
-            if (countParams.leftMargin != left) {
-                countParams.leftMargin = left;
-                oriGramGalleryHeaderCount.requestLayout();
-            }
             oriGramGalleryHeaderCount.setVisibility(showCount ? View.VISIBLE : View.GONE);
-            simpleActionBar.setTitleMinSideInset(showCount ? dp(spec.camera ? 92 : 50) : 0);
+            // Reserve enough room for the count next to the centered album title.
+            simpleActionBar.setTitleMinSideInset(showCount ? dp(spec.camera ? 112 : 64) : 0);
+            positionOriGramGalleryHeaderCount();
         }
         simpleActionBar.getBackButton().setContentDescription(getString(spec.camera ? R.string.AccDescrInstantCamera : R.string.AccDescrGoBack));
         if (backIcon != appliedBackIcon || locationHeader && ownerChanged) {
@@ -9185,6 +9231,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * The header's place follows the sheet's edge: its row at metrics.headerRowTop, never above the sheet. Only the
      * simple bar moves; the old bar of the wallet and the rich editor keeps its place and clip.
      */
+    private void positionOriGramGalleryHeaderCount() {
+        if (oriGramGalleryHeaderCount == null || oriGramGalleryHeaderCount.getVisibility() != View.VISIBLE
+                || simpleActionBar.getTitleTextView() == null) return;
+        final View title = simpleActionBar.getTitleTextView();
+        if (!(title.getParent() instanceof View)) return;
+        final float textLeft = ((View) title.getParent()).getX()
+                + simpleActionBar.getTitleTextView().getTextStartX();
+        final float left = Math.max(dp(appliedHeaderCamera ? 54 : 6), textLeft - dp(18 + 34));
+        oriGramGalleryHeaderCount.setTranslationX(left - oriGramGalleryHeaderCount.getLeft());
+    }
+
     private void applyHeaderPlacement(AttachSheetMetrics m) {
         if (simpleActionBar == null) {
             return;
@@ -9192,6 +9249,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : 0f;
         simpleActionBar.setFlatSheetGlassProgress(full);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
+        positionOriGramGalleryHeaderCount();
         if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
             syncGalleryPin(full);
         }

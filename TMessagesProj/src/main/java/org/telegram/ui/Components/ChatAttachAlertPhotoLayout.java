@@ -4174,6 +4174,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 setStarsPrice(price);
             }, resourcesProvider);
         } else if (id >= 10) {
+            gridView.stopScroll();
+            final int albumFirstRowTop = parentAlert.getOriGramAlbumFirstRowTop(listAdditionalH, getTopScrollOffset());
             selectedAlbumEntry = dropDownAlbums.get(id - 10);
             if (selectedAlbumEntry == galleryAlbumEntry) {
                 dropDown.setText(LocaleController.getString(R.string.ChatGallery));
@@ -4183,7 +4185,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             updateHeaderTitle(true);
             adapter.notifyDataSetChanged();
             cameraAttachAdapter.notifyDataSetChanged();
-            layoutManager.scrollToPositionWithOffset(0, -(gridView.getPaddingTop() - getTopScrollOffset()));
+            layoutManager.scrollToPositionWithOffset(0, albumFirstRowTop - gridView.getPaddingTop());
         }
     }
 
