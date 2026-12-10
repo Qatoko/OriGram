@@ -4855,29 +4855,38 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
         if (oriGramGalleryMinimizing || oriGramGalleryExpanding) return true;
-        if (dispatchOriGramHostSwipe(event)) return true;
         final int action = event.getActionMasked();
+        // The album menu can extend above the sheet's visible edge. Route
+        // its complete gesture directly to the overlay before background
+        // forwarding, outside-dismiss and chat swipe handling.
+        if (action == MotionEvent.ACTION_DOWN) {
+            oriGramClosingHeaderMenuGesture = headerMenuOverlay != null
+                    && headerMenuOverlay.getVisibility() == View.VISIBLE;
+        }
+        if (oriGramClosingHeaderMenuGesture) {
+            if (headerMenuOverlay != null && headerMenuOverlay.isOpened()) {
+                headerMenuOverlay.getLocationOnScreen(oriGramMenuTouchOrigin);
+                final MotionEvent menuEvent = MotionEvent.obtain(event);
+                try {
+                    menuEvent.offsetLocation(event.getRawX() - event.getX() - oriGramMenuTouchOrigin[0],
+                            event.getRawY() - event.getY() - oriGramMenuTouchOrigin[1]);
+                    headerMenuOverlay.dispatchTouchEvent(menuEvent);
+                } finally {
+                    menuEvent.recycle();
+                }
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                oriGramClosingHeaderMenuGesture = false;
+            }
+            return true;
+        }
+        if (dispatchOriGramHostSwipe(event)) return true;
         if (action == MotionEvent.ACTION_DOWN) {
             oriGramChatInputGesture = !oriGramAttachmentMinimized
                     && canUseOriGramChatKeyboard() && hitsOriGramChatInput(event);
             oriGramChatInputDownX = event.getRawX();
             oriGramChatInputDownY = event.getRawY();
-            oriGramClosingHeaderMenuGesture = false;
             oriGramClosingChatMenuGesture = false;
-            if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
-                container.getLocationOnScreen(oriGramMenuTouchOrigin);
-                if (isTouchOutsideSheet(event.getRawX() - oriGramMenuTouchOrigin[0],
-                        event.getRawY() - oriGramMenuTouchOrigin[1])) {
-                    oriGramClosingHeaderMenuGesture = true;
-                    headerMenuOverlay.close(true);
-                }
-            }
-        }
-        if (oriGramClosingHeaderMenuGesture) {
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                oriGramClosingHeaderMenuGesture = false;
-            }
-            return true;
         }
         // A message popup belongs to a different window. Activity.dispatchTouchEvent
         // does not generate its normal outside-touch notification.

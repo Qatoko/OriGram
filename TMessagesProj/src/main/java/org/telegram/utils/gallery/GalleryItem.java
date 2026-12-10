@@ -23,8 +23,14 @@ public final class GalleryItem {
     public final int width;
     public final int height;
     public final long size;
+    public final String mimeType;
 
     public GalleryItem(int id, int bucketId, boolean video, long date, String path, int orientation, int duration, int width, int height, long size) {
+        this(id, bucketId, video, date, path, orientation, duration, width, height, size, null);
+    }
+
+    public GalleryItem(int id, int bucketId, boolean video, long date, String path, int orientation, int duration, int width, int height, long size, String mimeType) {
+        this.mimeType = mimeType;
         this.id = id;
         this.bucketId = bucketId;
         this.video = video;
@@ -35,6 +41,12 @@ public final class GalleryItem {
         this.width = width;
         this.height = height;
         this.size = size;
+    }
+
+    public boolean isGif() {
+        return !video && ("image/gif".equalsIgnoreCase(mimeType)
+                || (mimeType == null || mimeType.isEmpty() || "application/octet-stream".equalsIgnoreCase(mimeType))
+                && path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".gif"));
     }
 
     public static int compareOrder(GalleryItem a, GalleryItem b) {
@@ -57,7 +69,8 @@ public final class GalleryItem {
         return id == other.id && video == other.video && bucketId == other.bucketId && date == other.date
             && orientation == other.orientation && duration == other.duration
             && width == other.width && height == other.height && size == other.size
-            && (path == null ? other.path == null : path.equals(other.path));
+            && (path == null ? other.path == null : path.equals(other.path))
+            && (mimeType == null ? other.mimeType == null : mimeType.equals(other.mimeType));
     }
 
     /** Key of the row across both tables: videos get the high bit set. */

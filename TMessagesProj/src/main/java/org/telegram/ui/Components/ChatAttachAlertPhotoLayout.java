@@ -2268,6 +2268,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
 
             });
+            if (gallery != null && gallery.allGifs != null && shouldLoadAllMedia()
+                    && parentAlert.usesUnifiedMediaSheet(this)) {
+                final int videosIndex = dropDownAlbums.indexOf(gallery.allVideos);
+                final int mediaIndex = dropDownAlbums.indexOf(gallery.allMedia);
+                dropDownAlbums.add(Math.max(videosIndex, mediaIndex) + 1, gallery.allGifs);
+            }
         } else {
             dropDownAlbums = new ArrayList<>();
         }
@@ -4846,6 +4852,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final ArrayList<Object> camera = new ArrayList<>(cameraPhotos);
         final GalleryPhotoPool pool;
         long albumId;
+        int albumKind;
         int position, top, itemTop;
 
         OriGramGalleryDraft() {
@@ -4888,6 +4895,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     OriGramGalleryDraft takeOriGramGalleryDraft() {
         final OriGramGalleryDraft draft = new OriGramGalleryDraft();
         draft.albumId = selectedAlbumEntry == null ? 0 : selectedAlbumEntry.bucketId;
+        draft.albumKind = selectedAlbumEntry == null ? GalleryAlbum.KIND_ALL_MEDIA : selectedAlbumEntry.kind;
         draft.position = oriGramGallerySavedPosition;
         draft.top = oriGramGallerySavedTop;
         draft.itemTop = oriGramGallerySavedItemTop;
@@ -4912,7 +4920,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (gallery != null) photoPool.sync(gallery, entry -> selectedPhotos.containsValue(entry));
         if (dropDownAlbums != null) {
             for (GalleryAlbum album : dropDownAlbums) {
-                if (album.bucketId == draft.albumId) {
+                if (album.bucketId == draft.albumId && album.kind == draft.albumKind) {
                     selectedAlbumEntry = album;
                     break;
                 }
@@ -4921,6 +4929,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         dropDown.setText(selectedAlbumEntry == null || selectedAlbumEntry == galleryAlbumEntry
                 ? LocaleController.getString(R.string.ChatGallery) : selectedAlbumEntry.name);
         oriGramGallerySavedPosition = selectedAlbumEntry != null && selectedAlbumEntry.bucketId == draft.albumId
+                && selectedAlbumEntry.kind == draft.albumKind
                 ? draft.position : RecyclerView.NO_POSITION;
         oriGramGallerySavedTop = draft.top;
         oriGramGallerySavedItemTop = draft.itemTop;

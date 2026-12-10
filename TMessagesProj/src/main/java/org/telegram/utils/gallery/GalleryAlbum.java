@@ -13,6 +13,7 @@ public final class GalleryAlbum {
     public static final int KIND_BUCKET_MEDIA = 3;
     /** Photos only of one folder. */
     public static final int KIND_BUCKET_PHOTOS = 4;
+    public static final int KIND_ALL_GIFS = 5;
 
     public final int kind;
     /** 0 for the All albums. */

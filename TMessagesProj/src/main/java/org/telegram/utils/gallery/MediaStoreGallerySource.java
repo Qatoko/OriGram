@@ -116,11 +116,11 @@ public final class MediaStoreGallerySource implements GallerySource {
         final String[] projection = video ? new String[]{
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.BUCKET_ID, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
             MediaStore.MediaColumns.DATA, dateColumn, MediaStore.Video.Media.DURATION,
-            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.SIZE
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.MIME_TYPE
         } : new String[]{
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.BUCKET_ID, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
             MediaStore.MediaColumns.DATA, dateColumn, MediaStore.Images.Media.ORIENTATION,
-            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.SIZE
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.MIME_TYPE
         };
         final ContentResolver resolver = context.getContentResolver();
         // nearly in gallery order (ties aside), so the sort after the query has little to do; a second
@@ -145,7 +145,7 @@ public final class MediaStoreGallerySource implements GallerySource {
                 // the old scan never read the rotation of videos: thumbnails and the viewer handle it themselves
                 final int orientation = video ? 0 : cursor.getInt(5);
                 final int duration = video ? (int) (cursor.getLong(5) / 1000) : 0;
-                out.add(new GalleryItem(id, bucketId, video, date, path, orientation, duration, cursor.getInt(6), cursor.getInt(7), cursor.getLong(8)));
+                out.add(new GalleryItem(id, bucketId, video, date, path, orientation, duration, cursor.getInt(6), cursor.getInt(7), cursor.getLong(8), cursor.getString(9)));
             }
         }
     }

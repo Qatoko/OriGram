@@ -138,6 +138,7 @@ public final class GalleryStore {
             LocaleController.getString(R.string.AllMedia),
             LocaleController.getString(R.string.AllPhotos),
             LocaleController.getString(R.string.AllVideos),
+            org.telegram.messenger.OriGramSettingsStrings.ogText("all_gifs"),
             LocaleController.getString(R.string.InternalStorage),
             VOLUME_ROOTS
         );

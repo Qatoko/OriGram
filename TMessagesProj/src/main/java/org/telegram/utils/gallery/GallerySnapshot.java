@@ -27,6 +27,7 @@ public final class GallerySnapshot {
         public final String allMedia;
         public final String allPhotos;
         public final String allVideos;
+        public final String allGifs;
         public final String storageRoot;
         public final VolumeRoots volumeRoots;
 
@@ -35,6 +36,11 @@ public final class GallerySnapshot {
         }
 
         public Names(String allMedia, String allPhotos, String allVideos, String storageRoot, VolumeRoots volumeRoots) {
+            this(allMedia, allPhotos, allVideos, "All GIFs", storageRoot, volumeRoots);
+        }
+
+        public Names(String allMedia, String allPhotos, String allVideos, String allGifs, String storageRoot, VolumeRoots volumeRoots) {
+            this.allGifs = allGifs;
             this.allMedia = allMedia;
             this.allPhotos = allPhotos;
             this.allVideos = allVideos;
@@ -48,7 +54,7 @@ public final class GallerySnapshot {
                 return false;
             }
             final Names n = (Names) o;
-            return allMedia.equals(n.allMedia) && allPhotos.equals(n.allPhotos) && allVideos.equals(n.allVideos) && storageRoot.equals(n.storageRoot)
+            return allMedia.equals(n.allMedia) && allPhotos.equals(n.allPhotos) && allVideos.equals(n.allVideos) && allGifs.equals(n.allGifs) && storageRoot.equals(n.storageRoot)
                 && volumeRoots == n.volumeRoots;
         }
 
@@ -72,7 +78,7 @@ public final class GallerySnapshot {
     public final Names names;
 
     /** Null when there is no such media. */
-    public final GalleryAlbum allMedia, allPhotos, allVideos;
+    public final GalleryAlbum allMedia, allPhotos, allVideos, allGifs;
     /**
      * Albums in the order MediaController always listed them: the camera folder first, then All media,
      * All videos is inserted as the old scan did, then folders by their newest photo, then folders with videos only.
@@ -87,7 +93,7 @@ public final class GallerySnapshot {
     private final GalleryItem[] itemsByKey;
 
     private GallerySnapshot(int version, GalleryItem[] photos, GalleryItem[] videos, Map<Integer, String> bucketNames, String cameraFolder, Names names,
-                            GalleryAlbum allMedia, GalleryAlbum allPhotos, GalleryAlbum allVideos,
+                            GalleryAlbum allMedia, GalleryAlbum allPhotos, GalleryAlbum allVideos, GalleryAlbum allGifs,
                             List<GalleryAlbum> mediaAlbums, List<GalleryAlbum> photoAlbums, Integer mediaCameraBucketId) {
         this.version = version;
         this.photos = photos;
@@ -98,6 +104,7 @@ public final class GallerySnapshot {
         this.allMedia = allMedia;
         this.allPhotos = allPhotos;
         this.allVideos = allVideos;
+        this.allGifs = allGifs;
         this.mediaAlbums = mediaAlbums;
         this.photoAlbums = photoAlbums;
         this.mediaCameraBucketId = mediaCameraBucketId;
@@ -164,6 +171,7 @@ public final class GallerySnapshot {
             case GalleryAlbum.KIND_ALL_MEDIA: return allMedia;
             case GalleryAlbum.KIND_ALL_PHOTOS: return allPhotos;
             case GalleryAlbum.KIND_ALL_VIDEOS: return allVideos;
+            case GalleryAlbum.KIND_ALL_GIFS: return allGifs;
         }
         final List<GalleryAlbum> list = album.kind == GalleryAlbum.KIND_BUCKET_PHOTOS ? photoAlbums : mediaAlbums;
         for (int i = 0, n = list.size(); i < n; i++) {
@@ -189,10 +197,16 @@ public final class GallerySnapshot {
         final ArrayList<AlbumBuilder> photoSorted = new ArrayList<>();
         final HashMap<Integer, AlbumBuilder> mediaByBucket = new HashMap<>();
         final HashMap<Integer, AlbumBuilder> photoByBucket = new HashMap<>();
-        AlbumBuilder allPhotos = null, allVideos = null, allMedia = null;
+        AlbumBuilder allPhotos = null, allVideos = null, allMedia = null, allGifs = null;
         Integer mediaCamera = null, photoCamera = null;
 
         for (GalleryItem item : photos) {
+            if (item.isGif()) {
+                if (allGifs == null) {
+                    allGifs = new AlbumBuilder(GalleryAlbum.KIND_ALL_GIFS, 0, names.allGifs, item, 16);
+                }
+                allGifs.add(item);
+            }
             if (allPhotos == null) {
                 allPhotos = new AlbumBuilder(GalleryAlbum.KIND_ALL_PHOTOS, 0, names.allPhotos, item, photos.length);
                 photoSorted.add(0, allPhotos);
@@ -289,6 +303,7 @@ public final class GallerySnapshot {
         }
         return new GallerySnapshot(version, photos, videos, bucketNames, cameraFolder, names,
             allMediaAlbum, allPhotosAlbum, allVideosAlbum,
+            allGifs != null ? reuse(previous, allGifs.build(false)) : null,
             Collections.unmodifiableList(mediaAlbums), Collections.unmodifiableList(photoAlbums), mediaCamera);
     }
 
