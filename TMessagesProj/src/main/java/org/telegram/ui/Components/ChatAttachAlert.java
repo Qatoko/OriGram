@@ -2376,7 +2376,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             public void onItemClick(int id) {
                 if (id == -1 && appliedHeaderCamera) {
-                    if (currentAttachLayout == photoLayout && nextAttachLayout == null && photoLayout != null) photoLayout.openCameraFromHeader();
+                    if (currentAttachLayout == photoLayout && nextAttachLayout == null && photoLayout != null) {
+                        finishOriGramChatKeyboard(true);
+                        photoLayout.openCameraFromHeader();
+                    }
                 } else if (id == HEADER_MORE) {
                     simpleActionBar.openMenu(headerMoreItem, selectedMenuItem);
                 } else if (id == HEADER_MOTION) {
@@ -9072,6 +9075,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void onDestroy() {
+        finishOriGramChatKeyboard(true);
         for (int a = 0; a < layouts.length; a++) {
             if (layouts[a] != null) {
                 layouts[a].onDestroy();
@@ -9934,6 +9938,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (getOwnerActivity() != null) {
                 getOwnerActivity().finish();
             }
+            return;
+        }
+        if (oriGramChatKeyboardMode) {
+            hideOriGramChatKeyboard();
             return;
         }
         if (simpleHeader && simpleActionBar != null && simpleActionBar.onBackPressed()) {
