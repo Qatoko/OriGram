@@ -2034,6 +2034,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (isBottomPanel(child)) {
                         // above the keyboard as it is now, see applyKeyboardShift
                         childTop -= getBottomPanelShiftOf(child);
+                        childTop += compactBottomPanelOffset;
                     }
                     child.layout(childLeft, childTop, childLeft + width, childTop + height);
                 }
@@ -6930,7 +6931,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.columnRight = containerView.getWidth() - backgroundPaddingLeft;
         m.headerOffset = getSheetHeaderOffset();
         if (manualMediaTop >= 0f && usesUnifiedMediaSheet(currentAttachLayout) && m.containerHeight > 0) {
-            manualMediaTop = clampManualTop(manualMediaTop, m, false);
+            manualMediaTop = clampDraggedAttachmentTop(manualMediaTop, m, false);
             final float naturalTop = Math.max(m.insetTop, m.insetTop + m.itemTop[0] - m.headerOffset - dp(12));
             mediaSheetOffset = manualMediaTop - naturalTop;
         }
@@ -6980,10 +6981,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) locationLayout.getLayoutParams();
             final int itemMin = locationLayout.getButtonsHideOffset() + (lp == null ? 0 : lp.topMargin) - dp(11);
             final float naturalLocationTop = minTop + Math.max(0, m.itemTop[0] - itemMin);
-            m.sheetTop = manualLocationTop >= 0f ? clampManualTop(manualLocationTop, m, true) : naturalLocationTop;
+            m.sheetTop = manualLocationTop >= 0f ? clampDraggedAttachmentTop(manualLocationTop, m, true) : naturalLocationTop;
             if (locationSearchTop >= 0f) {
                 // The search and its keyboard do not own the vertical sheet position.
-                m.sheetTop = clampManualTop(locationSearchTop, m, true);
+                m.sheetTop = clampDraggedAttachmentTop(locationSearchTop, m, true);
                 if (!locationSearchActive && !isKeyboardUp() && !isKeyboardAnimating()
                         && getImeInsetBottom() <= getSafeInsetBottom()) {
                     // Preserve the old automatic behavior unless the hidden list was relaid out at a different top.
@@ -6995,8 +6996,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             m.round = 1f;
         }
+        if (hasSharedAttachmentHandle()) {
+            // Square the corners as the header meets the status bar; restore them on the way down.
+            m.round = Math.min(m.round, Math.max(0f, Math.min(1f, (m.sheetTop - m.insetTop) / dp(12f))));
+        }
         m.backgroundColor = sheetBackgroundColor;
         m.backgroundOpaque = Color.alpha(sheetBackgroundColor) == 255 && !inBubbleMode;
+        updateCompactBottomPanels(m);
         computeSheetPanels(m);
         if (m.commit(currentAttachLayout, nextAttachLayout)) {
             applyingMetrics = true;
@@ -7089,7 +7095,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (view.getVisibility() != View.VISIBLE || alpha <= 0) {
             return;
         }
-        final float t = y + top, b = y + view.getHeight() - bottom;
+        final float t = y + top, b = Math.min(m.containerHeight, y + view.getHeight() - bottom);
+        if (t >= b) return;
         if (m.bottomPanel.isEmpty()) {
             m.bottomPanel.set(view.getX(), t, view.getX() + view.getWidth(), b);
         } else {
@@ -7443,6 +7450,39 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (containerView != null) containerView.invalidate();
     }
 
+    private int compactBottomPanelOffset;
+    private boolean closingBelowAttachmentMinimum;
+
+    private boolean isManualChatAttachment() {
+        return isOriGramChatAttachment() && nextAttachLayout == null && currentAttachLayout != null
+                && (currentAttachLayout == locationLayout ? manualLocationTop >= 0f
+                        : usesUnifiedMediaSheet(currentAttachLayout) && manualMediaTop >= 0f);
+    }
+
+    private void updateCompactBottomPanels(AttachSheetMetrics m) {
+        final View[] panels = getBottomPanels();
+        if (panels == null) return;
+        int offset = 0;
+        if (isManualChatAttachment()) {
+            final float headerBottom = m.sheetTop + dp(11) + m.headerRowHeight;
+            final float tabsTop = m.containerHeight - m.insetBottom - dp(70);
+            final float progress = Math.max(0f, Math.min(1f, (headerBottom - tabsTop + dp(44)) / dp(44)));
+            if (progress > 0) {
+                float distance = dp(70) + m.insetBottom;
+                for (View panel : panels) {
+                    if (panel.getVisibility() == View.VISIBLE && panel.getAlpha() > 0f) {
+                        distance = Math.max(distance, m.containerHeight - panel.getY() + compactBottomPanelOffset);
+                    }
+                }
+                offset = Math.round(distance * progress);
+            }
+        }
+        if (compactBottomPanelOffset == offset) return;
+        int delta = offset - compactBottomPanelOffset;
+        compactBottomPanelOffset = offset;
+        for (View panel : panels) panel.offsetTopAndBottom(delta);
+    }
+
     private boolean isOriGramCompactAttachment(AttachSheetMetrics m) {
         if (!isOriGramChatAttachment() || nextAttachLayout != null
                 || !(usesUnifiedMediaSheet(currentAttachLayout) || currentAttachLayout == locationLayout)
@@ -7450,9 +7490,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // The bottom controls no longer reserve a minimum height. They pass
         // under the header and are clipped when their area overlaps it.
         final float headerBottom = m.headerRowTop + m.headerRowHeight;
-        final float bottomControlsTop = buttonsRecyclerViewWrapper != null
-                ? Math.min(buttonsRecyclerViewWrapper.getY(), m.containerHeight - m.insetBottom - dp(70))
-                : m.containerHeight - m.insetBottom - dp(70);
+        final float bottomControlsTop = m.containerHeight - m.insetBottom - dp(70);
         return headerBottom >= bottomControlsTop
                 || !m.bottomPanel.isEmpty() && headerBottom >= m.bottomPanel.top;
     }
@@ -7502,8 +7540,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         containerView.invalidate();
     }
 
+    private float clampDraggedAttachmentTop(float top, AttachSheetMetrics m, boolean location) {
+        if (isOriGramChatAttachment() && (attachmentHeaderDragging || closingBelowAttachmentMinimum)) {
+            return Math.max(m.insetTop, Math.min(top, m.containerHeight));
+        }
+        return clampManualTop(top, m, location);
+    }
+
     private void moveAttachmentHeader(float dy) {
-        setAttachmentHeaderTop(clampManualTop(sheetMetrics.sheetTop - dy, sheetMetrics, currentAttachLayout == locationLayout));
+        setAttachmentHeaderTop(clampDraggedAttachmentTop(sheetMetrics.sheetTop - dy, sheetMetrics, currentAttachLayout == locationLayout));
     }
 
     boolean hasManualMediaHeight(AttachAlertLayout layout) {
@@ -7579,6 +7624,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 final boolean handled = attachmentHeaderDragging;
+                if (handled && isOriGramChatAttachment()) {
+                    final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, currentAttachLayout == locationLayout);
+                    if (sheetMetrics.sheetTop > minimumTop + 0.5f) {
+                        final boolean close = event.getActionMasked() == MotionEvent.ACTION_UP;
+                        closingBelowAttachmentMinimum = close;
+                        releaseMediaHeaderDrag();
+                        if (close) dismiss();
+                        if (!close || !isDismissed()) {
+                            closingBelowAttachmentMinimum = false;
+                            setAttachmentHeaderTop(minimumTop);
+                        }
+                        return true;
+                    }
+                }
                 if (handled && event.getActionMasked() == MotionEvent.ACTION_UP && mediaHeaderVelocity != null) {
                     mediaHeaderVelocity.addMovement(event);
                     mediaHeaderVelocity.computeCurrentVelocity(1000);
@@ -8133,6 +8192,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         releaseMediaHeaderDrag();
         mediaSheetOffset = 0;
         manualMediaTop = manualLocationTop = -1f;
+        closingBelowAttachmentMinimum = false;
+        if (compactBottomPanelOffset != 0) {
+            final View[] panels = getBottomPanels();
+            if (panels != null) for (View panel : panels) panel.offsetTopAndBottom(-compactBottomPanelOffset);
+            compactBottomPanelOffset = 0;
+        }
         unifiedStatusBarLight = null;
         locationSearchTop = -1f;
         locationSearchActive = false;
