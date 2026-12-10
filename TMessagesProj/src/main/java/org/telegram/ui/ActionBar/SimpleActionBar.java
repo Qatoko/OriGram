@@ -560,7 +560,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private float getTitlePillLeft(@Nullable SimpleTextView title) {
-        return titleLayout.getX() + (title != null ? title.getTextStartX() : titleLayout.getWidth() / 2f) - dp(TITLE_PILL_PADDING);
+        return titleLayout.getX() + (title != null ? title.getTextStartX() : titleLayout.getWidth() / 2f) - dp(TITLE_PILL_PADDING) - titleLeadingWidth;
     }
 
     private float getTitlePillRight(@Nullable SimpleTextView title) {
@@ -899,6 +899,16 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private int titleMinSideInset;
+    private View titleLeadingView;
+    private int titleLeadingWidth;
+
+    /** Optional independently clickable prefix inside the centered title pill. */
+    public void setTitleLeadingView(View view) {
+        if (titleLeadingView == view) return;
+        titleLeadingView = view;
+        requestLayout();
+        invalidate();
+    }
     private ActionBarMenuItem wideSearchItem;
 
     /** Opt-in full-width resting search affordance, leaving room for Back and the overflow item. */
@@ -948,6 +958,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float doneSpace = getDoneButtonSpace(true);
         int titleSide = Math.max(hasBack ? dp(64) : dp(18), menuWidth > 0 || doneSpace > 0 ? (int) (menuWidth + doneSpace) + dp(6 + 12) : 0);
         titleSide = Math.max(titleSide, titleMinSideInset);
+        titleLeadingWidth = 0;
+        if (titleLeadingView != null && titleLeadingView.getVisibility() == VISIBLE) {
+            titleLeadingView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - titleSide * 2), MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.AT_MOST));
+            titleLeadingWidth = titleLeadingView.getMeasuredWidth() + dp(4);
+        }
         titleLayout.setSideInset(titleSide);
         setMargins(titleLayout, 0, rowTop, 0);
         titleLayout.getLayoutParams().height = rowHeight;
@@ -1010,7 +1026,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final int w = child.getMeasuredWidth(), h = child.getMeasuredHeight();
             final int horizontal = Gravity.getAbsoluteGravity(lp.gravity, getLayoutDirection()) & Gravity.HORIZONTAL_GRAVITY_MASK;
             final int l;
-            if (horizontal == Gravity.RIGHT) {
+            if (child == titleLeadingView && titleLayout.titleViews[0] != null) {
+                l = Math.round(titleLayout.getX() + titleLayout.titleViews[0].getTextStartX()) - titleLeadingWidth;
+            } else if (horizontal == Gravity.RIGHT) {
                 l = width - w - lp.rightMargin;
             } else if (horizontal == Gravity.CENTER_HORIZONTAL) {
                 l = (width - w) / 2 + lp.leftMargin - lp.rightMargin;
@@ -2516,7 +2534,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
             final int height = MeasureSpec.getSize(heightMeasureSpec);
-            final int available = Math.max(0, width - sideInset * 2);
+            final int available = Math.max(0, width - sideInset * 2 - titleLeadingWidth);
             for (SimpleTextView view : titleViews) {
                 if (view != null && view.getVisibility() != GONE) {
                     view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
@@ -2550,7 +2568,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 final int textTop = hasSubtitle
                     ? (rowHeight / 2 - view.getTextHeight()) / 2 + dp(5)
                     : (rowHeight - view.getTextHeight()) / 2;
-                final int l = (width - view.getMeasuredWidth()) / 2;
+                final int l = (width - view.getMeasuredWidth() + titleLeadingWidth) / 2;
                 final int t = textTop - view.getPaddingTop();
                 view.layout(l, t, l + view.getMeasuredWidth(), t + view.getMeasuredHeight());
             }

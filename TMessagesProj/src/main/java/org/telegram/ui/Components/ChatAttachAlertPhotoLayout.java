@@ -997,6 +997,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             public boolean dispatchTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    parentAlert.beginOriGramGalleryScrollGesture(ChatAttachAlertPhotoLayout.this);
                     stabilizeAutomaticScroll = parentAlert.isGalleryHeightAutomatic(ChatAttachAlertPhotoLayout.this);
                     scrollGestureOriginY = event.getRawY() - event.getY();
                 }
@@ -1168,10 +1169,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
-                if (dy < 0 && parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
+                if (dy < 0) {
+                    final int limit = Math.min(parentAlert.getOriGramGalleryScrollReturnLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH),
+                            parentAlert.getManualMediaFirstRowLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH));
                     final View first = findViewByPosition(0);
-                    if (first != null) {
-                        final int excess = first.getTop() - parentAlert.getManualMediaFirstRowLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH);
+                    if (first != null && limit != Integer.MAX_VALUE) {
+                        final int excess = first.getTop() - limit;
                         if (excess > 0 && consumed < 0) {
                             consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
                         }
