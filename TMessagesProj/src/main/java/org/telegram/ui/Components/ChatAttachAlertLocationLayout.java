@@ -454,7 +454,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                             ? Math.max(0, parentAlert.getSheetMetrics().headerRowTop + parentAlert.getHeaderRowHeight()
                                 - ChatAttachAlertLocationLayout.this.getY() - getTop())
                             : first != null ? Math.max(0, first.itemView.getTop()) : Float.MAX_VALUE;
-                    if (ev.getY() >= grabTop + AndroidUtilities.dp(MAP_GRAB_HEIGHT)) {
+                    if (ev.getY() >= grabTop + (parentAlert.hasManualLocationHeight() ? 0 : AndroidUtilities.dp(MAP_GRAB_HEIGHT))) {
                         return false;
                     }
                 }
@@ -1564,7 +1564,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
         final int freeTop = manual ? 0 : listView.getTop() + Math.max(0, holder.itemView.getTop()) - mapTop;
         final int freeBottom = listView.getTop() + Math.min(cardsTop, listView.getMeasuredHeight()) - mapTop;
-        mapFreeTop = freeTop + AndroidUtilities.dp(MAP_GRAB_HEIGHT);
+        mapFreeTop = freeTop + (manual ? 0 : AndroidUtilities.dp(MAP_GRAB_HEIGHT));
         mapFreeBottom = freeBottom;
 
         clipSize = Math.max(0, mapHeight - (getMeasuredHeight() - mapTop));
