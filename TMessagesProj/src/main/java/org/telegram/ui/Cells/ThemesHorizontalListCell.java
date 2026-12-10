@@ -90,11 +90,6 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
     private ArrayList<Theme.ThemeInfo> defaultThemes;
     private int currentType;
     private static final String THEME_ORDER_KEY = "origram_theme_order";
-    private static final String ALTERNATIVE_THEME_ORDER_KEY = "origram_alternative_theme_order";
-
-    private String themeOrderKey() {
-        return currentType == ThemeActivity.THEME_TYPE_NIGHT ? ALTERNATIVE_THEME_ORDER_KEY : THEME_ORDER_KEY;
-    }
     private final ArrayList<Theme.ThemeInfo> orderedThemes = new ArrayList<>();
     private ItemTouchHelper themeDragHelper;
     private boolean draggingTheme;
@@ -851,10 +846,7 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
         ArrayList<Theme.ThemeInfo> next = new ArrayList<>();
         if (useEvenSlots()) {
             try {
-                // Start with the primary order until the alternative carousel has its own saved arrangement.
-                String saved = themeOrderPreferences().getString(themeOrderKey(),
-                        themeOrderPreferences().getString(THEME_ORDER_KEY, "[]"));
-                JSONArray order = new JSONArray(saved);
+                JSONArray order = new JSONArray(themeOrderPreferences().getString(THEME_ORDER_KEY, "[]"));
                 HashMap<String, Theme.ThemeInfo> byKey = new HashMap<>();
                 for (Theme.ThemeInfo theme : available) {
                     byKey.put(theme.getKey(), theme);
@@ -877,10 +869,44 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
     }
 
     private void saveThemeOrder() {
+        // Both carousels share a single order. Preserve the slots of themes hidden
+        // from the alternative list (including the current primary theme).
+        ArrayList<Theme.ThemeInfo> all = new ArrayList<>();
+        ArrayList<Theme.ThemeInfo> custom = new ArrayList<>();
+        for (Theme.ThemeInfo theme : Theme.themes) {
+            if (theme.pathToFile == null) all.add(theme);
+            else custom.add(theme);
+        }
+        java.util.Collections.sort(all, (a, b) -> Integer.compare(a.sortIndex, b.sortIndex));
+        all.addAll(custom);
+        ArrayList<String> fullOrder = new ArrayList<>();
+        java.util.HashSet<String> available = new java.util.HashSet<>();
+        for (Theme.ThemeInfo theme : all) available.add(theme.getKey());
+        try {
+            JSONArray saved = new JSONArray(themeOrderPreferences().getString(THEME_ORDER_KEY, "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                String key = saved.getString(i);
+                if (available.remove(key)) fullOrder.add(key);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        for (Theme.ThemeInfo theme : all) {
+            if (available.remove(theme.getKey())) fullOrder.add(theme.getKey());
+        }
+        java.util.HashSet<String> visible = new java.util.HashSet<>();
+        for (Theme.ThemeInfo theme : orderedThemes) visible.add(theme.getKey());
+        int index = 0;
+        for (int i = 0; i < fullOrder.size(); i++) {
+            if (visible.contains(fullOrder.get(i)) && index < orderedThemes.size()) {
+                fullOrder.set(i, orderedThemes.get(index++).getKey());
+            }
+        }
+        while (index < orderedThemes.size()) fullOrder.add(orderedThemes.get(index++).getKey());
         JSONArray order = new JSONArray();
-        for (Theme.ThemeInfo theme : orderedThemes) order.put(theme.getKey());
-        // The alternative carousel omits the primary theme; never overwrite its full order.
-        themeOrderPreferences().edit().putString(themeOrderKey(), order.toString()).apply();
+        for (String key : fullOrder) order.put(key);
+        themeOrderPreferences().edit().putString(THEME_ORDER_KEY, order.toString())
+                .remove("origram_alternative_theme_order").apply();
     }
 
     private void setupThemeDrag() {
@@ -931,7 +957,10 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
                     themeOrderChanged = false;
                     // Rebind edge spacing after the move, outside the layout pass.
                     post(() -> {
-                        if (!draggingTheme) adapter.notifyDataSetChanged();
+                        if (!draggingTheme) {
+                            adapter.notifyDataSetChanged();
+                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
+                        }
                     });
                 }
             }

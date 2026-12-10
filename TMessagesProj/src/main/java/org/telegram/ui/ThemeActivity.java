@@ -5129,6 +5129,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             Collections.sort(defaults, (a, b) -> Integer.compare(a.sortIndex, b.sortIndex));
             if (alternativeThemes != null && defaults.equals(alternativeDefaults) && custom.equals(alternativeCustom)) {
+                alternativeThemes.notifyDataSetChanged(alternativeThemes.getWidth());
                 alternativeThemes.setDrawDivider(Theme.getCurrentNightTheme().hasAccentColors());
                 alternativeThemes.invalidate();
                 refreshAccents();
