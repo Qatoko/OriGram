@@ -44,7 +44,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     // APK/version state belongs to the installation, not to the selected Telegram account.
     // Keep the offer's transport account with its peer and message reference.
     private static UpdateOffer availableOffer;
-    private static String installedChanges;
     private static int catalogAccount = -1;
     private static long catalogUserId;
 
@@ -56,11 +55,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return availableOffer != null && isSameAccount(availableOffer.account, availableOffer.userId) ? availableOffer : null;
     }
 
-    public static String getInstalledChanges(int account) {
-        String notes = installedChanges;
-        return notes == null || notes.trim().isEmpty() ? BuildVars.ORIGRAM_BUILD_CHANGES : notes;
-    }
-    public static String getAvailableChanges(int account) { UpdateOffer offer = getOffer(); return offer == null ? null : offer.changes; }
     private boolean backgroundCheck;
     private boolean downloadOnOffer;
     private boolean automaticCheck;
@@ -161,7 +155,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private OriGramUpdateSheet updateSheet;
 
     private static final class UpdateOffer {
-        final String version, commit, changes;
+        final String version, commit;
         final long time;
         final String[] icons;
         final TLRPC.Message message;
@@ -178,15 +172,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             this.icons = icons;
             this.message = message;
             this.peer = peer;
-            String caption = message.message == null ? "" : message.message;
-            String change = "";
-            for (String line : caption.split("\n")) {
-                if (line.startsWith("Изменения: ")) {
-                    change = line.substring("Изменения: ".length());
-                    break;
-                }
-            }
-            this.changes = change;
         }
     }
 
@@ -620,11 +605,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                             String ver = base.group(1), commit = base.group(2);
                             long time = Long.parseLong(catalog.group(1));
                             int relation = compareVersions(ver, BuildVars.ORIGRAM_VERSION);
-                            if (commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT)) {
-                                for (String line : item.message.split("\\n")) {
-                                    if (line.startsWith("Изменения: ")) { installedChanges = line.substring("Изменения: ".length()); break; }
-                                }
-                            }
                             boolean sameCommit = commit.equals(BuildVars.ORIGRAM_BUILD_COMMIT);
                             if (relation < 0 || (!iconChange && sameCommit)
                                     || (!sameCommit && relation == 0 && (currentTime == 0 || time <= currentTime))) continue;
@@ -729,7 +709,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         UpdateOffer offer = displayedOffer;
         if (offer == null) return;
         OriGramUpdateSheet panel = new OriGramUpdateSheet(activity, fragment.getResourceProvider(),
-                offer.version, offer.commit, offer.changes, iconFallback);
+                offer.version, iconFallback);
         updateSheet = panel;
         panel.setActions(() -> startOfferDownload(panel, offer), () -> {});
         final boolean startImmediately = !downloading && downloadOnOffer;

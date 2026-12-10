@@ -1815,8 +1815,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             String value;
             if (available) {
                 value = (ogText("update_available") + ": ") + OriGramSystemIconInstaller.getAvailableVersion(currentAccount);
-                String next = OriGramSystemIconInstaller.getAvailableChanges(currentAccount);
-                if (!TextUtils.isEmpty(next)) value += "\n" + next;
             } else if (state == OriGramSystemIconInstaller.UPDATE_CHECKING) value = ogText("update_checking");
             else if (state == OriGramSystemIconInstaller.UPDATE_CURRENT) value = ogText("update_current");
             else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ogText("updates_not_found");

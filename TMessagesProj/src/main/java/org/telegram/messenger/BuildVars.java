@@ -27,7 +27,6 @@ public class BuildVars {
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
     public static final String ORIGRAM_VERSION = BuildConfig.ORIGRAM_VERSION;
     public static final String ORIGRAM_BUILD_COMMIT = BuildConfig.ORIGRAM_BUILD_COMMIT;
-    public static final String ORIGRAM_BUILD_CHANGES = BuildConfig.ORIGRAM_BUILD_CHANGES;
 
     public static int APP_ID = BuildConfig.ORIGRAM_API_ID;
     public static String APP_HASH = BuildConfig.ORIGRAM_API_HASH;

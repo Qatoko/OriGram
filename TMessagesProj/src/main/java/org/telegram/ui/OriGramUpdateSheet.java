@@ -41,7 +41,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     public OriGramUpdateSheet(Context context, Theme.ResourcesProvider resources, String version,
-                              String commit, String changes, boolean fallback) {
+                              boolean fallback) {
         super(context, false, resources);
         this.resources = resources;
         setOriGramDragHandle(true);
@@ -73,14 +73,6 @@ public final class OriGramUpdateSheet extends BottomSheet {
         versions.addView(label(targetVersion, 14, Theme.key_windowBackgroundWhiteValueText, true));
         content.addView(versions, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
 
-        if (changes != null && !changes.isEmpty()) {
-            TextView changesTitle = label(text(R.string.OriGramUpdateChanges), 16, Theme.key_dialogTextBlack, true);
-            changesTitle.setGravity(Gravity.CENTER);
-            content.addView(changesTitle, LayoutHelper.createLinear(-1, -2));
-            TextView changesText = label(changes, 14, Theme.key_dialogTextGray2, false);
-            changesText.setGravity(Gravity.CENTER);
-            content.addView(changesText, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 5, 0, 16));
-        }
         if (fallback) {
             TextView fallbackText = label(text(R.string.OriGramUpdateFallback), 14, Theme.key_dialogTextGray2, false);
             fallbackText.setGravity(Gravity.CENTER);
