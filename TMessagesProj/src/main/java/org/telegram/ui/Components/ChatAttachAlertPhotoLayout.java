@@ -2241,6 +2241,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     private void updateAlbumsDropDown() {
         dropDownContainer.removeAllSubItems();
+        oriGramAlbumGrid = null;
         if (mediaEnabled) {
             final List<GalleryAlbum> albums;
             if (gallery == null) {
@@ -2281,21 +2282,184 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             dropDown.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
         } else {
             dropDown.setCompoundDrawablesWithIntrinsicBounds(null, null, dropDownDrawable, null);
-            for (int a = 0, N = dropDownAlbums.size(); a < N; a++) {
-                GalleryAlbum album = dropDownAlbums.get(a);
-                AlbumButton btn = new AlbumButton(getContext(), photoPool.get(album.cover), album.name, album.size(), resourcesProvider);
-                dropDownContainer.getPopupLayout().addView(btn);
-                final int i = a + 10;
-                btn.setOnClickListener(v -> {
-                    parentAlert.actionBar.getActionBarMenuOnItemClick().onItemClick(i);
-                    parentAlert.simpleActionBar.closeMenuOverlay(true);
-                });
+            if (parentAlert.usesUnifiedMediaSheet(this)) {
+                oriGramAlbumGrid = new OriGramAlbumGrid(getContext());
+                for (int a = 0; a < dropDownAlbums.size(); a++) {
+                    final GalleryAlbum album = dropDownAlbums.get(a);
+                    final int i = a + 10;
+                    OriGramAlbumTile tile = new OriGramAlbumTile(getContext(), album);
+                    oriGramAlbumGrid.addView(tile, new ViewGroup.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+                    tile.setOnClickListener(v -> selectAlbumFromMenu(i));
+                }
+                oriGramAlbumGrid.updateColors();
+                dropDownContainer.getPopupLayout().addView(oriGramAlbumGrid);
+            } else {
+                for (int a = 0; a < dropDownAlbums.size(); a++) {
+                    GalleryAlbum album = dropDownAlbums.get(a);
+                    AlbumButton btn = new AlbumButton(getContext(), photoPool.get(album.cover), album.name, album.size(), resourcesProvider);
+                    dropDownContainer.getPopupLayout().addView(btn);
+                    final int i = a + 10;
+                    btn.setOnClickListener(v -> selectAlbumFromMenu(i));
+                }
             }
         }
         updateHeaderTitle(false);
     }
 
-    private final Runnable openAlbums = () -> parentAlert.simpleActionBar.openTitleMenu(dropDownContainer.getPopupLayout());
+    private OriGramAlbumGrid oriGramAlbumGrid;
+
+    private void selectAlbumFromMenu(int id) {
+        if (dropDownAlbums == null || id < 10 || id - 10 >= dropDownAlbums.size()) return;
+        parentAlert.actionBar.getActionBarMenuOnItemClick().onItemClick(id);
+        if (oriGramAlbumGrid != null) oriGramAlbumGrid.updateColors();
+        parentAlert.simpleActionBar.closeMenuOverlay(true);
+    }
+
+    private final Runnable openAlbums = () -> {
+        if (oriGramAlbumGrid != null) oriGramAlbumGrid.updateColors();
+        parentAlert.simpleActionBar.openTitleMenu(dropDownContainer.getPopupLayout());
+    };
+
+    /** A three-column album grid inside the existing, scrollable title popup. */
+    private final class OriGramAlbumGrid extends ViewGroup implements Theme.Colorable {
+        private static final int COLUMNS = 3;
+        private final int gap = dp(8);
+        private final int inset = dp(4);
+        private int cellWidth, cellHeight;
+
+        OriGramAlbumGrid(Context context) {
+            super(context);
+            setClipChildren(false);
+        }
+
+        @Override
+        public void updateColors() {
+            for (int i = 0; i < getChildCount(); i++) {
+                ((OriGramAlbumTile) getChildAt(i)).updateColors();
+            }
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            final int mode = MeasureSpec.getMode(widthSpec);
+            final int available = mode == MeasureSpec.UNSPECIFIED
+                    ? Math.max(0, AndroidUtilities.displaySize.x - dp(32))
+                    : MeasureSpec.getSize(widthSpec);
+            final int width = mode == MeasureSpec.EXACTLY ? available : Math.min(dp(440), available);
+            cellWidth = Math.max(0, (width - inset * 2 - gap * (COLUMNS - 1)) / COLUMNS);
+            cellHeight = cellWidth + dp(43);
+            for (int i = 0; i < getChildCount(); i++) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cellWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(cellHeight, MeasureSpec.EXACTLY));
+            }
+            final int rows = (getChildCount() + COLUMNS - 1) / COLUMNS;
+            final int height = inset * 2 + rows * cellHeight + Math.max(0, rows - 1) * gap;
+            setMeasuredDimension(width, resolveSize(height, heightSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            final int start = (getWidth() - COLUMNS * cellWidth - (COLUMNS - 1) * gap) / 2;
+            for (int i = 0; i < getChildCount(); i++) {
+                final int column = i % COLUMNS;
+                final int row = i / COLUMNS;
+                final int x = start + column * (cellWidth + gap);
+                final int y = inset + row * (cellHeight + gap);
+                getChildAt(i).layout(x, y, x + cellWidth, y + cellHeight);
+            }
+        }
+    }
+
+    private final class OriGramAlbumTile extends ViewGroup implements Theme.Colorable {
+        private final GalleryAlbum album;
+        private final BackupImageView coverView;
+        private final View selectionOutline;
+        private final TextView nameView, countView;
+        private final android.graphics.drawable.GradientDrawable outline = new android.graphics.drawable.GradientDrawable();
+
+        OriGramAlbumTile(Context context, GalleryAlbum album) {
+            super(context);
+            this.album = album;
+            setBackground(Theme.getSelectorDrawable(false));
+            coverView = new BackupImageView(context);
+            coverView.setRoundRadius(dp(12));
+            coverView.setAspectFit(false);
+            final Drawable icon = context.getResources().getDrawable(R.drawable.msg_media_gallery).mutate();
+            icon.setColorFilter(new PorterDuffColorFilter(0x66FFFFFF, PorterDuff.Mode.MULTIPLY));
+            final CombinedDrawable placeholder = new CombinedDrawable(Theme.createRoundRectDrawable(dp(12), 0xFF2E2E2F), icon);
+            placeholder.setFullsize(false);
+            placeholder.setIconSize(dp(26), dp(26));
+            final MediaController.PhotoEntry cover = photoPool.get(album.cover);
+            if (cover != null && cover.thumbPath != null) {
+                coverView.setImage(cover.thumbPath, "120_120", placeholder);
+            } else if (cover != null && cover.path != null) {
+                coverView.setImage((cover.isVideo ? "vthumb://" : "thumb://") + cover.imageId + ":" + cover.path,
+                        "120_120", placeholder);
+            } else {
+                coverView.setImageDrawable(placeholder);
+            }
+            addView(coverView, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            selectionOutline = new View(context);
+            outline.setColor(0x00000000);
+            outline.setCornerRadius(dp(12));
+            selectionOutline.setBackground(outline);
+            addView(selectionOutline, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            nameView = new TextView(context);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            nameView.setSingleLine(true);
+            nameView.setEllipsize(TextUtils.TruncateAt.END);
+            nameView.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            nameView.setText(album.name);
+            addView(nameView, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            countView = new TextView(context);
+            countView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            countView.setSingleLine(true);
+            countView.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            countView.setText(Integer.toString(album.size()));
+            addView(countView, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            for (int i = 0; i < getChildCount(); i++) {
+                getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
+            setContentDescription(album.name + " " + LocaleController.formatPluralStringComma("Media", album.size()));
+        }
+
+        @Override
+        public void updateColors() {
+            final boolean selected = album.sameAlbum(selectedAlbumEntry);
+            final int color = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
+            final int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
+            nameView.setTextColor(selected ? accent : color);
+            countView.setTextColor(Theme.multAlpha(color, .5f));
+            outline.setStroke(dp(3), accent);
+            selectionOutline.setVisibility(selected ? VISIBLE : INVISIBLE);
+            setSelected(selected);
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            final int width = MeasureSpec.getSize(widthSpec);
+            final int exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+            final int square = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+            coverView.measure(exactWidth, square);
+            selectionOutline.measure(exactWidth, square);
+            nameView.measure(exactWidth, MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            countView.measure(exactWidth, MeasureSpec.makeMeasureSpec(dp(17), MeasureSpec.EXACTLY));
+            setMeasuredDimension(width, MeasureSpec.getSize(heightSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            final int width = getWidth();
+            coverView.layout(0, 0, width, width);
+            selectionOutline.layout(0, 0, width, width);
+            final int titleTop = width + dp(4);
+            nameView.layout(0, titleTop, width, titleTop + dp(20));
+            countView.layout(0, titleTop + dp(20), width, titleTop + dp(37));
+        }
+    }
 
     /** The album shown is the header's title; a tap on it lists the albums, growing out of it (see getHeaderSpec). */
     private void updateHeaderTitle(boolean animated) {
