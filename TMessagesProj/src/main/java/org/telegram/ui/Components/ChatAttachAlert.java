@@ -8857,6 +8857,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean galleryMinimumSnapBack;
+    private static final int GALLERY_COMPACT_RETURN_OVERSHOOT_DP = 12;
+
+    private float galleryReturnLandingTop(float top, AttachSheetMetrics m) {
+        final float compact = getGalleryCompactTransitionTop(m);
+        if (galleryReturnStopsAtCompactEdge && top >= compact
+                && top <= compact + dp(GALLERY_COMPACT_RETURN_OVERSHOOT_DP) + 1f) {
+            return compact;
+        }
+        return galleryFullscreenLandingTop(top, m);
+    }
 
     private boolean isGalleryInMinimumMagnet(float top, float minimumTop) {
         return top >= minimumTop - dp(32) && top < minimumTop + dp(32);
@@ -8875,6 +8885,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void snapGalleryToEdge(float target) {
         final float from = sheetMetrics.sheetTop;
         final boolean manualHeaderDrag = attachmentHeaderDragging && !galleryBodyDragCandidate;
+        final boolean compactReturn = galleryReturnStopsAtCompactEdge && !manualHeaderDrag
+                && Math.abs(target - getGalleryCompactTransitionTop(sheetMetrics)) <= .5f;
         final boolean automatic = (!manualHeaderDrag && (manualMediaTop < 0f || galleryListControlsHeight))
                 || target <= sheetMetrics.insetTop + .5f;
         stopMediaHeaderFling();
@@ -8888,11 +8900,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         galleryListControlsHeight = !manualHeaderDrag && automatic;
         galleryMinimumSnapBack = true;
         mediaHeaderFling = ValueAnimator.ofFloat(from, target);
-        mediaHeaderFling.setDuration(180);
-        mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        mediaHeaderFling.setDuration(compactReturn ? 240 : 180);
+        mediaHeaderFling.setInterpolator(compactReturn && from < target
+                ? new android.view.animation.OvershootInterpolator(1.25f)
+                : new android.view.animation.DecelerateInterpolator(1.5f));
         mediaHeaderFling.addUpdateListener(animation -> {
             if (currentAttachLayout == photoLayout && nextAttachLayout == null) {
-                setAttachmentHeaderTop((Float) animation.getAnimatedValue());
+                final float top = (Float) animation.getAnimatedValue();
+                setAttachmentHeaderTop(compactReturn
+                        ? Math.min(top, target + dp(GALLERY_COMPACT_RETURN_OVERSHOOT_DP)) : top);
             }
         });
         mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
@@ -8989,7 +9005,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && manualMediaTop < 0f && isOriGramGalleryDragTarget(layout.gridView)) {
             computeSheetMetrics();
             final float edge = sheetMetrics.sheetTop;
-            if (edge > sheetMetrics.insetTop + .5f && edge < getGalleryCompactTransitionTop(sheetMetrics) - .5f) {
+            if (edge > sheetMetrics.insetTop + .5f
+                    && Math.abs(edge - galleryReturnLandingTop(edge, sheetMetrics)) > .5f) {
                 final int generation = galleryFlingGeneration;
                 containerView.post(() -> {
                     if (generation != galleryFlingGeneration || !galleryReturnStopsAtCompactEdge
@@ -8998,7 +9015,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             || layout.gridView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
                     computeSheetMetrics();
                     final float current = sheetMetrics.sheetTop;
-                    final float landing = galleryFullscreenLandingTop(current, sheetMetrics);
+                    final float landing = galleryReturnLandingTop(current, sheetMetrics);
                     if (Math.abs(current - landing) > .5f) snapGalleryToEdge(landing);
                 });
             }
@@ -9213,10 +9230,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (layout != photoLayout || currentAttachLayout != photoLayout || !galleryReturnStopsAtCompactEdge) {
             return Integer.MAX_VALUE;
         }
-        // Allow this return gesture to traverse the whole fullscreen morph, but not
-        // to shrink the ordinary sheet further until the next gesture.
+        // Allow a small elastic travel beyond the compact stop. The same
+        // gesture still settles at the compact edge, never at a smaller height.
         return getGalleryFullscreenFirstRowLimit(listAdditionalTop)
-                + Math.round(getGalleryCompactTransitionTop(sheetMetrics) - sheetMetrics.insetTop);
+                + Math.round(getGalleryCompactTransitionTop(sheetMetrics) - sheetMetrics.insetTop)
+                + dp(GALLERY_COMPACT_RETURN_OVERSHOOT_DP);
     }
     private float mediaHeaderY, mediaHeaderStartX, mediaHeaderStartY;
 
@@ -9393,7 +9411,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_CANCEL:
                 final boolean handled = attachmentHeaderDragging;
                 // A native grid drag can change the automatic height without the header taking over.
-                // Cancel its pending fling only when the finger actually leaves inside the morph.
+                // Cancel its pending fling when the finger leaves inside the morph
+                // or in the elastic reserve past the compact stop.
                 final boolean nativeGalleryRelease = !handled && galleryBodyDragCandidate
                         && currentAttachLayout == photoLayout && photoLayout != null
                         && photoLayout.gridView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING;
@@ -9401,8 +9420,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && event.getActionMasked() == MotionEvent.ACTION_UP) {
                     computeSheetMetrics();
                     final float edge = sheetMetrics.sheetTop;
-                    final float landing = galleryFullscreenLandingTop(edge, sheetMetrics);
-                    if (landing != edge) {
+                    final float landing = galleryReturnLandingTop(edge, sheetMetrics);
+                    if (Math.abs(landing - edge) > .5f) {
                         if (nativeGalleryRelease) {
                             final MotionEvent cancel = MotionEvent.obtain(event);
                             cancel.setAction(MotionEvent.ACTION_CANCEL);
