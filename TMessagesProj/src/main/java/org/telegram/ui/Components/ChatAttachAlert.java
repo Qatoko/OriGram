@@ -4100,6 +4100,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (key == null || !isShowing() || isDismissed() || currentAttachLayout != photoLayout) return;
         final OriGramChatMediaDraft draft = oriGramChatMediaDrafts.remove(key);
         if (draft == null) return;
+        // A no-animation restore does not run the regular open-start callback.
+        sent = false;
         photoLayout.restoreOriGramGalleryDraft(draft.gallery);
         updateCountButton(0);
         if (!minimized) return;
