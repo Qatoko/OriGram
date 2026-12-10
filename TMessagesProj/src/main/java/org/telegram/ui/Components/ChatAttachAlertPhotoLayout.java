@@ -939,7 +939,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             private boolean startsAboveGrid(MotionEvent e) {
                 if (e.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
                 final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
-                if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
+                if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
                     final float y = e.getY() + getY() + ChatAttachAlertPhotoLayout.this.getY();
                     return y < metrics.headerRowTop + metrics.headerRowHeight;
                 }

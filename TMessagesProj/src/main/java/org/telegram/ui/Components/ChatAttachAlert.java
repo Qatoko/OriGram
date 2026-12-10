@@ -1887,6 +1887,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         layout.listPaddingBottom = getSafeInsetBottom();
                         layout.listKeyboardRoom = 0;
                     }
+                    // Keep enough gallery content below the window for the
+                    // fullscreen lift. The visible viewport is clipped in drawChild.
+                    final int fullscreenRoom = layout == photoLayout && usesUnifiedMediaSheet(layout)
+                            ? getMediaFullscreenRoom() : 0;
+                    if (layout == photoLayout && layout.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                        ((FrameLayout.LayoutParams) layout.getLayoutParams()).bottomMargin = -fullscreenRoom;
+                        layout.listPaddingBottom += fullscreenRoom;
+                    }
                     layout.onPreMeasure(widthSize, heightSize - resize);
                 }
                 ignoreLayout = false;
@@ -2089,13 +2097,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean unifiedMedia = usesUnifiedMediaSheet((AttachAlertLayout) child);
                     final boolean compact = isOriGramCompactAttachment(sheetMetrics);
                     if (sheetMetrics.switching || unifiedMedia || compact) {
-                        // Keep the chat and the shared header clear of scrolled media rows.
                         canvas.save();
-                        sheetChrome.clipToBody(canvas, sheetMetrics);
-                        if (unifiedMedia || compact) {
-                            canvas.clipRect(sheetMetrics.columnLeft,
-                                    sheetMetrics.headerRowTop + sheetMetrics.headerRowHeight,
-                                    sheetMetrics.columnRight, compact ? getHeight() - sheetMetrics.insetBottom : getHeight());
+                        if (unifiedMedia && child == photoLayout) {
+                            // At full height the photos continue behind the
+                            // header and status bar, as the map already does.
+                            final float contentTop = getMediaFullscreenContentTop(m);
+                            if (m.round >= 1f) sheetChrome.clipToBody(canvas, m);
+                            canvas.clipRect(m.columnLeft, contentTop, m.columnRight,
+                                    getHeight() - m.insetBottom);
+                        } else {
+                            sheetChrome.clipToBody(canvas, m);
+                            if (unifiedMedia || compact) {
+                                canvas.clipRect(m.columnLeft, m.headerRowTop + m.headerRowHeight,
+                                        m.columnRight, compact ? getHeight() - m.insetBottom : getHeight());
+                            }
                         }
                         final boolean result = super.drawChild(canvas, child, drawingTime);
                         canvas.restore();
@@ -2159,6 +2174,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean sharedHandle = hasSharedAttachmentHandle();
                     final float handle = sharedHandle ? 0f : 1f - halfShown;
                     sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), false);
+                    if (usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode) {
+                        // Explicit opaque backing even when the theme defines
+                        // a translucent dialog color or the grid is clipped.
+                        canvas.save();
+                        sheetChrome.clipToBody(canvas, m);
+                        navigationBarFillPaint.setColor(m.backgroundColor);
+                        canvas.drawRect(m.columnLeft, m.sheetTop, m.columnRight, m.containerHeight, navigationBarFillPaint);
+                        canvas.restore();
+                    }
                     final float statusFill = unifiedStatusBarFactor(m);
                     if (statusFill > 0f) {
                         unifiedStatusBarPaint.setColor(m.backgroundColor);
@@ -2171,6 +2195,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (currentAttachLayout != null && hasSharedAttachmentHandle()
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
                     sheetChrome.drawSharedHandle(canvas, sheetMetrics, getThemedColor(Theme.key_sheet_scrollUp), 1f);
+                }
+                // The gallery may occupy the entire display, but its system
+                // navigation strip is an opaque continuation of the sheet.
+                if (usesUnifiedMediaSheet(currentAttachLayout) && nextAttachLayout == null
+                        && (photoLayout == null || !photoLayout.cameraOpened)) {
+                    final AttachSheetMetrics m = sheetMetrics;
+                    final float top = Math.max(m.sheetTop, m.containerHeight - m.insetBottom);
+                    if (top < m.containerHeight) {
+                        navigationBarFillPaint.setColor(m.backgroundColor | 0xff000000);
+                        canvas.drawRect(m.columnLeft, top, m.columnRight, m.containerHeight, navigationBarFillPaint);
+                    }
                 }
                 drawEmojiPanelPlaceholder(canvas);
                 drawEmojiPanelNavigationBar(canvas);
@@ -7043,8 +7078,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // Square the corners as the header meets the status bar; restore them on the way down.
             m.round = Math.min(m.round, Math.max(0f, Math.min(1f, (m.sheetTop - m.insetTop) / dp(12f))));
         }
-        m.backgroundColor = sheetBackgroundColor;
-        m.backgroundOpaque = Color.alpha(sheetBackgroundColor) == 255 && !inBubbleMode;
+        m.backgroundColor = usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode
+                ? sheetBackgroundColor | 0xff000000 : sheetBackgroundColor;
+        m.backgroundOpaque = Color.alpha(m.backgroundColor) == 255 && !inBubbleMode;
         updateCompactBottomPanels(m);
         computeSheetPanels(m);
         if (m.commit(currentAttachLayout, nextAttachLayout)) {
@@ -7171,7 +7207,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         bottomFadeDrawable.setBounds(fadeBounds);
         // A map is a continuous backdrop under its cards and attachment tabs.
         final boolean locationBackdrop = currentAttachLayout == locationLayout && locationLayout != null;
-        bottomFadeDrawable.setAlpha(locationBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
+        final boolean galleryBackdrop = usesUnifiedMediaSheet(currentAttachLayout) && m.bottomPanel.isEmpty();
+        bottomFadeDrawable.setAlpha(locationBackdrop || galleryBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
         fadeHost.invalidate();
 
     }
@@ -7198,7 +7235,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     + (usesUnifiedMediaSheet(nextAttachLayout) ? mediaSheetOffset : 0));
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
-                setLayoutTranslationY(currentAttachLayout, mediaSheetOffset);
+                setLayoutTranslationY(currentAttachLayout, mediaSheetOffset
+                        - (currentAttachLayout == photoLayout ? getMediaFullscreenLift(m) : 0f));
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
@@ -7468,6 +7506,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     int getMediaSheetReserve(AttachAlertLayout layout) {
         // Only the grab-handle band remains reserved; no chat-header-sized gap.
         return usesUnifiedMediaSheet(layout) ? dp(12) : 0;
+    }
+
+    private int getMediaFullscreenRoom() {
+        return getSafeInsetTop() + getHeaderRowHeight() + dp(18);
+    }
+
+    private float getMediaFullscreenLift(AttachSheetMetrics m) {
+        return getMediaFullscreenRoom() * (1f - m.round);
+    }
+
+    private float getMediaFullscreenContentTop(AttachSheetMetrics m) {
+        return Math.max(0f, (m.headerRowTop + m.headerRowHeight) * m.round);
     }
 
     private float mediaSheetOffset;
@@ -8090,7 +8140,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final AttachSheetMetrics m = sheetMetrics;
         final ChatAttachAlertPhotoLayout layout = photoLayout;
         final RecyclerListView grid = layout != null ? layout.gridView : null;
-        boolean active = layout != null && grid != null && !inBubbleMode && m.backgroundOpaque && currentAttachLayout == layout
+        // A translated/clipped gallery cannot guarantee that every pixel
+        // in a rectangular background hole is actually drawn. Keep the
+        // sheet's own continuous opaque backing for OriGram's gallery.
+        boolean active = layout != null && grid != null && !usesUnifiedMediaSheet(layout)
+            && !inBubbleMode && m.backgroundOpaque && currentAttachLayout == layout
             && nextAttachLayout == null && !m.switching && layout.canGridDrawBackground()
             && layout.getVisibility() == View.VISIBLE && layout.getAlpha() == 1f && layout.getTranslationX() == 0
             && layout.getScaleX() == 1f && layout.getScaleY() == 1f
