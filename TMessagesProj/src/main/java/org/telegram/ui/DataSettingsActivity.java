@@ -150,8 +150,8 @@ public class DataSettingsActivity extends BaseFragment {
     private static final class GalleryCacheControls extends LinearLayout {
         private final TextView limitValue, clearValue;
         private final FrameLayout slider;
-        private final TextView minus, plus;
-        private final View fill;
+        private final CacheStepButton minus, plus;
+        private final LinearLayout strip, clear;
         private int index;
         private boolean dragging;
         private float downX, downY;
@@ -167,19 +167,41 @@ public class DataSettingsActivity extends BaseFragment {
             super(context);
             setOrientation(VERTICAL);
             setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(5), AndroidUtilities.dp(12), AndroidUtilities.dp(5));
-            int h = AndroidUtilities.dp(56);
-            LinearLayout strip = new LinearLayout(context);
+            int h = AndroidUtilities.dp(54);
+            strip = new LinearLayout(context);
+            strip.setOrientation(HORIZONTAL);
+            strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             strip.setGravity(Gravity.CENTER_VERTICAL);
             addView(strip, new LinearLayout.LayoutParams(-1, h));
-            minus = arrow(context, "‹");
-            plus = arrow(context, "›");
-            strip.addView(minus, new LinearLayout.LayoutParams(AndroidUtilities.dp(42), h));
-            slider = new FrameLayout(context);
-            slider.setClipToOutline(true);
+            minus = new CacheStepButton(context, -1);
+            plus = new CacheStepButton(context, 1);
+            strip.addView(minus, new LinearLayout.LayoutParams(AndroidUtilities.dp(42), -1));
+            slider = new FrameLayout(context) {
+                private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                private final android.graphics.RectF bounds = new android.graphics.RectF();
+                private final android.graphics.Path clip = new android.graphics.Path();
+
+                @Override protected void onDraw(android.graphics.Canvas canvas) {
+                    super.onDraw(canvas);
+                    float radius = AndroidUtilities.dp(16);
+                    bounds.set(0, 0, getWidth(), getHeight());
+                    paint.setColor(trackColor());
+                    canvas.drawRoundRect(bounds, radius, radius, paint);
+                    float progress = index / (float) (GALLERY_CACHE_LIMITS.length - 1);
+                    if (progress > 0) {
+                        clip.rewind();
+                        clip.addRoundRect(bounds, radius, radius, android.graphics.Path.Direction.CW);
+                        canvas.save();
+                        canvas.clipPath(clip);
+                        paint.setColor(org.telegram.ui.Components.OriGramSliderStyle.fillColor(surface(), accent()));
+                        canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
+                        canvas.restore();
+                    }
+                }
+            };
+            slider.setWillNotDraw(false);
             strip.addView(slider, new LinearLayout.LayoutParams(0, h, 1));
-            strip.addView(plus, new LinearLayout.LayoutParams(AndroidUtilities.dp(42), h));
-            fill = new View(context);
-            slider.addView(fill, new FrameLayout.LayoutParams(0, -1, Gravity.LEFT));
+            strip.addView(plus, new LinearLayout.LayoutParams(AndroidUtilities.dp(42), -1));
             LinearLayout labels = labels(context, galleryText("gallery_cache_title"));
             limitValue = value(context);
             labels.addView(limitValue, new LinearLayout.LayoutParams(-1, -2));
@@ -222,13 +244,14 @@ public class DataSettingsActivity extends BaseFragment {
             slider.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob) -> {
                 if (r-l != orr-ol) renderLimit();
             });
-            LinearLayout clear = labels(context, galleryText("gallery_cache_clear"));
+            clear = labels(context, galleryText("gallery_cache_clear"));
             clearValue = value(context);
             clear.addView(clearValue, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(-1, h);
             clearLp.topMargin = AndroidUtilities.dp(5);
             addView(clear, clearLp);
-            clear.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), surface(), accent()));
+            clear.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), trackColor(),
+                Theme.multAlpha(accent(), .20f)));
             clear.setClickable(true);
             clear.setFocusable(true);
             clear.setOnClickListener(v -> requestClear.run());
@@ -236,20 +259,66 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         private int surface() {
-            return androidx.core.graphics.ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite),
+            int color = Theme.getColor(Theme.key_windowBackgroundWhite);
+            if (color == Theme.getColor(Theme.key_dialogBackground)) {
+                color = Theme.getColor(Theme.key_windowBackgroundGray);
+            }
+            return color;
+        }
+
+        private int accent() { return Theme.getColor(Theme.key_featuredStickers_addButton); }
+
+        private int trackColor() {
+            return androidx.core.graphics.ColorUtils.blendARGB(surface(),
                 Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), .055f);
         }
 
-        private int accent() { return Theme.getColor(Theme.key_windowBackgroundWhiteBlueText); }
+        private int secondaryText() {
+            return androidx.core.graphics.ColorUtils.blendARGB(
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), surface(), .10f);
+        }
 
-        private TextView arrow(Context context, String text) {
-            TextView v = new TextView(context);
-            v.setText(text);
-            v.setTextSize(28);
-            v.setGravity(Gravity.CENTER);
-            v.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            v.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), surface(), accent()));
-            return v;
+        private final class CacheStepButton extends View {
+            private final android.graphics.Paint arrow = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path chevron = new android.graphics.Path();
+            private final int direction;
+
+            CacheStepButton(Context context, int direction) {
+                super(context);
+                this.direction = direction;
+                setMinimumHeight(AndroidUtilities.dp(54));
+                setFocusable(true);
+                setClickable(true);
+                setContentDescription(galleryText("gallery_cache_title") + (direction < 0 ? ": −" : ": +"));
+                arrow.setStyle(android.graphics.Paint.Style.STROKE);
+                arrow.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                arrow.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                arrow.setStrokeWidth(AndroidUtilities.dp(2));
+                updateColors();
+            }
+
+            void updateColors() {
+                arrow.setColor(accent());
+                android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+                shape.setColor(surface());
+                shape.setCornerRadius(AndroidUtilities.dp(16));
+                android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+                mask.setColor(0xFFFFFFFF);
+                mask.setCornerRadius(AndroidUtilities.dp(16));
+                setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
+                invalidate();
+            }
+
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                chevron.rewind();
+                chevron.moveTo(cx - direction * AndroidUtilities.dp(3), cy - AndroidUtilities.dp(5));
+                chevron.lineTo(cx + direction * AndroidUtilities.dp(2), cy);
+                chevron.lineTo(cx - direction * AndroidUtilities.dp(3), cy + AndroidUtilities.dp(5));
+                canvas.drawPath(chevron, arrow);
+            }
         }
 
         private LinearLayout labels(Context context, String title) {
@@ -269,8 +338,8 @@ public class DataSettingsActivity extends BaseFragment {
         private TextView value(Context context) {
             TextView v = new TextView(context);
             v.setGravity(Gravity.CENTER);
-            v.setTextSize(12);
-            v.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            v.setTextSize(13);
+            v.setTextColor(secondaryText());
             v.setSingleLine(true);
             v.setEllipsize(TextUtils.TruncateAt.END);
             return v;
@@ -313,13 +382,12 @@ public class DataSettingsActivity extends BaseFragment {
             String label = galleryLimitLabel(GALLERY_CACHE_LIMITS[index]);
             limitValue.setText(label);
             slider.setContentDescription(galleryText("gallery_cache_title") + ", " + label);
-            slider.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), surface()));
-            fill.setBackgroundColor(org.telegram.ui.Components.OriGramSliderStyle.fillColor(surface(), accent()));
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) fill.getLayoutParams();
-            int width = Math.round(slider.getWidth() * index / (float) (GALLERY_CACHE_LIMITS.length - 1));
-            if (lp.width != width) { lp.width = width; fill.setLayoutParams(lp); }
-            minus.setAlpha(index == 0 ? .4f : 1f);
-            plus.setAlpha(index == GALLERY_CACHE_LIMITS.length - 1 ? .4f : 1f);
+            strip.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), surface()));
+            minus.updateColors();
+            plus.updateColors();
+            limitValue.setTextColor(secondaryText());
+            clearValue.setTextColor(secondaryText());
+            slider.invalidate();
         }
 
         private void refreshStats() {
