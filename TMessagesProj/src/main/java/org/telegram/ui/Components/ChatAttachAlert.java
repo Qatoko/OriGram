@@ -1462,8 +1462,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 updateHeaderOwner(nextAttachLayout != null ? nextAttachLayout : currentAttachLayout);
             }
             if ((oldAlpha < 0.5f) != (alpha < 0.5f) || alpha == 0) {
-                // the title of the pinned state from the middle of the pin on, the owner's at its end
-                applyHeaderSpec(true);
+                // The gallery's title already follows its geometric fullscreen
+                // transition. Do not start a sliding title on an automatic scroll.
+                applyHeaderSpec(!(isFullscreenGalleryOwner() && manualMediaTop < 0f
+                        && keyboardPinList == null && !isKeyboardUp() && !isKeyboardAnimating()));
             }
             if (containerView != null) {
                 containerView.invalidate();
@@ -7130,6 +7132,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.backgroundColor = usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode
                 ? sheetBackgroundColor | 0xff000000 : sheetBackgroundColor;
         m.backgroundOpaque = Color.alpha(m.backgroundColor) == 255 && !inBubbleMode;
+        if (isFullscreenGalleryOwner() && manualMediaTop < 0f && keyboardPinList == null
+                && appliedSpecOwner == photoLayout && !isKeyboardUp() && !isKeyboardAnimating()) {
+            syncGalleryPin(galleryFullscreenProgress(m));
+            m.pin = header.getAlpha();
+        }
         updateCompactBottomPanels(m);
         m.put(compactBottomPanelOffset);
         computeSheetPanels(m);
@@ -8121,7 +8128,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (appliedSpecOwner == photoLayout) applyHeaderSpec(false);
         }
         if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
-            syncManualGalleryPin(full);
+            syncGalleryPin(full);
         }
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
@@ -8287,10 +8294,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * Decided again when the item moves (updateLayout) and when the header offset changes (the pre-draw); not while the
      * layouts are switched: the switch hides the header and the next layout decides once it is shown.
      */
-    private void syncManualGalleryPin(float full) {
+    private void syncGalleryPin(float full) {
         if (header == null) return;
-        // Scroll callbacks must not start another pin animation while a
-        // manually positioned sheet is being dragged or coasting.
+        // Both the automatic list-driven expansion and a manually sized
+        // gallery use the actual sheet edge, not a second timed animation.
         if (actionBarAnimation != null) {
             final AnimatorSet old = actionBarAnimation;
             actionBarAnimation = null;
@@ -8315,8 +8322,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         pinTestHeaderOffset = getSheetHeaderOffset();
-        if (isFullscreenGalleryOwner() && manualMediaTop >= 0f && keyboardPinList == null) {
-            // The pre-draw geometry applies the pin from the actual sheet edge.
+        if (isFullscreenGalleryOwner() && keyboardPinList == null
+                && (manualMediaTop >= 0f || !isKeyboardUp() && !isKeyboardAnimating())) {
+            // The first row moves the automatic sheet. The same geometry
+            // owns the header pin and tabs; a legacy timed pin races that scroll.
             return;
         }
         // a pinning move of the keyboard pins the sheet from its start (see updateKeyboardPin)

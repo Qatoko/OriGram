@@ -1049,9 +1049,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
                 parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, true, dy);
                 if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
-                    // In the draggable gallery the thumb follows the sheet, not
-                    // the legacy list's pinned/unpinned threshold.
-                    updateSheetFastScroll(parentAlert.getSheetMetrics());
+                    // The pre-draw updates the thumb after computing the NEW
+                    // sheet edge. The scroll callback still has the old metrics.
                 } else if (adapter.getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT) {
                     if (parentPinnedToTop != parentAlert.pinnedToTop) {
                         parentPinnedToTop = parentAlert.pinnedToTop;
