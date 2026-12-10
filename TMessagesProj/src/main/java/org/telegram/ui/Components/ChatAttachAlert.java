@@ -4668,16 +4668,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final ChatActivityEnterView input = getOriGramChatInput();
         if (input != null) input.closeKeyboard();
 
-        // Minimizing keeps the actual album and its RecyclerView alive.
-        // Do not scrollToPositionWithOffset or re-anchor the grid here:
-        // changing its layout while translating the sheet can expose only
-        // a clipped part of the album and fight the opening animation.
-        if (manualGalleryAnchorTop < 0f) {
-            updateLayout(photoLayout, false, 0);
-            manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
-        }
+        // The hidden list may still contain the large automatic opening
+        // spacer. Retaining its old anchor translates the entire viewport
+        // upwards when reopening, leaving an empty band below its last
+        // laid-out row. Normalize only that spacer while still hidden.
+        // A scrolled album already has a natural edge at the upper stop.
+        updateLayout(photoLayout, false, 0);
+        computeSheetMetrics();
         final float from = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
         final float target = getGalleryNativeOpeningTop(sheetMetrics);
+        final float natural = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
+        final int spacer = Math.max(0, Math.round(natural - sheetMetrics.insetTop));
+        if (spacer > 0 && photoLayout.gridView.findViewHolderForAdapterPosition(0) != null) {
+            photoLayout.gridView.scrollBy(0, spacer);
+            updateLayout(photoLayout, false, 0);
+        }
+        manualGalleryAnchorTop = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
         galleryListControlsHeight = true;
         manualMediaTop = from;
         photoLayout.setVisibility(View.VISIBLE);
