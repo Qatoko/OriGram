@@ -36,7 +36,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final LinearLayout download;
     private final TextView title, updateButton, newerButton, status, percent, cancelButton;
     private final TextView amount, speed, remaining;
-    private final LinearLayout progressTop, progressBottom;
+    private final LinearLayout progressBottom;
+    private boolean showDownloadPercent;
     private final UpdateProgressRing ring;
     private final ImageView downloadIcon;
 
@@ -69,6 +70,17 @@ public final class OriGramUpdateSheet extends BottomSheet {
         ring = new UpdateProgressRing(context);
         iconContainer.addView(ring, new FrameLayout.LayoutParams(-1, -1));
         iconContainer.addView(downloadIcon, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
+        percent = metric("0%", false, true);
+        percent.setGravity(Gravity.CENTER);
+        percent.setTextSize(22);
+        percent.setTextColor(color(Theme.key_windowBackgroundWhiteValueText));
+        percent.setPadding(dp(2), 0, dp(2), 0);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            percent.setAutoSizeTextTypeUniformWithConfiguration(14, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
+        percent.setVisibility(View.INVISIBLE);
+        percent.setAlpha(0f);
+        iconContainer.addView(percent, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
         content.addView(iconContainer, LayoutHelper.createLinear(68, 68, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 8));
         title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
@@ -115,25 +127,18 @@ public final class OriGramUpdateSheet extends BottomSheet {
 
         amount = metric("—", false, false);
         amount.setGravity(Gravity.CENTER);
-        amount.setTextSize(14);
-        percent = metric("0%", false, true);
-        percent.setGravity(Gravity.CENTER);
-        percent.setTextSize(28);
-        percent.setTextColor(color(Theme.key_windowBackgroundWhiteValueText));
-        progressTop = new LinearLayout(context);
-        progressTop.setOrientation(LinearLayout.VERTICAL);
-        progressTop.setGravity(Gravity.CENTER_HORIZONTAL);
-        progressTop.addView(percent, LayoutHelper.createLinear(-1, -2));
-        progressTop.addView(amount, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 3, 0, 0));
-        FrameLayout progressHeader = new FrameLayout(context);
-        progressHeader.addView(progressTop, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
-        progressHeader.addView(status, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        download.addView(progressHeader, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 0));
-
         speed = metric("—", false, false);
         remaining = metric("—", true, false);
-        progressBottom = metricRow(speed, remaining);
-        download.addView(progressBottom, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 12, 0, 0));
+        fitMetric(amount);
+        fitMetric(speed);
+        fitMetric(remaining);
+        progressBottom = metricRow(speed, amount, remaining);
+        // Keep status and metrics in the same compact row so switching
+        // between connection and download states does not jump in height.
+        FrameLayout progressHeader = new FrameLayout(context);
+        progressHeader.addView(progressBottom, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        progressHeader.addView(status, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        download.addView(progressHeader, LayoutHelper.createLinear(-1, 24));
         download.setPadding(0, 0, 0, dp(12));
         cancelButton = button(text(R.string.Cancel), false);
         cancelButton.setVisibility(View.GONE);
@@ -182,12 +187,21 @@ public final class OriGramUpdateSheet extends BottomSheet {
         return view;
     }
 
-    private LinearLayout metricRow(TextView left, TextView right) {
+    private void fitMetric(TextView view) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            view.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
+    }
+
+    private LinearLayout metricRow(TextView left, TextView center, TextView right) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(metricSide(left, false), new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(metricSide(right, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(metricSide(left, false), new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout.LayoutParams centerParams = new LinearLayout.LayoutParams(0, -1, 1.65f);
+        centerParams.leftMargin = centerParams.rightMargin = dp(4);
+        row.addView(center, centerParams);
+        row.addView(metricSide(right, true), new LinearLayout.LayoutParams(0, -1, 1f));
         return row;
     }
 
@@ -222,7 +236,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(15), dp(15));
         iconParams.rightMargin = dp(4);
         side.addView(icon, iconParams);
-        side.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        // A wrap-content value is measured against the remaining width
+        // of its column, keeping the icon adjacent to the text at both ends.
+        side.addView(value, new LinearLayout.LayoutParams(-2, -1));
         return side;
     }
 
@@ -308,7 +324,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
         if (wasDownloading) {
             // The file is ready, not merely reporting 100% transferred.
             percent.setText("100%");
-            progressTop.setVisibility(View.VISIBLE);
+            showDownloadPercent = true;
+            ring.updateIconColor();
+            progressBottom.setVisibility(View.VISIBLE);
             status.setVisibility(View.INVISIBLE);
         }
         ring.finish(() -> {
@@ -340,7 +358,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
         boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
         status.setText(value);
         status.setVisibility(downloading || TextUtils.isEmpty(value) ? View.INVISIBLE : View.VISIBLE);
-        progressTop.setVisibility(downloading ? View.VISIBLE : View.INVISIBLE);
+        showDownloadPercent = downloading;
+        ring.updateIconColor();
         progressBottom.setVisibility(downloading ? View.VISIBLE : View.INVISIBLE);
         if (!downloading) {
             speed.setText("—");
@@ -407,6 +426,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
             resetProgress();
             active = completed = false;
             completion = 0f;
+            showDownloadPercent = false;
             updateIconColor();
             invalidate();
         }
@@ -499,7 +519,15 @@ public final class OriGramUpdateSheet extends BottomSheet {
         private void updateIconColor() {
             final int accent = color(Theme.key_windowBackgroundWhiteValueText);
             final int background = color(Theme.key_windowBackgroundGray);
-            downloadIcon.setColorFilter(ColorUtils.blendARGB(accent, background, completion), PorterDuff.Mode.SRC_IN);
+            final int foreground = ColorUtils.blendARGB(accent, background, completion);
+            downloadIcon.setColorFilter(foreground, PorterDuff.Mode.SRC_IN);
+            percent.setTextColor(foreground);
+            // At 100% the number crossfades back into the download icon
+            // during the existing accent/background color inversion.
+            final float numberAlpha = showDownloadPercent ? 1f - completion : 0f;
+            percent.setAlpha(numberAlpha);
+            percent.setVisibility(numberAlpha > 0f ? View.VISIBLE : View.INVISIBLE);
+            downloadIcon.setAlpha(1f - numberAlpha);
         }
 
         @Override
