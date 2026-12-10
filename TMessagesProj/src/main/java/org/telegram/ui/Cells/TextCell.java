@@ -62,6 +62,16 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private ImageView valueImageView;
     public int leftPadding;
     private boolean needDivider;
+    private boolean centeredTitle;
+
+    /** Opt-in for a plain, full-width action row without icons or values. */
+    public void setCenteredTitle(boolean centered) {
+        if (centeredTitle == centered) return;
+        centeredTitle = centered;
+        textView.setGravity(centered ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        textView.requestLayout();
+        requestLayout();
+    }
     public int offsetFromImage = 71;
     public int heightDp = 50;
     public int imageLeft = 21;
@@ -205,6 +215,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(71 + leftPadding) - valueWidth), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
             subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding) - valueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
+        if (centeredTitle) {
+            textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(2 * leftPadding)), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+        }
         if (imageView.getVisibility() == VISIBLE) {
             imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
         }
@@ -264,7 +278,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueSpoilersTextView.getMeasuredWidth() - dp(leftPadding - 6);
         valueSpoilersTextView.layout(viewLeft, viewTop, viewLeft + valueSpoilersTextView.getMeasuredWidth(), viewTop + valueSpoilersTextView.getMeasuredHeight());
 
-        if (LocaleController.isRTL) {
+        if (centeredTitle) {
+            viewLeft = (width - textView.getMeasuredWidth()) / 2;
+        } else if (LocaleController.isRTL) {
             viewLeft = getMeasuredWidth() - textView.getMeasuredWidth() - dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
         } else {
             viewLeft = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);

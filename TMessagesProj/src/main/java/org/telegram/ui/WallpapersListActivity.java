@@ -1982,6 +1982,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             switch (holder.getItemViewType()) {
                 case 0: {
                     TextCell textCell = (TextCell) holder.itemView;
+                    textCell.setCenteredTitle(position == resetRow);
                     if (position == uploadImageRow) {
                         textCell.setTextAndIcon(LocaleController.getString(R.string.SelectFromGallery), R.drawable.msg_photos, true);
                     } else if (position == setColorRow) {
@@ -1997,6 +1998,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 }
                 case 3: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
+                    cell.setTextGravity(position == resetInfoRow ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
                     if (position == resetInfoRow) {
                         cell.setText(LocaleController.getString(R.string.ResetChatBackgroundsInfo));
                     } else if (position == galleryHintRow) {
