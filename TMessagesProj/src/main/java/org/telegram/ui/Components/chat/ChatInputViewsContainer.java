@@ -5,6 +5,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -15,6 +17,7 @@ import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 
@@ -267,29 +270,44 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private float oriGramMediaBumpProgress;
     private boolean oriGramMediaBumpShown;
     private ValueAnimator oriGramMediaBumpAnimator;
-    private View oriGramMediaBumpSlideForeground;
+    private TextView oriGramMediaBumpSlideForeground;
     private final RectF oriGramMediaBumpSlideBounds = new RectF();
+    private final Paint oriGramMediaBumpTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** The dialog's chip is normally interactive in its own window. While the chat slides,
-     *  render it here so it inherits the very same canvas transform and clipping as the glass. */
-    public void setOriGramMediaBumpSlideForeground(View foreground) {
-        if (oriGramMediaBumpSlideForeground == foreground && foreground == null) return;
+    /** Render the chip's visual content on the same canvas as the input island,
+     * independently of the dialog view's visibility and hardware display list. */
+    public void setOriGramMediaBumpSlideForeground(TextView foreground) {
+        if (oriGramMediaBumpSlideForeground == foreground) return;
         oriGramMediaBumpSlideForeground = foreground;
         invalidate();
     }
 
     private void drawOriGramMediaBumpSlideForeground(Canvas canvas, float progress) {
-        final View chip = oriGramMediaBumpSlideForeground;
-        if (chip == null || progress <= .35f || chip.getWidth() <= 0 || chip.getHeight() <= 0
+        final TextView chip = oriGramMediaBumpSlideForeground;
+        if (chip == null || progress <= .35f
                 || !getOriGramMediaBumpAnchor(oriGramMediaBumpSlideBounds)) return;
-        final float left = oriGramMediaBumpSlideBounds.centerX() - chip.getWidth() / 2f;
-        final float top = oriGramMediaBumpSlideBounds.top - dp(16) * progress - chip.getHeight() / 2f;
+        final int width = chip.getWidth() > 0 ? chip.getWidth() : dp(58);
+        final int height = chip.getHeight() > 0 ? chip.getHeight() : dp(28);
+        final float left = oriGramMediaBumpSlideBounds.centerX() - width / 2f;
+        final float top = oriGramMediaBumpSlideBounds.top - dp(16) * progress - height / 2f;
         final int save = canvas.save();
         canvas.translate(left, top);
         final int alpha = Math.round(255f * Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
-        if (alpha < 255) canvas.saveLayerAlpha(0, 0, chip.getWidth(), chip.getHeight(), alpha);
-        // Direct draw, not drawChild: the dialog copy is invisible while this canvas owns it.
-        chip.draw(canvas);
+        if (alpha < 255) canvas.saveLayerAlpha(0, 0, width, height, alpha);
+        final Drawable icon = chip.getCompoundDrawables()[1];
+        if (icon != null) {
+            final Rect bounds = icon.getBounds();
+            final int iconSave = canvas.save();
+            canvas.translate((width - bounds.width()) / 2f - bounds.left, chip.getPaddingTop() - bounds.top);
+            icon.draw(canvas);
+            canvas.restoreToCount(iconSave);
+        }
+        oriGramMediaBumpTextPaint.set(chip.getPaint());
+        oriGramMediaBumpTextPaint.setColor(chip.getCurrentTextColor());
+        oriGramMediaBumpTextPaint.setTextAlign(Paint.Align.CENTER);
+        final float baseline = chip.getBaseline() >= 0 ? chip.getBaseline()
+                : height - chip.getPaddingBottom() - oriGramMediaBumpTextPaint.descent();
+        canvas.drawText(chip.getText().toString(), width / 2f, baseline, oriGramMediaBumpTextPaint);
         canvas.restoreToCount(save);
     }
 
