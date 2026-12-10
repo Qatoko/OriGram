@@ -2112,9 +2112,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             }
                         }
                         final boolean result = super.drawChild(canvas, child, drawingTime);
-                        if (child == photoLayout && isFullscreenGalleryOwner() && !photoLayout.cameraOpened) {
-                            drawGalleryTopScrim(canvas, m);
-                        }
                         canvas.restore();
                         return result;
                     }
@@ -2614,7 +2611,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // a fade is the sheet's content fading: inside its body, never over the dim
                 canvas.save();
                 canvas.translate(-getLeft(), -getTop());
-                sheetChrome.clipToBody(canvas, sheetMetrics);
+                // The native header fade follows the fullscreen gallery into
+                // the status bar rather than being clipped at the safe inset.
+                final float fadeTop = sheetMetrics.sheetTop * (1f - gallerySystemBarProgress(sheetMetrics));
+                sheetChrome.clipToBody(canvas, sheetMetrics, fadeTop);
                 canvas.translate(getLeft(), getTop());
                 topFadeDrawable.draw(canvas);
                 bottomFadeDrawable.draw(canvas);
@@ -7203,8 +7203,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (usesUnifiedMediaSheet(headerOwner)) {
             m.topFadeBottom = Math.max(noPanelBottom, m.topFadeBottom);
         }
-        m.topFadeAlpha = headerOwner.disableTopFade() || usesUnifiedMediaSheet(headerOwner)
-                || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
+        if (headerOwner == photoLayout && isFullscreenGalleryOwner()) {
+            m.topFadeAlpha = photoLayout.cameraOpened ? 0f : galleryFullscreenProgress(m);
+        } else {
+            m.topFadeAlpha = headerOwner.disableTopFade() || usesUnifiedMediaSheet(headerOwner)
+                    || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
+        }
         m.bottomFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
         m.bottomFadeAlpha = m.bottomPanelAlpha * bottomWeight;
         if (isOriGramCompactAttachment(m)) {
@@ -7255,7 +7259,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final int dx = fadeHost.getLeft(), dy = fadeHost.getTop();
-        fadeBounds.set(m.columnLeft, (int) Math.max(m.sheetTop, 0), m.columnRight, (int) Math.ceil(m.topFadeBottom));
+        final float topFadeStart = m.sheetTop * (1f - gallerySystemBarProgress(m));
+        fadeBounds.set(m.columnLeft, (int) Math.max(topFadeStart, 0), m.columnRight, (int) Math.ceil(m.topFadeBottom));
         fadeBounds.offset(-dx, -dy);
         topFadeDrawable.setBounds(fadeBounds);
         topFadeDrawable.setAlpha((int) (255 * m.topFadeAlpha));
@@ -7524,26 +7529,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return readHeaderRowHeight();
     }
 
-    private final Paint galleryTopScrimPaint = new Paint();
-    private final Shader galleryTopScrim = new LinearGradient(0f, 0f, 0f, 1f,
-            new int[]{0x99000000, 0x66000000, 0x22000000, Color.TRANSPARENT},
-            new float[]{0f, .35f, .72f, 1f}, Shader.TileMode.CLAMP);
-
-    private void drawGalleryTopScrim(Canvas canvas, AttachSheetMetrics m) {
-        final float progress = galleryFullscreenProgress(m);
-        if (progress <= 0f) return;
-        final float top = m.sheetTop * (1f - gallerySystemBarProgress(m));
-        final float bottom = m.headerRowTop + m.headerRowHeight + dp(24);
-        if (bottom <= top) return;
-        galleryTopScrimPaint.setShader(galleryTopScrim);
-        galleryTopScrimPaint.setAlpha(Math.round(255f * progress));
-        canvas.save();
-        canvas.translate(0f, top);
-        canvas.scale(1f, bottom - top);
-        canvas.drawRect(m.columnLeft, 0f, m.columnRight, 1f, galleryTopScrimPaint);
-        canvas.restore();
-    }
-
     private final Paint unifiedStatusBarPaint = new Paint();
     private Boolean unifiedStatusBarLight;
 
@@ -7567,7 +7552,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             unifiedStatusBarLight = null;
             return;
         }
-        final boolean light = gallerySystemBarProgress(sheetMetrics) >= 0.5f ? false
+        final boolean light = gallerySystemBarProgress(sheetMetrics) >= 0.5f
+                ? ColorUtils.calculateLuminance(sheetMetrics.backgroundColor) > 0.7f
                 : unifiedStatusBarFactor(sheetMetrics) >= 0.5f
                 ? ColorUtils.calculateLuminance(sheetMetrics.backgroundColor) > 0.7f
                 : baseFragment != null && baseFragment.isLightStatusBar();
