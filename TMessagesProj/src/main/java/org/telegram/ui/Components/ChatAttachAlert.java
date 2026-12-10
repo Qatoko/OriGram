@@ -4105,8 +4105,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         computeSheetMetrics();
         final boolean collapsed = oriGramAttachmentMinimized || oriGramGalleryMinimizing || oriGramRestoringChatDraft;
         final OriGramChatMediaDraft draft = new OriGramChatMediaDraft();
-        draft.top = collapsed ? oriGramMinimizedRestoreTop : sheetMetrics.sheetTop;
-        draft.automatic = collapsed ? oriGramMinimizedRestoreAutomatic : isGalleryHeightAutomatic(photoLayout);
+        draft.top = collapsed ? oriGramMinimizedRestoreTop : getGalleryRestorableTop(sheetMetrics.sheetTop, sheetMetrics);
+        draft.automatic = collapsed ? oriGramMinimizedRestoreAutomatic
+                : getGalleryRestorableAutomatic(draft.top, sheetMetrics);
         if (!collapsed && currentAttachLayout == photoLayout) {
             photoLayout.gridView.stopScroll();
             photoLayout.rememberOriGramGalleryPosition();
@@ -4145,7 +4146,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 oriGramRestoringChatDraft = false;
                 computeSheetMetrics();
                 oriGramMinimizedRestoreTop = draft.top < 0f ? getGalleryNativeOpeningTop(sheetMetrics)
-                        : clampManualTop(draft.top, sheetMetrics, false);
+                        : getGalleryRestorableTop(draft.top, sheetMetrics);
                 manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
                 manualMediaTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
                 galleryListControlsHeight = draft.automatic;
@@ -4257,9 +4258,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramAttachmentMinimized || !canMinimizeOriGramGallery()
                 || photoLayout.getSelectedItemsCount() <= 0) return false;
         computeSheetMetrics();
-        // Back has no header drag to supply the saved height and mode.
-        final float previousTop = sheetMetrics.sheetTop;
-        oriGramHeaderGestureStartAutomatic = isGalleryHeightAutomatic(photoLayout);
+        // Capture the intended landing before cancelling its animation. The
+        // currently drawn edge can still be in the non-resting fullscreen morph.
+        final float previousTop = getGalleryRestorableTop(sheetMetrics.sheetTop, sheetMetrics);
+        oriGramHeaderGestureStartAutomatic = getGalleryRestorableAutomatic(previousTop, sheetMetrics);
         stopMediaHeaderFling();
         cancelGalleryListFling();
         releaseMediaHeaderDrag();
@@ -4277,8 +4279,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Keep the actual release edge, including the overshoot below the
         // minimum. Do not clamp it back to the minimum before the exit.
         final float from = sheetMetrics.sheetTop;
-        oriGramMinimizedRestoreTop = clampManualTop(previousTop, sheetMetrics, false);
-        oriGramMinimizedRestoreAutomatic = oriGramHeaderGestureStartAutomatic;
+        oriGramMinimizedRestoreTop = getGalleryRestorableTop(previousTop, sheetMetrics);
+        oriGramMinimizedRestoreAutomatic = oriGramHeaderGestureStartAutomatic
+                || isFullscreenGalleryOwner() && oriGramMinimizedRestoreTop <= sheetMetrics.insetTop + .5f;
         stopMediaHeaderFling();
         cancelGalleryListFling();
         finishOriGramChatKeyboard(true);
@@ -4435,9 +4438,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         computeSheetMetrics();
         final float from = Math.max(sheetMetrics.containerHeight, clampManualTop(Float.MAX_VALUE, sheetMetrics, false));
         final float target = oriGramMinimizedRestoreTop >= 0f
-                ? clampManualTop(oriGramMinimizedRestoreTop, sheetMetrics, false)
+                ? getGalleryRestorableTop(oriGramMinimizedRestoreTop, sheetMetrics)
                 : getGalleryNativeOpeningTop(sheetMetrics);
-        final boolean automatic = oriGramMinimizedRestoreAutomatic;
+        final boolean automatic = oriGramMinimizedRestoreAutomatic
+                || isFullscreenGalleryOwner() && target <= sheetMetrics.insetTop + .5f;
         oriGramMinimizedRestoreTop = -1f;
         final float natural = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
         if (automatic && photoLayout.gridView.findViewHolderForAdapterPosition(0) != null) {
@@ -8984,7 +8988,28 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean galleryMinimumSnapBack;
+    private float galleryPendingLandingTop = -1f;
+    private boolean galleryPendingLandingAutomatic;
     private static final int GALLERY_COMPACT_RETURN_OVERSHOOT_DP = 12;
+
+    // A draft may preserve any ordinary height, but never a frame inside
+    // the fullscreen morph or the elastic return past its compact edge.
+    private float getGalleryRestorableTop(float top, AttachSheetMetrics m) {
+        if (isFullscreenGalleryOwner() && galleryPendingLandingTop >= 0f && mediaHeaderFling != null) {
+            top = galleryPendingLandingTop;
+        }
+        return galleryReturnLandingTop(clampManualTop(top, m, false), m);
+    }
+
+    private boolean getGalleryRestorableAutomatic(float top, AttachSheetMetrics m) {
+        if (isFullscreenGalleryOwner()) {
+            if (top <= m.insetTop + .5f) return true;
+            if (galleryPendingLandingTop >= 0f && mediaHeaderFling != null) {
+                return galleryPendingLandingAutomatic;
+            }
+        }
+        return isGalleryHeightAutomatic(photoLayout);
+    }
 
     private float galleryReturnLandingTop(float top, AttachSheetMetrics m) {
         final float compact = getGalleryCompactTransitionTop(m);
@@ -9026,6 +9051,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Fullscreen hands control back to the list only after the landing.
         galleryListControlsHeight = !manualHeaderDrag && automatic;
         galleryMinimumSnapBack = true;
+        galleryPendingLandingTop = target;
+        galleryPendingLandingAutomatic = automatic;
         mediaHeaderFling = ValueAnimator.ofFloat(from, target);
         mediaHeaderFling.setDuration(compactReturn ? 240 : 180);
         mediaHeaderFling.setInterpolator(compactReturn && from < target
@@ -9042,6 +9069,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override public void onAnimationEnd(Animator animation) {
                 if (mediaHeaderFling != animation) return;
                 mediaHeaderFling = null;
+                galleryPendingLandingTop = -1f;
                 galleryMinimumSnapBack = false;
                 finishOriGramGalleryRestore(target, automatic);
             }
@@ -9092,6 +9120,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void stopMediaHeaderFling() {
         oriGramGalleryMinimizing = false;
         oriGramGalleryExpanding = false;
+        galleryPendingLandingTop = -1f;
         if (mediaHeaderFling != null) {
             final ValueAnimator old = mediaHeaderFling;
             mediaHeaderFling = null;
@@ -9452,9 +9481,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         || currentAttachLayout == locationLayout && locationLayout.isSheetResizeRegion(
                                 event.getX() - locationLayout.getX(), event.getY() - locationLayout.getY()));
                 if (attachmentHeaderCandidate) {
+                    oriGramHeaderGestureStartTop = currentAttachLayout == photoLayout
+                            ? getGalleryRestorableTop(m.sheetTop, m) : m.sheetTop;
+                    oriGramHeaderGestureStartAutomatic = currentAttachLayout == photoLayout
+                            && getGalleryRestorableAutomatic(oriGramHeaderGestureStartTop, m);
                     stopMediaHeaderFling();
-                    oriGramHeaderGestureStartTop = m.sheetTop;
-                    oriGramHeaderGestureStartAutomatic = currentAttachLayout == photoLayout && isGalleryHeightAutomatic(photoLayout);
                     mediaHeaderStartX = event.getRawX();
                     mediaHeaderY = mediaHeaderStartY = event.getRawY();
                     mediaHeaderVelocity = VelocityTracker.obtain();
@@ -9493,7 +9524,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             mediaHeaderY = event.getRawY();
                             return false;
                         }
-                        oriGramHeaderGestureStartTop = sheetMetrics.sheetTop;
+                        oriGramHeaderGestureStartTop = getGalleryRestorableTop(sheetMetrics.sheetTop, sheetMetrics);
                         oriGramHeaderGestureStartAutomatic = true;
                         galleryListControlsHeight = true;
                     } else {
