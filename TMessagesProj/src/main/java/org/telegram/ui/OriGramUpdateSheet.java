@@ -1,6 +1,10 @@
 package org.telegram.ui;
 
 import android.animation.ValueAnimator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
+
+import androidx.core.graphics.ColorUtils;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -34,6 +38,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final TextView amount, speed, remaining;
     private final LinearLayout progressTop, progressBottom;
     private final UpdateProgressRing ring;
+    private final ImageView downloadIcon;
 
     private static int dp(float value) {
         return AndroidUtilities.dp(value);
@@ -58,11 +63,12 @@ public final class OriGramUpdateSheet extends BottomSheet {
         content.setPadding(dp(20), dp(12), dp(20), 0);
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
-        ImageView icon = createSheetIcon(context, resources, R.drawable.msg_download);
+        downloadIcon = createSheetIcon(context, resources, R.drawable.msg_download);
+        downloadIcon.setBackground(null);
         FrameLayout iconContainer = new FrameLayout(context);
-        iconContainer.addView(icon, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
         ring = new UpdateProgressRing(context);
         iconContainer.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+        iconContainer.addView(downloadIcon, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
         content.addView(iconContainer, LayoutHelper.createLinear(68, 68, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 8));
         title = label(text(R.string.OriGramUpdateTitle), 21, Theme.key_dialogTextBlack, true);
         title.setGravity(Gravity.CENTER);
@@ -108,18 +114,27 @@ public final class OriGramUpdateSheet extends BottomSheet {
         status.setEllipsize(TextUtils.TruncateAt.END);
 
         amount = metric("—", false, false);
-        percent = metric("0%", true, true);
-        progressTop = metricRow(amount, percent);
+        amount.setGravity(Gravity.CENTER);
+        amount.setTextSize(14);
+        percent = metric("0%", false, true);
+        percent.setGravity(Gravity.CENTER);
+        percent.setTextSize(28);
+        percent.setTextColor(color(Theme.key_windowBackgroundWhiteValueText));
+        progressTop = new LinearLayout(context);
+        progressTop.setOrientation(LinearLayout.VERTICAL);
+        progressTop.setGravity(Gravity.CENTER_HORIZONTAL);
+        progressTop.addView(percent, LayoutHelper.createLinear(-1, -2));
+        progressTop.addView(amount, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 3, 0, 0));
         FrameLayout progressHeader = new FrameLayout(context);
         progressHeader.addView(progressTop, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         progressHeader.addView(status, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        download.addView(progressHeader, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 10, 0, 0));
+        download.addView(progressHeader, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 0, 0, 0));
 
         speed = metric("—", false, false);
         remaining = metric("—", true, false);
         progressBottom = metricRow(speed, remaining);
-        download.addView(progressBottom, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 8, 0, 0));
-        download.setPadding(0, 0, 0, dp(10));
+        download.addView(progressBottom, LayoutHelper.createLinear(-1, -2, Gravity.TOP, 0, 12, 0, 0));
+        download.setPadding(0, 0, 0, dp(12));
         cancelButton = button(text(R.string.Cancel), false);
         cancelButton.setVisibility(View.GONE);
         row.addView(cancelButton, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -171,9 +186,44 @@ public final class OriGramUpdateSheet extends BottomSheet {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(metricSide(left, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(metricSide(right, true), new LinearLayout.LayoutParams(0, -2, 1f));
         return row;
+    }
+
+    private LinearLayout metricSide(TextView value, boolean clock) {
+        LinearLayout side = new LinearLayout(getContext());
+        side.setOrientation(LinearLayout.HORIZONTAL);
+        side.setGravity((clock ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        final View icon;
+        if (clock) {
+            icon = new View(getContext()) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    paint.setColor(color(Theme.key_dialogTextGray2));
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dpf2(1.35f));
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    final float x = getWidth() / 2f, y = getHeight() / 2f;
+                    canvas.drawCircle(x, y, AndroidUtilities.dpf2(5.5f), paint);
+                    canvas.drawLine(x, y, x, y - AndroidUtilities.dpf2(3), paint);
+                    canvas.drawLine(x, y, x + AndroidUtilities.dpf2(2.5f), y + AndroidUtilities.dpf2(1.4f), paint);
+                }
+            };
+        } else {
+            ImageView image = new ImageView(getContext());
+            image.setImageResource(R.drawable.msg_download);
+            image.setColorFilter(color(Theme.key_dialogTextGray2), PorterDuff.Mode.SRC_IN);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon = image;
+        }
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(15), dp(15));
+        iconParams.rightMargin = dp(4);
+        side.addView(icon, iconParams);
+        side.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        return side;
     }
 
     private int color(int key) {
@@ -230,6 +280,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         newerButton.setVisibility(View.GONE);
         updateButton.setVisibility(View.GONE);
         cancelButton.setVisibility(View.VISIBLE);
+        cancelButton.setEnabled(true);
         download.setVisibility(View.VISIBLE);
         ring.start();
         setCanDismissWithSwipe(true);
@@ -241,24 +292,37 @@ public final class OriGramUpdateSheet extends BottomSheet {
             title.setAlpha(1f);
         }
         cancelButton.setOnClickListener(v -> {
-            ring.stop(false);
+            ring.cancelDownload();
             cancel.run();
         });
         setDownloadMessage(value);
     }
 
     public void showReady(Runnable install) {
-        ring.stop(true);
-        title.animate().cancel();
-        title.setAlpha(1f);
-        title.setText(ogText("update_ready"));
-        download.setVisibility(View.GONE);
-        cancelButton.setVisibility(View.GONE);
-        updateButton.setVisibility(View.VISIBLE);
+        cancelButton.setEnabled(false);
         newerButton.setVisibility(View.GONE);
         updateButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         updateButton.setOnClickListener(v -> install.run());
         updateButton.setText(text(R.string.OriGramUpdateInstall));
+        final boolean wasDownloading = ring.isFinishingDownload();
+        if (wasDownloading) {
+            // The file is ready, not merely reporting 100% transferred.
+            percent.setText("100%");
+            progressTop.setVisibility(View.VISIBLE);
+            status.setVisibility(View.INVISIBLE);
+        }
+        ring.finish(() -> {
+            smoothContainerViewLayout();
+            title.animate().cancel();
+            title.setText(ogText("update_ready"));
+            title.setAlpha(wasDownloading ? 0f : 1f);
+            if (wasDownloading) {
+                title.animate().alpha(1f).setStartDelay(0).setDuration(180).start();
+            }
+            download.setVisibility(View.GONE);
+            cancelButton.setVisibility(View.GONE);
+            updateButton.setVisibility(View.VISIBLE);
+        });
     }
 
     public void setNewerUpdate(String value, Runnable action) {
@@ -300,60 +364,125 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     private final class UpdateProgressRing extends View {
+        private static final long RING_FINISH_MS = 200;
+        private static final long COLOR_SWAP_MS = 320;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
         private ValueAnimator progressAnimator;
+        private ValueAnimator completionAnimator;
         private float progress;
         private float targetProgress;
+        private float completion;
         private boolean active;
-        private boolean finishPending;
+        private boolean completed;
+        private Runnable readyAction;
 
         UpdateProgressRing(Context context) {
             super(context);
-            paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(2.5f));
             paint.setStrokeCap(Paint.Cap.ROUND);
-            setAlpha(0f);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        boolean isFinishingDownload() {
+            return active || completionAnimator != null;
         }
 
         void start() {
             if (active) return;
+            final boolean reset = completed || completionAnimator != null;
+            cancelCompletion();
+            if (reset) {
+                resetProgress();
+            }
             active = true;
-            finishPending = false;
-            animate().cancel();
-            animate().alpha(1f).setStartDelay(0).setDuration(150).start();
+            completed = false;
+            completion = 0f;
+            updateIconColor();
+            invalidate();
         }
 
-        void stop(boolean completed) {
-            if (!active) return;
-            active = false;
-            finishPending = true;
-            if (completed) {
-                setProgress(1f);
-            } else {
-                setProgress(0f);
+        void cancelDownload() {
+            cancelCompletion();
+            resetProgress();
+            active = completed = false;
+            completion = 0f;
+            updateIconColor();
+            invalidate();
+        }
+
+        void finish(Runnable action) {
+            readyAction = action;
+            if (completionAnimator != null) return;
+            if (!active) {
+                // Already downloaded when opening the sheet: show the final
+                // colors immediately, without replaying the success animation.
+                resetProgress();
+                complete();
+                return;
             }
-            animate().cancel();
-            animate().alpha(0f).setStartDelay(180).setDuration(160).withEndAction(() -> {
-                if (!active && finishPending) {
-                    finishPending = false;
-                    resetProgress();
+            active = false;
+            if (progressAnimator != null) progressAnimator.cancel();
+            progressAnimator = null;
+            final float from = progress;
+            targetProgress = 1f;
+            final long duration = RING_FINISH_MS + COLOR_SWAP_MS;
+            completionAnimator = ValueAnimator.ofFloat(0f, duration);
+            completionAnimator.setDuration(duration);
+            completionAnimator.setInterpolator(new LinearInterpolator());
+            completionAnimator.addUpdateListener(animation -> {
+                final float elapsed = (float) animation.getAnimatedValue();
+                final float ringFraction = Math.min(1f, elapsed / RING_FINISH_MS);
+                final float ringEase = 1f - (1f - ringFraction) * (1f - ringFraction);
+                progress = from + (1f - from) * ringEase;
+                final float swapFraction = Math.max(0f, Math.min(1f, (elapsed - RING_FINISH_MS) / COLOR_SWAP_MS));
+                completion = swapFraction * swapFraction * (3f - 2f * swapFraction);
+                updateIconColor();
+                invalidate();
+            });
+            completionAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(android.animation.Animator animation) {
+                    if (completionAnimator != animation) return;
+                    completionAnimator = null;
+                    complete();
                 }
-            }).start();
+            });
+            completionAnimator.start();
+        }
+
+        private void complete() {
+            active = false;
+            completed = true;
+            progress = targetProgress = completion = 1f;
+            updateIconColor();
+            invalidate();
+            final Runnable action = readyAction;
+            readyAction = null;
+            if (action != null) action.run();
+        }
+
+        private void cancelCompletion() {
+            readyAction = null;
+            if (completionAnimator != null) {
+                final ValueAnimator animator = completionAnimator;
+                completionAnimator = null;
+                animator.cancel();
+            }
         }
 
         void setProgress(float value) {
-            if (Float.compare(targetProgress, value) == 0) return;
+            if (completed || completionAnimator != null || Float.compare(targetProgress, value) == 0) return;
             targetProgress = value;
             if (progressAnimator != null) progressAnimator.cancel();
-            if (!active && !finishPending) {
+            if (!active) {
                 progress = value;
                 invalidate();
                 return;
             }
             progressAnimator = ValueAnimator.ofFloat(progress, value);
             progressAnimator.setDuration(180);
+            progressAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
             progressAnimator.addUpdateListener(animation -> {
                 progress = (float) animation.getAnimatedValue();
                 invalidate();
@@ -365,18 +494,31 @@ public final class OriGramUpdateSheet extends BottomSheet {
             if (progressAnimator != null) progressAnimator.cancel();
             progressAnimator = null;
             progress = targetProgress = 0f;
-            invalidate();
+        }
+
+        private void updateIconColor() {
+            final int accent = color(Theme.key_windowBackgroundWhiteValueText);
+            final int background = color(Theme.key_windowBackgroundGray);
+            downloadIcon.setColorFilter(ColorUtils.blendARGB(accent, background, completion), PorterDuff.Mode.SRC_IN);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float radius = Math.min(getWidth(), getHeight()) / 2f - dp(2);
+            final float radius = Math.min(getWidth(), getHeight()) / 2f - dp(2);
             if (radius <= 0f) return;
-            float cx = getWidth() / 2f;
-            float cy = getHeight() / 2f;
+            final float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            final int accent = color(Theme.key_windowBackgroundWhiteValueText);
+            final int background = color(Theme.key_windowBackgroundGray);
+            // Grow the fill into the ring as their colors converge, so the
+            // completed badge is one solid accent-colored circle.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ColorUtils.blendARGB(background, accent, completion));
+            final float fillRadius = dp(30) + Math.max(0f, radius - dp(30)) * completion;
+            canvas.drawCircle(cx, cy, Math.min(radius, fillRadius), paint);
+            if (!active && !completed && completionAnimator == null) return;
+            paint.setStyle(Paint.Style.STROKE);
             bounds.set(cx - radius, cy - radius, cx + radius, cy + radius);
-            int accent = color(Theme.key_windowBackgroundWhiteValueText);
             paint.setColor(accent);
             paint.setAlpha(Math.round(Color.alpha(accent) * 0.20f));
             canvas.drawCircle(cx, cy, radius, paint);
@@ -389,12 +531,15 @@ public final class OriGramUpdateSheet extends BottomSheet {
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
-            animate().cancel();
             if (progressAnimator != null) progressAnimator.cancel();
             progressAnimator = null;
             progress = targetProgress;
-            finishPending = false;
-            setAlpha(active ? 1f : 0f);
+            if (completionAnimator != null) {
+                final ValueAnimator animator = completionAnimator;
+                completionAnimator = null;
+                animator.cancel();
+                complete();
+            }
         }
     }
 }
