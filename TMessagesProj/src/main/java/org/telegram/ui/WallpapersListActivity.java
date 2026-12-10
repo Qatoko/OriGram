@@ -496,6 +496,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     void setEmbeddedSearching(boolean searching) {
         if (embeddedHost == null || listView == null) return;
         listView.setAdapter(searching ? searchAdapter : listAdapter);
+        refreshWallpaperFastScroll();
         if (!searching) {
             searchAdapter.clearColor();
             searchItem.setSearchFieldCaption(null);
@@ -747,7 +748,12 @@ public class WallpapersListActivity extends BaseFragment implements Notification
 
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context) {
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                refreshWallpaperFastScroll();
+            }
+        };
         listView.setSections();
         ThemeBind.backgroundColor(listView, Theme.key_windowBackgroundGray, getResourceProvider());
         listView.setHorizontalScrollBarEnabled(false);
@@ -761,6 +767,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             }
         });
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
+        if (embeddedHost != null) {
+            listView.setFastScrollEnabled(RecyclerListView.FastScroll.LETTER_TYPE);
+            listView.getFastScroll().setIsVisible(false);
+        }
         listView.setAdapter(listAdapter = new ListAdapter(context));
         searchAdapter = new SearchAdapter(context);
         ThemeBind.listGlowColor(listView, Theme.key_avatar_backgroundActionBarBlue);
@@ -815,6 +825,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
 
             @Override
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                refreshWallpaperFastScroll();
                 if (listView.getAdapter() == searchAdapter) {
                     int firstVisibleItem = layoutManager.findFirstVisibleItemPosition();
                     int visibleItemCount = firstVisibleItem == RecyclerView.NO_POSITION ? 0 : Math.abs(layoutManager.findLastVisibleItemPosition() - firstVisibleItem) + 1;
@@ -1859,7 +1870,64 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         }
     }
 
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
+    private void refreshWallpaperFastScroll() {
+        if (listView == null || listView.getFastScroll() == null) return;
+        final RecyclerListView.FastScroll fast = listView.getFastScroll();
+        final boolean visible = listView.getAdapter() == listAdapter && listAdapter != null && listAdapter.fastScrollIsVisible(listView);
+        fast.setIsVisible(visible);
+        if (visible && !fast.isPressed()) fast.setProgress(listAdapter.getScrollProgress(listView));
+    }
+
+    private class ListAdapter extends RecyclerListView.FastScrollAdapter {
+        @Override public String getLetter(int position) { return null; }
+
+        private int rowHeight(RecyclerListView list, int position) {
+            View attached = layoutManager.findViewByPosition(position);
+            if (attached != null && attached.getMeasuredHeight() > 0) return attached.getMeasuredHeight();
+            if (wallPaperStartRow >= 0 && position >= wallPaperStartRow && position < wallPaperStartRow + totalWallpaperRows) {
+                int row = position - wallPaperStartRow;
+                int height = embeddedColors
+                        ? Math.max(1, (list.getWidth() - dp(24 + 3 * (columnsCount - 1))) / columnsCount)
+                        : dp(180);
+                return height + (row == 0 ? dp(12) : 0) + dp(row == totalWallpaperRows - 1 ? 12 : 3);
+            }
+            return dp(position == resetInfoRow || position == galleryHintRow ? 64 : 50);
+        }
+
+        private int scrollRange(RecyclerListView list) {
+            int height = 0;
+            for (int i = 0; i < getItemCount(); i++) height += rowHeight(list, i);
+            return Math.max(0, height - list.getHeight() + list.getPaddingTop() + list.getPaddingBottom());
+        }
+
+        @Override public boolean fastScrollIsVisible(RecyclerListView list) {
+            return list.getHeight() > dp(54) && (list.canScrollVertically(-1) || list.canScrollVertically(1));
+        }
+
+        @Override public float getScrollProgress(RecyclerListView list) {
+            if (!list.canScrollVertically(-1)) return 0f;
+            if (!list.canScrollVertically(1)) return 1f;
+            int first = layoutManager.findFirstVisibleItemPosition();
+            View child = layoutManager.findViewByPosition(first);
+            if (first < 0 || child == null) return 0f;
+            int offset = list.getPaddingTop() - child.getTop();
+            for (int i = 0; i < first; i++) offset += rowHeight(list, i);
+            return Math.max(0f, Math.min(1f, offset / (float) Math.max(1, scrollRange(list))));
+        }
+
+        @Override public void getPositionForScrollProgress(RecyclerListView list, float progress, int[] position) {
+            int offset = Math.round(Math.max(0f, Math.min(1f, progress)) * scrollRange(list));
+            int row = 0;
+            while (row < getItemCount() - 1) {
+                int height = rowHeight(list, row);
+                if (offset < height) break;
+                offset -= height;
+                row++;
+            }
+            position[0] = row;
+            position[1] = offset;
+        }
+
 
         private Context mContext;
 

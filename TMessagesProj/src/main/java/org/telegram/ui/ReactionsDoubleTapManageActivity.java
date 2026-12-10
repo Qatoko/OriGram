@@ -391,7 +391,8 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
         }
         popupLayout.setRecentReactions(reactions);
         popupLayout.setSaveState(3);
-        popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
+        // The embedded row is already drawn under the popup's dim layer. Do not draw a second copy.
+        if (embeddedHost == null) popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
         popup[0] = selectAnimatedEmojiDialog = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
             @Override
             public void dismiss() {

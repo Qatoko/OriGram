@@ -25,6 +25,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final Theme.ResourcesProvider resources;
     private final LinearLayout content;
     private final LinearLayout actions;
+    private final LinearLayout actionRow;
     private final LinearLayout download;
     private final TextView title, updateButton, allButton, status, percent, cancelButton;
     private final TextView amount, speed, remaining;
@@ -92,9 +93,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
         allButton = button(text(R.string.OriGramUpdateAllVersions), false);
         allButton.setOnClickListener(v -> android.widget.Toast.makeText(context,
                 text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show());
-        LinearLayout row = new LinearLayout(context);
+        LinearLayout row = actionRow = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        actions.addView(row, LayoutHelper.createLinear(-1, 48));
+        actions.addView(row, LayoutHelper.createLinear(-1, -2));
         updateButton = button(text(R.string.OriGramUpdateInstall), true);
         row.addView(allButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
@@ -224,11 +225,19 @@ public final class OriGramUpdateSheet extends BottomSheet {
         download.setVisibility(View.GONE);
         actions.setVisibility(View.VISIBLE);
         allButton.setVisibility(View.GONE);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        updateButton.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         updateButton.setOnClickListener(v -> install.run());
         updateButton.setText(text(R.string.OriGramUpdateInstall));
     }
 
     public void setNewerUpdate(String value, Runnable action) {
+        smoothContainerViewLayout();
+        actionRow.setOrientation(LinearLayout.VERTICAL);
+        allButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
+        LinearLayout.LayoutParams installParams = new LinearLayout.LayoutParams(-1, dp(48));
+        installParams.topMargin = dp(8);
+        updateButton.setLayoutParams(installParams);
         allButton.setText(value);
         allButton.setVisibility(View.VISIBLE);
         allButton.setOnClickListener(v -> action.run());
