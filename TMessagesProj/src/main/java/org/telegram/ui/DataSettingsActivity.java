@@ -163,7 +163,7 @@ public class DataSettingsActivity extends BaseFragment {
             }
         };
 
-        GalleryCacheControls(Context context) {
+        GalleryCacheControls(Context context, Runnable requestClear) {
             super(context);
             setOrientation(VERTICAL);
             setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(5), AndroidUtilities.dp(12), AndroidUtilities.dp(5));
@@ -231,10 +231,7 @@ public class DataSettingsActivity extends BaseFragment {
             clear.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), surface(), accent()));
             clear.setClickable(true);
             clear.setFocusable(true);
-            clear.setOnClickListener(v -> {
-                org.telegram.utils.gallery.GalleryThumbnailCache.clear();
-                refreshStats();
-            });
+            clear.setOnClickListener(v -> requestClear.run());
             reload();
         }
 
@@ -347,6 +344,70 @@ public class DataSettingsActivity extends BaseFragment {
             removeCallbacks(refresh);
             super.onDetachedFromWindow();
         }
+    }
+
+    private void confirmClearGalleryCache() {
+        if (getParentActivity() == null || getParentActivity().isFinishing()) return;
+        Context context = getParentActivity();
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+            new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(16));
+
+        TextView title = new TextView(context);
+        title.setGravity(Gravity.CENTER);
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        title.setText(galleryText("gallery_cache_confirm_title"));
+        panel.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+        TextView description = new TextView(context);
+        description.setTextSize(15);
+        description.setGravity(Gravity.CENTER);
+        description.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+        description.setText(galleryText("gallery_cache_confirm_info"));
+        panel.addView(description, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        long bytes = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+        int count = org.telegram.utils.gallery.GalleryThumbnailCache.thumbnailCount();
+        if (bytes >= 0 && count >= 0) {
+            TextView stats = new TextView(context);
+            stats.setGravity(Gravity.CENTER);
+            stats.setTextSize(14);
+            stats.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+            stats.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_stats",
+                org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes),
+                java.text.NumberFormat.getIntegerInstance().format(count)));
+            panel.addView(stats, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+        }
+
+        TextView confirm = new TextView(context);
+        confirm.setText(galleryText("gallery_cache_clear"));
+        confirm.setTextSize(15);
+        confirm.setTypeface(AndroidUtilities.bold());
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setMinHeight(AndroidUtilities.dp(48));
+        int red = Theme.getColor(Theme.key_text_RedRegular, getResourceProvider());
+        confirm.setTextColor(red);
+        int background = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
+        confirm.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .13f),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .25f)));
+        panel.addView(confirm, LayoutHelper.createLinear(-1, -2));
+
+        builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        confirm.setOnClickListener(v -> {
+            confirm.setEnabled(false);
+            org.telegram.utils.gallery.GalleryThumbnailCache.clear();
+            sheet.dismiss();
+        });
+        showDialog(sheet);
     }
 
     private void updateRows(boolean fullNotify) {
@@ -1145,7 +1206,7 @@ public class DataSettingsActivity extends BaseFragment {
                     view = new NotificationsCheckCell(mContext);
                     break;
                 case 7:
-                    view = new GalleryCacheControls(mContext);
+                    view = new GalleryCacheControls(mContext, DataSettingsActivity.this::confirmClearGalleryCache);
                     break;
                 case 6:
                 default:

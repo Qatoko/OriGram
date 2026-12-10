@@ -6,7 +6,9 @@
     "gallery_cache_unlimited": "Unlimited",
     "gallery_cache_clear": "Clear cache",
     "gallery_cache_info": "Prepares local photo and video previews for faster gallery browsing. Originals are not copied.",
-    "gallery_cache_stats": "%1$s · %2$s thumbnails"
+    "gallery_cache_stats": "%1$s · %2$s thumbnails",
+    "gallery_cache_confirm_title": "Clear gallery cache?",
+    "gallery_cache_confirm_info": "Saved thumbnails will be deleted. Your original photos and videos will not be affected. The gallery may load more slowly until its cache is rebuilt."
   },
   "ru": {
     "all_gifs": "Все GIF",
@@ -15,7 +17,9 @@
     "gallery_cache_unlimited": "Без ограничений",
     "gallery_cache_clear": "Очистить кэш",
     "gallery_cache_info": "Заранее подготавливает миниатюры фотографий и видео для быстрого открытия галереи. Оригиналы не копируются.",
-    "gallery_cache_stats": "%1$s · %2$s миниатюр"
+    "gallery_cache_stats": "%1$s · %2$s миниатюр",
+    "gallery_cache_confirm_title": "Очистить кэш галереи?",
+    "gallery_cache_confirm_info": "Сохранённые миниатюры будут удалены. Ваши фотографии и видео не пострадают. Пока кэш не заполнится заново, галерея может загружаться медленнее."
   },
   "ar": {
     "all_gifs": "كل ملفات GIF"
