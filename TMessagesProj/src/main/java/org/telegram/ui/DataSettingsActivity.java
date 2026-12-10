@@ -144,29 +144,209 @@ public class DataSettingsActivity extends BaseFragment {
         return org.telegram.messenger.OriGramSettingsStrings.formatFileSize(limit * 1024L * 1024L);
     }
 
-    private void showGalleryCacheSettings() {
-        if (getParentActivity() == null) return;
-        final int[] limits = {-1, 128, 256, 512, 1024, 0};
-        final CharSequence[] choices = new CharSequence[limits.length + 1];
-        final int selected = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
-        for (int i = 0; i < limits.length; i++) {
-            choices[i] = (selected == limits[i] ? "✓  " : "") + galleryLimitLabel(limits[i]);
-        }
-        choices[limits.length] = galleryText("gallery_cache_clear");
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(galleryText("gallery_cache_title"));
-        long bytes = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
-        builder.setMessage(galleryText("gallery_cache_info") + (bytes < 0 ? "" : "\n" + org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes)));
-        builder.setItems(choices, (dialog, which) -> {
-            if (which == limits.length) {
-                org.telegram.utils.gallery.GalleryThumbnailCache.clear();
-            } else if (which >= 0 && which < limits.length) {
-                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(limits[which]);
+    private static final int[] GALLERY_CACHE_LIMITS = {-1, 128, 256, 512, 1024, 2048, 4096, 0};
+
+    /** Two centered OriGram capsules, with a discrete slider and a live clear-cache summary. */
+    private static final class GalleryCacheControls extends LinearLayout {
+        private final TextView limitValue, clearValue;
+        private final FrameLayout slider;
+        private final TextView minus, plus;
+        private final View fill;
+        private int index;
+        private boolean dragging;
+        private float downX, downY;
+        private final Runnable refresh = new Runnable() {
+            @Override public void run() {
+                if (!isAttachedToWindow()) return;
+                refreshStats();
+                postDelayed(this, 750);
             }
-            rebind(galleryCacheRow);
-        });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        };
+
+        GalleryCacheControls(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(5), AndroidUtilities.dp(12), AndroidUtilities.dp(5));
+            int h = AndroidUtilities.dp(56);
+            LinearLayout strip = new LinearLayout(context);
+            strip.setGravity(Gravity.CENTER_VERTICAL);
+            addView(strip, new LinearLayout.LayoutParams(-1, h));
+            minus = arrow(context, "‹");
+            plus = arrow(context, "›");
+            strip.addView(minus, new LinearLayout.LayoutParams(AndroidUtilities.dp(42), h));
+            slider = new FrameLayout(context);
+            slider.setClipToOutline(true);
+            strip.addView(slider, new LinearLayout.LayoutParams(0, h, 1));
+            strip.addView(plus, new LinearLayout.LayoutParams(AndroidUtilities.dp(42), h));
+            fill = new View(context);
+            slider.addView(fill, new FrameLayout.LayoutParams(0, -1, Gravity.LEFT));
+            LinearLayout labels = labels(context, galleryText("gallery_cache_title"));
+            limitValue = value(context);
+            labels.addView(limitValue, new LinearLayout.LayoutParams(-1, -2));
+            slider.addView(labels, new FrameLayout.LayoutParams(-1, -1));
+            slider.setClickable(true);
+            slider.setFocusable(true);
+            slider.setOnTouchListener((v, event) -> {
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        downX = event.getX();
+                        downY = event.getY();
+                        dragging = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        float dx = Math.abs(event.getX() - downX), dy = Math.abs(event.getY() - downY);
+                        int slop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+                        if (!dragging && dx > slop && dx > dy) {
+                            dragging = true;
+                            getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        if (dragging) previewPosition(event.getX());
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        previewPosition(event.getX());
+                        commit();
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                        dragging = false;
+                        v.performClick();
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        dragging = false;
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                        reload();
+                        return true;
+                }
+                return true;
+            });
+            minus.setOnClickListener(v -> step(-1));
+            plus.setOnClickListener(v -> step(1));
+            slider.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob) -> {
+                if (r-l != orr-ol) renderLimit();
+            });
+            LinearLayout clear = labels(context, galleryText("gallery_cache_clear"));
+            clearValue = value(context);
+            clear.addView(clearValue, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(-1, h);
+            clearLp.topMargin = AndroidUtilities.dp(5);
+            addView(clear, clearLp);
+            clear.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), surface(), accent()));
+            clear.setClickable(true);
+            clear.setFocusable(true);
+            clear.setOnClickListener(v -> {
+                org.telegram.utils.gallery.GalleryThumbnailCache.clear();
+                refreshStats();
+            });
+            reload();
+        }
+
+        private int surface() {
+            return androidx.core.graphics.ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite),
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), .055f);
+        }
+
+        private int accent() { return Theme.getColor(Theme.key_windowBackgroundWhiteBlueText); }
+
+        private TextView arrow(Context context, String text) {
+            TextView v = new TextView(context);
+            v.setText(text);
+            v.setTextSize(28);
+            v.setGravity(Gravity.CENTER);
+            v.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            v.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), surface(), accent()));
+            return v;
+        }
+
+        private LinearLayout labels(Context context, String title) {
+            LinearLayout v = new LinearLayout(context);
+            v.setOrientation(VERTICAL);
+            v.setGravity(Gravity.CENTER);
+            TextView label = new TextView(context);
+            label.setGravity(Gravity.CENTER);
+            label.setTextSize(15);
+            label.setTypeface(AndroidUtilities.bold());
+            label.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            label.setText(title);
+            v.addView(label, new LinearLayout.LayoutParams(-1, -2));
+            return v;
+        }
+
+        private TextView value(Context context) {
+            TextView v = new TextView(context);
+            v.setGravity(Gravity.CENTER);
+            v.setTextSize(12);
+            v.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            v.setSingleLine(true);
+            v.setEllipsize(TextUtils.TruncateAt.END);
+            return v;
+        }
+
+        private void previewPosition(float x) {
+            if (slider.getWidth() > 0) {
+                index = Math.max(0, Math.min(GALLERY_CACHE_LIMITS.length - 1,
+                    Math.round(x / slider.getWidth() * (GALLERY_CACHE_LIMITS.length - 1))));
+                renderLimit();
+            }
+        }
+
+        private void step(int delta) {
+            index = Math.max(0, Math.min(GALLERY_CACHE_LIMITS.length - 1, index + delta));
+            commit();
+        }
+
+        private void commit() {
+            int value = GALLERY_CACHE_LIMITS[index];
+            if (org.telegram.utils.gallery.GalleryThumbnailCache.limitMb() != value) {
+                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+            }
+            renderLimit();
+        }
+
+        void reload() {
+            if (!dragging) {
+                int current = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
+                index = GALLERY_CACHE_LIMITS.length - 1;
+                for (int i = 0; i < GALLERY_CACHE_LIMITS.length; i++) {
+                    if (GALLERY_CACHE_LIMITS[i] == current) { index = i; break; }
+                }
+                renderLimit();
+            }
+            refreshStats();
+        }
+
+        private void renderLimit() {
+            String label = galleryLimitLabel(GALLERY_CACHE_LIMITS[index]);
+            limitValue.setText(label);
+            slider.setContentDescription(galleryText("gallery_cache_title") + ", " + label);
+            slider.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), surface()));
+            fill.setBackgroundColor(org.telegram.ui.Components.OriGramSliderStyle.fillColor(surface(), accent()));
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) fill.getLayoutParams();
+            int width = Math.round(slider.getWidth() * index / (float) (GALLERY_CACHE_LIMITS.length - 1));
+            if (lp.width != width) { lp.width = width; fill.setLayoutParams(lp); }
+            minus.setAlpha(index == 0 ? .4f : 1f);
+            plus.setAlpha(index == GALLERY_CACHE_LIMITS.length - 1 ? .4f : 1f);
+        }
+
+        private void refreshStats() {
+            long bytes = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+            int count = org.telegram.utils.gallery.GalleryThumbnailCache.thumbnailCount();
+            String size = bytes < 0 ? (org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk() ? "—" : "0") :
+                org.telegram.messenger.OriGramSettingsStrings.formatFileSize(bytes);
+            String n = count < 0 ? (org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk() ? "—" : "0") :
+                java.text.NumberFormat.getIntegerInstance().format(count);
+            String text = org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_stats", size, n);
+            if (!TextUtils.equals(clearValue.getText(), text)) clearValue.setText(text);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            reload();
+            removeCallbacks(refresh);
+            post(refresh);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(refresh);
+            super.onDetachedFromWindow();
+        }
     }
 
     private void updateRows(boolean fullNotify) {
@@ -469,8 +649,6 @@ public class DataSettingsActivity extends BaseFragment {
                 if (button != null) {
                     ThemeBind.textColor(button, Theme.key_text_RedBold);
                 }
-            } else if (position == galleryCacheRow) {
-                showGalleryCacheSettings();
             } else if (position == storageUsageRow) {
                 presentFragment(new CacheControlActivity());
             } else if (position == useLessDataForCallsRow) {
@@ -698,6 +876,10 @@ public class DataSettingsActivity extends BaseFragment {
                 case 0: {
                     break;
                 }
+                case 7: {
+                    ((GalleryCacheControls) holder.itemView).reload();
+                    break;
+                }
                 case 6: {
                     TextCell textCell = (TextCell) holder.itemView;
                     if (position == storageUsageRow) {
@@ -742,10 +924,7 @@ public class DataSettingsActivity extends BaseFragment {
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     textCell.setCanDisable(false);
                     ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText);
-                    if (position == galleryCacheRow) {
-                        textCell.setIcon(0);
-                        textCell.setTextAndValue(galleryText("gallery_cache_title"), galleryLimitLabel(org.telegram.utils.gallery.GalleryThumbnailCache.limitMb()), false, false);
-                    } else if (position == useLessDataForCallsRow) {
+                    if (position == useLessDataForCallsRow) {
                         textCell.setIcon(0);
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         String value = null;
@@ -933,7 +1112,7 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         public boolean isRowEnabled(int position) {
-            return position == galleryCacheRow || position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
+            return position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
                     position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayVideoRow || position == autoplayGifsRow ||
                     position == storageNumRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow || position == resetDownloadRow;
         }
@@ -965,6 +1144,9 @@ public class DataSettingsActivity extends BaseFragment {
                 case 5:
                     view = new NotificationsCheckCell(mContext);
                     break;
+                case 7:
+                    view = new GalleryCacheControls(mContext);
+                    break;
                 case 6:
                 default:
                     view = new TextCell(mContext);
@@ -976,6 +1158,7 @@ public class DataSettingsActivity extends BaseFragment {
 
         @Override
         public int getItemViewType(int position) {
+            if (position == galleryCacheRow) return 7;
             if (position == mediaDownloadSection2Row || position == usageSection2Row || position == callsSection2Row || position == proxySection2Row || position == autoplaySectionRow || position == clearDraftsSectionRow || position == saveToGalleryDividerRow) {
                 return 0;
             } else if (position == mediaDownloadSectionRow || position == streamSectionRow || position == callsSectionRow || position == usageSectionRow || position == proxySectionRow || position == autoplayHeaderRow || position == saveToGallerySectionRow) {

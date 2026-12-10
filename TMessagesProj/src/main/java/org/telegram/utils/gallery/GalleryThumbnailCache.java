@@ -35,6 +35,7 @@ public final class GalleryThumbnailCache {
     private static volatile boolean dirty = true;
     private static volatile long revision;
     private static volatile long bytes = -1;
+    private static volatile int thumbnailCount = -1;
     private static boolean running, pending, clearRequested;
     private static volatile boolean clearing;
 
@@ -55,6 +56,10 @@ public final class GalleryThumbnailCache {
 
     public static long sizeBytes() {
         return bytes;
+    }
+
+    public static int thumbnailCount() {
+        return thumbnailCount;
     }
 
     public static void setLimitMb(int limit) {
@@ -237,6 +242,7 @@ public final class GalleryThumbnailCache {
             if (item.path != null && (item.video ? videos : photos) && new File(item.path).canRead()) valid.add(key(item));
         }
         long total = 0;
+        int count = 0;
         File[] files = dir.listFiles();
         if (files != null) {
             for (File file : files) {
@@ -245,18 +251,24 @@ public final class GalleryThumbnailCache {
                     file.delete();
                 } else {
                     total += file.length();
+                    if (file.length() > 0) count++;
                 }
             }
         }
         bytes = total;
+        thumbnailCount = count;
         // Keep the newest previews when the user imposes a smaller limit.
         if (total > cap) {
             for (int i = items.length - 1; i >= 0 && total > cap; i--) {
                 File file = new File(dir, key(items[i]));
                 long length = file.length();
-                if (file.delete()) total -= length;
+                if (file.delete()) {
+                    total -= length;
+                    if (length > 0) count--;
+                }
             }
             bytes = total;
+            thumbnailCount = count;
         }
         int index = 0;
         for (GalleryItem item : items) {
@@ -279,6 +291,7 @@ public final class GalleryThumbnailCache {
                 if (!shouldStop(current, limit) && permitted(item.video) && temp.length() <= cap - total && temp.renameTo(file)) {
                     total += file.length();
                     bytes = total;
+                    thumbnailCount = ++count;
                 }
             } catch (Exception ignored) {
                 // Inaccessible or corrupt media is still handled by native ImageLoader.
@@ -320,11 +333,16 @@ public final class GalleryThumbnailCache {
     private static void deleteAll() {
         File[] files = directory().listFiles();
         long remaining = 0;
+        int count = 0;
         if (files != null) {
             for (File file : files) {
-                if (!file.delete()) remaining += file.length();
+                if (!file.delete()) {
+                    remaining += file.length();
+                    if (file.getName().endsWith(".thumb") && file.length() > 0) count++;
+                }
             }
         }
         bytes = remaining;
+        thumbnailCount = count;
     }
 }

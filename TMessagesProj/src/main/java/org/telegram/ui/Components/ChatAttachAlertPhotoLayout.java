@@ -413,6 +413,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private ArrayList<GalleryAlbum> dropDownAlbums;
     /** The gallery the grid shows; a newer one waits in {@link #pendingGallery} while the viewer is open. */
     private GallerySnapshot gallery;
+    private final HashMap<String, ImageReceiver> galleryPrefetch = new HashMap<>();
+    private final Runnable galleryPrefetchRunnable = this::prefetchGalleryNeighbors;
+    private int galleryPrefetchDirection = 1;
     private GallerySnapshot pendingGallery;
     private final Runnable pendingGalleryRunnable = this::applyPendingGallery;
     private final GalleryListener galleryListener = new GalleryListener(this);
@@ -901,6 +904,64 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
     }
 
+    // Prefetch only nearby media bitmaps, not additional RecyclerView children: attaching
+    // extra cells would change the sheet's first-child geometry and its drag anchors.
+    private void scheduleGalleryPrefetch(int dy) {
+        if (dy != 0) galleryPrefetchDirection = dy > 0 ? 1 : -1;
+        AndroidUtilities.cancelRunOnUIThread(galleryPrefetchRunnable);
+        AndroidUtilities.runOnUIThread(galleryPrefetchRunnable, 32);
+    }
+
+    private void clearGalleryPrefetch() {
+        AndroidUtilities.cancelRunOnUIThread(galleryPrefetchRunnable);
+        for (ImageReceiver receiver : galleryPrefetch.values()) receiver.clearImage();
+        galleryPrefetch.clear();
+    }
+
+    private void prefetchGalleryNeighbors() {
+        if (isHidden || parentAlert.destroyed || !parentAlert.isShowing() || parentAlert.getCurrentAttachLayout() != this
+                || noGalleryPermissions || gridView == null || layoutManager == null || selectedAlbumEntry == null
+                || org.telegram.utils.gallery.GalleryThumbnailCache.limitMb() < 0
+                || adapter.isInFastScroll()) {
+            clearGalleryPrefetch();
+            return;
+        }
+        int first = layoutManager.findFirstVisibleItemPosition();
+        int last = layoutManager.findLastVisibleItemPosition();
+        if (first < 0 || last < first) return;
+        int screen = Math.max(itemsPerRow * 2, Math.min(18, last - first + 1));
+        int before = galleryPrefetchDirection < 0 ? screen : Math.max(itemsPerRow, screen / 2);
+        int after = galleryPrefetchDirection > 0 ? screen : Math.max(itemsPerRow, screen / 2);
+        HashMap<String, ImageReceiver> next = new HashMap<>();
+        // Queue the scrolling direction first, then the opposite direction.
+        for (int pass = 0; pass < 2; pass++) {
+            boolean forward = pass == 0 ? galleryPrefetchDirection > 0 : galleryPrefetchDirection < 0;
+            int amount = forward ? after : before;
+            for (int offset = 1; offset <= amount; offset++) {
+                int position = forward ? last + offset : first - offset;
+                if (position < 0 || position >= adapter.getItemCount()) continue;
+                if (adapter.hasCameraSpaceRow && position == itemsPerRow) continue;
+                if (adapter.hasCameraSpaceRow && position > itemsPerRow) position--;
+                if (adapter.needsCameraTile() && selectedAlbumEntry == galleryAlbumEntry) position--;
+                position -= cameraPhotos.size();
+                if (position < 0 || position >= selectedAlbumEntry.items.length) continue;
+                GalleryItem item = selectedAlbumEntry.items[position];
+                if (item.path == null) continue;
+                String path = (item.video ? "vthumb://" : "thumb://") + item.id + ":" + item.path;
+                ImageReceiver receiver = galleryPrefetch.remove(path);
+                if (receiver == null) {
+                    receiver = new ImageReceiver();
+                    receiver.setFileLoadingPriority(FileLoader.PRIORITY_LOW);
+                    receiver.setImage(path, null, null, null, 0);
+                }
+                next.put(path, receiver);
+            }
+        }
+        for (ImageReceiver receiver : galleryPrefetch.values()) receiver.clearImage();
+        galleryPrefetch.clear();
+        galleryPrefetch.putAll(next);
+    }
+
     private MediaController.PhotoEntry getPhotoEntryAtPosition(int position) {
         if (position < 0) {
             return null;
@@ -1117,6 +1178,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (gridView.getChildCount() <= 0) {
                     return;
                 }
+                scheduleGalleryPrefetch(dy);
                 parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, true, dy);
                 parentAlert.updateGalleryListFling(ChatAttachAlertPhotoLayout.this, dy, false);
                 if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
@@ -1149,6 +1211,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                     parentAlert.updateGalleryListFling(ChatAttachAlertPhotoLayout.this, 0, true);
                     parentAlert.onOriGramGalleryScrollIdle(ChatAttachAlertPhotoLayout.this);
+                    scheduleGalleryPrefetch(0);
                 }
                 if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
@@ -3314,6 +3377,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private static final int GALLERY_DIFF_LIMIT = 300;
 
     private void applyGallery(GallerySnapshot current) {
+        clearGalleryPrefetch();
+        scheduleGalleryPrefetch(0);
         final GalleryAlbum oldSelected = selectedAlbumEntry;
         final boolean selectedWasGallery = selectedAlbumEntry == galleryAlbumEntry;
         final Object[] oldKeys = adapter.itemKeys();
@@ -4368,7 +4433,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else if (id >= 10) {
             gridView.stopScroll();
             final int albumFirstRowTop = parentAlert.getOriGramAlbumFirstRowTop(listAdditionalH, getTopScrollOffset());
+            clearGalleryPrefetch();
             selectedAlbumEntry = dropDownAlbums.get(id - 10);
+            scheduleGalleryPrefetch(0);
             if (selectedAlbumEntry == galleryAlbumEntry) {
                 dropDown.setText(LocaleController.getString(R.string.ChatGallery));
             } else {
@@ -4566,6 +4633,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onDestroy() {
+        clearGalleryPrefetch();
         resetGalleryScrollThumb();
         cancelCameraVisibilityWork();
         AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
@@ -4839,6 +4907,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onShown() {
         isHidden = false;
+        scheduleGalleryPrefetch(0);
         cameraPreviewPausedForViewer = false;
         updateCameraPreviewVisibility();
         if (cameraView != null) {
@@ -4868,6 +4937,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHide() {
+        clearGalleryPrefetch();
         if (!(parentAlert.getNextAttachLayout() instanceof ChatAttachAlertPhotoLayoutPreview)
                 && parentAlert.usesUnifiedMediaSheet(this)) {
             gridView.stopScroll();
