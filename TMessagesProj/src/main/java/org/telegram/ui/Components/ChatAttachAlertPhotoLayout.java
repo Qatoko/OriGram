@@ -998,7 +998,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
                     parentAlert.beginOriGramGalleryScrollGesture(ChatAttachAlertPhotoLayout.this);
-                    stabilizeAutomaticScroll = parentAlert.isGalleryHeightAutomatic(ChatAttachAlertPhotoLayout.this);
+                    // Freeze the coordinate space for this entire gesture,
+                    // including a keyboard pin or a manual-to-auto handoff.
+                    stabilizeAutomaticScroll = parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this);
                     scrollGestureOriginY = event.getRawY() - event.getY();
                 }
                 try {
@@ -1024,10 +1026,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
 
             private MotionEvent stableScrollEvent(MotionEvent event) {
-                if (!stabilizeAutomaticScroll || !parentAlert.isGalleryHeightAutomatic(ChatAttachAlertPhotoLayout.this)
-                        || parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)
-                        || event.getActionMasked() == MotionEvent.ACTION_DOWN
-                        || getScrollState() != RecyclerView.SCROLL_STATE_DRAGGING) {
+                if (!stabilizeAutomaticScroll || event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     return event;
                 }
                 // During automatic expansion the gallery itself is translated.
@@ -1142,6 +1141,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                     parentAlert.updateGalleryListFling(ChatAttachAlertPhotoLayout.this, 0, true);
+                    parentAlert.onOriGramGalleryScrollIdle(ChatAttachAlertPhotoLayout.this);
                 }
                 if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
