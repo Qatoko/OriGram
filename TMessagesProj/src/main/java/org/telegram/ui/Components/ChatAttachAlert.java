@@ -8561,7 +8561,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean beyondMinimum = gallery && isGalleryPastCollapseThreshold(m);
         final boolean locked = gallery && manualMediaTop >= 0f && !galleryListControlsHeight
                 && m.sheetTop > m.insetTop + dp(1);
-        final float target = locked && !beyondMinimum ? 1f : 0f;
+        // Shape follows the height mode; the collapse threshold only changes color.
+        final float target = locked ? 1f : 0f;
         final float accentTarget = beyondMinimum ? 1f : 0f;
         final float accentT = Math.min(1f, (now - oriGramHandleAccentStarted) / 180f);
         final float accent = AndroidUtilities.lerp(oriGramHandleAccentFrom, oriGramHandleAccentTo,
