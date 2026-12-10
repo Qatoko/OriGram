@@ -4241,7 +4241,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float left = oriGramChatInputPosition[0] - oriGramChatSheetPosition[0]
                 + oriGramMinimizedInputBounds.centerX() - oriGramMinimizedChip.getWidth() / 2f;
         final float top = oriGramChatInputPosition[1] - oriGramChatSheetPosition[1]
-                + oriGramMinimizedInputBounds.top - dp(16) * progress - oriGramMinimizedChip.getHeight() / 2f;
+                + oriGramMinimizedInputBounds.top - island.getOriGramMediaBumpHeight() / 2f - oriGramMinimizedChip.getHeight() / 2f;
         oriGramMinimizedChip.setTranslationX(left - oriGramMinimizedChip.getLeft());
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
         // A transparent, visible view still receives taps and swipe-to-dismiss.
@@ -4895,7 +4895,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final float dy = event.getRawY() - oriGramMinimizedChipDownY;
                 final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 final boolean startSwipe = action == MotionEvent.ACTION_MOVE
-                        && !oriGramMinimizedChipSwipe && dy > slop && dy > Math.abs(dx);
+                        && !oriGramMinimizedChipSwipe && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx);
                 if (startSwipe) {
                     oriGramMinimizedChipSwipe = true;
                 }
@@ -4916,17 +4916,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && oriGramMinimizedInputIsland != null) {
                     // The same threshold drives the visible deformation and the
                     // release decision. Reversing the gesture restores the bump.
-                    final float drag = Math.max(0f, dy - slop);
-                    oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(
-                            1f - Math.min(1f, drag / (dismissDistance - slop)));
+                    final float travel = dismissDistance - slop;
+                    final float drag = Math.max(0f, Math.abs(dy) - slop);
+                    // Upward movement stretches the same glass; reversing the
+                    // gesture returns it through its normal resting shape.
+                    final float progress = dy < 0f
+                            ? 1f + .75f * (1f - (float) Math.exp(-2f * drag / travel))
+                            : 1f - Math.min(1f, drag / travel);
+                    oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(progress);
                     positionOriGramMinimizedChip();
                 }
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     final boolean wasSwipe = oriGramMinimizedChipSwipe;
                     final boolean discard = action == MotionEvent.ACTION_UP
                             && wasSwipe && dy >= dismissDistance;
+                    final boolean expand = action == MotionEvent.ACTION_UP
+                            && wasSwipe && dy <= -dismissDistance;
                     oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
-                    if (discard) {
+                    if (expand) {
+                        restoreOriGramAttachment();
+                    } else if (discard) {
                         // This explicit gesture discards the entire pending attachment.
                         // Release the picking state now instead of retaining it
                         // until the next open.
@@ -5853,6 +5862,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     /** No keyboard, in-app or not, is moving or kept: what waited for it (the caption's emoji panel) may go. */
+    boolean isOriGramGalleryKeyboardRelayout() {
+        return isFullscreenGalleryOwner() && !oriGramAttachmentMinimized
+                && (isKeyboardUp() || isKeyboardAnimating() || keyboardMetrics.bottomPanelShift > 0
+                    || keyboardMetrics.listObstruction > getSafeInsetBottom());
+    }
+
     private boolean isKeyboardIdle() {
         return !isKeyboardAnimating() && keyboardInsets.getInAppKeyboardHeight() == 0
             && Math.abs(getLastKeyboardObstruction() - getTargetObstruction()) < 1;
@@ -6132,10 +6147,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (rose && usesUnifiedMediaSheet(layout) && manualMediaTop >= 0f) {
             stopMediaHeaderFling();
-            manualMediaTop = -1f;
-            manualGalleryAnchorTop = -1f;
-            galleryListControlsHeight = false;
-            mediaSheetOffset = 0f;
+            if (isFullscreenGalleryOwner()) {
+                computeSheetMetrics();
+                finishOriGramGalleryRestore(sheetMetrics.sheetTop, true);
+                // The keyboard must have the native list as its sole owner.
+                // If the row is already offscreen, no spacer can be restored.
+                if (manualMediaTop >= 0f) {
+                    manualMediaTop = manualGalleryAnchorTop = -1f;
+                    galleryListControlsHeight = false;
+                    mediaSheetOffset = 0f;
+                }
+            } else {
+                manualMediaTop = manualGalleryAnchorTop = -1f;
+                galleryListControlsHeight = false;
+                mediaSheetOffset = 0f;
+            }
             computeSheetMetrics();
         }
         setKeyboardFlingGuard(targetShift > 0 && canKeyboardPin(layout) ? layout.getKeyboardList() : null);
@@ -6163,7 +6189,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         }
         final RecyclerView list = keyboardPinList;
-        if (list == null || keyboardPinSmooth) {
+        if (list == null) return;
+        if (keyboardPinSmooth) {
+            if (isFullscreenGalleryOwner() && targetShift == 0) {
+                keyboardPinList = null;
+                keyboardPinSmooth = false;
+                list.stopScroll();
+            }
             return;
         }
         if (layout == null || layout.getKeyboardList() != list || nextAttachLayout != null || !list.isAttachedToWindow()) {
@@ -6180,6 +6212,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // running underneath the next automatic height gesture.
                 keyboardPinList = null;
                 keyboardPinSmooth = false;
+                list.stopScroll();
                 return;
             }
             finishKeyboardPinSmoothly(list, top);

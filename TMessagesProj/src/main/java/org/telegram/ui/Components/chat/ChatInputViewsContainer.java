@@ -275,12 +275,12 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     public int getOriGramMediaBumpHeight() {
-        return Math.round(dp(32) * getOriGramMediaBumpProgress());
+        return drawInputBackground ? Math.round(dp(32) * oriGramMediaBumpProgress) : 0;
     }
 
     private void updateOriGramMediaBumpProgress(float progress) {
         final int oldHeight = getOriGramMediaBumpHeight();
-        oriGramMediaBumpProgress = Math.max(0f, Math.min(1f, progress));
+        oriGramMediaBumpProgress = Math.max(0f, Math.min(1.75f, progress));
         if (oldHeight != getOriGramMediaBumpHeight() && oriGramMediaBumpHeightChanged != null) {
             oriGramMediaBumpHeightChanged.run();
         }
@@ -307,7 +307,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         final int width = chip.getWidth() > 0 ? chip.getWidth() : dp(58);
         final int height = chip.getHeight() > 0 ? chip.getHeight() : dp(28);
         final float left = oriGramMediaBumpSlideBounds.centerX() - width / 2f;
-        final float top = oriGramMediaBumpSlideBounds.top - dp(16) * progress - height / 2f;
+        final float top = oriGramMediaBumpSlideBounds.top - getOriGramMediaBumpHeight() / 2f - height / 2f;
         final int save = canvas.save();
         canvas.translate(left, top);
         final int alpha = Math.round(255f * progress);
@@ -367,7 +367,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     public float getOriGramMediaBumpProgress() {
-        return drawInputBackground ? oriGramMediaBumpProgress : 0f;
+        return drawInputBackground ? Math.min(1f, oriGramMediaBumpProgress) : 0f;
     }
 
     /** The center and unmodified top of the real input island, in this view's coordinates. */

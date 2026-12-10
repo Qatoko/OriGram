@@ -5014,7 +5014,22 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         galleryAutomaticExtraPadding = extraPadding;
         // the bottom padding is listPaddingBottom + 48dp (the grid's -48dp bottom margin): compared as set, not re-set on every measure
         if (gridView.getPaddingTop() != paddingTop || gridView.getPaddingBottom() != listPaddingBottom + dp(48)) {
+            // IME room and the automatic opening spacer are independent. A
+            // padding relayout must not reposition the first visible grid row
+            // while keyboard pinning or the next user gesture is moving it.
+            int anchorPosition = RecyclerView.NO_POSITION;
+            int anchorTop = 0;
+            if (!oriGramGalleryRestorePending && parentAlert.isOriGramGalleryKeyboardRelayout()) {
+                final View anchor = gridView.getChildCount() > 0 ? gridView.getChildAt(0) : null;
+                if (anchor != null) {
+                    anchorPosition = gridView.getChildAdapterPosition(anchor);
+                    anchorTop = layoutManager.getDecoratedTop(anchor);
+                }
+            }
             gridView.setPadding(dp(PADDING), paddingTop, dp(PADDING), listPaddingBottom + dp(48));
+            if (anchorPosition != RecyclerView.NO_POSITION && anchorPosition < adapter.getItemCount()) {
+                layoutManager.scrollToPositionWithOffset(anchorPosition, anchorTop - paddingTop);
+            }
         }
         if (oriGramGalleryRestorePending && oriGramGallerySavedPosition != RecyclerView.NO_POSITION && adapter.getItemCount() > 0) {
             layoutManager.scrollToPositionWithOffset(Math.min(oriGramGallerySavedPosition, adapter.getItemCount() - 1),
