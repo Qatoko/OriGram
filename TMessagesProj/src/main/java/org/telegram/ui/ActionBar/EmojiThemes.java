@@ -738,7 +738,7 @@ public class EmojiThemes {
     }
 
     public static void saveCustomTheme(Theme.ThemeInfo themeInfo, int accentId) {
-        if (themeInfo == null) {
+        if (themeInfo == null || themeInfo.isAutoThemeVariant()) {
             return;
         }
         if (accentId >= 0 && themeInfo.themeAccentsMap != null) {

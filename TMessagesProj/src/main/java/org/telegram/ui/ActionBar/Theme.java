@@ -1003,9 +1003,9 @@ public class Theme {
 
         private String getKey() {
             if (parentAccent != null) {
-                return parentTheme.name + "_" + parentAccent.id + "_owp";
+                return parentTheme.wallpaperStorageName() + "_" + parentAccent.id + "_owp";
             } else {
-                return parentTheme.name + "_owp";
+                return parentTheme.wallpaperStorageName() + "_owp";
             }
         }
 
@@ -1098,7 +1098,20 @@ public class Theme {
         private String newPathToWallpaper;
 
         public OverrideWallpaperInfo overrideWallpaper;
+        private boolean autoThemeVariant;
         private int isDark = UNKNOWN;
+
+        public boolean isAutoThemeVariant() {
+            return autoThemeVariant;
+        }
+
+        private String wallpaperStorageName() {
+            return autoThemeVariant ? "origram_auto_variant_" + getKey() : name;
+        }
+
+        private String accentStorageName() {
+            return autoThemeVariant ? "origram_auto_variant_" + getKey() : assetName;
+        }
 
         private final static int DARK= 1;
         private final static int LIGHT = 0;
@@ -1152,6 +1165,7 @@ public class Theme {
             this.loadingThemeWallpaperName = other.loadingThemeWallpaperName;
             this.newPathToWallpaper = other.newPathToWallpaper;
             this.overrideWallpaper = other.overrideWallpaper;
+            this.autoThemeVariant = other.autoThemeVariant;
         }
 
         JSONObject getSaveJson() {
@@ -1177,10 +1191,10 @@ public class Theme {
             if (themeAccents != null && !themeAccents.isEmpty()) {
                 for (int a = 0, N = themeAccents.size(); a < N; a++) {
                     ThemeAccent accent = themeAccents.get(a);
-                    loadOverrideWallpaper(sharedPreferences, accent, name + "_" + accent.id + "_owp");
+                    loadOverrideWallpaper(sharedPreferences, accent, wallpaperStorageName() + "_" + accent.id + "_owp");
                 }
             } else {
-                loadOverrideWallpaper(sharedPreferences, null, name + "_owp");
+                loadOverrideWallpaper(sharedPreferences, null, wallpaperStorageName() + "_owp");
             }
         }
 
@@ -1296,9 +1310,9 @@ public class Theme {
                 accent = getAccent(false);
             }
             if (accent != null) {
-                return (original ? name + "_" + accent.id + "_wp_o" : name + "_" + accent.id + "_wp") + Utilities.random.nextInt() + ".jpg";
+                return (original ? wallpaperStorageName() + "_" + accent.id + "_wp_o" : wallpaperStorageName() + "_" + accent.id + "_wp") + Utilities.random.nextInt() + ".jpg";
             } else {
-                return (original ? name + "_wp_o" : name + "_wp") + Utilities.random.nextInt() + ".jpg";
+                return (original ? wallpaperStorageName() + "_wp_o" : wallpaperStorageName() + "_wp") + Utilities.random.nextInt() + ".jpg";
             }
         }
 
@@ -3946,76 +3960,7 @@ public class Theme {
                     info.currentAccentId = themeConfig.getInt("accent_current_" + info.assetName, info.firstAccentIsDefault ? DEFALT_THEME_ACCENT_ID : 0);
                     ArrayList<ThemeAccent> newAccents = new ArrayList<>();
                     if (!TextUtils.isEmpty(accents)) {
-                        try {
-                            SerializedData data = new SerializedData(Base64.decode(accents, Base64.NO_WRAP | Base64.NO_PADDING));
-                            int version = data.readInt32(true);
-                            int count = data.readInt32(true);
-                            for (int a = 0; a < count; a++) {
-                                try {
-                                    ThemeAccent accent = new ThemeAccent();
-                                    accent.id = data.readInt32(true);
-                                    accent.accentColor = data.readInt32(true);
-                                    if (version >= 9) {
-                                        accent.accentColor2 = data.readInt32(true);
-                                    }
-                                    accent.parentTheme = info;
-                                    accent.myMessagesAccentColor = data.readInt32(true);
-                                    accent.myMessagesGradientAccentColor1 = data.readInt32(true);
-                                    if (version >= 7) {
-                                        accent.myMessagesGradientAccentColor2 = data.readInt32(true);
-                                        accent.myMessagesGradientAccentColor3 = data.readInt32(true);
-                                    }
-                                    if (version >= 8) {
-                                        accent.myMessagesAnimated = data.readBool(true);
-                                    }
-                                    if (version >= 3) {
-                                        accent.backgroundOverrideColor = data.readInt64(true);
-                                    } else {
-                                        accent.backgroundOverrideColor = data.readInt32(true);
-                                    }
-                                    if (version >= 2) {
-                                        accent.backgroundGradientOverrideColor1 = data.readInt64(true);
-                                    } else {
-                                        accent.backgroundGradientOverrideColor1 = data.readInt32(true);
-                                    }
-                                    if (version >= 6) {
-                                        accent.backgroundGradientOverrideColor2 = data.readInt64(true);
-                                        accent.backgroundGradientOverrideColor3 = data.readInt64(true);
-                                    }
-                                    if (version >= 1) {
-                                        accent.backgroundRotation = data.readInt32(true);
-                                    }
-                                    if (version >= 4) {
-                                        data.readInt64(true); //unused
-                                        accent.patternIntensity = (float) data.readDouble(true);
-                                        accent.patternMotion = data.readBool(true);
-                                        if (version >= 5) {
-                                            accent.patternSlug = data.readString(true);
-                                        }
-                                    }
-                                    if (version >= 5) {
-                                        if (data.readBool(true)) {
-                                            accent.account = data.readInt32(true);
-                                            accent.info = (TLRPC.TL_theme) TLRPC.Theme.TLdeserialize(data, data.readInt32(true), true);
-                                        }
-                                    }
-                                    if (accent.info != null) {
-                                        accent.isDefault = accent.info.isDefault;
-                                    }
-                                    info.themeAccentsMap.put(accent.id, accent);
-                                    if (accent.info != null) {
-                                        info.accentsByThemeId.put(accent.info.id, accent);
-                                    }
-                                    newAccents.add(accent);
-                                    info.lastAccentId = Math.max(info.lastAccentId, accent.id);
-                                } catch (Throwable e) {
-                                    throw new RuntimeException(e);
-                                }
-                            }
-                        } catch (Throwable e) {
-                            FileLog.e(e);
-                            throw new RuntimeException(e);
-                        }
+                        readStoredThemeAccents(info, accents, newAccents);
                     } else {
                         String key = "accent_for_" + info.assetName;
                         int oldAccentColor = preferences.getInt(key, 0);
@@ -4156,6 +4101,10 @@ public class Theme {
             preferences.edit().remove("overrideThemeWallpaper").remove("selectedBackground2").commit();
         }
 
+        if (currentNightTheme != null && (currentNightTheme == getCurrentTheme()
+                || autoVariantPreferences().getBoolean(autoVariantMarker(currentNightTheme), false))) {
+            currentNightTheme = independentAlternative(currentNightTheme);
+        }
         if (selectedAutoNightType != AUTO_NIGHT_TYPE_NONE) ensureDistinctAutoTheme();
         int switchToTheme = needSwitchToTheme();
         boolean alternative = switchToTheme == 2 || switchToTheme == 0
@@ -4167,6 +4116,151 @@ public class Theme {
         applyTheme(applyingTheme, false, false, alternative);
         saveAutoThemeActiveSlot(alternative);
         AndroidUtilities.runOnUIThread(Theme::checkAutoNightThemeConditions);
+    }
+
+    private static void readStoredThemeAccents(ThemeInfo info, String accents, ArrayList<ThemeAccent> newAccents) {
+        try {
+            SerializedData data = new SerializedData(Base64.decode(accents, Base64.NO_WRAP | Base64.NO_PADDING));
+            int version = data.readInt32(true);
+            int count = data.readInt32(true);
+            for (int a = 0; a < count; a++) {
+                try {
+                    ThemeAccent accent = new ThemeAccent();
+                    accent.id = data.readInt32(true);
+                    accent.accentColor = data.readInt32(true);
+                    if (version >= 9) {
+                        accent.accentColor2 = data.readInt32(true);
+                    }
+                    accent.parentTheme = info;
+                    accent.myMessagesAccentColor = data.readInt32(true);
+                    accent.myMessagesGradientAccentColor1 = data.readInt32(true);
+                    if (version >= 7) {
+                        accent.myMessagesGradientAccentColor2 = data.readInt32(true);
+                        accent.myMessagesGradientAccentColor3 = data.readInt32(true);
+                    }
+                    if (version >= 8) {
+                        accent.myMessagesAnimated = data.readBool(true);
+                    }
+                    if (version >= 3) {
+                        accent.backgroundOverrideColor = data.readInt64(true);
+                    } else {
+                        accent.backgroundOverrideColor = data.readInt32(true);
+                    }
+                    if (version >= 2) {
+                        accent.backgroundGradientOverrideColor1 = data.readInt64(true);
+                    } else {
+                        accent.backgroundGradientOverrideColor1 = data.readInt32(true);
+                    }
+                    if (version >= 6) {
+                        accent.backgroundGradientOverrideColor2 = data.readInt64(true);
+                        accent.backgroundGradientOverrideColor3 = data.readInt64(true);
+                    }
+                    if (version >= 1) {
+                        accent.backgroundRotation = data.readInt32(true);
+                    }
+                    if (version >= 4) {
+                        data.readInt64(true); //unused
+                        accent.patternIntensity = (float) data.readDouble(true);
+                        accent.patternMotion = data.readBool(true);
+                        if (version >= 5) {
+                            accent.patternSlug = data.readString(true);
+                        }
+                    }
+                    if (version >= 5) {
+                        if (data.readBool(true)) {
+                            accent.account = data.readInt32(true);
+                            accent.info = (TLRPC.TL_theme) TLRPC.Theme.TLdeserialize(data, data.readInt32(true), true);
+                        }
+                    }
+                    if (accent.info != null) {
+                        accent.isDefault = accent.info.isDefault;
+                    }
+                    info.themeAccentsMap.put(accent.id, accent);
+                    if (accent.info != null) {
+                        info.accentsByThemeId.put(accent.info.id, accent);
+                    }
+                    newAccents.add(accent);
+                    info.lastAccentId = Math.max(info.lastAccentId, accent.id);
+                } catch (Throwable e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static SharedPreferences autoVariantPreferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
+    }
+
+    private static String autoVariantMarker(ThemeInfo base) {
+        return "origram_auto_variant_initialized_" + base.getKey();
+    }
+
+    /** The alternative may use the same base theme, but not the same mutable accent or wallpaper. */
+    private static ThemeInfo independentAlternative(ThemeInfo base) {
+        if (base == null || base.autoThemeVariant) return base;
+        SharedPreferences prefs = autoVariantPreferences();
+        boolean stored = prefs.getBoolean(autoVariantMarker(base), false);
+        ThemeInfo variant = new ThemeInfo(base);
+        variant.autoThemeVariant = true;
+        variant.prevAccentId = -1;
+        variant.overrideWallpaper = null;
+        if (base.themeAccents != null) {
+            variant.themeAccents = new ArrayList<>();
+            variant.themeAccentsMap = new SparseArray<>();
+            variant.accentsByThemeId = new LongSparseArray<>();
+            variant.lastAccentId = 100;
+            for (ThemeAccent source : base.themeAccents) {
+                if (stored && source.id >= 100) continue;
+                ThemeAccent copy = new ThemeAccent(source);
+                copy.parentTheme = variant;
+                copy.accentColor2 = source.accentColor2;
+                copy.isDefault = source.isDefault;
+                copy.overrideWallpaper = null;
+                // Local profiles must not upload edits to a shared server accent.
+                copy.info = null;
+                copy.pathToFile = null;
+                variant.themeAccents.add(copy);
+                variant.themeAccentsMap.put(copy.id, copy);
+                variant.lastAccentId = Math.max(variant.lastAccentId, copy.id);
+                if (!stored && source.overrideWallpaper != null) {
+                    copy.overrideWallpaper = new OverrideWallpaperInfo(source.overrideWallpaper, variant, copy);
+                    copy.overrideWallpaper.save();
+                }
+            }
+            if (stored) {
+                String accents = prefs.getString("accents_" + variant.accentStorageName(), null);
+                if (!TextUtils.isEmpty(accents)) {
+                    ArrayList<ThemeAccent> custom = new ArrayList<>();
+                    readStoredThemeAccents(variant, accents, custom);
+                    variant.themeAccents.addAll(0, custom);
+                    sortAccents(variant);
+                }
+                variant.currentAccentId = prefs.getInt("accent_current_" + variant.accentStorageName(), base.currentAccentId);
+                variant.loadWallpapers(prefs);
+            }
+            if (variant.themeAccentsMap.get(variant.currentAccentId) == null && !variant.themeAccents.isEmpty()) {
+                variant.currentAccentId = variant.themeAccents.get(0).id;
+            }
+            variant.setCurrentAccentId(variant.currentAccentId);
+            if (!stored) saveThemeAccents(variant, true, false, false, false, true);
+        } else if (stored) {
+            variant.loadWallpapers(prefs);
+        } else if (base.overrideWallpaper != null) {
+            variant.overrideWallpaper = new OverrideWallpaperInfo(base.overrideWallpaper, variant, null);
+            variant.overrideWallpaper.save();
+        }
+        prefs.edit().putBoolean(autoVariantMarker(base), true).apply();
+        return variant;
+    }
+
+    /** One card per base theme, showing the alternative profile when it is selected. */
+    public static ThemeInfo getAlternativeThemePreview(ThemeInfo base) {
+        return currentNightTheme != null && base != null && currentNightTheme.getKey().equals(base.getKey())
+                ? currentNightTheme : base;
     }
 
     private static void sortAccents(ThemeInfo info) {
@@ -5623,7 +5717,7 @@ public class Theme {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        if (previousTheme == null && save && !switchingNightTheme) {
+        if (previousTheme == null && save && !switchingNightTheme && !themeInfo.autoThemeVariant) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }
     }
@@ -5730,7 +5824,7 @@ public class Theme {
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    if (previousTheme == null && save && !switchingNightTheme) {
+                    if (previousTheme == null && save && !switchingNightTheme && !themeInfo.autoThemeVariant) {
                         MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
                     }
                     if (onDone != null) {
@@ -5779,7 +5873,7 @@ public class Theme {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        if (previousTheme == null && save && !switchingNightTheme) {
+        if (previousTheme == null && save && !switchingNightTheme && !themeInfo.autoThemeVariant) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }
         if (onDone != null) {
@@ -6171,15 +6265,15 @@ public class Theme {
                         accent.info.serializeToStream(data);
                     }
                 }
-                editor.putString("accents_" + theme.assetName, Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP | Base64.NO_PADDING));
+                editor.putString("accents_" + theme.accentStorageName(), Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP | Base64.NO_PADDING));
                 if (!migration) {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeAccentListUpdated);
                 }
-                if (upload) {
+                if (upload && !theme.autoThemeVariant) {
                     MessagesController.getInstance(UserConfig.selectedAccount).saveThemeToServer(theme, theme.getAccent(false));
                 }
             }
-            editor.putInt("accent_current_" + theme.assetName, theme.currentAccentId);
+            editor.putInt("accent_current_" + theme.accentStorageName(), theme.currentAccentId);
             editor.commit();
         } else {
             if (theme.prevAccentId != -1) {
@@ -6341,7 +6435,6 @@ public class Theme {
     private static final Runnable recheckAutoThemeAfterPrimaryChange = () -> checkAutoNightThemeConditions(true);
 
     private static void onPrimaryThemeApplied(ThemeInfo theme) {
-        ThemeInfo oldPrimary = currentDayTheme;
         currentDayTheme = theme;
         isInNigthMode = false;
         saveAutoThemeActiveSlot(false);
@@ -6354,9 +6447,9 @@ public class Theme {
                 switchNightRunnableScheduled = false;
                 AndroidUtilities.cancelRunOnUIThread(switchNightBrightnessRunnable);
             }
-            // If the user picks their alternative as the new primary, swap slots.
-            if (currentNightTheme == theme && oldPrimary != null && oldPrimary != theme) {
-                currentNightTheme = oldPrimary;
+            // The same base can occupy both slots, with independent local settings.
+            if (currentNightTheme == theme) {
+                currentNightTheme = independentAlternative(theme);
                 saveAutoNightThemeConfig();
             }
             ensureDistinctAutoTheme();
@@ -6368,7 +6461,13 @@ public class Theme {
     }
 
     public static void ensureDistinctAutoTheme() {
-        if (currentNightTheme != null && currentNightTheme != getCurrentTheme()) return;
+        if (currentNightTheme != null) {
+            if (currentNightTheme == getCurrentTheme()) {
+                currentNightTheme = independentAlternative(currentNightTheme);
+                saveAutoNightThemeConfig();
+            }
+            return;
+        }
         ThemeInfo fallback = themesDict.get("Dark Blue");
         if (fallback == getCurrentTheme() || fallback == null) fallback = defaultTheme;
         if (fallback == getCurrentTheme()) {
@@ -6430,9 +6529,12 @@ public class Theme {
     };
 
     public static void setCurrentNightTheme(ThemeInfo theme) {
-        if (theme == null || theme == getCurrentTheme()) return;
+        if (theme == null) return;
+        if (currentNightTheme != null && currentNightTheme.getKey().equals(theme.getKey())) return;
         boolean apply = isInNigthMode && selectedAutoNightType != AUTO_NIGHT_TYPE_NONE;
-        currentNightTheme = theme;
+        currentNightTheme = theme == getCurrentTheme()
+                || autoVariantPreferences().getBoolean(autoVariantMarker(theme), false)
+                ? independentAlternative(theme) : theme;
         saveAutoNightThemeConfig();
         if (apply) {
             applyDayNightThemeMaybe(true);
@@ -6606,12 +6708,14 @@ public class Theme {
             return false;
         }
         boolean currentThemeDeleted = false;
-        if (currentTheme == themeInfo) {
+        if (currentTheme == themeInfo || currentTheme != null && currentTheme.autoThemeVariant
+                && currentTheme.getKey().equals(themeInfo.getKey())) {
             applyTheme(defaultTheme, true, false, false);
             currentThemeDeleted = true;
         }
-        if (themeInfo == currentNightTheme) {
+        if (currentNightTheme != null && themeInfo.getKey().equals(currentNightTheme.getKey())) {
             currentNightTheme = themesDict.get("Dark Blue");
+            saveAutoNightThemeConfig();
         }
 
         themeInfo.setLocalDisplayName(null);

@@ -1993,7 +1993,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         for (int a = 0, N = Theme.themes.size(); a < N; a++) {
             Theme.ThemeInfo themeInfo = Theme.themes.get(a);
             if (currentType != THEME_TYPE_BASIC && currentType != THEME_TYPE_THEMES_BROWSER) {
-                if ((currentType == THEME_TYPE_NIGHT ? themeInfo == Theme.getCurrentTheme() : themeInfo.isLight()) || themeInfo.info != null && themeInfo.info.document == null) {
+                if ((currentType != THEME_TYPE_NIGHT && themeInfo.isLight()) || themeInfo.info != null && themeInfo.info.document == null) {
                     continue;
                 }
             }
@@ -5102,7 +5102,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             ArrayList<Theme.ThemeInfo> defaults = new ArrayList<>();
             ArrayList<Theme.ThemeInfo> custom = new ArrayList<>();
             for (Theme.ThemeInfo info : Theme.themes) {
-                if (info == Theme.getCurrentTheme() || info.info != null && info.info.document == null) continue;
+                if (info.info != null && info.info.document == null) continue;
                 if (info.pathToFile == null) defaults.add(info);
                 else custom.add(info);
             }

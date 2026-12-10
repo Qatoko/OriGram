@@ -843,6 +843,11 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
     private boolean refreshThemeOrder() {
         ArrayList<Theme.ThemeInfo> available = new ArrayList<>(defaultThemes);
         available.addAll(customThemes);
+        if (currentType == ThemeActivity.THEME_TYPE_NIGHT) {
+            for (int i = 0; i < available.size(); i++) {
+                available.set(i, Theme.getAlternativeThemePreview(available.get(i)));
+            }
+        }
         ArrayList<Theme.ThemeInfo> next = new ArrayList<>();
         if (useEvenSlots()) {
             try {
@@ -997,6 +1002,8 @@ public class ThemesHorizontalListCell extends HorizontalGestureListView implemen
                 return;
             }
             Theme.setCurrentNightTheme(themeInfo);
+            themeInfo = Theme.getCurrentNightTheme();
+            if (refreshThemeOrder()) adapter.notifyDataSetChanged();
         } else {
             if (themeInfo == Theme.getCurrentTheme()) {
                 return;
