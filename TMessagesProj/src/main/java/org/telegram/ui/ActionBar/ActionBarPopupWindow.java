@@ -128,6 +128,8 @@ public class ActionBarPopupWindow extends PopupWindow {
         private PopupSwipeBackLayout swipeBackLayout;
         @Nullable
         private ScrollView scrollView;
+        private boolean rememberOverlayScroll, restoreOverlayScrollPending;
+        private int savedOverlayScrollY;
         protected LinearLayout linearLayout;
 
         private int backgroundColor = Color.WHITE;
@@ -649,6 +651,36 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (scrollView != null) {
                 scrollView.scrollTo(0, 0);
             }
+        }
+
+        /** Opt in for a menu that should reopen at its last scroll position. */
+        public void setRememberOverlayScroll(boolean remember) {
+            if (rememberOverlayScroll == remember) return;
+            rememberOverlayScroll = remember;
+            savedOverlayScrollY = 0;
+            restoreOverlayScrollPending = false;
+        }
+
+        void prepareOverlayScroll() {
+            if (rememberOverlayScroll) {
+                restoreOverlayScrollPending = true;
+                requestLayout();
+            } else {
+                scrollToTop();
+            }
+        }
+
+        void rememberOverlayScrollPosition() {
+            if (rememberOverlayScroll && scrollView != null && !restoreOverlayScrollPending) {
+                savedOverlayScrollY = scrollView.getScrollY();
+            }
+        }
+
+        /** Restore after the scroll viewport has its new size, before the opening frame is drawn. */
+        void restoreOverlayScrollPosition() {
+            if (!restoreOverlayScrollPending || scrollView == null || scrollView.getHeight() == 0) return;
+            restoreOverlayScrollPending = false;
+            scrollView.scrollTo(0, savedOverlayScrollY);
         }
 
         public void setupRadialSelectors(int color) {

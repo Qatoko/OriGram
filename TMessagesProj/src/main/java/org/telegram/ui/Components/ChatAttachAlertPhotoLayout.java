@@ -2317,7 +2317,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     private final Runnable openAlbums = () -> {
         if (oriGramAlbumGrid != null) oriGramAlbumGrid.updateColors();
-        parentAlert.simpleActionBar.openTitleMenu(dropDownContainer.getPopupLayout());
+        final org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup = dropDownContainer.getPopupLayout();
+        popup.setRememberOverlayScroll(oriGramAlbumGrid != null);
+        parentAlert.simpleActionBar.openTitleMenu(popup);
     };
 
     /** A three-column album grid inside the existing, scrollable title popup. */
@@ -2409,14 +2411,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             nameView.setSingleLine(true);
             nameView.setEllipsize(TextUtils.TruncateAt.END);
-            nameView.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            nameView.setGravity(Gravity.CENTER);
             nameView.setText(album.name);
             addView(nameView, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             countView = new TextView(context);
             countView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             countView.setSingleLine(true);
-            countView.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            countView.setGravity(Gravity.CENTER);
             countView.setText(Integer.toString(album.size()));
             addView(countView, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 

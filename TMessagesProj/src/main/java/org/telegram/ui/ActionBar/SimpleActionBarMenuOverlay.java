@@ -299,6 +299,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             return;
         }
         if (opened) {
+            if (content != null) content.rememberOverlayScrollPosition();
             opened = false;
             if (animated && isAttachedToWindow() && isLaidOut()) {
                 startAnimation();
@@ -341,6 +342,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     private void finish() {
+        if (bar != null && content != null) content.rememberOverlayScrollPosition();
         if (glass != null) {
             glass.clearReservedBounds();
         }
@@ -460,7 +462,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 }
             }
         }
-        content.scrollToTop();
+        content.prepareOverlayScroll();
     }
 
     /**
@@ -639,6 +641,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 final int l = Math.max(dp(8), r - w);
                 content.layout(l, t, l + w, t + h);
             }
+            content.restoreOverlayScrollPosition();
         }
     }
 
