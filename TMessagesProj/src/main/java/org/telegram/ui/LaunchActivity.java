@@ -6899,6 +6899,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        for (String permission : permissions) {
+            if (android.Manifest.permission.READ_EXTERNAL_STORAGE.equals(permission)
+                    || "android.permission.READ_MEDIA_IMAGES".equals(permission)
+                    || "android.permission.READ_MEDIA_VIDEO".equals(permission)
+                    || "android.permission.READ_MEDIA_VISUAL_USER_SELECTED".equals(permission)) {
+                org.telegram.utils.gallery.GalleryThumbnailCache.invalidate();
+                org.telegram.utils.gallery.GalleryStore store = org.telegram.utils.gallery.GalleryStore.peek();
+                if (store != null) store.reload(0);
+                else if (org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk()) {
+                    org.telegram.utils.gallery.GalleryStore.getInstance().reload(0);
+                }
+                break;
+            }
+        }
         if (!checkPermissionsResult(requestCode, permissions, grantResults)) return;
         if (ApplicationLoader.applicationLoaderInstance != null && ApplicationLoader.applicationLoaderInstance.checkRequestPermissionResult(requestCode, permissions, grantResults)) return;
 

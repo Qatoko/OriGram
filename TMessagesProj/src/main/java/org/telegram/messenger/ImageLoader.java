@@ -892,6 +892,10 @@ public class ImageLoader {
         private CacheImage cacheImage;
         private boolean isCancelled;
 
+        private org.telegram.utils.gallery.GalleryItem galleryRow;
+        private long galleryRevision;
+        private boolean persistentGalleryPreview;
+
         public CacheOutTask(CacheImage image) {
             cacheImage = image;
         }
@@ -918,8 +922,12 @@ public class ImageLoader {
                 }
             }
 
-            final Bitmap galleryPreview = org.telegram.utils.gallery.GalleryThumbnailCache.read(cacheImage.imageLocation.path, cacheImage.filter);
+            final String galleryLocation = cacheImage.imageLocation.path;
+            galleryRevision = org.telegram.utils.gallery.GalleryThumbnailCache.revision();
+            galleryRow = org.telegram.utils.gallery.GalleryThumbnailCache.trackedItem(galleryLocation);
+            final Bitmap galleryPreview = org.telegram.utils.gallery.GalleryThumbnailCache.read(galleryLocation, cacheImage.filter);
             if (galleryPreview != null) {
+                persistentGalleryPreview = true;
                 onPostExecute(new BitmapDrawable(galleryPreview));
                 return;
             }
@@ -1738,6 +1746,14 @@ public class ImageLoader {
 
         private void onPostExecute(final Drawable drawable) {
             AndroidUtilities.runOnUIThread(() -> {
+                if (galleryRow != null && !org.telegram.utils.gallery.GalleryThumbnailCache.isCurrent(galleryRow)
+                        || persistentGalleryPreview && !org.telegram.utils.gallery.GalleryThumbnailCache.mayUsePreview(galleryRow, galleryRevision)) {
+                    if (drawable instanceof BitmapDrawable) {
+                        AndroidUtilities.recycleBitmap(((BitmapDrawable) drawable).getBitmap());
+                    }
+                    imageLoadQueue.postRunnable(() -> cacheImage.setImageAndClear(null, null), cacheImage.priority);
+                    return;
+                }
                 Drawable toSet = null;
                 String decrementKey = null;
                 if (drawable instanceof RLottieDrawable) {
@@ -2832,6 +2848,24 @@ public class ImageLoader {
         } else {
             return getFromMemCache(key) != null;
         }
+    }
+
+    /** UI thread: evict only changed local gallery images, preserving active receiver use counts. */
+    public static void evictGalleryPreviews(ArrayList<String> keys) {
+        final ImageLoader loader = Instance;
+        if (loader == null || keys.isEmpty()) return;
+        for (String key : keys) {
+            if (key == null) continue;
+            evictGalleryKey(loader.memCache, key);
+            evictGalleryKey(loader.smallImagesMemCache, key);
+            evictGalleryKey(loader.wallpaperMemCache, key);
+        }
+    }
+
+    private static void evictGalleryKey(LruCache<BitmapDrawable> cache, String key) {
+        ArrayList<String> filters = cache.getFilterKeys(key);
+        cache.remove(key);
+        if (filters != null) for (String filter : filters) cache.remove(key + "@" + filter);
     }
 
     public void clearMemory() {

@@ -241,17 +241,19 @@ public final class GalleryStore {
         if (!requested) {
             return;
         }
+        GalleryThumbnailCache.invalidate();
         AndroidUtilities.cancelRunOnUIThread(changeRunnable);
         // a change that waited for its update is a known change: without generations a check would compare ids only
-        final boolean changed = changedWhilePaused || changeScheduler.isScheduled();
         changeScheduler.cancel();
         changedWhilePaused = false;
-        request(changed ? GalleryUpdater.MODE_UPDATE : GalleryUpdater.MODE_CHECK, 0);
+        // Also detect files moved to hidden folders or replaced while observers were suspended.
+        request(GalleryUpdater.MODE_UPDATE, 0);
     }
 
     /** Forgets everything and scans again, as after a permission grant. */
     @MainThread
     public void reload(int guid) {
+        GalleryThumbnailCache.invalidate();
         requested = true;
         startObserving();
         request(GalleryUpdater.MODE_FULL, guid);
@@ -282,15 +284,18 @@ public final class GalleryStore {
         pendingGuids.clear();
         running = true;
         final GallerySnapshot previous = snapshot;
+        final long checkedRevision = GalleryThumbnailCache.revision();
         final Listener[] targets = listeners.toArray(new Listener[0]);
         queue.postRunnable(() -> {
             final long start = SystemClock.elapsedRealtime();
             final long cpuStart = SystemClock.currentThreadTimeMillis();
             GalleryUpdater.Result result = null;
+            boolean querySucceeded = false;
             try {
                 updater.setNames(names());
                 result = updater.update(mode);
                 incrementalUpdates = updater.isIncremental();
+                querySucceeded = true;
             } catch (Throwable e) {
                 // a failed or partial query is not the gallery: the previous snapshot stays
                 FileLog.e(e);
@@ -304,6 +309,12 @@ public final class GalleryStore {
                     + " in " + (SystemClock.elapsedRealtime() - start) + " ms, cpu " + (SystemClock.currentThreadTimeMillis() - cpuStart) + " ms");
             }
             final boolean changed = current != null && current != previous;
+            final boolean verified = querySucceeded;
+            final ArrayList<String> removedPreviews = new ArrayList<>();
+            if (verified && changed && previous != null) {
+                for (GalleryItem item : previous.photos) collectInvalidPreview(item, current, removedPreviews);
+                for (GalleryItem item : previous.videos) collectInvalidPreview(item, current, removedPreviews);
+            }
             final Object[] prepared = new Object[targets.length];
             if (current != null && (changed || guids.length > 0)) {
                 for (int i = 0; i < targets.length; i++) {
@@ -316,6 +327,10 @@ public final class GalleryStore {
             }
             AndroidUtilities.runOnUIThread(() -> {
                 running = false;
+                if (verified && updated != null) {
+                    GalleryThumbnailCache.publish(updated, checkedRevision);
+                    org.telegram.messenger.ImageLoader.evictGalleryPreviews(removedPreviews);
+                }
                 if (current != null && (changed || guids.length > 0)) {
                     if (updated != null) {
                         snapshot = current;
@@ -334,10 +349,16 @@ public final class GalleryStore {
                         }
                     }
                 }
-                if (updated != null) GalleryThumbnailCache.request(updated);
                 runPending();
             });
         });
+    }
+
+    private static void collectInvalidPreview(GalleryItem item, GallerySnapshot current, ArrayList<String> keys) {
+        GalleryItem next = current.find(item.id, item.video);
+        if (item.path != null && (next == null || !item.sameContent(next))) {
+            keys.add(org.telegram.messenger.Utilities.MD5((item.video ? "vthumb://" : "thumb://") + item.id + ":" + item.path));
+        }
     }
 
     private static int indexOf(Listener[] array, Listener listener) {
@@ -358,6 +379,7 @@ public final class GalleryStore {
         final ContentObserver observer = new ContentObserver(null) {
             @Override
             public void onChange(boolean selfChange) {
+                GalleryThumbnailCache.invalidate();
                 AndroidUtilities.runOnUIThread(() -> {
                     final long now = SystemClock.uptimeMillis();
                     final long runAt = changeScheduler.onChange(now, incrementalUpdates);
@@ -377,11 +399,9 @@ public final class GalleryStore {
     @MainThread
     private void onChangeDelayed() {
         changeScheduler.onRun(SystemClock.uptimeMillis());
-        if (ApplicationLoader.mainInterfacePaused) {
-            // in background nobody looks at the gallery: onResume() checks it
-            changedWhilePaused = true;
-            return;
-        }
+        // Reconcile and delete stale persistent previews even while the app is in background.
+        // The thumbnail worker itself does not generate new previews while paused.
+        if (ApplicationLoader.mainInterfacePaused) changedWhilePaused = true;
         request(GalleryUpdater.MODE_UPDATE, 0);
     }
 }

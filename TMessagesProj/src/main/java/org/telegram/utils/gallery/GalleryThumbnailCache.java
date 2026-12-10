@@ -32,6 +32,8 @@ public final class GalleryThumbnailCache {
         r.run();
     }, "oriGalleryPreviews"));
     private static volatile GallerySnapshot snapshot;
+    private static volatile boolean dirty = true;
+    private static volatile long revision;
     private static volatile long bytes = -1;
     private static boolean running, pending, clearRequested;
     private static volatile boolean clearing;
@@ -60,15 +62,69 @@ public final class GalleryThumbnailCache {
         if (limit < 0) {
             clear();
         } else {
-            request(snapshot);
+            scheduleFill();
         }
     }
 
-    /** Called with an authoritative immutable snapshot, after the gallery has been queried. */
-    public static synchronized void request(GallerySnapshot current) {
-        if (current != null) snapshot = current;
+    /** The disk cache is never a source of gallery membership. */
+    public static boolean existsOnDisk() {
+        return directory().isDirectory();
+    }
+
+    public static synchronized void invalidate() {
+        dirty = true;
+        revision++;
+        // Full permission loss is also handled before the gallery query has completed.
+        if (!permitted(false) && !permitted(true)) {
+            clear();
+        }
+    }
+
+    public static long revision() {
+        return revision;
+    }
+
+    /** Only a successful query started after the last invalidation can authorize previews. */
+    public static synchronized void publish(GallerySnapshot current, long checkedRevision) {
+        if (current == null || revision != checkedRevision) return;
+        snapshot = current;
+        dirty = false;
+        scheduleFill();
+    }
+
+    private static synchronized void scheduleFill() {
+        if (dirty || snapshot == null) return;
         pending = true;
         startLocked();
+    }
+
+    /** Native loader uses this to avoid republishing an old decoded gallery row after an update. */
+    public static GalleryItem trackedItem(String location) {
+        if (location == null) return null;
+        final boolean video = location.startsWith("vthumb://");
+        if (!video && !location.startsWith("thumb://")) return null;
+        try {
+            int start = video ? 9 : 8;
+            int separator = location.indexOf(':', start);
+            GallerySnapshot current = snapshot;
+            if (separator < 0 || current == null) return null;
+            GalleryItem item = current.find(Integer.parseInt(location.substring(start, separator)), video);
+            return item != null && location.substring(separator + 1).equals(item.path) ? item : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    public static boolean isCurrent(GalleryItem item) {
+        if (item == null) return true;
+        GallerySnapshot current = snapshot;
+        GalleryItem next = current == null ? null : current.find(item.id, item.video);
+        return next != null && item.sameContent(next);
+    }
+
+    public static boolean mayUsePreview(GalleryItem item, long checkedRevision) {
+        return item != null && !dirty && !clearing && revision == checkedRevision
+            && limitMb() >= 0 && permitted(item.video) && isCurrent(item);
     }
 
     public static synchronized void clear() {
@@ -98,7 +154,7 @@ public final class GalleryThumbnailCache {
                 try {
                     if (clear || limitMb() < 0) {
                         deleteAll();
-                    } else if (current != null) {
+                    } else if (current != null && !dirty) {
                         fill(current);
                     }
                 } catch (Exception ignored) {
@@ -135,7 +191,8 @@ public final class GalleryThumbnailCache {
 
     /** Only static local gallery thumbnail requests, never originals or remote media. ImageLoader worker only. */
     public static Bitmap read(String location, String filter) {
-        if (location == null || (filter != null && !"120_120".equals(filter)) || clearing || limitMb() < 0) return null;
+        if (location == null || (filter != null && !"120_120".equals(filter)) || dirty || clearing || limitMb() < 0) return null;
+        final long checkedRevision = revision;
         final boolean video = location.startsWith("vthumb://");
         if (!video && !location.startsWith("thumb://")) return null;
         try {
@@ -148,14 +205,19 @@ public final class GalleryThumbnailCache {
             if (item == null || !location.substring(separator + 1).equals(item.path)
                 || !new File(item.path).canRead()) return null;
             File file = new File(directory(), key(item));
-            return file.isFile() ? BitmapFactory.decodeFile(file.getAbsolutePath()) : null;
+            Bitmap bitmap = file.isFile() ? BitmapFactory.decodeFile(file.getAbsolutePath()) : null;
+            if (bitmap != null && !mayUsePreview(item, checkedRevision)) {
+                bitmap.recycle();
+                return null;
+            }
+            return bitmap;
         } catch (Exception ignored) {
             return null;
         }
     }
 
     private static boolean shouldStop(GallerySnapshot current, int limit) {
-        if (clearing || snapshot != current || limitMb() != limit || ApplicationLoader.mainInterfacePaused) return true;
+        if (dirty || clearing || snapshot != current || limitMb() != limit || ApplicationLoader.mainInterfacePaused) return true;
         PowerManager power = (PowerManager) context().getSystemService(Context.POWER_SERVICE);
         return (Build.VERSION.SDK_INT >= 21 && power != null && power.isPowerSaveMode())
             || directory().getUsableSpace() < FREE_RESERVE;
@@ -171,14 +233,14 @@ public final class GalleryThumbnailCache {
         // One authoritative list, one preview per row; drop removed or changed media and abandoned temp files.
         HashSet<String> valid = new HashSet<>();
         for (GalleryItem item : items) {
-            if (clearing || snapshot != current || limitMb() != limit) return;
-            if (item.path != null && (item.video ? videos : photos)) valid.add(key(item));
+            if (dirty || clearing || snapshot != current || limitMb() != limit) return;
+            if (item.path != null && (item.video ? videos : photos) && new File(item.path).canRead()) valid.add(key(item));
         }
         long total = 0;
         File[] files = dir.listFiles();
         if (files != null) {
             for (File file : files) {
-                if (clearing || snapshot != current || limitMb() != limit) return;
+                if (dirty || clearing || snapshot != current || limitMb() != limit) return;
                 if (!valid.contains(file.getName())) {
                     file.delete();
                 } else {
@@ -198,10 +260,10 @@ public final class GalleryThumbnailCache {
         }
         int index = 0;
         for (GalleryItem item : items) {
-            if (clearing || snapshot != current || limitMb() != limit) return;
+            if (dirty || clearing || snapshot != current || limitMb() != limit) return;
             if ((index++ & 15) == 0 && shouldStop(current, limit)) return;
             if (total >= cap) return;
-            if (item.path == null || !(item.video ? videos : photos)) continue;
+            if (item.path == null || !(item.video ? videos : photos) || !new File(item.path).canRead()) continue;
             File file = new File(dir, key(item));
             if (file.isFile() && file.length() > 0) continue;
             if (shouldStop(current, limit) || !permitted(item.video)) return;

@@ -1396,6 +1396,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         final GalleryStore store = GalleryStore.peek();
         if (store != null) {
             store.onResume();
+        } else if (org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk()) {
+            // A cold start must reconcile persistent previews even if the picker is never opened.
+            org.telegram.utils.gallery.GalleryThumbnailCache.invalidate();
+            GalleryStore.getInstance().load(0);
         }
     }
 
