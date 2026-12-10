@@ -4739,7 +4739,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             builder.setCustomView(scroll);
             sheet = builder.create();
             sheet.setOriGramDragHandle(true);
-            sheet.setOriGramInteractiveBackground(true);
             sheet.setCanDismissWithSwipe(false);
             sheet.setAllowNestedScroll(true);
 
@@ -5260,7 +5259,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 rebuildDetails(true);
                 saveAndApply();
             });
-            // Direct show keeps the auto-theme sheet underneath, unlike BaseFragment.showDialog.
+            // Keep the auto-theme sheet underneath; both panels use the same interactive host.
             picker.show();
         }
 

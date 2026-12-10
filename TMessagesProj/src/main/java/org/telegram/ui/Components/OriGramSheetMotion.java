@@ -23,26 +23,6 @@ public final class OriGramSheetMotion {
         canvas.drawRoundRect(center - half, top, center + half, top + AndroidUtilities.dp(4), radius, radius, paint);
     }
 
-    /** Wavy handle identifies an additional panel that blocks the screen below it. */
-    public static void drawModalHandle(Canvas canvas, Paint paint, float center, float top, int color, int alpha) {
-        final float half = AndroidUtilities.dp(16);
-        final float amp = AndroidUtilities.dp(2);
-        final float y = top + AndroidUtilities.dp(2);
-        final android.graphics.Path path = new android.graphics.Path();
-        path.moveTo(center - half, y);
-        path.cubicTo(center - half * .67f, y - amp * 1.8f,
-                center - half * .33f, y - amp * 1.8f, center, y);
-        path.cubicTo(center + half * .33f, y + amp * 1.8f,
-                center + half * .67f, y + amp * 1.8f, center + half, y);
-        paint.setColor(color);
-        paint.setAlpha(alpha);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(AndroidUtilities.dp(3));
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        canvas.drawPath(path, paint);
-        paint.setStyle(Paint.Style.FILL);
-    }
-
     private static float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
     }

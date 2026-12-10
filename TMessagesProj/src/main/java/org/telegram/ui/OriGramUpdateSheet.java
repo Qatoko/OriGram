@@ -45,7 +45,6 @@ public final class OriGramUpdateSheet extends BottomSheet {
         super(context, false, resources);
         this.resources = resources;
         setOriGramDragHandle(true);
-        setOriGramInteractiveBackground(true);
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
         ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);

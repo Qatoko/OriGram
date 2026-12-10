@@ -1740,7 +1740,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         builder.setApplyBottomPadding(true);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
-        sheet.setOriGramInteractiveBackground(true);
         channel.setOnClickListener(v -> {
             sheet.dismiss();
             Browser.openUrl(context, "https://t.me/kripimir404");
@@ -1810,7 +1809,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         builder.setCustomView(scroll);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
-        sheet.setOriGramInteractiveBackground(true);
         Runnable refresh = () -> {
             int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
             boolean available = state == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
@@ -1875,7 +1873,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
-        sheet.setOriGramInteractiveBackground(true);
         showDialog(sheet);
     }
 

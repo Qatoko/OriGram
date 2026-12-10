@@ -256,9 +256,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
-    private boolean oriGramInteractiveRequested;
     private boolean oriGramInteractiveAttached;
     private OnDismissListener oriGramAttachedDismissListener;
+    private OnDismissListener oriGramDirectDismissListener;
     private float oriGramDismissVelocity;
     private boolean applyBottomPadding = true;
 
@@ -1625,13 +1625,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     super.dispatchDraw(canvas);
                     if (oriGramDragHandle) {
                         int tint = getThemedColor(Theme.key_dialogTextGray2);
-                        if (oriGramInteractiveAttached) {
-                            OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
-                                    backgroundPaddingTop + dp(5), tint, 96);
-                        } else {
-                            OriGramSheetMotion.drawModalHandle(canvas, dragHandlePaint, getWidth() / 2f,
-                                    backgroundPaddingTop + dp(5), tint, 96);
-                        }
+                        OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
+                                backgroundPaddingTop + dp(5), tint, 96);
                     }
                 }
 
@@ -1851,13 +1846,21 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
+        // A branded panel shown directly (including a nested panel) uses the same
+        // screen-attached host as one opened through BaseFragment.showDialog.
+        if (wantsOriGramInteractiveBackground() && !oriGramInteractiveAttached) {
+            BaseFragment host = attachedFragment != null ? attachedFragment : LaunchActivity.getSafeLastFragment();
+            if (host != null && host.getParentActivity() == AndroidUtilities.findActivity(getContext())) {
+                attachOriGramInteractive(host, null);
+            }
+        }
         if (attachedFragment != null) {
             onCreateInternal();
         } else {
             super.show();
         }
         setShowing(true);
-        if (focusable) {
+        if (focusable && !oriGramInteractiveAttached) {
             getWindow().setSoftInputMode(focusableSoftInputMode);
         }
         dismissed = false;
@@ -1936,13 +1939,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         oriGramDragHandle = value;
     }
 
-    /** Ordinary OriGram panels are hosted in the screen, not in a touch-modal window. */
-    public void setOriGramInteractiveBackground(boolean value) {
-        oriGramInteractiveRequested = value;
-    }
-
+    /** All branded OriGram panels are interactive; native Telegram dialogs are unchanged. */
     public boolean wantsOriGramInteractiveBackground() {
-        return oriGramDragHandle && oriGramInteractiveRequested && !focusable;
+        return oriGramDragHandle;
     }
 
     public boolean isOriGramInteractiveAttached() {
@@ -2478,6 +2477,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     @Override
     public void setOnDismissListener(@Nullable OnDismissListener listener) {
+        oriGramDirectDismissListener = listener;
         super.setOnDismissListener(listener);
     }
 
@@ -2491,7 +2491,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             AndroidUtilities.removeFromParent(container);
             if (oriGramInteractiveAttached) {
                 setShowing(false);
-                OnDismissListener listener = oriGramAttachedDismissListener;
+                OnDismissListener listener = oriGramAttachedDismissListener != null
+                        ? oriGramAttachedDismissListener : oriGramDirectDismissListener;
                 oriGramAttachedDismissListener = null;
                 if (listener != null) listener.onDismiss(this);
             }
