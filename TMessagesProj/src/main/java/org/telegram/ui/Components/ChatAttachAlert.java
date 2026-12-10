@@ -4052,6 +4052,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
     private float oriGramComposerRestInset, oriGramRestClipBottom;
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture, oriGramMinimizedChipSwipe;
+    private boolean oriGramGalleryMinimizing;
+    private EditTextCaption oriGramMinimizedToolbarField;
     private float oriGramMinimizedChipDownX, oriGramMinimizedChipDownY;
     private float oriGramHeaderGestureStartTop;
     private boolean oriGramHeaderGestureStartAutomatic;
@@ -4137,6 +4139,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean minimizeOriGramGalleryOnBack() {
+        if (oriGramGalleryMinimizing) return true;
         if (oriGramAttachmentMinimized || !canMinimizeOriGramGallery()
                 || photoLayout.getSelectedItemsCount() <= 0) return false;
         computeSheetMetrics();
@@ -4156,15 +4159,53 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             dismiss();
             return;
         }
+        if (oriGramGalleryMinimizing || oriGramAttachmentMinimized) return;
+        // Keep the actual release edge, including the overshoot below the
+        // minimum. Do not clamp it back to the minimum before the exit.
+        final float from = sheetMetrics.sheetTop;
         oriGramMinimizedRestoreTop = clampManualTop(previousTop, sheetMetrics, false);
         oriGramMinimizedRestoreAutomatic = oriGramHeaderGestureStartAutomatic;
         stopMediaHeaderFling();
+        cancelGalleryListFling();
         finishOriGramChatKeyboard(true);
         cancelKeyboardPin();
-        final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
-        // Remember the grid independently of the collapsed sheet geometry.
         photoLayout.gridView.stopScroll();
         photoLayout.rememberOriGramGalleryPosition();
+        if (manualGalleryAnchorTop < 0f || manualMediaTop < 0f) {
+            manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
+        }
+        final float to = Math.max(from, sheetMetrics.containerHeight);
+        oriGramGalleryMinimizing = true;
+        manualMediaTop = from;
+        if (to - from <= .5f) {
+            oriGramGalleryMinimizing = false;
+            finishMinimizeOriGramGallery();
+            return;
+        }
+        final ValueAnimator collapse = ValueAnimator.ofFloat(from, to);
+        mediaHeaderFling = collapse;
+        collapse.setDuration(Math.max(140L, Math.min(300L, Math.round(300f * (to - from)
+                / Math.max(1f, sheetMetrics.containerHeight - sheetMetrics.insetTop)))));
+        collapse.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        collapse.addUpdateListener(animation -> {
+            if (mediaHeaderFling != collapse || isDismissed()) return;
+            setAttachmentHeaderTop((Float) animation.getAnimatedValue());
+        });
+        collapse.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (mediaHeaderFling != collapse) return;
+                mediaHeaderFling = null;
+                oriGramGalleryMinimizing = false;
+                if (!isDismissed() && currentAttachLayout == photoLayout && nextAttachLayout == null) {
+                    finishMinimizeOriGramGallery();
+                }
+            }
+        });
+        collapse.start();
+    }
+
+    private void finishMinimizeOriGramGallery() {
+        final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
         if (manualMediaTop < 0f || manualGalleryAnchorTop < 0f) {
             manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
             manualMediaTop = minimumTop;
@@ -4192,6 +4233,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         updateOriGramMinimizedChip();
         final ChatActivityEnterView input = getOriGramChatInput();
+        // The text-edit popup must be a subwindow of the attachment dialog,
+        // just like message context menus. Otherwise our foreground count is
+        // rendered above the chat's Copy/Paste toolbar.
+        oriGramMinimizedToolbarField = input.getEditField();
+        if (oriGramMinimizedToolbarField != null && getWindow() != null) {
+            oriGramMinimizedToolbarField.hideActionMode();
+            oriGramMinimizedToolbarField.setWindowView(getWindow().getDecorView());
+        }
         oriGramComposerObserver = input.getViewTreeObserver();
         if (oriGramComposerObserver.isAlive()) oriGramComposerObserver.addOnPreDrawListener(oriGramComposerPreDraw);
         containerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -4207,6 +4256,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramAttachmentMinimized = false;
         oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
         oriGramMinimizedRestoreTop = -1f;
+        if (oriGramMinimizedToolbarField != null) {
+            oriGramMinimizedToolbarField.hideActionMode();
+            oriGramMinimizedToolbarField.setWindowView(oriGramMinimizedToolbarField.getRootView());
+            oriGramMinimizedToolbarField = null;
+        }
         if (oriGramComposerObserver != null && oriGramComposerObserver.isAlive()) {
             oriGramComposerObserver.removeOnPreDrawListener(oriGramComposerPreDraw);
         }
@@ -4564,6 +4618,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent event) {
+        if (oriGramGalleryMinimizing) return true;
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             oriGramChatInputGesture = !oriGramAttachmentMinimized
@@ -8632,6 +8687,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void stopMediaHeaderFling() {
+        oriGramGalleryMinimizing = false;
         if (mediaHeaderFling != null) {
             final ValueAnimator old = mediaHeaderFling;
             mediaHeaderFling = null;
@@ -8776,7 +8832,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float clampDraggedAttachmentTop(float top, AttachSheetMetrics m, boolean location) {
-        if (isOriGramChatAttachment() && (attachmentHeaderDragging || galleryMinimumSnapBack || closingBelowAttachmentMinimum)) {
+        if (isOriGramChatAttachment() && (attachmentHeaderDragging || galleryMinimumSnapBack || closingBelowAttachmentMinimum || oriGramGalleryMinimizing)) {
             return Math.max(m.insetTop, Math.min(top, m.containerHeight));
         }
         return clampManualTop(top, m, location);
@@ -10948,6 +11004,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void onBackPressed() {
+        if (oriGramGalleryMinimizing) return;
         if (passcodeView.getVisibility() == View.VISIBLE) {
             if (getOwnerActivity() != null) {
                 getOwnerActivity().finish();
