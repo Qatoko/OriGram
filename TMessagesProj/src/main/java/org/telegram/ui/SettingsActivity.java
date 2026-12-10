@@ -1809,9 +1809,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         install.setText(ogText("update"));
         install.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         install.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_featuredStickers_addButton), 0x22000000, 12));
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, dp(46), 1f);
-        ip.leftMargin = dp(8);
-        buttons.addView(install, ip);
+        buttons.addView(install, new LinearLayout.LayoutParams(0, dp(46), 1f));
         android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
         scroll.addView(panel);
         builder.setCustomView(scroll);
@@ -1833,16 +1831,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             else if (state == OriGramSystemIconInstaller.UPDATE_ERROR) value = ogText("updates_not_found");
             else value = ogText("unchecked");
             status.setText(value);
-            check.setText(available && OriGramSystemIconInstaller.isAutoUpdateEnabled() ? ogText("all_versions") : ogText("check_updates"));
+            check.setText(ogText("check_updates"));
+            check.setVisibility(available ? View.GONE : View.VISIBLE);
             check.setEnabled(state != OriGramSystemIconInstaller.UPDATE_CHECKING);
             check.setAlpha(check.isEnabled() ? 1f : .5f);
             install.setVisibility(available ? View.VISIBLE : View.GONE);
         };
         check.setOnClickListener(v -> {
-            if (OriGramSystemIconInstaller.isAutoUpdateEnabled() && OriGramSystemIconInstaller.getUpdateState(currentAccount) == OriGramSystemIconInstaller.UPDATE_AVAILABLE) {
-                android.widget.Toast.makeText(context, OriGramSystemIconInstaller.text(R.string.OriGramUpdateVersionsSoon), android.widget.Toast.LENGTH_SHORT).show();
-                return;
-            }
             OriGramSystemIconInstaller.refreshUpdateStatus(this, currentAccount, true);
             refresh.run();
         });

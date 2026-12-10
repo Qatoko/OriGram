@@ -62,6 +62,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
     public static String getAvailableChanges(int account) { UpdateOffer offer = getOffer(); return offer == null ? null : offer.changes; }
     private boolean backgroundCheck;
+    private boolean downloadOnOffer;
     private boolean automaticCheck;
     private boolean checkingCatalog;
     public static final int UPDATE_UNKNOWN = 0, UPDATE_CHECKING = 1, UPDATE_CURRENT = 2,
@@ -304,11 +305,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         UpdateOffer offer = getOffer();
         LauncherIconController.LauncherIcon installed = LauncherIconController.getSelectedIcon();
         if (offer == null || installed == null) {
-            checkUpdate(fragment, account);
+            checkUpdate(fragment, account, true);
             return;
         }
         active = new OriGramSystemIconInstaller(fragment, offer.account, installed, null);
         active.onCheckDone = done;
+        active.downloadOnOffer = true;
         active.showOffer(offer);
     }
     private BaseFragment fragment;
@@ -543,6 +545,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private static final Pattern CATALOG = Pattern.compile("(?m)^OriGramUpdateV1 ([0-9]{1,12}) ([a-z0-9,-]+)$");
 
     public static void checkUpdate(BaseFragment fragment, int account) {
+        checkUpdate(fragment, account, false);
+    }
+
+    private static void checkUpdate(BaseFragment fragment, int account, boolean downloadOnOffer) {
         if (active != null && active.backgroundCheck) active.close(true);
         if (fragment == null || fragment.getParentActivity() == null || active != null) return;
         LauncherIconController.LauncherIcon installedIcon = LauncherIconController.getSelectedIcon();
@@ -551,6 +557,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             return;
         }
         active = new OriGramSystemIconInstaller(fragment, account, installedIcon, null);
+        active.downloadOnOffer = downloadOnOffer;
         active.start();
     }
 
@@ -724,23 +731,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         OriGramUpdateSheet panel = new OriGramUpdateSheet(activity, fragment.getResourceProvider(),
                 offer.version, offer.commit, offer.changes, iconFallback);
         updateSheet = panel;
-        panel.setActions(() -> {
-            if (closed || filename != null) return;
-            if (isNewer(getOffer(), displayedOffer)) {
-                openNewestOffer();
-                return;
-            }
-            filename = apkName(updateVersion, updateCommit, downloadIcon);
-            setProgressMessage(text(R.string.OriGramSystemIconSearching));
-            panel.showDownloading(downloadMessage, () -> close(true));
-            notifyUpdateListeners();
-            if (downloadIcon == LauncherIconController.LauncherIcon.DEFAULT) {
-                load(offer.message, MessageObject.getDocument(offer.message));
-            } else {
-                search(offer.peer);
-            }
-        }, () -> {});
-        if (downloading) {
+        panel.setActions(() -> startOfferDownload(panel, offer), () -> {});
+        final boolean startImmediately = !downloading && downloadOnOffer;
+        if (startImmediately) {
+            // The user already pressed Update in the version panel. The next
+            // sheet is the download itself, never a second confirmation.
+            panel.showDownloading(text(R.string.OriGramSystemIconSearching), () -> close(true));
+        } else if (downloading) {
             if (readyUpdateFile != null) {
                 showReadyUpdate();
             } else {
@@ -753,7 +750,28 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         if (fragment.showDialog(panel, dialog -> {
             if (updateSheet != panel) return;
             if (filename == null) close(false);
-        }) == null && !downloading) close(false);
+        }) == null) {
+            if (!downloading) close(false);
+        } else if (startImmediately) {
+            startOfferDownload(panel, offer);
+        }
+    }
+
+    private void startOfferDownload(OriGramUpdateSheet panel, UpdateOffer offer) {
+        if (closed || filename != null || updateSheet != panel) return;
+        if (isNewer(getOffer(), displayedOffer)) {
+            openNewestOffer();
+            return;
+        }
+        filename = apkName(updateVersion, updateCommit, downloadIcon);
+        setProgressMessage(text(R.string.OriGramSystemIconSearching));
+        panel.showDownloading(downloadMessage, () -> close(true));
+        notifyUpdateListeners();
+        if (downloadIcon == LauncherIconController.LauncherIcon.DEFAULT) {
+            load(offer.message, MessageObject.getDocument(offer.message));
+        } else {
+            search(offer.peer);
+        }
     }
 
     private void openNewestOffer() {
