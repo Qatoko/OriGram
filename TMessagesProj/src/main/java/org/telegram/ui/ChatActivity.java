@@ -34539,17 +34539,8 @@ public class ChatActivity extends BaseFragment implements
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.stars_topup, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.StarsReactionsDisabled, (chat != null ? chat.title : "")))).show(true);
                 return;
             }
-            StarsController.PendingPaidReactions pending = StarsController.getInstance(currentAccount).sendPaidReaction(primaryMessage, ChatActivity.this, +1, true, true, null);
-            if (pending != null && cell instanceof BaseCell) {
-                final StarReactionsOverlay overlay = getStarReactionsOverlay();
-                overlay.setMessageCell((BaseCell) cell);
-                pending.setOverlay(overlay);
-                overlay.show();
-                final int[] loc = new int[2], loc2 = new int[2];
-                cell.getLocationInWindow(loc);
-                overlay.getLocationInWindow(loc2);
-                overlay.tap(loc[0] - loc2[0] + x, loc[1] - loc2[1] + y + (cell instanceof ChatMessageCell ? ((ChatMessageCell) cell).starsPriceTopPadding : 0), false, true);
-            }
+            // No in-bubble star button in OriGram; the native undo bulletin remains available.
+            StarsController.getInstance(currentAccount).sendPaidReaction(primaryMessage, ChatActivity.this, +1, true, true, null);
             return;
         }
 

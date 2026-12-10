@@ -185,20 +185,18 @@ public class ReactionsLayoutInBubble {
             if (messageObject.messageOwner.reactions != null && messageObject.messageOwner.reactions.results != null) {
                 int totalCount = 0;
                 for (int i = 0; i < messageObject.messageOwner.reactions.results.size(); i++) {
-                    totalCount += messageObject.messageOwner.reactions.results.get(i).count;
+                    TLRPC.ReactionCount reactionCount = messageObject.messageOwner.reactions.results.get(i);
+                    if (!(reactionCount.reaction instanceof TLRPC.TL_reactionPaid)) {
+                        totalCount += reactionCount.count;
+                    }
                 }
-                boolean includeEmptyStarButton = false;
                 boolean includeEmptyLikeButton = forceLikeDislikeReactions;
                 boolean includeEmptyDislikeButton = forceLikeDislikeReactions;
 
                 final TLRPC.ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-messageObject.getDialogId());
                 if (!isSmall && !messageObject.messageOwner.reactions.results.isEmpty() && chatInfo != null && chatInfo.paid_reactions_available) {
-                    boolean hasPaidReaction = false;
                     for (int i = 0; i < messageObject.messageOwner.reactions.results.size(); i++) {
                         TLRPC.ReactionCount reactionCount = messageObject.messageOwner.reactions.results.get(i);
-                        if (reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
-                            hasPaidReaction = true;
-                        }
                         if (reactionCount.reaction instanceof TLRPC.TL_reactionEmoji) {
                             String emoji = ((TLRPC.TL_reactionEmoji) reactionCount.reaction).emoticon;
                             if (TextUtils.equals("\uD83D\uDC4D", emoji)) {
@@ -209,15 +207,9 @@ public class ReactionsLayoutInBubble {
                             }
                         }
                     }
-                    if (!hasPaidReaction) {
-                        includeEmptyStarButton = true;
-                    }
                 }
 
                 ArrayList<TLRPC.Reaction> forcedReactions = new ArrayList<>();
-                if (includeEmptyStarButton) {
-                    forcedReactions.add(new TLRPC.TL_reactionPaid());
-                }
                 if (includeEmptyLikeButton) {
                     TLRPC.TL_reactionEmoji emoji = new TLRPC.TL_reactionEmoji();
                     emoji.emoticon = "\uD83D\uDC4D";
@@ -238,6 +230,10 @@ public class ReactionsLayoutInBubble {
                         reactionCount.count = 0;
                     } else {
                         reactionCount = messageObject.messageOwner.reactions.results.get(i);
+                    }
+                    // OriGram: keep paid reactions in the message data and picker, not in the bubble.
+                    if (reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
+                        continue;
                     }
                     ReactionButton old = null;
                     for (int j = 0; j < oldButtons.size(); ++j) {
@@ -312,7 +308,7 @@ public class ReactionsLayoutInBubble {
                         reactionButtons.get(1).key = reactionButtons.get(1).key + "_";
                         break;
                     }
-                    if (isSmall && i == 2) {
+                    if (isSmall && reactionButtons.size() >= 3) {
                         break;
                     }
                     if (attached) {

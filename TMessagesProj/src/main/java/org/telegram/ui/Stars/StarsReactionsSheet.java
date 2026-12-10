@@ -575,7 +575,8 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                         }
                         AndroidUtilities.runOnUIThread(() -> {
                             sending = true;
-                            animate3dIcon(pending::apply);
+                            // OriGram hides the target star button; apply without a fly-to-bubble animation.
+                            pending.apply();
                             AndroidUtilities.runOnUIThread(this::dismiss, 240);
                         });
                     }
