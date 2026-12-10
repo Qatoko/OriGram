@@ -1780,12 +1780,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         version.setText((ogText("version") + " ") + BuildVars.ORIGRAM_VERSION);
         version.setGravity(Gravity.CENTER);
         panel.addView(version, new LinearLayout.LayoutParams(-1, -2));
-        TextView changes = new TextView(context);
-        changes.setTextSize(14);
-        changes.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
-        changes.setPadding(0, dp(8), 0, dp(12));
-        changes.setGravity(Gravity.CENTER);
-        panel.addView(changes, new LinearLayout.LayoutParams(-1, -2));
         TextView status = new TextView(context);
         status.setTextSize(15);
         status.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -1816,9 +1810,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
         Runnable refresh = () -> {
-            String notes = OriGramSystemIconInstaller.getInstalledChanges(currentAccount);
-            changes.setVisibility(TextUtils.isEmpty(notes) ? View.GONE : View.VISIBLE);
-            if (!TextUtils.isEmpty(notes)) changes.setText((ogText("version_changes")) + "\n" + notes);
             int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
             boolean available = state == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
             String value;
