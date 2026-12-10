@@ -1580,6 +1580,10 @@ public abstract class AttachSheetDialog extends Dialog {
 
     /* Close */
 
+    protected float getCloseAnimationTranslationY() {
+        return getContainerViewHeight() + dp(10);
+    }
+
     /** The sheet slides down and the dim fades out, then the window goes. */
     @Override
     public void dismiss() {
@@ -1603,7 +1607,7 @@ public abstract class AttachSheetDialog extends Dialog {
             currentSheetAnimation = new AnimatorSet();
             final ArrayList<Animator> animators = new ArrayList<>();
             if (containerView != null) {
-                animators.add(ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, getContainerViewHeight() + dp(10)));
+                animators.add(ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, getCloseAnimationTranslationY()));
             }
             animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0));
             currentSheetAnimation.playTogether(animators);

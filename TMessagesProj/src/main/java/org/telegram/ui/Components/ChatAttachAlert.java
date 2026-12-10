@@ -5881,6 +5881,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             manualMediaTop = -1f;
         }
         if (currentAttachLayout != locationLayout) {
+            cancelLocationSearchReturn();
             manualLocationTop = -1f;
             locationSearchTop = locationSearchHighestTop = -1f;
             locationSearchActive = false;
@@ -7013,6 +7014,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.put(mediaSheetOffset);
         m.put(manualLocationTop);
         m.put(locationSearchTop);
+        m.put(locationSearchReturnTop);
         for (int i = 0; i < 2; i++) {
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
@@ -7069,8 +7071,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     // the raised panel instead of dropping the results.
                     m.sheetTop = locationSearchHighestTop;
                 } else {
-                    m.sheetTop = lifted;
-                    if (!isKeyboardUp() && !isKeyboardAnimating()
+                    m.sheetTop = locationSearchReturnTop >= 0f ? Math.min(lifted, locationSearchReturnTop) : lifted;
+                    if (locationSearchReturnAnimator == null && !isKeyboardUp() && !isKeyboardAnimating()
                             && obstruction <= m.insetBottom + 1f) {
                         manualLocationTop = clampManualTop(locationSearchTop, m, true);
                         m.sheetTop = manualLocationTop;
@@ -7532,10 +7534,54 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float locationSearchTop = -1f;
     private float locationSearchHighestTop = -1f;
     private boolean locationSearchActive;
+    private ValueAnimator locationSearchReturnAnimator;
+    private float locationSearchReturnTop = -1f;
+
+    private void cancelLocationSearchReturn() {
+        if (locationSearchReturnAnimator != null) {
+            final ValueAnimator animator = locationSearchReturnAnimator;
+            locationSearchReturnAnimator = null;
+            animator.cancel();
+        }
+        locationSearchReturnTop = -1f;
+    }
+
+    private void animateLocationSearchReturn() {
+        cancelLocationSearchReturn();
+        if (locationSearchTop < 0f || currentAttachLayout != locationLayout) return;
+        final float from = sheetMetrics.sheetTop;
+        final float to = clampManualTop(locationSearchTop, sheetMetrics, true);
+        if (Math.abs(to - from) <= .5f) return;
+        locationSearchReturnTop = from;
+        final ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+        locationSearchReturnAnimator = animator;
+        animator.setDuration(280);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        animator.addUpdateListener(animation -> {
+            if (locationSearchReturnAnimator != animator || currentAttachLayout != locationLayout || nextAttachLayout != null) return;
+            locationSearchReturnTop = (Float) animation.getAnimatedValue();
+            computeSheetMetrics();
+            containerView.invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (locationSearchReturnAnimator != animator) return;
+                locationSearchReturnAnimator = null;
+                locationSearchReturnTop = -1f;
+                if (currentAttachLayout == locationLayout && !isDismissed()) {
+                    computeSheetMetrics();
+                    containerView.invalidate();
+                }
+            }
+        });
+        animator.start();
+    }
 
     void beginLocationSearch() {
         if (currentAttachLayout != locationLayout || locationLayout == null) return;
         stopMediaHeaderFling();
+        cancelLocationSearchReturn();
         cancelKeyboardPin();
         final RecyclerView list = locationLayout.getKeyboardList();
         if (list != null) list.stopScroll();
@@ -7551,6 +7597,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // A real search keeps the height reached while the keyboard was up.
             manualLocationTop = Math.min(locationSearchTop, locationSearchHighestTop);
             locationSearchTop = locationSearchHighestTop = -1f;
+            cancelLocationSearchReturn();
+        } else if (locationSearchTop >= 0f) {
+            // System Back may have already hidden the IME. Animate from the actual displayed height in either case.
+            animateLocationSearchReturn();
         }
         if (containerView != null) {
             computeSheetMetrics();
@@ -7616,7 +7666,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     boolean hasManualLocationHeight() {
-        return manualLocationTop >= 0f && currentAttachLayout == locationLayout;
+        return currentAttachLayout == locationLayout && (manualLocationTop >= 0f || locationSearchTop >= 0f);
     }
 
     private void stopMediaHeaderFling() {
@@ -7657,7 +7707,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void moveAttachmentHeader(float dy) {
-        setAttachmentHeaderTop(clampDraggedAttachmentTop(sheetMetrics.sheetTop - dy, sheetMetrics, currentAttachLayout == locationLayout));
+        final boolean location = currentAttachLayout == locationLayout;
+        if (!isOriGramChatAttachment() || !attachmentHeaderDragging) {
+            setAttachmentHeaderTop(clampDraggedAttachmentTop(sheetMetrics.sheetTop - dy, sheetMetrics, location));
+            return;
+        }
+        final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
+        // Keep 8dp of the sheet on screen while the finger is held. Beyond the minimum,
+        // a resisted drag travels only 38% as far as the finger; reversal uses the same curve.
+        final float resistance = .38f;
+        final float maximumTop = Math.max(minimumTop, sheetMetrics.containerHeight - dp(8));
+        final float maximumRaw = minimumTop + (maximumTop - minimumTop) / resistance;
+        attachmentDragRawTop = Math.max(sheetMetrics.insetTop, Math.min(maximumRaw, attachmentDragRawTop - dy));
+        final float top = attachmentDragRawTop <= minimumTop ? attachmentDragRawTop
+                : minimumTop + (attachmentDragRawTop - minimumTop) * resistance;
+        setAttachmentHeaderTop(clampDraggedAttachmentTop(top, sheetMetrics, location));
     }
 
     boolean hasManualMediaHeight(AttachAlertLayout layout) {
@@ -7674,6 +7738,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private VelocityTracker mediaHeaderVelocity;
     private boolean attachmentHeaderCandidate, attachmentHeaderDragging;
     private float mediaHeaderY, mediaHeaderStartX, mediaHeaderStartY;
+    private float attachmentDragRawTop;
 
     private void releaseMediaHeaderDrag() {
         attachmentHeaderCandidate = attachmentHeaderDragging = false;
@@ -7719,6 +7784,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (Math.abs(dy) <= ViewConfiguration.get(getContext()).getScaledTouchSlop()
                             || Math.abs(dy) <= Math.abs(event.getRawX() - mediaHeaderStartX)) return false;
                     attachmentHeaderDragging = true;
+                    if (locationSearchReturnAnimator != null) {
+                        manualLocationTop = sheetMetrics.sheetTop;
+                        locationSearchTop = locationSearchHighestTop = -1f;
+                        cancelLocationSearchReturn();
+                    }
+                    attachmentDragRawTop = sheetMetrics.sheetTop;
                     final MotionEvent cancel = MotionEvent.obtain(event);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     cancelChild.accept(cancel);
@@ -8316,6 +8387,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             compactBottomPanelOffset = 0;
         }
         unifiedStatusBarLight = null;
+        cancelLocationSearchReturn();
         locationSearchTop = locationSearchHighestTop = -1f;
         locationSearchActive = false;
         oriGramClosingHeaderMenuGesture = false;
@@ -9341,6 +9413,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     @Override
+    protected float getCloseAnimationTranslationY() {
+        if (closingBelowAttachmentMinimum && containerView != null) {
+            // The manually lowered sheet is already almost offscreen. Animate only the remaining visible distance.
+            return containerView.getTranslationY() + Math.max(dp(8), sheetMetrics.containerHeight - sheetMetrics.sheetTop) + dp(10);
+        }
+        return super.getCloseAnimationTranslationY();
+    }
+
+    @Override
     protected boolean onCustomCloseAnimation() {
         if (gramLayout != null && currentAttachLayout == gramLayout) {
             AnimatorSet animation = gramLayout.createSendTransition(() -> {
@@ -9597,6 +9678,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public void dismiss() {
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
+        if (locationSearchReturnAnimator != null) {
+            manualLocationTop = sheetMetrics.sheetTop;
+            locationSearchTop = locationSearchHighestTop = -1f;
+            cancelLocationSearchReturn();
+        }
         if (currentAttachLayout.onDismiss() || isDismissed()) {
             return;
         }

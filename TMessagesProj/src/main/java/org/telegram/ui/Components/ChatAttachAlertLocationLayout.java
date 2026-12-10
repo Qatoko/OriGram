@@ -441,6 +441,24 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
         listView = new RecyclerListView(context, resourcesProvider) {
             @Override
+            protected void dispatchDraw(Canvas canvas) {
+                if (!parentAlert.isOriGramChatAttachment()) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+                final AttachSheetMetrics metrics = parentAlert.getSheetMetrics();
+                final float top = Math.max(0, metrics.headerRowTop + metrics.headerRowHeight
+                        - ChatAttachAlertLocationLayout.this.getY() - getY());
+                final float bottom = Math.min(getHeight(), metrics.containerHeight - metrics.insetBottom
+                        - ChatAttachAlertLocationLayout.this.getY() - getY());
+                if (top >= bottom) return;
+                canvas.save();
+                canvas.clipRect(0, top, getWidth(), bottom);
+                super.dispatchDraw(canvas);
+                canvas.restore();
+            }
+
+            @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
                 updateMapSpace();
@@ -1619,6 +1637,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         final int freeBottom = listView.getTop() + Math.min(cardsTop, listView.getMeasuredHeight()) - mapTop;
         mapFreeTop = freeTop + (manual ? 0 : AndroidUtilities.dp(MAP_GRAB_HEIGHT));
         mapFreeBottom = freeBottom;
+        if (parentAlert.isOriGramChatAttachment() && markerImageView != null) {
+            final int visibleMapHeight = Math.max(0, freeBottom - mapFreeTop);
+            final float markerAlpha = Math.max(0f, Math.min(1f, (visibleMapHeight - dp(12)) / (float) dp(48)));
+            markerImageView.setAlpha(markerAlpha);
+        }
 
         clipSize = Math.max(0, mapHeight - (getMeasuredHeight() - mapTop));
         nonClipSize = 0;
