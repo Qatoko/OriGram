@@ -32298,7 +32298,7 @@ public class ChatActivity extends BaseFragment implements
         if (anchor != null) {
             // A subwindow of the attachment dialog is above that dialog.
             // Its touch dispatch and outside dismissal stay native.
-            popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_ABOVE_SUB_PANEL);
+            popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL);
             oriGramAttachmentMessagePopup = popup;
             popup.showAtLocation(anchor, Gravity.LEFT | Gravity.TOP, x, y);
         } else {
