@@ -4051,7 +4051,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private long oriGramChatKeyboardStarted;
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
     private float oriGramComposerRestInset, oriGramRestClipBottom;
-    private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture;
+    private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture, oriGramMinimizedChipSwipe;
+    private float oriGramMinimizedChipDownX, oriGramMinimizedChipDownY;
     private float oriGramHeaderGestureStartTop;
     private boolean oriGramHeaderGestureStartAutomatic;
     private float oriGramMinimizedRestoreTop = -1f;
@@ -4190,7 +4191,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void clearOriGramMinimizedAttachment() {
         if (!oriGramAttachmentMinimized) return;
         oriGramAttachmentMinimized = false;
-        oriGramMinimizedChipGesture = false;
+        oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
+        oriGramMinimizedRestoreTop = -1f;
         if (oriGramComposerObserver != null && oriGramComposerObserver.isAlive()) {
             oriGramComposerObserver.removeOnPreDrawListener(oriGramComposerPreDraw);
         }
@@ -4604,17 +4606,39 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (action == MotionEvent.ACTION_DOWN) {
                 oriGramMinimizedChipGesture = chip.isShown() && x >= 0 && x < chip.getWidth()
                         && y >= 0 && y < chip.getHeight();
+                oriGramMinimizedChipSwipe = false;
+                oriGramMinimizedChipDownX = event.getRawX();
+                oriGramMinimizedChipDownY = event.getRawY();
             }
             if (oriGramMinimizedChipGesture) {
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    oriGramMinimizedChipGesture = false;
+                final float dx = event.getRawX() - oriGramMinimizedChipDownX;
+                final float dy = event.getRawY() - oriGramMinimizedChipDownY;
+                final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                final boolean startSwipe = action == MotionEvent.ACTION_MOVE
+                        && !oriGramMinimizedChipSwipe && dy > slop && dy > Math.abs(dx);
+                if (startSwipe) {
+                    oriGramMinimizedChipSwipe = true;
                 }
-                final MotionEvent local = MotionEvent.obtain(event);
-                local.offsetLocation(x - event.getX(), y - event.getY());
-                try {
-                    chip.dispatchTouchEvent(local);
-                } finally {
-                    local.recycle();
+                if (!oriGramMinimizedChipSwipe || startSwipe) {
+                    final MotionEvent local = MotionEvent.obtain(event);
+                    local.offsetLocation(x - event.getX(), y - event.getY());
+                    if (startSwipe) local.setAction(MotionEvent.ACTION_CANCEL);
+                    try {
+                        chip.dispatchTouchEvent(local);
+                    } finally {
+                        local.recycle();
+                    }
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    final boolean discard = action == MotionEvent.ACTION_UP
+                            && oriGramMinimizedChipSwipe && dy >= Math.max(slop, dp(18))
+                            && dy > Math.abs(dx);
+                    oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
+                    if (discard) {
+                        // This explicit gesture discards the entire pending attachment.
+                        // The normal close/reopen path resets the gallery selection.
+                        dismiss(true);
+                    }
                 }
                 return true;
             }
@@ -4640,7 +4664,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || nextAttachLayout != null || confirmationAlertShown
                 || photoLayout != null && photoLayout.cameraOpened
                 || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE
-                || messageSendPreview != null
+                || messageSendPreview != null && messageSendPreview.isShowing()
                 || getCommentView() != null && getCommentView().isPopupShowing()) {
             return null;
         }
@@ -10949,6 +10973,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     protected void onDismissWithTouchOutside() {
         if (headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
             headerMenuOverlay.close(true);
+            return;
+        }
+        // The visible chat is interactive, not a dismiss target. If forwarding
+        // is temporarily unavailable (for example during another popup), do not
+        // fall back to discarding the user's gallery selection.
+        if (isOriGramChatAttachment() && currentAttachLayout == photoLayout
+                && photoLayout != null && !photoLayout.cameraOpened) {
             return;
         }
         if (currentAttachLayout.onDismissWithTouchOutside()) {
