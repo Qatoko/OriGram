@@ -4209,7 +4209,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void positionOriGramMinimizedChip() {
-        if (!oriGramAttachmentMinimized || oriGramMinimizedChip == null) return;
+        if (oriGramMinimizedChip == null) return;
         final ChatActivityEnterView input = getOriGramChatInput();
         final org.telegram.ui.Components.chat.ChatInputViewsContainer island = baseFragment instanceof ChatActivity
                 ? ((ChatActivity) baseFragment).chatInputViewsContainer : null;
@@ -4246,8 +4246,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
         // A transparent, visible view still receives taps and swipe-to-dismiss.
         oriGramMinimizedChip.setAlpha(0f);
-        oriGramMinimizedChip.setVisibility(oriGramMinimizedChipGesture || progress > .15f
-                ? View.VISIBLE : View.INVISIBLE);
+        // While expanded, only the underlying chat draws the bump. The
+        // transparent dialog touch target must not intercept gallery touches.
+        oriGramMinimizedChip.setVisibility(oriGramAttachmentMinimized
+                && (oriGramMinimizedChipGesture || progress > .15f) ? View.VISIBLE : View.INVISIBLE);
     }
 
     private boolean minimizeOriGramGalleryOnBack() {
@@ -4353,8 +4355,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramMinimizedToolbarField.hideActionMode();
             oriGramMinimizedToolbarField.setWindowView(getWindow().getDecorView());
         }
-        oriGramComposerObserver = input.getViewTreeObserver();
-        if (oriGramComposerObserver.isAlive()) oriGramComposerObserver.addOnPreDrawListener(oriGramComposerPreDraw);
+        if (oriGramComposerObserver == null || !oriGramComposerObserver.isAlive()) {
+            oriGramComposerObserver = input.getViewTreeObserver();
+            if (oriGramComposerObserver.isAlive()) oriGramComposerObserver.addOnPreDrawListener(oriGramComposerPreDraw);
+        }
         containerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         positionOriGramMinimizedChip();
         // Foreground follows the progress of the actual glass deformation.
@@ -4364,7 +4368,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void clearOriGramMinimizedAttachment() {
-        if (!oriGramAttachmentMinimized) return;
+        clearOriGramMinimizedAttachment(false);
+    }
+
+    private void clearOriGramMinimizedAttachment(boolean keepBump) {
+        if (!oriGramAttachmentMinimized) {
+            if (!keepBump) releaseOriGramMediaBump();
+            return;
+        }
         oriGramAttachmentMinimized = false;
         oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
         oriGramMinimizedRestoreTop = -1f;
@@ -4373,6 +4384,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramMinimizedToolbarField.setWindowView(oriGramMinimizedToolbarField.getRootView());
             oriGramMinimizedToolbarField = null;
         }
+        if (keepBump) {
+            if (oriGramMinimizedChip != null) oriGramMinimizedChip.setVisibility(View.INVISIBLE);
+            if (oriGramMinimizedInputIsland != null) oriGramMinimizedInputIsland.restoreOriGramMediaBumpAfterDrag();
+        } else {
+            releaseOriGramMediaBump();
+        }
+        setOriGramChatKeyboardPassthrough(false);
+        if (containerView != null) {
+            containerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            containerView.invalidate();
+        }
+        if (baseFragment instanceof ChatActivity) {
+            ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(false);
+        }
+    }
+
+    private void releaseOriGramMediaBump() {
         if (oriGramComposerObserver != null && oriGramComposerObserver.isAlive()) {
             oriGramComposerObserver.removeOnPreDrawListener(oriGramComposerPreDraw);
         }
@@ -4386,14 +4414,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramMinimizedChip.animate().cancel();
             container.removeView(oriGramMinimizedChip);
             oriGramMinimizedChip = null;
-        }
-        setOriGramChatKeyboardPassthrough(false);
-        if (containerView != null) {
-            containerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-            containerView.invalidate();
-        }
-        if (baseFragment instanceof ChatActivity) {
-            ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(false);
         }
     }
 
@@ -4438,7 +4458,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         manualMediaTop = from;
         photoLayout.setVisibility(View.VISIBLE);
         photoLayout.gridView.setVisibility(View.VISIBLE);
-        clearOriGramMinimizedAttachment();
+        // The returning sheet covers the bump naturally; do not collapse
+        // the chat's composer or remove its pending selection foreground.
+        clearOriGramMinimizedAttachment(true);
         computeSheetMetrics();
         if (Math.abs(from - target) < .5f) {
             oriGramGalleryExpanding = false;
@@ -10186,7 +10208,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 dismiss();
                 return;
             }
-            updateOriGramMinimizedChip();
+        }
+        if (oriGramMinimizedChip != null && photoLayout != null) {
+            if (photoLayout.getSelectedItemsCount() == 0) {
+                releaseOriGramMediaBump();
+            } else {
+                updateOriGramMinimizedChip();
+            }
         }
 
         if (count == 0) {
