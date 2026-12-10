@@ -4682,7 +4682,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 stopLocationUpdate();
                 if (panel.openingManualMap || panel.openingAlternativeWallpaper) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (!isPaused() && getParentActivity() != null && autoThemePanel == null) {
+                        if (!isPaused() && isLastFragment() && getParentActivity() != null && autoThemePanel == null) {
                             if (panel.openingManualMap) panel.openManualMap();
                             else panel.openAlternativeWallpaper();
                         }
@@ -4739,6 +4739,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             builder.setCustomView(scroll);
             sheet = builder.create();
             sheet.setOriGramDragHandle(true);
+            sheet.setOriGramInteractiveBackground(true);
             sheet.setCanDismissWithSwipe(false);
             sheet.setAllowNestedScroll(true);
 

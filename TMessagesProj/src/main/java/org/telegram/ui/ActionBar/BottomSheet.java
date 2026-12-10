@@ -256,6 +256,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
+    private boolean oriGramInteractiveRequested;
+    private boolean oriGramInteractiveAttached;
+    private OnDismissListener oriGramAttachedDismissListener;
     private float oriGramDismissVelocity;
     private boolean applyBottomPadding = true;
 
@@ -363,6 +366,31 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private Paint backgroundPaint = new Paint();
         private boolean keyboardChanged;
         private float oriGramNestedVelocity;
+        private boolean oriGramHandleGesture;
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                oriGramHandleGesture = false;
+                if (oriGramInteractiveAttached && (dismissed || containerView == null || containerView.getVisibility() != View.VISIBLE
+                        || event.getY() < containerView.getY() + backgroundPaddingTop
+                        || event.getY() >= containerView.getY() + containerView.getHeight()
+                        || event.getX() < containerView.getX() + backgroundPaddingLeft
+                        || event.getX() >= containerView.getX() + containerView.getWidth() - backgroundPaddingLeft)) {
+                    return false;
+                }
+                if (oriGramDragHandle && containerView != null) {
+                    float y = event.getY() - containerView.getY();
+                    oriGramHandleGesture = y >= backgroundPaddingTop && y <= backgroundPaddingTop + dp(16);
+                }
+            }
+            boolean handled = super.dispatchTouchEvent(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                oriGramHandleGesture = false;
+            }
+            // An in-panel gesture belongs to the panel, including empty padding.
+            return oriGramInteractiveAttached || handled;
+        }
 
         public ContainerView(Context context) {
             super(context);
@@ -607,10 +635,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     allowedSwipeToBack = false;
                 }
             } else {
-                if (canDismissWithTouchOutside() && ev != null && (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) && (!startedTracking && !maybeStartTracking && ev.getPointerCount() == 1)) {
+                if ((canDismissWithTouchOutside() || oriGramInteractiveAttached) && ev != null && (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) && (!startedTracking && !maybeStartTracking && ev.getPointerCount() == 1)) {
                     startedTrackingX = (int) ev.getX();
                     startedTrackingY = (int) ev.getY();
                     if (isTouchOutside(startedTrackingX, startedTrackingY)) {
+                        if (oriGramInteractiveAttached) return false;
                         onDismissWithTouchOutside();
                         return true;
                     }
@@ -626,7 +655,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         velocityTracker.clear();
                         if (oriGramDragHandle) velocityTracker.addMovement(ev);
                     }
-                } else if (canDismissWithSwipe() && ev != null && ev.getAction() == MotionEvent.ACTION_MOVE && ev.getPointerId(0) == startedTrackingPointerId) {
+                } else if ((canDismissWithSwipe() || oriGramHandleGesture) && ev != null && ev.getAction() == MotionEvent.ACTION_MOVE && ev.getPointerId(0) == startedTrackingPointerId) {
                     if (velocityTracker == null) {
                         velocityTracker = VelocityTracker.obtain();
                     }
@@ -672,7 +701,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     startedTrackingPointerId = -1;
                 }
             }
-            return (!intercept && maybeStartTracking) || startedTracking || !(canDismissWithSwipe() || canSwipeToBack(ev));
+            return (!intercept && maybeStartTracking) || startedTracking || !(canDismissWithSwipe() || oriGramHandleGesture || canSwipeToBack(ev));
         }
 
         @Override
@@ -888,7 +917,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (canDismissWithSwipe() || canSwipeToBack(event)) {
+            if (canDismissWithSwipe() || oriGramHandleGesture || canSwipeToBack(event)) {
                 return processTouchEvent(event, true);
             }
             return super.onInterceptTouchEvent(event);
@@ -1555,7 +1584,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (attachedFragment.getLayoutContainer() == null) return;
 
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm.hideSoftInputFromWindow(attachedFragment.getLayoutContainer().getWindowToken(), InputMethodManager.HIDE_NOT_ALWAYS)) {
+            if (oriGramInteractiveAttached) {
+                AndroidUtilities.removeFromParent(container);
+                attachedFragment.getLayoutContainer().addView(container, new FrameLayout.LayoutParams(-1, -1));
+                container.requestApplyInsets();
+            } else if (imm.hideSoftInputFromWindow(attachedFragment.getLayoutContainer().getWindowToken(), InputMethodManager.HIDE_NOT_ALWAYS)) {
                 AndroidUtilities.runOnUIThread(() -> {
                     AndroidUtilities.removeFromParent(container);
                     attachedFragment.getLayoutContainer().addView(container);
@@ -1592,8 +1625,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     super.dispatchDraw(canvas);
                     if (oriGramDragHandle) {
                         int tint = getThemedColor(Theme.key_dialogTextGray2);
-                        OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
-                                backgroundPaddingTop + dp(5), tint, 96);
+                        if (oriGramInteractiveAttached) {
+                            OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
+                                    backgroundPaddingTop + dp(5), tint, 96);
+                        } else {
+                            OriGramSheetMotion.drawModalHandle(canvas, dragHandlePaint, getWidth() / 2f,
+                                    backgroundPaddingTop + dp(5), tint, 96);
+                        }
                     }
                 }
 
@@ -1896,6 +1934,37 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     /** Opt into OriGram's shared handle and gesture physics before showing a native sheet. */
     public void setOriGramDragHandle(boolean value) {
         oriGramDragHandle = value;
+    }
+
+    /** Ordinary OriGram panels are hosted in the screen, not in a touch-modal window. */
+    public void setOriGramInteractiveBackground(boolean value) {
+        oriGramInteractiveRequested = value;
+    }
+
+    public boolean wantsOriGramInteractiveBackground() {
+        return oriGramDragHandle && oriGramInteractiveRequested && !focusable;
+    }
+
+    public boolean isOriGramInteractiveAttached() {
+        return oriGramInteractiveAttached;
+    }
+
+    public boolean attachOriGramInteractive(BaseFragment host, OnDismissListener listener) {
+        if (!wantsOriGramInteractiveBackground() || host == null || host.getLayoutContainer() == null) return false;
+        attachedFragment = host;
+        oriGramInteractiveAttached = true;
+        oriGramAttachedDismissListener = listener;
+        dimBehind = false;
+        backDrawable.setAlpha(0);
+        backDrawable.bgPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_OVER));
+        // Do not suppress the host's UI work while its controls remain interactive.
+        pauseAllHeavyOperations = false;
+        return true;
+    }
+
+    @Override
+    public boolean isShowing() {
+        return oriGramInteractiveAttached ? showing && !dismissed : super.isShowing();
     }
 
     public void setApplyTopPadding(boolean value) {
@@ -2420,6 +2489,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (attachedFragment != null) {
             attachedFragment.removeSheet(this);
             AndroidUtilities.removeFromParent(container);
+            if (oriGramInteractiveAttached) {
+                setShowing(false);
+                OnDismissListener listener = oriGramAttachedDismissListener;
+                oriGramAttachedDismissListener = null;
+                if (listener != null) listener.onDismiss(this);
+            }
         } else {
             try {
                 super.dismiss();

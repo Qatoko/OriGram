@@ -960,7 +960,18 @@ public abstract class BaseFragment {
 
     public void onBecomeFullyHidden() {
         isFullyVisible = false;
+        dismissOriGramInteractiveSheets();
         updateSheetsVisibility();
+    }
+
+    private void dismissOriGramInteractiveSheets() {
+        if (sheetsStack == null) return;
+        // A callback can remove a sheet while closing it; iterate a snapshot.
+        for (AttachedSheet attached : new ArrayList<>(sheetsStack)) {
+            if (attached instanceof BottomSheet && ((BottomSheet) attached).isOriGramInteractiveAttached()) {
+                attached.dismiss(true);
+            }
+        }
     }
 
     public AnimatorSet onCustomTransitionAnimation(boolean isOpen, Runnable callback) {
@@ -999,6 +1010,19 @@ public abstract class BaseFragment {
             }
         } catch (Exception e) {
             FileLog.e(e);
+        }
+        if (dialog instanceof BottomSheet) {
+            BottomSheet sheet = (BottomSheet) dialog;
+            if (sheet.wantsOriGramInteractiveBackground()) {
+                dismissOriGramInteractiveSheets();
+                if (sheet.attachOriGramInteractive(this, dialog1 -> {
+                    if (onDismissListener != null) onDismissListener.onDismiss(dialog1);
+                    onDialogDismiss((Dialog) dialog1);
+                })) {
+                    sheet.show();
+                    return sheet;
+                }
+            }
         }
         try {
             visibleDialog = dialog;
