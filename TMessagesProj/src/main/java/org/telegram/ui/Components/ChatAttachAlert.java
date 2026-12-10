@@ -8749,7 +8749,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final AttachSheetMetrics m = sheetMetrics;
         final long now = android.os.SystemClock.uptimeMillis();
         final boolean gallery = isFullscreenGalleryOwner() && !oriGramChatKeyboardMode;
-        final boolean beyondMinimum = gallery && isGalleryPastCollapseThreshold(m);
+        final boolean location = isOriGramChatAttachment() && currentAttachLayout == locationLayout
+                && locationLayout != null && nextAttachLayout == null && !oriGramChatKeyboardMode;
+        final boolean beyondMinimum = (gallery || location) && isAttachmentPastCollapseThreshold(m, location);
         final boolean locked = gallery && manualMediaTop >= 0f && !galleryListControlsHeight
                 && m.sheetTop > m.insetTop + dp(1);
         // Shape follows the height mode; the collapse threshold only changes color.
@@ -8764,7 +8766,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramHandleAccentStarted = now;
         }
         final int color = ColorUtils.blendARGB(getThemedColor(Theme.key_sheet_scrollUp),
-                getThemedColor(Theme.key_chat_attachCheckBoxBackground), gallery ? accent : 0f);
+                getThemedColor(Theme.key_chat_attachCheckBoxBackground), gallery || location ? accent : 0f);
         if (accentT < 1f || accentTarget != accent) containerView.postInvalidateOnAnimation();
         final float t = Math.min(1f, (now - oriGramHandleWaveStarted) / 180f);
         final float wave = AndroidUtilities.lerp(oriGramHandleWaveFrom, oriGramHandleWaveTo,
@@ -9016,7 +9018,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean isGalleryPastCollapseThreshold(AttachSheetMetrics m) {
-        return m.sheetTop >= clampManualTop(Float.MAX_VALUE, m, false) + dp(32);
+        return isAttachmentPastCollapseThreshold(m, false);
+    }
+
+    private boolean isAttachmentPastCollapseThreshold(AttachSheetMetrics m, boolean location) {
+        return m.sheetTop >= clampManualTop(Float.MAX_VALUE, m, location) + dp(32);
     }
 
     private boolean galleryMinimumSnapBack;
@@ -9060,6 +9066,32 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // The finger can deliberately cross 32 dp, but a decelerating
         // fling needs enough remaining energy to cross the stop decisively.
         return Math.max(dp(96), getGalleryFlingDistance(dp(900)));
+    }
+
+    private void snapLocationToMinimum(float minimumTop) {
+        final float from = sheetMetrics.sheetTop;
+        stopMediaHeaderFling();
+        galleryMinimumSnapBack = true; // Allow the shared geometry to keep the overshoot during the return.
+        final ValueAnimator animator = ValueAnimator.ofFloat(from, minimumTop);
+        mediaHeaderFling = animator;
+        animator.setDuration(180);
+        animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        animator.addUpdateListener(animation -> {
+            if (mediaHeaderFling == animator && currentAttachLayout == locationLayout && nextAttachLayout == null) {
+                setAttachmentHeaderTop((Float) animation.getAnimatedValue());
+            }
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (mediaHeaderFling != animator) return;
+                mediaHeaderFling = null;
+                galleryMinimumSnapBack = false;
+                if (currentAttachLayout == locationLayout && nextAttachLayout == null && !isDismissed()) {
+                    setAttachmentHeaderTop(minimumTop);
+                }
+            }
+        });
+        animator.start();
     }
 
     private void snapGalleryToMinimum(float minimumTop) {
@@ -9328,7 +9360,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Integrate the visible edge, not a second accumulated raw position.
         // Consume crossing deltas in two pieces, so reversing below the stop
         // has exactly the same resistance and never accumulates hidden travel.
-        final float resistance = currentAttachLayout == photoLayout ? 1f : .20f;
+        final float resistance = currentAttachLayout == photoLayout || location ? 1f : .20f;
         final float maximumTop = Math.max(minimumTop, sheetMetrics.containerHeight - dp(8));
         final float delta = -dy;
         final float from = Math.max(sheetMetrics.insetTop, Math.min(maximumTop, sheetMetrics.sheetTop));
@@ -9665,6 +9697,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         minimizeOriGramGallery(previousTop);
                         return true;
                     }
+                    if (currentAttachLayout == locationLayout && sheetMetrics.sheetTop > minimumTop + .5f
+                            && (!up || !isAttachmentPastCollapseThreshold(sheetMetrics, true))) {
+                        snapLocationToMinimum(minimumTop);
+                        releaseMediaHeaderDrag();
+                        return true;
+                    }
                     if (sheetMetrics.sheetTop > minimumTop + 0.5f) {
                         final boolean close = event.getActionMasked() == MotionEvent.ACTION_UP;
                         closingBelowAttachmentMinimum = close;
@@ -9694,6 +9732,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float projected = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
                     final boolean magnet = gallery && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
+                    if (owner == locationLayout && isOriGramChatAttachment()
+                            && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250)
+                            && Math.abs(max - from) > .5f) {
+                        snapLocationToMinimum(max);
+                        releaseMediaHeaderDrag();
+                        return true;
+                    }
                     if (magnet && Math.abs(max - from) > .5f) {
                         snapGalleryToMinimum(max);
                         releaseMediaHeaderDrag();
