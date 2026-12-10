@@ -1844,6 +1844,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         namePage.updateColors();
         for (BlurredBackgroundDrawable d : glassAttachedDrawables) d.updateColors();
         if (buttonContainer != null) buttonContainer.invalidate();
+        namePage.updateButton(false);
     }
 
     public void updateEmbeddedPreview() {
@@ -1869,6 +1870,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     public void destroyEmbeddedNameView() {
         if (embeddedDestroyed) return;
         embeddedDestroyed = true;
+        if (embeddedButtonAnimator != null) embeddedButtonAnimator.cancel();
         if (namePage != null) {
             if (namePage.selectAnimatedEmojiDialog != null) namePage.selectAnimatedEmojiDialog.dismiss();
             if (namePage.resaleGifts != null) namePage.resaleGifts.cancel();
@@ -1918,10 +1920,54 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         applyButtonState(page, animated);
     }
 
+    private boolean embeddedButtonInitialized, embeddedButtonInstalled;
+    private float embeddedButtonProgress;
+    private ValueAnimator embeddedButtonAnimator;
+
+    private boolean isEmbeddedStyleInstalled(Page page) {
+        return page != null && page.selectedResaleGift == null && !page.hasUnsavedChanged();
+    }
+
+    private void updateEmbeddedButtonColors() {
+        button.setColor(ColorUtils.blendARGB(
+                getThemedColor(Theme.key_featuredStickers_addButton),
+                getThemedColor(Theme.key_buttonNeutral), embeddedButtonProgress));
+        button.setTextColor(ColorUtils.blendARGB(
+                getThemedColor(Theme.key_featuredStickers_buttonText),
+                getThemedColor(Theme.key_windowBackgroundWhiteBlackText), embeddedButtonProgress));
+    }
+
     private void applyButtonState(Page page, boolean animated) {
+        if (button == null) return;
         buttonPage = page;
-        button.setText(page.buttonState.text, animated);
-        button.setSubText(page.buttonState.subText, animated);
+        if (!isEmbeddedName()) {
+            button.setText(page.buttonState.text, animated);
+            button.setSubText(page.buttonState.subText, animated);
+            return;
+        }
+        final boolean installed = isEmbeddedStyleInstalled(page);
+        button.setText(installed ? getString(R.string.OriGramStyleInstalled) : page.buttonState.text, animated);
+        button.setSubText(installed ? null : page.buttonState.subText, animated);
+        button.setEnabled(!installed);
+        buttonContainerInternal.setEnabled(!installed && !loading);
+        if (!embeddedButtonInitialized || installed != embeddedButtonInstalled || !animated) {
+            if (embeddedButtonAnimator != null) embeddedButtonAnimator.cancel();
+            final float target = installed ? 1f : 0f;
+            if (embeddedButtonInitialized && animated && embeddedButtonProgress != target) {
+                embeddedButtonAnimator = ValueAnimator.ofFloat(embeddedButtonProgress, target);
+                embeddedButtonAnimator.setDuration(180);
+                embeddedButtonAnimator.addUpdateListener(animation -> {
+                    embeddedButtonProgress = (float) animation.getAnimatedValue();
+                    updateEmbeddedButtonColors();
+                });
+                embeddedButtonAnimator.start();
+            } else {
+                embeddedButtonProgress = target;
+            }
+        }
+        embeddedButtonInitialized = true;
+        embeddedButtonInstalled = installed;
+        updateEmbeddedButtonColors();
     }
 
     private boolean isDark = Theme.isCurrentThemeDark();
@@ -1973,7 +2019,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     }
 
     private void buttonClick() {
-        if (loading) {
+        if (loading || (isEmbeddedName() && isEmbeddedStyleInstalled(getButtonPage()))) {
             return;
         }
         if (isChannel) {
@@ -1998,6 +2044,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 button.setLoading(false);
                 if (bought) {
                     if (embeddedDestroyed) return;
+                    if (isEmbeddedName()) page.selectedResaleGift = null;
                     apply();
                     if (!isEmbeddedName()) finishFragment();
                     showBulletin();
@@ -2049,6 +2096,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     private boolean applying;
     private void apply() {
         if (applying || !isChannel && !getUserConfig().isPremium()) {
+            return;
+        }
+        if (isEmbeddedName()) {
+            applyEmbeddedNameStyle();
             return;
         }
 
@@ -2179,6 +2230,65 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
     }
 
+    /** Keep the editor's saved state unchanged until Telegram confirms the request. */
+    private void applyEmbeddedNameStyle() {
+        if (loading || embeddedDestroyed || namePage == null) return;
+        final TLRPC.User me = getUserConfig().getCurrentUser();
+        if (me == null) return;
+        if (isEmbeddedStyleInstalled(namePage)) {
+            namePage.updateButton(true);
+            return;
+        }
+        final TLRPC.TL_peerColorCollectible collectible = namePage.selectedPeerCollectible;
+        final TL_account.updateColor req = new TL_account.updateColor();
+        req.flags |= 4;
+        final TLRPC.PeerColor confirmedColor;
+        if (collectible != null) {
+            final TLRPC.TL_inputPeerColorCollectible input = new TLRPC.TL_inputPeerColorCollectible();
+            input.collectible_id = collectible.collectible_id;
+            req.color = input;
+            confirmedColor = collectible;
+        } else {
+            final TLRPC.TL_peerColor color = new TLRPC.TL_peerColor();
+            color.flags |= 1;
+            color.color = namePage.selectedColor;
+            if (namePage.selectedEmoji != 0) {
+                req.flags |= 1;
+                color.flags |= 2;
+                color.background_emoji_id = namePage.selectedEmoji;
+            }
+            req.color = color;
+            confirmedColor = color;
+        }
+        loading = true;
+        button.setLoading(true);
+        namePage.updateButton(false);
+        final MessagesController controller = getMessagesController();
+        controller.beginSelfEdit();
+        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            final boolean success = err == null && res instanceof TLRPC.TL_boolTrue;
+            if (success) {
+                final TLRPC.User current = getUserConfig().getCurrentUser();
+                if (current != null && current.id == me.id) {
+                    current.flags2 |= 256;
+                    current.color = confirmedColor;
+                    controller.putUser(current, false);
+                    getUserConfig().saveConfig(true);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
+                }
+            }
+            controller.endSelfEdit();
+            loading = false;
+            if (embeddedDestroyed) return;
+            button.setLoading(false);
+            namePage.updateButton(true);
+            updateEmbeddedPreview();
+            if (!success) {
+                BulletinFactory.of(embeddedHost).showForError(err);
+            }
+        }));
+    }
+
     /** An own change: answers that race it do not bring the user back as it was, see MessagesController.beginSelfEdit. */
     private void sendColorRequest(TL_account.updateColor req) {
         final MessagesController controller = getMessagesController();
@@ -2187,6 +2297,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
     }
 
     private void showBulletin() {
+        if (isEmbeddedName()) return;
         if (bulletinFragment != null) {
             if (applyingName && (!applyingProfile || getCurrentPage() == namePage)) {
                 if (namePage.selectedColor < 0) {
