@@ -4818,8 +4818,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return baseFragment.getParentActivity();
     }
 
+    private boolean oriGramShowWithoutAnimation, oriGramSkipCurrentOpenAnimation;
+
+    public void setShowWithoutAnimation(boolean value) {
+        oriGramShowWithoutAnimation = value;
+    }
+
     @Override
     public void show() {
+        // AttachSheetDialog starts its open after layout/insets. Latch the
+        // request here, because the caller resets it as soon as show returns.
+        oriGramSkipCurrentOpenAnimation = oriGramShowWithoutAnimation;
         if (isOriGramChatAttachment()) {
             dimBehind = false;
             final ChatActivityEnterView input = getOriGramChatInput();
@@ -7492,6 +7501,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected boolean onCustomOpenAnimation() {
+        if (oriGramSkipCurrentOpenAnimation) {
+            oriGramSkipCurrentOpenAnimation = false;
+            ATTACH_ALERT_PROGRESS.set(this, 400f);
+            // AttachSheetDialog positions the sheet and invokes the normal
+            // open-end callback when this method returns false.
+            return false;
+        }
         photoLayout.setTranslationX(0);
 
         int fromTranslationY = super.containerView.getMeasuredHeight();
