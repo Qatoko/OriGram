@@ -6295,7 +6295,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignored) {}
                 if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {
-                    showCaptionLimitBulletin(parentFragment);
+                    showCaptionLimitBulletin(baseFragment);
                 }
                 if (messageSendPreview != null) {
                     messageSendPreview.dismiss(false);
@@ -6711,7 +6711,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         messageSendPreview.setMessageObjects(messageObjects);
         if (editingMessageObject == null && dialogId >= 0 && hasMessageToEffect) {
-            messageSendPreview.allowEffectSelector(parentFragment);
+            messageSendPreview.allowEffectSelector(baseFragment);
             messageSendPreview.setEffectId(effectId);
         }
 
