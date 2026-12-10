@@ -8117,6 +8117,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             positionOriGramMinimizedChip();
             return true;
         }
+        // A gallery data/layout update can leave the header owner or band
+        // in a transitional state without a tab switch or another scroll.
+        // Repair the gallery's spec before calculating its edge.
+        if (isFullscreenGalleryOwner() && (appliedSpecOwner != photoLayout
+                || !header.isAvailable() || !header.isSimple() || halfShown < 1f
+                || simpleActionBar.getVisibility() != View.VISIBLE)) {
+            applyHeaderSpec(false);
+            header.setAvailable(true);
+            header.setSimple(true);
+            setHalfShown(true, false);
+            header.setHalfShown(1f);
+            header.refresh();
+        }
         computeSheetMetrics();
         if (currentAttachLayout != null) {
             if (sheetMetrics.headerOffset != pinTestHeaderOffset) {
@@ -8174,6 +8187,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else {
                 mediaSheetOffset = manualMediaTop - naturalTop;
             }
+        } else if (manualMediaTop < 0f && usesUnifiedMediaSheet(currentAttachLayout) && nextAttachLayout == null) {
+            // The automatic list is the geometry owner; a stale translation
+            // from a previous manual resize must never survive the handoff.
+            mediaSheetOffset = 0f;
+            manualGalleryAnchorTop = -1f;
         }
         m.put(mediaSheetOffset);
         m.put(manualLocationTop);

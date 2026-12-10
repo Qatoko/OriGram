@@ -1076,6 +1076,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
                 oriGramGalleryRestorePending = false;
+                // Adapter updates need not emit a nonzero scroll delta. Read
+                // the settled row position after layout, not a transient
+                // holder position while the gallery snapshot is being rebound.
+                if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        && parentAlert.getCurrentAttachLayout() == ChatAttachAlertPhotoLayout.this) {
+                    parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, false, 0);
+                }
                 PhotoViewer.getInstance().checkCurrentImageVisibility();
             }
         };
@@ -3144,12 +3151,22 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         int anchorPosition = RecyclerView.NO_POSITION;
         GalleryItem anchorItem = null;
         int anchorOffset = 0;
-        final int firstVisible = layoutManager.findFirstVisibleItemPosition();
-        final View firstView = firstVisible != RecyclerView.NO_POSITION ? layoutManager.findViewByPosition(firstVisible) : null;
-        if (firstView != null) {
+        // In the unified picker the opening spacer and translated grid are
+        // visible outside RecyclerView's padded viewport. Its first *visible*
+        // position may skip row zero even while row zero drives the sheet edge.
+        // Preserve the actual first attached row in that case.
+        final View firstAttached = parentAlert.usesUnifiedMediaSheet(this) && gridView.getChildCount() > 0
+                ? gridView.getChildAt(0) : null;
+        final int attachedPosition = firstAttached != null
+                ? gridView.getChildAdapterPosition(firstAttached) : RecyclerView.NO_POSITION;
+        final int firstVisible = attachedPosition != RecyclerView.NO_POSITION
+                ? attachedPosition : layoutManager.findFirstVisibleItemPosition();
+        final View firstView = attachedPosition != RecyclerView.NO_POSITION
+                ? firstAttached : firstVisible != RecyclerView.NO_POSITION ? layoutManager.findViewByPosition(firstVisible) : null;
+        if (firstView != null && firstVisible != RecyclerView.NO_POSITION) {
             anchorPosition = firstVisible;
             anchorOffset = layoutManager.getDecoratedTop(firstView) - gridView.getPaddingTop();
-            if (firstVisible < oldKeys.length && oldKeys[firstVisible] instanceof GalleryItem
+            if (firstVisible > 0 && firstVisible < oldKeys.length && oldKeys[firstVisible] instanceof GalleryItem
                 && selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0 && oldKeys[firstVisible] != selectedAlbumEntry.items[0]) {
                 anchorItem = (GalleryItem) oldKeys[firstVisible];
             }
@@ -4444,6 +4461,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
         View child = gridView.getChildAt(0);
         RecyclerListView.Holder holder = (RecyclerListView.Holder) gridView.findContainingViewHolder(child);
+        if (parentAlert.usesUnifiedMediaSheet(this)
+                && (holder == null || holder.getAdapterPosition() == RecyclerView.NO_POSITION)) {
+            // Keep the last valid sheet geometry until RecyclerView has
+            // finished applying the new snapshot.
+            return Integer.MAX_VALUE;
+        }
         int top = child.getTop() - listAdditionalH;
         int newOffset = dp(7);
         if (top >= dp(7) && holder != null && holder.getAdapterPosition() == 0) {

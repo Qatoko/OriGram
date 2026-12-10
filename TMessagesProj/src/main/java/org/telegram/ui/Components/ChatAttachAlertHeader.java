@@ -123,6 +123,11 @@ public class ChatAttachAlertHeader {
         }
     }
 
+    /** Reapply cached state after a layout/visibility interruption. */
+    void refresh() {
+        apply();
+    }
+
     private void apply() {
         final float legacyAlpha = !simple && available ? alpha : 0f;
         final float simpleAlpha = simple && available ? Math.max(alpha, halfShown) : 0f;
