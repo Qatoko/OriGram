@@ -4821,9 +4821,45 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final HashMap<Object, Object> photos = new HashMap<>(selectedPhotos);
         final ArrayList<Object> order = new ArrayList<>(selectedPhotosOrder);
         final ArrayList<Object> camera = new ArrayList<>(cameraPhotos);
-        final GalleryPhotoPool pool = photoPool;
+        final GalleryPhotoPool pool;
         long albumId;
         int position, top, itemTop;
+
+        OriGramGalleryDraft() {
+            final java.util.Set<Object> retained = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            retained.addAll(photos.values());
+            pool = photoPool.copyKeeping(retained::contains);
+        }
+
+        void discard() {
+            // Only delete originals that the picker explicitly owns. An external
+            // camera may return a path to an existing gallery video.
+            for (Object item : camera) {
+                if (!(item instanceof MediaController.PhotoEntry)) continue;
+                final MediaController.PhotoEntry entry = (MediaController.PhotoEntry) item;
+                if (entry.thumbPath != null) {
+                    try {
+                        new File(entry.thumbPath).delete();
+                    } catch (Exception ignore) {}
+                }
+                if (entry.canDeleteAfter) {
+                    entry.deleteAll();
+                }
+            }
+            for (Object item : photos.values()) {
+                if (item instanceof MediaController.PhotoEntry) {
+                    ((MediaController.PhotoEntry) item).reset();
+                }
+            }
+            photos.clear();
+            order.clear();
+            camera.clear();
+            pool.clear();
+        }
+    }
+
+    void discardOriGramGallerySelection() {
+        takeOriGramGalleryDraft().discard();
     }
 
     OriGramGalleryDraft takeOriGramGalleryDraft() {
@@ -4832,8 +4868,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         draft.position = oriGramGallerySavedPosition;
         draft.top = oriGramGallerySavedTop;
         draft.itemTop = oriGramGallerySavedItemTop;
-        // Transfer rather than clearSelectedPhotos(): that resets edited entries
-        // and deletes unsent camera files. The next chat gets a fresh session.
+        // Transfer selected entries rather than clearSelectedPhotos(): that
+        // resets edits and deletes unsent camera files. Unselected gallery
+        // rows are not retained by the detached draft.
         selectedPhotos.clear();
         selectedPhotosOrder.clear();
         cameraPhotos.clear();
