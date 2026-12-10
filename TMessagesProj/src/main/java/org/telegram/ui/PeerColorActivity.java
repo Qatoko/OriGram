@@ -770,12 +770,15 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             itemAnimator.setSupportsChangeAnimations(false);
             listView.setItemAnimator(itemAnimator);
 
-            messagesCellFade = new View(getContext());
-            BlurredBackgroundWithFadeDrawable fade = new BlurredBackgroundWithFadeDrawable(iBlur3BackgroundFactory.create(messagesCellFade));
-            fade.setFadeHeight(-dp(24), true);
-            fade.setAlpha(220);
-            messagesCellFade.setBackground(fade);
-            addView(messagesCellFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 72, Gravity.TOP | Gravity.FILL_HORIZONTAL));
+            // The embedded page has no floating preview above the list.
+            if (!isEmbeddedName()) {
+                messagesCellFade = new View(getContext());
+                BlurredBackgroundWithFadeDrawable fade = new BlurredBackgroundWithFadeDrawable(iBlur3BackgroundFactory.create(messagesCellFade));
+                fade.setFadeHeight(-dp(24), true);
+                fade.setAlpha(220);
+                messagesCellFade.setBackground(fade);
+                addView(messagesCellFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 72, Gravity.TOP | Gravity.FILL_HORIZONTAL));
+            }
 
             if (type == PAGE_PROFILE) {
                 profilePreview = new ProfilePreview(getContext(), currentAccount, dialogId, resourceProvider);
@@ -1175,7 +1178,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             rowCount = 0;
             colorPickerRow = rowCount++;
             iconRow = rowCount++;
-            infoRow = rowCount++;
+            infoRow = isEmbeddedName() ? -1 : rowCount++;
             if ((type == PAGE_PROFILE) && (selectedColor >= 0 || selectedEmojiCollectible != null || selectedPeerCollectible != null)) {
                 clearRow = rowCount++;
                 shadowRow = rowCount++;
@@ -1232,7 +1235,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         resaleGifts.load();
                     }
                 }
-                giftsInfoRow = rowCount++;
+                if (!isEmbeddedName() || selectedTabGift != null) giftsInfoRow = rowCount++;
             }
             buttonRow = isEmbeddedName() ? -1 : rowCount++;
             if (giftTabsView != null) {
@@ -1427,7 +1430,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 giftTabsView.setTranslationY(getHeight() + dp(1) - giftTabsView.getTop());
             }
             giftTabsView.setDrawInList(drawGiftTabsInList);
-            messagesCellFade.setTranslationY(giftTabsPinned ? dp(36) + tabsPinOffset : 0);
+            if (messagesCellFade != null) messagesCellFade.setTranslationY(giftTabsPinned ? dp(36) + tabsPinOffset : 0);
 
             listView.invalidate();
             invalidate();

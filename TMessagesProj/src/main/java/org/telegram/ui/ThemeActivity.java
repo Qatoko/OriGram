@@ -4704,7 +4704,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final int[] names = {R.string.OriGramAutoThemeOffShort, R.string.OriGramAutoThemeScheduleShort,
                 R.string.AutoNightAdaptive, R.string.AutoNightSystemDefault};
         private AutoThemeModeButton automaticLocationRow, manualLocationRow;
-        private TextInfoPrivacyCell sunInfo;
+        private TextView sunInfo;
+        private boolean explainingLocationPermission;
         private LinearLayout accentContainer;
         private android.widget.HorizontalScrollView accentScroll;
         private LinearLayout accentSwatches;
@@ -4859,15 +4860,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void addHeader(int title) {
-            HeaderCell header = new HeaderCell(context);
+            HeaderCell header = new PersonalizationHeaderCell(context);
             header.setText(getString(title));
-            if (title == R.string.OriGramAlternativeTheme) header.getTextView().setGravity(Gravity.CENTER);
+            header.getTextView().setGravity(Gravity.CENTER);
             details.addView(header, LayoutHelper.createLinear(-1, -2));
         }
 
-        private TextInfoPrivacyCell addInfo(CharSequence text) {
-            TextInfoPrivacyCell info = new TextInfoPrivacyCell(context);
-            info.setText(text);
+        private String compactSunTimes() {
+            // Reuse the translated native labels, without the location-permission paragraph.
+            String full = getLocationSunString();
+            int split = full.lastIndexOf("\n\n");
+            if (split >= 0) {
+                String times = full.substring(split + 2).trim();
+                if (!times.isEmpty()) return times.replaceAll("\\s*\\n\\s*", "   ·   ");
+            }
+            return "🌇 " + timeText(Theme.autoNightSunsetTime) + "   ·   🌅 " + timeText(Theme.autoNightSunriseTime);
+        }
+
+        private TextView addSunTimes() {
+            TextView info = new TextView(context);
+            info.setTextSize(13);
+            info.setGravity(Gravity.CENTER);
+            info.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider()));
+            info.setText(compactSunTimes());
+            info.setPadding(dp(4), dp(6), dp(4), dp(2));
             details.addView(info, LayoutHelper.createLinear(-1, -2));
             return info;
         }
@@ -4893,7 +4909,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         byLocation && Theme.autoNightManualLocation, true);
                 details.addView(manualLocationRow, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
                 manualLocationRow.setOnClickListener(v -> chooseSunLocation());
-                if (byLocation) sunInfo = addInfo(getLocationSunString());
+                if (byLocation) sunInfo = addSunTimes();
                 LinearLayout times = new LinearLayout(context);
                 times.setOrientation(LinearLayout.HORIZONTAL);
                 times.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -5007,7 +5023,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void requestLocationPermission() {
             Activity activity = getParentActivity();
-            if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission) return;
+            if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission || explainingLocationPermission) return;
+            final String full = getLocationSunString();
+            final int split = full.lastIndexOf("\n\n");
+            if (split <= 0) {
+                requestLocationPermissionNow();
+                return;
+            }
+            explainingLocationPermission = true;
+            AlertDialog dialog = new AlertDialog.Builder(activity, getResourceProvider())
+                    .setTitle(getString(R.string.AutoNightLocation))
+                    .setMessage(full.substring(0, split).trim())
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .setPositiveButton(getString(R.string.Continue), (di, which) -> requestLocationPermissionNow())
+                    .create();
+            dialog.setOnDismissListener(di -> explainingLocationPermission = false);
+            dialog.show();
+        }
+
+        private void requestLocationPermissionNow() {
+            Activity activity = getParentActivity();
+            if (activity == null || Build.VERSION.SDK_INT < 23 || awaitingLocationPermission
+                    || autoThemePanel != this || Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_SCHEDULED) return;
             awaitingLocationPermission = true;
             try {
                 activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -5211,7 +5248,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void refreshLocation() {
             if (automaticLocationRow != null && !awaitingLocationFix) automaticLocationRow.setText(locationLabel(false));
             if (manualLocationRow != null) manualLocationRow.setText(locationLabel(true));
-            if (sunInfo != null) sunInfo.setText(getLocationSunString());
+            if (sunInfo != null) sunInfo.setText(compactSunTimes());
         }
 
         private void refreshAccents() {
