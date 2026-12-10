@@ -8306,6 +8306,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean galleryMinimumSnapBack;
 
+    private boolean isGalleryInMinimumMagnet(float top, float minimumTop) {
+        return top >= minimumTop - dp(32) && top < minimumTop + dp(32);
+    }
+
+    private float getGalleryInertialCollapseReserve() {
+        // The finger can deliberately cross 32 dp, but a decelerating
+        // fling needs enough remaining energy to cross the stop decisively.
+        return Math.max(dp(96), getGalleryFlingDistance(dp(900)));
+    }
+
     private void snapGalleryToMinimum(float minimumTop) {
         final float from = sheetMetrics.sheetTop;
         stopMediaHeaderFling();
@@ -8412,7 +8422,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         galleryFlingRemaining -= Math.abs(dy);
-        if (galleryFlingRemaining >= dp(32) && isGalleryAtScrollStart(layout.gridView)) {
+        if (galleryFlingRemaining >= getGalleryInertialCollapseReserve() && isGalleryAtScrollStart(layout.gridView)) {
             final int generation = galleryFlingGeneration;
             final float restoreTop = galleryFlingRestoreTop;
             galleryFlingRemaining = -1f;
@@ -8425,8 +8435,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 layout.gridView.stopScroll();
                 finishGalleryInertialCollapse(restoreTop);
             });
-        } else if (finished || galleryFlingRemaining < 0f) {
+        } else if (finished) {
+            computeSheetMetrics();
+            final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+            final float distance = minimumTop - sheetMetrics.sheetTop;
+            final boolean snap = distance > .5f && distance <= dp(32);
             cancelGalleryListFling();
+            if (snap) {
+                final int generation = galleryFlingGeneration;
+                containerView.post(() -> {
+                    if (generation != galleryFlingGeneration || !isOriGramGalleryDragTarget(layout.gridView)
+                            || !galleryCanResizeFromList(sheetMetrics) || manualMediaTop >= 0f) return;
+                    computeSheetMetrics();
+                    final int remaining = Math.round(clampManualTop(Float.MAX_VALUE, sheetMetrics, false) - sheetMetrics.sheetTop);
+                    if (remaining > 0 && remaining <= dp(32)) layout.gridView.smoothScrollBy(0, -remaining);
+                });
+            }
+        } else {
+            // Keep the weak fling registered until IDLE, even when the
+            // estimated travel is exhausted, so its final position can snap.
+            galleryFlingRemaining = Math.max(0f, galleryFlingRemaining);
         }
     }
 
@@ -8765,10 +8793,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float min = clampManualTop(-Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float max = clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
-                    final boolean collapseByInertia = owner == photoLayout && isOriGramChatAttachment()
-                            && vy < -dp(100) && getGalleryFlingDistance(vy) >= Math.max(0f, max - from) + dp(32);
+                    final boolean gallery = owner == photoLayout && isOriGramChatAttachment();
+                    final boolean collapseByInertia = gallery && vy < -dp(100)
+                            && getGalleryFlingDistance(vy) >= Math.max(0f, max - from) + getGalleryInertialCollapseReserve();
                     final float restoreTop = oriGramHeaderGestureStartTop;
-                    final float to = collapseByInertia ? max : clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    final float projected = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    final boolean magnet = gallery && !collapseByInertia
+                            && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
+                    if (magnet && Math.abs(max - from) > .5f) {
+                        snapGalleryToMinimum(max);
+                        releaseMediaHeaderDrag();
+                        return true;
+                    }
+                    final float to = collapseByInertia ? max : projected;
                     if (collapseByInertia && Math.abs(to - from) <= .5f) {
                         releaseMediaHeaderDrag();
                         finishGalleryInertialCollapse(restoreTop);
