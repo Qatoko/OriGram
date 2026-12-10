@@ -4139,6 +4139,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramMinimizedRestoreTop = -1f;
     private boolean oriGramMinimizedRestoreAutomatic;
     private TextView oriGramMinimizedChip;
+    private boolean oriGramHostSlideForeground;
     private org.telegram.ui.Components.chat.ChatInputViewsContainer oriGramMinimizedInputIsland;
     private final RectF oriGramMinimizedInputBounds = new RectF();
     private ViewTreeObserver oriGramComposerObserver;
@@ -4192,18 +4193,27 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final org.telegram.ui.Components.chat.ChatInputViewsContainer island = baseFragment instanceof ChatActivity
                 ? ((ChatActivity) baseFragment).chatInputViewsContainer : null;
         if (oriGramMinimizedInputIsland != island) {
-            if (oriGramMinimizedInputIsland != null) oriGramMinimizedInputIsland.setOriGramMediaBump(false);
+            if (oriGramMinimizedInputIsland != null) {
+                oriGramMinimizedInputIsland.setOriGramMediaBumpSlideForeground(null);
+                oriGramMinimizedInputIsland.setOriGramMediaBump(false);
+            }
             oriGramMinimizedInputIsland = island;
         }
         if (input == null || !input.isAttachedToWindow() || !input.isShown()
                 || input.getEditField() == null || !input.getEditField().isShown()
                 || island == null || !island.getOriGramMediaBumpAnchor(oriGramMinimizedInputBounds)
                 || passcodeView != null && passcodeView.getVisibility() == View.VISIBLE) {
-            if (island != null) island.setOriGramMediaBump(false);
+            if (island != null) {
+                island.setOriGramMediaBumpSlideForeground(null);
+                island.setOriGramMediaBump(false);
+            }
             oriGramMinimizedChip.setVisibility(View.INVISIBLE);
             return;
         }
         island.setOriGramMediaBump(true);
+        // A predictive-back canvas transform is not reflected in getLocationOnScreen.
+        // During the slide, draw the foreground inside the same native glass canvas.
+        island.setOriGramMediaBumpSlideForeground(oriGramHostSlideForeground ? oriGramMinimizedChip : null);
         island.getLocationOnScreen(oriGramChatInputPosition);
         container.getLocationOnScreen(oriGramChatSheetPosition);
         final float progress = island.getOriGramMediaBumpProgress();
@@ -4214,7 +4224,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramMinimizedChip.setTranslationX(left - oriGramMinimizedChip.getLeft());
         oriGramMinimizedChip.setTranslationY(top - oriGramMinimizedChip.getTop());
         oriGramMinimizedChip.setAlpha(Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
-        oriGramMinimizedChip.setVisibility(progress > .35f ? View.VISIBLE : View.INVISIBLE);
+        oriGramMinimizedChip.setVisibility(progress > .35f && !oriGramHostSlideForeground ? View.VISIBLE : View.INVISIBLE);
     }
 
     private boolean minimizeOriGramGalleryOnBack() {
@@ -4345,9 +4355,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         oriGramComposerObserver = null;
         if (oriGramMinimizedInputIsland != null) {
+            oriGramMinimizedInputIsland.setOriGramMediaBumpSlideForeground(null);
             oriGramMinimizedInputIsland.setOriGramMediaBump(false);
             oriGramMinimizedInputIsland = null;
         }
+        oriGramHostSlideForeground = false;
         if (oriGramMinimizedChip != null) {
             oriGramMinimizedChip.animate().cancel();
             container.removeView(oriGramMinimizedChip);
@@ -4709,6 +4721,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void setOriGramHostSlideX(float x) {
+        oriGramHostSlideForeground = oriGramAttachmentMinimized && Math.abs(x) > .001f;
         if (container != null) container.setTranslationX(x);
         positionOriGramMinimizedChip();
     }

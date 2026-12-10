@@ -267,6 +267,31 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private float oriGramMediaBumpProgress;
     private boolean oriGramMediaBumpShown;
     private ValueAnimator oriGramMediaBumpAnimator;
+    private View oriGramMediaBumpSlideForeground;
+    private final RectF oriGramMediaBumpSlideBounds = new RectF();
+
+    /** The dialog's chip is normally interactive in its own window. While the chat slides,
+     *  render it here so it inherits the very same canvas transform and clipping as the glass. */
+    public void setOriGramMediaBumpSlideForeground(View foreground) {
+        if (oriGramMediaBumpSlideForeground == foreground && foreground == null) return;
+        oriGramMediaBumpSlideForeground = foreground;
+        invalidate();
+    }
+
+    private void drawOriGramMediaBumpSlideForeground(Canvas canvas, float progress) {
+        final View chip = oriGramMediaBumpSlideForeground;
+        if (chip == null || progress <= .35f || chip.getWidth() <= 0 || chip.getHeight() <= 0
+                || !getOriGramMediaBumpAnchor(oriGramMediaBumpSlideBounds)) return;
+        final float left = oriGramMediaBumpSlideBounds.centerX() - chip.getWidth() / 2f;
+        final float top = oriGramMediaBumpSlideBounds.top - dp(16) * progress - chip.getHeight() / 2f;
+        final int save = canvas.save();
+        canvas.translate(left, top);
+        final int alpha = Math.round(255f * Math.max(0f, Math.min(1f, (progress - .35f) / .65f)));
+        if (alpha < 255) canvas.saveLayerAlpha(0, 0, chip.getWidth(), chip.getHeight(), alpha);
+        // Direct draw, not drawChild: the dialog copy is invisible while this canvas owns it.
+        chip.draw(canvas);
+        canvas.restoreToCount(save);
+    }
 
     public void setOriGramMediaBump(boolean shown) {
         if (oriGramMediaBumpShown == shown) return;
@@ -352,6 +377,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
 
         super.dispatchDraw(canvas);
+        drawOriGramMediaBumpSlideForeground(canvas, bump);
     }
 
     @Override
