@@ -330,7 +330,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
             status.setVisibility(View.INVISIBLE);
         }
         ring.finish(() -> {
-            smoothContainerViewLayout();
+            if (wasDownloading) animateVisibleHeightChange();
             title.animate().cancel();
             title.setText(ogText("update_ready"));
             title.setAlpha(wasDownloading ? 0f : 1f);
@@ -343,8 +343,18 @@ public final class OriGramUpdateSheet extends BottomSheet {
         });
     }
 
+    /** Initial content must be measured before the opening animation, not
+     * animated from the as-yet unlaid-out container's top (zero). */
+    private void animateVisibleHeightChange() {
+        final View sheet = getContainerView();
+        if (isShowing() && sheet != null && sheet.isLaidOut() && sheet.isShown()
+                && currentSheetAnimationType == 0 && Math.abs(sheet.getTranslationY()) < .5f) {
+            smoothContainerViewLayout();
+        }
+    }
+
     public void setNewerUpdate(String value, Runnable action) {
-        smoothContainerViewLayout();
+        animateVisibleHeightChange();
         newerButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
         LinearLayout.LayoutParams installParams = new LinearLayout.LayoutParams(-1, dp(48));
         installParams.topMargin = dp(8);
