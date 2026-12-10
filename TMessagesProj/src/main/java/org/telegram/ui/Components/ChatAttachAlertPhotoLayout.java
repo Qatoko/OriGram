@@ -1052,7 +1052,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
                     // Only a real scroll reveals the thumb; a resize can
                     // also reposition the list without a user scroll.
-                    if (dy != 0 && (recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                    if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)
+                            && dy != 0 && (recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
                             || adapter.isInFastScroll())) {
                         showGalleryScrollThumb();
                     }
@@ -1074,7 +1075,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
+                if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         scheduleGalleryScrollThumbHide();
                     } else if (galleryScrollThumbProgress > 0f) {
@@ -2260,8 +2261,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             final float viewport = Math.max(0f, gridView.getMeasuredHeight() - topOffset
                     - gridView.getPaddingBottom() - bottomOffset);
             final float room = Math.max(0f, Math.min(1f, (viewport - dp(54)) / dp(24)));
-            final float alpha = adapter != null && adapter.hasFastScrollContent()
-                    ? galleryScrollThumbProgress * room : 0f;
+            final boolean manualHeight = parentAlert.hasManualMediaHeight(this);
+            // Automatic list-driven expansion retains the fullscreen thumb,
+            // even after scrolling stops. Only a manually sized gallery
+            // uses the temporary scroll-activity indicator.
+            final float reveal = manualHeight ? galleryScrollThumbProgress
+                    : parentAlert.galleryFullscreenProgress(metrics);
+            final float alpha = adapter != null && adapter.hasFastScrollContent() ? reveal * room : 0f;
             fastScroll.setExternalVisibilityProgress(alpha);
         } else {
             fastScroll.setExternalVisibilityProgress(-1f);
@@ -2287,14 +2293,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private float galleryScrollThumbProgress;
     private float galleryScrollThumbTarget;
     private final Runnable hideGalleryScrollThumb = () -> {
-        if (gridView != null && gridView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE
+        if (parentAlert.hasManualMediaHeight(this)
+                && gridView != null && gridView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE
                 && adapter != null && !adapter.isInFastScroll()) {
             animateGalleryScrollThumb(0f);
         }
     };
 
     private void showGalleryScrollThumb() {
-        if (!parentAlert.usesUnifiedMediaSheet(this) || parentAlert.isDismissed()
+        if (!parentAlert.hasManualMediaHeight(this) || parentAlert.isDismissed()
                 || parentAlert.getCurrentAttachLayout() != this || adapter == null
                 || !adapter.hasFastScrollContent()) return;
         AndroidUtilities.cancelRunOnUIThread(hideGalleryScrollThumb);
@@ -2306,7 +2313,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     private void scheduleGalleryScrollThumbHide() {
         AndroidUtilities.cancelRunOnUIThread(hideGalleryScrollThumb);
-        if (galleryScrollThumbTarget > 0f || galleryScrollThumbProgress > 0f) {
+        if (parentAlert.hasManualMediaHeight(this)
+                && (galleryScrollThumbTarget > 0f || galleryScrollThumbProgress > 0f)) {
             AndroidUtilities.runOnUIThread(hideGalleryScrollThumb, 1100);
         }
     }
@@ -5478,7 +5486,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         public boolean fastScrollIsVisible(RecyclerListView listView) {
             if (!hasFastScrollContent()) return false;
             if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
-                return galleryScrollThumbProgress > 0f && getFastScrollViewport(listView) > dp(54);
+                final float reveal = parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)
+                        ? galleryScrollThumbProgress
+                        : parentAlert.galleryFullscreenProgress(parentAlert.getSheetMetrics());
+                return reveal > 0f && getFastScrollViewport(listView) > dp(54);
             }
             return parentAlert.pinnedToTop;
         }
