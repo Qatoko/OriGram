@@ -6096,7 +6096,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected float getSheetVisibleTop() {
         computeSheetMetrics();
-        return sheetMetrics.sheetTop;
+        return sheetMetrics.sheetTop * (1f - gallerySystemBarProgress(sheetMetrics));
     }
 
     /** The layout being switched to, null outside of a switch; set before the current one's {@link AttachAlertLayout#onHide}. */
@@ -7607,7 +7607,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float edge = gallerySystemBarProgress(m);
         final float bodyTop = m.sheetTop * (1f - edge);
         sheetChrome.clipToBody(canvas, m, bodyTop);
-        final float top = Math.max(bodyTop, (m.headerRowTop + m.headerRowHeight) * (1f - full));
+        // Interpolate the reveal relative to the moving edge, not the
+        // absolute screen origin (which exposed the grid too early).
+        final float top = bodyTop + Math.max(0f, m.headerRowTop + m.headerRowHeight - bodyTop) * (1f - full);
         final float nav = full * (1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(m.insetBottom));
         canvas.clipRect(m.columnLeft, top, m.columnRight, m.containerHeight - m.insetBottom * (1f - nav));
     }
@@ -8111,10 +8113,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : 0f;
         simpleActionBar.setFlatSheetGlassProgress(full);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
-        final boolean fullscreenTitle = full >= .5f;
+        // A fast reversal must not restart two sliding title animations.
+        // Keep the text legible, with a small hysteresis around the change.
+        final boolean fullscreenTitle = galleryFullscreenTitle ? full > .35f : full >= .65f;
         if (galleryFullscreenTitle != fullscreenTitle) {
             galleryFullscreenTitle = fullscreenTitle;
-            if (appliedSpecOwner == photoLayout) applyHeaderSpec(true);
+            if (appliedSpecOwner == photoLayout) applyHeaderSpec(false);
+        }
+        if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
+            syncManualGalleryPin(full);
         }
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
@@ -8280,11 +8287,38 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * Decided again when the item moves (updateLayout) and when the header offset changes (the pre-draw); not while the
      * layouts are switched: the switch hides the header and the next layout decides once it is shown.
      */
+    private void syncManualGalleryPin(float full) {
+        if (header == null) return;
+        // Scroll callbacks must not start another pin animation while a
+        // manually positioned sheet is being dragged or coasting.
+        if (actionBarAnimation != null) {
+            final AnimatorSet old = actionBarAnimation;
+            actionBarAnimation = null;
+            old.cancel();
+        }
+        final boolean pinned = full >= .5f;
+        pinnedToTop = pinned;
+        header.setPinned(pinned);
+        animatorActionBarVisible.setValue(pinned, false);
+        if (typeButtonsAvailable && frameLayout2 != null && frameLayout2.getTag() == null
+                && buttonsRecyclerViewWrapper != null && currentAttachLayout.shouldHideBottomButtons()) {
+            final int visibility = full >= 1f ? View.INVISIBLE : View.VISIBLE;
+            if (buttonsRecyclerViewWrapper.getVisibility() != visibility) {
+                buttonsRecyclerViewWrapper.setVisibility(visibility);
+            }
+        }
+        header.setAlpha(full);
+    }
+
     private void updatePinned() {
         if (currentAttachLayout == null || header == null || pinTestItemTop == Integer.MAX_VALUE || sheetMetrics.switching || isPreviewSlide()) {
             return;
         }
         pinTestHeaderOffset = getSheetHeaderOffset();
+        if (isFullscreenGalleryOwner() && manualMediaTop >= 0f && keyboardPinList == null) {
+            // The pre-draw geometry applies the pin from the actual sheet edge.
+            return;
+        }
         // a pinning move of the keyboard pins the sheet from its start (see updateKeyboardPin)
         final boolean show = keyboardPinList != null || isPinnedAt(currentAttachLayout, pinTestItemTop);
         pinnedToTop = show;
