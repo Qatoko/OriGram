@@ -4673,7 +4673,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void showAutoThemeSheet() {
         if (getParentActivity() == null) return;
-        AutoThemePanel panel = new AutoThemePanel(getParentActivity());
+        final AutoThemePanel panel;
+        try {
+            panel = new AutoThemePanel(getParentActivity());
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+            autoThemePanel = null;
+            return;
+        }
         autoThemePanel = panel;
         if (showDialog(panel.sheet, dialog -> {
             Theme.saveAutoNightThemeConfig();
@@ -4739,6 +4746,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             builder.setCustomView(scroll);
             sheet = builder.create();
             sheet.setOriGramDragHandle(true);
+            sheet.setOriGramWindowHost(ThemeActivity.this, null);
             sheet.setCanDismissWithSwipe(false);
             sheet.setAllowNestedScroll(false);
             // Content scrolls independently; only the grab handle resizes the panel.
@@ -5247,6 +5255,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             BottomSheet picker = new BottomSheet.Builder(context, false, getResourceProvider())
                     .setCustomView(panel).create();
             picker.setOriGramDragHandle(true);
+            picker.setOriGramWindowHost(ThemeActivity.this, sheet);
             cancel.setOnClickListener(v -> picker.dismiss());
             save.setOnClickListener(v -> {
                 hours.finishScroll();

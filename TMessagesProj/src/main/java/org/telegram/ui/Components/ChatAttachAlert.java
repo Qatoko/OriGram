@@ -7583,14 +7583,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     mediaHeaderVelocity.addMovement(event);
                     mediaHeaderVelocity.computeCurrentVelocity(1000);
                     final float vy = -mediaHeaderVelocity.getYVelocity();
-                    final int travel = Math.round(OriGramSheetMotion.projectedTravel(vy));
-                    if (travel != 0) {
-                        final AttachAlertLayout owner = currentAttachLayout;
-                        final float from = sheetMetrics.sheetTop;
-                        final float to = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    final AttachAlertLayout owner = currentAttachLayout;
+                    final float from = sheetMetrics.sheetTop;
+                    final float min = clampManualTop(-Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
+                    final float max = clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
+                    final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
+                    final float to = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    if (Math.abs(to - from) > .5f) {
                         mediaHeaderFling = ValueAnimator.ofFloat(from, to);
-                        mediaHeaderFling.setDuration(OriGramSheetMotion.flingDuration(Math.abs(to - from), vy));
-                        mediaHeaderFling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                        mediaHeaderFling.setDuration(OriGramSheetMotion.attachmentFlingDuration(Math.abs(to - from), vy));
+                        mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
                         mediaHeaderFling.addUpdateListener(animation -> {
                             if (currentAttachLayout != owner || nextAttachLayout != null) return;
                             final float top = (Float) animation.getAnimatedValue();

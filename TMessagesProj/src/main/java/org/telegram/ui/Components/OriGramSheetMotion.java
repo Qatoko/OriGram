@@ -33,6 +33,23 @@ public final class OriGramSheetMotion {
         return clamp(velocity * 0.13f, -AndroidUtilities.dp(320), AndroidUtilities.dp(320));
     }
 
+    /** Attachment panels travel freely between the two real height limits.
+     * A decisive flick reaches the corresponding end even on tall screens. */
+    public static float attachmentTravel(float velocity, float range) {
+        final float speed = Math.abs(velocity);
+        if (speed < AndroidUtilities.dp(100) || range <= 0f) return 0f;
+        if (speed >= AndroidUtilities.dp(1650)) return Math.signum(velocity) * range;
+        return Math.signum(velocity) * Math.min(range,
+                speed * .23f + speed * speed / Math.max(1f, AndroidUtilities.dp(6500)));
+    }
+
+    public static int attachmentFlingDuration(float distance, float velocity) {
+        if (distance <= 0f) return 0;
+        final float speed = Math.max(AndroidUtilities.dp(220), Math.abs(velocity));
+        // A longer, gentler coast; avoid the abrupt 280 ms ceiling.
+        return Math.round(clamp(2500f * distance / speed, 180f, 680f));
+    }
+
     public static boolean shouldDismiss(float offset, float vx, float vy, float threshold) {
         final float vertical = Math.abs(vy) > Math.abs(vx) ? vy : 0f;
         if (vertical < -AndroidUtilities.dp(700)) return false;

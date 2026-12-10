@@ -257,6 +257,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
     private boolean oriGramInteractiveAttached;
+    private BaseFragment oriGramWindowHost;
+    private BottomSheet oriGramWindowParent;
+    private android.app.Activity oriGramWindowGestureActivity;
+    private BottomSheet oriGramWindowGestureParent;
+    private final int[] oriGramWindowTouchOrigin = new int[2];
     private OnDismissListener oriGramAttachedDismissListener;
     private OnDismissListener oriGramDirectDismissListener;
     private float oriGramDismissVelocity;
@@ -1925,6 +1930,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             dimBehind = false;
             backDrawable.setAlpha(0);
         }
+        if (oriGramWindowHost != null) {
+            oriGramWindowGestureActivity = null;
+            oriGramWindowGestureParent = null;
+            setCanceledOnTouchOutside(false);
+        }
         // A branded panel shown directly (including a nested panel) uses the same
         // screen-attached host as one opened through BaseFragment.showDialog.
         if (wantsOriGramInteractiveBackground() && !oriGramInteractiveAttached) {
@@ -2028,8 +2038,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     /** All branded OriGram panels are interactive; native Telegram dialogs are unchanged. */
+    /**
+     * Keep a regular dialog lifecycle for hosts that need a real window,
+     * while preserving the same nonmodal touch behavior.
+     */
+    public void setOriGramWindowHost(BaseFragment host, BottomSheet parent) {
+        oriGramWindowHost = host;
+        oriGramWindowParent = parent;
+        setCanDismissWithTouchOutside(false);
+    }
+
     public boolean wantsOriGramInteractiveBackground() {
-        return oriGramDragHandle;
+        return oriGramDragHandle && oriGramWindowHost == null;
     }
 
     public boolean isOriGramInteractiveAttached() {
@@ -2355,11 +2375,53 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
     }
 
+    private boolean dispatchOriGramWindowBackground(MotionEvent ev) {
+        if (oriGramWindowHost == null) return false;
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            oriGramWindowGestureActivity = null;
+            oriGramWindowGestureParent = null;
+            if (containerView == null || containerView.getVisibility() != View.VISIBLE) return false;
+            containerView.getLocationOnScreen(oriGramWindowTouchOrigin);
+            final float x = ev.getRawX() - oriGramWindowTouchOrigin[0];
+            final float y = ev.getRawY() - oriGramWindowTouchOrigin[1];
+            if (x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft
+                    && y >= backgroundPaddingTop && y < containerView.getHeight()) return false;
+            if (oriGramWindowParent != null && oriGramWindowParent.isShowing()) {
+                oriGramWindowGestureParent = oriGramWindowParent;
+            } else if (oriGramWindowHost.isLastFragment()) {
+                android.app.Activity activity = oriGramWindowHost.getParentActivity();
+                if (activity != null && !activity.isFinishing()) oriGramWindowGestureActivity = activity;
+            }
+        }
+        android.app.Activity activity = oriGramWindowGestureActivity;
+        BottomSheet parent = oriGramWindowGestureParent;
+        if (activity == null && parent == null) return false;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            oriGramWindowGestureActivity = null;
+            oriGramWindowGestureParent = null;
+        }
+        Window target = parent != null ? parent.getWindow() : activity.getWindow();
+        if (target == null) return true;
+        target.getDecorView().getLocationOnScreen(oriGramWindowTouchOrigin);
+        MotionEvent forwarded = MotionEvent.obtain(ev);
+        try {
+            forwarded.offsetLocation(ev.getRawX() - ev.getX() - oriGramWindowTouchOrigin[0],
+                    ev.getRawY() - ev.getY() - oriGramWindowTouchOrigin[1]);
+            if (parent != null) parent.dispatchTouchEvent(forwarded);
+            else activity.dispatchTouchEvent(forwarded);
+        } finally {
+            forwarded.recycle();
+        }
+        return true;
+    }
+
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
         if (dismissed) {
             return false;
         }
+        if (dispatchOriGramWindowBackground(ev)) return true;
         return super.dispatchTouchEvent(ev);
     }
 
