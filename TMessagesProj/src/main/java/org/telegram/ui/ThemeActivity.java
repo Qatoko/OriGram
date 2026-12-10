@@ -1715,6 +1715,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
             params.occupyNavigationBar = true;
             params.allowNestedScroll = false;
+            if (fragment instanceof WallpapersListActivity && ((WallpapersListActivity) fragment).isColorPicker()) {
+                params.maxHeightFraction = .72f;
+            }
             params.onDismiss = () -> {
                 if (chatAppearanceEditor != this || closing) return;
                 if (wallpaperBrowser != null) wallpaperBrowser.onResume();

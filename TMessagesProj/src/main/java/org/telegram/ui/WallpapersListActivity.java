@@ -278,6 +278,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
 
     public final static int TYPE_ALL = 0;
     public final static int TYPE_COLOR = 1;
+
+    boolean isColorPicker() {
+        return currentType == TYPE_COLOR;
+    }
     public final static int TYPE_CHANNEL_PATTERNS = 2;
     public final static int TYPE_CHANNEL_CUSTOM = 3;
 
