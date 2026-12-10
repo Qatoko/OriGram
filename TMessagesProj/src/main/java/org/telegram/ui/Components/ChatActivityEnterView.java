@@ -20640,7 +20640,26 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (oriGramComposerPanel != null && hadSlots) oriGramComposerPanel.setOriGramSideBumps(0, 0, 0, 0);
     }
 
+    private void syncOriGramComposerSecondaryTint() {
+        if (attachButton == null) return;
+        // The attachment's applied filter is the source of truth, including
+        // the actual theme alpha and any compact-mode color resolution.
+        final ColorFilter filter = attachButton.getColorFilter();
+        if (filter == null) return;
+        if (notifySilentDrawable != null) {
+            notifySilentDrawable.setComposerTint(filter);
+        }
+        if (scheduledButton != null && scheduledButton.getDrawable() instanceof CombinedDrawable) {
+            final Drawable calendar = ((CombinedDrawable) scheduledButton.getDrawable()).getBackground();
+            if (calendar != null && calendar.getColorFilter() != filter) {
+                calendar.setColorFilter(filter);
+                scheduledButton.invalidate();
+            }
+        }
+    }
+
     private boolean updateOriGramAdaptiveComposer() {
+        syncOriGramComposerSecondaryTint();
         final org.telegram.ui.Components.chat.ChatInputViewsContainer panel = oriGramComposerPanel;
         if (panel == null || destroyed || parentFragment == null || parentFragment.getChatMode() != 0
                 || !isShown() || getAlpha() <= .001f || !panel.drawInputBackground

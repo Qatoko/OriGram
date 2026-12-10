@@ -30,6 +30,17 @@ public class CrossOutDrawable extends Drawable {
     int colorKey;
     private final Theme.ResourcesProvider resourcesProvider;
     private final PorterDuff.Mode tintMode;
+    private ColorFilter composerTint;
+
+    /** Use exactly the same applied filter as the neighbouring composer icon. */
+    public void setComposerTint(@NonNull ColorFilter filter) {
+        if (composerTint == filter) return;
+        composerTint = filter;
+        iconDrawable.setColorFilter(filter);
+        paint.setColor(Color.WHITE);
+        paint.setColorFilter(filter);
+        invalidateSelf();
+    }
     float progress;
     boolean cross;
 
@@ -87,7 +98,7 @@ public class CrossOutDrawable extends Drawable {
             }
         }
         int newColor = colorKey < 0 ? Color.WHITE : Theme.getColor(colorKey, resourcesProvider);
-        if (color != newColor) {
+        if (composerTint == null && color != newColor) {
             color = newColor;
             paint.setColor(newColor);
             iconDrawable.setColorFilter(new PorterDuffColorFilter(newColor, tintMode));
