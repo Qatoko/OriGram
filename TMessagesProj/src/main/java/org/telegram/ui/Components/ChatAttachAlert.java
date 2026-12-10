@@ -6368,6 +6368,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * A layout switch starts: the tabs go over to the next layout's place, a pinning move of the list stops.
      */
     private void onLayoutSwitchStart() {
+        cancelGalleryListFling();
         stopMediaHeaderFling();
         animateTabsFollow(nextAttachLayout);
         cancelKeyboardPin();
@@ -8341,8 +8342,73 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void stopMediaHeaderFling() {
         if (mediaHeaderFling != null) {
-            mediaHeaderFling.cancel();
+            final ValueAnimator old = mediaHeaderFling;
             mediaHeaderFling = null;
+            old.cancel();
+        }
+    }
+
+    private float galleryFlingRemaining = -1f, galleryFlingRestoreTop;
+    private int galleryFlingGeneration;
+
+    private float getGalleryFlingDistance(float velocityY) {
+        final android.widget.OverScroller scroller = new android.widget.OverScroller(getContext());
+        final int max = ViewConfiguration.get(getContext()).getScaledMaximumFlingVelocity();
+        final int velocity = Math.round(Math.max(-max, Math.min(max, velocityY)));
+        scroller.fling(0, 0, 0, velocity, 0, 0, -10000000, 10000000);
+        return Math.abs((float) scroller.getFinalY());
+    }
+
+    private void cancelGalleryListFling() {
+        galleryFlingRemaining = -1f;
+        galleryFlingGeneration++;
+    }
+
+    void beginGalleryListFling(ChatAttachAlertPhotoLayout layout, int velocityY) {
+        if (layout != photoLayout) return;
+        cancelGalleryListFling();
+        if (velocityY >= -dp(100) || !isOriGramGalleryDragTarget(layout.gridView)
+                || !galleryCanResizeFromList(sheetMetrics) || manualMediaTop >= 0f) return;
+        computeSheetMetrics();
+        galleryFlingRemaining = getGalleryFlingDistance(velocityY);
+        galleryFlingRestoreTop = oriGramHeaderGestureStartTop;
+    }
+
+    void updateGalleryListFling(ChatAttachAlertPhotoLayout layout, int dy, boolean finished) {
+        if (layout != photoLayout || galleryFlingRemaining < 0f) return;
+        if (!isOriGramGalleryDragTarget(layout.gridView) || !galleryCanResizeFromList(sheetMetrics)
+                || manualMediaTop >= 0f || dy > 0) {
+            cancelGalleryListFling();
+            return;
+        }
+        galleryFlingRemaining -= Math.abs(dy);
+        if (galleryFlingRemaining >= dp(24) && isGalleryAtScrollStart(layout.gridView)) {
+            final int generation = galleryFlingGeneration;
+            final float restoreTop = galleryFlingRestoreTop;
+            galleryFlingRemaining = -1f;
+            // RecyclerView may be computing a layout or dispatching a scroll.
+            // Finish outside that callback, and never after a new gesture.
+            containerView.post(() -> {
+                if (generation != galleryFlingGeneration || !isOriGramGalleryDragTarget(layout.gridView)
+                        || !galleryCanResizeFromList(sheetMetrics) || !isGalleryAtScrollStart(layout.gridView)) return;
+                cancelGalleryListFling();
+                layout.gridView.stopScroll();
+                finishGalleryInertialCollapse(restoreTop);
+            });
+        } else if (finished || galleryFlingRemaining < 0f) {
+            cancelGalleryListFling();
+        }
+    }
+
+    private void finishGalleryInertialCollapse(float restoreTop) {
+        if (photoLayout == null || !isOriGramGalleryDragTarget(photoLayout.gridView) || isDismissed()) return;
+        computeSheetMetrics();
+        if (photoLayout.getSelectedItemsCount() > 0) {
+            if (canMinimizeOriGramGallery()) minimizeOriGramGallery(restoreTop);
+        } else {
+            closingBelowAttachmentMinimum = true;
+            dismiss();
+            if (!isDismissed()) closingBelowAttachmentMinimum = false;
         }
     }
 
@@ -8519,6 +8585,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                cancelGalleryListFling();
                 releaseMediaHeaderDrag();
                 final AttachSheetMetrics m = sheetMetrics;
                 final boolean withinSheet = event.getX() >= m.columnLeft && event.getX() <= m.columnRight
@@ -8665,7 +8732,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float min = clampManualTop(-Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float max = clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
-                    final float to = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    final boolean collapseByInertia = owner == photoLayout && isOriGramChatAttachment()
+                            && vy < -dp(100) && getGalleryFlingDistance(vy) >= Math.max(0f, max - from) + dp(24);
+                    final float restoreTop = oriGramHeaderGestureStartTop;
+                    final float to = collapseByInertia ? max : clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    if (collapseByInertia && Math.abs(to - from) <= .5f) {
+                        releaseMediaHeaderDrag();
+                        finishGalleryInertialCollapse(restoreTop);
+                        return true;
+                    }
                     if (galleryBodyDragCandidate && owner == photoLayout && from <= min + .5f && vy > dp(100)) {
                         unlockGalleryAtFullHeight();
                         final RecyclerView list = photoLayout.getKeyboardList();
@@ -8679,7 +8754,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             final float top = (Float) animation.getAnimatedValue();
                             setAttachmentHeaderTop(top);
                         });
-                        if (owner == photoLayout && to <= min + .5f) {
+                        if (collapseByInertia) {
+                            mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
+                                @Override public void onAnimationEnd(Animator animation) {
+                                    if (mediaHeaderFling != animation || attachmentHeaderDragging) return;
+                                    mediaHeaderFling = null;
+                                    finishGalleryInertialCollapse(restoreTop);
+                                }
+                            });
+                        } else if (owner == photoLayout && to <= min + .5f) {
                             mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
                                 @Override public void onAnimationEnd(Animator animation) {
                                     if (mediaHeaderFling == animation && !attachmentHeaderDragging) unlockGalleryAtFullHeight();
@@ -9266,6 +9349,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        cancelGalleryListFling();
         clearOriGramMinimizedAttachment();
         finishOriGramChatKeyboard(true);
         oriGramComposerRestInset = oriGramRestClipBottom = 0f;

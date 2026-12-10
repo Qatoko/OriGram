@@ -1014,6 +1014,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
             }
 
+            @Override
+            public boolean fling(int velocityX, int velocityY) {
+                parentAlert.beginGalleryListFling(ChatAttachAlertPhotoLayout.this, velocityY);
+                final boolean started = super.fling(velocityX, velocityY);
+                if (!started) parentAlert.updateGalleryListFling(ChatAttachAlertPhotoLayout.this, 0, true);
+                return started;
+            }
+
             private MotionEvent stableScrollEvent(MotionEvent event) {
                 if (!stabilizeAutomaticScroll || !parentAlert.isGalleryHeightAutomatic(ChatAttachAlertPhotoLayout.this)
                         || parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)
@@ -1102,6 +1110,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     return;
                 }
                 parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, true, dy);
+                parentAlert.updateGalleryListFling(ChatAttachAlertPhotoLayout.this, dy, false);
                 if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
                     // Only a real scroll reveals the thumb; a resize can
                     // also reposition the list without a user scroll.
@@ -1129,6 +1138,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    parentAlert.updateGalleryListFling(ChatAttachAlertPhotoLayout.this, 0, true);
+                }
                 if (parentAlert.hasManualMediaHeight(ChatAttachAlertPhotoLayout.this)) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         scheduleGalleryScrollThumbHide();
