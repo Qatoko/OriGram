@@ -8346,7 +8346,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float getGalleryMinimumTop(int height, int insetTop, int insetBottom, int headerHeight) {
         final float available = Math.max(0, height - insetTop - insetBottom);
-        final float stop = insetTop + available * (isLandscapeSheet() ? .49f : .65f);
+        final float stop = insetTop + available * (isLandscapeSheet() ? .51f : .68f);
         return Math.max(insetTop, Math.min(stop, height - insetBottom - headerHeight - dp(112)));
     }
 
