@@ -152,7 +152,7 @@ public class DataSettingsActivity extends BaseFragment {
 
     /** Two centered OriGram capsules, with a discrete slider and a live clear-cache summary. */
     private static final class GalleryCacheControls extends LinearLayout {
-        private final TextView limitValue, clearValue;
+        private final TextView limitValue, clearValue, cacheStatus;
         private final FrameLayout slider;
         private final CacheStepButton minus, plus;
         private final LinearLayout strip, clear;
@@ -254,6 +254,11 @@ public class DataSettingsActivity extends BaseFragment {
             slider.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob) -> {
                 if (r-l != orr-ol) renderLimit();
             });
+            cacheStatus = value(context);
+            cacheStatus.setSingleLine(false);
+            cacheStatus.setEllipsize(null);
+            cacheStatus.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(3));
+            addView(cacheStatus, new LinearLayout.LayoutParams(-1, -2));
             clear = labels(context, galleryText("gallery_cache_clear"));
             clearValue = value(context);
             clear.addView(clearValue, new LinearLayout.LayoutParams(-1, -2));
@@ -382,12 +387,14 @@ public class DataSettingsActivity extends BaseFragment {
                 && org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk());
             if (!mayRemove) {
                 org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+                org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
                 return;
             }
             confirmationPending = true;
             requestLimitConfirmation.request(old, value, () -> {
                 if (!confirmationPending) return;
                 org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+                org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
                 confirmationPending = false;
                 reload();
             }, () -> {
@@ -440,6 +447,7 @@ public class DataSettingsActivity extends BaseFragment {
             plus.updateColors();
             limitValue.setTextColor(secondaryText());
             clearValue.setTextColor(secondaryText());
+            cacheStatus.setTextColor(secondaryText());
             slider.invalidate();
         }
 
@@ -452,10 +460,17 @@ public class DataSettingsActivity extends BaseFragment {
                 java.text.NumberFormat.getIntegerInstance().format(count);
             String text = org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_stats", size, n);
             if (!TextUtils.equals(clearValue.getText(), text)) clearValue.setText(text);
+            String key = org.telegram.utils.gallery.GalleryThumbnailCache.statusKey();
+            String status = "gallery_cache_status_filling".equals(key)
+                ? org.telegram.messenger.OriGramSettingsStrings.ogText(key,
+                    org.telegram.utils.gallery.GalleryThumbnailCache.progressPercent() + "%")
+                : galleryText(key);
+            if (!TextUtils.equals(cacheStatus.getText(), status)) cacheStatus.setText(status);
         }
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
             reload();
             removeCallbacks(refresh);
             post(refresh);

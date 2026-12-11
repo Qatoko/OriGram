@@ -12,7 +12,21 @@
     "gallery_cache_limit_confirm_title": "Reduce gallery cache?",
     "gallery_cache_limit_confirm_info": "Some saved thumbnails may be deleted to fit the new limit. Your original photos and videos will not be affected.",
     "gallery_cache_disable_confirm_info": "All saved thumbnails will be deleted and thumbnail caching will be disabled. Your original photos and videos will not be affected.",
-    "gallery_cache_limit_apply": "Apply"
+    "gallery_cache_limit_apply": "Apply",
+    "gallery_cache_status_waiting": "Waiting for gallery data",
+    "gallery_cache_status_preparing": "Preparing cache…",
+    "gallery_cache_status_filling": "Preparing thumbnails — %1$s",
+    "gallery_cache_status_complete": "Caching complete",
+    "gallery_cache_status_power": "Paused: battery saver",
+    "gallery_cache_status_space": "Paused: insufficient free storage",
+    "gallery_cache_status_background": "Paused: app in background",
+    "gallery_cache_status_limit": "Cache limit reached",
+    "gallery_cache_status_permission": "No gallery access",
+    "gallery_cache_status_partial": "Some thumbnails could not be prepared",
+    "gallery_cache_status_disabled": "Caching disabled",
+    "gallery_cache_status_clearing": "Clearing cache…",
+    "gallery_cache_status_cleared": "Cache cleared",
+    "gallery_cache_status_error": "Could not prepare cache"
   },
   "ru": {
     "all_gifs": "Все GIF",
@@ -27,7 +41,21 @@
     "gallery_cache_limit_confirm_title": "Уменьшить кэш галереи?",
     "gallery_cache_limit_confirm_info": "Часть сохранённых миниатюр будет удалена, чтобы уложиться в новый лимит. Ваши фотографии и видео не пострадают.",
     "gallery_cache_disable_confirm_info": "Все сохранённые миниатюры будут удалены, а кэширование отключено. Ваши фотографии и видео не пострадают.",
-    "gallery_cache_limit_apply": "Применить"
+    "gallery_cache_limit_apply": "Применить",
+    "gallery_cache_status_waiting": "Ожидание данных галереи",
+    "gallery_cache_status_preparing": "Подготовка кэширования…",
+    "gallery_cache_status_filling": "Подготовка миниатюр — %1$s",
+    "gallery_cache_status_complete": "Кэширование завершено",
+    "gallery_cache_status_power": "Приостановлено: энергосбережение",
+    "gallery_cache_status_space": "Приостановлено: недостаточно свободной памяти",
+    "gallery_cache_status_background": "Приостановлено: приложение свёрнуто",
+    "gallery_cache_status_limit": "Достигнут лимит кэша",
+    "gallery_cache_status_permission": "Нет доступа к галерее",
+    "gallery_cache_status_partial": "Не все миниатюры удалось подготовить",
+    "gallery_cache_status_disabled": "Кэширование отключено",
+    "gallery_cache_status_clearing": "Очистка кэша…",
+    "gallery_cache_status_cleared": "Кэш очищен",
+    "gallery_cache_status_error": "Не удалось подготовить кэш"
   },
   "ar": {
     "all_gifs": "كل ملفات GIF"

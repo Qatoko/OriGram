@@ -36,7 +36,11 @@ public final class GalleryThumbnailCache {
     private static volatile long revision;
     private static volatile long bytes = -1;
     private static volatile int thumbnailCount = -1;
-    private static boolean running, pending, clearRequested;
+    private static boolean running, pending, clearRequested, statsRequested;
+    private static volatile String status = "gallery_cache_status_waiting";
+    private static volatile int eligibleCount;
+    private static final android.os.Handler retryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Runnable retry = GalleryThumbnailCache::retryPausedFill;
     private static volatile boolean clearing;
 
     private GalleryThumbnailCache() {}
@@ -62,6 +66,43 @@ public final class GalleryThumbnailCache {
         return thumbnailCount;
     }
 
+    public static String statusKey() {
+        return limitMb() < 0 && !clearing ? "gallery_cache_status_disabled" : status;
+    }
+
+    public static int progressPercent() {
+        final int total = eligibleCount;
+        return total <= 0 ? 0 : (int) Math.min(100L, Math.max(0L, thumbnailCount) * 100L / total);
+    }
+
+    /** Settings can count persistent previews without querying MediaStore or opening the picker. */
+    public static synchronized void requestStats() {
+        if (bytes >= 0 && thumbnailCount >= 0) return;
+        statsRequested = true;
+        startLocked();
+    }
+
+    /** UI thread: start a verified gallery scan if settings is opened before the picker. */
+    public static void prepareFromSettings() {
+        requestStats();
+        if (limitMb() < 0 || !permitted(false) && !permitted(true)) return;
+        if (snapshot == null || dirty) {
+            GalleryStore store = GalleryStore.getInstance();
+            if (!store.isLoading()) store.load(0);
+        }
+    }
+
+    private static void retryPausedFill() {
+        if (!"gallery_cache_status_power".equals(status) && !"gallery_cache_status_space".equals(status)) return;
+        if (ApplicationLoader.mainInterfacePaused || limitMb() < 0 || clearing || dirty) return;
+        final String reason = pauseReason();
+        if (reason == null) scheduleFill();
+        else if (!"gallery_cache_status_background".equals(reason)) {
+            status = reason;
+            retryHandler.postDelayed(retry, 15000);
+        }
+    }
+
     public static void setLimitMb(int limit) {
         context().getSharedPreferences("ori_gallery_cache", Context.MODE_PRIVATE).edit().putInt(LIMIT, limit).apply();
         if (limit < 0) {
@@ -78,6 +119,8 @@ public final class GalleryThumbnailCache {
 
     public static synchronized void invalidate() {
         dirty = true;
+        retryHandler.removeCallbacks(retry);
+        status = "gallery_cache_status_waiting";
         revision++;
         // Full permission loss is also handled before the gallery query has completed.
         if (!permitted(false) && !permitted(true)) {
@@ -99,6 +142,7 @@ public final class GalleryThumbnailCache {
 
     private static synchronized void scheduleFill() {
         if (dirty || snapshot == null) return;
+        retryHandler.removeCallbacks(retry);
         pending = true;
         startLocked();
     }
@@ -133,6 +177,8 @@ public final class GalleryThumbnailCache {
     }
 
     public static synchronized void clear() {
+        retryHandler.removeCallbacks(retry);
+        status = "gallery_cache_status_clearing";
         clearRequested = true;
         clearing = true;
         pending = false;
@@ -145,25 +191,31 @@ public final class GalleryThumbnailCache {
         worker.execute(() -> {
             for (;;) {
                 final GallerySnapshot current;
-                final boolean clear;
+                final boolean clear, scanStats, fillRequested;
                 synchronized (GalleryThumbnailCache.class) {
-                    if (!pending && !clearRequested) {
+                    if (!pending && !clearRequested && !statsRequested) {
                         running = false;
                         return;
                     }
                     clear = clearRequested;
                     clearRequested = false;
+                    scanStats = statsRequested;
+                    statsRequested = false;
+                    fillRequested = pending;
                     current = snapshot;
                     pending = false;
                 }
                 try {
-                    if (clear || limitMb() < 0) {
+                    if (clear || fillRequested && limitMb() < 0) {
                         deleteAll();
-                    } else if (current != null && !dirty) {
-                        fill(current);
+                        status = limitMb() < 0 ? "gallery_cache_status_disabled" : "gallery_cache_status_cleared";
+                    } else {
+                        if (scanStats) readDiskStats();
+                        if (fillRequested && current != null && !dirty) fill(current);
                     }
                 } catch (Exception ignored) {
                     // A broken/unmounted cache must never break the gallery.
+                    status = "gallery_cache_status_error";
                 } finally {
                     synchronized (GalleryThumbnailCache.class) {
                         if (clear && !clearRequested) clearing = false;
@@ -221,17 +273,48 @@ public final class GalleryThumbnailCache {
         }
     }
 
-    private static boolean shouldStop(GallerySnapshot current, int limit) {
-        if (dirty || clearing || snapshot != current || limitMb() != limit || ApplicationLoader.mainInterfacePaused) return true;
+    private static String pauseReason() {
+        if (ApplicationLoader.mainInterfacePaused) return "gallery_cache_status_background";
         PowerManager power = (PowerManager) context().getSystemService(Context.POWER_SERVICE);
-        return (Build.VERSION.SDK_INT >= 21 && power != null && power.isPowerSaveMode())
-            || directory().getUsableSpace() < FREE_RESERVE;
+        if (Build.VERSION.SDK_INT >= 21 && power != null && power.isPowerSaveMode()) return "gallery_cache_status_power";
+        if (directory().getUsableSpace() < FREE_RESERVE) return "gallery_cache_status_space";
+        return null;
+    }
+
+    private static boolean shouldStop(GallerySnapshot current, int limit) {
+        if (dirty || clearing || snapshot != current || limitMb() != limit) return true;
+        final String reason = pauseReason();
+        if (reason == null) return false;
+        status = reason;
+        retryHandler.removeCallbacks(retry);
+        if (!"gallery_cache_status_background".equals(reason)) retryHandler.postDelayed(retry, 15000);
+        return true;
+    }
+
+    private static void readDiskStats() {
+        File[] files = directory().listFiles();
+        long total = 0;
+        int count = 0;
+        if (files != null) {
+            for (File file : files) {
+                if (!file.isFile() || !file.getName().endsWith(".thumb")) continue;
+                long length = file.length();
+                total += length;
+                if (length > 0) count++;
+            }
+        }
+        bytes = total;
+        thumbnailCount = count;
     }
 
     private static void fill(GallerySnapshot current) throws Exception {
         final int limit = limitMb();
         final File dir = directory();
-        if (!dir.isDirectory() && !dir.mkdirs()) return;
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            status = "gallery_cache_status_error";
+            return;
+        }
+        status = "gallery_cache_status_preparing";
         final GalleryItem[] items = current.allMedia == null ? new GalleryItem[0] : current.allMedia.items;
         final boolean photos = permitted(false), videos = permitted(true);
         final long cap = limit == 0 ? Long.MAX_VALUE : limit * MIB;
@@ -241,6 +324,7 @@ public final class GalleryThumbnailCache {
             if (dirty || clearing || snapshot != current || limitMb() != limit) return;
             if (item.path != null && (item.video ? videos : photos) && new File(item.path).canRead()) valid.add(key(item));
         }
+        eligibleCount = valid.size();
         long total = 0;
         int count = 0;
         File[] files = dir.listFiles();
@@ -270,11 +354,21 @@ public final class GalleryThumbnailCache {
             bytes = total;
             thumbnailCount = count;
         }
+        if (!photos && !videos) {
+            status = "gallery_cache_status_permission";
+            return;
+        }
+        if (shouldStop(current, limit)) return;
+        status = "gallery_cache_status_filling";
+        boolean limited = false;
         int index = 0;
         for (GalleryItem item : items) {
             if (dirty || clearing || snapshot != current || limitMb() != limit) return;
             if ((index++ & 15) == 0 && shouldStop(current, limit)) return;
-            if (total >= cap) return;
+            if (total >= cap) {
+                status = count >= eligibleCount ? "gallery_cache_status_complete" : "gallery_cache_status_limit";
+                return;
+            }
             if (item.path == null || !(item.video ? videos : photos) || !new File(item.path).canRead()) continue;
             File file = new File(dir, key(item));
             if (file.isFile() && file.length() > 0) continue;
@@ -288,7 +382,12 @@ public final class GalleryThumbnailCache {
                     // Photos remain in their raw orientation: the existing grid applies MediaStore rotation.
                     if (!bitmap.compress(bitmap.hasAlpha() ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 85, stream)) continue;
                 }
-                if (!shouldStop(current, limit) && permitted(item.video) && temp.length() <= cap - total && temp.renameTo(file)) {
+                if (shouldStop(current, limit)) return;
+                if (temp.length() > cap - total) {
+                    limited = true;
+                    continue;
+                }
+                if (permitted(item.video) && temp.renameTo(file)) {
                     total += file.length();
                     bytes = total;
                     thumbnailCount = ++count;
@@ -302,6 +401,9 @@ public final class GalleryThumbnailCache {
                 SystemClock.sleep(20);
             }
         }
+        if (shouldStop(current, limit)) return;
+        status = count >= eligibleCount ? "gallery_cache_status_complete"
+            : limited ? "gallery_cache_status_limit" : "gallery_cache_status_partial";
     }
 
     private static Bitmap create(GalleryItem item) {
