@@ -17,7 +17,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -39,6 +38,7 @@ public final class GalleryThumbnailCache {
     private static boolean running, pending, clearRequested, statsRequested;
     private static volatile String status = "gallery_cache_status_waiting";
     private static volatile int eligibleCount;
+    private static volatile int preparationPercent;
     private static final android.os.Handler retryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final Runnable retry = GalleryThumbnailCache::retryPausedFill;
     private static volatile boolean clearing;
@@ -97,6 +97,10 @@ public final class GalleryThumbnailCache {
 
     public static String statusKey() {
         return limitMb() < 0 && !clearing ? "gallery_cache_status_disabled" : status;
+    }
+
+    public static int preparationPercent() {
+        return preparationPercent;
     }
 
     public static int progressPercent() {
@@ -188,6 +192,9 @@ public final class GalleryThumbnailCache {
         retryHandler.removeCallbacks(retry);
         status = "gallery_cache_status_waiting";
         revision++;
+        if (limitMb() >= 0 && !ApplicationLoader.mainInterfacePaused) {
+            retryHandler.postDelayed(retry, 15000);
+        }
         // Full permission loss is also handled before the gallery query has completed.
         if (!permitted(false) && !permitted(true)) {
             clear();
@@ -258,6 +265,7 @@ public final class GalleryThumbnailCache {
             for (;;) {
                 final GallerySnapshot current;
                 final boolean clear, scanStats, fillRequested;
+                final long fillRevision;
                 synchronized (GalleryThumbnailCache.class) {
                     if (!pending && !clearRequested && !statsRequested) {
                         running = false;
@@ -269,6 +277,7 @@ public final class GalleryThumbnailCache {
                     statsRequested = false;
                     fillRequested = pending;
                     current = snapshot;
+                    fillRevision = revision;
                     pending = false;
                 }
                 try {
@@ -277,14 +286,26 @@ public final class GalleryThumbnailCache {
                         status = limitMb() < 0 ? "gallery_cache_status_disabled" : "gallery_cache_status_cleared";
                     } else {
                         if (scanStats) readDiskStats();
-                        if (fillRequested && current != null && !dirty) fill(current);
+                        if (fillRequested && current != null && !dirty) fill(current, fillRevision);
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
                     // A broken/unmounted cache must never break the gallery.
+                    org.telegram.messenger.FileLog.e(e);
                     status = "gallery_cache_status_error";
                 } finally {
                     synchronized (GalleryThumbnailCache.class) {
                         if (clear && !clearRequested) clearing = false;
+                        // No pass is allowed to leave a running label behind
+                        // when it exited early after a resume/invalidation.
+                        if (fillRequested && !clearing && limitMb() >= 0
+                                && ("gallery_cache_status_preparing".equals(status)
+                                    || "gallery_cache_status_filling".equals(status))) {
+                            status = "gallery_cache_status_waiting";
+                            if (!pending && !ApplicationLoader.mainInterfacePaused) {
+                                retryHandler.removeCallbacks(retry);
+                                retryHandler.postDelayed(retry, 1000);
+                            }
+                        }
                     }
                 }
             }
@@ -367,8 +388,12 @@ public final class GalleryThumbnailCache {
         return devicePauseReason;
     }
 
-    private static boolean shouldStop(GallerySnapshot current, int limit) {
-        if (dirty || clearing || snapshot != current || limitMb() != limit) return true;
+    private static boolean passInvalid(GallerySnapshot current, int limit, long fillRevision) {
+        return dirty || clearing || snapshot != current || revision != fillRevision || limitMb() != limit;
+    }
+
+    private static boolean shouldStop(GallerySnapshot current, int limit, long fillRevision) {
+        if (passInvalid(current, limit, fillRevision)) return true;
         final String reason = pauseReason();
         if (reason == null) return false;
         status = reason;
@@ -395,36 +420,52 @@ public final class GalleryThumbnailCache {
         thumbnailCount = count;
     }
 
-    private static void fill(GallerySnapshot current) throws Exception {
+    private static void fill(GallerySnapshot current, long fillRevision) throws Exception {
         final int limit = limitMb();
         final File dir = directory();
         if (!dir.isDirectory() && !dir.mkdirs()) {
             status = "gallery_cache_status_error";
             return;
         }
+        preparationPercent = 0;
         status = "gallery_cache_status_preparing";
         final GalleryItem[] items = current.allMedia == null ? new GalleryItem[0] : current.allMedia.items;
         final boolean photos = permitted(false), videos = permitted(true);
         final long cap = limit == 0 ? Long.MAX_VALUE : limit * MIB;
-        // One authoritative list, one preview per row; drop removed or changed media and abandoned temp files.
-        HashSet<String> valid = new HashSet<>();
-        for (GalleryItem item : items) {
-            if (dirty || clearing || snapshot != current || limitMb() != limit) return;
-            if (item.path != null && (item.video ? videos : photos) && new File(item.path).canRead()) valid.add(key(item));
+        // Build the identity index from the already verified MediaStore
+        // snapshot. Do not stat every original in a large gallery before
+        // filling: only existing previews and files actually decoded need
+        // a fresh readability check.
+        java.util.HashMap<String, GalleryItem> valid = new java.util.HashMap<>();
+        String[] keys = new String[items.length];
+        for (int i = 0; i < items.length; i++) {
+            if (passInvalid(current, limit, fillRevision)) return;
+            GalleryItem item = items[i];
+            if (item.path != null && (item.video ? videos : photos)) {
+                String name = key(item);
+                keys[i] = name;
+                valid.put(name, item);
+            }
+            if ((i & 63) == 0) preparationPercent = (int) (50L * i / Math.max(1, items.length));
         }
+        preparationPercent = 50;
         eligibleCount = valid.size();
         long total = 0;
         int count = 0;
         File[] files = dir.listFiles();
         if (files != null) {
-            for (File file : files) {
-                if (dirty || clearing || snapshot != current || limitMb() != limit) return;
-                if (!valid.contains(file.getName())) {
+            for (int i = 0; i < files.length; i++) {
+                if (passInvalid(current, limit, fillRevision)) return;
+                File file = files[i];
+                GalleryItem item = valid.get(file.getName());
+                if (item == null || !permitted(item.video) || !new File(item.path).canRead()) {
                     file.delete();
                 } else {
-                    total += file.length();
-                    if (file.length() > 0) count++;
+                    long length = file.length();
+                    total += length;
+                    if (length > 0) count++;
                 }
+                if ((i & 15) == 0) preparationPercent = 50 + (int) (50L * i / Math.max(1, files.length));
             }
         }
         bytes = total;
@@ -432,7 +473,9 @@ public final class GalleryThumbnailCache {
         // Keep the newest previews when the user imposes a smaller limit.
         if (total > cap) {
             for (int i = items.length - 1; i >= 0 && total > cap; i--) {
-                File file = new File(dir, key(items[i]));
+                if (passInvalid(current, limit, fillRevision)) return;
+                if (keys[i] == null) continue;
+                File file = new File(dir, keys[i]);
                 long length = file.length();
                 if (file.delete()) {
                     total -= length;
@@ -442,25 +485,27 @@ public final class GalleryThumbnailCache {
             bytes = total;
             thumbnailCount = count;
         }
+        preparationPercent = 100;
         if (!photos && !videos) {
             status = "gallery_cache_status_permission";
             return;
         }
-        if (shouldStop(current, limit)) return;
+        if (shouldStop(current, limit, fillRevision)) return;
         status = "gallery_cache_status_filling";
         boolean limited = false;
-        int index = 0;
-        for (GalleryItem item : items) {
-            if (dirty || clearing || snapshot != current || limitMb() != limit) return;
-            if ((index++ & 15) == 0 && shouldStop(current, limit)) return;
+        for (int index = 0; index < items.length; index++) {
+            if (passInvalid(current, limit, fillRevision)) return;
+            if ((index & 15) == 0 && shouldStop(current, limit, fillRevision)) return;
+            GalleryItem item = items[index];
             if (total >= cap) {
                 status = count >= eligibleCount ? "gallery_cache_status_complete" : "gallery_cache_status_limit";
                 return;
             }
-            if (item.path == null || !(item.video ? videos : photos) || !new File(item.path).canRead()) continue;
-            File file = new File(dir, key(item));
+            if (keys[index] == null) continue;
+            File file = new File(dir, keys[index]);
             if (file.isFile() && file.length() > 0) continue;
-            if (shouldStop(current, limit) || !permitted(item.video)) return;
+            if (!new File(item.path).canRead()) continue;
+            if (shouldStop(current, limit, fillRevision) || !permitted(item.video)) return;
             Bitmap bitmap = null;
             File temp = new File(dir, file.getName() + ".tmp");
             try {
@@ -470,7 +515,7 @@ public final class GalleryThumbnailCache {
                     // Photos remain in their raw orientation: the existing grid applies MediaStore rotation.
                     if (!bitmap.compress(bitmap.hasAlpha() ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 85, stream)) continue;
                 }
-                if (shouldStop(current, limit)) return;
+                if (shouldStop(current, limit, fillRevision)) return;
                 if (temp.length() > cap - total) {
                     limited = true;
                     continue;
@@ -489,7 +534,7 @@ public final class GalleryThumbnailCache {
                 SystemClock.sleep(generationDelay());
             }
         }
-        if (shouldStop(current, limit)) return;
+        if (shouldStop(current, limit, fillRevision)) return;
         status = count >= eligibleCount ? "gallery_cache_status_complete"
             : limited ? "gallery_cache_status_limit" : "gallery_cache_status_partial";
     }

@@ -30,7 +30,8 @@
     "gallery_cache_status_battery": "Paused: low battery",
     "gallery_cache_status_thermal": "Paused: device overheating",
     "gallery_cache_limit_mb": "%1$s MB",
-    "gallery_cache_limit_gb": "%1$s GB"
+    "gallery_cache_limit_gb": "%1$s GB",
+    "gallery_cache_status_preparing_progress": "Checking cache — %1$s"
   },
   "ru": {
     "all_gifs": "Все GIF",
@@ -63,7 +64,8 @@
     "gallery_cache_status_battery": "Приостановлено: низкий заряд",
     "gallery_cache_status_thermal": "Приостановлено: перегрев устройства",
     "gallery_cache_limit_mb": "%1$s МБ",
-    "gallery_cache_limit_gb": "%1$s ГБ"
+    "gallery_cache_limit_gb": "%1$s ГБ",
+    "gallery_cache_status_preparing_progress": "Проверка кэша — %1$s"
   },
   "ar": {
     "all_gifs": "كل ملفات GIF"

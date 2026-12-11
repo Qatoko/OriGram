@@ -479,7 +479,10 @@ public class DataSettingsActivity extends BaseFragment {
             String status = "gallery_cache_status_filling".equals(key)
                 ? org.telegram.messenger.OriGramSettingsStrings.ogText(key,
                     org.telegram.utils.gallery.GalleryThumbnailCache.progressPercent() + "%")
-                : galleryText(key);
+                : "gallery_cache_status_preparing".equals(key)
+                    ? org.telegram.messenger.OriGramSettingsStrings.ogText("gallery_cache_status_preparing_progress",
+                        org.telegram.utils.gallery.GalleryThumbnailCache.preparationPercent() + "%")
+                    : galleryText(key);
             if (!TextUtils.equals(cacheStatus.getText(), status)) cacheStatus.setText(status);
         }
 
