@@ -82,8 +82,9 @@ public final class OriGramSnowEngine {
         if (!dragging && Math.max(Math.abs(x - downX), Math.abs(y - downY)) >= dp(7)) dragging = true;
         if (dragging && elapsed > 0) {
             final float seconds = Math.max(.008f, Math.min(.050f, elapsed / 1000f));
-            // Air appears to move against the finger/content, not stick to it.
-            addWind(-dx / seconds, -dy / seconds, SystemClock.uptimeMillis(), .40f);
+            // Observer motion is opposite the visible content displacement.
+            // Moving the observer up makes the falling flakes move down faster.
+            addWind(dx / seconds, dy / seconds, SystemClock.uptimeMillis(), .40f);
         }
         touchX = x;
         touchY = y;
@@ -96,8 +97,9 @@ public final class OriGramSnowEngine {
         final long now = SystemClock.uptimeMillis();
         final float seconds = lastFling == 0 ? .016f : Math.max(.008f, Math.min(.050f, (now - lastFling) / 1000f));
         lastFling = now;
-        // RecyclerView deltas are scroll offsets, opposite the visible content.
-        addWind(dx / seconds, dy / seconds, now, .24f);
+        // RecyclerView deltas describe observer motion, opposite visible content.
+        // Match the drag direction during the inertial continuation.
+        addWind(-dx / seconds, -dy / seconds, now, .24f);
     }
 
     private static void addWind(float vx, float vy, long now, float blend) {
