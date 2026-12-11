@@ -330,6 +330,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
     public static void onOverlayTouch(View host, MotionEvent event) {
         OriGramLeafEngine.touch(host, event);
+        OriGramFogEngine.touch(host, event);
         if (INSTANCE.waterHost != null && INSTANCE.waterHost.get() == host) INSTANCE.observeTouch(event);
     }
 

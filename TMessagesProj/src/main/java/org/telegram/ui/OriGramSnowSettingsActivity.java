@@ -31,6 +31,7 @@ import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramFloodEngine;
 import org.telegram.ui.Components.OriGramFrostEngine;
 import org.telegram.ui.Components.OriGramLeafEngine;
+import org.telegram.ui.Components.OriGramFogEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
@@ -115,7 +116,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 second.addView(weatherButton(context, 3), frost);
                 LinearLayout.LayoutParams leaves = new LinearLayout.LayoutParams(0, -1, 1f);
                 leaves.leftMargin = dp(3);
+                leaves.rightMargin = dp(3);
                 second.addView(weatherButton(context, 4), leaves);
+                LinearLayout.LayoutParams fog = new LinearLayout.LayoutParams(0, -1, 1f);
+                fog.leftMargin = dp(3);
+                second.addView(weatherButton(context, 5), fog);
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -139,7 +144,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         final boolean storm = kind == 2;
         final boolean frost = kind == 3;
         final boolean leaves = kind == 4;
-        final String label = text(leaves ? "weather_leaves" : frost ? "weather_frost" : storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
+        final boolean fog = kind == 5;
+        final String label = text(fog ? "weather_fog" : leaves ? "weather_leaves" : frost ? "weather_frost" : storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
@@ -169,7 +175,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 path.rewind();
-                if (leaves) {
+                if (fog) {
+                    canvas.drawLine(4, 6, 18, 6, paint);
+                    canvas.drawLine(7, 10, 22, 10, paint);
+                    canvas.drawLine(2, 14, 17, 14, paint);
+                    canvas.drawLine(6, 18, 21, 18, paint);
+                } else if (leaves) {
                     path.moveTo(4, 20); path.cubicTo(5, 6, 12, 3, 21, 3);
                     path.cubicTo(21, 14, 15, 21, 7, 17); path.moveTo(3, 22); path.lineTo(15, 10);
                     canvas.drawPath(path, paint);
@@ -215,7 +226,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(5);
         button.addView(name, lp);
-        button.setOnClickListener(v -> { if (leaves) showLeafSheet(); else if (frost) showFrostSheet(); else if (storm) showStormSheet(); else showWeatherSheet(rain); });
+        button.setOnClickListener(v -> { if (fog) showFogSheet(); else if (leaves) showLeafSheet(); else if (frost) showFrostSheet(); else if (storm) showStormSheet(); else showWeatherSheet(rain); });
         return button;
     }
 
@@ -239,6 +250,58 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
         panel.addView(volume, lp);
+    }
+
+    private void showFogSheet() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
+        panel.addView(centered(context, text("weather_fog"), 20, true, Theme.key_dialogTextBlack),
+                new LinearLayout.LayoutParams(-1, dp(44)));
+        addFogToggle(context, panel, "weather_fog", 0);
+        String[] labels = {"fog_density", "fog_speed", "fog_restore"};
+        for (int i = 0; i < labels.length; i++) {
+            final int kind = i;
+            OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(labels[i]),
+                    v -> (v * 5) + "%", v -> OriGramFogEngine.setValue(kind, v * 5), true, true);
+            slider.setState(0, 20, OriGramFogEngine.getValue(kind) / 5);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            panel.addView(slider, lp);
+        }
+        String[] styles = {"fog_neutral", "fog_cold", "fog_warm"};
+        OriGramCapsuleSlider style = new OriGramCapsuleSlider(context, getResourceProvider(), text("fog_style"),
+                v -> text(styles[v]), OriGramFogEngine::setStyle, true, true);
+        style.setState(0, 2, OriGramFogEngine.getStyle());
+        LinearLayout.LayoutParams styleParams = new LinearLayout.LayoutParams(-1, -2);
+        styleParams.setMargins(0, dp(6), 0, dp(8));
+        panel.addView(style, styleParams);
+        addFogToggle(context, panel, "fog_touch", 1);
+        addFogToggle(context, panel, "fog_scroll", 2);
+        addFogToggle(context, panel, "weather_in_media", 3);
+        addFogToggle(context, panel, "fog_banks", 4);
+        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+        builder.setCustomView(scroll);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
+    }
+
+    private void addFogToggle(Context context, LinearLayout panel, String label, int option) {
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(label));
+        button.setChecked(OriGramFogEngine.getOption(option));
+        button.setOnClickListener(v -> {
+            OriGramFogEngine.setOption(option, !OriGramFogEngine.getOption(option));
+            button.setChecked(OriGramFogEngine.getOption(option));
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(6);
+        panel.addView(button, lp);
     }
 
     private void showLeafSheet() {
