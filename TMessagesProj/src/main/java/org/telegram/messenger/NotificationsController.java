@@ -119,6 +119,8 @@ public class NotificationsController extends BaseController implements Notificat
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
+    private final HashMap<String, Long> oriPendingNotificationPhotos = new HashMap<>();
+    private final Runnable oriRefreshNotificationPhotos = () -> showOrUpdateNotification(false);
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
     private final HashSet<Long> openedInBubbleDialogs = new HashSet<>();
@@ -270,6 +272,7 @@ public class NotificationsController extends BaseController implements Notificat
 
         AndroidUtilities.runOnUIThread(() -> {
             getNotificationCenter().addObserver(this, NotificationCenter.fileLoaded);
+            getNotificationCenter().addObserver(this, NotificationCenter.fileLoadFailed);
         });
     }
 
@@ -3414,6 +3417,18 @@ public class NotificationsController extends BaseController implements Notificat
                 if (pendingVoiceLoads.remove(path)) {
                     showOrUpdateNotification(true);
                 }
+                if (oriPendingNotificationPhotos.remove(path) != null) {
+                    notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
+                    notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
+                }
+            });
+        } else if (id == NotificationCenter.fileLoadFailed) {
+            String path = (String) args[0];
+            notificationsQueue.postRunnable(() -> {
+                // Keep a short cooldown after failure; do not loop on a bad thumbnail.
+                if (oriPendingNotificationPhotos.containsKey(path)) {
+                    oriPendingNotificationPhotos.put(path, SystemClock.elapsedRealtime());
+                }
             });
         }
     }
@@ -5377,6 +5392,7 @@ public class NotificationsController extends BaseController implements Notificat
                     avatarBitmap = null;
                 }
             } else {
+                int oriCollageRemaining = 0;
                 for (int a = messageObjects.size() - 1; a >= 0; a--) {
                     final MessageObject messageObject = messageObjects.get(a);
                     final boolean isForum = getMessagesController().isForum(messageObject);
@@ -5385,6 +5401,7 @@ public class NotificationsController extends BaseController implements Notificat
                         FileLog.d("showExtraNotifications: ["+dialogId+"] continue; topic id is not equal: topicId=" + topicId + " messageTopicId=" + messageTopicId + "; selfId=" + getUserConfig().getClientUserId());
                         continue;
                     }
+                    preview[0] = false;
                     String message = getShortStringForMessage(messageObject, senderName, preview);
                     if (dialogId == UserObject.OAUTH) {
                         senderName[0] = LocaleController.getString(R.string.BotAuthNotificationTitle);
@@ -5488,7 +5505,47 @@ public class NotificationsController extends BaseController implements Notificat
 
                     if (!DialogObject.isEncryptedDialog(dialogId)) {
                         boolean setPhoto = false;
-                        if (preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()) {
+                        // Group consecutive, visible photos from one sender into one native attachment.
+                        if (oriCollageRemaining > 0) {
+                            oriCollageRemaining--;
+                            setPhoto = true;
+                            if (!TextUtils.isEmpty(messageObject.caption)) {
+                                messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000L, person);
+                            }
+                        } else if (preview[0] && !waitingForPasscode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                                && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()
+                                && oriCanCollagePhoto(messageObject)) {
+                            ArrayList<MessageObject> photos = new ArrayList<>();
+                            photos.add(messageObject);
+                            for (int b = a - 1; b >= 0; b--) {
+                                MessageObject next = messageObjects.get(b);
+                                if (!oriCanCollagePhoto(next) || next.getSenderId() != messageObject.getSenderId()
+                                        || MessageObject.getTopicId(currentAccount, next.messageOwner, getMessagesController().isForum(next)) != topicId) {
+                                    break;
+                                }
+                                boolean[] nextPreview = new boolean[1];
+                                if (getShortStringForMessage(next, new String[1], nextPreview) == null || !nextPreview[0]) {
+                                    break;
+                                }
+                                photos.add(next);
+                            }
+                            if (photos.size() > 1) {
+                                String photoCount = LocaleController.formatPluralString("Photos", photos.size());
+                                NotificationCompat.MessagingStyle.Message collage = new NotificationCompat.MessagingStyle.Message(
+                                        photoCount, ((long) messageObject.messageOwner.date) * 1000L, person);
+                                Uri collageUri = oriNotificationCollage(photos);
+                                if (collageUri != null) {
+                                    collage.setData("image/jpeg", collageUri);
+                                }
+                                messagingStyle.addMessage(collage);
+                                if (!TextUtils.isEmpty(messageObject.caption)) {
+                                    messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000L, person);
+                                }
+                                oriCollageRemaining = photos.size() - 1;
+                                setPhoto = true;
+                            }
+                        }
+                        if (!setPhoto && preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()) {
                             // Never expose spoiler, expiring or hidden media through the system shade.
                             if (!waitingForPasscode && !messageObject.isSecretMedia() && !messageObject.hasMediaSpoilers()
                                     && (messageObject.type == MessageObject.TYPE_PHOTO || messageObject.isSticker() || messageObject.isVideo() && !messageObject.isRoundVideo())) {
@@ -5498,6 +5555,8 @@ public class NotificationsController extends BaseController implements Notificat
                                     File thumbnail = oriCachedNotificationThumbnail(messageObject);
                                     if (thumbnail != null) {
                                         attach = thumbnail;
+                                    } else if (!videoPreview) {
+                                        oriRequestNotificationPhoto(messageObject);
                                     }
                                 }
                                 NotificationCompat.MessagingStyle.Message msg = new NotificationCompat.MessagingStyle.Message(message, ((long) messageObject.messageOwner.date) * 1000L, person);
@@ -5841,6 +5900,187 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     // Only reuse existing JPEG thumbnails; never download a video for a notification.
+    private boolean oriCanCollagePhoto(MessageObject message) {
+        return message.type == MessageObject.TYPE_PHOTO && !message.isFcmMessage()
+                && !message.isSecretMedia() && !message.hasMediaSpoilers();
+    }
+
+    private void oriRequestNotificationPhoto(MessageObject message) {
+        if (!oriCanCollagePhoto(message) || message.photoThumbs == null || message.getPhoto() == null) {
+            return;
+        }
+        try {
+            TLRPC.PhotoSize best = null;
+            int distance = Integer.MAX_VALUE;
+            for (TLRPC.PhotoSize size : message.photoThumbs) {
+                if (!(size instanceof TLRPC.TL_photoSize) || size.location == null || size.w <= 0 || size.h <= 0
+                        || Math.max(size.w, size.h) > 800 || size.size <= 0) {
+                    continue;
+                }
+                int d = Math.abs(Math.max(size.w, size.h) - 320);
+                if (d < distance) {
+                    best = size;
+                    distance = d;
+                }
+            }
+            if (best == null) {
+                return;
+            }
+            String key = FileLoader.getAttachFileName(best);
+            if (TextUtils.isEmpty(key)) {
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            oriPendingNotificationPhotos.entrySet().removeIf(entry -> now - entry.getValue() > 120_000L);
+            if (oriPendingNotificationPhotos.containsKey(key) || oriPendingNotificationPhotos.size() >= 64) {
+                return;
+            }
+            ImageLocation location = ImageLocation.getForPhoto(best, message.getPhoto());
+            if (location != null) {
+                oriPendingNotificationPhotos.put(key, now);
+                getFileLoader().loadFile(location, message, null, FileLoader.PRIORITY_HIGH, 1);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private Uri oriNotificationCollage(ArrayList<MessageObject> photos) {
+        Bitmap collage = null;
+        File output = null;
+        try {
+            final int count = Math.min(4, photos.size());
+            final int width = 640, height = count == 2 ? 300 : 360, gap = 6;
+            File[] files = new File[count];
+            StringBuilder signature = new StringBuilder().append(currentAccount).append(':').append(photos.size());
+            boolean hasImage = false;
+            for (int i = 0; i < count; i++) {
+                MessageObject photo = photos.get(i);
+                File file = oriCachedNotificationThumbnail(photo);
+                if (file == null) {
+                    file = getFileLoader().getPathToMessage(photo.messageOwner);
+                }
+                if (file == null || !file.isFile() || file.length() == 0) {
+                    oriRequestNotificationPhoto(photo);
+                    file = null;
+                }
+                files[i] = file;
+                hasImage |= file != null;
+                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId());
+                if (file != null) {
+                    signature.append(':').append(file.getAbsolutePath()).append(':').append(file.length()).append(':').append(file.lastModified());
+                }
+            }
+            if (!hasImage) {
+                return null;
+            }
+            // FileProvider exposes this app-private cache directory, not arbitrary public files.
+            File dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "cache/ori_notification_collages");
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                return null;
+            }
+            String key = java.util.UUID.nameUUIDFromBytes(signature.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            output = new File(dir, key + ".jpg");
+            if (!output.isFile() || output.length() == 0) {
+                collage = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(collage);
+                canvas.drawColor(0xff202124);
+                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                int halfW = (width - gap) / 2, halfH = (height - gap) / 2;
+                boolean drawn = false;
+                for (int i = 0; i < count; i++) {
+                    int left = i == 0 || (count == 4 && i == 2) ? 0 : halfW + gap;
+                    int top = (count == 3 && i == 2 || count == 4 && i >= 2) ? halfH + gap : 0;
+                    int right = left == 0 ? halfW : width;
+                    int bottom = count == 2 || count == 3 && i == 0 ? height : top == 0 ? halfH : height;
+                    Rect tile = new Rect(left, top, right, bottom);
+                    paint.setColor(0xff3c4043);
+                    canvas.drawRect(tile, paint);
+                    Bitmap bitmap = null;
+                    try {
+                        File file = files[i];
+                        if (file != null) {
+                            BitmapFactory.Options options = new BitmapFactory.Options();
+                            options.inJustDecodeBounds = true;
+                            BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                            options.inSampleSize = 1;
+                            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 800) {
+                                options.inSampleSize *= 2;
+                            }
+                            options.inJustDecodeBounds = false;
+                            bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                        }
+                        if (bitmap != null) {
+                            // Fit rather than crop so memes and screenshots keep all their text.
+                            float scale = Math.min(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
+                            float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
+                            android.graphics.RectF dest = new android.graphics.RectF(tile.exactCenterX() - w / 2, tile.exactCenterY() - h / 2,
+                                    tile.exactCenterX() + w / 2, tile.exactCenterY() + h / 2);
+                            canvas.drawBitmap(bitmap, null, dest, paint);
+                            drawn = true;
+                        } else {
+                            paint.setColor(0xffaeb3b7);
+                            paint.setTextSize(34);
+                            paint.setTextAlign(Paint.Align.CENTER);
+                            canvas.drawText("…", tile.exactCenterX(), tile.exactCenterY() + 10, paint);
+                        }
+                    } finally {
+                        if (bitmap != null) {
+                            bitmap.recycle();
+                        }
+                    }
+                    if (i == count - 1 && photos.size() > count) {
+                        paint.setColor(0xb0000000);
+                        canvas.drawRoundRect(new android.graphics.RectF(right - 102, bottom - 58, right - 8, bottom - 8), 12, 12, paint);
+                        paint.setColor(Color.WHITE);
+                        paint.setTextAlign(Paint.Align.CENTER);
+                        paint.setTextSize(30);
+                        canvas.drawText("+" + (photos.size() - count), right - 55, bottom - 24, paint);
+                    }
+                }
+                if (!drawn) {
+                    return null;
+                }
+                try (FileOutputStream stream = new FileOutputStream(output)) {
+                    if (!collage.compress(Bitmap.CompressFormat.JPEG, 86, stream)) {
+                        output.delete();
+                        return null;
+                    }
+                }
+            }
+            output.setLastModified(System.currentTimeMillis());
+            Context context = ApplicationLoader.applicationContext;
+            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", output);
+            context.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // Keep the URI valid when the shade is opened later, and bound the derived cache.
+            File[] old = dir.listFiles();
+            if (old != null) {
+                java.util.Arrays.sort(old, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                for (int i = 0; i < old.length; i++) {
+                    File file = old[i];
+                    if (!file.equals(output) && (i >= 96 || System.currentTimeMillis() - file.lastModified() > 86_400_000L)) {
+                        try {
+                            context.revokeUriPermission(FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        } catch (Exception ignored) {
+                        }
+                        file.delete();
+                    }
+                }
+            }
+            return uri;
+        } catch (Exception e) {
+            if (output != null && output.length() == 0) {
+                output.delete();
+            }
+            FileLog.e(e);
+            return null;
+        } finally {
+            if (collage != null) {
+                collage.recycle();
+            }
+        }
+    }
+
     private File oriCachedNotificationThumbnail(MessageObject message) {
         if (message.photoThumbs == null) {
             return null;
