@@ -98,7 +98,14 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
     private boolean clipToOutline = true;
     private WeakReference<View> snowOwner;
+    private boolean snowfallOcclusion;
     private org.telegram.ui.Components.OriGramSnowEngine.ContourCap snowCap;
+
+    /** Explicitly opt the main composer capsule into snowfall occlusion. */
+    public void setSnowfallOcclusion(boolean enabled) {
+        snowfallOcclusion = enabled;
+        if (!enabled) org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);
+    }
 
     public BlurredBackgroundDrawable setSnowOwner(View owner) {
         org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);
@@ -1017,9 +1024,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             if (getAlpha() > 5 && body.height() <= dp(112) && body.width() >= dp(18)
                     && boundProps.radii[0] >= dp(7) && boundProps.radii[2] >= dp(7)
                     && (boundProps.topBumpCount > 0 || !boundProps.hasArrow())) {
-                org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(this, snowView,
-                        body.left, body.top, body.right, body.bottom, boundProps.radii[0], boundProps.radii[2],
-                        boundProps.topBumpCount > 0 ? boundProps.path : null);
+                if (snowfallOcclusion) {
+                    org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(this, snowView,
+                            body.left, body.top, body.right, body.bottom, boundProps.radii[0], boundProps.radii[2],
+                            boundProps.topBumpCount > 0 ? boundProps.path : null);
+                }
                 if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
                     if (snowCap == null) snowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
                     snowCap.draw(canvas, snowView, body, boundProps.radii[0], boundProps.radii[2],
