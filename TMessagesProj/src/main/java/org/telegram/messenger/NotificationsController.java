@@ -130,16 +130,7 @@ public class NotificationsController extends BaseController implements Notificat
         if (notificationDelayDeadline != 0 || !delayedPushMessages.isEmpty() && notifyCheck) {
             return;
         }
-        oriNotificationTrace("media_refresh");
         showOrUpdateNotification(false);
-    }
-
-    private void oriNotificationTrace(String stage) {
-        String line = "t=" + SystemClock.elapsedRealtime() + " account=" + currentAccount + " " + stage;
-        android.util.Log.d("OriNotify", line);
-        if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("OriNotify " + line);
-        }
     }
 
     private void oriScheduleMediaRefresh() {
@@ -1173,10 +1164,7 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         ArrayList<MessageObject> popupArrayAdd = new ArrayList<>(0);
-        final long oriEnqueuedAt = SystemClock.elapsedRealtime();
         notificationsQueue.postRunnable(() -> {
-            oriNotificationTrace("process source=" + (isFcm ? "push" : "sync") + " count=" + messageObjects.size()
-                    + " queue_ms=" + (SystemClock.elapsedRealtime() - oriEnqueuedAt));
             boolean added = false;
             boolean edited = false;
             boolean storiesUpdated = false;
@@ -1284,7 +1272,6 @@ public class NotificationsController extends BaseController implements Notificat
                             }
                             if (!messageObject.isFcmMessage()) {
                                 oriHydratedPush = true;
-                                oriNotificationTrace("push_hydrated type=" + messageObject.type);
                             }
                             popup = addToPopupMessages(popupArrayAdd, messageObject, dialogId, isChannel, preferences);
                         }
@@ -3457,7 +3444,6 @@ public class NotificationsController extends BaseController implements Notificat
                 boolean voiceReady = pendingVoiceLoads.remove(path);
                 boolean photoReady = oriPendingNotificationPhotos.remove(path) != null;
                 if (voiceReady || photoReady) {
-                    oriNotificationTrace("attachment_ready");
                     oriScheduleMediaRefresh();
                 }
             });
@@ -4267,9 +4253,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void showOrUpdateNotification(boolean notifyAboutLast) {
-        oriNotificationTrace("build_start alert=" + notifyAboutLast + " count=" + pushMessages.size());
         if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
-            oriNotificationTrace("build_skipped");
             dismissNotification();
             return;
         }
@@ -4928,7 +4912,6 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
             showExtraNotifications(mBuilder, detailText, dialog_id, topicId, chatName, vibrationPattern, ledColor, sound, configImportance, isDefault, isInApp, notifyDisabled, chatType);
-            oriNotificationTrace("build_end");
             scheduleNotificationRepeat();
         } catch (Exception e) {
             FileLog.e(e);
@@ -5068,11 +5051,8 @@ public class NotificationsController extends BaseController implements Notificat
                     FileLog.w("show dialog notification with id " + id + " " + dialogId +  " user=" + user + " chat=" + chat);
                 }
                 try {
-                    long oriPostStarted = SystemClock.elapsedRealtime();
                     notificationManager.notify(oriDialogTag(), id, notification.build());
-                    oriNotificationTrace("android_notify_return ms=" + (SystemClock.elapsedRealtime() - oriPostStarted));
                 } catch (SecurityException e) {
-                    oriNotificationTrace("android_notify_security_error");
                     FileLog.e(e);
                     resetNotificationSound(notification, dialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType);
                 }

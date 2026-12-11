@@ -129,7 +129,6 @@ public class PushListenerController {
             FileLog.d(tag + " PRE START PROCESSING");
         }
         long receiveTime = SystemClock.elapsedRealtime();
-        android.util.Log.d("OriNotify", "t=" + receiveTime + " push_received transport=" + tag);
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d(tag + " PRE INIT APP");
@@ -529,15 +528,6 @@ public class PushListenerController {
                                 processNotification = story_id >= 0;
                             }
 
-                            String oriKind = loc_key.contains("PHOTO") ? "photo" : loc_key.contains("VIDEO") ? "video"
-                                    : loc_key.contains("DOC") ? "document" : loc_key.contains("AUDIO") || loc_key.contains("ROUND") ? "audio"
-                                    : loc_key.contains("STICKER") || loc_key.contains("GIF") ? "image" : loc_key.contains("TEXT") ? "text" : "other";
-                            String oriDecision = "t=" + SystemClock.elapsedRealtime() + " push_decision kind=" + oriKind
-                                    + " accepted=" + processNotification + " elapsed_ms=" + (SystemClock.elapsedRealtime() - receiveTime);
-                            android.util.Log.d("OriNotify", oriDecision);
-                            if (BuildVars.LOGS_ENABLED) {
-                                FileLog.d("OriNotify " + oriDecision);
-                            }
                             if (processNotification) {
                                 long chat_from_id = custom.optLong("chat_from_id", 0);
                                 long chat_from_broadcast_id = custom.optLong("chat_from_broadcast_id", 0);
@@ -1586,13 +1576,7 @@ public class PushListenerController {
         });
         try {
             // Keep each delivery alive while its own work is pending, but never block indefinitely.
-            boolean oriCompleted = countDownLatch.await(8, TimeUnit.SECONDS);
-            String oriDone = "t=" + SystemClock.elapsedRealtime() + " push_finished completed=" + oriCompleted
-                    + " elapsed_ms=" + (SystemClock.elapsedRealtime() - receiveTime);
-            android.util.Log.d("OriNotify", oriDone);
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("OriNotify " + oriDone);
-            }
+            countDownLatch.await(8, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
