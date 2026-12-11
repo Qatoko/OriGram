@@ -29,6 +29,7 @@ import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramFloodEngine;
+import org.telegram.ui.Components.OriGramFrostEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
@@ -100,6 +101,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1f);
                 right.leftMargin = dp(3);
                 row.addView(weatherButton(context, 2), right);
+                LinearLayout.LayoutParams frost = new LinearLayout.LayoutParams(0, -1, 1f);
+                frost.leftMargin = dp(6);
+                row.addView(weatherButton(context, 3), frost);
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -121,7 +125,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private View weatherButton(Context context, int kind) {
         final boolean rain = kind == 1;
         final boolean storm = kind == 2;
-        final String label = text(storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
+        final boolean frost = kind == 3;
+        final String label = text(frost ? "weather_frost" : storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
@@ -151,7 +156,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 path.rewind();
-                if (storm) {
+                if (frost) {
+                    path.moveTo(12, 2); path.lineTo(22, 8); path.lineTo(22, 16); path.lineTo(12, 22); path.lineTo(2, 16); path.lineTo(2, 8); path.close();
+                    path.moveTo(12, 2); path.lineTo(10, 10); path.lineTo(15, 14); path.lineTo(12, 22);
+                    path.moveTo(10, 10); path.lineTo(2, 8); path.moveTo(15, 14); path.lineTo(22, 8);
+                    canvas.drawPath(path, paint);
+                } else if (storm) {
                     path.moveTo(5, 15); path.cubicTo(0, 15, 1, 7, 6, 8);
                     path.cubicTo(7, 1, 17, 1, 18, 8);
                     path.cubicTo(24, 7, 25, 15, 19, 15);
@@ -188,7 +198,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(5);
         button.addView(name, lp);
-        button.setOnClickListener(v -> { if (storm) showStormSheet(); else showWeatherSheet(rain); });
+        button.setOnClickListener(v -> { if (frost) showFrostSheet(); else if (storm) showStormSheet(); else showWeatherSheet(rain); });
         return button;
     }
 
@@ -212,6 +222,57 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
         panel.addView(volume, lp);
+    }
+
+    private void showFrostSheet() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
+        panel.addView(centered(context, text("weather_frost"), 20, true, Theme.key_dialogTextBlack),
+                new LinearLayout.LayoutParams(-1, dp(44)));
+        TextView hint = centered(context, text("frost_hint"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
+        hint.setPadding(dp(8), dp(4), dp(8), dp(10));
+        panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+        String[] keys = {"weather_frost", "frost_break", "weather_in_media"};
+        for (int i = 0; i < keys.length; i++) {
+            final int option = i;
+            OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(keys[i]));
+            button.setChecked(OriGramFrostEngine.getOption(option));
+            button.setOnClickListener(v -> {
+                boolean checked = !OriGramFrostEngine.getOption(option);
+                OriGramFrostEngine.setOption(option, checked);
+                button.setChecked(checked);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(6);
+            panel.addView(button, lp);
+        }
+        OriGramCapsuleSlider duration = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_duration"),
+                v -> (v * 15) + " s", v -> OriGramFrostEngine.setDuration(v * 15), true, true);
+        duration.setState(1, 12, OriGramFrostEngine.getDuration() / 15);
+        OriGramCapsuleSlider maximum = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_maximum"),
+                v -> (v * 5) + "%", v -> OriGramFrostEngine.setMaximum(v * 5), true, true);
+        maximum.setState(0, 20, OriGramFrostEngine.getMaximum() / 5);
+        for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{duration, maximum}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            panel.addView(slider, lp);
+        }
+        TextView reset = centered(context, text("frost_reset"), 15, true, Theme.key_windowBackgroundWhiteBlackText);
+        reset.setClickable(true);
+        reset.setFocusable(true);
+        reset.setOnClickListener(v -> OriGramFrostEngine.reset());
+        panel.addView(reset, new LinearLayout.LayoutParams(-1, dp(48)));
+        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+        builder.setCustomView(scroll);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
     }
 
     private void showStormSheet() {

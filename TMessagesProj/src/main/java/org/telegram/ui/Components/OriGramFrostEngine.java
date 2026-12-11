@@ -1,0 +1,306 @@
+package org.telegram.ui.Components;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+
+import org.telegram.messenger.ApplicationLoader;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.WeakHashMap;
+
+/** One screen-space frost field shared by the activity, dialogs and media. UI thread only. */
+public final class OriGramFrostEngine {
+    private static final float SOLID = .72f;
+    private static final String[] KEYS = {"enabled", "break_ice", "media"};
+    private static final boolean[] options = {false, true, true};
+    private static boolean loaded;
+    private static int duration = 90, maximum = 100;
+    private static int columns, rows, width, height, originX, originY;
+    private static final int[] location = new int[2];
+    private static float[] ice, hold;
+    private static int[] pixels;
+    private static Bitmap fog;
+    private static final RectF target = new RectF();
+    private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private static final Path crystals = new Path(), hardCrystals = new Path(), crackPath = new Path();
+    private static long lastTick;
+    private static float elapsed;
+    private static boolean dirty = true;
+    private static WeakReference<View> owner;
+    private static final WeakHashMap<View, Gesture> gestures = new WeakHashMap<>();
+    private static final ArrayList<Crack> cracks = new ArrayList<>();
+    private OriGramFrostEngine() {}
+
+    private static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("origram_frost", Context.MODE_PRIVATE);
+    }
+    private static void load() {
+        if (loaded) return;
+        SharedPreferences p = prefs();
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
+        duration = Math.max(15, Math.min(180, p.getInt("duration", 90)));
+        maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
+        loaded = true;
+    }
+    public static boolean enabled() { return getOption(0); }
+    public static boolean getOption(int i) { load(); return options[i]; }
+    public static void setOption(int i, boolean value) {
+        load();
+        if (options[i] == value) return;
+        options[i] = value;
+        prefs().edit().putBoolean(KEYS[i], value).apply();
+        if (i == 0) reset();
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
+    public static int getDuration() { load(); return duration; }
+    public static int getMaximum() { load(); return maximum; }
+    public static void setDuration(int seconds) {
+        load();
+        duration = Math.max(15, Math.min(180, seconds));
+        prefs().edit().putInt("duration", duration).apply();
+    }
+    public static void setMaximum(int percent) {
+        load();
+        maximum = Math.max(0, Math.min(100, percent));
+        prefs().edit().putInt("maximum", maximum).apply();
+        if (ice != null) for (int i = 0; i < ice.length; i++) ice[i] = Math.min(ice[i], maximum / 100f);
+        changed();
+    }
+    public static void reset() {
+        if (ice != null) { Arrays.fill(ice, 0); Arrays.fill(hold, 0); }
+        elapsed = 0;
+        lastTick = 0;
+        cracks.clear();
+        changed();
+    }
+    static void pause() { lastTick = 0; owner = null; cracks.clear(); }
+    static boolean needsFrame(long now) {
+        return enabled() && (dirty || !cracks.isEmpty() || lastTick == 0 || now - lastTick >= 100);
+    }
+    private static void changed() {
+        dirty = true;
+        View view = owner == null ? null : owner.get();
+        if (view != null) view.invalidate();
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
+    private static float clamp(float x) { return Math.max(0f, Math.min(1f, x)); }
+    private static float noise(int n) {
+        n ^= n >>> 16; n *= 0x7feb352d; n ^= n >>> 15; n *= 0x846ca68b; n ^= n >>> 16;
+        return (n & 0xffff) / 65535f;
+    }
+    private static void ensureField(View host) {
+        int w = host.getWidth(), h = host.getHeight();
+        host.getLocationOnScreen(location);
+        if (ice != null && (w > h) == (width > height)
+                && w <= width * 1.2f && h <= height * 1.2f) return;
+        width = Math.max(1, w); height = Math.max(1, h);
+        originX = location[0]; originY = location[1];
+        columns = 48;
+        rows = Math.max(24, Math.min(144, Math.round(columns * height / (float) width)));
+        ice = new float[columns * rows];
+        hold = new float[ice.length];
+        pixels = new int[ice.length];
+        fog = Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888);
+        reset();
+    }
+    private static void advance(long now) {
+        if (lastTick == 0) { lastTick = now; return; }
+        if (now - lastTick < 100) return;
+        float dt = Math.min(.25f, (now - lastTick) / 1000f);
+        lastTick = now;
+        elapsed += dt;
+        float cap = maximum / 100f;
+        boolean updated = false;
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < columns; x++) {
+                int i = y * columns + x;
+                float edge = Math.min(Math.min(x / (float)(columns - 1), 1f - x / (float)(columns - 1)),
+                        Math.min(y / (float)(rows - 1), 1f - y / (float)(rows - 1))) * 2f;
+                float delay = duration * (.38f * edge + .035f * noise(i + 13));
+                if (hold[i] > 0) { hold[i] -= dt; continue; }
+                if (elapsed < delay || ice[i] >= cap) continue;
+                float rate = (1.65f - .42f * edge) / duration;
+                ice[i] = Math.min(cap, ice[i] + dt * rate);
+                updated = true;
+            }
+        }
+        dirty |= updated;
+    }
+    private static void rebuild() {
+        crystals.rewind(); hardCrystals.rewind();
+        for (int i = 0; i < ice.length; i++) {
+            float v = ice[i];
+            int alpha = Math.round(68f * clamp(v / .4f) + 108f * clamp((v - .4f) / .6f));
+            pixels[i] = (alpha << 24) | 0x00c5e6f4;
+        }
+        fog.setPixels(pixels, 0, columns, 0, 0, columns, rows);
+        for (int y = 1; y < rows - 1; y += 2) {
+            for (int x = 1; x < columns - 1; x += 2) {
+                int i = y * columns + x;
+                float v = ice[i];
+                if (v < .34f + noise(i * 3 + 9) * .17f) continue;
+                Path path = v >= SOLID ? hardCrystals : crystals;
+                float px = x + noise(i * 7) * .7f, py = y + noise(i * 7 + 1) * .7f;
+                float length = .35f + .86f * clamp((v - .3f) / .7f);
+                double angle = noise(i + 4) * Math.PI * 2;
+                for (int k = 0; k < 3; k++) {
+                    double a = angle + k * Math.PI * 2 / 3;
+                    float dx = (float)Math.cos(a), dy = (float)Math.sin(a);
+                    path.moveTo(px, py); path.lineTo(px + dx * length, py + dy * length);
+                    for (int side = -1; side <= 1; side += 2) {
+                        float bx = px + dx * length * .53f, by = py + dy * length * .53f;
+                        path.moveTo(bx, by);
+                        path.lineTo(bx + (dx - side * dy) * length * .28f,
+                                by + (dy + side * dx) * length * .28f);
+                    }
+                }
+            }
+        }
+        dirty = false;
+    }
+    static void draw(Canvas canvas, View host, float top, float bottom) {
+        if (!enabled() || host.getWidth() <= 0 || host.getHeight() <= 0 || bottom <= top) return;
+        ensureField(host);
+        owner = new WeakReference<>(host);
+        long now = SystemClock.uptimeMillis();
+        advance(now);
+        if (dirty) rebuild();
+        host.getLocationOnScreen(location);
+        int save = canvas.save();
+        canvas.clipRect(0, top, host.getWidth(), bottom);
+        canvas.translate(originX - location[0], originY - location[1]);
+        canvas.scale(width / (float)columns, height / (float)rows);
+        target.set(0, 0, columns, rows);
+        paint.setStyle(Paint.Style.FILL); paint.setColor(0xffffffff);
+        canvas.drawBitmap(fog, null, target, paint);
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(.075f);
+        paint.setColor(0x6ce8f9ff); canvas.drawPath(crystals, paint);
+        paint.setStrokeWidth(.10f); paint.setColor(0xbde9faff); canvas.drawPath(hardCrystals, paint);
+        for (int i = cracks.size() - 1; i >= 0; i--) {
+            Crack crack = cracks.get(i);
+            float age = (now - crack.time) / 720f;
+            if (age >= 1) { cracks.remove(i); continue; }
+            drawCrack(canvas, crack, age);
+        }
+        canvas.restoreToCount(save);
+    }
+    private static void drawCrack(Canvas c, Crack crack, float age) {
+        crackPath.rewind();
+        float progress = Math.min(1f, .32f + age * 5f);
+        for (int i = 0; i < 7; i++) {
+            double angle = i * Math.PI * 2 / 7 + noise(crack.seed + i) * .42;
+            float dx = (float)Math.cos(angle), dy = (float)Math.sin(angle);
+            float r = crack.radius * (.72f + noise(crack.seed + i * 11) * .45f) * progress;
+            float mx = crack.x + dx * r * .46f - dy * .35f;
+            float my = crack.y + dy * r * .46f + dx * .35f;
+            crackPath.moveTo(crack.x, crack.y); crackPath.lineTo(mx, my);
+            crackPath.lineTo(crack.x + dx * r, crack.y + dy * r);
+            crackPath.moveTo(mx, my);
+            crackPath.lineTo(mx + (dx + dy) * r * .27f, my + (dy - dx) * r * .27f);
+        }
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(.12f);
+        paint.setColor((Math.round(235 * (1f - age)) << 24) | 0x00f0faff);
+        c.drawPath(crackPath, paint);
+        paint.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 9; i++) {
+            double a = noise(crack.seed + 20 + i) * Math.PI * 2;
+            float r = crack.radius * (.20f + age * (.4f + noise(crack.seed + i + 50)));
+            float x = crack.x + (float)Math.cos(a) * r, y = crack.y + (float)Math.sin(a) * r;
+            c.drawCircle(x, y, .09f + noise(i + 100) * .11f, paint);
+        }
+    }
+    private static final class Crack {
+        final float x, y, radius; final long time; final int seed;
+        Crack(float x, float y, float radius) {
+            this.x = x; this.y = y; this.radius = radius;
+            time = SystemClock.uptimeMillis(); seed = (int)time;
+        }
+    }
+    private static final class Gesture {
+        float downX, downY, x, y; boolean blocked, solid, moved;
+    }
+    private static float value(float x, float y) {
+        if (x < 0 || y < 0 || x >= columns || y >= rows) return 0f;
+        return ice[(int)y * columns + (int)x];
+    }
+    private static void clear(float x, float y, float radius, boolean smash) {
+        int left = Math.max(0, (int)Math.floor(x - radius * 1.3f));
+        int right = Math.min(columns - 1, (int)Math.ceil(x + radius * 1.3f));
+        int top = Math.max(0, (int)Math.floor(y - radius * 1.3f));
+        int bottom = Math.min(rows - 1, (int)Math.ceil(y + radius * 1.3f));
+        for (int yy = top; yy <= bottom; yy++) {
+            for (int xx = left; xx <= right; xx++) {
+                int i = yy * columns + xx;
+                if (!smash && ice[i] >= SOLID) continue;
+                float dx = xx + .5f - x, dy = yy + .5f - y;
+                float distance = (float)Math.sqrt(dx * dx + dy * dy);
+                float r = radius * (smash ? .83f + noise(i + 7) * .34f : 1f);
+                if (distance > r) continue;
+                float remaining = clamp((distance / r - .65f) / .35f);
+                ice[i] *= remaining;
+                hold[i] = smash ? 3f : 1.3f;
+            }
+        }
+        dirty = true;
+    }
+    private static void wipe(float x0, float y0, float x1, float y1) {
+        float dx = x1 - x0, dy = y1 - y0;
+        int steps = Math.max(1, Math.min(160, (int)Math.ceil(Math.sqrt(dx*dx + dy*dy) * 2)));
+        for (int i = 0; i <= steps; i++) {
+            float t = i / (float)steps;
+            clear(x0 + dx*t, y0 + dy*t, 2.2f, false);
+        }
+    }
+    private static void smash(float x, float y) {
+        clear(x, y, 4.4f, true);
+        if (cracks.size() >= 6) cracks.remove(0);
+        cracks.add(new Crack(x, y, 5.2f));
+    }
+    /** Consume the complete stream only when a gesture starts on solid ice.
+     * A blocked swipe does not crack ice; a tap does. Non-solid touches pass through. */
+    public static boolean onTouch(View host, MotionEvent event) {
+        int action = event.getActionMasked();
+        Gesture g = gestures.get(host);
+        if (action == MotionEvent.ACTION_DOWN) {
+            gestures.remove(host);
+            if (!enabled() || ice == null || owner == null || owner.get() != host) return false;
+            float x = (event.getRawX() - originX) * columns / width;
+            float y = (event.getRawY() - originY) * rows / height;
+            g = new Gesture();
+            g.downX = event.getRawX(); g.downY = event.getRawY();
+            g.x = x; g.y = y; g.solid = value(x, y) >= SOLID;
+            g.blocked = g.solid && getOption(1);
+            gestures.put(host, g);
+            if (!g.solid) { clear(x, y, 2.2f, false); changed(); }
+            return g.blocked;
+        }
+        if (g == null) return false;
+        boolean blocked = g.blocked;
+        if (action == MotionEvent.ACTION_CANCEL) { gestures.remove(host); return blocked; }
+        float dx = event.getRawX() - g.downX, dy = event.getRawY() - g.downY;
+        float slop = ViewConfiguration.get(host.getContext()).getScaledTouchSlop();
+        if (dx * dx + dy * dy > slop * slop || action == MotionEvent.ACTION_POINTER_DOWN) g.moved = true;
+        if (enabled() && ice != null && owner != null && owner.get() == host) {
+            float x = (event.getRawX() - originX) * columns / width;
+            float y = (event.getRawY() - originY) * rows / height;
+            if (action == MotionEvent.ACTION_MOVE && !g.solid && event.getPointerCount() == 1) {
+                wipe(g.x, g.y, x, y); g.x = x; g.y = y; changed();
+            } else if (action == MotionEvent.ACTION_UP && g.solid && !g.moved) {
+                smash(x, y); changed();
+            }
+        }
+        if (action == MotionEvent.ACTION_UP) gestures.remove(host);
+        return blocked;
+    }
+}

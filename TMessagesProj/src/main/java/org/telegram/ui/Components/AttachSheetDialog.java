@@ -1843,6 +1843,7 @@ public abstract class AttachSheetDialog extends Dialog {
         if (dismissed) {
             return false;
         }
+        if (OriGramFrostEngine.onTouch(container, ev)) return true;
         OriGramFloodEngine.onOverlayTouch(container, ev);
         if (dispatchOriGramBackgroundTouch(ev)) return true;
         trackDragVelocity(ev);

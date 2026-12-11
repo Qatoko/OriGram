@@ -1,5 +1,11 @@
 {
   "en": {
+    "weather_frost": "Frost",
+    "frost_hint": "Wipe away fog with your finger. Tap thick ice to crack it before using the interface.",
+    "frost_break": "Break ice before interacting",
+    "frost_duration": "Freezing time",
+    "frost_maximum": "Maximum freezing",
+    "frost_reset": "Clear ice",
     "weather_haptic_thunder": "Thunder vibration",
     "weather_haptic_water": "Water vibration",
     "weather_haptic_snow": "Falling snow vibration",
@@ -94,6 +100,12 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "weather_frost": "Мороз",
+    "frost_hint": "Стирайте запотевание пальцем. Толстый лёд сначала разбивается нажатием, затем можно взаимодействовать с интерфейсом.",
+    "frost_break": "Разбивать лёд перед нажатием",
+    "frost_duration": "Время замерзания",
+    "frost_maximum": "Максимальная заморозка",
+    "frost_reset": "Очистить лёд",
     "weather_haptic_thunder": "Вибрация грома",
     "weather_haptic_water": "Вибрация воды",
     "weather_haptic_snow": "Вибрация при падении снега",

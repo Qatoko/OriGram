@@ -1632,6 +1632,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
+                if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
                 org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
                 return super.dispatchTouchEvent(event);
             }

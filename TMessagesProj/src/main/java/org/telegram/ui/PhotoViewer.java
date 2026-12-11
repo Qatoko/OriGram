@@ -24137,6 +24137,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, ev)) return true;
             org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, ev);
             if (videoPlayerControlVisible && isPlaying) {
                 switch (ev.getActionMasked()) {
