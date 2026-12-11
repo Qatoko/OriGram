@@ -380,6 +380,48 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private int oriGramHandlePointer;
         private float oriGramHandleStartY, oriGramHandleStartOffset;
         private VelocityTracker oriGramHandleVelocity;
+        private boolean oriGramBodyCandidate, oriGramBodyConsumed, oriGramOutsideGesture;
+        private float oriGramBodyStartX, oriGramBodyStartY;
+        private View oriGramBodyScrollTarget;
+
+        private boolean usesOriGramModalGestures() {
+            return oriGramDragHandle && !oriGramInteractiveBackground && !oriGramInteractiveAttached;
+        }
+
+        // Find the scrollable ancestor under the initial touch, not an unrelated list.
+        private View oriGramScrollTargetAt(View view, float rawX, float rawY) {
+            if (view == null || view.getVisibility() != View.VISIBLE) return null;
+            int[] location = new int[2];
+            view.getLocationOnScreen(location);
+            if (rawX < location[0] || rawY < location[1]
+                    || rawX >= location[0] + view.getWidth()
+                    || rawY >= location[1] + view.getHeight()) return null;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                    View target = oriGramScrollTargetAt(group.getChildAt(i), rawX, rawY);
+                    if (target != null) return target;
+                }
+            }
+            if (view instanceof android.widget.ScrollView
+                    || view instanceof androidx.core.widget.NestedScrollView
+                    || view instanceof androidx.recyclerview.widget.RecyclerView
+                    || view instanceof android.widget.AbsListView
+                    || view.canScrollVertically(-1) || view.canScrollVertically(1)) return view;
+            return null;
+        }
+
+        private void beginOriGramHandleDrag(MotionEvent event, float startY) {
+            oriGramHandleDrag = true;
+            cancelCurrentAnimation();
+            oriGramHandleStartY = startY;
+            oriGramHandleStartOffset = Math.max(0f, containerView.getTranslationY());
+            oriGramHandlePointer = event.getPointerId(0);
+            if (oriGramHandleVelocity != null) oriGramHandleVelocity.recycle();
+            oriGramHandleVelocity = VelocityTracker.obtain();
+            oriGramHandleVelocity.addMovement(event);
+            updateOriGramDismissHint();
+        }
 
         private boolean oriGramShouldDismiss(float translation, float vx, float vy) {
             final float threshold = Math.max(dp(32), Math.min(dp(52), containerView.getHeight() * .18f));
@@ -405,14 +447,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (action == MotionEvent.ACTION_DOWN) {
                 oriGramHandleDrag = oriGramHandleGesture && !dismissed && currentSheetAnimationType == 0;
                 if (!oriGramHandleDrag) return false;
-                cancelCurrentAnimation();
-                oriGramHandleStartY = event.getRawY();
-                oriGramHandleStartOffset = Math.max(0f, containerView.getTranslationY());
-                oriGramHandlePointer = event.getPointerId(0);
-                if (oriGramHandleVelocity != null) oriGramHandleVelocity.recycle();
-                oriGramHandleVelocity = VelocityTracker.obtain();
-                oriGramHandleVelocity.addMovement(event);
-                updateOriGramDismissHint();
+                beginOriGramHandleDrag(event, event.getRawY());
                 return true;
             }
             if (!oriGramHandleDrag) return false;
@@ -439,7 +474,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                oriGramBodyCandidate = oriGramBodyConsumed = oriGramOutsideGesture = false;
+                oriGramBodyScrollTarget = null;
                 oriGramHandleGesture = false;
                 if (oriGramInteractiveAttached && (dismissed || containerView == null || containerView.getVisibility() != View.VISIBLE
                         || event.getY() < containerView.getY() + backgroundPaddingTop
@@ -455,13 +493,65 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                             && y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(28);
                 }
             }
+            if (usesOriGramModalGestures() && !dismissed && containerView != null
+                    && containerView.getVisibility() == View.VISIBLE) {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    oriGramBodyStartX = event.getRawX();
+                    oriGramBodyStartY = event.getRawY();
+                    oriGramOutsideGesture = !oriGramHandleGesture && isTouchOutside(event.getX(), event.getY())
+                            && canDismissWithTouchOutside();
+                    if (oriGramOutsideGesture) return true;
+                    oriGramBodyCandidate = !oriGramHandleGesture && !disableScroll
+                            && currentSheetAnimationType == 0 && !isTouchOutside(event.getX(), event.getY());
+                    if (oriGramBodyCandidate) {
+                        oriGramBodyScrollTarget = oriGramScrollTargetAt(containerView, event.getRawX(), event.getRawY());
+                    }
+                } else if (oriGramOutsideGesture) {
+                    if (action == MotionEvent.ACTION_UP) {
+                        oriGramOutsideGesture = false;
+                        if (Math.abs(event.getRawX() - oriGramBodyStartX) <= touchSlop
+                                && Math.abs(event.getRawY() - oriGramBodyStartY) <= touchSlop
+                                && isTouchOutside(event.getX(), event.getY())) onDismissWithTouchOutside();
+                    } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                        oriGramOutsideGesture = false;
+                        oriGramBodyConsumed = true;
+                    }
+                    return true;
+                } else if (oriGramBodyCandidate && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                    float dx = event.getRawX() - oriGramBodyStartX;
+                    float dy = event.getRawY() - oriGramBodyStartY;
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
+                        oriGramBodyCandidate = false;
+                    } else if (dy > 0 && oriGramBodyScrollTarget != null && oriGramBodyScrollTarget.canScrollVertically(-1)) {
+                        // Let the list reach its top before moving the sheet.
+                        oriGramBodyStartX = event.getRawX();
+                        oriGramBodyStartY = event.getRawY();
+                    } else if (dy > touchSlop && dy > Math.abs(dx)) {
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        oriGramBodyCandidate = false;
+                        oriGramBodyConsumed = true;
+                        beginOriGramHandleDrag(event, oriGramBodyStartY);
+                    } else if (dy < -touchSlop) {
+                        // An upward swipe belongs to the content at its single resting height.
+                        oriGramBodyCandidate = false;
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                        || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    oriGramBodyCandidate = false;
+                    oriGramBodyScrollTarget = null;
+                }
+            }
             if (dispatchOriGramHandleDrag(event)) return true;
+            if (oriGramBodyConsumed) return true;
             boolean handled = super.dispatchTouchEvent(event);
             if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                 oriGramHandleGesture = false;
             }
             // An in-panel gesture belongs to the panel, including empty padding.
-            return oriGramInteractiveAttached || handled;
+            return oriGramInteractiveAttached || usesOriGramModalGestures() || handled;
         }
 
         public ContainerView(Context context) {
@@ -472,7 +562,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onStartNestedScroll(@NonNull View child, @NonNull View target, int nestedScrollAxes) {
-            return !hasOriGramScrollableBody() && !(nestedScrollChild != null && child != nestedScrollChild) &&
+            return !usesOriGramModalGestures() && !hasOriGramScrollableBody() && !(nestedScrollChild != null && child != nestedScrollChild) &&
                     !dismissed && allowNestedScroll && nestedScrollAxes == ViewCompat.SCROLL_AXIS_VERTICAL && !canDismissWithSwipe();
         }
 
@@ -783,7 +873,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (hasOriGramScrollableBody() && !oriGramHandleGesture) return true;
+            if (usesOriGramModalGestures() || hasOriGramScrollableBody() && !oriGramHandleGesture) return true;
             return processTouchEvent(ev, false);
         }
 
@@ -999,7 +1089,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (hasOriGramScrollableBody() && !oriGramHandleGesture) return false;
+            if (usesOriGramModalGestures() || hasOriGramScrollableBody() && !oriGramHandleGesture) return false;
             if (canDismissWithSwipe() || oriGramHandleGesture || canSwipeToBack(event)) {
                 return processTouchEvent(event, true);
             }
