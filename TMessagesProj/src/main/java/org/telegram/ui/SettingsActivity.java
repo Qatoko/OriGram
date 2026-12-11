@@ -2751,6 +2751,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private LinearLayout currentSection;
         private final ArrayList<CornerButton> cornerButtons = new ArrayList<>();
         private final ArrayList<CapsuleDivider> dividers = new ArrayList<>();
+        private final ArrayList<FrameLayout> snowCapsules = new ArrayList<>();
+        private final android.graphics.Rect snowBounds = new android.graphics.Rect();
         private CornerButton deviceButton, blockedButton, foldersButton, starsButton, languageButton, musicButton, batteryButton, autoUpdateButton;
         private CornerButton notificationsButton, stickersButton, emojiButton, gifButton;
         private TextView premiumInfo, freeFeaturesButton;
@@ -3076,14 +3078,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return tile;
         }
 
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            // The rounded capsule clips its own contents. Paint its snow from
+            // the enclosing mosaic so the upper half can extend into the gap.
+            org.telegram.ui.Components.OriGramSnowEngine.watch(this);
+            if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) return;
+            for (int i = 0; i < snowCapsules.size(); i++) {
+                final FrameLayout group = snowCapsules.get(i);
+                if (!group.isShown() || group.getWidth() <= 0 || group.getHeight() <= 0) continue;
+                snowBounds.set(0, 0, group.getWidth(), group.getHeight());
+                offsetDescendantRectToMyCoords(group, snowBounds);
+                org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, group,
+                        snowBounds.left, snowBounds.top, snowBounds.right, snowBounds.bottom,
+                        dp(19), group.getAlpha());
+            }
+        }
+
         private FrameLayout actionGroup(Tile main) {
-            FrameLayout group = new FrameLayout(getContext()) {
-                @Override protected void dispatchDraw(Canvas canvas) {
-                    super.dispatchDraw(canvas);
-                    org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, this,
-                            0, 0, getWidth(), getHeight(), dp(19), 1f);
-                }
-            };
+            FrameLayout group = new FrameLayout(getContext());
+            snowCapsules.add(group);
             group.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override public void getOutline(View view, android.graphics.Outline outline) {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(19));
