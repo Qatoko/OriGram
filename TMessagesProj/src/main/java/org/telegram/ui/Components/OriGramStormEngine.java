@@ -216,12 +216,17 @@ public final class OriGramStormEngine {
         sourceScreenY = strikeLocation[1] + lightY * host.getHeight();
         sourceEndX = strikeLocation[0] + xs[points - 1] * host.getWidth();
         sourceEndY = strikeLocation[1] + ys[points - 1] * host.getHeight();
-        lightRadius = Math.max(1f, Math.max(screen.x, screen.y) * (visibleBolt ? .48f : .75f));
+        lightRadius = Math.max(1f, Math.max(screen.x, screen.y) * (visibleBolt ? .48f : .75f) * (1f + .35f * brightnessBoost()));
         illumination = null;
         if (visibleBolt && options[4]) {
             OriGramStormScorch.hit(host, xs[points - 1] * host.getWidth(), ys[points - 1] * host.getHeight(), strength * brightness / 100f);
         }
         OriGramWeatherAudio.thunder(visibleBolt, xs[points - 1], strength);
+    }
+
+    // Retain the old low range, with increasing optical gain above the default 40%.
+    private static float brightnessBoost() {
+        return clamp((brightness - 40f) / 60f, 0f, 1f);
     }
 
     static float flash() { return enabled() ? currentLight : 0f; }
@@ -256,8 +261,16 @@ public final class OriGramStormEngine {
                     new float[]{0f, .40f, 1f}, Shader.TileMode.CLAMP);
         }
         lightPaint.setShader(illumination);
-        // No white screen overlay: only the liquid receives this reflection.
-        lightPaint.setAlpha(Math.round(140f * light));
+        // At high brightness, add a localized blue-white diffuse glow, not a full-screen strobe.
+        float boost = brightnessBoost();
+        if (boost > 0f) {
+            int save = canvas.save();
+            canvas.clipRect(0, top, w, bottom);
+            lightPaint.setAlpha(Math.round(62f * boost * light));
+            canvas.drawRect(0, top, w, bottom, lightPaint);
+            canvas.restoreToCount(save);
+        }
+        lightPaint.setAlpha(Math.round((140f + 100f * boost) * light));
         OriGramFloodEngine.drawStormReflection(canvas, host, lightPaint);
         lightPaint.setShader(null);
     }
@@ -275,7 +288,8 @@ public final class OriGramStormEngine {
         if (brightness > 0 && now >= nextStrike) startStrike(now, host, top, bottom);
         long age = now - strikeStart;
         currentLight = brightness > 0 && strikeStart != 0L && age >= 0L && age < DURATION
-                ? (float)Math.pow(Math.sin(Math.PI * age / DURATION), 2) * strength * brightness / 100f : 0f;
+                ? clamp((float)Math.pow(Math.sin(Math.PI * age / DURATION), 2)
+                        * strength * brightness / 100f * (1f + .8f * brightnessBoost()), 0f, 1f) : 0f;
     }
 
     static void drawBackground(Canvas canvas, View host, float top, float bottom) {
@@ -306,6 +320,7 @@ public final class OriGramStormEngine {
     }
 
     private static void drawBolt(Canvas canvas, int width, int height, float light) {
+        float boost = brightnessBoost();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
@@ -315,27 +330,27 @@ public final class OriGramStormEngine {
             for (int i = 1; i < branchSize[j]; i++) path.lineTo(bx[j][i] * width, by[j][i] * height);
         }
         paint.setColor(0xff92c3ff);
-        paint.setAlpha(Math.round(85f * light));
-        paint.setStrokeWidth(AndroidUtilities.dpf2(3.5f));
+        paint.setAlpha(Math.round((85f + 65f * boost) * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(3.5f + 1.5f * boost));
         canvas.drawPath(path, paint);
         paint.setColor(0xffd6ebff);
-        paint.setAlpha(Math.round(180f * light));
+        paint.setAlpha(Math.round((180f + 70f * boost) * light));
         paint.setStrokeWidth(AndroidUtilities.dpf2(.85f));
         canvas.drawPath(path, paint);
         path.rewind();
         path.moveTo(xs[0] * width, ys[0] * height);
         for (int i = 1; i < points; i++) path.lineTo(xs[i] * width, ys[i] * height);
         paint.setColor(0xff6ba5ff);
-        paint.setAlpha(Math.round(38f * light));
-        paint.setStrokeWidth(AndroidUtilities.dpf2(12f));
+        paint.setAlpha(Math.round((38f + 55f * boost) * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(12f + 8f * boost));
         canvas.drawPath(path, paint);
         paint.setColor(0xffa0caff);
-        paint.setAlpha(Math.round(100f * light));
-        paint.setStrokeWidth(AndroidUtilities.dpf2(4.5f));
+        paint.setAlpha(Math.round((100f + 95f * boost) * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(4.5f + 2.5f * boost));
         canvas.drawPath(path, paint);
         paint.setColor(0xffeef8ff);
-        paint.setAlpha(Math.round(235f * light));
-        paint.setStrokeWidth(AndroidUtilities.dpf2(1.6f));
+        paint.setAlpha(Math.round((235f + 20f * boost) * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(1.6f + .5f * boost));
         canvas.drawPath(path, paint);
         paint.setStyle(Paint.Style.FILL);
     }
