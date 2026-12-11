@@ -33,26 +33,50 @@ public final class OriGramSheetMotion {
         private final Path path = new Path();
         private float oldWidth = -1f, oldRadius = -1f;
         private int oldColor;
+        private boolean oldNativeShape;
+
+        // sheet_shadow_round.9.png has a fixed 24 dp corner on its body,
+        // outside the nine-patch's shadow padding. Attach sheets use their
+        // own animated corner geometry instead.
+        public void drawNativeSheet(Canvas canvas, float left, float top, float right, int surfaceColor) {
+            draw(canvas, left, top, right, AndroidUtilities.dpf2(24f), surfaceColor, 1f, true);
+        }
+
         public void draw(Canvas canvas, float left, float top, float right,
                          float radius, int surfaceColor, float opacity) {
+            draw(canvas, left, top, right, radius, surfaceColor, opacity, false);
+        }
+
+        private void draw(Canvas canvas, float left, float top, float right,
+                          float radius, int surfaceColor, float opacity, boolean nativeShape) {
             if (opacity <= .001f || right <= left) return;
             final float stroke = Math.max(1f, AndroidUtilities.dpf2(.65f));
             final float width = right - left;
             final float r = Math.max(stroke, Math.min(radius, width / 2f));
-            final float fade = Math.max(r + stroke, AndroidUtilities.dp(28));
+            final float fade = nativeShape ? r + AndroidUtilities.dp(12) : Math.max(r + stroke, AndroidUtilities.dp(28));
             final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(surfaceColor | 0xff000000) > .55;
             final int edge = light ? 0x30000000 : 0x40ffffff;
-            if (width != oldWidth || r != oldRadius || edge != oldColor) {
+            if (width != oldWidth || r != oldRadius || edge != oldColor || nativeShape != oldNativeShape) {
                 oldWidth = width;
                 oldRadius = r;
                 oldColor = edge;
+                oldNativeShape = nativeShape;
                 final float half = stroke / 2f;
                 path.rewind();
                 path.moveTo(half, fade);
                 path.lineTo(half, r);
-                path.quadTo(half, half, r, half);
-                path.lineTo(width - r, half);
-                path.quadTo(width - half, half, width - half, r);
+                if (nativeShape) {
+                    // Follow the broader rounded nine-patch, rather than the
+                    // tighter quadratic curve used by the attachment chrome.
+                    final float k = (r - half) * .5f;
+                    path.cubicTo(half, r - k, r - k, half, r, half);
+                    path.lineTo(width - r, half);
+                    path.cubicTo(width - r + k, half, width - half, r - k, width - half, r);
+                } else {
+                    path.quadTo(half, half, r, half);
+                    path.lineTo(width - r, half);
+                    path.quadTo(width - half, half, width - half, r);
+                }
                 path.lineTo(width - half, fade);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(stroke);

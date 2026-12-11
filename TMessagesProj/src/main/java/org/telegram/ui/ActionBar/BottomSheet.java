@@ -1734,8 +1734,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
                     if (oriGramDragHandle) {
-                        topRim.draw(canvas, backgroundPaddingLeft, backgroundPaddingTop,
-                                getWidth() - backgroundPaddingLeft, dp(12), internalBackgroundColor, 1f);
+                        topRim.drawNativeSheet(canvas, backgroundPaddingLeft, backgroundPaddingTop,
+                                getWidth() - backgroundPaddingLeft, internalBackgroundColor);
                         float accent = oriGramHandleAccent();
                         int tint = ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2),
                                 getThemedColor(Theme.key_featuredStickers_addButton), accent);
