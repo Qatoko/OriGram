@@ -411,6 +411,21 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
                 float downX, downY;
                 boolean selecting, vertical;
+                private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    int color = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+                    dividerPaint.setColor(color);
+                    for (int i = 0; i + 1 < tabs.length; i++) {
+                        if (tabs[i] == null || tabs[i + 1] == null) continue;
+                        float opacity = 1f - Math.max(tabFill[i], tabFill[i + 1]);
+                        dividerPaint.setAlpha(Math.round(42f * opacity));
+                        float x = (tabs[i].getRight() + tabs[i + 1].getLeft()) * .5f;
+                        canvas.drawRoundRect(x - dp(.5f), getHeight() / 2f - dp(10),
+                                x + dp(.5f), getHeight() / 2f + dp(10), dp(1), dp(1), dividerPaint);
+                    }
+                    super.dispatchDraw(canvas);
+                }
 
                 private int target(float x) {
                     for (int i = 0; i < getChildCount(); i++) {
@@ -490,6 +505,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             };
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            GradientDrawable stripSurface = new GradientDrawable();
+            stripSurface.setCornerRadius(dp(22));
+            stripSurface.setColor(androidx.core.graphics.ColorUtils.blendARGB(
+                    getThemedColor(Theme.key_windowBackgroundWhite),
+                    getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .025f));
+            strip.setBackground(stripSurface);
+            strip.setPadding(dp(3), dp(3), dp(3), dp(3));
             LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(42));
             stripParams.bottomMargin = dp(4);
             addView(strip, stripParams);
@@ -508,10 +530,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     } else switchEffect(kind);
                 });
                 tabBackgrounds[i] = new GradientDrawable();
-                tabBackgrounds[i].setCornerRadius(dp(16));
+                tabBackgrounds[i].setCornerRadius(dp(20));
                 tabs[i].setBackground(tabBackgrounds[i]);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
-                if (i > 0) params.leftMargin = dp(3);
+                if (i > 0) params.leftMargin = dp(2);
                 strip.addView(tabs[i], params);
             }
             scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
@@ -687,10 +709,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (changed) applyTabColorFrame();
         }
 
+        private int accentTransparent(int color) { return color & 0x00ffffff; }
+
         private void applyTabColorFrame() {
             int surface = getThemedColor(Theme.key_windowBackgroundWhite);
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-            int normal = androidx.core.graphics.ColorUtils.blendARGB(surface, normalText, .025f);
+            int normal = accentTransparent(getThemedColor(Theme.key_featuredStickers_addButton));
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
             int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
             for (int i = 0; i < tabs.length; i++) {
@@ -705,6 +729,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                             androidx.core.graphics.ColorUtils.blendARGB(accent, activeText, fill));
                 }
             }
+            if (tabs[0].getParent() instanceof View) ((View) tabs[0].getParent()).invalidate();
         }
 
         private void setPreviewTab(int index) {
@@ -837,7 +862,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.origram_weather_lucide_gauge;
             case "leaf_motion": case "flood_shake_action": case "flood_flip_action": return R.drawable.origram_weather_lucide_smartphone;
             case "snow_gesture_strength": case "leaf_size": return R.drawable.origram_weather_lucide_move;
-            case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.origram_weather_lucide_timer;
+            case "storm_scorch_duration": case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.origram_weather_lucide_timer;
             case "flood_water_level": case "flood_max_level": case "flood_refraction": return R.drawable.origram_weather_lucide_droplets;
             case "weather_wipe_area": case "frost_break_area": return R.drawable.origram_weather_lucide_eraser;
             case "storm_burn_ui": return R.drawable.origram_weather_lucide_flame;
@@ -1129,6 +1154,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         section(context, panel, "effects_display");
         placeToggle(panel, cells[2]);
         placeToggle(panel, cells[4]);
+        OriGramCapsuleSlider scorchDuration = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_scorch_duration"),
+                n -> (n * 10) + " s", n -> OriGramStormEngine.setScorchDuration(n * 10), true, true);
+        scorchDuration.setTag("storm_scorch_duration");
+        scorchDuration.setState(1, 30, OriGramStormEngine.getScorchDuration() / 10);
+        LinearLayout.LayoutParams scorchParams = new LinearLayout.LayoutParams(-1, -2);
+        scorchParams.topMargin = dp(6);
+        panel.addView(scorchDuration, scorchParams);
         section(context, panel, "effects_physics");
         addSelector(context, panel, "storm_frequency",
                 new String[]{text("storm_rare"), text("storm_normal"), text("storm_frequent"), text("storm_dynamic")},
@@ -1335,6 +1367,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 toggles=new String[]{"weather_storm","storm_bolts","storm_ambient","weather_over_media"};
                 for(int i=0;i<toggles.length;i++) if(toggles[i].equals(key)) { OriGramStormEngine.setOption(i,i!=0); return; }
                 if("storm_burn_ui".equals(key)) OriGramStormEngine.setOption(4,false);
+                if("storm_scorch_duration".equals(key)) OriGramStormEngine.setScorchDuration(90);
                 if("storm_frequency".equals(key)) OriGramStormEngine.setFrequency(1);
                 if("storm_brightness".equals(key)) OriGramStormEngine.setBrightness(40);
                 break;
@@ -1379,7 +1412,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         String[][] keys={
             {"leaf_motion","flood_shake_action","snow_particle_type","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
-            {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","weather_audio_thunder","weather_haptic_thunder"},
+            {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},

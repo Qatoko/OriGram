@@ -167,7 +167,8 @@
     "snow_type_flakes": "Snowflakes",
     "snow_type_fireflies": "Fireflies",
     "snow_cap_growth": "Accumulation speed",
-    "storm_burn_ui": "Scorch interface"
+    "storm_burn_ui": "Scorch interface",
+    "storm_scorch_duration": "Scorch lifetime"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать без снегопада",
@@ -337,7 +338,8 @@
     "snow_type_flakes": "Снежинки",
     "snow_type_fireflies": "Светлячки",
     "snow_cap_growth": "Скорость накопления",
-    "storm_burn_ui": "Обугливание интерфейса"
+    "storm_burn_ui": "Обугливание интерфейса",
+    "storm_scorch_duration": "Время заживления пятен"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -435,7 +437,8 @@
     "snow_type_flakes": "رقاقات الثلج",
     "snow_type_fireflies": "يراعات",
     "snow_cap_growth": "سرعة التراكم",
-    "storm_burn_ui": "حرق الواجهة"
+    "storm_burn_ui": "حرق الواجهة",
+    "storm_scorch_duration": "مدة بقاء آثار الحرق"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -533,7 +536,8 @@
     "snow_type_flakes": "Schneeflocken",
     "snow_type_fireflies": "Glühwürmchen",
     "snow_cap_growth": "Ansammlungsgeschwindigkeit",
-    "storm_burn_ui": "Oberfläche versengen"
+    "storm_burn_ui": "Oberfläche versengen",
+    "storm_scorch_duration": "Dauer der Brandflecken"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -631,7 +635,8 @@
     "snow_type_flakes": "Copos de nieve",
     "snow_type_fireflies": "Luciérnagas",
     "snow_cap_growth": "Velocidad de acumulación",
-    "storm_burn_ui": "Chamuscado de la interfaz"
+    "storm_burn_ui": "Chamuscado de la interfaz",
+    "storm_scorch_duration": "Duración de las marcas de quemadura"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -729,7 +734,8 @@
     "snow_type_flakes": "Fiocchi di neve",
     "snow_type_fireflies": "Lucciole",
     "snow_cap_growth": "Velocità di accumulo",
-    "storm_burn_ui": "Bruciature sull’interfaccia"
+    "storm_burn_ui": "Bruciature sull’interfaccia",
+    "storm_scorch_duration": "Durata delle bruciature"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -827,7 +833,8 @@
     "snow_type_flakes": "Sneeuwvlokken",
     "snow_type_fireflies": "Vuurvliegjes",
     "snow_cap_growth": "Ophopingssnelheid",
-    "storm_burn_ui": "Interface verschroeien"
+    "storm_burn_ui": "Interface verschroeien",
+    "storm_scorch_duration": "Duur van schroeiplekken"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -925,7 +932,8 @@
     "snow_type_flakes": "Flocos de neve",
     "snow_type_fireflies": "Vaga-lumes",
     "snow_cap_growth": "Velocidade de acumulação",
-    "storm_burn_ui": "Queimar interface"
+    "storm_burn_ui": "Queimar interface",
+    "storm_scorch_duration": "Duração das marcas de queimadura"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -1023,7 +1031,8 @@
     "snow_type_flakes": "눈송이",
     "snow_type_fireflies": "반딧불이",
     "snow_cap_growth": "쌓이는 속도",
-    "storm_burn_ui": "인터페이스 그을림"
+    "storm_burn_ui": "인터페이스 그을림",
+    "storm_scorch_duration": "그을음 지속 시간"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -1121,7 +1130,8 @@
     "snow_type_flakes": "Сніжинки",
     "snow_type_fireflies": "Світлячки",
     "snow_cap_growth": "Швидкість накопичення",
-    "storm_burn_ui": "Обвуглення інтерфейсу"
+    "storm_burn_ui": "Обвуглення інтерфейсу",
+    "storm_scorch_duration": "Час зникнення плям"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -1219,7 +1229,8 @@
     "snow_type_flakes": "Flocons",
     "snow_type_fireflies": "Lucioles",
     "snow_cap_growth": "Vitesse d’accumulation",
-    "storm_burn_ui": "Interface brûlée"
+    "storm_burn_ui": "Interface brûlée",
+    "storm_scorch_duration": "Durée des traces de brûlure"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -1317,7 +1328,8 @@
     "snow_type_flakes": "Kar taneleri",
     "snow_type_fireflies": "Ateş böcekleri",
     "snow_cap_growth": "Birikme hızı",
-    "storm_burn_ui": "Arayüzü yak"
+    "storm_burn_ui": "Arayüzü yak",
+    "storm_scorch_duration": "Yanık izi süresi"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1415,7 +1427,8 @@
     "snow_type_flakes": "دانه‌های برف",
     "snow_type_fireflies": "کرم‌های شب‌تاب",
     "snow_cap_growth": "سرعت انباشت",
-    "storm_burn_ui": "سوختگی رابط"
+    "storm_burn_ui": "سوختگی رابط",
+    "storm_scorch_duration": "مدت ماندگاری آثار سوختگی"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1513,7 +1526,8 @@
     "snow_type_flakes": "פתיתי שלג",
     "snow_type_fireflies": "גחליליות",
     "snow_cap_growth": "מהירות הצטברות",
-    "storm_burn_ui": "חריכת הממשק"
+    "storm_burn_ui": "חריכת הממשק",
+    "storm_scorch_duration": "משך סימני החריכה"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1611,7 +1625,8 @@
     "snow_type_flakes": "雪の結晶",
     "snow_type_fireflies": "ホタル",
     "snow_cap_growth": "積もる速さ",
-    "storm_burn_ui": "画面を焦がす"
+    "storm_burn_ui": "画面を焦がす",
+    "storm_scorch_duration": "焦げ跡の持続時間"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1709,7 +1724,8 @@
     "snow_type_flakes": "雪花",
     "snow_type_fireflies": "萤火虫",
     "snow_cap_growth": "积雪速度",
-    "storm_burn_ui": "界面烧焦效果"
+    "storm_burn_ui": "界面烧焦效果",
+    "storm_scorch_duration": "焦痕持续时间"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1807,7 +1823,8 @@
     "snow_type_flakes": "雪花",
     "snow_type_fireflies": "螢火蟲",
     "snow_cap_growth": "積雪速度",
-    "storm_burn_ui": "介面燒焦效果"
+    "storm_burn_ui": "介面燒焦效果",
+    "storm_scorch_duration": "焦痕持續時間"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1905,7 +1922,8 @@
     "snow_type_flakes": "Płatki śniegu",
     "snow_type_fireflies": "Świetliki",
     "snow_cap_growth": "Szybkość gromadzenia",
-    "storm_burn_ui": "Przypalanie interfejsu"
+    "storm_burn_ui": "Przypalanie interfejsu",
+    "storm_scorch_duration": "Czas utrzymywania się przypaleń"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -2003,7 +2021,8 @@
     "snow_type_flakes": "Keping salju",
     "snow_type_fireflies": "Kunang-kunang",
     "snow_cap_growth": "Kecepatan penumpukan",
-    "storm_burn_ui": "Efek hangus antarmuka"
+    "storm_burn_ui": "Efek hangus antarmuka",
+    "storm_scorch_duration": "Durasi bekas hangus"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -2101,7 +2120,8 @@
     "snow_type_flakes": "Emping salji",
     "snow_type_fireflies": "Kelip-kelip",
     "snow_cap_growth": "Kelajuan pengumpulan",
-    "storm_burn_ui": "Kesan hangus antara muka"
+    "storm_burn_ui": "Kesan hangus antara muka",
+    "storm_scorch_duration": "Tempoh kesan hangus"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -2199,7 +2219,8 @@
     "snow_type_flakes": "Bông tuyết",
     "snow_type_fireflies": "Đom đóm",
     "snow_cap_growth": "Tốc độ tích tụ",
-    "storm_burn_ui": "Vết cháy giao diện"
+    "storm_burn_ui": "Vết cháy giao diện",
+    "storm_scorch_duration": "Thời gian tồn tại vết cháy"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -2297,7 +2318,8 @@
     "snow_type_flakes": "Lumihiutaleet",
     "snow_type_fireflies": "Tulikärpäset",
     "snow_cap_growth": "Kertymisnopeus",
-    "storm_burn_ui": "Käyttöliittymän palojäljet"
+    "storm_burn_ui": "Käyttöliittymän palojäljet",
+    "storm_scorch_duration": "Palojälkien kesto"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -2395,7 +2417,8 @@
     "snow_type_flakes": "Snöflingor",
     "snow_type_fireflies": "Eldflugor",
     "snow_cap_growth": "Ansamlingshastighet",
-    "storm_burn_ui": "Brännmärken i gränssnittet"
+    "storm_burn_ui": "Brännmärken i gränssnittet",
+    "storm_scorch_duration": "Brännmärkenas varaktighet"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -2493,7 +2516,8 @@
     "snow_type_flakes": "Sněhové vločky",
     "snow_type_fireflies": "Světlušky",
     "snow_cap_growth": "Rychlost hromadění",
-    "storm_burn_ui": "Ožehnutí rozhraní"
+    "storm_burn_ui": "Ožehnutí rozhraní",
+    "storm_scorch_duration": "Doba trvání ožehnutí"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -2591,7 +2615,8 @@
     "snow_type_flakes": "Fulgi de zăpadă",
     "snow_type_fireflies": "Licurici",
     "snow_cap_growth": "Viteza de acumulare",
-    "storm_burn_ui": "Arderea interfeței"
+    "storm_burn_ui": "Arderea interfeței",
+    "storm_scorch_duration": "Durata urmelor de arsură"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -2689,7 +2714,8 @@
     "snow_type_flakes": "Qor parchalari",
     "snow_type_fireflies": "Yaltirboshlar",
     "snow_cap_growth": "To‘planish tezligi",
-    "storm_burn_ui": "Interfeysda kuyish izlari"
+    "storm_burn_ui": "Interfeysda kuyish izlari",
+    "storm_scorch_duration": "Kuyish izlarining davomiyligi"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -2787,7 +2813,8 @@
     "snow_type_flakes": "Қар ұшқындары",
     "snow_type_fireflies": "Жарқырауық қоңыздар",
     "snow_cap_growth": "Жиналу жылдамдығы",
-    "storm_burn_ui": "Интерфейстің күюі"
+    "storm_burn_ui": "Интерфейстің күюі",
+    "storm_scorch_duration": "Күйік іздерінің сақталу уақыты"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2885,7 +2912,8 @@
     "snow_type_flakes": "Сняжынкі",
     "snow_type_fireflies": "Светлячкі",
     "snow_cap_growth": "Хуткасць назапашвання",
-    "storm_burn_ui": "Абвугленне інтэрфейсу"
+    "storm_burn_ui": "Абвугленне інтэрфейсу",
+    "storm_scorch_duration": "Час знікнення плям"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2983,7 +3011,8 @@
     "snow_type_flakes": "Flocs de neu",
     "snow_type_fireflies": "Cuques de llum",
     "snow_cap_growth": "Velocitat d’acumulació",
-    "storm_burn_ui": "Interfície socarrimada"
+    "storm_burn_ui": "Interfície socarrimada",
+    "storm_scorch_duration": "Durada de les marques de cremada"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -3081,7 +3110,8 @@
     "snow_type_flakes": "Pahulje",
     "snow_type_fireflies": "Krijesnice",
     "snow_cap_growth": "Brzina nakupljanja",
-    "storm_burn_ui": "Tragovi paljenja sučelja"
+    "storm_burn_ui": "Tragovi paljenja sučelja",
+    "storm_scorch_duration": "Trajanje tragova paljenja"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -3179,7 +3209,8 @@
     "snow_type_flakes": "Snowflake",
     "snow_type_fireflies": "Alitaptap",
     "snow_cap_growth": "Bilis ng pag-ipon",
-    "storm_burn_ui": "Mga bakas ng sunog sa interface"
+    "storm_burn_ui": "Mga bakas ng sunog sa interface",
+    "storm_scorch_duration": "Tagal ng mga bakas ng sunog"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -3273,7 +3304,8 @@
     "snow_type_flakes": "Hópelyhek",
     "snow_type_fireflies": "Szentjánosbogarak",
     "snow_cap_growth": "Felhalmozódási sebesség",
-    "storm_burn_ui": "Felület megperzselése"
+    "storm_burn_ui": "Felület megperzselése",
+    "storm_scorch_duration": "Égésnyomok időtartama"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -3367,7 +3399,8 @@
     "snow_type_flakes": "Calóga sneachta",
     "snow_type_fireflies": "Cuileoga dóiteáin",
     "snow_cap_growth": "Luas carntha",
-    "storm_burn_ui": "Dó an chomhéadain"
+    "storm_burn_ui": "Dó an chomhéadain",
+    "storm_scorch_duration": "Fad na marcanna dóite"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -3461,7 +3494,8 @@
     "snow_type_flakes": "Snøfnugg",
     "snow_type_fireflies": "Ildfluer",
     "snow_cap_growth": "Opphopningshastighet",
-    "storm_burn_ui": "Svimerker i grensesnittet"
+    "storm_burn_ui": "Svimerker i grensesnittet",
+    "storm_scorch_duration": "Varighet på svimerker"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -3555,7 +3589,8 @@
     "snow_type_flakes": "Пахуље",
     "snow_type_fireflies": "Свици",
     "snow_cap_growth": "Брзина накупљања",
-    "storm_burn_ui": "Трагови паљења интерфејса"
+    "storm_burn_ui": "Трагови паљења интерфејса",
+    "storm_scorch_duration": "Трајање трагова паљења"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -3649,7 +3684,8 @@
     "snow_type_flakes": "Snehové vločky",
     "snow_type_fireflies": "Svetlušky",
     "snow_cap_growth": "Rýchlosť hromadenia",
-    "storm_burn_ui": "Opálenie rozhrania"
+    "storm_burn_ui": "Opálenie rozhrania",
+    "storm_scorch_duration": "Trvanie stôp opálenia"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -3743,6 +3779,7 @@
     "snow_type_flakes": "பனித்துளிகள்",
     "snow_type_fireflies": "மின்மினிப் பூச்சிகள்",
     "snow_cap_growth": "குவியும் வேகம்",
-    "storm_burn_ui": "இடைமுகத்தில் கருகல்"
+    "storm_burn_ui": "இடைமுகத்தில் கருகல்",
+    "storm_scorch_duration": "கருகிய தடங்கள் நீடிக்கும் நேரம்"
   }
 }

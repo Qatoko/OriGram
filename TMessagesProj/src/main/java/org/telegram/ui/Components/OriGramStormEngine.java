@@ -33,7 +33,7 @@ public final class OriGramStormEngine {
     private static final int[] drawLocation = new int[2];
     private static final android.graphics.Point screen = new android.graphics.Point();
     private static boolean loaded, visibleBolt;
-    private static int frequency = 1, brightness = 40;
+    private static int frequency = 1, brightness = 40, scorchDuration = 90;
     private static long nextStrike, strikeStart, lastDraw;
     private static long cycleStart, cycleDuration;
     private static final int DYNAMIC = 3;
@@ -53,6 +53,7 @@ public final class OriGramStormEngine {
         options[1] = options[3] = true;
         frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 1)));
         brightness = Math.max(0, Math.min(100, p.getInt("brightness", 40)));
+        scorchDuration = Math.max(10, Math.min(300, p.getInt("scorch_duration", 90)));
         loaded = true;
     }
 
@@ -65,7 +66,6 @@ public final class OriGramStormEngine {
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
         if (option == 0) pause();
-        if (!enabled && (option == 0 || option == 4)) OriGramStormScorch.clear();
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getFrequency() { load(); return frequency; }
@@ -80,6 +80,17 @@ public final class OriGramStormEngine {
         nextStrike = now + interval(now);
         OriGramSnowEngine.invalidateWeatherHosts();
     }
+    public static int getScorchDuration() { load(); return scorchDuration; }
+    public static void setScorchDuration(int seconds) {
+        load();
+        seconds = Math.max(10, Math.min(300, seconds));
+        if (scorchDuration == seconds) return;
+        scorchDuration = seconds;
+        prefs().edit().putInt("scorch_duration", seconds).apply();
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
+    static boolean hasScorches() { return OriGramStormScorch.hasMarks(); }
+
     public static int getBrightness() { load(); return brightness; }
     public static void setBrightness(int value) {
         load();
@@ -110,7 +121,7 @@ public final class OriGramStormEngine {
                     + random.nextFloat() * (3500f + (1f - intensity) * 4500f));
         }
         return frequency == 0 ? 15000 + random.nextInt(16001)
-                : frequency == 2 ? 5000 + random.nextInt(5001)
+                : frequency == 2 ? 4000 + random.nextInt(4001)
                 : 8500 + random.nextInt(10001);
     }
 
@@ -123,7 +134,7 @@ public final class OriGramStormEngine {
     }
 
     static boolean needsFrame(long now) {
-        return enabled() && brightness > 0 && (nextStrike == 0L || now >= nextStrike
+        return hasScorches() || enabled() && brightness > 0 && (nextStrike == 0L || now >= nextStrike
                 || (strikeStart != 0L && now - strikeStart <= DURATION + 100L));
     }
 
@@ -266,7 +277,7 @@ public final class OriGramStormEngine {
     }
 
     static void draw(Canvas canvas, View host, float top, float bottom) {
-        if (enabled() && options[4]) OriGramStormScorch.draw(canvas, host, top, bottom);
+        OriGramStormScorch.draw(canvas, host, top, bottom);
         if (flash() <= .001f || !options[1] || !visibleBolt) return;
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
