@@ -318,8 +318,14 @@ public final class OriGramWeatherAudio {
         if(loop){
             if (clip == rain) {
                 rainGain = 0f;
-                if (targetRain > .0008f) startRainMuted(clip);
-            } else syncLoop(clip,loopGain(clip));
+                if (targetRain > .0008f) startLoopMuted(clip);
+            } else {
+                MotionLayer layer = motionLayer(clip);
+                if (layer != null) {
+                    layer.gain = 0f;
+                    if (layer.target > .015f) startLoopMuted(clip);
+                } else syncLoop(clip,loopGain(clip));
+            }
             ensureTick();return;
         }
         if (clip.fadeEnd > 0L && SystemClock.uptimeMillis() >= clip.fadeEnd) { release(clip); return; }
@@ -504,7 +510,7 @@ public final class OriGramWeatherAudio {
     }
     // Prepare once while the effect is available, but leave the decoder
     // paused at silence. Resuming the prepared player keeps the loop phase.
-    private static void startRainMuted(Clip clip) {
+    private static void startLoopMuted(Clip clip) {
         if (clip == null || clip.released || !clip.ready || clip.loopPlaying) return;
         try {
             clip.player.setVolume(0f, 0f);
@@ -581,17 +587,29 @@ public final class OriGramWeatherAudio {
         if (now - layer.updated > (wipe ? 100L : 400L) || !getOption(layer.key)
                 || (layer == fogMotion && !OriGramFogEngine.enabled())
                 || (layer == frostMotion && !OriGramFrostEngine.enabled())) layer.target = 0f;
-        boolean water=layer==waterMotion;
+        boolean water=layer==waterMotion, leaves=layer==leafMotion;
         float desired = layer.target < (wipe ? .005f : water ? .008f : .015f) ? 0f : layer.target;
-        // A slosh has a long physical decay; wiping can stop much sooner.
-        float rate=desired>layer.gain ? (wipe?14f:water?9f:7f) : (wipe?8f:water?2.25f:3.4f);
-        layer.gain += (desired-layer.gain)*(1f-(float)Math.exp(-dt*rate));
-        if(Math.abs(desired-layer.gain)<.0008f)layer.gain=desired;
-        syncLoop(layer.clip,layer.gain);
+        Clip clip = layer.clip;
+        if (!clip.ready) return;
+        if (desired > 0f && !clip.loopPlaying) {
+            layer.gain = 0f;
+            startLoopMuted(clip);
+            if (layer.clip != clip) return;
+        }
+        float effective = clip.loopPlaying && now - clip.startedAt < 100L ? 0f : desired;
+        // Let the leaf bed settle instead of repeatedly restarting on small gestures.
+        float rate=effective>layer.gain ? (wipe?14f:water?9f:leaves?4.5f:7f) : (wipe?8f:water?2.25f:leaves?2.4f:3.4f);
+        layer.gain += (effective-layer.gain)*(1f-(float)Math.exp(-dt*rate));
+        if(Math.abs(effective-layer.gain)<.0008f)layer.gain=effective;
         if (desired == 0f && layer.gain <= .0008f) {
             if (layer.quietSince == 0L) layer.quietSince = now;
+            if (leaves && clip.loopPlaying && layer.keepWarm && now - layer.quietSince < 1200L) gain(clip,0f);
+            else syncLoop(clip,0f);
             if (!layer.keepWarm && now - layer.quietSince >= (water ? 1800L : 900L)) release(layer.clip);
-        } else layer.quietSince = 0L;
+        } else {
+            layer.quietSince = 0L;
+            if (effective > 0f || desired == 0f) syncLoop(clip,layer.gain);
+        }
     }
     public static void snow(float force) {
         if (getOption(HAPTIC_SNOW)) OriGramWeatherHaptics.snow(force);
@@ -627,6 +645,14 @@ public final class OriGramWeatherAudio {
             prepareRain(now);
             if (rain != null && (!rain.ready || (targetRain > .0008f
                     && (!rain.loopPlaying || now - rain.startedAt < 400L)))) return;
+        }
+        // Prepare the continuous rustle before the optional leaf touch variants.
+        if (motionEnabled(leafMotion) && allowed()) {
+            leafMotion.keepWarm = true;
+            prepareMotion(leafMotion, now);
+            if (leafMotion.clip != null && (!leafMotion.clip.ready ||
+                    (leafMotion.target > .015f && (!leafMotion.clip.loopPlaying ||
+                    now - leafMotion.clip.startedAt < 400L)))) return;
         }
         boolean water = OriGramFloodEngine.enabled();
         boolean snow = OriGramSnowEngine.capsEnabled() || OriGramSnowEngine.postsEnabled()
@@ -722,7 +748,7 @@ public final class OriGramWeatherAudio {
                 if (c.ready) gain(c, c.power);
             }
             if (rain != null && rain.ready) {
-                if (targetRain > .0008f && !rain.loopPlaying) startRainMuted(rain);
+                if (targetRain > .0008f && !rain.loopPlaying) startLoopMuted(rain);
                 if (rain != null) {
                     float effectiveTarget = rain.loopPlaying && now - rain.startedAt < 100L ? 0f : targetRain;
                     rainGain += (effectiveTarget-rainGain)*(1f-(float)Math.exp(-dt*(effectiveTarget>rainGain?3.5f:2.6f)));

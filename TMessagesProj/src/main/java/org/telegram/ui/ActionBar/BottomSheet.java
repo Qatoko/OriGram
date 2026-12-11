@@ -29,6 +29,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -285,6 +286,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     protected View nestedScrollChild;
     private boolean disableScroll;
     @Nullable private View oriGramWeatherPreview;
+    private final RectF oriGramPreviewAnchor = new RectF();
+    private float oriGramPreviewMorph = 1f, oriGramPreviewDragOffset;
+    private final int[] oriGramPreviewContainerOrigin = new int[2];
     private final Rect oriGramPreviewRect = new Rect();
     private final int[] oriGramPreviewLocation = new int[2];
     private final int[] oriGramPreviewHostLocation = new int[2];
@@ -303,13 +307,43 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
     }
 
+    /** Opt-in motion between the static card and the live chat. */
+    public void beginOriGramPreviewMorph(RectF anchor, boolean opening) {
+        oriGramPreviewAnchor.set(anchor);
+        oriGramPreviewDragOffset = opening || containerView == null ? 0f : containerView.getTranslationY();
+        oriGramPreviewMorph = opening ? 0f : 1f;
+        syncOriGramPreviewPosition();
+    }
+
+    public void updateOriGramPreviewMorph(RectF anchor, float progress) {
+        oriGramPreviewAnchor.set(anchor);
+        oriGramPreviewMorph = Math.max(0f, Math.min(1f, progress));
+        syncOriGramPreviewPosition();
+        container.invalidate();
+    }
+
     private void syncOriGramPreviewPosition() {
-        if (oriGramWeatherPreview != null && containerView != null) {
-            float translation = containerView.getTranslationY();
-            if (oriGramWeatherPreview.getTranslationY() != translation) {
-                oriGramWeatherPreview.setTranslationY(translation);
-            }
+        View preview = oriGramWeatherPreview;
+        if (preview == null || containerView == null) return;
+        float p = oriGramPreviewMorph;
+        if (oriGramPreviewAnchor.isEmpty() || p >= 1f || preview.getWidth() <= 0 || preview.getHeight() <= 0) {
+            preview.setTranslationX(0f);
+            preview.setTranslationY(containerView.getTranslationY());
+            preview.setScaleX(1f);
+            preview.setScaleY(1f);
+            preview.setAlpha(1f);
+            return;
         }
+        container.getLocationOnScreen(oriGramPreviewContainerOrigin);
+        float x = oriGramPreviewAnchor.left - oriGramPreviewContainerOrigin[0] - preview.getLeft();
+        float y = oriGramPreviewAnchor.top - oriGramPreviewContainerOrigin[1] - preview.getTop();
+        preview.setPivotX(0f);
+        preview.setPivotY(0f);
+        preview.setTranslationX(x * (1f - p));
+        preview.setTranslationY(y * (1f - p) + oriGramPreviewDragOffset * p);
+        preview.setScaleX(p + (1f - p) * oriGramPreviewAnchor.width() / preview.getWidth());
+        preview.setScaleY(p + (1f - p) * oriGramPreviewAnchor.height() / preview.getHeight());
+        preview.setAlpha(Math.min(1f, p * 7f));
     }
 
     private boolean previewBounds() {

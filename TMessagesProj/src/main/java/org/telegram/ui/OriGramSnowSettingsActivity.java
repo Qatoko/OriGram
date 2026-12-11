@@ -6,6 +6,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
+import android.animation.Animator;
+import java.util.ArrayList;
 import android.os.Parcelable;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -290,13 +293,39 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         effectsListState = null;
     }
 
+    private RectF effectsPreviewBounds() {
+        if (listView == null || !listView.isAttachedToWindow() || listView.isLayoutRequested()) return null;
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(0);
+        if (holder == null || !(holder.itemView instanceof LinearLayout)) return null;
+        View card = ((LinearLayout) holder.itemView).getChildAt(1);
+        if (card == null || !card.isLaidOut() || card.getWidth() == 0 || card.getHeight() == 0) return null;
+        int[] location = new int[2];
+        card.getLocationOnScreen(location);
+        return new RectF(location[0], location[1], location[0] + card.getWidth(), location[1] + card.getHeight());
+    }
+
     private void showEffectsSheet() {
         if (getParentActivity() == null || effectsPanel != null) return;
         Context context = getParentActivity();
         EffectsPanel panel = new EffectsPanel(context);
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        builder.setCustomView(panel);
-        BottomSheet sheet = builder.create();
+        final RectF anchor = effectsPreviewBounds();
+        BottomSheet sheet = new BottomSheet(context, false, getResourceProvider()) {
+            @Override protected void appendOpenAnimator(boolean opening, ArrayList<Animator> animators) {
+                super.appendOpenAnimator(opening, animators);
+                if (anchor == null) return;
+                beginOriGramPreviewMorph(anchor, opening);
+                ValueAnimator morph = ValueAnimator.ofFloat(opening ? 0f : 1f, opening ? 1f : 0f);
+                morph.addUpdateListener(animation -> {
+                    RectF destination = opening ? anchor : effectsPreviewBounds();
+                    if (destination == null) destination = anchor;
+                    updateOriGramPreviewMorph(destination, (Float) animation.getAnimatedValue());
+                });
+                animators.add(morph);
+            }
+        };
+        sheet.setCustomView(panel);
+        sheet.fixNavigationBar();
+        if (anchor != null) sheet.beginOriGramPreviewMorph(anchor, true);
         sheet.setOriGramDragHandle(true);
         // Keep the native sheet transition, but fade the background all the
         // way to opaque before unloading the old screen.
