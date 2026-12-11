@@ -109,7 +109,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     @Override protected void dispatchDraw(Canvas canvas) {
                         super.dispatchDraw(canvas);
                         if (getChildCount() > 1) {
-                            org.telegram.ui.Components.OriGramStaticWeatherPreview.drawCardCap(canvas, getChildAt(0));
+                            org.telegram.ui.Components.OriGramStaticWeatherPreview.drawCardCap(canvas, this, getChildAt(0));
                         }
                     }
                 };

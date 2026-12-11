@@ -2026,6 +2026,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
                             getHeight(), dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), 1f);
+                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
+                            backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
+                            1f, oriGramDragHandle ? dp(28) : 0f, false, null);
                     if (oriGramDragHandle) {
                         topRim.drawNativeSheet(canvas, backgroundPaddingLeft, backgroundPaddingTop,
                                 getWidth() - backgroundPaddingLeft, internalBackgroundColor);

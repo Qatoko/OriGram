@@ -1161,8 +1161,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     final int save = canvas.save();
                     final float headerBottom = Math.max(0, top + (actionBar == null ? 0 : actionBar.getMeasuredHeight()));
                     canvas.clipRect(0, headerBottom, getWidth(), getHeight() - navigationBarHeight);
-                    oriGramSnow.drawOnChild(canvas, this, fragmentSearchField, dp(4), dp(20), 0);
-                    oriGramSnow.drawOnChild(canvas, this, filterTabsView, dp(9), dp(16), 1);
+                    oriGramSnow.drawOnChild(canvas, this, fragmentSearchField, dp(4), dp(20), 0, true);
+                    oriGramSnow.drawOnChild(canvas, this, filterTabsView, dp(9), dp(16), 1, true);
                     oriGramSnow.drawOnChild(canvas, this, floatingButton3, 0, dp(24), 2);
                     oriGramSnow.drawOnChild(canvas, this, floatingButtonStories, dp(6), dp(18), 3);
                     canvas.restoreToCount(save);

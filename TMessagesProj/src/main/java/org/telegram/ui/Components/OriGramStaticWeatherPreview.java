@@ -35,8 +35,13 @@ public final class OriGramStaticWeatherPreview {
     }
     /** The header is the outer top of the combined preview card. */
     public static void drawCardCap(Canvas c, View card) {
-        if (!OriGramSnowEngine.capsEnabled() || card.getWidth() <= 0) return;
-        OriGramSnowEngine.drawFrozenSurfaceCap(c, card.getX(), card.getY(), card.getWidth(), card.getHeight(), dp(16));
+        if (card.getParent() instanceof View) drawCardCap(c, (View) card.getParent(), card);
+    }
+
+    public static void drawCardCap(Canvas c, View host, View card) {
+        if (card.getWidth() <= 0) return;
+        if (OriGramSnowEngine.capsEnabled()) OriGramSnowEngine.drawFrozenSurfaceCap(c, card.getX(), card.getY(), card.getWidth(), card.getHeight(), dp(16));
+        OriGramSnowEngine.drawFrozenGarland(c, host, card.getX(), card.getY(), card.getX() + card.getWidth());
     }
 
     public static void draw(Canvas c,View host,ThemePreviewMessagesCell chat) {

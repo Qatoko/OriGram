@@ -700,6 +700,18 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                     x + w, y);
         }
 
+        private float garlandContourHeight(float x) {
+            float height = 0f, maxHeight = 0f;
+            for (int i = 0; i < topBumpCount; i++) maxHeight = Math.max(maxHeight, topBumpHeight[i]);
+            for (int i = 0; i < topBumpCount; i++) {
+                float other = composerLensHeight(i, x);
+                float blend = Math.min(height, other) * .35f;
+                float delta = Math.abs(height - other);
+                height = Math.min(maxHeight, Math.max(height, other) + Math.max(0f, blend - delta * .25f));
+            }
+            return height;
+        }
+
         private float composerLensHeight(int i, float x) {
             final float w = topBumpWidths[i];
             if (w <= 0f) return 0f;
@@ -1034,6 +1046,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                     snowCap.draw(canvas, snowView, body, boundProps.radii[0], boundProps.radii[2],
                             boundProps.topBumpCount > 0 ? boundProps.path : null,
                             boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
+                }
+                if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
+                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, snowView,
+                            body.left, body.top, body.right, getAlpha() / 255f, 0f, false,
+                            boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null);
                 }
             } else {
                 org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);

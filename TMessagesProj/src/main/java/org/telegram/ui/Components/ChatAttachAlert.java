@@ -2189,6 +2189,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 OriGramSnowEngine.drawSurfaceCap(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
                         m.containerHeight, dp(AttachSheetChrome.CORNER_DP) * m.round,
                         m.round * (1f - galleryFullscreenProgress(m)));
+                OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
+                        m.round * (1f - galleryFullscreenProgress(m)), dp(28), false, null);
             }
 
             @Override

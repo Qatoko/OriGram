@@ -609,19 +609,55 @@ public final class OriGramSnowEngine {
     /** Paint within the pill's upper rim; never add a view over the navigation hit targets. */
     public static void drawGarland(Canvas canvas, View host, float left, float top,
                                    float right, boolean preview) {
+        drawGarland(canvas, host, left, top, right, 1f, 0f, false, preview, false, null);
+    }
+
+    /** Optional height above the baseline for a morphing composer contour. */
+    public interface GarlandContour { float heightAt(float x); }
+
+    public static void drawGarland(Canvas canvas, View host, float left, float top, float right,
+                                   float alpha, float centerGap, boolean compact, GarlandContour contour) {
+        drawGarland(canvas, host, left, top, right, alpha, centerGap, compact, false, false, contour);
+    }
+
+    public static void drawFrozenGarland(Canvas canvas, View host, float left, float top, float right) {
+        drawGarland(canvas, host, left, top, right, 1f, 0f, false, true, true, null);
+    }
+
+    private static final java.util.WeakHashMap<View, Long> garlandInvalidations = new java.util.WeakHashMap<>();
+
+    private static float garlandEdge(float x, float top, GarlandContour contour) {
+        return top - (contour == null ? 0f : Math.max(0f, contour.heightAt(x)));
+    }
+
+    private static void drawGarland(Canvas canvas, View host, float left, float top, float right,
+                                    float alpha, float centerGap, boolean compact, boolean preview,
+                                    boolean frozen, GarlandContour contour) {
+        if (host == null) return;
         watch(host);
         if (!garlandEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused
-                || (!preview && settingsPreviewActive()) || right - left < dp(48)) return;
+                || (!preview && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())
+                || right - left < dp(compact ? 65 : 48)) return;
         float start = left + dp(12), end = right - dp(12), width = end - start;
         int count = Math.max(3, Math.min(24, Math.round(width / dp(22)) + 1));
-        float opacity = preview ? 1f : editorScreenAlpha();
+        float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : editorScreenAlpha());
         if (opacity <= .002f) return;
-        double seconds = SystemClock.uptimeMillis() / 1000.0;
+        final float mid = (left + right) * .5f;
+        final float scale = compact ? .65f : 1f;
+        final long now = SystemClock.uptimeMillis();
+        double seconds = frozen ? 2.4 : now / 1000.0;
         garlandWire.rewind();
-        garlandWire.moveTo(start, top + garlandY(0f, count));
-        for (int i = 1; i <= count * 4; i++) {
-            float t = i / (float) (count * 4);
-            garlandWire.lineTo(start + t * width, top + garlandY(t, count));
+        boolean connected = false;
+        for (int i = 0; i <= count * 6; i++) {
+            float t = i / (float) (count * 6), x = start + t * width;
+            if (centerGap > 0f && Math.abs(x - mid) < centerGap) {
+                connected = false;
+                continue;
+            }
+            float y = garlandEdge(x, top, contour) + garlandY(t, count) * scale;
+            if (connected) garlandWire.lineTo(x, y);
+            else garlandWire.moveTo(x, y);
+            connected = true;
         }
         garlandPaint.setStyle(Paint.Style.STROKE);
         garlandPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -632,7 +668,11 @@ public final class OriGramSnowEngine {
         garlandPaint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < count; i++) {
             float t = i / (float) (count - 1);
-            float x = start + t * width, y = top + garlandY(t, count) + dp(2.3f);
+            float x = start + t * width;
+            if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(4)) continue;
+            float y = garlandEdge(x, top, contour) + (garlandY(t, count) + dp(2.3f)) * scale;
+            int bulbSave = canvas.save();
+            canvas.scale(scale, scale, x, y);
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
             garlandPaint.setColor(0xffffb85d);
             garlandPaint.setAlpha(Math.round(18 * pulse * opacity));
@@ -649,10 +689,15 @@ public final class OriGramSnowEngine {
             garlandPaint.setColor(0xfffff3d0);
             garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
             canvas.drawCircle(x - dp(.35f), y + dp(.1f), dp(.65f), garlandPaint);
+            canvas.restoreToCount(bulbSave);
         }
-        if (host.isAttachedToWindow() && host.isShown()
+        if (!frozen && host.isAttachedToWindow() && host.isShown()
                 && host.getWindowVisibility() == View.VISIBLE && host.hasWindowFocus()) {
-            host.postInvalidateDelayed(33L);
+            Long scheduled = garlandInvalidations.get(host);
+            if (scheduled == null || now >= scheduled) {
+                garlandInvalidations.put(host, now + 33L);
+                host.postInvalidateDelayed(33L);
+            }
         }
     }
 
@@ -1805,15 +1850,21 @@ public final class OriGramSnowEngine {
     }
 
     public void drawOnChild(Canvas canvas, View parent, View child, float inset, float radius, int slot) {
+        drawOnChild(canvas, parent, child, inset, radius, slot, false);
+    }
+
+    public void drawOnChild(Canvas canvas, View parent, View child, float inset, float radius, int slot, boolean decorate) {
         if (child == null || child.getParent() != parent || child.getVisibility() != View.VISIBLE
                 || child.getAlpha() < .05f || child.getWidth() <= 0 || child.getHeight() <= 0) return;
         registerFallOccluder(child, child, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, radius, null);
-        if (!capsEnabled()) return;
+        if (!capsEnabled() && (!decorate || !garlandEnabled())) return;
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
-        drawOwnedCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha(), child, parent);
+        if (capsEnabled()) drawOwnedCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha(), child, parent);
+        if (decorate) drawGarland(canvas, parent, inset, inset, child.getWidth() - inset,
+                child.getAlpha(), 0f, false, null);
         canvas.restoreToCount(save);
     }
 

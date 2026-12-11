@@ -378,6 +378,8 @@ public class ProfileMusicView extends View {
             }
             OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
         }
+        OriGramSnowEngine.drawGarland(canvas, this, rect.left, rect.top - dp(3), rect.right,
+                alpha, 0f, true, null);
         // Both the glass and solid variants hide falling flakes.
         OriGramSnowEngine.registerFallOccluder(this, this, rect.left, rect.top, rect.right, rect.bottom,
                 rect.height() / 2f, rect.height() / 2f, null);
