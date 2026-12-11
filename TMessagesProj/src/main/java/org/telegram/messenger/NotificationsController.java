@@ -6004,14 +6004,125 @@ public class NotificationsController extends BaseController implements Notificat
         }
     }
 
+    // Choose a compact, justified row/column arrangement from the actual image ratios.
+    private static final class OriNotificationPhotoLayout {
+        final int width, height;
+        final Rect[] tiles;
+        final double score;
+
+        OriNotificationPhotoLayout(int width, int height, Rect[] tiles, double score) {
+            this.width = width;
+            this.height = height;
+            this.tiles = tiles;
+            this.score = score;
+        }
+    }
+
+    private static float oriNotificationPhotoRatio(File file, MessageObject photo) {
+        if (file != null) {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                return Math.max(.25f, Math.min(4f, bounds.outWidth / (float) bounds.outHeight));
+            }
+        }
+        // Keep the intended shape while the thumbnail is still downloading.
+        TLRPC.PhotoSize largest = null;
+        if (photo.photoThumbs != null) {
+            for (TLRPC.PhotoSize thumb : photo.photoThumbs) {
+                if (thumb != null && thumb.w > 0 && thumb.h > 0
+                        && (largest == null || Math.max(thumb.w, thumb.h) > Math.max(largest.w, largest.h))) {
+                    largest = thumb;
+                }
+            }
+        }
+        return largest == null ? 1f : Math.max(.25f, Math.min(4f, largest.w / (float) largest.h));
+    }
+
+    private static OriNotificationPhotoLayout oriNotificationLayoutCandidate(float[] ratios, int[] groups, boolean columns) {
+        final int width = 640, gap = 4;
+        double[] sums = new double[groups.length];
+        double inverseSum = 0;
+        int offset = 0;
+        for (int group = 0; group < groups.length; group++) {
+            for (int k = 0; k < groups[group]; k++) {
+                float ratio = ratios[offset++];
+                sums[group] += columns ? 1d / ratio : ratio;
+            }
+            inverseSum += 1d / sums[group];
+        }
+        double naturalRatio = columns ? inverseSum : 1d / inverseSum;
+        // Limit the whole bitmap rather than making every tile a fixed aspect ratio.
+        int height = Math.max(260, Math.min(540, (int) Math.round(width / naturalRatio)));
+        int along = columns ? height : width;
+        int across = columns ? width : height;
+        int availableAcross = across - gap * (groups.length - 1);
+        Rect[] tiles = new Rect[ratios.length];
+        double weightedAcross = 0, minArea = 1, totalFit = 0;
+        int crossStart = 0;
+        offset = 0;
+        for (int group = 0; group < groups.length; group++) {
+            int length = groups[group];
+            weightedAcross += 1d / sums[group];
+            int crossEnd = group == groups.length - 1 ? across
+                    : (int) Math.round(availableAcross * weightedAcross / inverseSum) + group * gap;
+            int availableAlong = along - gap * (length - 1);
+            double accumulated = 0;
+            int alongStart = 0;
+            for (int k = 0; k < length; k++) {
+                float ratio = ratios[offset];
+                accumulated += columns ? 1d / ratio : ratio;
+                int alongEnd = k == length - 1 ? along
+                        : (int) Math.round(availableAlong * accumulated / sums[group]) + k * gap;
+                Rect tile = columns ? new Rect(crossStart, alongStart, crossEnd, alongEnd)
+                        : new Rect(alongStart, crossStart, alongEnd, crossEnd);
+                tiles[offset++] = tile;
+                double area = tile.width() * (double) tile.height() / (width * (double) height);
+                double tileRatio = tile.width() / (double) Math.max(1, tile.height());
+                double fit = Math.min(tileRatio / ratio, ratio / tileRatio);
+                minArea = Math.min(minArea, area * fit);
+                totalFit += area * fit;
+                alongStart = alongEnd + gap;
+            }
+            crossStart = crossEnd + gap;
+        }
+        // Favor little wasted space, readable small tiles, and a shade-friendly aspect ratio.
+        double score = 2.8 * (1 - totalFit)
+                + .85 * Math.abs(Math.log((width / (double) height) / 1.65))
+                + 2.0 * Math.max(0, .85 / ratios.length - minArea);
+        return new OriNotificationPhotoLayout(width, height, tiles, score);
+    }
+
+    private static OriNotificationPhotoLayout oriChooseNotificationPhotoLayout(float[] ratios) {
+        int[][] partitions;
+        if (ratios.length == 2) {
+            partitions = new int[][]{{2}, {1, 1}};
+        } else if (ratios.length == 3) {
+            partitions = new int[][]{{3}, {1, 2}, {2, 1}, {1, 1, 1}};
+        } else {
+            partitions = new int[][]{{4}, {2, 2}, {1, 3}, {3, 1}, {1, 1, 2}, {2, 1, 1}, {1, 2, 1}, {1, 1, 1, 1}};
+        }
+        OriNotificationPhotoLayout best = null;
+        for (int[] groups : partitions) {
+            for (int orientation = 0; orientation < 2; orientation++) {
+                OriNotificationPhotoLayout candidate = oriNotificationLayoutCandidate(ratios, groups, orientation != 0);
+                if (best == null || candidate.score < best.score) {
+                    best = candidate;
+                }
+            }
+        }
+        return best;
+    }
+
     private Uri oriNotificationCollage(ArrayList<MessageObject> photos) {
         Bitmap collage = null;
         File output = null;
         try {
             final int count = Math.min(4, photos.size());
-            final int width = 640, height = count == 2 ? 300 : 360, gap = 6;
             File[] files = new File[count];
-            StringBuilder signature = new StringBuilder().append(currentAccount).append(':').append(photos.size());
+            float[] ratios = new float[count];
+            StringBuilder signature = new StringBuilder("layout2:").append(currentAccount).append(':').append(photos.size());
             boolean hasImage = false;
             for (int i = 0; i < count; i++) {
                 MessageObject photo = photos.get(i);
@@ -6025,8 +6136,9 @@ public class NotificationsController extends BaseController implements Notificat
                     file = null;
                 }
                 files[i] = file;
+                ratios[i] = oriNotificationPhotoRatio(file, photo);
                 hasImage |= file != null;
-                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId());
+                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(ratios[i]);
                 if (file != null) {
                     signature.append(':').append(file.getAbsolutePath()).append(':').append(file.length()).append(':').append(file.lastModified());
                 }
@@ -6042,18 +6154,15 @@ public class NotificationsController extends BaseController implements Notificat
             String key = java.util.UUID.nameUUIDFromBytes(signature.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
             output = new File(dir, key + ".jpg");
             if (!output.isFile() || output.length() == 0) {
-                collage = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                OriNotificationPhotoLayout layout = oriChooseNotificationPhotoLayout(ratios);
+                collage = Bitmap.createBitmap(layout.width, layout.height, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(collage);
                 canvas.drawColor(0xff202124);
                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                int halfW = (width - gap) / 2, halfH = (height - gap) / 2;
                 boolean drawn = false;
                 for (int i = 0; i < count; i++) {
-                    int left = i == 0 || (count == 4 && i == 2) ? 0 : halfW + gap;
-                    int top = (count == 3 && i == 2 || count == 4 && i >= 2) ? halfH + gap : 0;
-                    int right = left == 0 ? halfW : width;
-                    int bottom = count == 2 || count == 3 && i == 0 ? height : top == 0 ? halfH : height;
-                    Rect tile = new Rect(left, top, right, bottom);
+                    Rect tile = layout.tiles[i];
+                    int right = tile.right, bottom = tile.bottom;
                     paint.setColor(0xff3c4043);
                     canvas.drawRect(tile, paint);
                     Bitmap bitmap = null;
@@ -6073,10 +6182,18 @@ public class NotificationsController extends BaseController implements Notificat
                         if (bitmap != null) {
                             // Fit rather than crop so memes and screenshots keep all their text.
                             float scale = Math.min(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
+                            float fillScale = Math.max(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
+                            // Only crop tiny rounding/gap discrepancies (less than 2%).
+                            if (fillScale / scale <= 1.02f) {
+                                scale = fillScale;
+                            }
                             float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
                             android.graphics.RectF dest = new android.graphics.RectF(tile.exactCenterX() - w / 2, tile.exactCenterY() - h / 2,
                                     tile.exactCenterX() + w / 2, tile.exactCenterY() + h / 2);
+                            int saved = canvas.save();
+                            canvas.clipRect(tile);
                             canvas.drawBitmap(bitmap, null, dest, paint);
+                            canvas.restoreToCount(saved);
                             drawn = true;
                         } else {
                             paint.setColor(0xffaeb3b7);
@@ -6090,12 +6207,19 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                     }
                     if (i == count - 1 && photos.size() > count) {
+                        String extra = "+" + (photos.size() - count);
+                        float inset = Math.min(8, Math.min(tile.width(), tile.height()) * .08f);
+                        float textSize = Math.max(8, Math.min(30, Math.min(tile.height() * .28f, tile.width() / (extra.length() + 1f))));
+                        paint.setTextSize(textSize);
+                        float badgeWidth = Math.min(tile.width() - 2 * inset, paint.measureText(extra) + textSize * .7f);
+                        float badgeHeight = Math.min(tile.height() - 2 * inset, textSize * 1.45f);
+                        float badgeRight = right - inset, badgeBottom = bottom - inset;
+                        android.graphics.RectF badge = new android.graphics.RectF(badgeRight - badgeWidth, badgeBottom - badgeHeight, badgeRight, badgeBottom);
                         paint.setColor(0xb0000000);
-                        canvas.drawRoundRect(new android.graphics.RectF(right - 102, bottom - 58, right - 8, bottom - 8), 12, 12, paint);
+                        canvas.drawRoundRect(badge, textSize * .35f, textSize * .35f, paint);
                         paint.setColor(Color.WHITE);
                         paint.setTextAlign(Paint.Align.CENTER);
-                        paint.setTextSize(30);
-                        canvas.drawText("+" + (photos.size() - count), right - 55, bottom - 24, paint);
+                        canvas.drawText(extra, badge.centerX(), badge.centerY() - (paint.ascent() + paint.descent()) / 2, paint);
                     }
                 }
                 if (!drawn) {
