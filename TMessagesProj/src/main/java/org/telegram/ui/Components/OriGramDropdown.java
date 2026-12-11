@@ -39,6 +39,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private final TextView titleView, valueView;
     private final View arrow;
     private SimpleButtonMenuHost host;
+    private boolean accentForActiveAction, activeAction;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
@@ -72,7 +73,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path path = new Path();
             @Override protected void onDraw(Canvas canvas) {
-                paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
+                paint.setColor(Theme.getColor(activeAction ? Theme.key_featuredStickers_buttonText : Theme.key_featuredStickers_addButton, provider));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.7f));
                 paint.setStrokeCap(Paint.Cap.ROUND);
@@ -106,7 +107,14 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         return text;
     }
 
+    /** Only selectors with an explicit inactive option (index zero) opt in. */
+    public void setAccentForActiveAction(boolean enabled) {
+        accentForActiveAction = enabled;
+        refresh();
+    }
+
     private int surface() {
+        if (activeAction) return Theme.getColor(Theme.key_featuredStickers_addButton, provider);
         int color = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
         if (color == Theme.getColor(Theme.key_dialogBackground, provider)) {
             color = Theme.getColor(Theme.key_windowBackgroundGray, provider);
@@ -116,9 +124,12 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
 
     @Override public void updateColors() {
         setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface(),
-                Theme.getColor(Theme.key_listSelector, provider), 0xff000000));
-        titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
-        valueView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider));
+                Theme.getColor(activeAction ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider), 0xff000000));
+        int titleColor = Theme.getColor(activeAction ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText, provider);
+        titleView.setTextColor(titleColor);
+        valueView.setTextColor(activeAction
+                ? androidx.core.graphics.ColorUtils.blendARGB(titleColor, surface(), .18f)
+                : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider));
         arrow.invalidate();
     }
 
@@ -129,17 +140,23 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         keys.add(Theme.key_windowBackgroundWhiteBlackText);
         keys.add(Theme.key_windowBackgroundWhiteGrayText4);
         keys.add(Theme.key_featuredStickers_addButton);
+        keys.add(Theme.key_featuredStickers_addButtonPressed);
+        keys.add(Theme.key_featuredStickers_buttonText);
         keys.add(Theme.key_listSelector);
     }
 
     public void refresh() {
+        boolean active = false;
         StringBuilder value = new StringBuilder();
         for (int i = 0; i < choices.length; i++) {
             if (selected.test(i)) {
+                if (i != 0) active = true;
                 if (value.length() > 0) value.append(", ");
                 value.append(choices[i]);
             }
         }
+        boolean newActive = accentForActiveAction && active;
+        if (activeAction != newActive) { activeAction = newActive; updateColors(); }
         String text = value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
             valueView.setText(text);

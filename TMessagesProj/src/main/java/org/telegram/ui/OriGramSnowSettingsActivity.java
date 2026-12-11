@@ -799,11 +799,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             int icon = weatherControlIcon((String) view.getTag());
             if (icon != 0) {
                 if (view instanceof OriGramToggleButton) {
-                    org.telegram.ui.Components.OriGramInlineLabelIcon.apply((TextView) view, icon);
+                    ((OriGramToggleButton) view).setWeatherIcons(icon);
                 } else if (view instanceof OriGramCapsuleSlider) {
                     ((OriGramCapsuleSlider) view).setLabelIcon(icon);
                 } else if (view instanceof OriGramDropdown) {
-                    ((OriGramDropdown) view).setLabelIcon(icon);
+                    OriGramDropdown dropdown = (OriGramDropdown) view;
+                    dropdown.setLabelIcon(icon);
+                    String key = (String) view.getTag();
+                    if ("flood_shake_action".equals(key) || "flood_flip_action".equals(key)) {
+                        dropdown.setAccentForActiveAction(true);
+                    }
                 }
                 return;
             }
