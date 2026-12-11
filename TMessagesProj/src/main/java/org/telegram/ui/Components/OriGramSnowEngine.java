@@ -24,6 +24,91 @@ public final class OriGramSnowEngine {
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
     private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
     private static WeakReference<View> cameraOwner;
+    private static final java.util.WeakHashMap<org.telegram.messenger.ImageReceiver, AvatarCap> avatarCaps = new java.util.WeakHashMap<>();
+    private static final Paint avatarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private static boolean avatarInsideCapsule(View host) {
+        for (View v = host; v != null; ) {
+            if (v instanceof org.telegram.ui.Components.ChatAvatarContainer
+                    || v instanceof org.telegram.ui.ActionBar.ActionBar) return true;
+            for (Class<?> c = v.getClass(); c != null && c != View.class; c = c.getSuperclass()) {
+                final String n = c.getSimpleName();
+                if (n.equals("SimpleActionBar") || n.equals("OriSettingsMosaic")
+                        || n.equals("MenuOverlay") || n.equals("ItemOptions")
+                        || n.equals("ProfileActionsView") || n.equals("ProfileMusicView")
+                        || n.equals("ChatActivityEnterView") || n.equals("MainTabsLayout")) return true;
+            }
+            final android.view.ViewParent parent = v.getParent();
+            v = parent instanceof View ? (View) parent : null;
+        }
+        return false;
+    }
+
+    /** Draw a small cap on a verified peer avatar, not on arbitrary rounded media. */
+    public static void drawAvatarCap(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
+                                     View host, float left, float top, float width, float height,
+                                     float cornerRadius, float alpha) {
+        if (host == null || width < dp(20) || height < dp(20) || width > dp(180)
+                || Math.abs(width - height) > Math.min(width, height) * .12f
+                || cornerRadius < Math.min(width, height) * .19f
+                || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
+                || !host.isAttachedToWindow()) return;
+        watch(host);
+        if (!capsEnabled() || cameraActive() || alpha <= .01f || avatarInsideCapsule(host)) return;
+        AvatarCap cap = avatarCaps.get(receiver);
+        if (cap == null) {
+            cap = new AvatarCap();
+            avatarCaps.put(receiver, cap);
+        }
+        final float r = Math.min(cornerRadius, Math.min(width, height) / 2f);
+        cap.update(width, r);
+        final int save = canvas.save();
+        // Keep the cap visible even in avatar views with a tight top clip.
+        canvas.translate(left, Math.max(top, dp(2f)));
+        deformCap(canvas, width);
+        avatarPaint.setColor(0xffb7d4e5);
+        avatarPaint.setAlpha(Math.round(225 * Math.min(1f, alpha)));
+        canvas.drawPath(cap.base, avatarPaint);
+        avatarPaint.setColor(0xfff6fbff);
+        avatarPaint.setAlpha(Math.round(250 * Math.min(1f, alpha)));
+        canvas.drawPath(cap.snow, avatarPaint);
+        canvas.restoreToCount(save);
+    }
+
+    private static final class AvatarCap {
+        final Path base = new Path(), snow = new Path();
+        final float seed = ++nextCapSeed * 1.618f;
+        float width = -1, radius;
+        private float edge(float x, float w, float r) {
+            final float dx = Math.max(0f, r - Math.min(x, w - x));
+            return r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
+        }
+        void update(float w, float r) {
+            if (width == w && radius == r) return;
+            width = w;
+            radius = r;
+            final float start = w * .23f, end = w * .77f;
+            final float thickness = Math.min(dp(4.5f), w * .10f);
+            final float center = .47f + .08f * (float) Math.sin(seed);
+            for (int layer = 0; layer < 2; layer++) {
+                final Path p = layer == 0 ? base : snow;
+                p.rewind();
+                for (int i = 0; i <= 24; i++) {
+                    final float u = i / 24f, x = start + (end - start) * u;
+                    final float taper = (float) Math.sin(Math.PI * u);
+                    final float pile = .2f + .8f * mound(u, center, .36f);
+                    final float y = edge(x, w, r) - taper * thickness * pile;
+                    if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+                }
+                for (int i = 24; i >= 0; i--) {
+                    final float u = i / 24f, x = start + (end - start) * u;
+                    final float taper = (float) Math.sin(Math.PI * u);
+                    p.lineTo(x, edge(x, w, r) + taper * thickness * (layer == 0 ? .65f : .38f));
+                }
+                p.close();
+            }
+        }
+    }
 
     // One screen-space wind field. Touch observers never consume events.
     private static float windX, windY;
@@ -268,7 +353,7 @@ public final class OriGramSnowEngine {
                 x[i] = random.nextFloat();
                 y[i] = random.nextFloat();
                 speed[i] = dp(15 + random.nextFloat() * 32);
-                radius[i] = dp(i % 17 == 0 ? 2.2f + random.nextFloat() * .8f : .65f + random.nextFloat() * 1.15f);
+                radius[i] = dp(.65f + random.nextFloat() * 1.15f);
                 phase[i] = random.nextFloat() * 6.283f;
             }
         }
@@ -285,7 +370,7 @@ public final class OriGramSnowEngine {
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < count; i++) {
             // Small flakes catch more wind; the larger ones have more inertia.
-            final float response = i % 17 == 0 ? .43f : .65f + (i % 7) * .075f;
+            final float response = .65f + (i % 7) * .075f;
             x[i] += windX * response * dt / width;
             y[i] += (speed[i] + windY * response) * dt / heightRange;
             if (x[i] > 1.04f) x[i] = -.04f;
@@ -301,7 +386,7 @@ public final class OriGramSnowEngine {
             final float px = x[i] * width + drift;
             final float py = top + y[i] * heightRange;
             paint.setColor(light ? 0xff8db0ca : 0xfff0f8ff);
-            paint.setAlpha(i % 17 == 0 ? 155 : 55 + i * 37 % 100);
+            paint.setAlpha(55 + i * 37 % 100);
             canvas.drawCircle(px, py, radius[i], paint);
         }
     }

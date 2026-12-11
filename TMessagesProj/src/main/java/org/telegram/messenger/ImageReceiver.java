@@ -227,6 +227,11 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     private int currentAccount;
     private View parentView;
+    private boolean suppressOriGramAvatarSnow;
+
+    public void setSuppressOriGramAvatarSnow(boolean suppress) {
+        suppressOriGramAvatarSnow = suppress;
+    }
     private Runnable parentRunnable;
 
     private int param;
@@ -2107,6 +2112,13 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         }
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.restore();
+        }
+        if (result && isVisible && backgroundThreadDrawHolder == null && !suppressOriGramAvatarSnow
+                && (staticThumbDrawable instanceof AvatarDrawable
+                    || currentImageLocation != null && currentImageLocation.photoPeer != null
+                    || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
+            org.telegram.ui.Components.OriGramSnowEngine.drawAvatarCap(canvas, this, parentView,
+                    imageX, imageY, imageW, imageH, roundRadius[0], overrideAlpha);
         }
         if (result && isVisible && decorators != null) {
             for (int i = 0; i < decorators.size(); i++) {

@@ -270,6 +270,7 @@ public class AvatarsDrawable {
         for (int a = 0; a < 3; a++) {
             currentStates[a] = new DrawingState();
             currentStates[a].imageReceiver = new ImageReceiver(parent);
+            currentStates[a].imageReceiver.setSuppressOriGramAvatarSnow(true);
             currentStates[a].imageReceiver.setInvalidateAll(true);
             currentStates[a].imageReceiver.setRoundRadius(dp(12));
             currentStates[a].avatarDrawable = new AvatarDrawable();
@@ -277,6 +278,7 @@ public class AvatarsDrawable {
 
             animatingStates[a] = new DrawingState();
             animatingStates[a].imageReceiver = new ImageReceiver(parent);
+            animatingStates[a].imageReceiver.setSuppressOriGramAvatarSnow(true);
             animatingStates[a].imageReceiver.setInvalidateAll(true);
             animatingStates[a].imageReceiver.setRoundRadius(dp(12));
             animatingStates[a].avatarDrawable = new AvatarDrawable();
