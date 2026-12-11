@@ -19014,6 +19014,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return weatherOverlayDrawn && canDrawWeatherOverlay();
     }
 
+    public boolean hasOpaqueWeatherOverlay() {
+        return hasWeatherOverlay() && backgroundDrawable.getAlpha()>=255;
+    }
+
     private boolean weatherOverlayDrawn;
     private final Path weatherMediaPath = new Path(), weatherViewerPath = new Path();
     private final int[] weatherContainerLocation = new int[2], weatherWindowLocation = new int[2];
@@ -24356,7 +24360,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 weatherOverlayDrawn = weatherActive;
                 org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
             }
-            org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, weatherActive);
+            int weatherAlpha=weatherActive?backgroundDrawable.getAlpha():255;
+            if(weatherActive && weatherAlpha<255){
+                int save=canvas.saveLayerAlpha(0,0,getWidth(),getHeight(),weatherAlpha);
+                org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas,this,true);
+                canvas.restoreToCount(save);
+                org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
+            }else org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas,this,weatherActive);
         }
     }
 }

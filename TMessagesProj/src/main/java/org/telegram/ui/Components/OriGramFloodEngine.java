@@ -40,6 +40,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private int glassCount;
     private float glassCredit, glassGravity = 1f;
     private java.lang.ref.WeakReference<View> waterHost;
+    private final android.graphics.Point waterScreen = new android.graphics.Point();
+    private final int[] hostOrigin = new int[2];
+    private long waterFrameSerial = Long.MIN_VALUE;
     private final Random random = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path water = new Path(), rim = new Path();
@@ -429,10 +432,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
     // in the same frame. Only collide against a fresh plane from the same host.
     static boolean snowInWater(View host, float x, float y) {
         OriGramFloodEngine e = INSTANCE;
-        if (host == null || e.waterHost == null || e.waterHost.get() != host
-                || !e.surfaceReady || e.level <= .001f || SystemClock.uptimeMillis() - e.lastFrame > 200L
-                || x < 0f || x > e.lastW || y < e.lastTop || y > e.lastTop + e.lastH) return false;
-        return e.projection(x, y - e.lastTop) >= e.lastPlane;
+        if (!e.stormWaterReady(host)) return false;
+        host.getLocationOnScreen(e.hostOrigin);
+        x+=e.hostOrigin[0]; y+=e.hostOrigin[1];
+        if(x<0f||x>e.lastW||y<0f||y>e.lastH||frozenAtScreen(x,y))return false;
+        return e.projection(x,y)>=e.lastPlane+e.waveOffset(x*e.ny-y*e.nx,e.lastWave);
     }
 
     // Query the same wavy surface that is drawn, in the current host's
@@ -440,7 +444,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static boolean leafSurface(View host, float x, float y, float[] out) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host)) return false;
-        float localY = y - e.lastTop;
+        host.getLocationOnScreen(e.hostOrigin);
+        x+=e.hostOrigin[0];
+        float localY = y + e.hostOrigin[1];
         float along = x * e.ny - localY * e.nx;
         float wave = e.waveOffset(along, e.lastWave);
         out[0] = e.projection(x, localY) - e.lastPlane - wave;
@@ -481,13 +487,14 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     private boolean stormWaterReady(View host) {
-        return host != null && waterHost != null && waterHost.get() == host
-                && surfaceReady && level > .001f && SystemClock.uptimeMillis() - lastFrame <= 200L;
+        return host != null && surfaceReady && level > .001f && SystemClock.uptimeMillis() - lastFrame <= 200L;
     }
 
     static float stormIntersection(View host, float x0, float y0, float x1, float y1) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host) || e.level >= .999f) return -1f;
+        host.getLocationOnScreen(e.hostOrigin);
+        x0+=e.hostOrigin[0];x1+=e.hostOrigin[0];y0+=e.hostOrigin[1];y1+=e.hostOrigin[1];
         float previous = e.stormDepth(x0,y0);
         for(int i=1;i<=12;i++){
             float t=i/12f, x=x0+(x1-x0)*t, y=y0+(y1-y0)*t;
@@ -515,7 +522,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static void stormImpact(View host, float x, float y, float strength) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host) || e.level >= .999f || strength <= 0f) return;
-        float localY = y - e.lastTop;
+        host.getLocationOnScreen(e.hostOrigin);
+        x+=e.hostOrigin[0];
+        float localY = y + e.hostOrigin[1];
         float along = x * e.ny - localY * e.nx;
         strength = Math.min(1f, Math.max(.18f,strength) * (.8f + .2f*Math.min(1f,e.level*4f)));
         e.addRipple(along, AndroidUtilities.dpf2(16f + 30f * strength));
@@ -548,11 +557,12 @@ public final class OriGramFloodEngine implements SensorEventListener {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host)) return;
         int save = canvas.save();
-        canvas.translate(0f, e.lastTop);
+        host.getLocationOnScreen(e.hostOrigin);
+        canvas.translate(-e.hostOrigin[0],-e.hostOrigin[1]);
         if (e.level < 1f) canvas.clipPath(e.water);
         if (e.frozenCount > 0) canvas.clipPath(e.frozenMask, android.graphics.Region.Op.DIFFERENCE);
-        canvas.translate(0f, -e.lastTop);
-        canvas.drawRect(0f, e.lastTop, e.lastW, e.lastTop + e.lastH, lightPaint);
+        canvas.translate(e.hostOrigin[0],e.hostOrigin[1]);
+        canvas.drawRect(0f,0f,host.getWidth(),host.getHeight(),lightPaint);
         canvas.restoreToCount(save);
     }
 
@@ -560,7 +570,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (!snowInWater(host, x, y)) return;
         OriGramFloodEngine e = INSTANCE;
         if (e.level < .999f) {
-            e.addRipple(x * e.ny - (y - e.lastTop) * e.nx, AndroidUtilities.dpf2(.7f));
+            host.getLocationOnScreen(e.hostOrigin);
+            e.addRipple((x+e.hostOrigin[0])*e.ny-(y+e.hostOrigin[1])*e.nx,AndroidUtilities.dpf2(.7f));
         }
         // Snow adds only a tiny amount and obeys the user's accumulation
         // switch and fill limit, even if rain itself is disabled.
@@ -637,7 +648,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static void onOverlayTouch(View host, MotionEvent event) {
         OriGramLeafEngine.touch(host, event);
         OriGramFogEngine.touch(host, event);
-        if (INSTANCE.waterHost != null && INSTANCE.waterHost.get() == host) INSTANCE.observeTouch(event);
+        if (INSTANCE.surfaceReady) INSTANCE.observeTouch(event);
     }
 
     static void ensureLeafSensor(View host) { INSTANCE.start(host); }
@@ -673,6 +684,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         pendingSplash = 0;
         angleVelocity = 0f;
         lastFrame = lastSensorTime = 0L;
+        waterFrameSerial=Long.MIN_VALUE;
         targetX = 0f;
         targetY = 1f;
     }
@@ -750,7 +762,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (!surfaceReady || level <= .001f || event.getPointerCount() != 1
                 || SystemClock.uptimeMillis() - lastFrame > 200L) return;
         if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
-        float x = event.getX(), y = event.getY() - lastTop;
+        float x = event.getRawX(), y = event.getRawY();
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
             if(tapDuck(x,y)){touchActive=false;return;}
@@ -864,7 +876,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 splashAge[i] = 10f;
                 continue;
             }
-            if (level > .001f && splashAge[i] > .09f && projection(x, y) >= plane) {
+            if (dt>0f && level > .001f && splashAge[i] > .09f && projection(x, y) >= plane) {
                 addRipple(x * tx + y * ty, AndroidUtilities.dp(4));
                 splashAge[i] = 10f;
                 continue;
@@ -1060,12 +1072,15 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     private void render(Canvas canvas, View host, float top, float bottom) {
-        final float w = host.getWidth(), h = bottom - top;
-        if (w <= 0f || h <= 0f) return;
+        OriGramSnowEngine.weatherScreenSize(host,waterScreen);
+        final float w = waterScreen.x, h = waterScreen.y;
+        if (w <= 0f || h <= 0f || bottom<=top) return;
         start(host);
         final long now = SystemClock.uptimeMillis();
-        float dt = lastFrame == 0L ? 0f : Math.min(.05f, (now - lastFrame) / 1000f);
-        lastFrame = now;
+        long serial=OriGramSnowEngine.weatherFrameSerial();
+        boolean advance=waterFrameSerial!=serial || lastFrame==0L;
+        float dt = !advance || lastFrame==0L ? 0f : Math.min(.05f,Math.max(0L,now-lastFrame)/1000f);
+        if(advance){lastFrame=now;waterFrameSerial=serial;}
         if (lastSensorTime != 0 && now - lastSensorTime > 1000) {
             targetX = 0f; targetY = 1f; glassGravity = 1f;
         }
@@ -1096,7 +1111,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             lastW = w; lastH = h;
             touchActive = false;
         }
-        if (waterHost == null || waterHost.get() != host) touchActive = false;
+        // Window handoffs do not reset the shared gesture or particle state.
         // Damped angular spring: liquid overshoots, then settles instead of snapping.
         float angle = (float) Math.atan2(ny, nx);
         float target = (float) Math.atan2(targetY, targetX);
@@ -1130,32 +1145,34 @@ public final class OriGramFloodEngine implements SensorEventListener {
             notifyState();
         }
         time += dt;
-        host.getLocationOnScreen(iceLocation);
+        iceLocation[0]=iceLocation[1]=0;
         float preliminaryPlane = waterPlane(w, h);
         int oldFrozen = frozenCount;
-        freezeWater(dt, w, h, top, preliminaryPlane);
+        if(advance)freezeWater(dt,w,h,0f,preliminaryPlane);
         final boolean full = level >= 1f;
         final float plane = full ? Math.min(0f, nx * w) + Math.min(0f, ny * h) - AndroidUtilities.dp(80)
                 : oldFrozen == frozenCount ? preliminaryPlane : waterPlane(w, h);
         lastPlane = plane;
-        lastTop = top;
+        lastTop = 0f;
         if (waterHost == null || waterHost.get() != host) waterHost = new java.lang.ref.WeakReference<>(host);
         surfaceReady = true;
         final float tx = ny, ty = -nx;
-        emitSplashes(plane, tx, ty, w, h);
+        if(advance)emitSplashes(plane,tx,ty,w,h);
         final float span = (float) Math.hypot(w, h) + AndroidUtilities.dp(20);
         for (int i = 0; i < rippleAge.length; i++) rippleAge[i] += dt;
         final int save = canvas.save();
-        canvas.translate(0f, top);
-        canvas.clipRect(0f, 0f, w, h);
+        canvas.clipRect(0f,top,host.getWidth(),bottom);
+        host.getLocationOnScreen(hostOrigin);
+        canvas.translate(-hostOrigin[0],-hostOrigin[1]);
+        canvas.clipRect(0f,0f,w,h);
 
         final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
         lastWave = wave;
-        updateGlass(dt, w, h, plane, wave, draining);
+        if(advance)updateGlass(dt,w,h,plane,wave,draining);
         if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && (level > .015f || glassCount > 0) && canvas.isHardwareAccelerated()) {
             float opticalPlane = level > .015f ? plane : Math.max(0f, nx * w) + Math.max(0f, ny * h) + AndroidUtilities.dp(100);
-            OriGramFloodRefraction.apply(host, nx, ny, opticalPlane, top, time, wave, agitation, glassLenses, glassCount);
-        } else {
+            OriGramFloodRefraction.apply(host,nx,ny,opticalPlane,0f,time,wave,agitation,glassLenses,glassCount);
+        } else if (!OriGramSnowEngine.allowRainRefraction() || !getOption(3) || (level<=.015f&&glassCount==0)) {
             OriGramFloodRefraction.clear();
         }
 
@@ -1209,15 +1226,15 @@ public final class OriGramFloodEngine implements SensorEventListener {
             dropY[i] += dropSpeed[i] * dt;
             final float x = dropX[i], y = dropY[i];
             boolean inside = x >= 0f && x <= w && y >= 0f && y <= h;
-            if (level > .001f && inside && projection(x, y) >= plane) {
+            if (dt>0f && level > .001f && inside && projection(x, y) >= plane) {
                 if (projection(oldX, oldY) < plane) {
                     addRipple(x * tx + y * ty, AndroidUtilities.dp(2.2f));
                 }
                 resetDrop(i, w, h, false);
-            } else if (y > h + dropLength[i] || x < -AndroidUtilities.dp(30) || x > w + AndroidUtilities.dp(30)) {
+            } else if (dt>0f && (y > h + dropLength[i] || x < -AndroidUtilities.dp(30) || x > w + AndroidUtilities.dp(30))) {
                 resetDrop(i, w, h, false);
             } else {
-                float lit = OriGramStormEngine.lightAt(x + iceLocation[0], y + top + iceLocation[1]);
+                float lit = OriGramStormEngine.lightAt(x,y);
                 paint.setColor(OriGramStormEngine.litColor(0x889edaff, lit));
                 paint.setAlpha(Math.min(255, Math.round(136f + 110f*lit)));
                 canvas.drawLine(x, y, x - wind * dropLength[i] / dropSpeed[i], y - dropLength[i], paint);

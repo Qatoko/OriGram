@@ -130,6 +130,7 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, Long> fallHosts = new java.util.WeakHashMap<>();
     private static boolean fallFramePosted;
     private static long nextFallFrameNanos, fallFrameSerial, lastWeatherHostAt;
+    static long weatherFrameSerial(){return fallFrameSerial;}
     private static final Choreographer.FrameCallback FALL_FRAME = OriGramSnowEngine::onFallFrame;
 
     private static void registerFallHost(View host) {
@@ -1071,7 +1072,7 @@ public final class OriGramSnowEngine {
             float y = fogPanelOrigin[1] - fogHostOrigin[1];
             float left = x + horizontalPadding, right = x + panel.getWidth() - horizontalPadding;
             float panelTop = y + topPadding, panelBottom = y + panel.getHeight();
-            if (right <= left || panelBottom <= panelTop) return false;
+            if (right <= left || panelBottom <= panelTop) {canvas.clipRect(0,0,0,0);return false;}
             fogPanelPath.rewind();
             float r = dp(12);
             fogPanelRect.set(left, panelTop, right, panelBottom);
@@ -1128,6 +1129,7 @@ public final class OriGramSnowEngine {
     private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom,
                                          View fogPanel, int horizontalPadding, int topPadding) {
         int save = canvas.save();
+        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
         clipContent(canvas,host,RAIN);
         OriGramFloodEngine.draw(canvas,host,top,bottom);
         clipContent(canvas,host,STORM);
@@ -1136,10 +1138,12 @@ public final class OriGramSnowEngine {
         drawLeafLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding, true);
         drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
         save = canvas.save();
+        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
         clipContent(canvas,host,FROST);
         OriGramFrostEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
         save = canvas.save();
+        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
         clipContent(canvas,host,STORM);
         OriGramStormEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
@@ -1164,15 +1168,9 @@ public final class OriGramSnowEngine {
         registerFallHost(host);
         drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
         if (fallEnabled()) drawSnowLayer(canvas, host, background, top, bottom, true);
-        if (topWeatherSheet() == null) {
-            drawOtherWeather(canvas, host, top, bottom);
-        } else {
-            OriGramFloodEngine.drawRefractionBehind(host);
-            // Keep the original leaf layer alive throughout the window handoff.
-            // The sheet adds the same field only over its own visible surface.
-            drawLeafLayer(canvas, host, top, bottom, null, 0, 0, false);
-            drawFogLayer(canvas, host, top, bottom, null, 0, 0);
-        }
+        // Never remove the background weather just because a sheet starts drawing.
+        // The sheet paints only over its own surface, from the same world.
+        drawOtherWeather(canvas,host,top,bottom);
     }
 
     public static void drawSheetWeather(Canvas canvas, View host, boolean active,
@@ -1187,15 +1185,11 @@ public final class OriGramSnowEngine {
             return;
         }
         registerWeatherSheet(host);
-        if (topWeatherSheet() != host) {
-            registerFallHost(host);
-            OriGramFloodEngine.drawRefractionBehind(host);
-            drawLeafLayer(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding, false);
-            drawFogLayer(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
-            return;
-        }
         registerFallHost(host);
-        drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        if(topWeatherSheet()==host)OriGramStormEngine.prepare(host,0,host.getHeight());
+        int stormSave=canvas.save();
+        if(clipWeatherPanel(canvas,host,panel,horizontalPadding,topPadding))drawStormBackground(canvas,host,0,host.getHeight(),false);
+        canvas.restoreToCount(stormSave);
         drawOtherWeather(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
     }
 

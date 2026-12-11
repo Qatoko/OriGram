@@ -63,12 +63,10 @@ final class OriGramFloodRefraction {
 
     static void apply(View view, float nx, float ny, float plane, float top,
                       float time, float wave, float agitation, float[] drops, int count) {
-        if (!supported() || failed || !valid(view)) {
-            clearForHost(view);
-            return;
-        }
+        if (!supported() || failed) return;
+        if (!valid(view)) return;
         hosts.put(view, Boolean.TRUE);
-        view.getLocationOnScreen(sourcePosition);
+        sourcePosition[0]=sourcePosition[1]=0;
         normalX = nx;
         normalY = ny;
         surfacePlane = plane;
@@ -84,8 +82,10 @@ final class OriGramFloodRefraction {
         while (it.hasNext()) {
             View host = it.next().getKey();
             if (!valid(host)) {
-                if (host != null) Api33.clear(host);
-                it.remove();
+                if (host == null || !host.isAttachedToWindow()) {
+                    if (host != null) Api33.clear(host);
+                    it.remove();
+                }
             } else {
                 if (!update(host, now)) {
                     // A shader failure clears all hosts. Do not reuse the iterator.
