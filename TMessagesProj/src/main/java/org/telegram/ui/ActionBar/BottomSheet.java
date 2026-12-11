@@ -310,7 +310,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     /** Opt-in motion between the static card and the live chat. */
     public void beginOriGramPreviewMorph(RectF anchor, boolean opening) {
         oriGramPreviewAnchor.set(anchor);
-        oriGramPreviewDragOffset = opening || containerView == null ? 0f : containerView.getTranslationY();
+        oriGramPreviewDragOffset = 0f;
         oriGramPreviewMorph = opening ? 0f : 1f;
         syncOriGramPreviewPosition();
     }
@@ -328,7 +328,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         float p = oriGramPreviewMorph;
         if (oriGramPreviewAnchor.isEmpty() || p >= 1f || preview.getWidth() <= 0 || preview.getHeight() <= 0) {
             preview.setTranslationX(0f);
-            preview.setTranslationY(containerView.getTranslationY());
+            preview.setTranslationY(0f);
             preview.setScaleX(1f);
             preview.setScaleY(1f);
             preview.setAlpha(1f);
@@ -1089,7 +1089,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         availableHeight - AndroidUtilities.statusBarHeight - dp(210)));
                 preview.measure(MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
-                reserve = preview.getMeasuredHeight() + AndroidUtilities.statusBarHeight + dp(12);
+                reserve = preview.getMeasuredHeight() + Math.max(AndroidUtilities.statusBarHeight,
+                        lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop()) + dp(14);
             }
             containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight - reserve), MeasureSpec.AT_MOST));
         }
@@ -1151,8 +1152,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
                     int pw = preview.getMeasuredWidth(), ph = preview.getMeasuredHeight();
                     int pl = l + (containerView.getMeasuredWidth() - pw) / 2;
-                    int pb = t + backgroundPaddingTop - dp(8);
-                    preview.layout(pl, pb - ph, pl + pw, pb);
+                    int pt = Math.max(AndroidUtilities.statusBarHeight, lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop()) + dp(6);
+                    preview.layout(pl, pt, pl + pw, pt + ph);
                     syncOriGramPreviewPosition();
                     org.telegram.ui.Components.OriGramSnowEngine.setSettingsPreviewPanel(containerView);
                 }
@@ -1298,12 +1299,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     canvas.drawRect(0, containerView.getTranslationY(), containerView.getLeft() + backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
                 if (containerView.getY() + containerView.getMeasuredHeight() < getMeasuredHeight()) {
-                    backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
+                    backgroundPaint.setColor(oriGramWeatherPreview != null ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                     canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
             } else {
                 if ((getMeasuredHeight() - containerView.getY() - containerView.getMeasuredHeight()) > dp(48)) {
-                    backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
+                    backgroundPaint.setColor(oriGramWeatherPreview != null ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                     canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
             }
@@ -1336,7 +1337,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             }
             super.onDraw(canvas);
             if (drawNavigationBar && lastInsets != null && keyboardHeight != 0) {
-                backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
+                backgroundPaint.setColor(oriGramWeatherPreview != null ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                 canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, getMeasuredHeight() - keyboardHeight - (drawNavigationBar ? getBottomInset() : 0), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() - (drawNavigationBar ? getBottomInset() : 0), backgroundPaint);
             }
             onContainerDraw(canvas);

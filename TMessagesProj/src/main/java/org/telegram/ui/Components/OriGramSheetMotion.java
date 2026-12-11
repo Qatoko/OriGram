@@ -179,7 +179,7 @@ public final class OriGramSheetMotion {
         }
     }
 
-    public static final class AnimatedScrollView extends ScrollView {
+    public static class AnimatedScrollView extends ScrollView {
         private final HeightMotion heightMotion = new HeightMotion();
         public AnimatedScrollView(Context context) { super(context); }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
