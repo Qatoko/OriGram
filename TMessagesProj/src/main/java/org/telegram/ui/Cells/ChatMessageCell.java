@@ -19262,6 +19262,53 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return isSideMenuEnabled && (currentMessageObject != null && !currentMessageObject.isOutOwner()) && (currentPosition == null) && !isCompactLayout();
     }
 
+    /**
+     * Upper visible body edge for snow: left, top, right, top-left and top-right radius.
+     * MessageDrawable has inner padding and, for text bubbles, a separate tail inset.
+     * Media at the top uses the ImageReceiver's actual per-corner radius.
+     */
+    public boolean getOriGramSnowTopEdge(float[] edge) {
+        if (currentMessageObject == null || !wasLayout) return false;
+        final float left = getBackgroundDrawableLeft();
+        final float right = getBackgroundDrawableRight();
+        final float top = getBackgroundDrawableTop();
+        final float bottom = getBackgroundDrawableBottom();
+        final boolean compact = isCompactLayout();
+        final boolean groupedMedia = currentMessagesGroup != null && !currentMessagesGroup.isDocuments;
+        final float imageLeft = photoImage.getImageX(), imageTop = photoImage.getImageY();
+        final float imageRight = imageLeft + photoImage.getImageWidth();
+        final boolean mediaAtTop = photoImage.getImageHeight() > dp(12)
+                && imageRight - imageLeft >= dp(24)
+                && Math.abs(imageTop - top) <= dp(6)
+                && (groupedMedia || compact || Math.abs(imageLeft - left) <= dp(12)
+                && Math.abs(imageRight - right) <= dp(12));
+        if (mediaAtTop) {
+            final int[] radii = photoImage.getRoundRadius();
+            if (radii == null || radii.length < 2) return false;
+            edge[0] = imageLeft;
+            edge[1] = imageTop;
+            edge[2] = imageRight;
+            edge[3] = radii[0];
+            edge[4] = radii[1];
+            return true;
+        }
+        if (!drawBackground || compact && !currentMessageObject.isOutOwner()) return false;
+        final boolean out = currentMessageObject.isOutOwner();
+        final boolean forceMediaByGroup = currentPosition != null && currentMessagesGroup != null
+                && currentMessagesGroup.isDocuments && (currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) == 0;
+        final boolean media = mediaBackground || drawPinnedBottom || forceMediaByGroup;
+        final float bodyLeft = left + dp(out || media ? 2 : 8);
+        final float bodyRight = right - dp(!out || media ? 2 : 8);
+        final float radius = Math.max(0f, Math.min(dp(SharedConfig.bubbleRadius), (bottom - top - dp(2)) / 2f));
+        final float nearRadius = Math.min(radius, dp(Math.min(6, SharedConfig.bubbleRadius)));
+        edge[0] = bodyLeft;
+        edge[1] = top + dp(2);
+        edge[2] = bodyRight;
+        edge[3] = !out && drawPinnedTop ? nearRadius : radius;
+        edge[4] = out && drawPinnedTop ? nearRadius : radius;
+        return bodyRight > bodyLeft;
+    }
+
     public int getBackgroundDrawableLeft() {
         MessageObject messageObject = getMessageObject();
         if (messageObject != null && messageObject.isOutOwner()) {

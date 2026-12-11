@@ -5767,6 +5767,9 @@ public class ChatActivity extends BaseFragment implements
                 canvas.restore();
             }
 
+            private final float[] oriGramSnowEdge = new float[5];
+            private final float[] oriGramSnowMemberEdge = new float[5];
+
             private void drawOriGramPostSnow(Canvas canvas) {
                 final boolean channelPost = currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup;
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);
@@ -5789,9 +5792,12 @@ public class ChatActivity extends BaseFragment implements
                     // The native adapter already decides whether this bubble joins the previous one.
                     // Reuse it instead of inferring the run from only the visible children.
                     if (!channelPost && cell.isPinnedTop()) continue;
-                    float left = cell.getX() + cell.getBackgroundDrawableLeft();
-                    float right = cell.getX() + cell.getBackgroundDrawableRight();
-                    float top = cell.getY() + cell.getPaddingTop() + cell.getBackgroundDrawableTop();
+                    if (!cell.getOriGramSnowTopEdge(oriGramSnowEdge)) continue;
+                    float left = cell.getX() + oriGramSnowEdge[0];
+                    float right = cell.getX() + oriGramSnowEdge[2];
+                    float top = cell.getY() + cell.getPaddingTop() + oriGramSnowEdge[1];
+                    float leftRadius = oriGramSnowEdge[3];
+                    float rightRadius = oriGramSnowEdge[4];
                     long seed = ((long) message.getId() << 32) ^ message.getDialogId();
                     if (group != null) {
                         // Only the top-left member owns the complete outer top edge.
@@ -5806,9 +5812,21 @@ public class ChatActivity extends BaseFragment implements
                             final MessageObject.GroupedMessagePosition p = member.getCurrentPosition();
                             if (member.getCurrentMessagesGroup() != group || p == null
                                     || (p.flags & MessageObject.POSITION_FLAG_TOP) == 0) continue;
-                            left = Math.min(left, member.getX() + member.getBackgroundDrawableLeft());
-                            right = Math.max(right, member.getX() + member.getBackgroundDrawableRight());
-                            top = Math.min(top, member.getY() + member.getPaddingTop() + member.getBackgroundDrawableTop());
+                            if (!member.getOriGramSnowTopEdge(oriGramSnowMemberEdge)) continue;
+                            final float memberLeft = member.getX() + oriGramSnowMemberEdge[0];
+                            final float memberRight = member.getX() + oriGramSnowMemberEdge[2];
+                            final float memberTop = member.getY() + member.getPaddingTop() + oriGramSnowMemberEdge[1];
+                            // Only merge members sharing the actual top edge (not staggered tiles).
+                            if (Math.abs(memberTop - top) > dp(2)) continue;
+                            if (memberLeft < left) {
+                                left = memberLeft;
+                                leftRadius = oriGramSnowMemberEdge[3];
+                            }
+                            if (memberRight > right) {
+                                right = memberRight;
+                                rightRadius = oriGramSnowMemberEdge[4];
+                            }
+                            top = Math.min(top, memberTop);
                         }
                     }
                     final int capSave = canvas.save();
@@ -5817,7 +5835,7 @@ public class ChatActivity extends BaseFragment implements
                                 cell.getX() + cell.getPivotX(), cell.getY() + cell.getPivotY());
                     }
                     org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
-                            left, top + dp(1), right, dp(SharedConfig.bubbleRadius), cell.getAlpha());
+                            left, top, right, leftRadius, rightRadius, cell.getAlpha());
                     canvas.restoreToCount(capSave);
                 }
                 canvas.restoreToCount(save);

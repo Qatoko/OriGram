@@ -1526,7 +1526,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 mainContainerDispatchDraw(canvas);
                 // Separate dialog windows no longer paint flakes over their sheet.
                 // Attached sheets share the activity snowfall, so mask their moving body.
-                if (containerView != null && !(BottomSheet.this instanceof org.telegram.ui.Components.ChatAttachAlert)) {
+                if (containerView != null) {
                     if (containerView.getVisibility() == View.VISIBLE && attachedFragment != null) {
                         org.telegram.ui.Components.OriGramSnowEngine.registerSheetFallOccluder(containerView,
                                 backgroundPaddingLeft, backgroundPaddingTop, containerView.getWidth() - backgroundPaddingLeft,
