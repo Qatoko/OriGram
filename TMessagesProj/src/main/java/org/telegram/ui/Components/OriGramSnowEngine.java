@@ -1141,14 +1141,20 @@ public final class OriGramSnowEngine {
 
     public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,
                                       float bottom, float radius, float alpha) {
-        watch(host);
+        drawSurfaceCap(canvas, host, host, left, top, right, bottom, radius, alpha);
+    }
+
+    /** The owner supplies local hit bounds; the drawing ancestor owns invalidation. */
+    public static void drawSurfaceCap(Canvas canvas, View host, View invalidator, float left, float top,
+                                      float right, float bottom, float radius, float alpha) {
+        watch(invalidator);
         if (!capsEnabled() || cameraActive() || alpha <= 0f) return;
         OriGramSnowEngine engine = surfaces.get(host);
         if (engine == null) {
             engine = new OriGramSnowEngine();
             surfaces.put(host, engine);
         }
-        engine.drawOwnedCap(canvas, 0, left, top, right, bottom, radius, alpha, host, host);
+        engine.drawOwnedCap(canvas, 0, left, top, right, bottom, radius, alpha, host, invalidator);
     }
 
     private static float dp(float value) { return AndroidUtilities.dpf2(value); }
@@ -1320,6 +1326,15 @@ public final class OriGramSnowEngine {
         private long shape;
         private boolean custom;
         private final float seed = ++nextCapSeed * 1.618f;
+
+        /** A single cap moves between the collapsed button and the menu overlay. */
+        public void drawMoving(Canvas canvas, View owner, android.graphics.RectF body, float leftRadius,
+                               float rightRadius, float alpha) {
+            if (owner != null && local.owner != null && local.owner.get() != owner) {
+                local.owner = new WeakReference<>(owner);
+            }
+            draw(canvas, owner, body, leftRadius, rightRadius, null, 0L, alpha);
+        }
 
         public void draw(Canvas canvas, View owner, android.graphics.RectF body, float leftRadius,
                          float rightRadius, Path contour, long shapeKey, float alpha) {

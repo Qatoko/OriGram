@@ -3092,9 +3092,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) continue;
                 snowBounds.set(0, 0, group.getWidth(), group.getHeight());
                 offsetDescendantRectToMyCoords(group, snowBounds);
-                org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, group,
-                        snowBounds.left, snowBounds.top, snowBounds.right, snowBounds.bottom,
-                        dp(19), group.getAlpha());
+                final int snowSave = canvas.save();
+                canvas.translate(snowBounds.left, snowBounds.top);
+                org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, group, this,
+                        0, 0, group.getWidth(), group.getHeight(), dp(19), group.getAlpha());
+                canvas.restoreToCount(snowSave);
             }
         }
 

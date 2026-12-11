@@ -148,16 +148,27 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         invalidate();
     }
 
-    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap opaqueSnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap leftSnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap titleSnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap menuSnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap searchSnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
 
-    private void drawOpaqueButton(Canvas canvas, RectF bounds, float alpha) {
+    org.telegram.ui.Components.OriGramSnowEngine.ContourCap getOpaqueMenuSnowCap(ActionBarMenuItem item) {
+        if (item == null) return persistentTitleBackground ? titleSnowCap : null;
+        if (!opaqueButtonBackgrounds) return null;
+        if (item == leftGlassAnchor) return leftSnowCap;
+        return item.getParent() == menu ? menuSnowCap : null;
+    }
+
+    private void drawOpaqueButton(Canvas canvas, RectF bounds, float alpha,
+                                  org.telegram.ui.Components.OriGramSnowEngine.ContourCap cap, boolean inOverlay) {
         if (alpha <= 0f || bounds.isEmpty()) return;
         opaqueButtonPaint.setColor((opaqueButtonColor != null ? opaqueButtonColor
             : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) | 0xFF000000);
         opaqueButtonPaint.setAlpha(Math.max(0, Math.min(255, Math.round(alpha * 255f))));
         float radius = bounds.height() / 2f;
         canvas.drawRoundRect(bounds, radius, radius, opaqueButtonPaint);
-        opaqueSnowCap.draw(canvas, this, bounds, radius, radius, null, 0L, alpha);
+        if (!inOverlay) cap.drawMoving(canvas, this, bounds, radius, radius, alpha);
     }
 
     /** A left-side action with the same morphing menu overlay as native menu items. */
@@ -617,7 +628,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             glassBack.setAlpha(getGlassAlphaUnderMenu(isLeftAnchorInOverlay(), (int) (255 * leftGlassButton.getAlpha() * sheetGlass)));
             if (opaqueButtonBackgrounds) {
                 opaqueButtonRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
-                drawOpaqueButton(canvas, opaqueButtonRect, leftGlassButton.getAlpha() * sheetGlass);
+                drawOpaqueButton(canvas, opaqueButtonRect, glassBack.getAlpha() / 255f, leftSnowCap, isLeftAnchorInOverlay());
             } else glassBack.draw(canvas);
         }
 
@@ -656,7 +667,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 glassTitle.setBounds((int) titlePillRect.left - p, (int) titlePillRect.top - p, (int) titlePillRect.right + p, (int) titlePillRect.bottom + p);
                 glassTitle.setAlpha(getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)));
                 if (persistentTitleBackground) {
-                    drawOpaqueButton(canvas, titlePillRect, getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)) / 255f);
+                    drawOpaqueButton(canvas, titlePillRect, getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)) / 255f, titleSnowCap, isTitleInOverlay());
                 } else {
                     glassTitle.draw(canvas);
                 }
@@ -675,7 +686,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 }
                 glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
                 glassMenu.setAlpha(getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)));
-                if (opaqueButtonBackgrounds) drawOpaqueButton(canvas, menuPillRect, getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)) / 255f);
+                if (opaqueButtonBackgrounds) drawOpaqueButton(canvas, menuPillRect, getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)) / 255f, menuSnowCap, pillInOverlay);
                 else glassMenu.draw(canvas);
             }
         }
@@ -683,7 +694,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (glassSearchClose != null && computeSearchCloseGlass(searchCloseRect)) {
             glassSearchClose.setBounds((int) searchCloseRect.left - p, (int) searchCloseRect.top - p, (int) searchCloseRect.right + p, (int) searchCloseRect.bottom + p);
             glassSearchClose.setAlpha(255);
-            if (opaqueButtonBackgrounds) drawOpaqueButton(canvas, searchCloseRect, 1f);
+            if (opaqueButtonBackgrounds) drawOpaqueButton(canvas, searchCloseRect, 1f, searchSnowCap, false);
             else glassSearchClose.draw(canvas);
         }
 

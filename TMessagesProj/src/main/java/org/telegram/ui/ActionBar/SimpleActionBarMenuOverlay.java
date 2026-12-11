@@ -265,6 +265,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 glass = bar.createMenuGlass(this);
                 if (glass != null) {
                     glass.setColorProvider(glassColors);
+                    // The animated menu draws its own cap on the actual moving shape.
+                    glass.setSnowOwner(null);
                     glasses.put(bar, glass);
                 }
             }
@@ -719,6 +721,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     /* Drawing */
 
+    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap overlaySnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (bar == null || content == null) {
@@ -810,6 +814,14 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             clipPath.rewind();
             clipPath.addRoundRect(bulgedRect, shapeRadii, Path.Direction.CW);
             canvas.drawPath(clipPath, anchorTintPaint);
+        }
+
+        org.telegram.ui.Components.OriGramSnowEngine.ContourCap movingCap = bar instanceof SimpleActionBar
+                ? ((SimpleActionBar) bar).getOpaqueMenuSnowCap(item) : null;
+        if (movingCap != null) {
+            movingCap.drawMoving(canvas, this, bulgedRect, topRadius, topRadius, 1f);
+        } else {
+            overlaySnowCap.draw(canvas, this, bulgedRect, topRadius, topRadius, null, 0L, glassAlpha);
         }
 
         canvas.save();
