@@ -23,7 +23,8 @@ near_loganzsound.ogg | closeup-thunder-strike-01 by loganzsound | https://freeso
 near_littlerainyseasons.ogg | thunder by littlerainyseasons | https://freesound.org/s/351526/ | cc_by_4
 near_breadmanelex.ogg | thunderclap-one-shot by breadmanelex | https://freesound.org/s/743447/ | cc0
 water_tb0y298.ogg | water-explosion-1 by tb0y298 | https://freesound.org/s/212689/ | cc0
-rain_loop_snoopy20111.ogg | Rain_Loop.wav by Snoopy20111 | https://freesound.org/s/399072/ | cc0
+rain_loop_snoopy20111.ogg (superseded) | Rain_Loop.wav by Snoopy20111 | https://freesound.org/s/399072/ | cc0
+rain_loop_giddster.ogg | Forest cabin summer rain 1 by giddster | https://freesound.org/s/719062/ | cc0 (converted to Ogg Vorbis)
 water_tap_vibe_crc_01..10.ogg | water_splash_10shots.wav by vibe_crc | https://freesound.org/s/50623/ | cc0
 water_splash_freqman.ogg | Splash 1.wav by FreqMan | https://freesound.org/s/25819/ | cc_by_4
 water_splash_qubodup.ogg | Big Water Splash by qubodup | https://freesound.org/s/442773/ | cc0
@@ -38,7 +39,8 @@ snow_fall_nox_sound_01..06.ogg | Footsteps_Mountain_Boots_Snow_Walk_Mono.wav by 
 
 Verify each source's license and attribution before public release.
 
-- leaf_motion_jonathanjansen.ogg — jonathanjansen, https://freesound.org/s/15877/; looped.
+- leaf_motion_jonathanjansen.ogg (superseded) — jonathanjansen, https://freesound.org/s/15877/; looped.
+- leaf_motion_jacobus0987.ogg — Sound of dry leaves crackling.wav by jacobus0987, https://freesound.org/s/492382/; converted to Ogg Vorbis; license verification pending.
 - leaf_touch_klinkenstecker_01..08.ogg — klinkenstecker, https://freesound.org/s/850003/; segmented and faded.
 - water_motion_reflektwave.ogg — ReflektWave, https://freesound.org/s/829298/; looped.
 

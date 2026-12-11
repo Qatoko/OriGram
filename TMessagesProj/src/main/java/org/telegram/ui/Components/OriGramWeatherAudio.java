@@ -72,7 +72,7 @@ public final class OriGramWeatherAudio {
     private static boolean keepRainWarm;
     private static long rainRetryAt;
     private static final MotionLayer waterMotion = new MotionLayer("water_motion_reflektwave", WATER);
-    private static final MotionLayer leafMotion = new MotionLayer("leaf_motion_jonathanjansen", LEAVES);
+    private static final MotionLayer leafMotion = new MotionLayer("leaf_motion_jacobus0987", LEAVES);
     private static final MotionLayer fogMotion = new MotionLayer("fog_motion_thisusernameis", FOG);
     private static final MotionLayer frostMotion = new MotionLayer("frost_motion_aidansamuel", ICE);
     private static final MotionLayer[] motionLayers = {waterMotion, leafMotion, fogMotion, frostMotion};
@@ -552,9 +552,9 @@ public final class OriGramWeatherAudio {
         if(layer.clip!=null)ensureTick();
     }
     private static void prepareRain(long now){
-        if(rain!=null||now<rainRetryAt||!allowed()||missing.contains("rain_loop_snoopy20111"))return;
+        if(rain!=null||now<rainRetryAt||!allowed()||missing.contains("rain_loop_giddster"))return;
         rainRetryAt=now+750L;
-        rain=create("rain_loop_snoopy20111",RAIN,1f,.5f,true);
+        rain=create("rain_loop_giddster",RAIN,1f,.5f,true);
         if(rain!=null)ensureTick();
     }
     private static void motion(MotionLayer layer, float strength) {
