@@ -17,7 +17,7 @@ import org.telegram.messenger.ApplicationLoader;
 final class OriGramWeatherHaptics {
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static Runnable pendingThunder;
-    private static long lastTouch, lastSplash, lastSnow, busyUntil;
+    private static long lastTouch, lastSplash, lastSnow, lastIce, lastLeaf, busyUntil;
     private static int busyPriority;
 
     private OriGramWeatherHaptics() {}
@@ -86,6 +86,24 @@ final class OriGramWeatherHaptics {
         pulse(new long[]{12L, 18L, 17L, 25L, 10L},
                 new int[]{amplitude(65f, force), 0, amplitude(48f, force), 0, amplitude(25f, force)},
                 new long[]{0L, 10L, 25L, 12L}, 2);
+    }
+
+    static void ice(float force) {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastIce < 85L) return;
+        lastIce = now;
+        pulse(new long[]{9L, 10L, 19L, 12L}, new int[]{amplitude(155f,force),0,amplitude(95f,force),amplitude(40f,force)},
+                new long[]{0L,8L,10L,15L},3);
+    }
+
+    static void leaves(float force, boolean shake) {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastLeaf < (shake ? 260L : 100L)) return;
+        lastLeaf = now;
+        if (shake) pulse(new long[]{12L,16L,20L,14L,10L},
+                new int[]{amplitude(62f,force),0,amplitude(50f,force),0,amplitude(30f,force)},
+                new long[]{0L,8L,16L,12L},2);
+        else pulse(new long[]{12L},new int[]{amplitude(43f,force)},new long[]{0L,7L},1);
     }
 
     static void thunder(boolean near, float strength, long delay) {

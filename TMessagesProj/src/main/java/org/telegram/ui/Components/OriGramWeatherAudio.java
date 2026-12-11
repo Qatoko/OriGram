@@ -566,18 +566,23 @@ public final class OriGramWeatherAudio {
         }
         if(layer.clip!=null)ensureTick();
     }
-    public static void waterMotion(float strength) { motion(waterMotion, strength); }
-    public static void leafMotion(float strength) { motion(leafMotion, strength); }
+    public static void waterMotion(float strength) { motion(waterMotion, .45f * clamp(strength)); }
+    public static void leafMotion(float strength) { motion(leafMotion, .45f * clamp(strength)); }
     public static void fogMotion(float strength) { motion(fogMotion, .30f * clamp(strength)); }
     public static void frostMotion(float strength) { motion(frostMotion, .65f * clamp(strength)); }
     public static void duckSqueak(float pan) {
         playVariant(duckBag, DUCK, .72f, pan);
     }
+    public static void leafShake(float force) {
+        if (getOption("weather_haptic_leaves")) OriGramWeatherHaptics.leaves(force, true);
+    }
     public static void leafTouch(float force, float pan) {
+        if (getOption("weather_haptic_leaves")) OriGramWeatherHaptics.leaves(force, false);
         if (!getOption(LEAVES) || !allowed()) return;
         playVariant(leafBag, LEAVES, .25f + .5f * clamp(force), pan);
     }
     public static void iceCrack(float force, float pan) {
+        if (getOption("weather_haptic_ice")) OriGramWeatherHaptics.ice(force);
         if (!getOption(ICE) || !allowed()) return;
         playVariant(iceBag, ICE, .35f + .55f * clamp(force), pan);
     }

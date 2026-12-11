@@ -79,6 +79,7 @@ public final class OriGramLeafEngine {
     static void tilt(float x,float y){if(enabled()&&getOption(4)){tiltX=x;tiltY=y;}}
     static void shake(float force){
         if(!enabled()||!getOption(4))return;
+        if(count>0) OriGramWeatherAudio.leafShake(Math.min(1f, force / 20f));
         for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.frozen)continue;l.rest=false;float kick=dp(60+Math.min(20,force)*6+random.nextFloat()*60);
             float side=(random.nextFloat()-.5f)*dp(180);
             l.vx=-tiltX*kick-tiltY*side;l.vy=-tiltY*kick+tiltX*side;}
@@ -108,7 +109,7 @@ public final class OriGramLeafEngine {
     private static float clamp(float x,float max){return Math.max(-max,Math.min(max,x));}
     private static final class Leaf{
         float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;
-        float moisture, saturationRate, sinkThreshold, immersion, sinkAge, bottomAge;
+        float moisture, saturationRate, sinkThreshold, immersion, sinkAge, bottomAge, opacityFactor;
         int type,color,petal,edge;boolean rest,floating,frozen,sinking;
     }
     private static int color(int type){
@@ -126,6 +127,7 @@ public final class OriGramLeafEngine {
         Leaf l=leaves[count];if(l==null)leaves[count]=l=new Leaf();count++;
         l.type=pickType();l.petal=random.nextInt(petals.length);l.color=color(l.type);
         l.depth=.55f+random.nextFloat()*.75f;
+        l.opacityFactor=.65f+random.nextFloat()*.35f;
         l.size=dp(l.type==4?7+random.nextFloat()*10:9+random.nextFloat()*15)*l.depth;
         l.x=random.nextFloat()*width;l.y=random.nextFloat()*height;
         if(!spread){
@@ -357,7 +359,7 @@ public final class OriGramLeafEngine {
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
             int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):235;
             float fade=Math.min(1f,Math.min(Math.max(0f,(4f-l.bottomAge)/1.8f),Math.max(0f,(22f-l.sinkAge)/3f)));
-            alpha = Math.round(alpha * values[3] / 100f * (1f-.47f*l.immersion) * fade);
+            alpha = Math.round(alpha * values[3] / 100f * l.opacityFactor * (1f-.47f*l.immersion) * fade);
             float lit=OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion);
             paint.setStyle(Paint.Style.FILL);paint.setColor(OriGramStormEngine.litColor(wetColor(l),lit*.8f));paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}

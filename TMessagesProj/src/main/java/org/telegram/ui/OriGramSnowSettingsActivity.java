@@ -629,15 +629,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             host.setButton(resetButton);
             ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                     new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), getResourceProvider());
-            String[] options = {"effects_reset_all", "effects_reset_one"};
+            String[] options = {"effects_reset_tab", "effects_reset_all", "effects_reset_one"};
             for (int i=0;i<options.length;i++) {
-                final boolean all = i==0;
+                final int action = i;
                 TextView row = centered(getContext(), text(options[i]), 15, true, Theme.key_windowBackgroundWhiteBlackText);
                 row.setMinHeight(dp(48)); row.setMinWidth(dp(190)); row.setPadding(dp(14),dp(8),dp(14),dp(8));
                 row.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
                 row.setOnClickListener(v -> {
                     overlay.close(true);
-                    if (all) { setResetMode(false); resetAllSettings(); rebuildCurrent(); }
+                    if (action == 0) { setResetMode(false); resetTabSettings(current); rebuildCurrent(); }
+                    else if (action == 1) { setResetMode(false); resetAllSettings(); rebuildCurrent(); }
                     else setResetMode(true);
                 });
                 popup.addView(row,new LinearLayout.LayoutParams(-1,-2));
@@ -912,11 +913,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout layers = pair(context, panel);
         addMessageLayerToggle(context, layers, OriGramSnowEngine.FOG);
         addFogToggle(context, layers, "weather_over_media", 3);
-        addFogToggle(context, panel, "fog_banks", 4);
         section(context, panel, "effects_interaction");
-        LinearLayout interaction = pair(context, panel);
-        addFogToggle(context, interaction, "fog_touch", 1);
-        addFogToggle(context, interaction, "fog_scroll", 2);
+        addFogToggle(context, panel, "fog_scroll", 2);
         section(context, panel, "sounds");
         addWeatherAudioToggle(context, panel, "weather_audio_fog");
     }
@@ -967,8 +965,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout interaction = pair(context, panel);
         addLeafToggle(context, interaction, "leaf_interact", 2);
         addLeafToggle(context, interaction, "leaf_motion", 4);
-        section(context, panel, "sounds");
-        addWeatherAudioToggle(context, panel, "weather_audio_leaves");
+        section(context, panel, "effects_feedback");
+        LinearLayout feedback = pair(context, panel);
+        addWeatherAudioToggle(context, feedback, "weather_audio_leaves");
+        addWeatherAudioToggle(context, feedback, "weather_haptic_leaves");
     }
 
     private void addLeafToggle(Context context, LinearLayout panel, String label, int option) {
@@ -1030,19 +1030,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             panel.addView(slider, lp);
         }
         section(context, panel, "effects_interaction");
-        placeToggle(panel, cells[1]);
         for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{wipeArea, breakArea}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
-        TextView reset = centered(context, text("frost_reset"), 15, true, Theme.key_windowBackgroundWhiteBlackText);
-        reset.setClickable(true);
-        reset.setFocusable(true);
-        reset.setOnClickListener(v -> OriGramFrostEngine.reset());
-        panel.addView(reset, new LinearLayout.LayoutParams(-1, dp(48)));
-        section(context, panel, "sounds");
-        addWeatherAudioToggle(context, panel, "weather_audio_ice");
+        section(context, panel, "effects_feedback");
+        LinearLayout feedback = pair(context, panel);
+        addWeatherAudioToggle(context, feedback, "weather_audio_ice");
+        addWeatherAudioToggle(context, feedback, "weather_haptic_ice");
     }
 
     private void buildStormPanel(Context context, LinearLayout panel) {
@@ -1091,12 +1087,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private Runnable buildWeatherPanel(Context context, LinearLayout panel, boolean rain) {
         OriGramCapsuleSlider[] sliders = new OriGramCapsuleSlider[2];
-        OriGramDropdown[] snowIntensity = new OriGramDropdown[1];
+        OriGramCapsuleSlider[] snowIntensity = new OriGramCapsuleSlider[1];
         String[] labels = rain ? FLOOD_LABELS : SNOW_LABELS;
         OriGramToggleButton[] cells = new OriGramToggleButton[labels.length];
         for (int i = 0; i < labels.length; i++) {
             final int option = rain ? FLOOD_OPTIONS[i] : i + 1;
-            OriGramToggleButton cell = new OriGramToggleButton(context, getResourceProvider(), text(labels[i]));
+            OriGramToggleButton cell = new OriGramToggleButton(context, getResourceProvider(), text(!rain && option == 3 ? "snow_message_caps" : labels[i]));
             boolean supported = !rain || option != 3 || OriGramFloodEngine.refractionSupported();
             cell.setTag(labels[i]);
             cell.setChecked(supported && (rain ? OriGramFloodEngine.getOption(option) : OriGramSnowEngine.getOption(option)));
@@ -1133,9 +1129,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             LinearLayout accumulation = pair(context, panel);
             placeToggle(accumulation, cells[1]);
             placeToggle(accumulation, cells[2]);
-            LinearLayout recovery = pair(context, panel);
-            placeToggle(recovery, cells[3]);
-            placeToggle(recovery, cells[7]);
+            placeToggle(panel, cells[7]);
             section(context, panel, "effects_display");
             LinearLayout layers = pair(context, panel);
             placeToggle(layers, cells[4]);
@@ -1183,10 +1177,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addWeatherAudioToggle(context, feedback, "weather_audio_duck");
             addWeatherAudioToggle(context, feedback, "weather_haptic_water");
         } else {
-            snowIntensity[0] = addSelector(context, panel, "snow_intensity",
-                    new String[]{text(LEVELS[0]), text(LEVELS[1]), text(LEVELS[2])},
-                    OriGramSnowEngine::getIntensity, OriGramSnowEngine::setIntensity);
+            snowIntensity[0] = new OriGramCapsuleSlider(context, getResourceProvider(), text("snow_intensity"),
+                    v -> (v * 10) + "%", v -> OriGramSnowEngine.setIntensity(v * 10), true, true);
+            snowIntensity[0].setTag("snow_intensity");
+            snowIntensity[0].setState(1, 30, OriGramSnowEngine.getIntensity() / 10);
             snowIntensity[0].setEnabled(OriGramSnowEngine.fallEnabled());
+            LinearLayout.LayoutParams intensityParams = new LinearLayout.LayoutParams(-1, -2);
+            intensityParams.topMargin = dp(6);
+            panel.addView(snowIntensity[0], intensityParams);
             String[] keys = {"snow_gesture_strength", "snow_fall_speed"};
             for (int i = 0; i < keys.length; i++) {
                 final int kind = i + 1;
@@ -1246,7 +1244,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     OriGramSnowEngine.setOption(i+1,i==4||i==6); return;
                 }
                 switch(key) {
-                    case "snow_intensity": OriGramSnowEngine.setIntensity(1); break;
+                    case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(100); break;
                     case "snow_fall_speed": OriGramSnowEngine.setFallSpeed(100); break;
                 } break;
@@ -1303,21 +1301,26 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    private static void resetAllSettings() {
+    private static void resetTabSettings(int kind) {
         String[][] keys={
             {"snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","weather_audio_thunder","weather_haptic_thunder"},
-            {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice"},
-            {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves"},
+            {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},
+            {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","weather_audio_fog"},
             {"weather_audio_volume","snow_frame_rate","weather_audio_underwater"}
         };
-        for(String key:SNOW_LABELS) resetSetting(0,key);
-        for(String key:FLOOD_LABELS) resetSetting(1,key);
-        for(int i=0;i<keys.length;i++) for(String key:keys[i]) resetSetting(i,key);
-        for(int i=1;i<COMMON;i++) resetSetting(i,"snow_fall_over_messages");
-        OriGramFrostEngine.reset();
+        if (kind < 0 || kind >= keys.length) return;
+        if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
+        if (kind == 1) for(String key:FLOOD_LABELS) resetSetting(kind,key);
+        for(String key:keys[kind]) resetSetting(kind,key);
+        if (kind > 0 && kind < COMMON) resetSetting(kind,"snow_fall_over_messages");
+        if (kind == 3) OriGramFrostEngine.reset();
+    }
+
+    private static void resetAllSettings() {
+        for (int kind=0;kind<=COMMON;kind++) resetTabSettings(kind);
     }
 
     private static String snowValue(int kind, int value) {

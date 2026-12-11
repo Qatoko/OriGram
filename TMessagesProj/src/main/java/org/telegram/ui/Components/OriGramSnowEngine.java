@@ -20,7 +20,7 @@ public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
-    private static int intensity = 1;
+    private static int intensity = 100;
     private static int gestureStrength = 100, fallSpeed = 100;
     private static int frameRateMode = 1; // 0: 30, 1: 60, 2: display
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
@@ -404,7 +404,13 @@ public final class OriGramSnowEngine {
         options[7] = p.getBoolean("media_viewer", true);
         options[8] = p.getBoolean("regrow_caps", false);
         options[0] = options[1] || options[2] || options[3] || options[4];
-        intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
+        int legacyIntensity = p.getInt("intensity", 1);
+        intensity = Math.max(10, Math.min(300, p.getInt("intensity_percent",
+                legacyIntensity == 0 ? 60 : legacyIntensity == 2 ? 170 : 100)));
+        if (!p.contains("intensity_percent")) p.edit().putInt("intensity_percent", intensity).apply();
+        boolean messageCaps = options[3] || options[4];
+        if (options[3] != options[4]) p.edit().putBoolean("posts", messageCaps).putBoolean("messages", messageCaps).apply();
+        options[3] = options[4] = messageCaps;
         gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
         fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 100)));
         frameRateMode = Math.max(0, Math.min(2, p.getInt("frame_rate_mode", 1)));
@@ -422,6 +428,9 @@ public final class OriGramSnowEngine {
             options[1] = options[2] = options[3] = options[4] = enabled;
             prefs().edit().putBoolean(KEYS[1], enabled).putBoolean(KEYS[2], enabled)
                     .putBoolean(KEYS[3], enabled).putBoolean(KEYS[4], enabled).apply();
+        } else if (option == 3 || option == 4) {
+            options[3] = options[4] = enabled;
+            prefs().edit().putBoolean(KEYS[3], enabled).putBoolean(KEYS[4], enabled).apply();
         } else {
             options[option] = enabled;
             prefs().edit().putBoolean(KEYS[option], enabled).apply();
@@ -436,10 +445,10 @@ public final class OriGramSnowEngine {
     public static int getIntensity() { load(); return intensity; }
     public static void setIntensity(int value) {
         load();
-        value = Math.max(0, Math.min(2, value));
+        value = Math.max(10, Math.min(300, value));
         if (intensity == value) return;
         intensity = value;
-        prefs().edit().putInt("intensity", value).apply();
+        prefs().edit().putInt("intensity_percent", value).apply();
         invalidateWatchers();
     }
 
@@ -540,7 +549,7 @@ public final class OriGramSnowEngine {
                 return startCover * (1f - p * (2f - p));
             }
             if (age < .75f || !canRegrowCaps()) return 0f;
-            final float rate = intensity == 0 ? .065f : intensity == 2 ? .18f : .11f;
+            final float rate = .11f * intensity / 100f;
             return Math.min(1f, (age - .75f) * rate);
         }
     }
@@ -694,7 +703,7 @@ public final class OriGramSnowEngine {
         } else if (shedding) {
             capCover = 0f;
         } else {
-            final float snowGrowth = canRegrowCaps() ? (intensity == 0 ? .065f : intensity == 2 ? .18f : .11f) : 0f;
+            final float snowGrowth = canRegrowCaps() ? (.11f * intensity / 100f) : 0f;
             final float rainWash = .20f * OriGramFloodEngine.activeRainStrength();
             capCover = Math.max(0f, Math.min(1f, capCover + dt * (snowGrowth - rainWash)));
         }
@@ -1315,7 +1324,7 @@ public final class OriGramSnowEngine {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Cap[] caps = new Cap[4];
     private final Random random = new Random();
-    private static final int MAX_FLAKES = 90;
+    private static final int MAX_FLAKES = 180;
     private float[] x, y, speed, radius, phase;
     private long lastFrame;
     private long lastFallSerial = -1;
@@ -1363,9 +1372,9 @@ public final class OriGramSnowEngine {
             time += dt;
         }
         final float heightRange = height - top;
-        final int density = intensity == 0 ? 10500 : intensity == 2 ? 3900 : 6500;
-        final int limit = intensity == 0 ? 30 : intensity == 2 ? 90 : 54;
-        final int count = Math.min(limit, Math.max(8, (int) (width * heightRange / (dp(1) * dp(1) * density))));
+        final float density = 6500f * 100f / intensity;
+        final int limit = Math.min(MAX_FLAKES, Math.max(1, Math.round(54f * intensity / 100f)));
+        final int count = Math.min(limit, Math.max(1, (int) (width * heightRange / (dp(1) * dp(1) * density))));
         final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(background | 0xff000000) > .65;
         boolean flash = weatherHost != null && OriGramStormEngine.flash() > .001f;
         if (flash) weatherLocation(weatherHost, snowLightLocation);
