@@ -4,10 +4,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -38,9 +39,13 @@ import org.telegram.ui.Components.OriGramStormEngine;
 import org.telegram.ui.Components.OriGramWeatherAudio;
 import org.telegram.ui.Components.RecyclerListView;
 
-/** Weather shortcuts in Fun; each effect has its own ordinary modal sheet. */
+/** One weather settings sheet in Fun, with independent tabs for each effect. */
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
+    private EffectsPanel effectsPanel;
+    private int selectedEffect;
+    private final int[] effectScrollY = new int[6];
+    private static final String[] EFFECT_LABELS = {"weather_snow", "weather_rain", "weather_storm", "weather_frost", "weather_leaves", "weather_fog"};
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media", "snow_regrow_caps"};
     private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_rubber_duck", "flood_refraction", "weather_over_media"};
     private static final int[] FLOOD_OPTIONS = {0, 4, 6, 7, 3, 5};
@@ -76,8 +81,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 group.setOrientation(LinearLayout.VERTICAL);
                 group.setPadding(dp(12), dp(12), dp(12), dp(6));
                 group.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-                TextView heading = centered(context, text("weather_effects"), 14, false, Theme.key_windowBackgroundWhiteGrayText4);
-                group.addView(heading, new LinearLayout.LayoutParams(-1, dp(36)));
                 LinearLayout row = new LinearLayout(context) {
                     @Override protected void dispatchDraw(Canvas canvas) {
                         super.dispatchDraw(canvas);
@@ -85,42 +88,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     }
                 };
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                 row.setBackground(Theme.createRoundRectDrawable(dp(24), getThemedColor(Theme.key_windowBackgroundWhite)));
                 row.setPadding(dp(4), dp(4), dp(4), dp(4));
                 row.setClipChildren(false);
                 row.setClipToPadding(false);
                 group.setClipChildren(false);
                 group.setClipToPadding(false);
-                group.addView(row, new LinearLayout.LayoutParams(-1, dp(82)));
-                LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -1, 1f);
-                left.rightMargin = dp(3);
-                row.addView(weatherButton(context, 0), left);
-                LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(0, -1, 1f);
-                middle.leftMargin = dp(3);
-                middle.rightMargin = dp(3);
-                row.addView(weatherButton(context, 1), middle);
-                LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1f);
-                right.leftMargin = dp(3);
-                row.addView(weatherButton(context, 2), right);
-                LinearLayout second = new LinearLayout(context);
-                second.setOrientation(LinearLayout.HORIZONTAL);
-                second.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                second.setBackground(Theme.createRoundRectDrawable(dp(24), getThemedColor(Theme.key_windowBackgroundWhite)));
-                second.setPadding(dp(4), dp(4), dp(4), dp(4));
-                LinearLayout.LayoutParams secondParams = new LinearLayout.LayoutParams(-1, dp(82));
-                secondParams.topMargin = dp(6);
-                group.addView(second, secondParams);
-                LinearLayout.LayoutParams frost = new LinearLayout.LayoutParams(0, -1, 1f);
-                frost.rightMargin = dp(3);
-                second.addView(weatherButton(context, 3), frost);
-                LinearLayout.LayoutParams leaves = new LinearLayout.LayoutParams(0, -1, 1f);
-                leaves.leftMargin = dp(3);
-                leaves.rightMargin = dp(3);
-                second.addView(weatherButton(context, 4), leaves);
-                LinearLayout.LayoutParams fog = new LinearLayout.LayoutParams(0, -1, 1f);
-                fog.leftMargin = dp(3);
-                second.addView(weatherButton(context, 5), fog);
+                group.addView(row, new LinearLayout.LayoutParams(-1, dp(62)));
+                TextView shortcut = centered(context, text("effects_title"), 16, true, Theme.key_windowBackgroundWhiteBlackText);
+                shortcut.setBackground(effectButtonBackground(false));
+                shortcut.setClickable(true);
+                shortcut.setFocusable(true);
+                shortcut.setOnClickListener(v -> showEffectsSheet());
+                row.addView(shortcut, new LinearLayout.LayoutParams(-1, -1));
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -139,27 +119,38 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return view;
     }
 
-    private View weatherButton(Context context, int kind) {
+    private android.graphics.drawable.Drawable effectButtonBackground(boolean selected) {
+        int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+        int ink = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        int color = selected ? getThemedColor(Theme.key_featuredStickers_addButton)
+                : androidx.core.graphics.ColorUtils.blendARGB(surface, ink, .025f);
+        int pressed = selected ? getThemedColor(Theme.key_featuredStickers_addButtonPressed)
+                : getThemedColor(Theme.key_listSelector);
+        return Theme.createSimpleSelectorRoundRectDrawable(dp(16), color, pressed, 0xff000000);
+    }
+
+    private boolean effectEnabled(int kind) {
+        switch (kind) {
+            case 0: return OriGramSnowEngine.getOption(1);
+            case 1: return OriGramFloodEngine.getOption(0);
+            case 2: return OriGramStormEngine.getOption(0);
+            case 3: return OriGramFrostEngine.getOption(0);
+            case 4: return OriGramLeafEngine.getOption(0);
+            case 5: return OriGramFogEngine.getOption(0);
+            default: return false;
+        }
+    }
+
+    private LinearLayout weatherButton(Context context, int kind, Runnable onClick) {
         final boolean rain = kind == 1;
         final boolean storm = kind == 2;
         final boolean frost = kind == 3;
         final boolean leaves = kind == 4;
         final boolean fog = kind == 5;
-        final String label = text(fog ? "weather_fog" : leaves ? "weather_leaves" : frost ? "weather_frost" : storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
+        final String label = text(EFFECT_LABELS[kind]);
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
-        int surface = getThemedColor(Theme.key_windowBackgroundWhite);
-        int ink = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-        int color = androidx.core.graphics.ColorUtils.blendARGB(surface, ink, .025f);
-        android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
-        fill.setColor(color);
-        fill.setCornerRadius(dp(19));
-        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
-        mask.setColor(0xffffffff);
-        mask.setCornerRadius(dp(19));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Theme.multAlpha(ink, .14f)), fill, mask));
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
@@ -169,7 +160,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             @Override protected void onDraw(Canvas canvas) {
                 int save = canvas.save();
                 canvas.scale(getWidth() / 24f, getHeight() / 24f);
-                paint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                paint.setColor(getThemedColor(button.isSelected() ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.7f);
                 paint.setStrokeCap(Paint.Cap.ROUND);
@@ -221,13 +212,159 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         };
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         button.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView name = centered(context, label, 15, true, Theme.key_windowBackgroundWhiteBlackText);
+        TextView name = centered(context, label, 10, true, Theme.key_windowBackgroundWhiteBlackText);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(5);
+        lp.topMargin = dp(3);
         button.addView(name, lp);
-        button.setOnClickListener(v -> { if (fog) showFogSheet(); else if (leaves) showLeafSheet(); else if (frost) showFrostSheet(); else if (storm) showStormSheet(); else showWeatherSheet(rain); });
+        View activeDot = new View(context);
+        activeDot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(5), dp(5));
+        dotParams.topMargin = dp(3);
+        button.addView(activeDot, dotParams);
+        button.setOnClickListener(v -> onClick.run());
         return button;
+    }
+
+    private void refreshEffectTabs() {
+        if (effectsPanel != null) effectsPanel.refreshTabs();
+    }
+
+    private void showEffectsSheet() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        EffectsPanel panel = new EffectsPanel(context);
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        builder.setCustomView(panel);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        effectsPanel = panel;
+        panel.start();
+        if (showDialog(sheet, dialog -> {
+            panel.dispose();
+            if (effectsPanel == panel) effectsPanel = null;
+        }) == null) {
+            panel.dispose();
+            if (effectsPanel == panel) effectsPanel = null;
+        }
+    }
+
+    private final class EffectsPanel extends LinearLayout {
+        private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
+        private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
+        private final ScrollView scroll;
+        private int current = -1;
+        private Runnable rainRefresh;
+        private boolean listening, disposed;
+        private final Runnable floodListener = () -> {
+            if (disposed) return;
+            if (rainRefresh != null) rainRefresh.run();
+            refreshTabs();
+        };
+
+        EffectsPanel(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(12), dp(10), dp(12), 0);
+            addView(centered(context, text("effects_title"), 20, true, Theme.key_dialogTextBlack),
+                    new LinearLayout.LayoutParams(-1, dp(44)));
+            LinearLayout strip = new LinearLayout(context);
+            strip.setOrientation(HORIZONTAL);
+            strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(64));
+            stripParams.bottomMargin = dp(8);
+            addView(strip, stripParams);
+            for (int i = 0; i < tabs.length; i++) {
+                final int kind = i;
+                tabs[i] = weatherButton(context, i, () -> switchEffect(kind));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (i > 0) params.leftMargin = dp(3);
+                strip.addView(tabs[i], params);
+            }
+            scroll = new OriGramSheetMotion.AnimatedScrollView(context);
+            scroll.setFillViewport(false);
+            scroll.setVerticalScrollBarEnabled(false);
+            addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void start() {
+            if (disposed || listening) return;
+            switchEffect(selectedEffect);
+            OriGramFloodEngine.addStateListener(floodListener);
+            listening = true;
+        }
+
+        void refreshTabs() {
+            if (disposed) return;
+            for (int i = 0; i < tabs.length; i++) {
+                LinearLayout tab = tabs[i];
+                boolean selected = current == i;
+                boolean active = effectEnabled(i);
+                if (tab.getBackground() != null && tab.isSelected() == selected && activeStates[i] == active) continue;
+                activeStates[i] = active;
+                tab.setSelected(selected);
+                tab.setBackground(effectButtonBackground(selected));
+                int foreground = getThemedColor(selected ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText);
+                ((TextView) tab.getChildAt(1)).setTextColor(foreground);
+                View dot = tab.getChildAt(2);
+                dot.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+                dot.setBackground(Theme.createRoundRectDrawable(dp(3), getThemedColor(
+                        selected ? Theme.key_featuredStickers_buttonText : Theme.key_featuredStickers_addButton)));
+                tab.getChildAt(0).invalidate();
+            }
+        }
+
+        void switchEffect(int kind) {
+            if (disposed || kind == current) return;
+            if (current >= 0) effectScrollY[current] = scroll.getScrollY();
+            current = selectedEffect = kind;
+            rainRefresh = null;
+            scroll.scrollTo(0, 0);
+            scroll.removeAllViews();
+            LinearLayout content = new LinearLayout(getContext());
+            content.setOrientation(VERTICAL);
+            content.setPadding(0, 0, 0, dp(16));
+            // The fixed tab strip stays visible while the original settings scroll.
+            switch (kind) {
+                case 0: buildWeatherPanel(getContext(), content, false); break;
+                case 1: rainRefresh = buildWeatherPanel(getContext(), content, true); break;
+                case 2: buildStormPanel(getContext(), content); break;
+                case 3: buildFrostPanel(getContext(), content); break;
+                case 4: buildLeafPanel(getContext(), content); break;
+                case 5: buildFogPanel(getContext(), content); break;
+            }
+            scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
+            refreshTabs();
+            final int savedY = effectScrollY[kind];
+            if (savedY > 0) {
+                scroll.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        ViewTreeObserver observer = scroll.getViewTreeObserver();
+                        if (observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
+                        if (disposed || current != kind || scroll.getChildAt(0) != content) return;
+                        scroll.scrollTo(0, savedY);
+                        int appliedY = scroll.getScrollY();
+                        // A shorter tab can still be resizing; restore after its height settles
+                        // only if the user has not scrolled elsewhere in the meantime.
+                        if (appliedY != savedY) scroll.postDelayed(() -> {
+                            if (!disposed && current == kind && scroll.getChildAt(0) == content
+                                    && scroll.getScrollY() == appliedY) scroll.scrollTo(0, savedY);
+                        }, OriGramSheetMotion.HEIGHT_DURATION + 32L);
+                    }
+                });
+            }
+        }
+
+        void dispose() {
+            if (disposed) return;
+            disposed = true;
+            if (current >= 0) effectScrollY[current] = scroll.getScrollY();
+            if (listening) OriGramFloodEngine.removeStateListener(floodListener);
+            listening = false;
+            rainRefresh = null;
+        }
     }
 
     private void addMessageLayerToggle(Context context, LinearLayout panel, int effect) {
@@ -265,15 +402,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(volume, lp);
     }
 
-    private void showFogSheet() {
-        if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
-        panel.addView(centered(context, text("weather_fog"), 20, true, Theme.key_dialogTextBlack),
-                new LinearLayout.LayoutParams(-1, dp(44)));
+    private void buildFogPanel(Context context, LinearLayout panel) {
         addFogToggle(context, panel, "weather_fog", 0);
         String[] labels = {"fog_density", "fog_speed", "fog_restore", "weather_wipe_area"};
         for (int i = 0; i < labels.length; i++) {
@@ -299,13 +428,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addFogToggle(context, panel, "fog_banks", 4);
         addWeatherAudioToggle(context, panel, "weather_audio_fog");
         addWeatherVolume(context, panel);
-        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
-        scroll.setFillViewport(false);
-        scroll.addView(panel);
-        builder.setCustomView(scroll);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
     }
 
     private void addFogToggle(Context context, LinearLayout panel, String label, int option) {
@@ -314,21 +436,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setOnClickListener(v -> {
             OriGramFogEngine.setOption(option, !OriGramFogEngine.getOption(option));
             button.setChecked(OriGramFogEngine.getOption(option));
+            if (option == 0) refreshEffectTabs();
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(6);
         panel.addView(button, lp);
     }
 
-    private void showLeafSheet() {
-        if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
-        panel.addView(centered(context, text("weather_leaves"), 20, true, Theme.key_dialogTextBlack),
-                new LinearLayout.LayoutParams(-1, dp(44)));
+    private void buildLeafPanel(Context context, LinearLayout panel) {
         addLeafToggle(context, panel, "weather_leaves", 0);
         panel.addView(centered(context, text("leaf_types"), 14, false, Theme.key_windowBackgroundWhiteGrayText4),
                 new LinearLayout.LayoutParams(-1, dp(36)));
@@ -372,13 +487,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addLeafToggle(context, panel, "leaf_motion", 4);
         addWeatherAudioToggle(context, panel, "weather_audio_leaves");
         addWeatherVolume(context, panel);
-        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
-        scroll.setFillViewport(false);
-        scroll.addView(panel);
-        builder.setCustomView(scroll);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
     }
 
     private void addLeafToggle(Context context, LinearLayout panel, String label, int option) {
@@ -387,21 +495,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setOnClickListener(v -> {
             OriGramLeafEngine.setOption(option, !OriGramLeafEngine.getOption(option));
             button.setChecked(OriGramLeafEngine.getOption(option));
+            if (option == 0) refreshEffectTabs();
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(6);
         panel.addView(button, lp);
     }
 
-    private void showFrostSheet() {
-        if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
-        panel.addView(centered(context, text("weather_frost"), 20, true, Theme.key_dialogTextBlack),
-                new LinearLayout.LayoutParams(-1, dp(44)));
+    private void buildFrostPanel(Context context, LinearLayout panel) {
         TextView hint = centered(context, text("frost_hint"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
         hint.setPadding(dp(8), dp(4), dp(8), dp(10));
         panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
@@ -414,6 +515,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 boolean checked = !OriGramFrostEngine.getOption(option);
                 OriGramFrostEngine.setOption(option, checked);
                 button.setChecked(checked);
+                if (option == 0) refreshEffectTabs();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin = dp(6);
@@ -444,24 +546,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         reset.setFocusable(true);
         reset.setOnClickListener(v -> OriGramFrostEngine.reset());
         panel.addView(reset, new LinearLayout.LayoutParams(-1, dp(48)));
-        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
-        scroll.setFillViewport(false);
-        scroll.addView(panel);
-        builder.setCustomView(scroll);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
     }
 
-    private void showStormSheet() {
-        if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
-        panel.addView(centered(context, text("weather_storm"), 20, true, Theme.key_dialogTextBlack),
-                new LinearLayout.LayoutParams(-1, dp(44)));
+    private void buildStormPanel(Context context, LinearLayout panel) {
         TextView warning = centered(context, text("storm_warning"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
         warning.setPadding(dp(8), dp(4), dp(8), dp(10));
         panel.addView(warning, new LinearLayout.LayoutParams(-1, -2));
@@ -474,6 +561,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 boolean checked = !OriGramStormEngine.getOption(option);
                 OriGramStormEngine.setOption(option, checked);
                 button.setChecked(checked);
+                if (option == 0) refreshEffectTabs();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin = dp(6);
@@ -496,24 +584,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
-        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
-        scroll.setFillViewport(false);
-        scroll.addView(panel);
-        builder.setCustomView(scroll);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
     }
 
-    private void showWeatherSheet(boolean rain) {
-        if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
-        TextView title = centered(context, text(rain ? "weather_rain" : "weather_snow"), 20, true, Theme.key_dialogTextBlack);
-        panel.addView(title, new LinearLayout.LayoutParams(-1, dp(44)));
+    private Runnable buildWeatherPanel(Context context, LinearLayout panel, boolean rain) {
         OriGramCapsuleSlider[] sliders = new OriGramCapsuleSlider[4];
         String[] labels = rain ? FLOOD_LABELS : SNOW_LABELS;
         OriGramToggleButton[] floodCells = rain ? new OriGramToggleButton[labels.length] : null;
@@ -530,6 +603,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (rain) OriGramFloodEngine.setOption(option, checked);
                 else OriGramSnowEngine.setOption(option, checked);
                 cell.setChecked(checked);
+                if (rain ? option == 0 : option == 1) refreshEffectTabs();
                 if (!rain && option == 1) {
                     for (OriGramCapsuleSlider slider : sliders) if (slider != null) slider.setEnabled(checked);
                 }
@@ -600,21 +674,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 panel.addView(slider, lp);
             }
         }
-        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
-        scroll.setFillViewport(false);
-        scroll.addView(panel);
-        builder.setCustomView(scroll);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        if (floodRefresh != null) {
-            final Runnable listener = floodRefresh;
-            OriGramFloodEngine.addStateListener(listener);
-            if (showDialog(sheet, dialog -> OriGramFloodEngine.removeStateListener(listener)) == null) {
-                OriGramFloodEngine.removeStateListener(listener);
-            }
-        } else {
-            showDialog(sheet);
-        }
+        return floodRefresh;
     }
 
     private static String snowValue(int kind, int value) {
