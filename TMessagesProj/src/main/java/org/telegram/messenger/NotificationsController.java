@@ -6050,9 +6050,9 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private static OriNotificationPhotoLayout oriNotificationLayoutCandidate(float[] ratios, int[] groups, boolean columns) {
-        final int width = 640, gap = 12;
+        final int width = 640, gap = 7;
         double[] sums = new double[groups.length];
-        double inverseSum = 0;
+        double inverseSum = 0, weightedGaps = 0;
         int offset = 0;
         for (int group = 0; group < groups.length; group++) {
             for (int k = 0; k < groups[group]; k++) {
@@ -6060,22 +6060,30 @@ public class NotificationsController extends BaseController implements Notificat
                 sums[group] += columns ? 1d / ratio : ratio;
             }
             inverseSum += 1d / sums[group];
+            weightedGaps += gap * (groups[group] - 1) / sums[group];
         }
-        double naturalRatio = columns ? inverseSum : 1d / inverseSum;
-        // Limit the whole bitmap rather than making every tile a fixed aspect ratio.
-        int height = Math.max(260, Math.min(540, (int) Math.round(width / naturalRatio)));
+        // Solve for the natural canvas height including the actual gutters.
+        // A column with k images consumes (height - (k-1)*gap) / sum(1/ratio)
+        // in width. Rows use the corresponding height formula.
+        double crossGaps = gap * (groups.length - 1);
+        double naturalHeight = columns
+                ? (width - crossGaps + weightedGaps) / inverseSum
+                : width * inverseSum - weightedGaps + crossGaps;
+        int height = Math.max(230, Math.min(540, (int) Math.round(naturalHeight)));
         int along = columns ? height : width;
         int across = columns ? width : height;
         int availableAcross = across - gap * (groups.length - 1);
+        double totalIdealAcross = along * inverseSum - weightedGaps;
         Rect[] tiles = new Rect[ratios.length];
         double weightedAcross = 0, minArea = 1, totalFit = 0, smallestImageSide = Double.MAX_VALUE;
+        double worstFit = 1;
         int crossStart = 0;
         offset = 0;
         for (int group = 0; group < groups.length; group++) {
             int length = groups[group];
-            weightedAcross += 1d / sums[group];
+            weightedAcross += (along - gap * (length - 1)) / sums[group];
             int crossEnd = group == groups.length - 1 ? across
-                    : (int) Math.round(availableAcross * weightedAcross / inverseSum) + group * gap;
+                    : (int) Math.round(availableAcross * weightedAcross / totalIdealAcross) + group * gap;
             int availableAlong = along - gap * (length - 1);
             double accumulated = 0;
             int alongStart = 0;
@@ -6090,6 +6098,7 @@ public class NotificationsController extends BaseController implements Notificat
                 double area = tile.width() * (double) tile.height() / (width * (double) height);
                 double tileRatio = tile.width() / (double) Math.max(1, tile.height());
                 double fit = Math.min(tileRatio / ratio, ratio / tileRatio);
+                worstFit = Math.min(worstFit, fit);
                 minArea = Math.min(minArea, area * fit);
                 totalFit += area * fit;
                 double fittedWidth = Math.min(tile.width(), tile.height() * (double) ratio);
@@ -6100,9 +6109,10 @@ public class NotificationsController extends BaseController implements Notificat
             crossStart = crossEnd + gap;
         }
         // Favor little wasted space, readable small tiles, and a shade-friendly aspect ratio.
-        double score = 2.8 * (1 - totalFit)
-                + .85 * Math.abs(Math.log((width / (double) height) / 1.65))
-                + 2.0 * Math.max(0, .85 / ratios.length - minArea);
+        double score = 4.5 * (1 - totalFit)
+                + 1.4 * (1 - worstFit)
+                + .5 * Math.abs(Math.log((width / (double) height) / 1.65))
+                + 1.6 * Math.max(0, .85 / ratios.length - minArea);
         return new OriNotificationPhotoLayout(width, height, tiles, score, smallestImageSide);
     }
 
@@ -6163,7 +6173,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             final int firstVisible = photos.size() - count;
             File[] files = new File[count];
-            StringBuilder signature = new StringBuilder("layout4:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
+            StringBuilder signature = new StringBuilder("layout5:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
             boolean hasImage = false;
             for (int i = 0; i < count; i++) {
                 // Keep the newest photos and preserve their chronological order.
@@ -6220,8 +6230,9 @@ public class NotificationsController extends BaseController implements Notificat
                             // Fit rather than crop so memes and screenshots keep all their text.
                             float scale = Math.min(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
                             float fillScale = Math.max(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
-                            // Only crop tiny rounding/gap discrepancies (less than 2%).
-                            if (fillScale / scale <= 1.02f) {
+                            // Remove thin letterboxing without cutting off meaningful content.
+                            // Center-crop only when the total lost dimension is about 5% or less.
+                            if (fillScale / scale <= 1.05f) {
                                 scale = fillScale;
                             }
                             float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
