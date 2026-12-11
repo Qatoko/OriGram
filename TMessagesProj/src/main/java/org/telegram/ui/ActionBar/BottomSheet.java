@@ -2489,6 +2489,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return false;
         }
         if (dispatchOriGramWindowBackground(ev)) return true;
+        if (attachedFragment == null && container != null) {
+            org.telegram.ui.Components.OriGramSnowEngine.observeTouch(container, ev);
+        }
         return super.dispatchTouchEvent(ev);
     }
 

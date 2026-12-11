@@ -1990,6 +1990,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
         // closing: no second tap on a button
+        if (!exiting && containerView != null) org.telegram.ui.Components.OriGramSnowEngine.observeTouch(containerView, ev);
         return exiting || super.dispatchTouchEvent(ev);
     }
 
