@@ -161,6 +161,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private EmptyTextProgressView progressView;
     private RecyclerViewItemRangeSelector itemRangeSelector;
     private int gridExtraSpace;
+    private int oriGramGridContentHeight;
     private boolean shouldSelect;
     private int alertOnlyOnce;
 
@@ -1255,6 +1256,22 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         layoutManager = new GridLayoutManager(context, itemSize) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                if (dy > 0 && parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
+                        && oriGramGridContentHeight > 0 && !noGalleryPermissions) {
+                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                    final float visibleBottom = Math.min(m.containerHeight - m.insetBottom,
+                            m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top);
+                    final float viewport = visibleBottom - m.headerRowTop - m.headerRowHeight - dp(12);
+                    if (oriGramGridContentHeight <= viewport + dp(2)) {
+                        final View first = findViewByPosition(0);
+                        final int limit = parentAlert.getOriGramGalleryFastScrollFirstRowTop(
+                                ChatAttachAlertPhotoLayout.this, listAdditionalH);
+                        if (first != null && limit != Integer.MAX_VALUE) {
+                            dy = Math.min(dy, Math.max(0, first.getTop() - limit));
+                            if (dy == 0) return 0;
+                        }
+                    }
+                }
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
                 if (dy < 0) {
                     final int limit = Math.min(parentAlert.getOriGramGalleryScrollReturnLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH),
@@ -5286,6 +5303,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             contentSize = rows * itemSize + (rows - 1) * dp(GAP);
         }
 
+        oriGramGridContentHeight = Math.max(0, contentSize);
         final int insetsTop = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();
         final int insetsBottom = parentAlert.getSafeInsetBottom();
 

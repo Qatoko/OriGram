@@ -611,6 +611,18 @@ public final class OriGramSnowEngine {
         }
         if (best == null) return;
         lastLocalDownTime = event.getDownTime();
+        shedLocalCap(best, host, now);
+    }
+
+    /** The attachment header is a surface, not a clickable child view. */
+    public static void shedSurfaceCap(View host) {
+        if (host == null || !capsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused) return;
+        OriGramSnowEngine engine = surfaces.get(host);
+        if (engine == null || engine.caps[0] == null) return;
+        shedLocalCap(engine.caps[0].local, host, SystemClock.uptimeMillis());
+    }
+
+    private static void shedLocalCap(LocalCap best, View host, long now) {
         final float cover = best.fraction(now);
         if (cover * capCover < .08f) return;
         best.startCover = cover;

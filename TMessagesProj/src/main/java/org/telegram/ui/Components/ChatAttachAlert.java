@@ -9294,17 +9294,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean manualHeaderDrag = attachmentHeaderDragging && !galleryBodyDragCandidate;
         final boolean compactReturn = galleryReturnStopsAtCompactEdge && !manualHeaderDrag
                 && Math.abs(target - getGalleryCompactTransitionTop(sheetMetrics)) <= .5f;
-        final boolean automatic = (!manualHeaderDrag && (manualMediaTop < 0f || galleryListControlsHeight))
+        final boolean automatic = manualMediaTop < 0f || galleryListControlsHeight
                 || target <= sheetMetrics.insetTop + .5f;
         stopMediaHeaderFling();
         if (manualMediaTop < 0f || manualGalleryAnchorTop < 0f) {
             manualGalleryAnchorTop = getGalleryNaturalTopForItem(sheetMetrics, photoLayout.getCurrentItemTop());
             manualMediaTop = from;
         }
-        // List-driven snapping keeps the automatic handle. A direct header drag
-        // keeps the manual handle through the snap, even when landing fullscreen.
-        // Fullscreen hands control back to the list only after the landing.
-        galleryListControlsHeight = !manualHeaderDrag && automatic;
+        // Header drags preserve the selected mode. Fullscreen still hands
+        // control back to the grid when the handle is no longer visible.
+        galleryListControlsHeight = automatic;
         galleryMinimumSnapBack = true;
         galleryPendingLandingTop = target;
         galleryPendingLandingAutomatic = automatic;
@@ -9661,9 +9660,55 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 + dp(GALLERY_COMPACT_RETURN_OVERSHOOT_DP);
     }
     private float mediaHeaderY, mediaHeaderStartX, mediaHeaderStartY;
+    private boolean oriGramEmptyHeaderTap;
+    private long oriGramLastHeaderTap;
+    private float oriGramLastHeaderTapX, oriGramLastHeaderTapY;
+    private final RectF oriGramHeaderTapBounds = new RectF();
+
+    private boolean isEmptyGalleryHeader(float x, float y) {
+        if (currentAttachLayout != photoLayout || !isFullscreenGalleryOwner()) return false;
+        final AttachSheetMetrics m = sheetMetrics;
+        if (x < m.columnLeft || x > m.columnRight || y < m.sheetTop
+                || y > m.headerRowTop + m.headerRowHeight) return false;
+        if (y < m.headerRowTop) return true;
+        final float bx = x - simpleActionBar.getX(), by = y - simpleActionBar.getY();
+        simpleActionBar.getMenuItemGlassRect(null, oriGramHeaderTapBounds);
+        // The title receives taps over its whole row, including its leading count.
+        if (bx >= oriGramHeaderTapBounds.left && bx <= oriGramHeaderTapBounds.right) return false;
+        final View back = simpleActionBar.getBackButton();
+        if (back != null && back.getVisibility() == View.VISIBLE && back.getAlpha() > .01f
+                && bx >= back.getX() && bx <= back.getX() + back.getWidth()
+                && by >= back.getY() && by <= back.getY() + back.getHeight()) return false;
+        return !isGalleryHeaderMenuHit(headerMoreItem, bx, by)
+                && !isGalleryHeaderMenuHit(headerMotionItem, bx, by)
+                && !isGalleryHeaderMenuHit(headerSearchItem, bx, by)
+                && !isGalleryHeaderMenuHit(headerOptionsItem, bx, by);
+    }
+
+    private boolean isGalleryHeaderMenuHit(ActionBarMenuItem item, float x, float y) {
+        if (item == null || item.getVisibility() != View.VISIBLE || item.getAlpha() <= .01f) return false;
+        simpleActionBar.getMenuItemGlassRect(item, oriGramHeaderTapBounds);
+        return oriGramHeaderTapBounds.contains(x, y);
+    }
+
+    private void toggleGalleryHeightMode() {
+        final float top = sheetMetrics.sheetTop;
+        if (top <= sheetMetrics.insetTop + dp(1)) return;
+        stopMediaHeaderFling();
+        cancelGalleryListFling();
+        photoLayout.gridView.stopScroll();
+        if (isGalleryHeightAutomatic(photoLayout)) {
+            galleryListControlsHeight = false;
+            setAttachmentHeaderTop(top);
+        } else {
+            finishOriGramGalleryRestore(top, true);
+        }
+        containerView.invalidate();
+    }
 
     private void releaseMediaHeaderDrag() {
         attachmentHeaderCandidate = attachmentHeaderDragging = galleryBodyDragCandidate = galleryListReachedBoundary = false;
+        oriGramEmptyHeaderTap = false;
         if (mediaHeaderVelocity != null) {
             mediaHeaderVelocity.recycle();
             mediaHeaderVelocity = null;
@@ -9736,6 +9781,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 galleryBodyDragCandidate = fromGallery;
                 if (!fromGallery && withinSheet && event.getY() <= m.headerRowTop + m.headerRowHeight) {
                     galleryReturnStopsAtCompactEdge = false;
+                    OriGramSnowEngine.shedSurfaceCap(containerView);
+                    oriGramEmptyHeaderTap = isEmptyGalleryHeader(event.getX(), event.getY());
+                    if (!oriGramEmptyHeaderTap) oriGramLastHeaderTap = 0L;
+                } else {
+                    oriGramLastHeaderTap = 0L;
                 }
                 final boolean onLocationSearchField = currentAttachLayout == locationLayout
                         && locationSearchActive && locationLayout.isSearchFieldResizeRegion(event);
@@ -9763,6 +9813,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float dy = event.getRawY() - mediaHeaderStartY;
                     final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                     final float dx = Math.abs(event.getRawX() - mediaHeaderStartX);
+                    if (dx > slop || Math.abs(dy) > slop) {
+                        oriGramEmptyHeaderTap = false;
+                        oriGramLastHeaderTap = 0L;
+                    }
                     if (galleryBodyDragCandidate) {
                         if (dx > slop && dx >= Math.abs(dy)) {
                             releaseMediaHeaderDrag();
@@ -9792,7 +9846,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         galleryListControlsHeight = true;
                     } else {
                         if (Math.abs(dy) <= slop || Math.abs(dy) <= dx) return false;
-                        if (currentAttachLayout == photoLayout) galleryListControlsHeight = false;
+                        if (currentAttachLayout == photoLayout)
+                            galleryListControlsHeight = oriGramHeaderGestureStartAutomatic;
                     }
                     attachmentHeaderDragging = true;
                     galleryListReachedBoundary = false;
@@ -9843,6 +9898,30 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 final boolean handled = attachmentHeaderDragging;
+                if (!handled && !fromGallery && oriGramEmptyHeaderTap
+                        && event.getActionMasked() == MotionEvent.ACTION_UP
+                        && isEmptyGalleryHeader(event.getX(), event.getY())
+                        && event.getEventTime() - event.getDownTime() <= ViewConfiguration.getTapTimeout() + 150L) {
+                    final long now = event.getEventTime();
+                    final float x = event.getRawX(), y = event.getRawY();
+                    final int slop = ViewConfiguration.get(getContext()).getScaledDoubleTapSlop();
+                    if (oriGramLastHeaderTap > 0L && now - oriGramLastHeaderTap <= ViewConfiguration.getDoubleTapTimeout()
+                            && Math.hypot(x - oriGramLastHeaderTapX, y - oriGramLastHeaderTapY) <= slop) {
+                        oriGramLastHeaderTap = 0L;
+                        final MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        cancelChild.accept(cancel);
+                        cancel.recycle();
+                        releaseMediaHeaderDrag();
+                        toggleGalleryHeightMode();
+                        return true;
+                    }
+                    oriGramLastHeaderTap = now;
+                    oriGramLastHeaderTapX = x;
+                    oriGramLastHeaderTapY = y;
+                } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    oriGramLastHeaderTap = 0L;
+                }
                 // A native grid drag can change the automatic height without the header taking over.
                 // Cancel its pending fling when the finger leaves inside the morph
                 // or in the elastic reserve past the compact stop.
@@ -9940,7 +10019,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             : clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
                     final boolean gallery = owner == photoLayout && isOriGramChatAttachment();
-                    final boolean automaticGalleryDrag = gallery && galleryBodyDragCandidate && galleryListControlsHeight;
+                    final boolean automaticGalleryDrag = gallery && galleryListControlsHeight;
                     final boolean locationMotion = isOriGramLocationMotion();
                     final boolean collapseByInertia = (gallery || locationMotion)
                             && canAttachmentCollapseByInertia(vy, from, max);
@@ -10642,6 +10721,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         galleryListControlsHeight = false;
         galleryReturnStopsAtCompactEdge = false;
         closingBelowAttachmentMinimum = false;
+        oriGramLastHeaderTap = 0L;
         oriGramHandleWaveFrom = oriGramHandleWaveTo = 0f;
         oriGramHandleAccentFrom = oriGramHandleAccentTo = 0f;
         oriGramHandleWaveStarted = oriGramHandleAccentStarted = 0L;
