@@ -9599,8 +9599,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             final WindowInsets insets = getRootWindowInsets();
             final float top = insets == null ? AndroidUtilities.statusBarHeight : insets.getSystemWindowInsetTop();
             final float bottom = getHeight() - (insets == null ? 0 : insets.getSystemWindowInsetBottom());
+            // A modal sheet takes window focus, but the activity is still visible behind it.
             org.telegram.ui.Components.OriGramSnowEngine.drawWindowFall(canvas, this,
-                    Theme.getColor(Theme.key_windowBackgroundWhite), top, bottom, hasWindowFocus() && !media && !locked);
+                    Theme.getColor(Theme.key_windowBackgroundWhite), top, bottom, !media && !locked);
         }
 
         @Override

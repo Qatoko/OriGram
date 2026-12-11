@@ -132,7 +132,7 @@ public final class OriGramSnowEngine {
             for (int i = watchers.size() - 1; i >= 0; i--) {
                 final View view = watchers.get(i).get();
                 if (view == null) watchers.remove(i);
-                else if (view.isAttachedToWindow() && view.isShown() && view.hasWindowFocus()) view.postInvalidateOnAnimation();
+                else if (view.isAttachedToWindow() && view.isShown() && view.getWindowVisibility() == View.VISIBLE) view.postInvalidateOnAnimation();
             }
             capsMoving = moving;
         }
@@ -299,7 +299,7 @@ public final class OriGramSnowEngine {
             final float px = x[i] * width + drift;
             final float py = top + y[i] * heightRange;
             paint.setColor(light ? 0xff8db0ca : 0xfff0f8ff);
-            paint.setAlpha(i % 17 == 0 ? 145 : 75 + i % 4 * 23);
+            paint.setAlpha(i % 17 == 0 ? 155 : 55 + i * 37 % 100);
             canvas.drawCircle(px, py, radius[i], paint);
         }
     }
@@ -341,10 +341,27 @@ public final class OriGramSnowEngine {
     private static float driftProfile(float u, float seed, float width) {
         float phase = (float) Math.sin(seed * 1.73f);
         float other = (float) Math.cos(seed * .83f);
-        float a = mound(u, .22f + .12f * phase, .16f);
-        float b = mound(u, .67f + .13f * other, .22f);
-        float c = width > dp(125) ? mound(u, .47f + .06f * other, .10f) : 0f;
-        return Math.min(1.25f, .10f + .84f * a + .66f * b + .35f * c);
+        if (width < dp(70)) {
+            // A rounded, off-centre cap on small circular controls.
+            return .06f + .88f * mound(u, .48f + .09f * phase, .34f)
+                    + .24f * mound(u, .70f + .05f * other, .19f);
+        }
+        // Longer surfaces have separated, uneven piles instead of one stretched strip.
+        final int count = Math.max(2, Math.min(6, Math.round(width / dp(76))));
+        float profile = .035f;
+        for (int i = 0; i < count; i++) {
+            final float v = seed + i * 2.37f;
+            final float center = (i + .5f + .22f * (float) Math.sin(v)) / count;
+            final float spread = (.30f + .10f * (float) Math.cos(v * 1.7f)) / count;
+            final float amplitude = .52f + .40f * (.5f + .5f * (float) Math.sin(v * 2.1f));
+            profile += amplitude * mound(u, center, spread);
+        }
+        return Math.min(1.25f, profile);
+    }
+
+    private static float snowThickness(float width, float height) {
+        final float max = width > dp(180) && height > dp(52) ? 8f : 6f;
+        return Math.min(dp(max), Math.max(dp(3f), height * .16f));
     }
 
     private static int nextCapSeed;
@@ -393,7 +410,7 @@ public final class OriGramSnowEngine {
                     }
                     measure.setPath(null, false);
                 }
-                final float thickness = Math.min(dp(7), Math.max(dp(2.4f), h * .13f));
+                final float thickness = snowThickness(w, h);
                 for (int layer = 0; layer < 2; layer++) {
                     final Path p = layer == 0 ? base : snow;
                     p.rewind();
@@ -401,14 +418,14 @@ public final class OriGramSnowEngine {
                         float u = i / (float) n, x = start + (end - start) * u;
                         float taper = Math.min(1f, Math.min(u, 1f - u) * 7f);
                         float lump = driftProfile(u, seed, w);
-                        float y = edge[i] - taper * thickness * (.15f + .85f * lump);
+                        float y = edge[i] - taper * thickness * (.07f + .93f * lump);
                         if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                     }
                     for (int i = n; i >= 0; i--) {
                         float u = i / (float) n, x = start + (end - start) * u;
                         float taper = Math.min(1f, Math.min(u, 1f - u) * 7f);
                         float lump = driftProfile(1f - u, seed + .7f, w);
-                        p.lineTo(x, edge[i] + taper * thickness * ((layer == 0 ? .35f : .16f) + .27f * lump));
+                        p.lineTo(x, edge[i] + taper * thickness * ((layer == 0 ? .23f : .12f) + .62f * lump));
                     }
                     p.close();
                 }
@@ -430,7 +447,7 @@ public final class OriGramSnowEngine {
         final Path base = new Path(), snow = new Path();
         final float seed;
         float width = -1, height, radius;
-        Cap(int slot) { seed = slot * 1.79f + .4f; }
+        Cap(int slot) { seed = ++nextCapSeed * 1.618f + slot * .37f; }
 
         private float edge(float x, float r, float w) {
             final float dx = x < r ? r - x : Math.max(0, x - (w - r));
@@ -441,9 +458,9 @@ public final class OriGramSnowEngine {
             final float r = Math.min(rr, Math.min(w, h) / 2f);
             if (width == w && height == h && radius == r) return;
             width = w; height = h; radius = r;
-            final float start = r * .24f, end = w - start;
-            final int steps = Math.max(14, Math.min(96, (int) ((end - start) / dp(3))));
-            final float thickness = Math.min(dp(w > dp(220) && h < dp(45) ? 4.5f : 7f), Math.max(dp(2.4f), h * .13f));
+            final float start = r * (w < dp(70) ? .44f : .24f), end = w - start;
+            final int steps = Math.max(18, Math.min(128, (int) ((end - start) / dp(2))));
+            final float thickness = snowThickness(w, h);
             for (int layer = 0; layer < 2; layer++) {
                 final Path p = layer == 0 ? base : snow;
                 p.rewind();
@@ -452,7 +469,7 @@ public final class OriGramSnowEngine {
                     final float x = start + (end - start) * u;
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 8f);
                     final float wave = driftProfile(u, seed, w);
-                    final float y = edge(x, r, w) - taper * thickness * (.15f + .85f * wave);
+                    final float y = edge(x, r, w) - taper * thickness * (.07f + .93f * wave);
                     if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                 }
                 for (int i = steps; i >= 0; i--) {
@@ -460,7 +477,7 @@ public final class OriGramSnowEngine {
                     final float x = start + (end - start) * u;
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 8f);
                     final float wave = driftProfile(1f - u, seed + .7f, w);
-                    final float y = edge(x, r, w) + taper * thickness * ((layer == 0 ? .35f : .16f) + .27f * wave);
+                    final float y = edge(x, r, w) + taper * thickness * ((layer == 0 ? .23f : .12f) + .62f * wave);
                     p.lineTo(x, y);
                 }
                 p.close();
