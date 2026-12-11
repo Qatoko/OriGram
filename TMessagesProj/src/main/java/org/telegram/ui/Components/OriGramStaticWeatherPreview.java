@@ -98,14 +98,7 @@ public final class OriGramStaticWeatherPreview {
             for(int i=0;i<24;i++){float y=rand(i,13)*h,x=i%2==0?0:w,dx=(i%2==0?1:-1)*dp(6+rand(i,14)*22);line(c,x,y,x+dx,y+dp(4),.7f,0xbbe8f8ff);line(c,x+dx*.5f,y+dp(2),x+dx*.8f,y-dp(6),.5f,0x99e8f8ff);}
             }
         }
-        if(OriGramStormEngine.enabled() && OriGramStormEngine.getOption(4)) {
-            OriGramStormScorch.drawMark(c, w*.38f, h*.86f, dp(54)*OriGramStormEngine.getScorchSize()/100f,
-                    .65f, OriGramStormEngine.getScorchStyle());
-        }
-        if(OriGramStormEngine.enabled()&&OriGramStormEngine.getBrightness()>0){
-            path.rewind();path.moveTo(w*.68f,0);path.lineTo(w*.52f,h*.23f);path.lineTo(w*.66f,h*.26f);path.lineTo(w*.43f,h*.63f);path.lineTo(w*.51f,h*.65f);path.lineTo(w*.38f,h*.86f);
-            color(0x776ba5ff);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(5));p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);p.setColor(0xffeef8ff);p.setStrokeWidth(dp(1.5f));c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
-        }
+        OriGramStormEngine.drawFrozenBolt(c, host.getWidth(), host.getHeight());
     }
     private OriGramStaticWeatherPreview(){}
 }

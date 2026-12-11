@@ -20,7 +20,10 @@ public final class OriGramStormEngine {
     private static final boolean[] options = {false, true, true, true, false};
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final Path path = new Path();
+    private static final Path path = new Path(), branchPath = new Path();
+    private static final Path frozenBolt = new Path(), frozenBranches = new Path();
+    private static int frozenWidth, frozenHeight;
+    private static float frozenEndX, frozenEndY;
     private static final float[] xs = new float[19], ys = new float[19];
     private static final float[][] bx = new float[5][6], by = new float[5][6];
     private static final int[] branchSize = new int[5];
@@ -307,38 +310,82 @@ public final class OriGramStormEngine {
     }
 
     private static void drawBolt(Canvas canvas, int width, int height, float light) {
+        branchPath.rewind();
+        for (int j = 0; j < branches; j++) {
+            branchPath.moveTo(bx[j][0] * width, by[j][0] * height);
+            for (int k = 1; k < branchSize[j]; k++) branchPath.lineTo(bx[j][k] * width, by[j][k] * height);
+        }
+        path.rewind();
+        path.moveTo(xs[0] * width, ys[0] * height);
+        for (int k = 1; k < points; k++) path.lineTo(xs[k] * width, ys[k] * height);
+        paintBolt(canvas, path, branchPath, light);
+    }
+
+    /** Fixed geometry, identical stroke rendering to the live bolt. No simulation or audio. */
+    static void drawFrozenBolt(Canvas canvas, int width, int height) {
+        if (width <= 0 || height <= 0 || !enabled() || getBrightness() == 0) return;
+        if (frozenWidth != width || frozenHeight != height) {
+            frozenWidth = width;
+            frozenHeight = height;
+            Random previewRandom = new Random(73129L);
+            float[] x = new float[19], y = new float[19];
+            x[0] = .66f * width; y[0] = -.02f * height;
+            frozenBolt.rewind(); frozenBranches.rewind();
+            frozenBolt.moveTo(x[0], y[0]);
+            for (int k = 1; k < x.length; k++) {
+                float t = k / (float)(x.length - 1);
+                x[k] = clamp((.66f - .28f * t + (previewRandom.nextFloat() - .5f) * .15f) * width, .08f * width, .92f * width);
+                y[k] = (.86f * t + (previewRandom.nextFloat() - .5f) * .024f) * height;
+                frozenBolt.lineTo(x[k], y[k]);
+            }
+            for (int j = 0; j < 5; j++) {
+                int root = 3 + j * 3;
+                float px = x[root], py = y[root];
+                float side = j % 2 == 0 ? 1f : -1f;
+                frozenBranches.moveTo(px, py);
+                int count = 3 + previewRandom.nextInt(3);
+                for (int k = 1; k <= count; k++) {
+                    px += side * width * (.018f + previewRandom.nextFloat() * .035f);
+                    py += height * (.018f + previewRandom.nextFloat() * .028f);
+                    frozenBranches.lineTo(px, py);
+                }
+            }
+            frozenEndX = x[x.length-1];
+            frozenEndY = y[y.length-1];
+        }
+        float light = clamp(.85f * brightness / 100f * (1f + .8f * brightnessBoost()), 0f, 1f);
+        if (getOption(4)) {
+            OriGramStormScorch.drawMark(canvas, frozenEndX, frozenEndY,
+                    AndroidUtilities.dpf2(54f) * getScorchSize() / 100f, .65f, getScorchStyle());
+        }
+        paintBolt(canvas, frozenBolt, frozenBranches, light);
+    }
+
+    private static void paintBolt(Canvas canvas, Path main, Path forks, float light) {
         float boost = brightnessBoost();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        path.rewind();
-        for (int j = 0; j < branches; j++) {
-            path.moveTo(bx[j][0] * width, by[j][0] * height);
-            for (int i = 1; i < branchSize[j]; i++) path.lineTo(bx[j][i] * width, by[j][i] * height);
-        }
         paint.setColor(0xff92c3ff);
         paint.setAlpha(Math.round((85f + 65f * boost) * light));
         paint.setStrokeWidth(AndroidUtilities.dpf2(3.5f + 1.5f * boost));
-        canvas.drawPath(path, paint);
+        canvas.drawPath(forks, paint);
         paint.setColor(0xffd6ebff);
         paint.setAlpha(Math.round((180f + 70f * boost) * light));
         paint.setStrokeWidth(AndroidUtilities.dpf2(.85f));
-        canvas.drawPath(path, paint);
-        path.rewind();
-        path.moveTo(xs[0] * width, ys[0] * height);
-        for (int i = 1; i < points; i++) path.lineTo(xs[i] * width, ys[i] * height);
+        canvas.drawPath(forks, paint);
         paint.setColor(0xff6ba5ff);
         paint.setAlpha(Math.round((38f + 55f * boost) * light));
         paint.setStrokeWidth(AndroidUtilities.dpf2(12f + 8f * boost));
-        canvas.drawPath(path, paint);
+        canvas.drawPath(main, paint);
         paint.setColor(0xffa0caff);
         paint.setAlpha(Math.round((100f + 95f * boost) * light));
         paint.setStrokeWidth(AndroidUtilities.dpf2(4.5f + 2.5f * boost));
-        canvas.drawPath(path, paint);
+        canvas.drawPath(main, paint);
         paint.setColor(0xffeef8ff);
         paint.setAlpha(Math.round((235f + 20f * boost) * light));
         paint.setStrokeWidth(AndroidUtilities.dpf2(1.6f + .5f * boost));
-        canvas.drawPath(path, paint);
+        canvas.drawPath(main, paint);
         paint.setStyle(Paint.Style.FILL);
     }
 }
