@@ -303,6 +303,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         addWeatherAudioToggle(context, panel, "weather_audio_thunder");
         addWeatherAudioToggle(context, panel, "weather_haptic_thunder");
+        addWeatherAudioToggle(context, panel, "weather_audio_underwater");
         addWeatherVolume(context, panel);
         OriGramCapsuleSlider frequency = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_frequency"),
                 v -> text(v == 0 ? "storm_rare" : v == 1 ? "storm_normal" : v == 2 ? "storm_frequent" : "storm_dynamic"),
@@ -363,6 +364,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addWeatherAudioToggle(context, panel, "weather_audio_rain");
             addWeatherAudioToggle(context, panel, "weather_audio_water");
             addWeatherAudioToggle(context, panel, "weather_haptic_water");
+            addWeatherAudioToggle(context, panel, "weather_audio_underwater");
         } else {
             addWeatherAudioToggle(context, panel, "weather_audio_snow");
             addWeatherAudioToggle(context, panel, "weather_haptic_snow");

@@ -6,6 +6,7 @@ import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.audiofx.Equalizer;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -32,7 +33,9 @@ public final class OriGramWeatherAudio {
             .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     private static Clip rain;
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
-    private static float targetRain, rainGain;
+    private static final String UNDERWATER = "weather_audio_underwater";
+    private static float targetRain, rainGain, targetDepth, audioDepth;
+    private static long lastWater;
     private static long lastRain, lastTap, lastSplash, lastSnow;
     private static boolean tickPosted;
     private static SharedPreferences settings;
@@ -43,7 +46,7 @@ public final class OriGramWeatherAudio {
         if (settings == null) settings = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_audio", 0);
         return settings;
     }
-    public static boolean getOption(String key) { return prefs().getBoolean(key, false); }
+    public static boolean getOption(String key) { return prefs().getBoolean(key, UNDERWATER.equals(key)); }
     public static void setOption(String key, boolean value) {
         prefs().edit().putBoolean(key, value).apply();
         if (!value) {
@@ -80,12 +83,75 @@ public final class OriGramWeatherAudio {
         final String key;
         final String file;
         final float power, pan;
-        boolean ready, released;
+        boolean ready, released, eqAttempted, eqEnabled;
+        Equalizer equalizer;
+        short[] bandCut;
+        int eqDepth = -1;
         Clip(String file, String key, float power, float pan) { this.file = file; this.key = key; this.power = power; this.pan = clamp(pan); }
     }
+    // Only the private weather players are filtered, never the system mix.
+    // The existing 100 ms audio tick interpolates the water depth.
+    public static void setWaterDepth(float depth) {
+        targetDepth = clamp(depth);
+        lastWater = SystemClock.uptimeMillis();
+        if (rain == null && active.isEmpty()) audioDepth = getOption(UNDERWATER) ? targetDepth : 0f;
+    }
+
+    private static void releaseEqualizer(Clip c) {
+        if (c.equalizer != null) {
+            try { c.equalizer.release(); } catch (RuntimeException ignored) {}
+            c.equalizer = null;
+        }
+        c.eqEnabled = false;
+    }
+
+    private static void applyUnderwaterFilter(Clip c) {
+        if (!c.ready || c.released) return;
+        int depth = Math.round(audioDepth * 20f);
+        if (depth == c.eqDepth) return;
+        c.eqDepth = depth;
+        if (depth == 0) {
+            if (c.eqEnabled && c.equalizer != null) {
+                try { c.equalizer.setEnabled(false); } catch (RuntimeException ignored) { releaseEqualizer(c); }
+                c.eqEnabled = false;
+            }
+            return;
+        }
+        try {
+            if (!c.eqAttempted) {
+                c.eqAttempted = true;
+                int session = c.player.getAudioSessionId();
+                // Session zero would apply to the output mix; never use it.
+                if (session <= 0) return;
+                c.equalizer = new Equalizer(0, session);
+                short bands = c.equalizer.getNumberOfBands();
+                short min = c.equalizer.getBandLevelRange()[0];
+                c.bandCut = new short[bands];
+                for (short i = 0; i < bands; i++) {
+                    float hz = c.equalizer.getCenterFreq(i) / 1000f;
+                    float high = clamp((float) (Math.log(Math.max(250f, hz) / 250f) / Math.log(16f)));
+                    c.bandCut[i] = (short) Math.max(min, -Math.round(1800f * high));
+                }
+            }
+            if (c.equalizer == null || c.bandCut == null) return;
+            for (short i = 0; i < c.bandCut.length; i++) {
+                c.equalizer.setBandLevel(i, (short) Math.round(c.bandCut[i] * depth / 20f));
+            }
+            if (!c.eqEnabled) {
+                if (c.equalizer.setEnabled(true) != 0) { releaseEqualizer(c); return; }
+                c.eqEnabled = true;
+            }
+        } catch (RuntimeException ignored) {
+            // OEMs may not expose an equalizer. Retain the gain-only fallback.
+            releaseEqualizer(c);
+        }
+    }
+
     private static void gain(Clip c, float power) {
         if (c.released) return;
-        float g = clamp(power) * getVolume() / 100f;
+        float attenuation = THUNDER.equals(c.key) ? .26f : WATER.equals(c.key) ? .18f : .45f;
+        float g = clamp(power) * getVolume() / 100f * (1f - attenuation * audioDepth);
+        applyUnderwaterFilter(c);
         try {
             c.player.setVolume(g * Math.min(1f, 2f * (1f - c.pan)), g * Math.min(1f, 2f * c.pan));
         } catch (RuntimeException ignored) {}
@@ -95,6 +161,7 @@ public final class OriGramWeatherAudio {
         c.released = true;
         active.remove(c);
         if (c == rain) { rain = null; rainGain = 0f; }
+        releaseEqualizer(c);
         try { c.player.release(); } catch (RuntimeException ignored) {}
     }
     private static Clip create(String file, String key, float power, float pan, boolean loop) {
@@ -196,7 +263,15 @@ public final class OriGramWeatherAudio {
         @Override public void run() {
             tickPosted = false;
             if (!allowed()) { pause(); return; }
-            if (SystemClock.uptimeMillis() - lastRain > 500L) targetRain = 0f;
+            long now = SystemClock.uptimeMillis();
+            if (now - lastRain > 500L) targetRain = 0f;
+            float desiredDepth = getOption(UNDERWATER) && now - lastWater <= 500L ? targetDepth : 0f;
+            audioDepth += (desiredDepth - audioDepth) * .28f;
+            if (Math.abs(desiredDepth - audioDepth) < .005f) audioDepth = desiredDepth;
+            for (int i = active.size() - 1; i >= 0; i--) {
+                Clip c = active.get(i);
+                if (c.ready) gain(c, c.power);
+            }
             if (rain != null) {
                 rainGain += Math.max(-.1f, Math.min(.1f, targetRain - rainGain));
                 gain(rain, rainGain);
@@ -209,7 +284,8 @@ public final class OriGramWeatherAudio {
         cancelThunder();
         handler.removeCallbacks(TICK);
         tickPosted = false;
-        targetRain = 0f;
+        targetRain = targetDepth = audioDepth = 0f;
+        lastWater = 0L;
         release(rain);
         while (!active.isEmpty()) release(active.get(active.size() - 1));
     }
