@@ -315,6 +315,7 @@ public class ProfileMusicView extends View {
         final float alpha = Utilities.clamp01((currentHeight) / dp(21));
         final float scale = bounce.getScale(0.02f);
         if (alpha <= 0) {
+            OriGramSnowEngine.clearFallOccluder(this);
             if (glass != null) {
                 glass.setAlpha(0);
             }
@@ -375,12 +376,11 @@ public class ProfileMusicView extends View {
                 shaderPaint.setAlpha((int) (0xFF * alpha));
                 canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, shaderPaint);
             }
-            OriGramSnowEngine.registerFallOccluder(this, this, rect.left, rect.top, rect.right, rect.bottom,
-                    rect.height() / 2f, rect.height() / 2f, null);
             OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
-        } else {
-            OriGramSnowEngine.clearFallOccluder(this);
         }
+        // Both the glass and solid variants hide falling flakes.
+        OriGramSnowEngine.registerFallOccluder(this, this, rect.left, rect.top, rect.right, rect.bottom,
+                rect.height() / 2f, rect.height() / 2f, null);
 
         clipPath.rewind();
         clipPath.addRoundRect(rect, rect.height() / 2f, rect.height() / 2f, Path.Direction.CW);

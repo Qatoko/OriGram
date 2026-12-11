@@ -9587,12 +9587,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             drawRippleAbove(canvas, this);
             final boolean media = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
             final boolean locked = passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE;
-            final WindowInsets insets = getRootWindowInsets();
-            final float top = insets == null ? AndroidUtilities.statusBarHeight : insets.getSystemWindowInsetTop();
-            final float bottom = getHeight() - (insets == null ? 0 : insets.getSystemWindowInsetBottom());
-            // A modal sheet takes window focus, but the activity is still visible behind it.
+            // The edge-to-edge root extends under both transparent system bars.
+            // System icons and the navigation gesture handle remain above our canvas.
             org.telegram.ui.Components.OriGramSnowEngine.drawWindowFall(canvas, this,
-                    Theme.getColor(Theme.key_windowBackgroundWhite), top, bottom, !media && !locked);
+                    Theme.getColor(Theme.key_windowBackgroundWhite), 0, getHeight(), !media && !locked);
         }
 
         @Override
