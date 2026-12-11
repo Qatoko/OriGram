@@ -745,7 +745,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             final float hw = shapeRect.width() / 2f * (1f + wobble * 0.5f), hh = shapeRect.height() / 2f * (1f - wobble);
             shapeRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
         }
-        final float radius = Math.min(Math.min(shapeRect.height(), shapeRect.width()) / 2f, lerp(startRect.height() / 2f, dp(MENU_RADIUS), Utilities.clamp01(ph)));
+        final float anchorRadius = bar.getMenuAnchorCornerRadius();
+        final float cornerT = Utilities.clamp01(ph);
+        final float cornerProgress = anchorRadius >= 0f ? cornerT * cornerT * (3f - 2f * cornerT) : cornerT;
+        final float radius = Math.min(Math.min(shapeRect.height(), shapeRect.width()) / 2f,
+                lerp(anchorRadius >= 0f ? anchorRadius : startRect.height() / 2f, dp(MENU_RADIUS), cornerProgress));
         // out of a pill below (the QR screen's chip menu): the moving top edge bulges forward with its speed, as liquid;
         // a dome of the glass's own shape, the top raised and its corners rounder, so the rim follows it
         final float bulge = pillBelow ? 0.75f * dp(5) * Utilities.clamp01(menuHVel / 9f) : 0f;

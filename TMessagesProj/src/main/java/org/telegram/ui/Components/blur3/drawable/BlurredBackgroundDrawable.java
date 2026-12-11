@@ -1041,11 +1041,13 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                             body.left, body.top, body.right, body.bottom, boundProps.radii[0], boundProps.radii[2],
                             boundProps.topBumpCount > 0 ? boundProps.path : null);
                 }
-                if (org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
+                if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
                 if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
-                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, snowView,
-                            body.left, body.top, body.right, getAlpha() / 255f, 0f, false,
-                            boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null);
+                    org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, snowView,
+                            body.left, body.top, body.right, body.bottom, boundProps.radii[0],
+                            getAlpha() / 255f, false,
+                            boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null,
+                            boundProps.topBumpCount > 0 ? boundProps.path : null, false);
                 }
                 }
                 if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
@@ -1054,11 +1056,13 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                             boundProps.topBumpCount > 0 ? boundProps.path : null,
                             boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
                 }
-                if (!org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
+                if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
                 if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
-                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, snowView,
-                            body.left, body.top, body.right, getAlpha() / 255f, 0f, false,
-                            boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null);
+                    org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, snowView,
+                            body.left, body.top, body.right, body.bottom, boundProps.radii[0],
+                            getAlpha() / 255f, false,
+                            boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null,
+                            boundProps.topBumpCount > 0 ? boundProps.path : null, false);
                 }
                 }
             } else {

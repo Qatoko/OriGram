@@ -40,11 +40,11 @@ public final class OriGramStaticWeatherPreview {
 
     public static void drawCardCap(Canvas c, View host, View card) {
         if (card.getWidth() <= 0) return;
-        if (OriGramSnowEngine.pineCapsulesEnabled()) {
+        if (OriGramSnowEngine.decorationsBelowSnow()) {
         OriGramSnowEngine.drawFrozenGarland(c, host, card.getX(), card.getY(), card.getX() + card.getWidth());
         }
         if (OriGramSnowEngine.capsEnabled()) OriGramSnowEngine.drawFrozenSurfaceCap(c, card.getX(), card.getY(), card.getWidth(), card.getHeight(), dp(16));
-        if (!OriGramSnowEngine.pineCapsulesEnabled()) {
+        if (!OriGramSnowEngine.decorationsBelowSnow()) {
         OriGramSnowEngine.drawFrozenGarland(c, host, card.getX(), card.getY(), card.getX() + card.getWidth());
         }
     }

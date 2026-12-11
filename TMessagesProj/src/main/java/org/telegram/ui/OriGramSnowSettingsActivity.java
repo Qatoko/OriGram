@@ -720,7 +720,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         void start() {
             if (disposed || listening) return;
-            switchEffect(selectedEffect);
+            selectedEffect = OriGramSnowEngine.getLastWeatherEffect();
+            switchEffect(OriGramSnowEngine.getLastWeatherTab());
             OriGramFloodEngine.addStateListener(floodListener);
             listening = true;
         }
@@ -879,6 +880,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             previewTab = -1;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             current = kind;
+            OriGramSnowEngine.rememberWeatherTab(kind);
             if (kind != COMMON) selectedEffect = kind;
             rainRefresh = null;
             scroll.scrollTo(0, 0);
@@ -1022,7 +1024,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "pine_enabled": return R.drawable.origram_weather_lucide_leaf;
             case "pine_placement": return R.drawable.origram_weather_lucide_shapes;
             case "pine_density": return R.drawable.origram_weather_lucide_gauge;
-            case "pine_size": return R.drawable.origram_weather_lucide_move;
+            case "pine_wrap": case "garland_wrap": return R.drawable.origram_weather_lucide_shapes;
+            case "decor_snow_layer": case "decor_hat_layer": return R.drawable.origram_weather_lucide_layers;
             default: return 0;
         }
     }
@@ -1157,6 +1160,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 text("garland_warm"), text("garland_accent"), text("garland_multicolor"),
                 text("garland_cold"), text("garland_pastel"), text("garland_christmas")},
                 OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
+        addSelector(context, panel, "garland_wrap", new String[]{text("decor_top"), text("decor_around")},
+                OriGramSnowEngine::getGarlandWrap, OriGramSnowEngine::setGarlandWrap);
         section(context, panel, "effects_display");
         OriGramToggleButton pine = new OriGramToggleButton(context, getResourceProvider(), text("pine_enabled"));
         pine.setTag("pine_enabled");
@@ -1170,7 +1175,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 text("pine_everywhere"), text("pine_capsules"), text("pine_round")},
                 OriGramSnowEngine::getPinePlacement, OriGramSnowEngine::setPinePlacement);
         addPineSlider(context, panel, "pine_density", OriGramSnowEngine::getPineDensity, OriGramSnowEngine::setPineDensity);
-        addPineSlider(context, panel, "pine_size", OriGramSnowEngine::getPineSize, OriGramSnowEngine::setPineSize);
+        addSelector(context, panel, "pine_wrap", new String[]{text("decor_top"), text("decor_around")},
+                OriGramSnowEngine::getPineWrap, OriGramSnowEngine::setPineWrap);
+        section(context, panel, "effects_display");
+        addSelector(context, panel, "decor_snow_layer", new String[]{text("decor_below_snow"), text("decor_above_snow")},
+                OriGramSnowEngine::getDecorSnowLayer, OriGramSnowEngine::setDecorSnowLayer);
+        addSelector(context, panel, "decor_hat_layer", new String[]{text("decor_below_hat"), text("decor_above_hat")},
+                OriGramSnowEngine::getDecorHatLayer, OriGramSnowEngine::setDecorHatLayer);
     }
 
     private void addPineSlider(Context context, LinearLayout panel, String key,
@@ -1178,7 +1189,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(key),
                 v -> (v * 5) + "%", v -> set.accept(v * 5), true, true);
         slider.setTag(key);
-        slider.setState(10, 30, get.getAsInt() / 5);
+        slider.setState(20, 34, get.getAsInt() / 5);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
         panel.addView(slider, lp);
@@ -1625,7 +1636,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("pine_enabled".equals(key)) OriGramSnowEngine.setPineEnabled(false);
                 if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(0);
                 if("pine_density".equals(key)) OriGramSnowEngine.setPineDensity(100);
-                if("pine_size".equals(key)) OriGramSnowEngine.setPineSize(100);
+                if("pine_wrap".equals(key)) OriGramSnowEngine.setPineWrap(0);
+                if("garland_wrap".equals(key)) OriGramSnowEngine.setGarlandWrap(0);
+                if("decor_snow_layer".equals(key)) OriGramSnowEngine.setDecorSnowLayer(0);
+                if("decor_hat_layer".equals(key)) OriGramSnowEngine.setDecorHatLayer(0);
                 break;
         }
     }
@@ -1638,7 +1652,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","pine_enabled","pine_placement","pine_density","pine_size"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","pine_enabled","pine_placement","pine_density","pine_wrap","garland_wrap","decor_snow_layer","decor_hat_layer"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);

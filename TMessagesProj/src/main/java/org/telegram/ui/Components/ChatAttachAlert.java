@@ -2186,14 +2186,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!isOriGramChatAttachment() || !hasSharedAttachmentHandle() || currentAttachLayout == null
                         || (photoLayout != null && photoLayout.cameraOpened)) return;
                 final AttachSheetMetrics m = sheetMetrics;
-                if (OriGramSnowEngine.pineCapsulesEnabled()) {
+                if (OriGramSnowEngine.decorationsBelowSnow()) {
                 OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
                         m.round * (1f - galleryFullscreenProgress(m)), dp(28), false, null);
                 }
                 OriGramSnowEngine.drawSurfaceCap(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
                         m.containerHeight, dp(AttachSheetChrome.CORNER_DP) * m.round,
                         m.round * (1f - galleryFullscreenProgress(m)));
-                if (!OriGramSnowEngine.pineCapsulesEnabled()) {
+                if (!OriGramSnowEngine.decorationsBelowSnow()) {
                 OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
                         m.round * (1f - galleryFullscreenProgress(m)), dp(28), false, null);
                 }

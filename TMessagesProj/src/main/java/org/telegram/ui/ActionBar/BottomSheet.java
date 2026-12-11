@@ -2023,7 +2023,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 @Override
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
-                    if (org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
+                    if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
                     org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
                             1f, oriGramDragHandle ? dp(28) : 0f, false, null);
@@ -2031,7 +2031,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
                             getHeight(), dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), 1f);
-                    if (!org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
+                    if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
                     org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
                             1f, oriGramDragHandle ? dp(28) : 0f, false, null);

@@ -230,6 +230,8 @@ public class ProfileMusicView extends View {
     public void setGlassFactory(@Nullable BlurredBackgroundDrawableViewFactory factory) {
         if (trailingView != null) trailingView.setGlassFactory(factory);
         glass = factory != null ? factory.create(this, ProfileButtonsGlass.NO_COLORS) : null;
+        // The music capsule owns its snow layer so the shared ordering also works on glass.
+        if (glass != null) glass.setSnowOwner(null);
         glassRadius = 0;
         invalidate();
     }
@@ -376,12 +378,12 @@ public class ProfileMusicView extends View {
                 shaderPaint.setAlpha((int) (0xFF * alpha));
                 canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, shaderPaint);
             }
-            if (!OriGramSnowEngine.pineCapsulesEnabled())
-                OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
         }
-        OriGramSnowEngine.drawGarland(canvas, this, rect.left, rect.top - dp(3), rect.right,
-                alpha, 0f, true, null);
-        if (glass == null && OriGramSnowEngine.pineCapsulesEnabled())
+        if (!OriGramSnowEngine.decorationsBelowSnow())
+            OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
+        OriGramSnowEngine.drawCapsuleDecor(canvas, this, rect.left, rect.top - dp(3), rect.right, rect.bottom,
+                rect.height() / 2f, alpha, true, null, null, false);
+        if (OriGramSnowEngine.decorationsBelowSnow())
             OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
         // Both the glass and solid variants hide falling flakes.
         OriGramSnowEngine.registerFallOccluder(this, this, rect.left, rect.top, rect.right, rect.bottom,

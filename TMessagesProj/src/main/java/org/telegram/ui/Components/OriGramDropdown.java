@@ -215,6 +215,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
             host = new SimpleButtonMenuHost(overlay, sheet.getSimpleMenuGlass(), provider) {
                 @Override public boolean isMenuCentered() { return true; }
                 @Override public boolean isMenuContentFadeByShape() { return true; }
+                @Override public float getMenuAnchorCornerRadius() { return dp(16); }
                 @Override public int getMenuAnchorTint() { return surface(); }
                 @Override public View getMenuView() { return labels; }
                 @Override public boolean hasGlassUnderMenu(org.telegram.ui.ActionBar.ActionBarMenuItem item) { return false; }

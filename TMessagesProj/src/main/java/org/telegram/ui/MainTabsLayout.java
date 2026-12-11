@@ -341,17 +341,19 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                 inset, inset, getWidth() - inset, getHeight() - inset,
                 dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f),
                 snowMask != null && !snowMask.isEmpty() ? snowMask : null);
-        if (org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
-        org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
-                inset, inset, getWidth() - inset, false);
+        if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
+        org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, this,
+                inset, inset, getWidth() - inset, getHeight() - inset,
+                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, false, null, null, false);
         }
         if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
             oriGramSnow.drawOwnedCap(canvas, 0, inset, inset, getWidth() - inset, getHeight() - inset,
                     dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, this, this);
         }
-        if (!org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
-        org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
-                inset, inset, getWidth() - inset, false);
+        if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
+        org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, this,
+                inset, inset, getWidth() - inset, getHeight() - inset,
+                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, false, null, null, false);
         }
     }
 
