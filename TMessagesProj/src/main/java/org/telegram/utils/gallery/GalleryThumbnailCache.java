@@ -121,10 +121,46 @@ public final class GalleryThumbnailCache {
         }
     }
 
+    /** UI thread, after the normal gallery revalidation has been requested on resume. */
+    public static void onAppForeground() {
+        retryHandler.removeCallbacks(retry);
+        if (GalleryStore.peek() != null && limitMb() >= 0) {
+            retryHandler.postDelayed(retry, 1000);
+        }
+    }
+
     private static void retryPausedFill() {
-        if (!"gallery_cache_status_power".equals(status) && !"gallery_cache_status_space".equals(status)
-                && !"gallery_cache_status_battery".equals(status) && !"gallery_cache_status_thermal".equals(status)) return;
-        if (ApplicationLoader.mainInterfacePaused || limitMb() < 0 || clearing || dirty) return;
+        if (ApplicationLoader.mainInterfacePaused || limitMb() < 0 || clearing) return;
+        if (!permitted(false) && !permitted(true)) {
+            status = "gallery_cache_status_permission";
+            return;
+        }
+        // Never reuse an unverified snapshot. If the resume scan was lost or
+        // failed, ask the store to validate it again, independently of picker UI.
+        if (dirty || snapshot == null) {
+            GalleryStore store = GalleryStore.peek();
+            if (store == null) return;
+            if (!store.isLoading()) store.load(0);
+            retryHandler.postDelayed(retry, 15000);
+            return;
+        }
+        final String currentStatus = status;
+        final boolean paused = "gallery_cache_status_power".equals(currentStatus)
+                || "gallery_cache_status_space".equals(currentStatus)
+                || "gallery_cache_status_battery".equals(currentStatus)
+                || "gallery_cache_status_thermal".equals(currentStatus)
+                || "gallery_cache_status_background".equals(currentStatus)
+                || "gallery_cache_status_waiting".equals(currentStatus);
+        synchronized (GalleryThumbnailCache.class) {
+            // A worker still finishing the pre-resume pass may overwrite
+            // the pause status. Only restart once no fill is already queued.
+            if (running) {
+                retryHandler.postDelayed(retry, 15000);
+                return;
+            }
+        }
+        if (!paused && !"gallery_cache_status_preparing".equals(currentStatus)
+                && !"gallery_cache_status_filling".equals(currentStatus)) return;
         final String reason = pauseReason();
         if (reason == null) scheduleFill();
         else if (!"gallery_cache_status_background".equals(reason)) {
@@ -337,7 +373,9 @@ public final class GalleryThumbnailCache {
         if (reason == null) return false;
         status = reason;
         retryHandler.removeCallbacks(retry);
-        if (!"gallery_cache_status_background".equals(reason)) retryHandler.postDelayed(retry, 15000);
+        // A foreground transition can race the final background-stop frame.
+        // Leave a retry even for that reason; it exits if still backgrounded.
+        retryHandler.postDelayed(retry, 15000);
         return true;
     }
 

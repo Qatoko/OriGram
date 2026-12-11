@@ -170,7 +170,7 @@ public class DataSettingsActivity extends BaseFragment {
         private float downX, downY;
         private final Runnable refresh = new Runnable() {
             @Override public void run() {
-                if (!isAttachedToWindow()) return;
+                if (!isAttachedToWindow() || getWindowVisibility() != View.VISIBLE) return;
                 refreshStats();
                 postDelayed(this, 750);
             }
@@ -425,6 +425,10 @@ public class DataSettingsActivity extends BaseFragment {
                 renderLimit();
             }
             refreshStats();
+            if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
+                removeCallbacks(refresh);
+                postDelayed(refresh, 750);
+            }
         }
 
         private void animateProgress(float target) {
@@ -485,6 +489,16 @@ public class DataSettingsActivity extends BaseFragment {
             reload();
             removeCallbacks(refresh);
             post(refresh);
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (refresh == null || cacheStatus == null || clearValue == null) return;
+            removeCallbacks(refresh);
+            if (visibility == View.VISIBLE && isAttachedToWindow()) {
+                refreshStats();
+                postDelayed(refresh, 750);
+            }
         }
 
         @Override protected void onDetachedFromWindow() {
