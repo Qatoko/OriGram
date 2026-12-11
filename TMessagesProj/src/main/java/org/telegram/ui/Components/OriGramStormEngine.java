@@ -4,6 +4,8 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -19,11 +21,17 @@ public final class OriGramStormEngine {
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();
-    private static final float[] xs = new float[9], ys = new float[9];
+    private static final float[] xs = new float[19], ys = new float[19];
+    private static final float[][] bx = new float[5][6], by = new float[5][6];
+    private static final int[] branchSize = new int[5];
+    private static int points, branches, gradientW, gradientH;
+    private static RadialGradient illumination;
+    private static final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static float lightX, lightY;
     private static boolean loaded, visibleBolt;
     private static int frequency = 1, brightness = 40;
     private static long nextStrike, strikeStart, lastDraw;
-    private static float strength, branchDirection;
+    private static float strength;
     private static final long DURATION = 650L;
 
     private OriGramStormEngine() {}
@@ -79,6 +87,7 @@ public final class OriGramStormEngine {
 
     static void pause() {
         nextStrike = strikeStart = lastDraw = 0L;
+        illumination = null;
         OriGramWeatherAudio.cancelThunder();
         OriGramWeatherHaptics.cancelThunder();
     }
@@ -88,20 +97,76 @@ public final class OriGramStormEngine {
                 || (strikeStart != 0L && now - strikeStart <= DURATION + 100L));
     }
 
-    private static void startStrike(long now) {
+    private static float clamp(float value, float low, float high) {
+        return Math.max(low, Math.min(high, value));
+    }
+
+    private static void startStrike(long now, View host, float top, float bottom) {
         strikeStart = now;
         nextStrike = now + interval();
         strength = .55f + random.nextFloat() * .45f;
-        visibleBolt = random.nextFloat() < .38f;
-        xs[0] = .2f + random.nextFloat() * .6f;
-        ys[0] = -.02f;
-        float length = .32f + random.nextFloat() * .36f;
-        for (int i = 1; i < xs.length; i++) {
-            xs[i] = Math.max(.08f, Math.min(.92f, xs[i - 1] + (random.nextFloat() - .5f) * .19f));
-            ys[i] = ys[0] + length * i / (xs.length - 1);
+        visibleBolt = random.nextFloat() < .55f;
+        points = 11 + random.nextInt(9);
+        xs[0] = .10f + random.nextFloat() * .80f;
+        ys[0] = top / host.getHeight() - .02f;
+        float length = .35f + random.nextFloat() * .62f;
+        float drift = (random.nextFloat() - .5f) * .34f;
+        for (int i = 1; i < points; i++) {
+            xs[i] = clamp(xs[i - 1] + drift / points + (random.nextFloat() - .5f) * .22f, .025f, .975f);
+            ys[i] = ys[i - 1] + length / (points - 1) * (.65f + random.nextFloat() * .7f);
         }
-        branchDirection = random.nextBoolean() ? 1f : -1f;
-        OriGramWeatherAudio.thunder(visibleBolt, xs[xs.length - 1], strength);
+        // Stop the visible channel at the first dry-to-wet crossing, once per strike.
+        if (visibleBolt && options[1]) {
+            for (int i = 1; i < points; i++) {
+                float x0 = xs[i - 1] * host.getWidth(), y0 = ys[i - 1] * host.getHeight();
+                float x1 = xs[i] * host.getWidth(), y1 = ys[i] * host.getHeight();
+                float hit = OriGramFloodEngine.stormIntersection(host, x0, y0, x1, y1);
+                if (hit >= 0f) {
+                    xs[i] = (x0 + (x1 - x0) * hit) / host.getWidth();
+                    ys[i] = (y0 + (y1 - y0) * hit) / host.getHeight();
+                    points = i + 1;
+                    OriGramFloodEngine.stormImpact(host, xs[i] * host.getWidth(), ys[i] * host.getHeight(), strength * brightness / 100f);
+                    break;
+                }
+            }
+        }
+        branches = points < 4 ? 0 : 2 + random.nextInt(4);
+        for (int j = 0; j < branches; j++) {
+            int root = 1 + random.nextInt(points - 2);
+            int count = 3 + random.nextInt(4);
+            branchSize[j] = count;
+            bx[j][0] = xs[root]; by[j][0] = ys[root];
+            float direction = random.nextBoolean() ? 1f : -1f;
+            for (int i = 1; i < count; i++) {
+                bx[j][i] = clamp(bx[j][i - 1] + direction * (.015f + random.nextFloat() * .055f)
+                        + (random.nextFloat() - .5f) * .045f, .01f, .99f);
+                by[j][i] = Math.min(ys[points - 1], by[j][i - 1] + .013f + random.nextFloat() * .035f);
+            }
+        }
+        lightX = visibleBolt ? xs[points / 2] : xs[0];
+        lightY = visibleBolt ? clamp(ys[points / 2], 0f, 1f) : .08f;
+        illumination = null;
+        OriGramWeatherAudio.thunder(visibleBolt, xs[points - 1], strength);
+    }
+
+    private static void drawLighting(Canvas canvas, View host, float top, float bottom, float light) {
+        int w = host.getWidth(), h = host.getHeight();
+        if (illumination == null || gradientW != w || gradientH != h) {
+            gradientW = w; gradientH = h;
+            illumination = new RadialGradient(lightX * w, lightY * h, Math.max(w, h) * .82f,
+                    new int[]{0xffd9ecff, 0x997bb6ff, 0x003e75bd},
+                    new float[]{0f, .40f, 1f}, Shader.TileMode.CLAMP);
+        }
+        paint.setColor(0xffadcfff);
+        paint.setAlpha(Math.round(23f * light));
+        canvas.drawRect(0, top, w, bottom, paint);
+        lightPaint.setShader(illumination);
+        lightPaint.setAlpha(Math.round(38f * light));
+        canvas.drawRect(0, top, w, bottom, lightPaint);
+        // Additional glint confined to the actual gravity-aligned water mask.
+        lightPaint.setAlpha(Math.round(58f * light));
+        OriGramFloodEngine.drawStormReflection(canvas, host, lightPaint);
+        lightPaint.setShader(null);
     }
 
     static void draw(Canvas canvas, View host, float top, float bottom) {
@@ -112,7 +177,7 @@ public final class OriGramStormEngine {
             nextStrike = now + 2500L + random.nextInt(2001);
         }
         lastDraw = now;
-        if (brightness > 0 && now >= nextStrike) startStrike(now);
+        if (brightness > 0 && now >= nextStrike) startStrike(now, host, top, bottom);
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
         paint.setStyle(Paint.Style.FILL);
@@ -126,35 +191,43 @@ public final class OriGramStormEngine {
             float t = age / (float) DURATION;
             float pulse = (float) Math.pow(Math.sin(Math.PI * t), 2);
             float light = pulse * strength * brightness / 100f;
-            paint.setColor(0xffc5dfff);
-            paint.setAlpha(Math.round(54f * light));
-            canvas.drawRect(0, top, host.getWidth(), bottom, paint);
+            drawLighting(canvas, host, top, bottom, light);
             if (options[1] && visibleBolt) drawBolt(canvas, host.getWidth(), host.getHeight(), light);
         }
         canvas.restoreToCount(save);
     }
 
     private static void drawBolt(Canvas canvas, int width, int height, float light) {
-        path.rewind();
-        path.moveTo(xs[0] * width, ys[0] * height);
-        for (int i = 1; i < xs.length; i++) path.lineTo(xs[i] * width, ys[i] * height);
-        for (int i = 2; i <= 4; i += 2) {
-            float x = xs[i], y = ys[i], direction = i == 2 ? branchDirection : -branchDirection;
-            path.moveTo(x * width, y * height);
-            path.lineTo((x + direction * .07f) * width, (y + .055f) * height);
-            path.lineTo((x + direction * .045f) * width, (y + .11f) * height);
-            path.lineTo((x + direction * .13f) * width, (y + .17f) * height);
-        }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setColor(0xff8ebcff);
-        paint.setAlpha(Math.round(65f * light));
-        paint.setStrokeWidth(AndroidUtilities.dpf2(7));
+        path.rewind();
+        for (int j = 0; j < branches; j++) {
+            path.moveTo(bx[j][0] * width, by[j][0] * height);
+            for (int i = 1; i < branchSize[j]; i++) path.lineTo(bx[j][i] * width, by[j][i] * height);
+        }
+        paint.setColor(0xff92c3ff);
+        paint.setAlpha(Math.round(85f * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(3.5f));
         canvas.drawPath(path, paint);
-        paint.setColor(0xffe6f4ff);
-        paint.setAlpha(Math.round(215f * light));
-        paint.setStrokeWidth(AndroidUtilities.dpf2(1.5f));
+        paint.setColor(0xffd6ebff);
+        paint.setAlpha(Math.round(180f * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(.85f));
+        canvas.drawPath(path, paint);
+        path.rewind();
+        path.moveTo(xs[0] * width, ys[0] * height);
+        for (int i = 1; i < points; i++) path.lineTo(xs[i] * width, ys[i] * height);
+        paint.setColor(0xff6ba5ff);
+        paint.setAlpha(Math.round(38f * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(12f));
+        canvas.drawPath(path, paint);
+        paint.setColor(0xffa0caff);
+        paint.setAlpha(Math.round(100f * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(4.5f));
+        canvas.drawPath(path, paint);
+        paint.setColor(0xffeef8ff);
+        paint.setAlpha(Math.round(235f * light));
+        paint.setStrokeWidth(AndroidUtilities.dpf2(1.6f));
         canvas.drawPath(path, paint);
         paint.setStyle(Paint.Style.FILL);
     }

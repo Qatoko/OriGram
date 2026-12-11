@@ -151,6 +151,60 @@ public final class OriGramFloodEngine implements SensorEventListener {
         return e.projection(x, y - e.lastTop) >= e.lastPlane;
     }
 
+    private boolean stormWaterReady(View host) {
+        return host != null && waterHost != null && waterHost.get() == host
+                && surfaceReady && level > .001f && SystemClock.uptimeMillis() - lastFrame <= 200L;
+    }
+
+    static float stormIntersection(View host, float x0, float y0, float x1, float y1) {
+        OriGramFloodEngine e = INSTANCE;
+        if (!e.stormWaterReady(host) || e.level >= .999f) return -1f;
+        float a = e.projection(x0, y0 - e.lastTop) - e.lastPlane;
+        float b = e.projection(x1, y1 - e.lastTop) - e.lastPlane;
+        if (a >= 0f || b < 0f) return -1f;
+        float t = a / (a - b);
+        float x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+        return x >= 0f && x <= e.lastW && y >= e.lastTop && y <= e.lastTop + e.lastH ? t : -1f;
+    }
+
+    static void stormImpact(View host, float x, float y, float strength) {
+        OriGramFloodEngine e = INSTANCE;
+        if (!e.stormWaterReady(host) || e.level >= .999f || strength <= 0f) return;
+        float localY = y - e.lastTop;
+        float along = x * e.ny - localY * e.nx;
+        e.addRipple(along, AndroidUtilities.dpf2(12f + 22f * strength));
+        e.addTouchRing(x, localY, Math.min(1f, .45f + strength));
+        e.agitation = Math.min(1f, e.agitation + .55f * strength);
+        float tx = e.ny, ty = -e.nx;
+        int count = 5 + Math.round(9f * strength);
+        for (int i = 0; i < count; i++) {
+            int k = e.splashIndex;
+            e.splashIndex = (e.splashIndex + 1) % SPLASH_COUNT;
+            float offset = AndroidUtilities.dpf2((e.random.nextFloat() - .5f) * 22f);
+            float normalSpeed = AndroidUtilities.dpf2(110f + e.random.nextFloat() * 260f);
+            float tangentSpeed = AndroidUtilities.dpf2((e.random.nextFloat() - .5f) * 310f);
+            e.splashX[k] = x + tx * offset - e.nx * AndroidUtilities.dpf2(3f);
+            e.splashY[k] = localY + ty * offset - e.ny * AndroidUtilities.dpf2(3f);
+            e.splashVX[k] = -e.nx * normalSpeed + tx * tangentSpeed;
+            e.splashVY[k] = -e.ny * normalSpeed + ty * tangentSpeed;
+            e.splashRadius[k] = AndroidUtilities.dpf2(1f + e.random.nextFloat() * 1.6f);
+            e.splashAge[k] = 0f;
+        }
+    }
+
+    static void drawStormReflection(Canvas canvas, View host, Paint lightPaint) {
+        OriGramFloodEngine e = INSTANCE;
+        if (!e.stormWaterReady(host)) return;
+        int save = canvas.save();
+        if (e.level < 1f) {
+            canvas.translate(0f, e.lastTop);
+            canvas.clipPath(e.water);
+            canvas.translate(0f, -e.lastTop);
+        }
+        canvas.drawRect(0f, e.lastTop, e.lastW, e.lastTop + e.lastH, lightPaint);
+        canvas.restoreToCount(save);
+    }
+
     static void meltSnow(View host, float x, float y) {
         if (!snowInWater(host, x, y)) return;
         OriGramFloodEngine e = INSTANCE;
