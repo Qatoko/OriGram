@@ -91,6 +91,7 @@ public final class OriGramFrostEngine {
     public static void reset() {
         if (ice != null) { Arrays.fill(ice, 0); Arrays.fill(hold, 0); }
         elapsed = 0;
+        OriGramFloodEngine.thawFrozenWater();
         acousticCoverage = 0f;
         lastTick = 0;
         cracks.clear();
@@ -260,7 +261,12 @@ public final class OriGramFrostEngine {
     }
     static boolean solidAt(View host, float screenX, float screenY) {
         if (!enabled() || ice == null) return false;
-        return value((screenX - originX) * columns / width, (screenY - originY) * rows / height) >= SOLID;
+        return frostAtScreen(screenX, screenY) >= SOLID || OriGramFloodEngine.frozenAtScreen(screenX, screenY);
+    }
+
+    static float frostAtScreen(float screenX, float screenY) {
+        if (!enabled() || ice == null || width <= 0 || height <= 0) return 0f;
+        return value((screenX - originX) * columns / width, (screenY - originY) * rows / height);
     }
 
     private static float value(float x, float y) {
@@ -304,6 +310,8 @@ public final class OriGramFrostEngine {
     private static void smash(float x, float y) {
         float scale = radiusScale(breakArea);
         clear(x, y, 4.4f * scale, true);
+        OriGramFloodEngine.breakFrozenWater(originX + x * width / columns, originY + y * height / rows,
+                4.4f * scale * width / columns);
         if (cracks.size() >= 6) cracks.remove(0);
         cracks.add(new Crack(x, y, 5.2f * scale));
         OriGramWeatherAudio.iceCrack(Math.min(1f, scale * .55f), x / Math.max(1f, columns));
@@ -320,7 +328,7 @@ public final class OriGramFrostEngine {
             float y = (event.getRawY() - originY) * rows / height;
             g = new Gesture();
             g.downX = event.getRawX(); g.downY = event.getRawY(); g.lastTouchTime = event.getEventTime();
-            g.x = x; g.y = y; g.solid = value(x, y) >= SOLID;
+            g.x = x; g.y = y; g.solid = solidAt(host, event.getRawX(), event.getRawY());
             g.blocked = g.solid && getOption(1);
             gestures.put(host, g);
             if (!g.solid) { clear(x, y, 2.2f * radiusScale(wipeArea), false); changed(); }

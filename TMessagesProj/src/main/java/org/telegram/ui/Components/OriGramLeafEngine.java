@@ -16,8 +16,8 @@ import java.util.Random;
 public final class OriGramLeafEngine {
     private static final String[] KEYS = {"enabled", "accumulate", "touch", "media", "motion"};
     private static final boolean[] options = {false, true, true, false, true};
-    private static final String[] VALUE_KEYS = {"density", "wind", "size"};
-    private static final int[] values = {45, 30, 50};
+    private static final String[] VALUE_KEYS = {"density", "wind", "size", "opacity"};
+    private static final int[] values = {45, 30, 50, 100};
     private static boolean loaded;
     private static int types = 7, palette;
     private static final int MAX = 96;
@@ -305,6 +305,7 @@ public final class OriGramLeafEngine {
             float flip=l.floating||l.frozen?.85f:l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
             int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235;
+            alpha = Math.round(alpha * values[3] / 100f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);

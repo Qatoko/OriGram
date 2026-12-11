@@ -137,7 +137,8 @@
     "flood_action_drain": "Drain water",
     "flood_action_toggle_rain": "Toggle rain",
     "weather_over_media": "Over media",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "leaf_opacity": "Leaf opacity"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать сугробы без снегопада",
@@ -277,7 +278,8 @@
     "flood_action_drain": "Сливать воду",
     "flood_action_toggle_rain": "Вкл. / выкл. дождь",
     "weather_over_media": "Поверх медиа",
-    "flood_glass_drops": "Капли на стекле"
+    "flood_glass_drops": "Капли на стекле",
+    "leaf_opacity": "Непрозрачность листьев"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",

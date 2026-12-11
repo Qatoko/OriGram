@@ -355,9 +355,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 v -> text(palettes[v]), OriGramLeafEngine::setPalette, true, true);
         palette.setState(0, 3, OriGramLeafEngine.getPalette());
         panel.addView(palette, new LinearLayout.LayoutParams(-1, -2));
-        String[] labels = {"leaf_density", "leaf_size"};
+        String[] labels = {"leaf_density", "leaf_size", "leaf_opacity"};
         for (int i = 0; i < labels.length; i++) {
-            final int kind = i == 0 ? 0 : 2; // Preserve the saved size setting index.
+            final int kind = i == 0 ? 0 : i + 1; // Preserve the saved size setting index.
             OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(labels[i]),
                     v -> (v * 5) + "%", v -> OriGramLeafEngine.setValue(kind, v * 5), true, true);
             slider.setState(0, 20, OriGramLeafEngine.getValue(kind) / 5);

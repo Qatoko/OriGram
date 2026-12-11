@@ -101,6 +101,144 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private float ax, ay, az;
     private float nx = 0f, ny = 1f, targetX = 0f, targetY = 1f;
     private float level, time, agitation, lastW, lastH;
+    // Frozen volume is fixed to the screen, independent of the liquid's gravity.
+    private static final int ICE_COLS = 24, ICE_ROWS = 40, ICE_CELLS = ICE_COLS * ICE_ROWS;
+    private static final float ICE_UNIT = 1f / ICE_CELLS;
+    private final boolean[] frozen = new boolean[ICE_CELLS];
+    private final int[] frozenIndices = new int[ICE_CELLS], iceLocation = new int[2];
+    private final Path frozenMask = new Path(), frozenDetail = new Path(), shardPath = new Path();
+    private int frozenCount, freezeCursor;
+    private float freezeCredit, freezeTick;
+    private boolean frozenDirty = true;
+    private static final int SHARD_COUNT = 24;
+    private final float[] shardX = new float[SHARD_COUNT], shardY = new float[SHARD_COUNT],
+            shardSize = new float[SHARD_COUNT], shardLife = new float[SHARD_COUNT], shardAngle = new float[SHARD_COUNT];
+    private int shardIndex;
+
+    private float frozenVolume() { return frozenCount * ICE_UNIT; }
+    private float totalVolume() { return Math.min(1f, level + frozenVolume()); }
+    private void addLiquid(float amount) {
+        level += Math.max(0f, Math.min(amount, maxPercent / 100f - totalVolume()));
+    }
+    private void clearFrozen(boolean thaw) {
+        if (thaw) level = Math.min(1f, level + frozenVolume());
+        java.util.Arrays.fill(frozen, false);
+        java.util.Arrays.fill(shardLife, 0f);
+        frozenCount = freezeCursor = 0;
+        freezeCredit = freezeTick = 0f;
+        frozenMask.rewind(); frozenDetail.rewind();
+        frozenDirty = true;
+    }
+    static void thawFrozenWater() { INSTANCE.clearFrozen(true); }
+    static boolean frozenAtScreen(float screenX, float screenY) {
+        OriGramFloodEngine e = INSTANCE;
+        if (e.frozenCount == 0 || !e.surfaceReady || e.lastW <= 0 || e.lastH <= 0) return false;
+        float x = (screenX - e.iceLocation[0]) / e.lastW;
+        float y = (screenY - e.iceLocation[1] - e.lastTop) / e.lastH;
+        if (x < 0f || x >= 1f || y < 0f || y >= 1f) return false;
+        return e.frozen[(int)(y * ICE_ROWS) * ICE_COLS + (int)(x * ICE_COLS)];
+    }
+
+    static void breakFrozenWater(float screenX, float screenY, float radius) {
+        OriGramFloodEngine e = INSTANCE;
+        if (e.frozenCount == 0 || e.lastW <= 0 || e.lastH <= 0) return;
+        float x = screenX - e.iceLocation[0], y = screenY - e.iceLocation[1] - e.lastTop;
+        float cw = e.lastW / ICE_COLS, ch = e.lastH / ICE_ROWS;
+        int removed = 0;
+        for (int k = e.frozenCount - 1; k >= 0; k--) {
+            int i = e.frozenIndices[k];
+            float cx = (i % ICE_COLS + .5f) * cw, cy = (i / ICE_COLS + .5f) * ch;
+            float dx = Math.max(0f, Math.abs(cx - x) - cw * .5f);
+            float dy = Math.max(0f, Math.abs(cy - y) - ch * .5f);
+            if (dx * dx + dy * dy > radius * radius) continue;
+            e.frozen[i] = false;
+            e.frozenIndices[k] = e.frozenIndices[--e.frozenCount];
+            removed++;
+            if (removed <= SHARD_COUNT) {
+                int s = e.shardIndex++ % SHARD_COUNT;
+                e.shardX[s] = cx / e.lastW; e.shardY[s] = cy / e.lastH;
+                e.shardSize[s] = Math.min(cw, ch) * (.22f + e.random.nextFloat() * .23f);
+                e.shardLife[s] = 4f + e.random.nextFloat() * 2f;
+                e.shardAngle[s] = e.random.nextFloat() * 360f;
+            }
+        }
+        if (removed > 0) {
+            e.level = Math.min(1f - e.frozenVolume(), e.level + removed * ICE_UNIT);
+            e.frozenDirty = true;
+            e.agitation = Math.max(e.agitation, .22f);
+        }
+    }
+
+    private void freezeWater(float dt, float w, float h, float top, float plane) {
+        if (!OriGramFrostEngine.enabled()) { if (frozenCount > 0) clearFrozen(true); return; }
+        if (level < ICE_UNIT) { freezeCredit = freezeTick = 0f; return; }
+        freezeTick += dt;
+        if (freezeTick < .12f) return;
+        float tick = freezeTick; freezeTick = 0f;
+        freezeCredit = Math.min(5f, freezeCredit + tick * ICE_CELLS / Math.max(15f, OriGramFrostEngine.getDuration()) * .8f);
+        int start = freezeCursor;
+        for (int n = 0; n < ICE_CELLS && freezeCredit >= 1f && level >= ICE_UNIT; n++) {
+            int i = (start + n) % ICE_CELLS;
+            freezeCursor = (i + 1) % ICE_CELLS;
+            if (frozen[i]) continue;
+            float x = (i % ICE_COLS + .5f) * w / ICE_COLS;
+            float y = (i / ICE_COLS + .5f) * h / ICE_ROWS;
+            if (projection(x, y) < plane || OriGramFrostEngine.frostAtScreen(x + iceLocation[0], y + top + iceLocation[1]) < .58f) continue;
+            frozen[i] = true; frozenIndices[frozenCount++] = i;
+            level = Math.max(0f, level - ICE_UNIT);
+            freezeCredit -= 1f;
+            frozenDirty = true;
+        }
+    }
+
+    private void rebuildFrozen(float w, float h) {
+        if (!frozenDirty) return;
+        frozenDirty = false;
+        frozenMask.rewind(); frozenDetail.rewind();
+        float cw = w / ICE_COLS, ch = h / ICE_ROWS;
+        for (int k = 0; k < frozenCount; k++) {
+            int i = frozenIndices[k], col = i % ICE_COLS, row = i / ICE_COLS;
+            float x = col * cw, y = row * ch;
+            frozenMask.addRect(x, y, x + cw, y + ch, Path.Direction.CW);
+            if ((i * 13 + 7) % 5 == 0) {
+                frozenDetail.moveTo(x + cw * .12f, y + ch * .25f);
+                frozenDetail.lineTo(x + cw * .56f, y + ch * .66f);
+                frozenDetail.lineTo(x + cw * .88f, y + ch * .42f);
+            }
+        }
+    }
+
+    private void drawFrozen(Canvas canvas) {
+        if (frozenCount == 0) return;
+        paint.setStyle(Paint.Style.FILL); paint.setColor(0xa6a3d8ef);
+        canvas.drawPath(frozenMask, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(AndroidUtilities.dpf2(.65f)); paint.setColor(0x9de8f8ff);
+        canvas.drawPath(frozenDetail, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawIceShards(Canvas canvas, float dt, float plane, float w, float h) {
+        for (int i = 0; i < SHARD_COUNT; i++) {
+            if (shardLife[i] <= 0f) continue;
+            shardLife[i] = Math.max(0f, shardLife[i] - dt);
+            if (level <= .001f) continue;
+            float x = shardX[i] * w, y = shardY[i] * h, r = shardSize[i];
+            float depth = projection(x, y) - plane;
+            float correction = Math.max(-AndroidUtilities.dpf2(90f) * dt, Math.min(AndroidUtilities.dpf2(90f) * dt, depth - r));
+            x -= nx * correction; y -= ny * correction;
+            float drift = angleVelocity * AndroidUtilities.dpf2(15f) * dt;
+            x += ny * drift; y -= nx * drift;
+            x = Math.max(0f, Math.min(w, x)); y = Math.max(0f, Math.min(h, y));
+            shardX[i] = x / w; shardY[i] = y / h; shardAngle[i] += angleVelocity * 30f * dt;
+            int save = canvas.save(); canvas.translate(x, y); canvas.rotate(shardAngle[i]);
+            shardPath.rewind(); shardPath.moveTo(-r, -r * .35f); shardPath.lineTo(r * .18f, -r);
+            shardPath.lineTo(r, r * .24f); shardPath.lineTo(-r * .35f, r * .85f); shardPath.close();
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xffc7edfa);
+            paint.setAlpha(Math.round(180f * Math.min(1f, shardLife[i])));
+            canvas.drawPath(shardPath, paint); canvas.restoreToCount(save);
+        }
+    }
     private long lastFrame, lastShake, lastSensorTime;
     private int rotation = Surface.ROTATION_0;
 
@@ -129,7 +267,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     // A configured gesture can restart rain even when the screen is completely dry.
     public static boolean enabled() {
         load();
-        return options[0] || INSTANCE.level > .001f || (options[6] && INSTANCE.glassCount > 0) || shakeAction == 2 || flipAction == 2;
+        return options[0] || INSTANCE.totalVolume() > .001f || (options[6] && INSTANCE.glassCount > 0) || shakeAction == 2 || flipAction == 2;
     }
     public static int getShakeAction() { load(); return shakeAction; }
     public static int getFlipAction() { load(); return flipAction; }
@@ -268,11 +406,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         // Snow adds only a tiny amount and obeys the user's accumulation
         // switch and fill limit, even if rain itself is disabled.
-        if (options[4] && e.level < maxPercent / 100f) {
-            e.level = Math.min(maxPercent / 100f, e.level + .000035f);
-        }
+        if (options[4]) e.addLiquid(.000035f);
     }
-    public static int getWaterPercent() { return Math.round(INSTANCE.level * 100f); }
+    public static int getWaterPercent() { return Math.round(INSTANCE.totalVolume() * 100f); }
     static float acousticCoverage() { return enabled() ? INSTANCE.level : 0f; }
 
     public static void addStateListener(Runnable listener) { stateListeners.add(listener); }
@@ -306,13 +442,14 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
     public static void setWaterPercent(int percent) {
         load();
+        INSTANCE.clearFrozen(false);
         INSTANCE.level = Math.max(0, Math.min(100, percent)) / 100f;
         INSTANCE.reportedPercent = getWaterPercent();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
     private static boolean rainVisible() {
-        return options[0] && (!options[4] || INSTANCE.level + .00001f < maxPercent / 100f);
+        return options[0] && (!options[4] || INSTANCE.totalVolume() + .00001f < maxPercent / 100f);
     }
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
 
@@ -640,9 +777,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (submerged || outside || glassAge[i] >= 13f) {
                 if (submerged) {
                     addRipple(along, Math.min(AndroidUtilities.dpf2(2.4f), r * .3f));
-                    if (!draining && options[4] && level < maxPercent / 100f) {
+                    if (!draining && options[4]) {
                         float size = r / density;
-                        level = Math.min(maxPercent / 100f, level + size * size * .0000025f);
+                        addLiquid(size * size * .0000025f);
                     }
                 }
                 glassR[i] = 0f;
@@ -712,7 +849,19 @@ public final class OriGramFloodEngine implements SensorEventListener {
             int j = (i + 1) % count;
             area += cutX[i] * cutY[j] - cutY[i] * cutX[j];
         }
-        return Math.abs(area) * .5f;
+        float available = Math.abs(area) * .5f;
+        // Approximate each frozen cell's projected coverage by a continuous ramp.
+        // This keeps the liquid plane responsive and avoids a second fluid simulation.
+        if (frozenCount > 0) {
+            float cw = lastW / ICE_COLS, ch = lastH / ICE_ROWS;
+            float half = Math.max(.001f, (Math.abs(nx) * cw + Math.abs(ny) * ch) * .5f);
+            for (int k = 0; k < frozenCount; k++) {
+                int i = frozenIndices[k];
+                float d = projection((i % ICE_COLS + .5f) * cw, (i / ICE_COLS + .5f) * ch) - plane;
+                available -= cw * ch * Math.max(0f, Math.min(1f, .5f + d / (2f * half)));
+            }
+        }
+        return Math.max(0f, available);
     }
 
     private float waterPlane(float w, float h) {
@@ -753,6 +902,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             targetX = 0f; targetY = 1f; glassGravity = 1f;
         }
         if (w != lastW || h != lastH) {
+            frozenDirty = true;
             if (lastW > 0f && lastH > 0f) {
                 // Preserve particle positions and waves as the weather moves between windows.
                 float sx = w / lastW, sy = h / lastH;
@@ -795,7 +945,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (draining) {
             level = Math.max(0f, level - dt * .65f);
         } else if (options[4] && rainVisible()) {
-            level = Math.min(maxPercent / 100f, level + dt * .024f * (rainIntensity / 100f));
+            addLiquid(dt * .024f * (rainIntensity / 100f));
         }
         leafDraining = draining || level < lastLeafLevel - .00001f;
         lastLeafLevel = level;
@@ -811,8 +961,13 @@ public final class OriGramFloodEngine implements SensorEventListener {
             notifyState();
         }
         time += dt;
+        host.getLocationOnScreen(iceLocation);
+        float preliminaryPlane = waterPlane(w, h);
+        int oldFrozen = frozenCount;
+        freezeWater(dt, w, h, top, preliminaryPlane);
         final boolean full = level >= 1f;
-        final float plane = full ? Math.min(0f, nx * w) + Math.min(0f, ny * h) - AndroidUtilities.dp(80) : waterPlane(w, h);
+        final float plane = full ? Math.min(0f, nx * w) + Math.min(0f, ny * h) - AndroidUtilities.dp(80)
+                : oldFrozen == frozenCount ? preliminaryPlane : waterPlane(w, h);
         lastPlane = plane;
         lastTop = top;
         if (waterHost == null || waterHost.get() != host) waterHost = new java.lang.ref.WeakReference<>(host);
@@ -835,6 +990,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
             OriGramFloodRefraction.clear();
         }
 
+        rebuildFrozen(w, h);
+        int liquidSave = canvas.save();
+        if (frozenCount > 0) canvas.clipPath(frozenMask, android.graphics.Region.Op.DIFFERENCE);
         if (full) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0x5638a9df);
@@ -862,6 +1020,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         paint.setStyle(Paint.Style.STROKE);
         drawTouchRings(canvas, dt, full);
+        drawIceShards(canvas, dt, plane, w, h);
+        canvas.restoreToCount(liquidSave);
+        drawFrozen(canvas);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(AndroidUtilities.dp(1f));
