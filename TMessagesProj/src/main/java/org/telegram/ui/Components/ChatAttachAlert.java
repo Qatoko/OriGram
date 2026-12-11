@@ -2212,6 +2212,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                 }
                 super.dispatchDraw(canvas);
+                if (isOriGramChatAttachment() && hasSharedAttachmentHandle() && currentAttachLayout != null
+                        && (photoLayout == null || !photoLayout.cameraOpened)
+                        && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
+                    final AttachSheetMetrics m = sheetMetrics;
+                    oriGramTopRim.draw(canvas, m.columnLeft, m.sheetTop, m.columnRight,
+                            dp(AttachSheetChrome.CORNER_DP) * m.round, m.backgroundColor,
+                            m.round * (1f - galleryFullscreenProgress(m)));
+                }
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
                 if (currentAttachLayout != null && hasSharedAttachmentHandle()
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
@@ -8839,6 +8847,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private final OriGramSheetMotion.TopRim oriGramTopRim = new OriGramSheetMotion.TopRim();
     private final Paint oriGramWaveHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path oriGramWaveHandlePath = new Path();
     private float oriGramHandleWaveFrom, oriGramHandleWaveTo;

@@ -4,6 +4,10 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.view.View;
 import android.widget.ScrollView;
 import androidx.core.widget.NestedScrollView;
@@ -21,6 +25,47 @@ public final class OriGramSheetMotion {
         paint.setColor(color);
         paint.setAlpha(alpha);
         canvas.drawRoundRect(center - half, top, center + half, top + AndroidUtilities.dp(4), radius, radius, paint);
+    }
+
+    /** A lightweight opaque-surface highlight, no backdrop capture or blur. */
+    public static final class TopRim {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private float oldWidth = -1f, oldRadius = -1f;
+        private int oldColor;
+        public void draw(Canvas canvas, float left, float top, float right,
+                         float radius, int surfaceColor, float opacity) {
+            if (opacity <= .001f || right <= left) return;
+            final float stroke = Math.max(1f, AndroidUtilities.dpf2(.65f));
+            final float width = right - left;
+            final float r = Math.max(stroke, Math.min(radius, width / 2f));
+            final float fade = Math.max(r + stroke, AndroidUtilities.dp(28));
+            final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(surfaceColor | 0xff000000) > .55;
+            final int edge = light ? 0x30000000 : 0x40ffffff;
+            if (width != oldWidth || r != oldRadius || edge != oldColor) {
+                oldWidth = width;
+                oldRadius = r;
+                oldColor = edge;
+                final float half = stroke / 2f;
+                path.rewind();
+                path.moveTo(half, fade);
+                path.lineTo(half, r);
+                path.quadTo(half, half, r, half);
+                path.lineTo(width - r, half);
+                path.quadTo(width - half, half, width - half, r);
+                path.lineTo(width - half, fade);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(stroke);
+                paint.setShader(new LinearGradient(0f, 0f, 0f, fade,
+                        new int[]{edge, (edge & 0x00ffffff) | (Color.alpha(edge) / 2 << 24), edge & 0x00ffffff},
+                        new float[]{0f, .43f, 1f}, Shader.TileMode.CLAMP));
+            }
+            paint.setAlpha(Math.round(255f * Math.min(1f, opacity)));
+            canvas.save();
+            canvas.translate(left, top);
+            canvas.drawPath(path, paint);
+            canvas.restore();
+        }
     }
 
     private static float clamp(float value, float min, float max) {

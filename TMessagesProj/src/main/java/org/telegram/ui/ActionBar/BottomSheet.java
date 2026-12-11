@@ -375,18 +375,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private boolean keyboardChanged;
         private float oriGramNestedVelocity;
         private boolean oriGramHandleGesture;
-        private boolean oriGramResizeGesture;
-        private float oriGramResizeStartY;
-        private int oriGramResizeStartHeight;
-        private int oriGramHeightLimit = Integer.MAX_VALUE;
-        private int oriGramNaturalHeight;
-        private int oriGramResizeOriginalLimit;
-        private int oriGramResizeMinimum;
-        private boolean oriGramResizeFromMinimum;
+        private boolean oriGramHandleDrag;
+        private int oriGramHandlePointer;
+        private float oriGramHandleStartY, oriGramHandleStartOffset;
+        private VelocityTracker oriGramHandleVelocity;
 
         private boolean oriGramShouldDismiss(float translation, float vx, float vy) {
-            return OriGramSheetMotion.shouldDismiss(translation, vx, vy,
-                    AndroidUtilities.getPixelsInCM(0.8f, false));
+            final float threshold = Math.max(dp(32), Math.min(dp(52), containerView.getHeight() * .18f));
+            return OriGramSheetMotion.shouldDismiss(translation, vx, vy, threshold);
         }
 
         private void updateOriGramDismissHint() {
@@ -395,58 +391,47 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             }
         }
 
-        private boolean canOriGramResizeHeight() {
+        private boolean hasOriGramScrollableBody() {
             return oriGramDragHandle && (customView instanceof android.widget.ScrollView
                     || customView instanceof androidx.core.widget.NestedScrollView
                     || customView instanceof androidx.recyclerview.widget.RecyclerView);
         }
 
-        // Resize the actual viewport, not just its translation: controls at the
-        // bottom remain reachable by scrolling after the panel is lowered.
-        private boolean dispatchOriGramResize(MotionEvent event) {
-            int action = event.getActionMasked();
+        // Ordinary sheets have exactly one resting height. A handle gesture
+        // translates the whole sheet; only content measurement changes height.
+        private boolean dispatchOriGramHandleDrag(MotionEvent event) {
+            final int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                oriGramResizeGesture = canOriGramResizeHeight() && oriGramHandleGesture;
-                if (!oriGramResizeGesture) return false;
-                setOriGramDismissHint(false);
-                oriGramResizeStartY = event.getRawY();
-                oriGramResizeStartHeight = containerView.getHeight();
-                oriGramResizeOriginalLimit = oriGramHeightLimit;
-                oriGramNaturalHeight = Math.max(oriGramNaturalHeight, oriGramResizeStartHeight);
-                oriGramResizeMinimum = Math.min(oriGramNaturalHeight, dp(112));
-                oriGramResizeFromMinimum = oriGramHeightLimit != Integer.MAX_VALUE
-                        && oriGramResizeStartHeight <= oriGramResizeMinimum + dp(4);
+                oriGramHandleDrag = oriGramHandleGesture && !dismissed && currentSheetAnimationType == 0;
+                if (!oriGramHandleDrag) return false;
                 cancelCurrentAnimation();
+                oriGramHandleStartY = event.getRawY();
+                oriGramHandleStartOffset = Math.max(0f, containerView.getTranslationY());
+                oriGramHandlePointer = event.getPointerId(0);
+                if (oriGramHandleVelocity != null) oriGramHandleVelocity.recycle();
+                oriGramHandleVelocity = VelocityTracker.obtain();
+                oriGramHandleVelocity.addMovement(event);
+                updateOriGramDismissHint();
                 return true;
             }
-            if (!oriGramResizeGesture) return false;
-            if (action == MotionEvent.ACTION_MOVE) {
-                int desired = Math.round(oriGramResizeStartHeight - (event.getRawY() - oriGramResizeStartY));
-                int natural = Math.max(oriGramNaturalHeight, 1);
-                int minimum = oriGramResizeMinimum;
-                oriGramHeightLimit = desired >= natural ? Integer.MAX_VALUE : Math.max(minimum, desired);
-                // Reaching the minimum on a resize does not start a dismiss.
-                containerView.setTranslationY(oriGramResizeFromMinimum ? Math.max(0, minimum - desired) : 0);
-                setOriGramDismissHint(oriGramResizeFromMinimum && event.getRawY() - oriGramResizeStartY > dp(64));
+            if (!oriGramHandleDrag) return false;
+            oriGramHandleVelocity.addMovement(event);
+            if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
+                    && event.getPointerId(0) == oriGramHandlePointer) {
+                containerView.setTranslationY(Math.max(0f, oriGramHandleStartOffset + event.getRawY() - oriGramHandleStartY));
+                updateOriGramDismissHint();
                 onContainerViewTranslation();
-                requestLayout();
                 invalidate();
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                int desired = Math.round(oriGramResizeStartHeight - (event.getRawY() - oriGramResizeStartY));
-                oriGramResizeGesture = false;
-                oriGramHandleGesture = false;
-                if (action == MotionEvent.ACTION_UP && oriGramResizeFromMinimum
-                        && event.getRawY() - oriGramResizeStartY > dp(64)) {
-                    setOriGramDismissHint(true);
-                    dismiss();
-                } else {
-                    setOriGramDismissHint(false);
-                    if (action == MotionEvent.ACTION_CANCEL) oriGramHeightLimit = oriGramResizeOriginalLimit;
-                    containerView.setTranslationY(0);
-                    onContainerViewTranslation();
-                    requestLayout();
-                    invalidate();
-                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+                final boolean released = action == MotionEvent.ACTION_UP && event.getPointerId(0) == oriGramHandlePointer;
+                oriGramHandleVelocity.computeCurrentVelocity(1000);
+                final float vx = oriGramHandleVelocity.getXVelocity(oriGramHandlePointer);
+                final float vy = oriGramHandleVelocity.getYVelocity(oriGramHandlePointer);
+                oriGramHandleVelocity.recycle();
+                oriGramHandleVelocity = null;
+                oriGramHandleDrag = oriGramHandleGesture = false;
+                checkDismiss(released ? vx : 0f, released ? vy : -dp(1000));
             }
             return true;
         }
@@ -464,10 +449,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 if (oriGramDragHandle && containerView != null) {
                     float y = event.getY() - containerView.getY();
-                    oriGramHandleGesture = y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(28);
+                    final float x = event.getX() - containerView.getX();
+                    oriGramHandleGesture = x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft
+                            && y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(28);
                 }
             }
-            if (dispatchOriGramResize(event)) return true;
+            if (dispatchOriGramHandleDrag(event)) return true;
             boolean handled = super.dispatchTouchEvent(event);
             if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                 oriGramHandleGesture = false;
@@ -484,7 +471,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onStartNestedScroll(@NonNull View child, @NonNull View target, int nestedScrollAxes) {
-            return !canOriGramResizeHeight() && !(nestedScrollChild != null && child != nestedScrollChild) &&
+            return !hasOriGramScrollableBody() && !(nestedScrollChild != null && child != nestedScrollChild) &&
                     !dismissed && allowNestedScroll && nestedScrollAxes == ViewCompat.SCROLL_AXIS_VERTICAL && !canDismissWithSwipe();
         }
 
@@ -795,7 +782,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (canOriGramResizeHeight() && !oriGramHandleGesture) return true;
+            if (hasOriGramScrollableBody() && !oriGramHandleGesture) return true;
             return processTouchEvent(ev, false);
         }
 
@@ -885,15 +872,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
 
         private void measureOriGramSheet(int widthSpec, int availableHeight) {
-            int available = Math.max(0, availableHeight);
-            if (canOriGramResizeHeight() && oriGramHeightLimit != Integer.MAX_VALUE) {
-                // A single constrained measure keeps AnimatedNestedScrollView from
-                // resetting its height animation twice on every frame.
-                containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.min(available, oriGramHeightLimit), MeasureSpec.AT_MOST));
-            } else {
-                containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST));
-                oriGramNaturalHeight = containerView.getMeasuredHeight();
-            }
+            containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight), MeasureSpec.AT_MOST));
         }
 
         @Override
@@ -1019,7 +998,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (canOriGramResizeHeight() && !oriGramHandleGesture) return false;
+            if (hasOriGramScrollableBody() && !oriGramHandleGesture) return false;
             if (canDismissWithSwipe() || oriGramHandleGesture || canSwipeToBack(event)) {
                 return processTouchEvent(event, true);
             }
@@ -1667,7 +1646,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private void updateThemedSheetColors() {
         if (backgroundColorKey >= 0 && shadowDrawable != null && themedBackgroundFilter != null && shadowDrawable.getColorFilter() == themedBackgroundFilter) {
-            final int color = getThemedColor(backgroundColorKey);
+            final int themed = getThemedColor(backgroundColorKey);
+            final int color = oriGramDragHandle ? themed | 0xff000000 : themed;
             if (color != internalBackgroundColor) {
                 shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
                 internalBackgroundColor = color;
@@ -1747,11 +1727,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (containerView == null) {
             containerView = new FrameLayout(getContext()) {
                 private final Paint dragHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final OriGramSheetMotion.TopRim topRim = new OriGramSheetMotion.TopRim();
 
                 @Override
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
                     if (oriGramDragHandle) {
+                        topRim.draw(canvas, backgroundPaddingLeft, backgroundPaddingTop,
+                                getWidth() - backgroundPaddingLeft, dp(12), internalBackgroundColor, 1f);
                         float accent = oriGramHandleAccent();
                         int tint = ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2),
                                 getThemedColor(Theme.key_featuredStickers_addButton), accent);
@@ -1961,6 +1944,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void setBackgroundColor(int color) {
+        if (oriGramDragHandle) color |= 0xff000000;
         shadowDrawable.setColorFilter(color, PorterDuff.Mode.MULTIPLY);
         if (internalBackgroundColor != color) {
             internalBackgroundColor = color;
@@ -2097,6 +2081,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     /** Shared handle and gesture physics are independent of background interaction. */
     public void setOriGramDragHandle(boolean value) {
         oriGramDragHandle = value;
+        if (value && Color.alpha(internalBackgroundColor) != 255) {
+            if (backgroundColorKey >= 0) setBackgroundColorKey(backgroundColorKey);
+            else setBackgroundColor(internalBackgroundColor);
+        }
     }
 
     /** Explicit opt-in before showing a sheet; ordinary settings sheets remain modal. */
