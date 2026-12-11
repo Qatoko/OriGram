@@ -8,7 +8,11 @@
     "gallery_cache_info": "Prepares local photo and video previews for faster gallery browsing. Originals are not copied.",
     "gallery_cache_stats": "%1$s · %2$s thumbnails",
     "gallery_cache_confirm_title": "Clear gallery cache?",
-    "gallery_cache_confirm_info": "Saved thumbnails will be deleted. Your original photos and videos will not be affected. The gallery may load more slowly until its cache is rebuilt."
+    "gallery_cache_confirm_info": "Saved thumbnails will be deleted. Your original photos and videos will not be affected. The gallery may load more slowly until its cache is rebuilt.",
+    "gallery_cache_limit_confirm_title": "Reduce gallery cache?",
+    "gallery_cache_limit_confirm_info": "Some saved thumbnails may be deleted to fit the new limit. Your original photos and videos will not be affected.",
+    "gallery_cache_disable_confirm_info": "All saved thumbnails will be deleted and thumbnail caching will be disabled. Your original photos and videos will not be affected.",
+    "gallery_cache_limit_apply": "Apply"
   },
   "ru": {
     "all_gifs": "Все GIF",
@@ -19,7 +23,11 @@
     "gallery_cache_info": "Заранее подготавливает миниатюры фотографий и видео для быстрого открытия галереи. Оригиналы не копируются.",
     "gallery_cache_stats": "%1$s · %2$s миниатюр",
     "gallery_cache_confirm_title": "Очистить кэш галереи?",
-    "gallery_cache_confirm_info": "Сохранённые миниатюры будут удалены. Ваши фотографии и видео не пострадают. Пока кэш не заполнится заново, галерея может загружаться медленнее."
+    "gallery_cache_confirm_info": "Сохранённые миниатюры будут удалены. Ваши фотографии и видео не пострадают. Пока кэш не заполнится заново, галерея может загружаться медленнее.",
+    "gallery_cache_limit_confirm_title": "Уменьшить кэш галереи?",
+    "gallery_cache_limit_confirm_info": "Часть сохранённых миниатюр будет удалена, чтобы уложиться в новый лимит. Ваши фотографии и видео не пострадают.",
+    "gallery_cache_disable_confirm_info": "Все сохранённые миниатюры будут удалены, а кэширование отключено. Ваши фотографии и видео не пострадают.",
+    "gallery_cache_limit_apply": "Применить"
   },
   "ar": {
     "all_gifs": "كل ملفات GIF"

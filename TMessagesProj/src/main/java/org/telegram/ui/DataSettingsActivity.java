@@ -146,6 +146,10 @@ public class DataSettingsActivity extends BaseFragment {
 
     private static final int[] GALLERY_CACHE_LIMITS = {-1, 128, 256, 512, 1024, 2048, 4096, 0};
 
+    private interface GalleryLimitConfirmation {
+        void request(int oldLimit, int newLimit, Runnable apply, Runnable cancel);
+    }
+
     /** Two centered OriGram capsules, with a discrete slider and a live clear-cache summary. */
     private static final class GalleryCacheControls extends LinearLayout {
         private final TextView limitValue, clearValue;
@@ -153,7 +157,11 @@ public class DataSettingsActivity extends BaseFragment {
         private final CacheStepButton minus, plus;
         private final LinearLayout strip, clear;
         private int index;
-        private boolean dragging;
+        private boolean dragging, confirmationPending;
+        private final GalleryLimitConfirmation requestLimitConfirmation;
+        private float displayedProgress = Float.NaN;
+        private float targetProgress = Float.NaN;
+        private android.animation.ValueAnimator progressAnimator;
         private float downX, downY;
         private final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -163,8 +171,9 @@ public class DataSettingsActivity extends BaseFragment {
             }
         };
 
-        GalleryCacheControls(Context context, Runnable requestClear) {
+        GalleryCacheControls(Context context, Runnable requestClear, GalleryLimitConfirmation requestLimitConfirmation) {
             super(context);
+            this.requestLimitConfirmation = requestLimitConfirmation;
             setOrientation(VERTICAL);
             setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(5), AndroidUtilities.dp(12), AndroidUtilities.dp(5));
             int h = AndroidUtilities.dp(54);
@@ -187,7 +196,7 @@ public class DataSettingsActivity extends BaseFragment {
                     bounds.set(0, 0, getWidth(), getHeight());
                     paint.setColor(trackColor());
                     canvas.drawRoundRect(bounds, radius, radius, paint);
-                    float progress = index / (float) (GALLERY_CACHE_LIMITS.length - 1);
+                    float progress = Float.isNaN(displayedProgress) ? 0f : displayedProgress;
                     if (progress > 0) {
                         clip.rewind();
                         clip.addRoundRect(bounds, radius, radius, android.graphics.Path.Direction.CW);
@@ -209,6 +218,7 @@ public class DataSettingsActivity extends BaseFragment {
             slider.setClickable(true);
             slider.setFocusable(true);
             slider.setOnTouchListener((v, event) -> {
+                if (confirmationPending) return true;
                 switch (event.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         downX = event.getX();
@@ -226,9 +236,9 @@ public class DataSettingsActivity extends BaseFragment {
                         return true;
                     case android.view.MotionEvent.ACTION_UP:
                         previewPosition(event.getX());
-                        commit();
                         getParent().requestDisallowInterceptTouchEvent(false);
                         dragging = false;
+                        commit();
                         v.performClick();
                         return true;
                     case android.view.MotionEvent.ACTION_CANCEL:
@@ -354,20 +364,41 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         private void step(int delta) {
+            if (confirmationPending) return;
             index = Math.max(0, Math.min(GALLERY_CACHE_LIMITS.length - 1, index + delta));
             commit();
         }
 
         private void commit() {
-            int value = GALLERY_CACHE_LIMITS[index];
-            if (org.telegram.utils.gallery.GalleryThumbnailCache.limitMb() != value) {
-                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
-            }
+            if (confirmationPending) return;
+            final int value = GALLERY_CACHE_LIMITS[index];
+            final int old = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
             renderLimit();
+            if (old == value) return;
+            final long size = org.telegram.utils.gallery.GalleryThumbnailCache.sizeBytes();
+            final boolean reducing = value < 0 || value > 0 && (old == 0 || old > value);
+            final long cap = value < 0 ? 0L : value * 1024L * 1024L;
+            final boolean mayRemove = reducing && (size > cap || size < 0
+                && org.telegram.utils.gallery.GalleryThumbnailCache.existsOnDisk());
+            if (!mayRemove) {
+                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+                return;
+            }
+            confirmationPending = true;
+            requestLimitConfirmation.request(old, value, () -> {
+                if (!confirmationPending) return;
+                org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
+                confirmationPending = false;
+                reload();
+            }, () -> {
+                if (!confirmationPending) return;
+                confirmationPending = false;
+                reload();
+            });
         }
 
         void reload() {
-            if (!dragging) {
+            if (!dragging && !confirmationPending) {
                 int current = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
                 index = GALLERY_CACHE_LIMITS.length - 1;
                 for (int i = 0; i < GALLERY_CACHE_LIMITS.length; i++) {
@@ -378,7 +409,29 @@ public class DataSettingsActivity extends BaseFragment {
             refreshStats();
         }
 
+        private void animateProgress(float target) {
+            if (Float.isNaN(displayedProgress) || !isAttachedToWindow()) {
+                if (progressAnimator != null) progressAnimator.cancel();
+                progressAnimator = null;
+                displayedProgress = targetProgress = target;
+                slider.invalidate();
+                return;
+            }
+            if (targetProgress == target) return;
+            if (progressAnimator != null) progressAnimator.cancel();
+            targetProgress = target;
+            progressAnimator = android.animation.ValueAnimator.ofFloat(displayedProgress, target);
+            progressAnimator.setDuration(180);
+            progressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            progressAnimator.addUpdateListener(animation -> {
+                displayedProgress = (Float) animation.getAnimatedValue();
+                slider.invalidate();
+            });
+            progressAnimator.start();
+        }
+
         private void renderLimit() {
+            animateProgress(index / (float) (GALLERY_CACHE_LIMITS.length - 1));
             String label = galleryLimitLabel(GALLERY_CACHE_LIMITS[index]);
             limitValue.setText(label);
             slider.setContentDescription(galleryText("gallery_cache_title") + ", " + label);
@@ -410,8 +463,78 @@ public class DataSettingsActivity extends BaseFragment {
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(refresh);
+            if (progressAnimator != null) progressAnimator.cancel();
+            progressAnimator = null;
+            displayedProgress = targetProgress = Float.NaN;
             super.onDetachedFromWindow();
         }
+    }
+
+    private void confirmGalleryCacheLimit(int oldLimit, int newLimit, Runnable apply, Runnable cancel) {
+        if (getParentActivity() == null || getParentActivity().isFinishing()) {
+            cancel.run();
+            return;
+        }
+        Context context = getParentActivity();
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+            new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(16));
+
+        TextView title = new TextView(context);
+        title.setGravity(Gravity.CENTER);
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        title.setText(galleryText("gallery_cache_limit_confirm_title"));
+        panel.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+        TextView description = new TextView(context);
+        description.setTextSize(15);
+        description.setGravity(Gravity.CENTER);
+        description.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+        description.setText(galleryText(newLimit < 0 ? "gallery_cache_disable_confirm_info" : "gallery_cache_limit_confirm_info"));
+        panel.addView(description, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        TextView change = new TextView(context);
+        change.setGravity(Gravity.CENTER);
+        change.setTextSize(15);
+        change.setTypeface(AndroidUtilities.bold());
+        change.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        change.setText(galleryLimitLabel(oldLimit) + " → " + galleryLimitLabel(newLimit));
+        panel.addView(change, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        TextView confirm = new TextView(context);
+        confirm.setText(galleryText("gallery_cache_limit_apply"));
+        confirm.setTextSize(15);
+        confirm.setTypeface(AndroidUtilities.bold());
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setMinHeight(AndroidUtilities.dp(48));
+        int red = Theme.getColor(Theme.key_text_RedRegular, getResourceProvider());
+        confirm.setTextColor(red);
+        int background = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
+        confirm.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .13f),
+            androidx.core.graphics.ColorUtils.blendARGB(background, red, .25f)));
+        panel.addView(confirm, LayoutHelper.createLinear(-1, -2));
+
+        builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        final boolean[] accepted = {false};
+        confirm.setOnClickListener(v -> {
+            if (accepted[0]) return;
+            accepted[0] = true;
+            confirm.setEnabled(false);
+            apply.run();
+            sheet.dismiss();
+        });
+        if (showDialog(sheet, dialog -> {
+            if (!accepted[0]) cancel.run();
+        }) == null) cancel.run();
     }
 
     private void confirmClearGalleryCache() {
@@ -1274,7 +1397,7 @@ public class DataSettingsActivity extends BaseFragment {
                     view = new NotificationsCheckCell(mContext);
                     break;
                 case 7:
-                    view = new GalleryCacheControls(mContext, DataSettingsActivity.this::confirmClearGalleryCache);
+                    view = new GalleryCacheControls(mContext, DataSettingsActivity.this::confirmClearGalleryCache, DataSettingsActivity.this::confirmGalleryCacheLimit);
                     break;
                 case 6:
                 default:
