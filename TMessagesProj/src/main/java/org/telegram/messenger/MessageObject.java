@@ -375,6 +375,8 @@ public class MessageObject {
     public boolean messageTrimmedToHighlightCut = true;
     public CharSequence messageTrimmedToHighlight;
     public int parentWidth;
+    // Synthetic OriGram weather chat only: size text without hiding it in preview mode.
+    public int oriGramPreviewLayoutWidth;
 
     public ImageLocation mediaThumb;
     public ImageLocation mediaSmallThumb;
@@ -8748,6 +8750,8 @@ public class MessageObject {
     }
 
     private int getParentWidth() {
+        if (oriGramPreviewLayoutWidth > 0)
+            return oriGramPreviewLayoutWidth;
         if (preview && parentWidth > 0)
             return parentWidth;
         if (AndroidUtilities.isTablet())

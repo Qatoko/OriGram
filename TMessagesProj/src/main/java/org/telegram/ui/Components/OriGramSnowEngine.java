@@ -21,6 +21,7 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
+    private static int garlandPalette;
     private static int intensity = 100, shakeAction, particleType, capGrowthSpeed = 100;
     private static int avatarDecoration = 1; // 0 none, 1 snow, 2 festive hat
     private static float fallFadeFrom, fallFadeTo;
@@ -535,6 +536,7 @@ public final class OriGramSnowEngine {
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
+        garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
         avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
         capGrowthSpeed = Math.max(10, Math.min(300, p.getInt("cap_growth_speed", 100)));
@@ -596,6 +598,35 @@ public final class OriGramSnowEngine {
         garlandEnabled = enabled;
         prefs().edit().putBoolean("garland_enabled", enabled).apply();
         invalidateWatchers();
+    }
+
+    public static int getGarlandPalette() { load(); return garlandPalette; }
+
+    public static void setGarlandPalette(int palette) {
+        load();
+        palette = Math.max(0, Math.min(5, palette));
+        if (garlandPalette == palette) return;
+        garlandPalette = palette;
+        prefs().edit().putInt("garland_palette", palette).apply();
+        invalidateWatchers();
+    }
+
+    private static final int[] GARLAND_MULTI = {0xffff655e, 0xff77e79b, 0xff74caff, 0xffffce72, 0xffd69aff};
+    private static final int[] GARLAND_PASTEL = {0xfff3a5cd, 0xffb3bcff, 0xff96e4da, 0xffffd6a5, 0xffa4d8ff};
+    private static final int[] GARLAND_FROST = {0xff7dd7ff, 0xffa5eaff, 0xffe6f5ff};
+    private static final int[] GARLAND_CHRISTMAS = {0xfffa5359, 0xff57d789, 0xffffcb69};
+
+    private static int garlandColor(int index, int accent) {
+        switch (garlandPalette) {
+            case 1: // Keep the theme's hue, with alternating lightness.
+                return androidx.core.graphics.ColorUtils.blendARGB(accent | 0xff000000, 0xffffffff,
+                        .08f + (index % 5) * .13f);
+            case 2: return GARLAND_MULTI[index % GARLAND_MULTI.length];
+            case 3: return GARLAND_FROST[index % GARLAND_FROST.length];
+            case 4: return GARLAND_PASTEL[index % GARLAND_PASTEL.length];
+            case 5: return GARLAND_CHRISTMAS[index % GARLAND_CHRISTMAS.length];
+            default: return 0xffffb85d;
+        }
     }
 
     private static final Paint garlandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -666,6 +697,9 @@ public final class OriGramSnowEngine {
         garlandPaint.setAlpha(Math.round(180 * opacity));
         canvas.drawPath(garlandWire, garlandPaint);
         garlandPaint.setStyle(Paint.Style.FILL);
+        final int accent = garlandPalette == 1
+                ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton)
+                : 0;
         for (int i = 0; i < count; i++) {
             float t = i / (float) (count - 1);
             float x = start + t * width;
@@ -674,7 +708,8 @@ public final class OriGramSnowEngine {
             int bulbSave = canvas.save();
             canvas.scale(scale, scale, x, y);
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
-            garlandPaint.setColor(0xffffb85d);
+            final int lightColor = garlandColor(i, accent);
+            garlandPaint.setColor(lightColor);
             garlandPaint.setAlpha(Math.round(18 * pulse * opacity));
             canvas.drawCircle(x, y, dp(5.2f), garlandPaint);
             garlandPaint.setAlpha(Math.round(32 * pulse * opacity));
@@ -683,10 +718,12 @@ public final class OriGramSnowEngine {
             garlandPaint.setAlpha(Math.round(220 * opacity));
             canvas.drawRoundRect(x - dp(.8f), y - dp(2.8f), x + dp(.8f), y - dp(.7f),
                     dp(.4f), dp(.4f), garlandPaint);
-            garlandPaint.setColor(0xffffd18a);
+            garlandPaint.setColor(garlandPalette == 0 ? 0xffffd18a
+                    : androidx.core.graphics.ColorUtils.blendARGB(lightColor, 0xffffffff, .30f));
             garlandPaint.setAlpha(Math.round((125 + 130 * pulse) * opacity));
             canvas.drawOval(x - dp(1.45f), y - dp(1.1f), x + dp(1.45f), y + dp(2.2f), garlandPaint);
-            garlandPaint.setColor(0xfffff3d0);
+            garlandPaint.setColor(garlandPalette == 0 ? 0xfffff3d0
+                    : androidx.core.graphics.ColorUtils.blendARGB(lightColor, 0xffffffff, .72f));
             garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
             canvas.drawCircle(x - dp(.35f), y + dp(.1f), dp(.65f), garlandPaint);
             canvas.restoreToCount(bulbSave);

@@ -1,5 +1,12 @@
 {
   "en": {
+    "garland_palette": "Light colors",
+    "garland_warm": "Warm",
+    "garland_accent": "Accent shades",
+    "garland_multicolor": "Multicolor",
+    "garland_cold": "Frosty",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Christmas",
     "garland_enabled": "Fairy lights",
     "login_network_notice": "Telegram blocks and slowdowns may affect OriGram too.",
     "login_network_details": "OriGram connects to the same Telegram servers using the same protocol as the official app. Blocks, throttling and service outages may affect OriGram too. Installing OriGram does not automatically bypass these restrictions.",
@@ -193,6 +200,13 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "garland_palette": "Цветовая схема",
+    "garland_warm": "Тёплая",
+    "garland_accent": "Оттенки акцента",
+    "garland_multicolor": "Разноцветная",
+    "garland_cold": "Морозная",
+    "garland_pastel": "Пастельная",
+    "garland_christmas": "Рождественская",
     "garland_enabled": "Гирлянды",
     "login_network_notice": "Блокировки и замедление Telegram могут затрагивать и OriGram.",
     "login_network_details": "OriGram использует те же серверы и протокол Telegram, что и официальный клиент. Блокировки, замедление и перебои могут затрагивать и OriGram. Установка OriGram сама по себе не обходит эти ограничения.",
@@ -386,6 +400,13 @@
     "frost_break_drag": "Нажатие и движение"
   },
   "ar": {
+    "garland_palette": "نظام الألوان",
+    "garland_warm": "دافئة",
+    "garland_accent": "درجات اللون المميز",
+    "garland_multicolor": "متعددة الألوان",
+    "garland_cold": "جليدية",
+    "garland_pastel": "باستيل",
+    "garland_christmas": "عيد الميلاد",
     "garland_enabled": "أضواء الزينة",
     "section_interface": "الواجهة والمحتوى",
     "interface": "الواجهة",
@@ -486,6 +507,13 @@
     "storm_scorch_duration": "مدة بقاء آثار الحرق"
   },
   "de": {
+    "garland_palette": "Farbschema",
+    "garland_warm": "Warm",
+    "garland_accent": "Akzenttöne",
+    "garland_multicolor": "Bunt",
+    "garland_cold": "Eisig",
+    "garland_pastel": "Pastell",
+    "garland_christmas": "Weihnachtlich",
     "garland_enabled": "Lichterketten",
     "section_interface": "Oberfläche & Inhalte",
     "interface": "Oberfläche",
@@ -586,6 +614,13 @@
     "storm_scorch_duration": "Dauer der Brandflecken"
   },
   "es": {
+    "garland_palette": "Esquema de colores",
+    "garland_warm": "Cálido",
+    "garland_accent": "Tonos de acento",
+    "garland_multicolor": "Multicolor",
+    "garland_cold": "Helado",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Navideño",
     "garland_enabled": "Guirnaldas de luces",
     "section_interface": "Interfaz y contenido",
     "interface": "Interfaz",
@@ -686,6 +721,13 @@
     "storm_scorch_duration": "Duración de las marcas de quemadura"
   },
   "it": {
+    "garland_palette": "Schema colori",
+    "garland_warm": "Caldo",
+    "garland_accent": "Tonalità di accento",
+    "garland_multicolor": "Multicolore",
+    "garland_cold": "Ghiacciato",
+    "garland_pastel": "Pastello",
+    "garland_christmas": "Natalizio",
     "garland_enabled": "Luci decorative",
     "section_interface": "Interfaccia e contenuti",
     "interface": "Interfaccia",
@@ -786,6 +828,13 @@
     "storm_scorch_duration": "Durata delle bruciature"
   },
   "nl": {
+    "garland_palette": "Kleurenschema",
+    "garland_warm": "Warm",
+    "garland_accent": "Accenttinten",
+    "garland_multicolor": "Veelkleurig",
+    "garland_cold": "IJzig",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Kerst",
     "garland_enabled": "Lichtslingers",
     "section_interface": "Interface & inhoud",
     "interface": "Interface",
@@ -886,6 +935,13 @@
     "storm_scorch_duration": "Duur van schroeiplekken"
   },
   "pt": {
+    "garland_palette": "Esquema de cores",
+    "garland_warm": "Quente",
+    "garland_accent": "Tons de destaque",
+    "garland_multicolor": "Multicolorido",
+    "garland_cold": "Gelado",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Natalino",
     "garland_enabled": "Luzes decorativas",
     "section_interface": "Interface e conteúdo",
     "interface": "Interface",
@@ -986,6 +1042,13 @@
     "storm_scorch_duration": "Duração das marcas de queimadura"
   },
   "ko": {
+    "garland_palette": "색상 구성",
+    "garland_warm": "따뜻한 색",
+    "garland_accent": "강조색 계열",
+    "garland_multicolor": "다채로운 색",
+    "garland_cold": "얼음색",
+    "garland_pastel": "파스텔",
+    "garland_christmas": "크리스마스",
     "garland_enabled": "장식 조명",
     "section_interface": "인터페이스 및 콘텐츠",
     "interface": "인터페이스",
@@ -1086,6 +1149,13 @@
     "storm_scorch_duration": "그을음 지속 시간"
   },
   "uk": {
+    "garland_palette": "Колірна схема",
+    "garland_warm": "Тепла",
+    "garland_accent": "Відтінки акценту",
+    "garland_multicolor": "Різнокольорова",
+    "garland_cold": "Морозна",
+    "garland_pastel": "Пастельна",
+    "garland_christmas": "Різдвяна",
     "garland_enabled": "Гірлянди",
     "section_interface": "Інтерфейс і вміст",
     "interface": "Інтерфейс",
@@ -1186,6 +1256,13 @@
     "storm_scorch_duration": "Час зникнення плям"
   },
   "fr": {
+    "garland_palette": "Palette de couleurs",
+    "garland_warm": "Chaude",
+    "garland_accent": "Nuances d’accent",
+    "garland_multicolor": "Multicolore",
+    "garland_cold": "Givrée",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Noël",
     "garland_enabled": "Guirlandes lumineuses",
     "section_interface": "Interface et contenu",
     "interface": "Interface",
@@ -1286,6 +1363,13 @@
     "storm_scorch_duration": "Durée des traces de brûlure"
   },
   "tr": {
+    "garland_palette": "Renk düzeni",
+    "garland_warm": "Sıcak",
+    "garland_accent": "Vurgu tonları",
+    "garland_multicolor": "Çok renkli",
+    "garland_cold": "Buzlu",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Noel",
     "garland_enabled": "Işık zincirleri",
     "section_interface": "Arayüz ve içerik",
     "interface": "Arayüz",
@@ -1386,6 +1470,13 @@
     "storm_scorch_duration": "Yanık izi süresi"
   },
   "fa": {
+    "garland_palette": "طرح رنگ",
+    "garland_warm": "گرم",
+    "garland_accent": "طیف رنگ تأکیدی",
+    "garland_multicolor": "چندرنگ",
+    "garland_cold": "یخی",
+    "garland_pastel": "پاستلی",
+    "garland_christmas": "کریسمس",
     "garland_enabled": "ریسهٔ چراغ",
     "section_interface": "رابط و محتوا",
     "interface": "رابط کاربری",
@@ -1486,6 +1577,13 @@
     "storm_scorch_duration": "مدت ماندگاری آثار سوختگی"
   },
   "he": {
+    "garland_palette": "ערכת צבעים",
+    "garland_warm": "חמים",
+    "garland_accent": "גווני הדגשה",
+    "garland_multicolor": "רב־צבעוני",
+    "garland_cold": "קרח",
+    "garland_pastel": "פסטל",
+    "garland_christmas": "חג המולד",
     "garland_enabled": "שרשראות אורות",
     "section_interface": "ממשק ותוכן",
     "interface": "ממשק",
@@ -1586,6 +1684,13 @@
     "storm_scorch_duration": "משך סימני החריכה"
   },
   "ja": {
+    "garland_palette": "配色",
+    "garland_warm": "暖色",
+    "garland_accent": "アクセントカラー",
+    "garland_multicolor": "マルチカラー",
+    "garland_cold": "氷の色",
+    "garland_pastel": "パステル",
+    "garland_christmas": "クリスマス",
     "garland_enabled": "イルミネーション",
     "section_interface": "インターフェースとコンテンツ",
     "interface": "インターフェース",
@@ -1686,6 +1791,13 @@
     "storm_scorch_duration": "焦げ跡の持続時間"
   },
   "zh": {
+    "garland_palette": "配色方案",
+    "garland_warm": "暖色",
+    "garland_accent": "强调色系",
+    "garland_multicolor": "多彩",
+    "garland_cold": "冰霜",
+    "garland_pastel": "柔和色",
+    "garland_christmas": "圣诞",
     "garland_enabled": "彩灯",
     "section_interface": "界面与内容",
     "interface": "界面",
@@ -1786,6 +1898,13 @@
     "storm_scorch_duration": "焦痕持续时间"
   },
   "zh_tw": {
+    "garland_palette": "配色方案",
+    "garland_warm": "暖色",
+    "garland_accent": "強調色系",
+    "garland_multicolor": "多彩",
+    "garland_cold": "冰霜",
+    "garland_pastel": "柔和色",
+    "garland_christmas": "聖誕",
     "garland_enabled": "彩灯",
     "section_interface": "介面與內容",
     "interface": "介面",
@@ -1886,6 +2005,13 @@
     "storm_scorch_duration": "焦痕持續時間"
   },
   "pl": {
+    "garland_palette": "Schemat kolorów",
+    "garland_warm": "Ciepły",
+    "garland_accent": "Odcienie akcentu",
+    "garland_multicolor": "Wielokolorowy",
+    "garland_cold": "Mroźny",
+    "garland_pastel": "Pastelowy",
+    "garland_christmas": "Świąteczny",
     "garland_enabled": "Lampki dekoracyjne",
     "section_interface": "Interfejs i treści",
     "interface": "Interfejs",
@@ -1986,6 +2112,13 @@
     "storm_scorch_duration": "Czas utrzymywania się przypaleń"
   },
   "id": {
+    "garland_palette": "Skema warna",
+    "garland_warm": "Hangat",
+    "garland_accent": "Nuansa aksen",
+    "garland_multicolor": "Warna-warni",
+    "garland_cold": "Dingin",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Natal",
     "garland_enabled": "Lampu hias",
     "section_interface": "Antarmuka & konten",
     "interface": "Antarmuka",
@@ -2086,6 +2219,13 @@
     "storm_scorch_duration": "Durasi bekas hangus"
   },
   "ms": {
+    "garland_palette": "Skema warna",
+    "garland_warm": "Hangat",
+    "garland_accent": "Tona aksen",
+    "garland_multicolor": "Pelbagai warna",
+    "garland_cold": "Berais",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Krismas",
     "garland_enabled": "Lampu hiasan",
     "section_interface": "Antara muka & kandungan",
     "interface": "Antara muka",
@@ -2186,6 +2326,13 @@
     "storm_scorch_duration": "Tempoh kesan hangus"
   },
   "vi": {
+    "garland_palette": "Bảng màu",
+    "garland_warm": "Ấm",
+    "garland_accent": "Sắc độ màu nhấn",
+    "garland_multicolor": "Nhiều màu",
+    "garland_cold": "Băng giá",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Giáng sinh",
     "garland_enabled": "Đèn dây trang trí",
     "section_interface": "Giao diện và nội dung",
     "interface": "Giao diện",
@@ -2286,6 +2433,13 @@
     "storm_scorch_duration": "Thời gian tồn tại vết cháy"
   },
   "fi": {
+    "garland_palette": "Värimaailma",
+    "garland_warm": "Lämmin",
+    "garland_accent": "Korostussävyt",
+    "garland_multicolor": "Monivärinen",
+    "garland_cold": "Jäinen",
+    "garland_pastel": "Pastelli",
+    "garland_christmas": "Joulu",
     "garland_enabled": "Valosarjat",
     "section_interface": "Käyttöliittymä ja sisältö",
     "interface": "Käyttöliittymä",
@@ -2386,6 +2540,13 @@
     "storm_scorch_duration": "Palojälkien kesto"
   },
   "sv": {
+    "garland_palette": "Färgschema",
+    "garland_warm": "Varm",
+    "garland_accent": "Accentnyanser",
+    "garland_multicolor": "Flerfärgad",
+    "garland_cold": "Frostig",
+    "garland_pastel": "Pastell",
+    "garland_christmas": "Jul",
     "garland_enabled": "Ljusslingor",
     "section_interface": "Gränssnitt och innehåll",
     "interface": "Gränssnitt",
@@ -2486,6 +2647,13 @@
     "storm_scorch_duration": "Brännmärkenas varaktighet"
   },
   "cs": {
+    "garland_palette": "Barevné schéma",
+    "garland_warm": "Teplé",
+    "garland_accent": "Odstíny akcentu",
+    "garland_multicolor": "Vícebarevné",
+    "garland_cold": "Mrazivé",
+    "garland_pastel": "Pastelové",
+    "garland_christmas": "Vánoční",
     "garland_enabled": "Světelné řetězy",
     "section_interface": "Rozhraní a obsah",
     "interface": "Rozhraní",
@@ -2586,6 +2754,13 @@
     "storm_scorch_duration": "Doba trvání ožehnutí"
   },
   "ro": {
+    "garland_palette": "Schemă de culori",
+    "garland_warm": "Caldă",
+    "garland_accent": "Nuanțe de accent",
+    "garland_multicolor": "Multicoloră",
+    "garland_cold": "Înghețată",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Crăciun",
     "garland_enabled": "Ghirlande luminoase",
     "section_interface": "Interfață și conținut",
     "interface": "Interfață",
@@ -2686,6 +2861,13 @@
     "storm_scorch_duration": "Durata urmelor de arsură"
   },
   "uz": {
+    "garland_palette": "Rang sxemasi",
+    "garland_warm": "Iliq",
+    "garland_accent": "Urg‘u rang tuslari",
+    "garland_multicolor": "Rang-barang",
+    "garland_cold": "Muzli",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Rojdestvo",
     "garland_enabled": "Chiroqli bezaklar",
     "section_interface": "Interfeys va kontent",
     "interface": "Interfeys",
@@ -2786,6 +2968,13 @@
     "storm_scorch_duration": "Kuyish izlarining davomiyligi"
   },
   "kk": {
+    "garland_palette": "Түс схемасы",
+    "garland_warm": "Жылы",
+    "garland_accent": "Акцент реңктері",
+    "garland_multicolor": "Түрлі түсті",
+    "garland_cold": "Аязды",
+    "garland_pastel": "Пастель",
+    "garland_christmas": "Рождестволық",
     "garland_enabled": "Жарық гирляндалары",
     "section_interface": "Интерфейс және мазмұн",
     "interface": "Интерфейс",
@@ -2886,6 +3075,13 @@
     "storm_scorch_duration": "Күйік іздерінің сақталу уақыты"
   },
   "be": {
+    "garland_palette": "Колеравая схема",
+    "garland_warm": "Цёплая",
+    "garland_accent": "Адценні акцэнту",
+    "garland_multicolor": "Рознакаляровая",
+    "garland_cold": "Марозная",
+    "garland_pastel": "Пастэльная",
+    "garland_christmas": "Калядная",
     "garland_enabled": "Гірлянды",
     "section_interface": "Інтэрфейс і змесціва",
     "interface": "Інтэрфейс",
@@ -2986,6 +3182,13 @@
     "storm_scorch_duration": "Час знікнення плям"
   },
   "ca": {
+    "garland_palette": "Esquema de colors",
+    "garland_warm": "Càlid",
+    "garland_accent": "Tons d'accent",
+    "garland_multicolor": "Multicolor",
+    "garland_cold": "Gebrat",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Nadalenc",
     "section_interface": "Interfície i contingut",
     "interface": "Interfície",
     "navigation": "Navegació",
@@ -3085,6 +3288,13 @@
     "storm_scorch_duration": "Durada de les marques de cremada"
   },
   "hr": {
+    "garland_palette": "Shema boja",
+    "garland_warm": "Topla",
+    "garland_accent": "Nijanse akcenta",
+    "garland_multicolor": "Višebojna",
+    "garland_cold": "Ledena",
+    "garland_pastel": "Pastelna",
+    "garland_christmas": "Božićna",
     "section_interface": "Sučelje i sadržaj",
     "interface": "Sučelje",
     "navigation": "Navigacija",
@@ -3184,6 +3394,13 @@
     "storm_scorch_duration": "Trajanje tragova paljenja"
   },
   "fil": {
+    "garland_palette": "Kulay",
+    "garland_warm": "Mainit",
+    "garland_accent": "Mga kulay ng accent",
+    "garland_multicolor": "Makulay",
+    "garland_cold": "Malamig",
+    "garland_pastel": "Pastel",
+    "garland_christmas": "Pasko",
     "section_interface": "Interface at nilalaman",
     "interface": "Interface",
     "navigation": "Nabigasyon",
@@ -3283,6 +3500,13 @@
     "storm_scorch_duration": "Tagal ng mga bakas ng sunog"
   },
   "hu": {
+    "garland_palette": "Színséma",
+    "garland_warm": "Meleg",
+    "garland_accent": "Kiemelőszín árnyalatai",
+    "garland_multicolor": "Sokszínű",
+    "garland_cold": "Jeges",
+    "garland_pastel": "Pasztell",
+    "garland_christmas": "Karácsonyi",
     "section_interface": "Felület és tartalom",
     "interface": "Felület",
     "navigation": "Navigáció",
@@ -3378,6 +3602,13 @@
     "storm_scorch_duration": "Égésnyomok időtartama"
   },
   "ga": {
+    "garland_palette": "Scéim dathanna",
+    "garland_warm": "Te",
+    "garland_accent": "Scáthanna aibhsithe",
+    "garland_multicolor": "Ildaite",
+    "garland_cold": "Siocach",
+    "garland_pastel": "Pastal",
+    "garland_christmas": "Nollaig",
     "section_interface": "Comhéadan agus ábhar",
     "interface": "Comhéadan",
     "navigation": "Nascleanúint",
@@ -3473,6 +3704,13 @@
     "storm_scorch_duration": "Fad na marcanna dóite"
   },
   "nb": {
+    "garland_palette": "Fargevalg",
+    "garland_warm": "Varm",
+    "garland_accent": "Aksentnyanser",
+    "garland_multicolor": "Flerfarget",
+    "garland_cold": "Iskald",
+    "garland_pastel": "Pastell",
+    "garland_christmas": "Jul",
     "section_interface": "Grensesnitt og innhold",
     "interface": "Grensesnitt",
     "navigation": "Navigasjon",
@@ -3568,6 +3806,13 @@
     "storm_scorch_duration": "Varighet på svimerker"
   },
   "sr": {
+    "garland_palette": "Шема боја",
+    "garland_warm": "Топла",
+    "garland_accent": "Нијансе акцента",
+    "garland_multicolor": "Вишебојна",
+    "garland_cold": "Ледена",
+    "garland_pastel": "Пастелна",
+    "garland_christmas": "Божићна",
     "section_interface": "Интерфејс и садржај",
     "interface": "Интерфејс",
     "navigation": "Навигација",
@@ -3663,6 +3908,13 @@
     "storm_scorch_duration": "Трајање трагова паљења"
   },
   "sk": {
+    "garland_palette": "Farebná schéma",
+    "garland_warm": "Teplá",
+    "garland_accent": "Odtiene akcentu",
+    "garland_multicolor": "Viacfarebná",
+    "garland_cold": "Mrazivá",
+    "garland_pastel": "Pastelová",
+    "garland_christmas": "Vianočná",
     "section_interface": "Rozhranie a obsah",
     "interface": "Rozhranie",
     "navigation": "Navigácia",
@@ -3758,6 +4010,13 @@
     "storm_scorch_duration": "Trvanie stôp opálenia"
   },
   "ta": {
+    "garland_palette": "வண்ணத் திட்டம்",
+    "garland_warm": "வெப்பமான",
+    "garland_accent": "உச்சரிப்பு வண்ணங்கள்",
+    "garland_multicolor": "பல வண்ணம்",
+    "garland_cold": "பனி",
+    "garland_pastel": "மென்மையான வண்ணங்கள்",
+    "garland_christmas": "கிறிஸ்துமஸ்",
     "garland_enabled": "அலங்கார விளக்குகள்",
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
     "interface": "இடைமுகம்",

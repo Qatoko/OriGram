@@ -413,8 +413,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                             if (object != null) {
                                 // Text layout must use the same available width as the native bubble.
                                 if (object.type == MessageObject.TYPE_TEXT) {
-                                    object.preview = true;
-                                    object.parentWidth = width;
+                                    // The native preview flag hides text in ChatMessageCell.
+                                    // Only override the text layout width, not drawing mode.
+                                    object.oriGramPreviewLayoutWidth = width;
                                     object.resetLayout();
                                 }
                                 forceResetMessageObject();
