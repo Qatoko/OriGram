@@ -17,8 +17,8 @@ import java.util.Random;
 
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
-    private static final String[] KEYS = {"enabled", "fall", "caps", "posts"};
-    private static final boolean[] options = {false, false, false, false};
+    private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages"};
+    private static final boolean[] options = {false, false, false, false, false};
     private static boolean loaded;
     private static int intensity = 1;
     private static int gestureStrength = 100, fallSpeed = 100;
@@ -360,9 +360,9 @@ public final class OriGramSnowEngine {
             options[1] = p.getBoolean("fall", false);
             options[2] = p.getBoolean("caps", false);
         }
-        options[0] = options[1] || options[2];
         options[3] = p.getBoolean("posts", false);
-        options[0] = options[1] || options[2] || options[3];
+        options[4] = p.getBoolean("messages", false);
+        options[0] = options[1] || options[2] || options[3] || options[4];
         intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
         gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
         fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 100)));
@@ -378,14 +378,14 @@ public final class OriGramSnowEngine {
     public static void setOption(int option, boolean enabled) {
         load();
         if (option == 0) {
-            options[1] = options[2] = options[3] = enabled;
+            options[1] = options[2] = options[3] = options[4] = enabled;
             prefs().edit().putBoolean(KEYS[1], enabled).putBoolean(KEYS[2], enabled)
-                    .putBoolean(KEYS[3], enabled).apply();
+                    .putBoolean(KEYS[3], enabled).putBoolean(KEYS[4], enabled).apply();
         } else {
             options[option] = enabled;
             prefs().edit().putBoolean(KEYS[option], enabled).apply();
         }
-        options[0] = options[1] || options[2] || options[3];
+        options[0] = options[1] || options[2] || options[3] || options[4];
         GLOBAL_FALL.pause();
         resetMotion();
         invalidateWatchers();
@@ -458,15 +458,16 @@ public final class OriGramSnowEngine {
     public static boolean fallEnabled() { return getOption(1); }
     public static boolean capsEnabled() { return getOption(2); }
     public static boolean postsEnabled() { return getOption(3); }
+    public static boolean messagesEnabled() { return getOption(4); }
 
-    // Small separated drifts along the actual outer top edge of a channel post.
+    // Continuous, shallow snow along the outer top of a post or message run.
     // Stable per-message shapes, bounded cache, no per-message views or timers.
     private static final android.util.LruCache<Long, PostCap> postCaps = new android.util.LruCache<>(96);
     private static final Paint postPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public static void drawPostCap(Canvas canvas, View host, long seed, float left, float top,
                                    float right, float corner, float alpha) {
-        if (!postsEnabled() || cameraActive() || alpha <= .01f || right - left < dp(38)) return;
+        if ((!postsEnabled() && !messagesEnabled()) || cameraActive() || alpha <= .01f || right - left < dp(24)) return;
         PostCap cap = postCaps.get(seed);
         if (cap == null) {
             cap = new PostCap(seed);
@@ -494,26 +495,35 @@ public final class OriGramSnowEngine {
             if (width == w && corner == r) return;
             width = w;
             corner = r;
-            final float margin = Math.min(w * .24f, Math.max(dp(4), r + dp(1)));
+            final float radius = Math.max(0, Math.min(r, w * .25f));
+            final float margin = Math.min(w * .22f, Math.max(dp(2), radius * .55f));
             final float span = w - margin * 2;
-            final int piles = Math.max(1, Math.min(5, Math.round(span / dp(68))));
-            base.rewind();
-            snow.rewind();
-            for (int i = 0; i < piles; i++) {
-                final float part = span / piles;
-                final float phase = (float) Math.sin((seed % 8191) * .017 + i * 2.71);
-                final float center = margin + (i + .5f + phase * .10f) * part;
-                final float half = part * (.32f + .07f * phase);
-                final float h = dp(2.4f + .9f * phase);
-                final float l = center - half, e = center + half;
-                for (int layer = 0; layer < 2; layer++) {
-                    final Path p = layer == 0 ? base : snow;
-                    p.moveTo(l, 0);
-                    p.cubicTo(l + half * .28f, -h * .14f, center - half * .62f, -h, center - half * .15f, -h);
-                    p.cubicTo(center + half * .43f, -h, e - half * .36f, -h * .2f, e, 0);
-                    p.quadTo(center, dp(layer == 0 ? 1.4f : .65f), l, 0);
-                    p.close();
+            final int samples = Math.max(10, Math.min(120, Math.round(span / dp(3))));
+            final float height = Math.min(dp(3.2f), Math.max(dp(1.7f), w * .035f));
+            final float phase = (seed % 8191) * .017f;
+            for (int layer = 0; layer < 2; layer++) {
+                final Path p = layer == 0 ? base : snow;
+                p.rewind();
+                for (int i = 0; i <= samples; i++) {
+                    final float u = i / (float) samples;
+                    final float x = margin + span * u;
+                    final float d = Math.max(0f, radius - Math.min(x, w - x));
+                    final float edge = radius - (float) Math.sqrt(Math.max(0f, radius * radius - d * d));
+                    final float taper = Math.min(1f, Math.min(u, 1f - u) * 9f);
+                    final float profile = .28f + .72f * driftProfile(u, phase, span);
+                    final float y = edge - height * taper * profile;
+                    if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                 }
+                for (int i = samples; i >= 0; i--) {
+                    final float u = i / (float) samples;
+                    final float x = margin + span * u;
+                    final float d = Math.max(0f, radius - Math.min(x, w - x));
+                    final float edge = radius - (float) Math.sqrt(Math.max(0f, radius * radius - d * d));
+                    final float taper = Math.min(1f, Math.min(u, 1f - u) * 9f);
+                    final float profile = .35f + .65f * driftProfile(1f - u, phase + .7f, span);
+                    p.lineTo(x, edge + taper * height * profile * (layer == 0 ? .57f : .32f));
+                }
+                p.close();
             }
         }
     }

@@ -51,7 +51,8 @@
     "snow_fall_speed": "Snowfall speed",
     "snow_frame_rate": "Frame rate",
     "snow_display_rate": "Display refresh rate",
-    "snow_posts": "Snow on channel posts"
+    "snow_posts": "Snow on channel posts",
+    "snow_messages": "Snow on chat messages"
   },
   "ru": {
     "snow_title": "Новогоднее настроение",
@@ -105,7 +106,8 @@
     "snow_fall_speed": "Скорость падения снега",
     "snow_frame_rate": "Частота кадров",
     "snow_display_rate": "Частота экрана",
-    "snow_posts": "Снег на постах каналов"
+    "snow_posts": "Снег на постах каналов",
+    "snow_messages": "Снег на сообщениях в чатах"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -152,7 +154,8 @@
     "snow_fall_speed": "سرعة تساقط الثلج",
     "snow_frame_rate": "معدل الإطارات",
     "snow_display_rate": "معدل تحديث الشاشة",
-    "snow_posts": "الثلج على منشورات القنوات"
+    "snow_posts": "الثلج على منشورات القنوات",
+    "snow_messages": "الثلج على رسائل المحادثات"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -199,7 +202,8 @@
     "snow_fall_speed": "Schneefallgeschwindigkeit",
     "snow_frame_rate": "Bildrate",
     "snow_display_rate": "Bildschirmfrequenz",
-    "snow_posts": "Schnee auf Kanalbeiträgen"
+    "snow_posts": "Schnee auf Kanalbeiträgen",
+    "snow_messages": "Schnee auf Chatnachrichten"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -246,7 +250,8 @@
     "snow_fall_speed": "Velocidad de caída de la nieve",
     "snow_frame_rate": "Frecuencia de fotogramas",
     "snow_display_rate": "Frecuencia de pantalla",
-    "snow_posts": "Nieve en publicaciones de canales"
+    "snow_posts": "Nieve en publicaciones de canales",
+    "snow_messages": "Nieve en mensajes de chat"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -293,7 +298,8 @@
     "snow_fall_speed": "Velocità di caduta della neve",
     "snow_frame_rate": "Frequenza dei fotogrammi",
     "snow_display_rate": "Frequenza dello schermo",
-    "snow_posts": "Neve sui post dei canali"
+    "snow_posts": "Neve sui post dei canali",
+    "snow_messages": "Neve sui messaggi delle chat"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -340,7 +346,8 @@
     "snow_fall_speed": "Sneeuwvalsnelheid",
     "snow_frame_rate": "Beeldsnelheid",
     "snow_display_rate": "Verversingssnelheid scherm",
-    "snow_posts": "Sneeuw op kanaalberichten"
+    "snow_posts": "Sneeuw op kanaalberichten",
+    "snow_messages": "Sneeuw op chatberichten"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -387,7 +394,8 @@
     "snow_fall_speed": "Velocidade da queda de neve",
     "snow_frame_rate": "Taxa de quadros",
     "snow_display_rate": "Taxa de atualização da tela",
-    "snow_posts": "Neve nas publicações de canais"
+    "snow_posts": "Neve nas publicações de canais",
+    "snow_messages": "Neve nas mensagens de chat"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -434,7 +442,8 @@
     "snow_fall_speed": "눈 내리는 속도",
     "snow_frame_rate": "프레임 속도",
     "snow_display_rate": "화면 주사율",
-    "snow_posts": "채널 게시물에 눈"
+    "snow_posts": "채널 게시물에 눈",
+    "snow_messages": "채팅 메시지에 눈"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -481,7 +490,8 @@
     "snow_fall_speed": "Швидкість падіння снігу",
     "snow_frame_rate": "Частота кадрів",
     "snow_display_rate": "Частота екрана",
-    "snow_posts": "Сніг на дописах каналів"
+    "snow_posts": "Сніг на дописах каналів",
+    "snow_messages": "Сніг на повідомленнях у чатах"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -528,7 +538,8 @@
     "snow_fall_speed": "Vitesse de chute de la neige",
     "snow_frame_rate": "Fréquence d’images",
     "snow_display_rate": "Fréquence de l’écran",
-    "snow_posts": "Neige sur les publications des chaînes"
+    "snow_posts": "Neige sur les publications des chaînes",
+    "snow_messages": "Neige sur les messages de chat"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -575,7 +586,8 @@
     "snow_fall_speed": "Kar yağış hızı",
     "snow_frame_rate": "Kare hızı",
     "snow_display_rate": "Ekran yenileme hızı",
-    "snow_posts": "Kanal gönderilerinde kar"
+    "snow_posts": "Kanal gönderilerinde kar",
+    "snow_messages": "Sohbet mesajlarında kar"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -622,7 +634,8 @@
     "snow_fall_speed": "سرعت بارش برف",
     "snow_frame_rate": "نرخ فریم",
     "snow_display_rate": "نرخ نوسازی صفحه",
-    "snow_posts": "برف روی پست‌های کانال"
+    "snow_posts": "برف روی پست‌های کانال",
+    "snow_messages": "برف روی پیام‌های گفتگو"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -669,7 +682,8 @@
     "snow_fall_speed": "מהירות ירידת השלג",
     "snow_frame_rate": "קצב פריימים",
     "snow_display_rate": "קצב רענון המסך",
-    "snow_posts": "שלג על פוסטים בערוצים"
+    "snow_posts": "שלג על פוסטים בערוצים",
+    "snow_messages": "שלג על הודעות בצ׳אטים"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -716,7 +730,8 @@
     "snow_fall_speed": "雪の落下速度",
     "snow_frame_rate": "フレームレート",
     "snow_display_rate": "画面のリフレッシュレート",
-    "snow_posts": "チャンネル投稿に雪"
+    "snow_posts": "チャンネル投稿に雪",
+    "snow_messages": "チャットメッセージに雪"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -763,7 +778,8 @@
     "snow_fall_speed": "雪花下落速度",
     "snow_frame_rate": "帧率",
     "snow_display_rate": "屏幕刷新率",
-    "snow_posts": "频道帖子积雪"
+    "snow_posts": "频道帖子积雪",
+    "snow_messages": "聊天消息积雪"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -810,7 +826,8 @@
     "snow_fall_speed": "雪花飄落速度",
     "snow_frame_rate": "幀率",
     "snow_display_rate": "螢幕更新率",
-    "snow_posts": "頻道貼文積雪"
+    "snow_posts": "頻道貼文積雪",
+    "snow_messages": "聊天訊息積雪"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -857,7 +874,8 @@
     "snow_fall_speed": "Prędkość opadania śniegu",
     "snow_frame_rate": "Liczba klatek",
     "snow_display_rate": "Częstotliwość ekranu",
-    "snow_posts": "Śnieg na postach kanałów"
+    "snow_posts": "Śnieg na postach kanałów",
+    "snow_messages": "Śnieg na wiadomościach czatu"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -904,7 +922,8 @@
     "snow_fall_speed": "Kecepatan turunnya salju",
     "snow_frame_rate": "Laju bingkai",
     "snow_display_rate": "Laju penyegaran layar",
-    "snow_posts": "Salju pada postingan kanal"
+    "snow_posts": "Salju pada postingan kanal",
+    "snow_messages": "Salju pada pesan obrolan"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -951,7 +970,8 @@
     "snow_fall_speed": "Kelajuan salji turun",
     "snow_frame_rate": "Kadar bingkai",
     "snow_display_rate": "Kadar segar semula skrin",
-    "snow_posts": "Salji pada siaran saluran"
+    "snow_posts": "Salji pada siaran saluran",
+    "snow_messages": "Salji pada mesej sembang"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -998,7 +1018,8 @@
     "snow_fall_speed": "Tốc độ tuyết rơi",
     "snow_frame_rate": "Tốc độ khung hình",
     "snow_display_rate": "Tần số quét màn hình",
-    "snow_posts": "Tuyết trên bài đăng kênh"
+    "snow_posts": "Tuyết trên bài đăng kênh",
+    "snow_messages": "Tuyết trên tin nhắn trò chuyện"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1045,7 +1066,8 @@
     "snow_fall_speed": "Lumisateen nopeus",
     "snow_frame_rate": "Kuvataajuus",
     "snow_display_rate": "Näytön virkistystaajuus",
-    "snow_posts": "Lunta kanavajulkaisuissa"
+    "snow_posts": "Lunta kanavajulkaisuissa",
+    "snow_messages": "Lunta keskusteluviesteissä"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1092,7 +1114,8 @@
     "snow_fall_speed": "Snöns fallhastighet",
     "snow_frame_rate": "Bildfrekvens",
     "snow_display_rate": "Skärmens uppdateringsfrekvens",
-    "snow_posts": "Snö på kanalinlägg"
+    "snow_posts": "Snö på kanalinlägg",
+    "snow_messages": "Snö på chattmeddelanden"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1139,7 +1162,8 @@
     "snow_fall_speed": "Rychlost padání sněhu",
     "snow_frame_rate": "Snímková frekvence",
     "snow_display_rate": "Obnovovací frekvence displeje",
-    "snow_posts": "Sníh na příspěvcích kanálů"
+    "snow_posts": "Sníh na příspěvcích kanálů",
+    "snow_messages": "Sníh na zprávách v chatu"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1186,7 +1210,8 @@
     "snow_fall_speed": "Viteza de cădere a zăpezii",
     "snow_frame_rate": "Rată de cadre",
     "snow_display_rate": "Rata de reîmprospătare a ecranului",
-    "snow_posts": "Zăpadă pe postările canalelor"
+    "snow_posts": "Zăpadă pe postările canalelor",
+    "snow_messages": "Zăpadă pe mesajele din chat"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1233,7 +1258,8 @@
     "snow_fall_speed": "Qor yog‘ish tezligi",
     "snow_frame_rate": "Kadrlar tezligi",
     "snow_display_rate": "Ekran yangilanish tezligi",
-    "snow_posts": "Kanal postlarida qor"
+    "snow_posts": "Kanal postlarida qor",
+    "snow_messages": "Chat xabarlarida qor"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1280,7 +1306,8 @@
     "snow_fall_speed": "Қардың түсу жылдамдығы",
     "snow_frame_rate": "Кадр жиілігі",
     "snow_display_rate": "Экран жиілігі",
-    "snow_posts": "Арна жазбаларындағы қар"
+    "snow_posts": "Арна жазбаларындағы қар",
+    "snow_messages": "Чат хабарламаларындағы қар"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1327,7 +1354,8 @@
     "snow_fall_speed": "Хуткасць падзення снегу",
     "snow_frame_rate": "Частата кадраў",
     "snow_display_rate": "Частата экрана",
-    "snow_posts": "Снег на допісах каналаў"
+    "snow_posts": "Снег на допісах каналаў",
+    "snow_messages": "Снег на паведамленнях у чатах"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1374,7 +1402,8 @@
     "snow_fall_speed": "Velocitat de caiguda de la neu",
     "snow_frame_rate": "Freqüència de fotogrames",
     "snow_display_rate": "Freqüència de la pantalla",
-    "snow_posts": "Neu a les publicacions dels canals"
+    "snow_posts": "Neu a les publicacions dels canals",
+    "snow_messages": "Neu als missatges dels xats"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1421,7 +1450,8 @@
     "snow_fall_speed": "Brzina padanja snijega",
     "snow_frame_rate": "Brzina sličica",
     "snow_display_rate": "Brzina osvježavanja zaslona",
-    "snow_posts": "Snijeg na objavama kanala"
+    "snow_posts": "Snijeg na objavama kanala",
+    "snow_messages": "Snijeg na porukama u chatu"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1468,7 +1498,8 @@
     "snow_fall_speed": "Bilis ng pagbagsak ng niyebe",
     "snow_frame_rate": "Frame rate",
     "snow_display_rate": "Refresh rate ng screen",
-    "snow_posts": "Niyebe sa mga post ng channel"
+    "snow_posts": "Niyebe sa mga post ng channel",
+    "snow_messages": "Niyebe sa mga mensahe sa chat"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1515,7 +1546,8 @@
     "snow_fall_speed": "Hóesés sebessége",
     "snow_frame_rate": "Képkockasebesség",
     "snow_display_rate": "Kijelző frissítési frekvenciája",
-    "snow_posts": "Hó a csatornabejegyzéseken"
+    "snow_posts": "Hó a csatornabejegyzéseken",
+    "snow_messages": "Hó a csevegőüzeneteken"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1562,7 +1594,8 @@
     "snow_fall_speed": "Luas titim sneachta",
     "snow_frame_rate": "Ráta frámaí",
     "snow_display_rate": "Ráta athnuachana an scáileáin",
-    "snow_posts": "Sneachta ar phoist chainéil"
+    "snow_posts": "Sneachta ar phoist chainéil",
+    "snow_messages": "Sneachta ar theachtaireachtaí comhrá"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1609,7 +1642,8 @@
     "snow_fall_speed": "Snøens fallhastighet",
     "snow_frame_rate": "Bildefrekvens",
     "snow_display_rate": "Skjermens oppdateringsfrekvens",
-    "snow_posts": "Snø på kanalinnlegg"
+    "snow_posts": "Snø på kanalinnlegg",
+    "snow_messages": "Snø på chatmeldinger"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1656,7 +1690,8 @@
     "snow_fall_speed": "Брзина падања снега",
     "snow_frame_rate": "Брзина кадрова",
     "snow_display_rate": "Освежавање екрана",
-    "snow_posts": "Снег на објавама канала"
+    "snow_posts": "Снег на објавама канала",
+    "snow_messages": "Снег на порукама у чету"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1703,7 +1738,8 @@
     "snow_fall_speed": "Rýchlosť padania snehu",
     "snow_frame_rate": "Snímková frekvencia",
     "snow_display_rate": "Obnovovacia frekvencia displeja",
-    "snow_posts": "Sneh na príspevkoch kanálov"
+    "snow_posts": "Sneh na príspevkoch kanálov",
+    "snow_messages": "Sneh na správach v chate"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1750,6 +1786,7 @@
     "snow_fall_speed": "பனி விழும் வேகம்",
     "snow_frame_rate": "படச்சட்ட வீதம்",
     "snow_display_rate": "திரை புதுப்பிப்பு வீதம்",
-    "snow_posts": "சேனல் பதிவுகளில் பனி"
+    "snow_posts": "சேனல் பதிவுகளில் பனி",
+    "snow_messages": "அரட்டை செய்திகளில் பனி"
   }
 }

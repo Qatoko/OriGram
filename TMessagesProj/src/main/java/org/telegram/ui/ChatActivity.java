@@ -5768,9 +5768,10 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void drawOriGramPostSnow(Canvas canvas) {
-                if (currentChat == null || !ChatObject.isChannel(currentChat) || currentChat.megagroup) return;
+                final boolean channelPost = currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup;
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);
-                if (!org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()) return;
+                if (channelPost ? !org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()
+                        : !org.telegram.ui.Components.OriGramSnowEngine.messagesEnabled()) return;
                 final int count = getChildCount();
                 final int save = canvas.save();
                 canvas.clipRect(0, 0, getWidth(), getHeight());
@@ -5785,6 +5786,9 @@ public class ChatActivity extends BaseFragment implements
                             || message.isRoundVideo()) continue;
                     final MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
                     final MessageObject.GroupedMessagePosition position = cell.getCurrentPosition();
+                    // The native adapter already decides whether this bubble joins the previous one.
+                    // Reuse it instead of inferring the run from only the visible children.
+                    if (!channelPost && cell.isPinnedTop()) continue;
                     float left = cell.getX() + cell.getBackgroundDrawableLeft();
                     float right = cell.getX() + cell.getBackgroundDrawableRight();
                     float top = cell.getY() + cell.getPaddingTop() + cell.getBackgroundDrawableTop();
