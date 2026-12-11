@@ -1276,10 +1276,7 @@ public final class OriGramSnowEngine {
     private static void drawStormBackground(Canvas canvas, View host, float top, float bottom, boolean advance) {
         if (!OriGramStormEngine.enabled()) return;
         if (advance) OriGramStormEngine.prepare(host, top, bottom);
-        int save = canvas.save();
-        clipContent(canvas, host, STORM);
-        OriGramStormEngine.drawBackground(canvas, host, top, bottom);
-        canvas.restoreToCount(save);
+        // No ambient tint; the storm timeline still advances before other effects draw.
     }
 
     private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom) {

@@ -103,7 +103,6 @@ public final class OriGramStaticWeatherPreview {
                     .65f, OriGramStormEngine.getScorchStyle());
         }
         if(OriGramStormEngine.enabled()&&OriGramStormEngine.getBrightness()>0){
-            color(0x29071932);c.drawRect(0,0,w,h,p);
             path.rewind();path.moveTo(w*.68f,0);path.lineTo(w*.52f,h*.23f);path.lineTo(w*.66f,h*.26f);path.lineTo(w*.43f,h*.63f);path.lineTo(w*.51f,h*.65f);path.lineTo(w*.38f,h*.86f);
             color(0x776ba5ff);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(5));p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);p.setColor(0xffeef8ff);p.setStrokeWidth(dp(1.5f));c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
         }

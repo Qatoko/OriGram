@@ -51,6 +51,7 @@ public final class OriGramStormEngine {
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
         options[1] = options[3] = true;
+        options[2] = false; // Retired ambient tint; keep the saved option indices stable.
         frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 1)));
         brightness = Math.max(0, Math.min(100, p.getInt("brightness", 40)));
         scorchDuration = Math.max(10, Math.min(300, p.getInt("scorch_duration", 90)));
@@ -64,7 +65,7 @@ public final class OriGramStormEngine {
     public static boolean getOption(int option) { load(); return options[option]; }
     public static void setOption(int option, boolean enabled) {
         load();
-        if (option == 1 || option == 3 || options[option] == enabled) return;
+        if (option == 1 || option == 2 || option == 3 || options[option] == enabled) return;
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
         if (option == 0) pause();
@@ -290,20 +291,6 @@ public final class OriGramStormEngine {
         currentLight = brightness > 0 && strikeStart != 0L && age >= 0L && age < DURATION
                 ? clamp((float)Math.pow(Math.sin(Math.PI * age / DURATION), 2)
                         * strength * brightness / 100f * (1f + .8f * brightnessBoost()), 0f, 1f) : 0f;
-    }
-
-    static void drawBackground(Canvas canvas, View host, float top, float bottom) {
-        if (!enabled() || !options[2]) return;
-        float intensity = stormIntensity(SystemClock.uptimeMillis());
-        int save = canvas.save();
-        canvas.clipRect(0, top, host.getWidth(), bottom);
-        paint.setStyle(Paint.Style.FILL);
-        {
-            paint.setColor(0xff071932);
-            paint.setAlpha(Math.min(96, (frequency == DYNAMIC ? Math.round(5f + 32f * intensity) : 22) + Math.round(52f * currentLight)));
-            canvas.drawRect(0, top, host.getWidth(), bottom, paint);
-        }
-        canvas.restoreToCount(save);
     }
 
     static void drawReflection(Canvas canvas, View host, float top, float bottom) {
