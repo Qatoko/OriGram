@@ -5757,14 +5757,50 @@ public class ChatActivity extends BaseFragment implements
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
                     drawOriGramPostSnow(canvas);
+                    updateOriGramMessageFallMask(drawingChatListViewYoffset);
                     canvas.restoreToCount(restoreToCount);
                 } else {
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
                     drawOriGramPostSnow(canvas);
+                    updateOriGramMessageFallMask(0f);
                 }
                 canvas.restore();
+            }
+
+            private final Path oriGramMessageFallMask = new Path();
+            private final Path oriGramMessageFallCell = new Path();
+            private final Path oriGramMessageFallViewport = new Path();
+            private final Matrix oriGramMessageFallMatrix = new Matrix();
+            private final float[] oriGramMessageFallEdge = new float[5];
+            private final float[] oriGramMessageFallRadii = new float[8];
+
+            private void updateOriGramMessageFallMask(float offsetY) {
+                if (!org.telegram.ui.Components.OriGramSnowEngine.fallEnabled()
+                        || org.telegram.ui.Components.OriGramSnowEngine.fallOverMessages()) {
+                    org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);
+                    return;
+                }
+                oriGramMessageFallMask.rewind();
+                for (int i = 0, n = getChildCount(); i < n; i++) {
+                    final View child = getChildAt(i);
+                    if (!(child instanceof ChatMessageCell) || child.getVisibility() != View.VISIBLE
+                            || child.getAlpha() <= .02f || child.getY() + offsetY >= getHeight()
+                            || child.getY() + child.getHeight() + offsetY <= 0 || child == scrimView) continue;
+                    final ChatMessageCell cell = (ChatMessageCell) child;
+                    oriGramMessageFallCell.rewind();
+                    cell.buildOriGramMessageFallMask(oriGramMessageFallCell, oriGramMessageFallEdge, oriGramMessageFallRadii);
+                    if (oriGramMessageFallCell.isEmpty()) continue;
+                    oriGramMessageFallMatrix.set(cell.getMatrix());
+                    oriGramMessageFallMatrix.postTranslate(cell.getLeft(), cell.getTop() + offsetY);
+                    oriGramMessageFallMask.addPath(oriGramMessageFallCell, oriGramMessageFallMatrix);
+                }
+                // Do not mask flakes beyond the list's visible viewport.
+                oriGramMessageFallViewport.rewind();
+                oriGramMessageFallViewport.addRect(0, 0, getWidth(), getHeight(), Path.Direction.CW);
+                oriGramMessageFallMask.op(oriGramMessageFallViewport, Path.Op.INTERSECT);
+                org.telegram.ui.Components.OriGramSnowEngine.registerMessageFallOccluder(this, oriGramMessageFallMask);
             }
 
             private final float[] oriGramSnowEdge = new float[5];

@@ -19309,6 +19309,68 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return bodyRight > bodyLeft;
     }
 
+    /** Visible message body, not the full-width RecyclerView row. */
+    public void buildOriGramMessageFallMask(Path path, float[] edge, float[] radii) {
+        if (currentMessageObject == null || currentMessageObject.deleted || !wasLayout) return;
+        final float paddingTop = getPaddingTop();
+        if (isCompactLayout() && !currentMessageObject.isOutOwner()) {
+            // Compact messages have no bubble. Use the same content envelope as their scrim.
+            float right = getCompactLeft();
+            if (currentMessageObject.textLayoutBlocks != null && !currentMessageObject.textLayoutBlocks.isEmpty()) {
+                right = Math.max(right, textX + currentMessageObject.textWidth);
+            }
+            if (captionLayout != null) right = Math.max(right, captionX + captionLayout.textWidth);
+            if (drawPhotoImage && photoImage.getVisible()) right = Math.max(right, photoImage.getImageX2());
+            if (drawNameLayout && nameLayout != null) right = Math.max(right, getCompactLeft() + nameWidth);
+            if (drawCompactForward && compactForwardRow != null) right = Math.max(right, compactForwardRow.bounds.right);
+            if (drawCompactReply && compactReplyRow != null) right = Math.max(right, compactReplyRow.bounds.right);
+            if (!reactionsLayoutInBubble.isEmpty && !reactionsLayoutInBubble.isSmall) {
+                right = Math.max(right, reactionsLayoutInBubble.x + reactionsLayoutInBubble.width);
+            }
+            if (currentMessageObject.type != MessageObject.TYPE_TEXT && !drawPhotoImage) {
+                right = Math.max(right, getBackgroundDrawableRight() - dp(10));
+            }
+            if (timeLayout != null) right = Math.max(right, timeX + timeWidth);
+            final float left = dp(8), top = paddingTop + dp(2);
+            right = Math.min(right + dp(8), getWidth() - dp(8));
+            final float bottom = getHeight() - dp(2);
+            if (right > left && bottom > top) {
+                path.addRoundRect(left, top, right, bottom, dp(6), dp(6), Path.Direction.CW);
+            }
+            return;
+        }
+        if (drawBackground && !currentMessageObject.isSticker() && !currentMessageObject.isAnimatedSticker()
+                && !currentMessageObject.isRoundVideo() && getOriGramSnowTopEdge(edge)) {
+            final float left = edge[0], top = paddingTop + edge[1], right = edge[2];
+            final float bottom = paddingTop + getBackgroundDrawableBottom() - dp(2);
+            if (right > left && bottom > top) {
+                final float limit = Math.min(right - left, bottom - top) / 2f;
+                final float tl = Math.max(0, Math.min(edge[3], limit));
+                final float tr = Math.max(0, Math.min(edge[4], limit));
+                final float br = Math.min(limit, currentMessageObject.isOutOwner() && drawPinnedBottom
+                        ? dp(Math.min(6, SharedConfig.bubbleRadius)) : dp(SharedConfig.bubbleRadius));
+                final float bl = Math.min(limit, !currentMessageObject.isOutOwner() && drawPinnedBottom
+                        ? dp(Math.min(6, SharedConfig.bubbleRadius)) : dp(SharedConfig.bubbleRadius));
+                radii[0] = radii[1] = tl;
+                radii[2] = radii[3] = tr;
+                radii[4] = radii[5] = br;
+                radii[6] = radii[7] = bl;
+                path.addRoundRect(left, top, right, bottom, radii, Path.Direction.CW);
+            }
+        }
+        // Unbubbled stickers, round videos and media use their image bounds and actual corner radii.
+        if (drawPhotoImage && photoImage.getVisible()) {
+            final float left = photoImage.getImageX(), top = paddingTop + photoImage.getImageY();
+            final float right = photoImage.getImageX2(), bottom = paddingTop + photoImage.getImageY2();
+            final int[] r = photoImage.getRoundRadius();
+            if (right > left && bottom > top && r != null && r.length >= 4) {
+                final float limit = Math.min(right - left, bottom - top) / 2f;
+                for (int i = 0; i < 4; i++) radii[i * 2] = radii[i * 2 + 1] = Math.max(0, Math.min(limit, r[i]));
+                path.addRoundRect(left, top, right, bottom, radii, Path.Direction.CW);
+            }
+        }
+    }
+
     public int getBackgroundDrawableLeft() {
         MessageObject messageObject = getMessageObject();
         if (messageObject != null && messageObject.isOutOwner()) {

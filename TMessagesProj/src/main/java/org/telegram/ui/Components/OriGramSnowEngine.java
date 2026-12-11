@@ -17,8 +17,8 @@ import java.util.Random;
 
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
-    private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages"};
-    private static final boolean[] options = {false, false, false, false, false};
+    private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages"};
+    private static final boolean[] options = {false, false, false, false, false, true};
     private static boolean loaded;
     private static int intensity = 1;
     private static int gestureStrength = 100, fallSpeed = 100;
@@ -377,6 +377,7 @@ public final class OriGramSnowEngine {
         }
         options[3] = p.getBoolean("posts", false);
         options[4] = p.getBoolean("messages", false);
+        options[5] = p.getBoolean("fall_over_messages", true);
         options[0] = options[1] || options[2] || options[3] || options[4];
         intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
         gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
@@ -474,6 +475,16 @@ public final class OriGramSnowEngine {
     public static boolean capsEnabled() { return getOption(2); }
     public static boolean postsEnabled() { return getOption(3); }
     public static boolean messagesEnabled() { return getOption(4); }
+    public static boolean fallOverMessages() { return getOption(5); }
+
+    /** One combined mask per visible chat list; independent of accumulated snow. */
+    public static void registerMessageFallOccluder(View owner, Path contour) {
+        if (fallOverMessages() || contour == null || contour.isEmpty()) {
+            clearFallOccluder(owner);
+            return;
+        }
+        registerFallMask(owner, owner, 0, 0, owner.getWidth(), owner.getHeight(), 0, 0, contour);
+    }
 
     // Continuous, shallow snow along the outer top of a post or message run.
     // Stable per-message shapes, bounded cache, no per-message views or timers.
