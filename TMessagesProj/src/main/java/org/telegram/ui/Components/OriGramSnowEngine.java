@@ -739,6 +739,7 @@ public final class OriGramSnowEngine {
         if (cameraActive() || ApplicationLoader.mainInterfacePaused) return;
         OriGramLeafEngine.shake(force);
         OriGramFogEngine.shake(force);
+        OriGramFrostEngine.shake(force);
         if (getShakeAction() == 2) { setOption(1, !fallEnabled()); return; }
         if (!shakeCapsEnabled() || capCover < .08f) return;
         OriGramWeatherAudio.snow(Math.min(1f, capCover * force / 12f));

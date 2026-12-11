@@ -107,6 +107,47 @@ public final class OriGramFrostEngine {
         cracks.clear();
         changed();
     }
+    /** A shake breaks all solid frost at once, independently of the touch mode. */
+    static void shake(float force) {
+        if (!enabled()) return;
+        boolean waterBroken = OriGramFloodEngine.shatterFrozenWater();
+        boolean solid = false;
+        if (ice != null) {
+            for (float value : ice) {
+                if (value >= SOLID) { solid = true; break; }
+            }
+        }
+        if (!solid && !waterBroken) return;
+        if (ice != null) {
+            cracks.clear();
+            // Distributed impact traces use the same short-lived crack renderer as taps.
+            for (int by = 0; by < 3; by++) {
+                for (int bx = 0; bx < 3; bx++) {
+                    int cx = Math.min(columns - 1, (int)((bx + .5f) * columns / 3f));
+                    int cy = Math.min(rows - 1, (int)((by + .5f) * rows / 3f));
+                    if (ice[cy * columns + cx] >= SOLID || waterBroken) {
+                        cracks.add(new Crack(cx, cy, Math.max(columns, rows) * .23f));
+                    }
+                }
+            }
+            if (cracks.isEmpty() && solid) {
+                for (int i = 0; i < ice.length; i++) {
+                    if (ice[i] >= SOLID) {
+                        cracks.add(new Crack(i % columns + .5f, i / columns + .5f, Math.max(columns, rows) * .35f));
+                        break;
+                    }
+                }
+            }
+            Arrays.fill(ice, 0f);
+            Arrays.fill(hold, 3f);
+        }
+        elapsed = 0f;
+        lastTick = 0L;
+        acousticCoverage = 0f;
+        OriGramWeatherAudio.iceCrack(Math.min(1f, .65f + force / 40f), .5f);
+        changed();
+    }
+
     static void pause() { lastTick = 0; owner = null; cracks.clear(); }
     static boolean needsFrame(long now) {
         return enabled() && (dirty || !cracks.isEmpty() || lastTick == 0 || now - lastTick >= 100);

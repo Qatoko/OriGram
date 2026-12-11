@@ -281,6 +281,21 @@ public final class OriGramFloodEngine implements SensorEventListener {
         return e.frozen[(int)(y * ICE_ROWS) * ICE_COLS + (int)(x * ICE_COLS)];
     }
 
+    static boolean shatterFrozenWater() {
+        OriGramFloodEngine e = INSTANCE;
+        if (e.frozenCount == 0) return false;
+        if (e.lastW <= 0 || e.lastH <= 0) {
+            e.clearFrozen(true);
+        } else {
+            breakFrozenWater(e.iceLocation[0] + e.lastW * .5f,
+                    e.iceLocation[1] + e.lastTop + e.lastH * .5f,
+                    (float)Math.hypot(e.lastW, e.lastH));
+            e.agitation = Math.max(e.agitation, .8f);
+        }
+        e.freezeCredit = e.freezeTick = 0f;
+        return true;
+    }
+
     static void breakFrozenWater(float screenX, float screenY, float radius) {
         OriGramFloodEngine e = INSTANCE;
         if (e.frozenCount == 0 || e.lastW <= 0 || e.lastH <= 0) return;
@@ -650,7 +665,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             else OriGramFloodRefraction.clear();
         }
         // Switching rain or accumulation off leaves the water volume untouched.
-        if (!enabled() && !(OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) INSTANCE.stop();
+        if (!enabled() && !(OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled() && !OriGramFrostEngine.enabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
@@ -1028,7 +1043,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             OriGramWeatherAudio.setWaterDepth(0f);
             OriGramWeatherAudio.waterMotion(0f);
             OriGramWeatherAudio.rain(0f);
-            if ((OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled()) INSTANCE.start(host);
+            if ((OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled() || OriGramFrostEngine.enabled()) INSTANCE.start(host);
             else if (INSTANCE.listening) INSTANCE.stop();
             return;
         }
