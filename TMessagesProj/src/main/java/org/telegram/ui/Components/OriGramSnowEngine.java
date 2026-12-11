@@ -499,7 +499,24 @@ public final class OriGramSnowEngine {
             cap = new PostCap(seed);
             postCaps.put(seed, cap);
         }
-        cap.update(right - left, leftRadius, rightRadius);
+        cap.update(right - left, leftRadius, rightRadius, false);
+        drawCachedPostCap(canvas, cap, left, top, alpha);
+    }
+
+    /** Round video snow uses the same message/post settings, with a circular rim. */
+    public static void drawRoundVideoCap(Canvas canvas, long seed, float left, float top,
+                                         float diameter, float alpha) {
+        if ((!postsEnabled() && !messagesEnabled()) || cameraActive() || alpha <= .01f || diameter < dp(24)) return;
+        PostCap cap = postCaps.get(seed);
+        if (cap == null) {
+            cap = new PostCap(seed);
+            postCaps.put(seed, cap);
+        }
+        cap.update(diameter, diameter / 2f, diameter / 2f, true);
+        drawCachedPostCap(canvas, cap, left, top, alpha);
+    }
+
+    private static void drawCachedPostCap(Canvas canvas, PostCap cap, float left, float top, float alpha) {
         final int save = canvas.save();
         canvas.translate(left, top);
         postPaint.setColor(0xffc7dfed);
@@ -515,17 +532,24 @@ public final class OriGramSnowEngine {
         final Path base = new Path(), snow = new Path();
         final long seed;
         float width = -1, leftCorner, rightCorner;
+        boolean round;
         PostCap(long seed) { this.seed = seed; }
 
-        void update(float w, float lr, float rr) {
-            if (width == w && leftCorner == lr && rightCorner == rr) return;
+        private float topEdge(float x, float w) {
+            if (!round) return 0f;
+            final float r = w / 2f, dx = x - r;
+            return r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
+        }
+
+        void update(float w, float lr, float rr, boolean circular) {
+            if (width == w && leftCorner == lr && rightCorner == rr && round == circular) return;
             width = w;
             leftCorner = lr;
             rightCorner = rr;
-            // Keep the entire drift on the flat part of the actual top edge.
-            // Never stretch the snow across the rounded corners of a short bubble.
-            final float leftMargin = Math.max(dp(2), lr + dp(.75f));
-            final float rightMargin = Math.max(dp(2), rr + dp(.75f));
+            round = circular;
+            // Circular media follows the upper arc. Ordinary bubbles retain their flat drift.
+            final float leftMargin = round ? w * .18f : Math.max(dp(2), lr + dp(.75f));
+            final float rightMargin = round ? w * .18f : Math.max(dp(2), rr + dp(.75f));
             final float span = w - leftMargin - rightMargin;
             base.rewind();
             snow.rewind();
@@ -539,7 +563,7 @@ public final class OriGramSnowEngine {
                 for (int i = 0; i <= samples; i++) {
                     final float u = i / (float) samples;
                     final float x = leftMargin + span * u;
-                    final float edge = 0f;
+                    final float edge = topEdge(x, w);
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 9f);
                     final float profile = .28f + .72f * driftProfile(u, phase, span);
                     final float y = edge - height * taper * profile;
@@ -548,7 +572,7 @@ public final class OriGramSnowEngine {
                 for (int i = samples; i >= 0; i--) {
                     final float u = i / (float) samples;
                     final float x = leftMargin + span * u;
-                    final float edge = 0f;
+                    final float edge = topEdge(x, w);
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 9f);
                     final float profile = .35f + .65f * driftProfile(1f - u, phase + .7f, span);
                     p.lineTo(x, edge + taper * height * profile * (layer == 0 ? .57f : .32f));

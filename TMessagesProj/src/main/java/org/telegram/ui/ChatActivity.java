@@ -5821,8 +5821,24 @@ public class ChatActivity extends BaseFragment implements
                             || child.getY() > getHeight() || child == scrimView) continue;
                     final ChatMessageCell cell = (ChatMessageCell) child;
                     final MessageObject message = cell.getMessageObject();
-                    if (message == null || message.deleted || message.isSticker() || message.isAnimatedSticker()
-                            || message.isRoundVideo()) continue;
+                    if (message == null || message.deleted || message.isSticker() || message.isAnimatedSticker()) continue;
+                    if (message.isRoundVideo()) {
+                        final org.telegram.messenger.ImageReceiver image = cell.getPhotoImage();
+                        if (!image.getVisible()) continue;
+                        final float w = image.getImageWidth(), h = image.getImageHeight();
+                        if (w < dp(24) || h < dp(24) || Math.abs(w - h) > dp(2)) continue;
+                        final float diameter = Math.min(w, h);
+                        final int roundSave = canvas.save();
+                        canvas.translate(cell.getLeft(), cell.getTop());
+                        canvas.concat(cell.getMatrix());
+                        final long roundSeed = ((long) message.getId() << 32) ^ message.getDialogId();
+                        org.telegram.ui.Components.OriGramSnowEngine.drawRoundVideoCap(canvas, roundSeed,
+                                image.getImageX() + (w - diameter) / 2f,
+                                cell.getPaddingTop() + image.getImageY() + (h - diameter) / 2f,
+                                diameter, cell.getAlpha());
+                        canvas.restoreToCount(roundSave);
+                        continue;
+                    }
                     final MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
                     final MessageObject.GroupedMessagePosition position = cell.getCurrentPosition();
                     // The native adapter already decides whether this bubble joins the previous one.
