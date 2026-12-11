@@ -68,6 +68,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     private Drawable shadowDrawable;
     private INavigationLayout parentLayout;
     private final int type;
+    private org.telegram.messenger.ImageReceiver[] weatherAvatars;
+    private boolean weatherAvatarsLive;
 
     public BaseFragment fragment;
 
@@ -126,6 +128,25 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message1 = null;
         MessageObject message2 = null;
         if (type == TYPE_ORIGRAM_WEATHER) {
+            weatherAvatars = new org.telegram.messenger.ImageReceiver[2];
+            TLRPC.TL_user ghost = new TLRPC.TL_user();
+            ghost.id = 0;
+            ghost.deleted = true;
+            TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
+            for (int i = 0; i < weatherAvatars.length; i++) {
+                org.telegram.messenger.ImageReceiver image = weatherAvatars[i] = new org.telegram.messenger.ImageReceiver(this);
+                image.setCurrentAccount(currentAccount);
+                image.setRoundRadius(AndroidUtilities.dp(16));
+                image.setSuppressOriGramAvatarSnow(true);
+                AvatarDrawable avatar = new AvatarDrawable(resourcesProvider);
+                if (i == 0 || self == null) {
+                    avatar.setInfo(currentAccount, ghost);
+                    image.setImageBitmap(avatar);
+                } else {
+                    avatar.setInfo(currentAccount, self);
+                    image.setForUserOrChat(self, avatar);
+                }
+            }
             // Native chat cells with the dedicated bundled OriGram weather photo.
             // These are synthetic messages; never fetch or send anything.
             TLRPC.Message message = new TLRPC.TL_message();
@@ -517,7 +538,34 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 continue;
             }
             cells[a].setMessageObject(messageObject, null, false, false, false);
-            addView(cells[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
+            if (type == TYPE_ORIGRAM_WEATHER) {
+                if (a == 0) row.leftMargin = AndroidUtilities.dp(38);
+                else row.rightMargin = AndroidUtilities.dp(38);
+            }
+            addView(cells[a], row);
+        }
+    }
+
+    public void setWeatherAvatarsLive(boolean live) {
+        weatherAvatarsLive = live;
+        invalidate();
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (weatherAvatars == null) return;
+        final float size = AndroidUtilities.dp(32);
+        for (int i = 0; i < weatherAvatars.length; i++) {
+            ChatMessageCell cell = cells[i];
+            if (cell == null || cell.getHeight() == 0) continue;
+            float x = i == 0 ? AndroidUtilities.dp(4) : getWidth() - size - AndroidUtilities.dp(4);
+            float y = cell.getY() + cell.getHeight() - size - AndroidUtilities.dp(4);
+            org.telegram.messenger.ImageReceiver avatar = weatherAvatars[i];
+            avatar.setImageCoords(x, y, size, size);
+            avatar.draw(canvas);
+            org.telegram.ui.Components.OriGramSnowEngine.drawPreviewAvatarDecoration(canvas, avatar,
+                    this, x, y, size, weatherAvatarsLive);
         }
     }
 
@@ -557,6 +605,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (weatherAvatars != null) for (org.telegram.messenger.ImageReceiver avatar : weatherAvatars) avatar.onAttachedToWindow();
         if (overrideDrawable instanceof ChatBackgroundDrawable) {
             ((ChatBackgroundDrawable) overrideDrawable).onAttachedToWindow(this);
         }
@@ -681,6 +730,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (weatherAvatars != null) for (org.telegram.messenger.ImageReceiver avatar : weatherAvatars) avatar.onDetachedFromWindow();
         if (backgroundGradientDisposable != null) {
             backgroundGradientDisposable.dispose();
             backgroundGradientDisposable = null;

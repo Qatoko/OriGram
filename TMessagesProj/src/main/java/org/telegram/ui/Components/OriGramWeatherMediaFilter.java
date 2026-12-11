@@ -119,8 +119,9 @@ public final class OriGramWeatherMediaFilter {
         boolean enabled = OriGramWeatherAudio.getOption("weather_audio_underwater");
         float w = enabled ? OriGramFloodEngine.acousticCoverage() : 0f;
         float f = enabled ? OriGramFrostEngine.acousticCoverage() : 0f;
-        water = approach(water, clamp(w));
-        frost = approach(frost, clamp(f));
+        float visibility = OriGramSnowEngine.editorScreenAlpha();
+        water = approach(water, clamp(w) * visibility);
+        frost = approach(frost, clamp(f) * visibility);
         for (Binding binding : bindings.values()) binding.apply();
     }
 

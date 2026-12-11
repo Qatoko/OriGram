@@ -344,8 +344,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
             @Override public void onOpenAnimationEnd() {
                 if (effectsPanel != panel || panel.disposed || sheet.isDismissed()) return;
-                panel.setLivePreview(true);
-                detachEffectsBackground(panel);
+                panel.fadeIntoLivePreview();
             }
         });
         sheet.setOnHideListener(dialog -> {
@@ -383,6 +382,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private boolean resetMoved;
         private BottomSheet sheet;
         private OriGramWeatherPreview.ChatPreview chatPreview;
+        private ValueAnimator weatherScreenFade;
         private int current = -1;
         private Runnable rainRefresh;
         private boolean listening, disposed;
@@ -875,7 +875,34 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
         }
 
+        void fadeIntoLivePreview() {
+            if (weatherScreenFade != null) return;
+            final ValueAnimator fade = ValueAnimator.ofFloat(1f, 0f);
+            weatherScreenFade = fade;
+            fade.setDuration(300L);
+            fade.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            fade.addUpdateListener(animation -> OriGramSnowEngine.setEditorScreenAlpha((float) animation.getAnimatedValue()));
+            fade.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    if (weatherScreenFade != fade) return;
+                    weatherScreenFade = null;
+                    if (!disposed && effectsPanel == EffectsPanel.this && !sheet.isDismissed()) {
+                        setLivePreview(true);
+                        detachEffectsBackground(EffectsPanel.this);
+                    }
+                    OriGramSnowEngine.setEditorScreenAlpha(1f);
+                }
+            });
+            fade.start();
+        }
+
         void setLivePreview(boolean enabled) {
+            if (!enabled && weatherScreenFade != null) {
+                ValueAnimator fade = weatherScreenFade;
+                weatherScreenFade = null;
+                fade.cancel();
+                OriGramSnowEngine.setEditorScreenAlpha(1f);
+            }
             if (chatPreview != null) chatPreview.setLive(enabled,
                     enabled && sheet != null ? sheet.getContainerView() : null);
         }

@@ -240,6 +240,7 @@ public final class OriGramSnowEngine {
                 || !host.isAttachedToWindow()) return;
         watch(host);
         if (!allowsCapOwner(host) || !capsEnabled() || cameraActive() || alpha <= .01f || avatarInsideCapsule(host)) return;
+        alpha *= editorScreenAlpha();
         final int decoration = getAvatarDecoration();
         if (decoration == 0) {
             AvatarCap previous = avatarCaps.get(receiver);
@@ -256,7 +257,7 @@ public final class OriGramSnowEngine {
         registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         final int save = canvas.save();
         if (decoration == 2) {
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, alpha);
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, alpha, false);
             canvas.restoreToCount(save);
             return;
         }
@@ -268,7 +269,7 @@ public final class OriGramSnowEngine {
     }
 
     private static void drawFestiveAvatarHat(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
-                                             View host, AvatarCap cap, float left, float top, float w, float alpha) {
+                                             View host, AvatarCap cap, float left, float top, float w, float alpha, boolean frozen) {
         cap.updateHat(w);
         final String key = receiver.getImageKey();
         final int hash = key != null ? key.hashCode() : (int)(cap.seed * 1000f);
@@ -280,13 +281,14 @@ public final class OriGramSnowEngine {
         final long elapsed = cap.hatFrame == 0L ? 100L : Math.min(100L, Math.max(0L, now - cap.hatFrame));
         cap.hatFrame = now;
         cap.hatSway += (target - cap.hatSway) * (1f - (float)Math.exp(-elapsed / 95f));
-        if (Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
+        if (!frozen && Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
+        final float sway = frozen ? 0f : cap.hatSway;
 
         // Keep the crown within the top of a tightly clipped avatar host.
         canvas.translate(left, top + Math.max(0f, .20f * w - top));
-        canvas.rotate(angle + cap.hatSway * .35f, .5f * w, .20f * w);
+        canvas.rotate(angle + sway * .35f, .5f * w, .20f * w);
         canvas.scale(direction, 1f, .5f * w, .20f * w);
-        final float flash = OriGramStormEngine.flash();
+        final float flash = frozen ? 0f : OriGramStormEngine.flash();
         final int opacity = Math.round(255f * Math.min(1f, alpha));
         avatarPaint.setColor(OriGramStormEngine.litColor(0xff982334, flash*.55f));
         avatarPaint.setAlpha(opacity);
@@ -301,7 +303,7 @@ public final class OriGramSnowEngine {
         avatarPaint.setAlpha(opacity);
         canvas.drawRoundRect(.18f*w, .13f*w, .76f*w, .25f*w, .06f*w, .06f*w, avatarPaint);
         final int pom = canvas.save();
-        canvas.rotate(cap.hatSway * direction, .76f*w, -.045f*w);
+        canvas.rotate(sway * direction, .76f*w, -.045f*w);
         avatarPaint.setColor(OriGramStormEngine.litColor(0xffcbdde8, flash*.65f));
         avatarPaint.setAlpha(opacity);
         canvas.drawCircle(.83f*w, .045f*w, .085f*w, avatarPaint);
@@ -310,8 +312,32 @@ public final class OriGramSnowEngine {
         canvas.drawCircle(.82f*w, .025f*w, .075f*w, avatarPaint);
         canvas.restoreToCount(pom);
         // Only the accumulated snow sheds or washes away, never the fabric hat.
-        paintCap(canvas, cap.hatSnow, cap.hatSnow, avatarPaint, cap.local, alpha,
+        if (frozen) drawFrozenCap(canvas, 0, 0, cap.hatSnow, cap.hatSnow);
+        else paintCap(canvas, cap.hatSnow, cap.hatSnow, avatarPaint, cap.local, alpha,
                 0xffc6dce9, 0xfff6fbff, 180, 245);
+    }
+
+    /** Preview avatars use the same silhouettes, without advancing or registering frozen weather. */
+    public static void drawPreviewAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
+                                                    View host, float left, float top, float size, boolean live) {
+        if (live) {
+            drawAvatarCap(canvas, receiver, host, left, top, size, size, size / 2f, 1f);
+            return;
+        }
+        if (!capsEnabled() || getAvatarDecoration() == 0) return;
+        AvatarCap cap = avatarCaps.get(receiver);
+        if (cap == null) {
+            cap = new AvatarCap();
+            avatarCaps.put(receiver, cap);
+        }
+        if (getAvatarDecoration() == 2) {
+            int save = canvas.save();
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true);
+            canvas.restoreToCount(save);
+        } else {
+            cap.update(size, size / 2f);
+            drawFrozenCap(canvas, left, top, cap.base, cap.snow);
+        }
     }
 
     private static final class AvatarCap {
@@ -957,7 +983,7 @@ public final class OriGramSnowEngine {
             postCaps.put(seed, cap);
         }
         cap.update(right - left, leftRadius, rightRadius, false);
-        drawCachedPostCap(canvas, cap, left, top, alpha);
+        drawCachedPostCap(canvas, cap, left, top, alpha * editorScreenAlpha());
     }
 
     /** Round video snow uses the same message/post settings, with a circular rim. */
@@ -970,7 +996,7 @@ public final class OriGramSnowEngine {
             postCaps.put(seed, cap);
         }
         cap.update(diameter, diameter / 2f, diameter / 2f, true);
-        drawCachedPostCap(canvas, cap, left, top, alpha);
+        drawCachedPostCap(canvas, cap, left, top, alpha * editorScreenAlpha());
     }
 
     public static void registerPostCapTouch(View host, long seed, float left, float top, float right, float bottom) {
@@ -1099,6 +1125,22 @@ public final class OriGramSnowEngine {
     // One temporary simulation destination while the effects editor is visible.
     // Saved options are untouched; closing the editor restores normal routing.
     private static View settingsPreviewHost, settingsPreviewPanel;
+    private static float editorScreenAlpha = 1f;
+
+    public static void setEditorScreenAlpha(float alpha) {
+        editorScreenAlpha = Math.max(0f, Math.min(1f, alpha));
+        invalidateWeatherHosts();
+    }
+
+    static float editorScreenAlpha() {
+        return settingsPreviewActive() ? 1f : editorScreenAlpha;
+    }
+
+    private static int saveScreenWeather(Canvas canvas, View host, float top, float bottom) {
+        float alpha = editorScreenAlpha();
+        if (alpha >= .999f) return canvas.save();
+        return canvas.saveLayerAlpha(0, top, host.getWidth(), bottom, Math.round(alpha * 255f));
+    }
 
     public static boolean settingsPreviewActive() { return settingsPreviewHost != null; }
 
@@ -1426,11 +1468,13 @@ public final class OriGramSnowEngine {
             return;
         }
         registerFallHost(host);
+        final int fadeSave = saveScreenWeather(canvas, host, top, bottom);
         drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
         if (fallVisible()) drawSnowLayer(canvas, host, background, top, bottom, true);
         // Never remove the background weather just because a sheet starts drawing.
         // The sheet paints only over its own surface, from the same world.
         drawOtherWeather(canvas,host,top,bottom);
+        canvas.restoreToCount(fadeSave);
     }
 
     public static void drawSheetWeather(Canvas canvas, View host, boolean active,
@@ -1446,11 +1490,13 @@ public final class OriGramSnowEngine {
         }
         registerWeatherSheet(host);
         registerFallHost(host);
+        final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
         if(topWeatherSheet()==host)OriGramStormEngine.prepare(host,0,host.getHeight());
         int stormSave=canvas.save();
         if(clipWeatherPanel(canvas,host,panel,horizontalPadding,topPadding))drawStormBackground(canvas,host,0,host.getHeight(),false);
         canvas.restoreToCount(stormSave);
         drawOtherWeather(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
+        canvas.restoreToCount(fadeSave);
     }
 
     public static void drawMediaWeather(Canvas canvas, View host, boolean active) {
@@ -1462,9 +1508,11 @@ public final class OriGramSnowEngine {
             return;
         }
         registerFallHost(host);
+        final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
         drawStormBackground(canvas, host, 0, host.getHeight(), true);
         if (fallVisible()) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
         drawOtherWeather(canvas, host, 0, host.getHeight());
+        canvas.restoreToCount(fadeSave);
     }
 
     public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,
@@ -1499,7 +1547,11 @@ public final class OriGramSnowEngine {
     public void pause() { lastFrame = 0L; lastFallSerial = -1; if (this == GLOBAL_FALL) resetMotion(); }
 
     public void drawFall(Canvas canvas, int width, int height, float top, int background) {
-        if (!settingsPreviewActive()) drawFall(canvas, width, height, top, background, null);
+        if (settingsPreviewActive()) return;
+        int save = editorScreenAlpha() < .999f
+                ? canvas.saveLayerAlpha(0, top, width, height, Math.round(editorScreenAlpha() * 255f)) : canvas.save();
+        drawFall(canvas, width, height, top, background, null);
+        canvas.restoreToCount(save);
     }
 
     private static final int[] snowLightLocation = new int[2];
@@ -1682,7 +1734,7 @@ public final class OriGramSnowEngine {
         canvas.translate(left, top);
         deformCap(canvas, right - left);
         paint.setStyle(Paint.Style.FILL);
-        paintCap(canvas, cap.base, cap.snow, paint, cap.local, alpha, 0xffbfdaea, 0xfff5faff, 225, 250);
+        paintCap(canvas, cap.base, cap.snow, paint, cap.local, alpha * editorScreenAlpha(), 0xffbfdaea, 0xfff5faff, 225, 250);
         canvas.restoreToCount(save);
     }
 
@@ -1798,7 +1850,7 @@ public final class OriGramSnowEngine {
             final int save = canvas.save();
             canvas.translate(body.left, body.top);
             deformCap(canvas, w);
-            paintCap(canvas, base, snow, paint, local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
+            paintCap(canvas, base, snow, paint, local, alpha * editorScreenAlpha(), 0xffb7d4e5, 0xfff6fbff, 225, 250);
             canvas.restoreToCount(save);
         }
     }

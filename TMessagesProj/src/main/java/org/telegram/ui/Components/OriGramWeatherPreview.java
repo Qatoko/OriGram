@@ -53,6 +53,7 @@ public final class OriGramWeatherPreview {
         /** Switch destinations only when the sheet has completed its open transition. */
         public void setLive(boolean enabled, View panel) {
             live = enabled;
+            chat.setWeatherAvatarsLive(enabled);
             livePanel = enabled ? panel : null;
             scene.syncLiveRouting();
             scene.invalidate();

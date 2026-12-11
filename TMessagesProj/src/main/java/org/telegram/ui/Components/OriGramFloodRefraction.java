@@ -127,6 +127,7 @@ final class OriGramFloodRefraction {
                 "uniform float4 motion;\n" + // time, density, wave height, agitation
                 "uniform float4 lenses[12];\n" +
                 "uniform float lensCount;\n" +
+                "uniform float weatherAlpha;\n" +
                 "half4 main(float2 p) {\n" +
                 "  float2 n = surface.xy;\n" +
                 "  float2 t = float2(n.y, -n.x);\n" +
@@ -156,7 +157,7 @@ final class OriGramFloodRefraction {
                 "  float strength = scale * (1.6 + 2.4 * motion.w + 0.8 * deep);\n" +
                 "  float a = sin(s / (28.0 * scale) + depth / (61.0 * scale) - phase * 2.2);\n" +
                 "  float b = cos(depth / (37.0 * scale) - s / (72.0 * scale) + phase * 1.6);\n" +
-                "  float2 shifted = p + lensShift + (t * a + n * b * 0.65) * strength * mask;\n" +
+                "  float2 shifted = p + weatherAlpha * (lensShift + (t * a + n * b * 0.65) * strength * mask);\n" +
                 "  shifted = clamp(shifted, float2(0.5), bounds - float2(0.5));\n" +
                 "  half4 color = content.eval(shifted);\n" +
                 "  return color;\n" +
@@ -185,6 +186,7 @@ final class OriGramFloodRefraction {
             shader.setFloatUniform("motion", time % 10000f, Math.max(1f, AndroidUtilities.density), wave, agitation);
             shader.setFloatUniform("lenses", drops);
             shader.setFloatUniform("lensCount", (float) count);
+            shader.setFloatUniform("weatherAlpha", OriGramSnowEngine.editorScreenAlpha());
             view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
         }
 
