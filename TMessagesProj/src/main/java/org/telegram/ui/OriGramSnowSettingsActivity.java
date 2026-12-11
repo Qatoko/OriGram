@@ -42,8 +42,8 @@ import org.telegram.ui.Components.RecyclerListView;
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media", "snow_regrow_caps"};
-    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction", "weather_over_media"};
-    private static final int[] FLOOD_OPTIONS = {0, 4, 3, 5};
+    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_refraction", "weather_over_media"};
+    private static final int[] FLOOD_OPTIONS = {0, 4, 6, 3, 5};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private static int dp(float value) { return AndroidUtilities.dp(value); }

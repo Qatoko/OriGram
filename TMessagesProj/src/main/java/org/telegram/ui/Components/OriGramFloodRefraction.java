@@ -20,6 +20,8 @@ final class OriGramFloodRefraction {
     private static final WeakHashMap<View, Boolean> hosts = new WeakHashMap<>();
     private static final int[] sourcePosition = new int[2], hostPosition = new int[2];
     private static boolean failed, hasSurface;
+    private static final float[] lenses = new float[OriGramFloodEngine.GLASS_COUNT * 4];
+    private static int lensCount;
     private static float normalX, normalY, surfacePlane, surfaceTop, phase, waveHeight, motion;
 
     static boolean supported() {
@@ -37,6 +39,7 @@ final class OriGramFloodRefraction {
 
     static void clear() {
         hasSurface = false;
+        lensCount = 0;
         hosts.clear();
         if (supported()) Api33.clearAll();
     }
@@ -59,7 +62,7 @@ final class OriGramFloodRefraction {
     }
 
     static void apply(View view, float nx, float ny, float plane, float top,
-                      float time, float wave, float agitation) {
+                      float time, float wave, float agitation, float[] drops, int count) {
         if (!supported() || failed || !valid(view)) {
             clearForHost(view);
             return;
@@ -73,6 +76,8 @@ final class OriGramFloodRefraction {
         phase = time;
         waveHeight = wave;
         motion = agitation;
+        lensCount = Math.max(0, Math.min(OriGramFloodEngine.GLASS_COUNT, count));
+        System.arraycopy(drops, 0, lenses, 0, lenses.length);
         hasSurface = true;
         long now = SystemClock.uptimeMillis();
         Iterator<Map.Entry<View, Boolean>> it = hosts.entrySet().iterator();
@@ -95,7 +100,7 @@ final class OriGramFloodRefraction {
             view.getLocationOnScreen(hostPosition);
             Api33.apply(view, normalX, normalY, surfacePlane, surfaceTop, phase,
                     waveHeight, motion, hostPosition[0] - sourcePosition[0],
-                    hostPosition[1] - sourcePosition[1], now);
+                    hostPosition[1] - sourcePosition[1], now, lenses, lensCount);
             return true;
         } catch (RuntimeException | LinkageError e) {
             failed = true;
@@ -120,6 +125,8 @@ final class OriGramFloodRefraction {
                 "uniform float2 origin;\n" +
                 "uniform float4 surface;\n" + // gravity normal, plane, top offset
                 "uniform float4 motion;\n" + // time, density, wave height, agitation
+                "uniform float4 lenses[12];\n" +
+                "uniform float lensCount;\n" +
                 "half4 main(float2 p) {\n" +
                 "  float2 n = surface.xy;\n" +
                 "  float2 t = float2(n.y, -n.x);\n" +
@@ -133,19 +140,30 @@ final class OriGramFloodRefraction {
                 "  float depth = d - wave;\n" +
                 // Feather below the water line so the rim and dry UI stay stable.
                 "  float mask = smoothstep(8.0 * scale, (22.0 + 13.0 * motion.w) * scale, depth);\n" +
-                "  if (mask <= 0.001) return content.eval(p);\n" +
+                "  float2 lensShift = float2(0.0);\n" +
+                "  if (lensCount > 0.5) {\n" +
+                "    for (int i = 0; i < 12; ++i) {\n" +
+                "      if (float(i) < lensCount) {\n" +
+                "        float4 drop = lenses[i];\n" +
+                "        float2 delta = q - drop.xy;\n" +
+                "        float rr = dot(delta, delta) / max(1.0, drop.z * drop.z);\n" +
+                "        if (rr < 1.0) lensShift += delta * (-0.38 * (1.0 - rr) * drop.w);\n" +
+                "      }\n" +
+                "    }\n" +
+                "  }\n" +
+                "  if (mask <= 0.001 && dot(lensShift, lensShift) < 0.0001) return content.eval(p);\n" +
                 "  float deep = smoothstep(0.0, 180.0 * scale, depth);\n" +
                 "  float strength = scale * (1.6 + 2.4 * motion.w + 0.8 * deep);\n" +
                 "  float a = sin(s / (28.0 * scale) + depth / (61.0 * scale) - phase * 2.2);\n" +
                 "  float b = cos(depth / (37.0 * scale) - s / (72.0 * scale) + phase * 1.6);\n" +
-                "  float2 shifted = p + (t * a + n * b * 0.65) * strength * mask;\n" +
+                "  float2 shifted = p + lensShift + (t * a + n * b * 0.65) * strength * mask;\n" +
                 "  shifted = clamp(shifted, float2(0.5), bounds - float2(0.5));\n" +
                 "  half4 color = content.eval(shifted);\n" +
                 "  return color;\n" +
                 "}";
 
         static void apply(View view, float nx, float ny, float plane, float top,
-                          float time, float wave, float agitation, float dx, float dy, long now) {
+                          float time, float wave, float agitation, float dx, float dy, long now, float[] drops, int count) {
             State state = effects.get(view);
             if (state == null) {
                 state = new State();
@@ -165,6 +183,8 @@ final class OriGramFloodRefraction {
             shader.setFloatUniform("origin", dx, dy);
             shader.setFloatUniform("surface", nx, ny, plane, top);
             shader.setFloatUniform("motion", time % 10000f, Math.max(1f, AndroidUtilities.density), wave, agitation);
+            shader.setFloatUniform("lenses", drops);
+            shader.setFloatUniform("lensCount", (float) count);
             view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
         }
 

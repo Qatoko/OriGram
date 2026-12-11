@@ -22,8 +22,8 @@ import java.util.Random;
 /** One window-space rain and water simulation; no touchable views, bitmaps or per-drop objects. */
 public final class OriGramFloodEngine implements SensorEventListener {
     private static final OriGramFloodEngine INSTANCE = new OriGramFloodEngine();
-    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate", "media_viewer"};
-    private static final boolean[] options = {false, true, true, false, true, true};
+    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate", "media_viewer", "glass_drops"};
+    private static final boolean[] options = {false, true, true, false, true, true, true};
     // Both gestures: 0 = nothing, 1 = drain, 2 = toggle rain.
     private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
     private static final java.util.ArrayList<Runnable> stateListeners = new java.util.ArrayList<>();
@@ -32,6 +32,13 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static final int DROP_COUNT = BASE_DROP_COUNT * 2;
     private static int rainIntensity = 100;
     private int activeDropCount;
+    // Small fixed pool shared by all weather hosts; no per-frame objects.
+    static final int GLASS_COUNT = 12;
+    private final float[] glassX = new float[GLASS_COUNT], glassY = new float[GLASS_COUNT];
+    private final float[] glassR = new float[GLASS_COUNT], glassV = new float[GLASS_COUNT], glassAge = new float[GLASS_COUNT];
+    private final float[] glassLenses = new float[GLASS_COUNT * 4];
+    private int glassCount;
+    private float glassCredit, glassGravity = 1f;
     private java.lang.ref.WeakReference<View> waterHost;
     private final Random random = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -110,7 +117,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static void load() {
         if (loaded) return;
         SharedPreferences p = prefs();
-        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5);
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5 || i == 6);
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
         maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
@@ -122,7 +129,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     // A configured gesture can restart rain even when the screen is completely dry.
     public static boolean enabled() {
         load();
-        return options[0] || INSTANCE.level > .001f || shakeAction == 2 || flipAction == 2;
+        return options[0] || INSTANCE.level > .001f || (options[6] && INSTANCE.glassCount > 0) || shakeAction == 2 || flipAction == 2;
     }
     public static int getShakeAction() { load(); return shakeAction; }
     public static int getFlipAction() { load(); return flipAction; }
@@ -310,13 +317,14 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
 
     static void drawRefractionBehind(View host) {
-        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && INSTANCE.level > .015f) OriGramFloodRefraction.applyBehind(host);
+        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && (INSTANCE.level > .015f || (options[6] && INSTANCE.glassCount > 0))) OriGramFloodRefraction.applyBehind(host);
         else OriGramFloodRefraction.clearForHost(host);
     }
     public static void setOption(int i, boolean value) {
         load();
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
+        if (i == 6 && !value) INSTANCE.clearGlass();
         if (i == 3) {
             if (value) OriGramFloodRefraction.resetFailure();
             else OriGramFloodRefraction.clear();
@@ -359,6 +367,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         surfaceReady = touchActive = false;
         waterHost = null;
         activeDropCount = 0;
+        clearGlass();
+        glassGravity = 1f;
         java.util.Arrays.fill(ringAge, 10f);
         upsideDown = shakeLatched = rainWasVisible = false;
         pendingSplash = 0;
@@ -402,6 +412,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             case Surface.ROTATION_270: gx = ay; gy = ax; break;
         }
         final float magnitude = (float) Math.sqrt(gx * gx + gy * gy);
+        glassGravity = Math.max(0f, Math.min(1f, (magnitude - .8f) / 8f));
         // Flat on a table: retain the previous direction rather than amplify sensor noise.
         if (magnitude > 2.2f) {
             targetX = gx / magnitude;
@@ -561,6 +572,116 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
     }
 
+    private void clearGlass() {
+        glassCount = 0;
+        glassCredit = 0f;
+        java.util.Arrays.fill(glassR, 0f);
+        java.util.Arrays.fill(glassLenses, 0f);
+    }
+
+    private float glassFade(int i) {
+        return Math.max(0f, Math.min(1f, Math.min(glassAge[i] * 5f, (13f - glassAge[i]) / 2f)));
+    }
+
+    private void updateGlass(float dt, float w, float h, float plane, float wave, boolean draining) {
+        if (!options[6] || level >= 1f) { clearGlass(); return; }
+        final float density = Math.max(1f, AndroidUtilities.density);
+        final boolean raining = rainVisible();
+        if (raining) {
+            glassCredit = Math.min(1.5f, glassCredit + dt * 2.8f * rainIntensity / 100f);
+            for (int i = 0; i < GLASS_COUNT && glassCredit >= 1f; i++) {
+                if (glassR[i] > 0f) continue;
+                float x = random.nextFloat() * w, y = random.nextFloat() * h;
+                if (level > .001f && projection(x, y) >= plane) continue;
+                glassX[i] = x; glassY[i] = y;
+                glassR[i] = density * (2.6f + random.nextFloat() * 3.2f);
+                glassV[i] = 0f; glassAge[i] = 0f;
+                glassCredit -= 1f;
+            }
+        } else glassCredit = 0f;
+
+        for (int i = 0; i < GLASS_COUNT; i++) {
+            if (glassR[i] <= 0f) continue;
+            glassAge[i] += dt;
+            // Small beads cling to glass; larger ones slide faster, following
+            // projected gravity instead of an artificial wind field.
+            float size = glassR[i] / density;
+            float targetSpeed = density * glassGravity * Math.max(0f, (size - 2.6f) * 13f);
+            glassV[i] += (targetSpeed - glassV[i]) * Math.min(1f, dt * 3f);
+            glassX[i] += nx * glassV[i] * dt;
+            glassY[i] += ny * glassV[i] * dt;
+        }
+        // Coalescence preserves area and only merges neighbouring beads.
+        for (int i = 0; i < GLASS_COUNT; i++) {
+            if (glassR[i] <= 0f) continue;
+            for (int j = i + 1; j < GLASS_COUNT; j++) {
+                if (glassR[j] <= 0f) continue;
+                float dx = glassX[i] - glassX[j], dy = glassY[i] - glassY[j];
+                float reach = (glassR[i] + glassR[j]) * .85f;
+                if (dx * dx + dy * dy > reach * reach) continue;
+                float a = glassR[i] * glassR[i], b = glassR[j] * glassR[j], sum = a + b;
+                glassX[i] = (glassX[i] * a + glassX[j] * b) / sum;
+                glassY[i] = (glassY[i] * a + glassY[j] * b) / sum;
+                glassV[i] = (glassV[i] * a + glassV[j] * b) / sum;
+                glassR[i] = Math.min(10f * density, (float)Math.sqrt(sum));
+                glassAge[i] = Math.min(glassAge[i], glassAge[j]);
+                glassR[j] = 0f;
+            }
+        }
+        glassCount = 0;
+        java.util.Arrays.fill(glassLenses, 0f);
+        for (int i = 0; i < GLASS_COUNT; i++) {
+            float r = glassR[i];
+            if (r <= 0f) continue;
+            float x = glassX[i], y = glassY[i];
+            float along = x * ny - y * nx;
+            boolean submerged = level > .001f && projection(x, y) >= plane + waveOffset(along, wave);
+            boolean outside = x < -r || x > w + r || y < -r || y > h + r;
+            if (submerged || outside || glassAge[i] >= 13f) {
+                if (submerged) {
+                    addRipple(along, Math.min(AndroidUtilities.dpf2(2.4f), r * .3f));
+                    if (!draining && options[4] && level < maxPercent / 100f) {
+                        float size = r / density;
+                        level = Math.min(maxPercent / 100f, level + size * size * .0000025f);
+                    }
+                }
+                glassR[i] = 0f;
+                continue;
+            }
+            int k = glassCount++ * 4;
+            glassLenses[k] = x; glassLenses[k + 1] = y;
+            glassLenses[k + 2] = r; glassLenses[k + 3] = glassFade(i);
+        }
+    }
+
+    private void drawGlass(Canvas canvas) {
+        for (int i = 0; i < GLASS_COUNT; i++) {
+            float r = glassR[i];
+            if (r <= 0f) continue;
+            float x = glassX[i], y = glassY[i], fade = glassFade(i);
+            float trail = Math.min(r * 2f, glassV[i] * .06f);
+            if (trail > .5f) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeWidth(r * .65f);
+                paint.setColor(0xffa4d8eb); paint.setAlpha(Math.round(34f * fade));
+                canvas.drawLine(x - nx * (r + trail), y - ny * (r + trail), x, y, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xff153745); paint.setAlpha(Math.round(40f * fade));
+            canvas.drawCircle(x + r * .12f, y + r * .18f, r, paint);
+            paint.setColor(0xffb7e5f4); paint.setAlpha(Math.round(32f * fade));
+            canvas.drawCircle(x, y, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(.7f, r * .13f));
+            paint.setColor(0xffcaefff); paint.setAlpha(Math.round(100f * fade));
+            canvas.drawCircle(x, y, r * .86f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xfff2fbff); paint.setAlpha(Math.round(155f * fade));
+            canvas.drawCircle(x - r * .34f, y - r * .38f, r * .20f, paint);
+        }
+    }
+
     private void resetDrop(int i, float w, float h, boolean scattered) {
         dropX[i] = random.nextFloat() * w;
         dropY[i] = scattered ? random.nextFloat() * h : -random.nextFloat() * h * .22f;
@@ -629,7 +750,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         float dt = lastFrame == 0L ? 0f : Math.min(.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
         if (lastSensorTime != 0 && now - lastSensorTime > 1000) {
-            targetX = 0f; targetY = 1f;
+            targetX = 0f; targetY = 1f; glassGravity = 1f;
         }
         if (w != lastW || h != lastH) {
             if (lastW > 0f && lastH > 0f) {
@@ -639,6 +760,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                     dropX[i] *= sx;
                     dropY[i] *= sy;
                 }
+                for (int i = 0; i < GLASS_COUNT; i++) { glassX[i] *= sx; glassY[i] *= sy; }
                 for (int i = 0; i < ringX.length; i++) {
                     ringX[i] *= sx;
                     ringY[i] *= sy;
@@ -705,8 +827,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
         final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
         lastWave = wave;
-        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
-            OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
+        updateGlass(dt, w, h, plane, wave, draining);
+        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && (level > .015f || glassCount > 0) && canvas.isHardwareAccelerated()) {
+            float opticalPlane = level > .015f ? plane : Math.max(0f, nx * w) + Math.max(0f, ny * h) + AndroidUtilities.dp(100);
+            OriGramFloodRefraction.apply(host, nx, ny, opticalPlane, top, time, wave, agitation, glassLenses, glassCount);
         } else {
             OriGramFloodRefraction.clear();
         }
@@ -767,6 +891,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             }
         }
         drawSplashes(canvas, dt, plane, tx, ty, w, h);
+        drawGlass(canvas);
         paint.setStyle(Paint.Style.FILL);
         canvas.restoreToCount(save);
     }
