@@ -61,7 +61,17 @@
     "flood_refraction": "Water refraction (experimental)",
     "weather_effects": "Weather effects",
     "weather_snow": "Snow",
-    "weather_rain": "Rain"
+    "weather_rain": "Rain",
+    "flood_rain_enabled": "Rain",
+    "flood_accumulate": "Accumulate water",
+    "flood_max_level": "Maximum fill level",
+    "flood_water_level": "Current water level",
+    "flood_shake_action": "When shaken",
+    "flood_flip_action": "When turned upside down",
+    "flood_action_none": "Nothing",
+    "flood_action_spill": "Spill some water",
+    "flood_action_drain": "Drain water",
+    "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
     "snow_title": "Новогоднее настроение",
@@ -125,7 +135,17 @@
     "flood_refraction": "Преломление воды (экспериментально)",
     "weather_effects": "Погодные эффекты",
     "weather_snow": "Снег",
-    "weather_rain": "Дождь"
+    "weather_rain": "Дождь",
+    "flood_rain_enabled": "Дождь",
+    "flood_accumulate": "Заполнять экран водой",
+    "flood_max_level": "Максимальная заполненность",
+    "flood_water_level": "Текущий уровень воды",
+    "flood_shake_action": "При встряхивании",
+    "flood_flip_action": "При перевороте",
+    "flood_action_none": "Ничего",
+    "flood_action_spill": "Вытряхивать часть воды",
+    "flood_action_drain": "Сливать воду",
+    "flood_action_toggle_rain": "Вкл. / выкл. дождь"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -182,7 +202,17 @@
     "flood_refraction": "انكسار الماء (تجريبي)",
     "weather_effects": "تأثيرات الطقس",
     "weather_snow": "ثلج",
-    "weather_rain": "مطر"
+    "weather_rain": "مطر",
+    "flood_rain_enabled": "المطر",
+    "flood_accumulate": "تجميع الماء",
+    "flood_max_level": "الحد الأقصى للامتلاء",
+    "flood_water_level": "مستوى الماء الحالي",
+    "flood_shake_action": "عند الهز",
+    "flood_flip_action": "عند القلب",
+    "flood_action_none": "لا شيء",
+    "flood_action_spill": "إفراغ بعض الماء",
+    "flood_action_drain": "تصريف الماء",
+    "flood_action_toggle_rain": "تشغيل / إيقاف المطر"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -239,7 +269,17 @@
     "flood_refraction": "Lichtbrechung im Wasser (experimentell)",
     "weather_effects": "Wettereffekte",
     "weather_snow": "Schnee",
-    "weather_rain": "Regen"
+    "weather_rain": "Regen",
+    "flood_rain_enabled": "Regen",
+    "flood_accumulate": "Wasser ansammeln",
+    "flood_max_level": "Maximaler Füllstand",
+    "flood_water_level": "Aktueller Wasserstand",
+    "flood_shake_action": "Beim Schütteln",
+    "flood_flip_action": "Beim Umdrehen",
+    "flood_action_none": "Nichts",
+    "flood_action_spill": "Etwas Wasser ausschütten",
+    "flood_action_drain": "Wasser ablassen",
+    "flood_action_toggle_rain": "Regen umschalten"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -296,7 +336,17 @@
     "flood_refraction": "Refracción del agua (experimental)",
     "weather_effects": "Efectos meteorológicos",
     "weather_snow": "Nieve",
-    "weather_rain": "Lluvia"
+    "weather_rain": "Lluvia",
+    "flood_rain_enabled": "Lluvia",
+    "flood_accumulate": "Acumular agua",
+    "flood_max_level": "Nivel máximo de llenado",
+    "flood_water_level": "Nivel actual de agua",
+    "flood_shake_action": "Al agitar",
+    "flood_flip_action": "Al voltear",
+    "flood_action_none": "Nada",
+    "flood_action_spill": "Derramar un poco de agua",
+    "flood_action_drain": "Vaciar el agua",
+    "flood_action_toggle_rain": "Activar / desactivar lluvia"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -353,7 +403,17 @@
     "flood_refraction": "Rifrazione dell’acqua (sperimentale)",
     "weather_effects": "Effetti meteo",
     "weather_snow": "Neve",
-    "weather_rain": "Pioggia"
+    "weather_rain": "Pioggia",
+    "flood_rain_enabled": "Pioggia",
+    "flood_accumulate": "Accumula acqua",
+    "flood_max_level": "Livello massimo",
+    "flood_water_level": "Livello attuale dell’acqua",
+    "flood_shake_action": "Quando scuoti",
+    "flood_flip_action": "Quando capovolgi",
+    "flood_action_none": "Niente",
+    "flood_action_spill": "Versa un po’ d’acqua",
+    "flood_action_drain": "Svuota l’acqua",
+    "flood_action_toggle_rain": "Attiva / disattiva pioggia"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -410,7 +470,17 @@
     "flood_refraction": "Waterbreking (experimenteel)",
     "weather_effects": "Weereffecten",
     "weather_snow": "Sneeuw",
-    "weather_rain": "Regen"
+    "weather_rain": "Regen",
+    "flood_rain_enabled": "Regen",
+    "flood_accumulate": "Water verzamelen",
+    "flood_max_level": "Maximaal vulniveau",
+    "flood_water_level": "Huidig waterniveau",
+    "flood_shake_action": "Bij schudden",
+    "flood_flip_action": "Bij omdraaien",
+    "flood_action_none": "Niets",
+    "flood_action_spill": "Wat water morsen",
+    "flood_action_drain": "Water afvoeren",
+    "flood_action_toggle_rain": "Regen aan / uit"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -467,7 +537,17 @@
     "flood_refraction": "Refração da água (experimental)",
     "weather_effects": "Efeitos climáticos",
     "weather_snow": "Neve",
-    "weather_rain": "Chuva"
+    "weather_rain": "Chuva",
+    "flood_rain_enabled": "Chuva",
+    "flood_accumulate": "Acumular água",
+    "flood_max_level": "Nível máximo",
+    "flood_water_level": "Nível atual da água",
+    "flood_shake_action": "Ao agitar",
+    "flood_flip_action": "Ao virar",
+    "flood_action_none": "Nada",
+    "flood_action_spill": "Derramar um pouco de água",
+    "flood_action_drain": "Drenar água",
+    "flood_action_toggle_rain": "Ativar / desativar chuva"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -524,7 +604,17 @@
     "flood_refraction": "물 굴절 (실험적)",
     "weather_effects": "날씨 효과",
     "weather_snow": "눈",
-    "weather_rain": "비"
+    "weather_rain": "비",
+    "flood_rain_enabled": "비",
+    "flood_accumulate": "물 채우기",
+    "flood_max_level": "최대 수위",
+    "flood_water_level": "현재 수위",
+    "flood_shake_action": "흔들 때",
+    "flood_flip_action": "뒤집을 때",
+    "flood_action_none": "없음",
+    "flood_action_spill": "물 조금 빼기",
+    "flood_action_drain": "물 빼기",
+    "flood_action_toggle_rain": "비 켜기 / 끄기"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -581,7 +671,17 @@
     "flood_refraction": "Заломлення води (експериментально)",
     "weather_effects": "Погодні ефекти",
     "weather_snow": "Сніг",
-    "weather_rain": "Дощ"
+    "weather_rain": "Дощ",
+    "flood_rain_enabled": "Дощ",
+    "flood_accumulate": "Заповнювати екран водою",
+    "flood_max_level": "Максимальна заповненість",
+    "flood_water_level": "Поточний рівень води",
+    "flood_shake_action": "При струшуванні",
+    "flood_flip_action": "При перевертанні",
+    "flood_action_none": "Нічого",
+    "flood_action_spill": "Витрушувати частину води",
+    "flood_action_drain": "Зливати воду",
+    "flood_action_toggle_rain": "Увімк. / вимк. дощ"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -638,7 +738,17 @@
     "flood_refraction": "Réfraction de l’eau (expérimental)",
     "weather_effects": "Effets météo",
     "weather_snow": "Neige",
-    "weather_rain": "Pluie"
+    "weather_rain": "Pluie",
+    "flood_rain_enabled": "Pluie",
+    "flood_accumulate": "Accumuler l’eau",
+    "flood_max_level": "Remplissage maximal",
+    "flood_water_level": "Niveau d’eau actuel",
+    "flood_shake_action": "En secouant",
+    "flood_flip_action": "En retournant",
+    "flood_action_none": "Rien",
+    "flood_action_spill": "Renverser un peu d’eau",
+    "flood_action_drain": "Vider l’eau",
+    "flood_action_toggle_rain": "Activer / désactiver la pluie"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -695,7 +805,17 @@
     "flood_refraction": "Su kırılması (deneysel)",
     "weather_effects": "Hava durumu efektleri",
     "weather_snow": "Kar",
-    "weather_rain": "Yağmur"
+    "weather_rain": "Yağmur",
+    "flood_rain_enabled": "Yağmur",
+    "flood_accumulate": "Su biriktir",
+    "flood_max_level": "Maksimum doluluk",
+    "flood_water_level": "Mevcut su seviyesi",
+    "flood_shake_action": "Sallayınca",
+    "flood_flip_action": "Ters çevirince",
+    "flood_action_none": "Hiçbir şey",
+    "flood_action_spill": "Biraz su dök",
+    "flood_action_drain": "Suyu boşalt",
+    "flood_action_toggle_rain": "Yağmuru aç / kapat"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -752,7 +872,17 @@
     "flood_refraction": "شکست نور در آب (آزمایشی)",
     "weather_effects": "جلوه‌های آب‌وهوا",
     "weather_snow": "برف",
-    "weather_rain": "باران"
+    "weather_rain": "باران",
+    "flood_rain_enabled": "باران",
+    "flood_accumulate": "جمع شدن آب",
+    "flood_max_level": "حداکثر سطح آب",
+    "flood_water_level": "سطح فعلی آب",
+    "flood_shake_action": "هنگام تکان دادن",
+    "flood_flip_action": "هنگام وارونه کردن",
+    "flood_action_none": "هیچ",
+    "flood_action_spill": "کمی آب بریز",
+    "flood_action_drain": "تخلیه آب",
+    "flood_action_toggle_rain": "روشن / خاموش کردن باران"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -809,7 +939,17 @@
     "flood_refraction": "שבירת אור במים (ניסיוני)",
     "weather_effects": "אפקטי מזג אוויר",
     "weather_snow": "שלג",
-    "weather_rain": "גשם"
+    "weather_rain": "גשם",
+    "flood_rain_enabled": "גשם",
+    "flood_accumulate": "צבירת מים",
+    "flood_max_level": "מילוי מרבי",
+    "flood_water_level": "מפלס מים נוכחי",
+    "flood_shake_action": "בעת ניעור",
+    "flood_flip_action": "בעת היפוך",
+    "flood_action_none": "ללא פעולה",
+    "flood_action_spill": "שפיכת מעט מים",
+    "flood_action_drain": "ניקוז מים",
+    "flood_action_toggle_rain": "הפעלת / כיבוי גשם"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -866,7 +1006,17 @@
     "flood_refraction": "水の屈折（実験的）",
     "weather_effects": "天候エフェクト",
     "weather_snow": "雪",
-    "weather_rain": "雨"
+    "weather_rain": "雨",
+    "flood_rain_enabled": "雨",
+    "flood_accumulate": "水を溜める",
+    "flood_max_level": "最大水位",
+    "flood_water_level": "現在の水位",
+    "flood_shake_action": "振ったとき",
+    "flood_flip_action": "逆さにしたとき",
+    "flood_action_none": "何もしない",
+    "flood_action_spill": "少し水をこぼす",
+    "flood_action_drain": "排水する",
+    "flood_action_toggle_rain": "雨の切り替え"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -923,7 +1073,17 @@
     "flood_refraction": "水下折射（实验性）",
     "weather_effects": "天气特效",
     "weather_snow": "雪",
-    "weather_rain": "雨"
+    "weather_rain": "雨",
+    "flood_rain_enabled": "雨",
+    "flood_accumulate": "积水",
+    "flood_max_level": "最大水位",
+    "flood_water_level": "当前水位",
+    "flood_shake_action": "摇晃时",
+    "flood_flip_action": "倒置时",
+    "flood_action_none": "无操作",
+    "flood_action_spill": "倒出部分水",
+    "flood_action_drain": "排水",
+    "flood_action_toggle_rain": "切换降雨"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -980,7 +1140,17 @@
     "flood_refraction": "水下折射（實驗性）",
     "weather_effects": "天氣特效",
     "weather_snow": "雪",
-    "weather_rain": "雨"
+    "weather_rain": "雨",
+    "flood_rain_enabled": "雨",
+    "flood_accumulate": "積水",
+    "flood_max_level": "最大水位",
+    "flood_water_level": "目前水位",
+    "flood_shake_action": "搖晃時",
+    "flood_flip_action": "倒置時",
+    "flood_action_none": "無操作",
+    "flood_action_spill": "倒出部分水",
+    "flood_action_drain": "排水",
+    "flood_action_toggle_rain": "切換降雨"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1037,7 +1207,17 @@
     "flood_refraction": "Załamanie światła w wodzie (eksperymentalne)",
     "weather_effects": "Efekty pogodowe",
     "weather_snow": "Śnieg",
-    "weather_rain": "Deszcz"
+    "weather_rain": "Deszcz",
+    "flood_rain_enabled": "Deszcz",
+    "flood_accumulate": "Gromadź wodę",
+    "flood_max_level": "Maksymalne napełnienie",
+    "flood_water_level": "Obecny poziom wody",
+    "flood_shake_action": "Przy potrząśnięciu",
+    "flood_flip_action": "Przy odwróceniu",
+    "flood_action_none": "Nic",
+    "flood_action_spill": "Wylej trochę wody",
+    "flood_action_drain": "Spuść wodę",
+    "flood_action_toggle_rain": "Włącz / wyłącz deszcz"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1094,7 +1274,17 @@
     "flood_refraction": "Pembiasan air (eksperimental)",
     "weather_effects": "Efek cuaca",
     "weather_snow": "Salju",
-    "weather_rain": "Hujan"
+    "weather_rain": "Hujan",
+    "flood_rain_enabled": "Hujan",
+    "flood_accumulate": "Tampung air",
+    "flood_max_level": "Batas maksimum air",
+    "flood_water_level": "Ketinggian air saat ini",
+    "flood_shake_action": "Saat digoyang",
+    "flood_flip_action": "Saat dibalik",
+    "flood_action_none": "Tidak ada",
+    "flood_action_spill": "Tumpahkan sedikit air",
+    "flood_action_drain": "Kuras air",
+    "flood_action_toggle_rain": "Aktifkan / nonaktifkan hujan"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1151,7 +1341,17 @@
     "flood_refraction": "Pembiasan air (eksperimen)",
     "weather_effects": "Kesan cuaca",
     "weather_snow": "Salji",
-    "weather_rain": "Hujan"
+    "weather_rain": "Hujan",
+    "flood_rain_enabled": "Hujan",
+    "flood_accumulate": "Kumpulkan air",
+    "flood_max_level": "Paras maksimum",
+    "flood_water_level": "Paras air semasa",
+    "flood_shake_action": "Apabila digoncang",
+    "flood_flip_action": "Apabila diterbalikkan",
+    "flood_action_none": "Tiada",
+    "flood_action_spill": "Tumpahkan sedikit air",
+    "flood_action_drain": "Salurkan air",
+    "flood_action_toggle_rain": "Hidupkan / matikan hujan"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -1208,7 +1408,17 @@
     "flood_refraction": "Khúc xạ nước (thử nghiệm)",
     "weather_effects": "Hiệu ứng thời tiết",
     "weather_snow": "Tuyết",
-    "weather_rain": "Mưa"
+    "weather_rain": "Mưa",
+    "flood_rain_enabled": "Mưa",
+    "flood_accumulate": "Tích nước",
+    "flood_max_level": "Mức đầy tối đa",
+    "flood_water_level": "Mực nước hiện tại",
+    "flood_shake_action": "Khi lắc",
+    "flood_flip_action": "Khi lật ngược",
+    "flood_action_none": "Không làm gì",
+    "flood_action_spill": "Đổ bớt nước",
+    "flood_action_drain": "Xả nước",
+    "flood_action_toggle_rain": "Bật / tắt mưa"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1265,7 +1475,17 @@
     "flood_refraction": "Veden taittuminen (kokeellinen)",
     "weather_effects": "Säätehosteet",
     "weather_snow": "Lumi",
-    "weather_rain": "Sade"
+    "weather_rain": "Sade",
+    "flood_rain_enabled": "Sade",
+    "flood_accumulate": "Kerää vettä",
+    "flood_max_level": "Enimmäistäyttöaste",
+    "flood_water_level": "Nykyinen vedenpinta",
+    "flood_shake_action": "Ravistettaessa",
+    "flood_flip_action": "Käännettäessä ylösalaisin",
+    "flood_action_none": "Ei mitään",
+    "flood_action_spill": "Läikytä hieman vettä",
+    "flood_action_drain": "Tyhjennä vesi",
+    "flood_action_toggle_rain": "Sade päälle / pois"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1322,7 +1542,17 @@
     "flood_refraction": "Ljusbrytning i vatten (experimentell)",
     "weather_effects": "Vädereffekter",
     "weather_snow": "Snö",
-    "weather_rain": "Regn"
+    "weather_rain": "Regn",
+    "flood_rain_enabled": "Regn",
+    "flood_accumulate": "Samla vatten",
+    "flood_max_level": "Maximal fyllnadsnivå",
+    "flood_water_level": "Aktuell vattennivå",
+    "flood_shake_action": "Vid skakning",
+    "flood_flip_action": "Vid vändning",
+    "flood_action_none": "Inget",
+    "flood_action_spill": "Spill lite vatten",
+    "flood_action_drain": "Töm vatten",
+    "flood_action_toggle_rain": "Regn på / av"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1379,7 +1609,17 @@
     "flood_refraction": "Lom světla ve vodě (experimentální)",
     "weather_effects": "Efekty počasí",
     "weather_snow": "Sníh",
-    "weather_rain": "Déšť"
+    "weather_rain": "Déšť",
+    "flood_rain_enabled": "Déšť",
+    "flood_accumulate": "Hromadit vodu",
+    "flood_max_level": "Maximální naplnění",
+    "flood_water_level": "Aktuální hladina vody",
+    "flood_shake_action": "Při zatřesení",
+    "flood_flip_action": "Při otočení vzhůru nohama",
+    "flood_action_none": "Nic",
+    "flood_action_spill": "Vytřepat trochu vody",
+    "flood_action_drain": "Vypustit vodu",
+    "flood_action_toggle_rain": "Zapnout / vypnout déšť"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1436,7 +1676,17 @@
     "flood_refraction": "Refracția apei (experimental)",
     "weather_effects": "Efecte meteo",
     "weather_snow": "Zăpadă",
-    "weather_rain": "Ploaie"
+    "weather_rain": "Ploaie",
+    "flood_rain_enabled": "Ploaie",
+    "flood_accumulate": "Acumulează apă",
+    "flood_max_level": "Umplere maximă",
+    "flood_water_level": "Nivelul actual al apei",
+    "flood_shake_action": "La scuturare",
+    "flood_flip_action": "La răsturnare",
+    "flood_action_none": "Nimic",
+    "flood_action_spill": "Varsă puțină apă",
+    "flood_action_drain": "Scurge apa",
+    "flood_action_toggle_rain": "Pornește / oprește ploaia"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1493,7 +1743,17 @@
     "flood_refraction": "Suvda yorug‘lik sinishi (tajribaviy)",
     "weather_effects": "Ob-havo effektlari",
     "weather_snow": "Qor",
-    "weather_rain": "Yomg‘ir"
+    "weather_rain": "Yomg‘ir",
+    "flood_rain_enabled": "Yomg‘ir",
+    "flood_accumulate": "Suv to‘plash",
+    "flood_max_level": "Maksimal to‘lish darajasi",
+    "flood_water_level": "Joriy suv darajasi",
+    "flood_shake_action": "Silkitilganda",
+    "flood_flip_action": "Ag‘darilganda",
+    "flood_action_none": "Hech narsa",
+    "flood_action_spill": "Bir oz suvni to‘kish",
+    "flood_action_drain": "Suvni chiqarish",
+    "flood_action_toggle_rain": "Yomg‘irni yoqish / o‘chirish"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1550,7 +1810,17 @@
     "flood_refraction": "Судағы жарықтың сынуы (эксперименттік)",
     "weather_effects": "Ауа райы әсерлері",
     "weather_snow": "Қар",
-    "weather_rain": "Жаңбыр"
+    "weather_rain": "Жаңбыр",
+    "flood_rain_enabled": "Жаңбыр",
+    "flood_accumulate": "Су жинау",
+    "flood_max_level": "Ең жоғары толу деңгейі",
+    "flood_water_level": "Ағымдағы су деңгейі",
+    "flood_shake_action": "Сілкігенде",
+    "flood_flip_action": "Төңкергенде",
+    "flood_action_none": "Ештеңе",
+    "flood_action_spill": "Аздап су төгу",
+    "flood_action_drain": "Суды ағызу",
+    "flood_action_toggle_rain": "Жаңбырды қосу / өшіру"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1607,7 +1877,17 @@
     "flood_refraction": "Праламленне вады (эксперыментальна)",
     "weather_effects": "Эфекты надвор'я",
     "weather_snow": "Снег",
-    "weather_rain": "Дождж"
+    "weather_rain": "Дождж",
+    "flood_rain_enabled": "Дождж",
+    "flood_accumulate": "Запаўняць экран вадой",
+    "flood_max_level": "Максімальная запоўненасць",
+    "flood_water_level": "Бягучы ўзровень вады",
+    "flood_shake_action": "Пры вытрасванні",
+    "flood_flip_action": "Пры пераварочванні",
+    "flood_action_none": "Нічога",
+    "flood_action_spill": "Вытрасваць частку вады",
+    "flood_action_drain": "Зліваць ваду",
+    "flood_action_toggle_rain": "Укл. / выкл. дождж"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1664,7 +1944,17 @@
     "flood_refraction": "Refracció de l’aigua (experimental)",
     "weather_effects": "Efectes meteorològics",
     "weather_snow": "Neu",
-    "weather_rain": "Pluja"
+    "weather_rain": "Pluja",
+    "flood_rain_enabled": "Pluja",
+    "flood_accumulate": "Acumula aigua",
+    "flood_max_level": "Ompliment màxim",
+    "flood_water_level": "Nivell actual d’aigua",
+    "flood_shake_action": "En sacsejar",
+    "flood_flip_action": "En capgirar",
+    "flood_action_none": "Res",
+    "flood_action_spill": "Vessa una mica d’aigua",
+    "flood_action_drain": "Buida l’aigua",
+    "flood_action_toggle_rain": "Activa / desactiva la pluja"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1721,7 +2011,17 @@
     "flood_refraction": "Lom svjetlosti u vodi (eksperimentalno)",
     "weather_effects": "Vremenski efekti",
     "weather_snow": "Snijeg",
-    "weather_rain": "Kiša"
+    "weather_rain": "Kiša",
+    "flood_rain_enabled": "Kiša",
+    "flood_accumulate": "Skupljaj vodu",
+    "flood_max_level": "Maksimalna popunjenost",
+    "flood_water_level": "Trenutačna razina vode",
+    "flood_shake_action": "Pri protresanju",
+    "flood_flip_action": "Pri okretanju",
+    "flood_action_none": "Ništa",
+    "flood_action_spill": "Izlij malo vode",
+    "flood_action_drain": "Ispusti vodu",
+    "flood_action_toggle_rain": "Uključi / isključi kišu"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1778,7 +2078,17 @@
     "flood_refraction": "Repraksiyon ng tubig (eksperimental)",
     "weather_effects": "Mga epekto ng panahon",
     "weather_snow": "Niyebe",
-    "weather_rain": "Ulan"
+    "weather_rain": "Ulan",
+    "flood_rain_enabled": "Ulan",
+    "flood_accumulate": "Mag-ipon ng tubig",
+    "flood_max_level": "Pinakamataas na antas",
+    "flood_water_level": "Kasalukuyang antas ng tubig",
+    "flood_shake_action": "Kapag inalog",
+    "flood_flip_action": "Kapag binaligtad",
+    "flood_action_none": "Wala",
+    "flood_action_spill": "Itapon ang kaunting tubig",
+    "flood_action_drain": "Alisin ang tubig",
+    "flood_action_toggle_rain": "I-on / i-off ang ulan"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1831,7 +2141,17 @@
     "flood_refraction": "Fénytörés a vízben (kísérleti)",
     "weather_effects": "Időjárási effektek",
     "weather_snow": "Hó",
-    "weather_rain": "Eső"
+    "weather_rain": "Eső",
+    "flood_rain_enabled": "Eső",
+    "flood_accumulate": "Víz gyűjtése",
+    "flood_max_level": "Maximális telítettség",
+    "flood_water_level": "Jelenlegi vízszint",
+    "flood_shake_action": "Rázáskor",
+    "flood_flip_action": "Megfordításkor",
+    "flood_action_none": "Semmi",
+    "flood_action_spill": "Egy kis víz kiöntése",
+    "flood_action_drain": "Víz leeresztése",
+    "flood_action_toggle_rain": "Eső be / ki"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1884,7 +2204,17 @@
     "flood_refraction": "Athraonadh uisce (turgnamhach)",
     "weather_effects": "Maisíochtaí aimsire",
     "weather_snow": "Sneachta",
-    "weather_rain": "Báisteach"
+    "weather_rain": "Báisteach",
+    "flood_rain_enabled": "Báisteach",
+    "flood_accumulate": "Bailigh uisce",
+    "flood_max_level": "Uasleibhéal líonta",
+    "flood_water_level": "Leibhéal reatha uisce",
+    "flood_shake_action": "Nuair a chroitear é",
+    "flood_flip_action": "Nuair a chastar bun os cionn é",
+    "flood_action_none": "Faic",
+    "flood_action_spill": "Doirt beagán uisce",
+    "flood_action_drain": "Draenáil uisce",
+    "flood_action_toggle_rain": "Báisteach ar / as"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1937,7 +2267,17 @@
     "flood_refraction": "Lysbrytning i vann (eksperimentell)",
     "weather_effects": "Væreffekter",
     "weather_snow": "Snø",
-    "weather_rain": "Regn"
+    "weather_rain": "Regn",
+    "flood_rain_enabled": "Regn",
+    "flood_accumulate": "Samle vann",
+    "flood_max_level": "Maksimal fyllingsgrad",
+    "flood_water_level": "Nåværende vannstand",
+    "flood_shake_action": "Ved risting",
+    "flood_flip_action": "Ved vending opp ned",
+    "flood_action_none": "Ingenting",
+    "flood_action_spill": "Søl litt vann",
+    "flood_action_drain": "Tøm vann",
+    "flood_action_toggle_rain": "Regn av / på"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1990,7 +2330,17 @@
     "flood_refraction": "Преламање светлости у води (експериментално)",
     "weather_effects": "Временски ефекти",
     "weather_snow": "Снег",
-    "weather_rain": "Киша"
+    "weather_rain": "Киша",
+    "flood_rain_enabled": "Киша",
+    "flood_accumulate": "Сакупљај воду",
+    "flood_max_level": "Максимална попуњеност",
+    "flood_water_level": "Тренутни ниво воде",
+    "flood_shake_action": "При протресању",
+    "flood_flip_action": "При окретању",
+    "flood_action_none": "Ништа",
+    "flood_action_spill": "Проспи мало воде",
+    "flood_action_drain": "Испусти воду",
+    "flood_action_toggle_rain": "Укључи / искључи кишу"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -2043,7 +2393,17 @@
     "flood_refraction": "Lom svetla vo vode (experimentálne)",
     "weather_effects": "Efekty počasia",
     "weather_snow": "Sneh",
-    "weather_rain": "Dážď"
+    "weather_rain": "Dážď",
+    "flood_rain_enabled": "Dážď",
+    "flood_accumulate": "Hromadiť vodu",
+    "flood_max_level": "Maximálne naplnenie",
+    "flood_water_level": "Aktuálna hladina vody",
+    "flood_shake_action": "Pri zatrasení",
+    "flood_flip_action": "Pri prevrátení",
+    "flood_action_none": "Nič",
+    "flood_action_spill": "Vyliať trochu vody",
+    "flood_action_drain": "Vypustiť vodu",
+    "flood_action_toggle_rain": "Zapnúť / vypnúť dážď"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -2096,6 +2456,16 @@
     "flood_refraction": "நீரில் ஒளிவிலகல் (சோதனை)",
     "weather_effects": "வானிலை விளைவுகள்",
     "weather_snow": "பனி",
-    "weather_rain": "மழை"
+    "weather_rain": "மழை",
+    "flood_rain_enabled": "மழை",
+    "flood_accumulate": "நீரைச் சேகரி",
+    "flood_max_level": "அதிகபட்ச நிரப்பல்",
+    "flood_water_level": "தற்போதைய நீர்மட்டம்",
+    "flood_shake_action": "குலுக்கும்போது",
+    "flood_flip_action": "தலைகீழாக மாற்றும்போது",
+    "flood_action_none": "எதுவுமில்லை",
+    "flood_action_spill": "சிறிது நீரை வெளியேற்று",
+    "flood_action_drain": "நீரை வெளியேற்று",
+    "flood_action_toggle_rain": "மழையை இயக்கு / நிறுத்து"
   }
 }

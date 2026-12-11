@@ -37,7 +37,8 @@ import org.telegram.ui.Components.RecyclerListView;
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages"};
-    private static final String[] FLOOD_LABELS = {"flood_enabled", "flood_shake", "flood_flip", "flood_refraction"};
+    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction"};
+    private static final int[] FLOOD_OPTIONS = {0, 4, 3};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private static int dp(float value) { return AndroidUtilities.dp(value); }
@@ -161,8 +162,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(title, new LinearLayout.LayoutParams(-1, dp(44)));
         OriGramCapsuleSlider[] sliders = new OriGramCapsuleSlider[4];
         String[] labels = rain ? FLOOD_LABELS : SNOW_LABELS;
+        TextCheckCell[] floodCells = rain ? new TextCheckCell[labels.length] : null;
         for (int i = 0; i < labels.length; i++) {
-            final int option = rain ? i : i + 1;
+            final int option = rain ? FLOOD_OPTIONS[i] : i + 1;
             TextCheckCell cell = new TextCheckCell(context);
             boolean supported = !rain || option != 3 || OriGramFloodEngine.refractionSupported();
             cell.setTextAndCheck(text(labels[i]), supported && (rain ? OriGramFloodEngine.getOption(option) : OriGramSnowEngine.getOption(option)), false);
@@ -180,8 +182,37 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 }
             });
             panel.addView(cell, new LinearLayout.LayoutParams(-1, -2));
+            if (rain) floodCells[i] = cell;
         }
-        if (!rain) {
+        Runnable floodRefresh = null;
+        if (rain) {
+            OriGramCapsuleSlider max = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_max_level"),
+                    v -> v + "%", OriGramFloodEngine::setMaxPercent, true, true);
+            OriGramCapsuleSlider water = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_water_level"),
+                    v -> v + "%", OriGramFloodEngine::setWaterPercent, false, true);
+            OriGramCapsuleSlider shake = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_shake_action"),
+                    v -> text(v == 0 ? "flood_action_none" : v == 1 ? "flood_action_spill" : "flood_action_toggle_rain"),
+                    OriGramFloodEngine::setShakeAction, false, true);
+            OriGramCapsuleSlider flip = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_flip_action"),
+                    v -> text(v == 0 ? "flood_action_none" : v == 1 ? "flood_action_drain" : "flood_action_toggle_rain"),
+                    OriGramFloodEngine::setFlipAction, false, true);
+            for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{max, water, shake, flip}) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.topMargin = dp(6);
+                panel.addView(slider, lp);
+            }
+            floodRefresh = () -> {
+                for (int i = 0; i < FLOOD_OPTIONS.length; i++) {
+                    int option = FLOOD_OPTIONS[i];
+                    floodCells[i].setChecked((option != 3 || OriGramFloodEngine.refractionSupported()) && OriGramFloodEngine.getOption(option));
+                }
+                max.setState(0, 100, OriGramFloodEngine.getMaxPercent());
+                water.setState(0, 100, OriGramFloodEngine.getWaterPercent());
+                shake.setState(0, 2, OriGramFloodEngine.getShakeAction());
+                flip.setState(0, 2, OriGramFloodEngine.getFlipAction());
+            };
+            floodRefresh.run();
+        } else {
             String[] keys = {"snow_intensity", "snow_gesture_strength", "snow_fall_speed", "snow_frame_rate"};
             for (int i = 0; i < keys.length; i++) {
                 final int kind = i;
@@ -205,7 +236,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         builder.setCustomView(scroll);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
-        showDialog(sheet);
+        if (floodRefresh != null) {
+            final Runnable listener = floodRefresh;
+            OriGramFloodEngine.addStateListener(listener);
+            if (showDialog(sheet, dialog -> OriGramFloodEngine.removeStateListener(listener)) == null) {
+                OriGramFloodEngine.removeStateListener(listener);
+            }
+        } else {
+            showDialog(sheet);
+        }
     }
 
     private static String snowValue(int kind, int value) {

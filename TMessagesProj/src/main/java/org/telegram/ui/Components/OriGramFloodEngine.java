@@ -22,8 +22,11 @@ import java.util.Random;
 /** One window-space rain and water simulation; no touchable views, bitmaps or per-drop objects. */
 public final class OriGramFloodEngine implements SensorEventListener {
     private static final OriGramFloodEngine INSTANCE = new OriGramFloodEngine();
-    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction"};
-    private static final boolean[] options = {false, true, true, false};
+    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate"};
+    private static final boolean[] options = {false, true, true, false, true};
+    // Both gestures: 0 = nothing, 1 = drain, 2 = toggle rain.
+    private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
+    private static final java.util.ArrayList<Runnable> stateListeners = new java.util.ArrayList<>();
     private static boolean loaded;
     private static final int DROP_COUNT = 76;
     private final Random random = new Random();
@@ -43,7 +46,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private long lastTouch;
     private boolean touchActive, surfaceReady;
     private SensorManager manager;
-    private boolean listening, sensorReady;
+    private boolean listening, sensorReady, upsideDown, shakeLatched, rainWasVisible;
+    private int reportedPercent = -1;
     private float ax, ay, az;
     private float nx = 0f, ny = 1f, targetX = 0f, targetY = 1f;
     private float level, time, agitation, lastW, lastH;
@@ -62,12 +66,63 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static void load() {
         if (loaded) return;
         SharedPreferences p = prefs();
-        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2);
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4);
+        shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
+        flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
+        maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
         loaded = true;
     }
 
     public static boolean getOption(int i) { load(); return options[i]; }
-    public static boolean enabled() { return getOption(0); }
+    // A configured gesture can restart rain even when the screen is completely dry.
+    public static boolean enabled() {
+        load();
+        return options[0] || INSTANCE.level > .001f || shakeAction == 2 || flipAction == 2;
+    }
+    public static int getShakeAction() { load(); return shakeAction; }
+    public static int getFlipAction() { load(); return flipAction; }
+    public static int getMaxPercent() { load(); return maxPercent; }
+    public static int getWaterPercent() { return Math.round(INSTANCE.level * 100f); }
+
+    public static void addStateListener(Runnable listener) { stateListeners.add(listener); }
+    public static void removeStateListener(Runnable listener) { stateListeners.remove(listener); }
+    private static void notifyState() {
+        for (int i = stateListeners.size() - 1; i >= 0; i--) stateListeners.get(i).run();
+    }
+
+    public static void setShakeAction(int action) {
+        load();
+        shakeAction = Math.max(0, Math.min(2, action));
+        prefs().edit().putInt("shake_action", shakeAction).apply();
+        OriGramSnowEngine.invalidateWeatherHosts();
+        notifyState();
+    }
+    public static void setFlipAction(int action) {
+        load();
+        flipAction = Math.max(0, Math.min(2, action));
+        INSTANCE.upsideDown = false;
+        prefs().edit().putInt("flip_action", flipAction).apply();
+        OriGramSnowEngine.invalidateWeatherHosts();
+        notifyState();
+    }
+    public static void setMaxPercent(int percent) {
+        load();
+        maxPercent = Math.max(0, Math.min(100, percent));
+        prefs().edit().putInt("max_percent", maxPercent).apply();
+        // This is a rain cutoff, not a drain: never remove existing water.
+        OriGramSnowEngine.invalidateWeatherHosts();
+        notifyState();
+    }
+    public static void setWaterPercent(int percent) {
+        load();
+        INSTANCE.level = Math.max(0, Math.min(100, percent)) / 100f;
+        INSTANCE.reportedPercent = getWaterPercent();
+        OriGramSnowEngine.invalidateWeatherHosts();
+        notifyState();
+    }
+    private static boolean rainVisible() {
+        return options[0] && (!options[4] || INSTANCE.level + .00001f < maxPercent / 100f);
+    }
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
     public static void setOption(int i, boolean value) {
         load();
@@ -77,18 +132,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (value) OriGramFloodRefraction.resetFailure();
             else OriGramFloodRefraction.clear();
         }
-        if (i == 0 && !value) {
-            INSTANCE.stop();
-            INSTANCE.level = INSTANCE.agitation = 0f;
-            INSTANCE.lastW = INSTANCE.lastH = 0f;
-            INSTANCE.nx = INSTANCE.targetX = 0f;
-            INSTANCE.ny = INSTANCE.targetY = 1f;
-            java.util.Arrays.fill(INSTANCE.rippleAge, 10f);
-            java.util.Arrays.fill(INSTANCE.splashAge, 10f);
-            INSTANCE.pendingSplash = 0;
-            INSTANCE.angleVelocity = 0f;
-        }
+        // Switching rain or accumulation off leaves the water volume untouched.
+        if (!enabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
+        notifyState();
     }
 
     public static void pause() { INSTANCE.stop(); }
@@ -113,6 +160,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (listening && manager != null) manager.unregisterListener(this);
         listening = sensorReady = false;
         surfaceReady = touchActive = false;
+        upsideDown = shakeLatched = rainWasVisible = false;
         pendingSplash = 0;
         angleVelocity = 0f;
         lastFrame = lastSensorTime = 0L;
@@ -131,11 +179,15 @@ public final class OriGramFloodEngine implements SensorEventListener {
         } else {
             final float dx = x - ax, dy = y - ay, dz = z - az;
             final float force = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (force > 8.5f && now - lastShake > 420) {
+            if (force < 4f) shakeLatched = false;
+            if (force > 8.5f && !shakeLatched && now - lastShake > 650) {
+                shakeLatched = true;
                 agitation = Math.min(1f, agitation + .8f);
-                if (getOption(1) && level > .001f) {
+                if (shakeAction == 1 && level > .001f) {
                     pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
-                    level = Math.max(0f, level - Math.min(.25f, .08f + force * .006f));
+                    level = Math.max(0f, level - Math.min(.15f, .035f + force * .004f));
+                } else if (shakeAction == 2) {
+                    setOption(0, !getOption(0));
                 }
                 lastShake = now;
             }
@@ -152,6 +204,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (magnitude > 2.2f) {
             targetX = gx / magnitude;
             targetY = gy / magnitude;
+            if (targetY > -.45f) upsideDown = false;
+            if (!upsideDown && targetY < -.82f) {
+                upsideDown = true;
+                if (flipAction == 2) setOption(0, !getOption(0));
+            }
         }
         lastSensorTime = now;
     }
@@ -354,10 +411,20 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         nx = (float) Math.cos(angle); ny = (float) Math.sin(angle);
         agitation = Math.max(0f, agitation - dt * .52f);
-        boolean draining = getOption(2) && targetY < -.72f && sensorReady && now - lastSensorTime < 500;
-        level = Math.max(0f, Math.min(.98f, level + dt * (draining ? -.65f : .024f)));
+        boolean draining = flipAction == 1 && targetY < -.72f && sensorReady && now - lastSensorTime < 500;
+        if (draining) {
+            level = Math.max(0f, level - dt * .65f);
+        } else if (options[4] && rainVisible()) {
+            level = Math.min(maxPercent / 100f, level + dt * .024f);
+        }
+        int percent = getWaterPercent();
+        if (reportedPercent != percent) {
+            reportedPercent = percent;
+            notifyState();
+        }
         time += dt;
-        final float plane = waterPlane(w, h);
+        final boolean full = level >= 1f;
+        final float plane = full ? Math.min(0f, nx * w) + Math.min(0f, ny * h) - AndroidUtilities.dp(80) : waterPlane(w, h);
         lastPlane = plane;
         lastTop = top;
         surfaceReady = true;
@@ -376,7 +443,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
             OriGramFloodRefraction.clear();
         }
 
-        if (level > .001f) {
+        if (full) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x5638a9df);
+            canvas.drawRect(0f, 0f, w, h, paint);
+        } else if (level > .001f) {
             water.rewind(); rim.rewind();
             for (int i = 0; i <= 80; i++) {
                 final float along = -span + span * 2f * i / 80f;
@@ -412,7 +483,12 @@ public final class OriGramFloodEngine implements SensorEventListener {
         paint.setStrokeWidth(AndroidUtilities.dp(1f));
         paint.setColor(0x889edaff);
         final float wind = nx * AndroidUtilities.dp(130);
-        for (int i = 0; i < DROP_COUNT; i++) {
+        final boolean rain = rainVisible();
+        if (rain && !rainWasVisible) {
+            for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, false);
+        }
+        rainWasVisible = rain;
+        for (int i = 0; rain && i < DROP_COUNT; i++) {
             float oldX = dropX[i], oldY = dropY[i];
             dropX[i] += wind * dt;
             dropY[i] += dropSpeed[i] * dt;
