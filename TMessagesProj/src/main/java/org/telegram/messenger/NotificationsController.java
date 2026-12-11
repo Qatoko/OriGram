@@ -121,21 +121,32 @@ public class NotificationsController extends BaseController implements Notificat
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
     private final HashMap<String, Long> oriPendingNotificationPhotos = new HashMap<>();
     private final Runnable oriRefreshNotificationPhotos = this::oriRefreshNotificationMedia;
+    private boolean oriMediaRefreshPending;
 
     private void oriRefreshNotificationMedia() {
+        if (!oriMediaRefreshPending || ApplicationLoader.isScreenOn) {
+            return;
+        }
         if (pushMessages.isEmpty()) {
+            oriMediaRefreshPending = false;
             return;
         }
         // A scheduled initial alert will already render the most recent media.
         if (notificationDelayDeadline != 0 || !delayedPushMessages.isEmpty() && notifyCheck) {
             return;
         }
+        oriMediaRefreshPending = false;
         showOrUpdateNotification(false);
     }
 
     private void oriScheduleMediaRefresh() {
+        oriMediaRefreshPending = true;
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
-        notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
+        // Some SystemUI implementations collapse the expanded shade on notify().
+        // Keep the existing card intact until the display is off or a real new message arrives.
+        if (!ApplicationLoader.isScreenOn) {
+            notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
+        }
     }
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
@@ -289,6 +300,7 @@ public class NotificationsController extends BaseController implements Notificat
         AndroidUtilities.runOnUIThread(() -> {
             getNotificationCenter().addObserver(this, NotificationCenter.fileLoaded);
             getNotificationCenter().addObserver(this, NotificationCenter.fileLoadFailed);
+            NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.screenStateChanged);
         });
     }
 
@@ -3408,6 +3420,8 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void dismissNotification() {
+        oriMediaRefreshPending = false;
+        notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         FileLog.d("NotificationsController dismissNotification");
         try {
             notificationManager.cancel(oriSummaryTag(), notificationId);
@@ -3438,7 +3452,13 @@ public class NotificationsController extends BaseController implements Notificat
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.fileLoaded) {
+        if (id == NotificationCenter.screenStateChanged) {
+            notificationsQueue.postRunnable(() -> {
+                if (!ApplicationLoader.isScreenOn && oriMediaRefreshPending) {
+                    oriScheduleMediaRefresh();
+                }
+            });
+        } else if (id == NotificationCenter.fileLoaded) {
             String path = (String) args[0];
             notificationsQueue.postRunnable(() -> {
                 boolean voiceReady = pendingVoiceLoads.remove(path);
@@ -4253,6 +4273,8 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void showOrUpdateNotification(boolean notifyAboutLast) {
+        oriMediaRefreshPending = false;
+        notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
             dismissNotification();
             return;
@@ -5989,12 +6011,14 @@ public class NotificationsController extends BaseController implements Notificat
         final int width, height;
         final Rect[] tiles;
         final double score;
+        final double smallestImageSide;
 
-        OriNotificationPhotoLayout(int width, int height, Rect[] tiles, double score) {
+        OriNotificationPhotoLayout(int width, int height, Rect[] tiles, double score, double smallestImageSide) {
             this.width = width;
             this.height = height;
             this.tiles = tiles;
             this.score = score;
+            this.smallestImageSide = smallestImageSide;
         }
     }
 
@@ -6021,7 +6045,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private static OriNotificationPhotoLayout oriNotificationLayoutCandidate(float[] ratios, int[] groups, boolean columns) {
-        final int width = 640, gap = 4;
+        final int width = 640, gap = 12;
         double[] sums = new double[groups.length];
         double inverseSum = 0;
         int offset = 0;
@@ -6039,7 +6063,7 @@ public class NotificationsController extends BaseController implements Notificat
         int across = columns ? width : height;
         int availableAcross = across - gap * (groups.length - 1);
         Rect[] tiles = new Rect[ratios.length];
-        double weightedAcross = 0, minArea = 1, totalFit = 0;
+        double weightedAcross = 0, minArea = 1, totalFit = 0, smallestImageSide = Double.MAX_VALUE;
         int crossStart = 0;
         offset = 0;
         for (int group = 0; group < groups.length; group++) {
@@ -6063,6 +6087,9 @@ public class NotificationsController extends BaseController implements Notificat
                 double fit = Math.min(tileRatio / ratio, ratio / tileRatio);
                 minArea = Math.min(minArea, area * fit);
                 totalFit += area * fit;
+                double fittedWidth = Math.min(tile.width(), tile.height() * (double) ratio);
+                double fittedHeight = Math.min(tile.height(), tile.width() / (double) ratio);
+                smallestImageSide = Math.min(smallestImageSide, Math.min(fittedWidth, fittedHeight));
                 alongStart = alongEnd + gap;
             }
             crossStart = crossEnd + gap;
@@ -6071,22 +6098,26 @@ public class NotificationsController extends BaseController implements Notificat
         double score = 2.8 * (1 - totalFit)
                 + .85 * Math.abs(Math.log((width / (double) height) / 1.65))
                 + 2.0 * Math.max(0, .85 / ratios.length - minArea);
-        return new OriNotificationPhotoLayout(width, height, tiles, score);
+        return new OriNotificationPhotoLayout(width, height, tiles, score, smallestImageSide);
     }
 
-    private static OriNotificationPhotoLayout oriChooseNotificationPhotoLayout(float[] ratios) {
-        int[][] partitions;
-        if (ratios.length == 2) {
-            partitions = new int[][]{{2}, {1, 1}};
-        } else if (ratios.length == 3) {
-            partitions = new int[][]{{3}, {1, 2}, {2, 1}, {1, 1, 1}};
-        } else {
-            partitions = new int[][]{{4}, {2, 2}, {1, 3}, {3, 1}, {1, 1, 2}, {2, 1, 1}, {1, 2, 1}, {1, 1, 1, 1}};
-        }
+    private static OriNotificationPhotoLayout oriChooseNotificationPhotoLayout(float[] ratios, boolean requireReadable) {
         OriNotificationPhotoLayout best = null;
-        for (int[] groups : partitions) {
+        // Every partition of the consecutive photos (up to 32 at six photos).
+        for (int mask = 0; mask < (1 << (ratios.length - 1)); mask++) {
+            int[] groups = new int[Integer.bitCount(mask) + 1];
+            int group = 0;
+            for (int i = 0; i < ratios.length; i++) {
+                groups[group]++;
+                if (i < ratios.length - 1 && (mask & (1 << i)) != 0) {
+                    group++;
+                }
+            }
             for (int orientation = 0; orientation < 2; orientation++) {
                 OriNotificationPhotoLayout candidate = oriNotificationLayoutCandidate(ratios, groups, orientation != 0);
+                if (requireReadable && candidate.smallestImageSide < 90) {
+                    continue;
+                }
                 if (best == null || candidate.score < best.score) {
                     best = candidate;
                 }
@@ -6099,28 +6130,48 @@ public class NotificationsController extends BaseController implements Notificat
         Bitmap collage = null;
         File output = null;
         try {
-            final int count = Math.min(4, photos.size());
-            final int firstVisible = photos.size() - count;
-            File[] files = new File[count];
-            float[] ratios = new float[count];
-            StringBuilder signature = new StringBuilder("layout3:").append(currentAccount).append(':').append(photos.size());
-            boolean hasImage = false;
-            for (int i = 0; i < count; i++) {
-                // The caller supplies photos in chronological order; keep the latest four.
-                MessageObject photo = photos.get(firstVisible + i);
+            final int maxVisible = Math.min(6, photos.size());
+            final int candidateStart = photos.size() - maxVisible;
+            File[] candidateFiles = new File[maxVisible];
+            float[] candidateRatios = new float[maxVisible];
+            for (int i = 0; i < maxVisible; i++) {
+                MessageObject photo = photos.get(candidateStart + i);
                 File file = oriCachedNotificationThumbnail(photo);
                 if (file == null) {
                     file = getFileLoader().getPathToMessage(photo.messageOwner);
                 }
+                candidateFiles[i] = file;
+                candidateRatios[i] = oriNotificationPhotoRatio(file != null && file.isFile() && file.length() > 0 ? file : null, photo);
+            }
+            int count = maxVisible;
+            OriNotificationPhotoLayout layout = null;
+            while (count >= 2) {
+                float[] visibleRatios = java.util.Arrays.copyOfRange(candidateRatios, maxVisible - count, maxVisible);
+                layout = oriChooseNotificationPhotoLayout(visibleRatios, count > 2);
+                if (layout != null) {
+                    break;
+                }
+                count--;
+            }
+            if (layout == null) {
+                return null;
+            }
+            final int firstVisible = photos.size() - count;
+            File[] files = new File[count];
+            StringBuilder signature = new StringBuilder("layout4:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
+            boolean hasImage = false;
+            for (int i = 0; i < count; i++) {
+                // Keep the newest photos and preserve their chronological order.
+                MessageObject photo = photos.get(firstVisible + i);
+                File file = candidateFiles[maxVisible - count + i];
                 if (file == null || !file.isFile() || file.length() == 0) {
                     oriWatchNotificationFile(file);
                     oriRequestNotificationPhoto(photo);
                     file = null;
                 }
                 files[i] = file;
-                ratios[i] = oriNotificationPhotoRatio(file, photo);
                 hasImage |= file != null;
-                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(ratios[i]);
+                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(candidateRatios[maxVisible - count + i]);
                 if (file != null) {
                     signature.append(':').append(file.getAbsolutePath()).append(':').append(file.length()).append(':').append(file.lastModified());
                 }
@@ -6136,10 +6187,9 @@ public class NotificationsController extends BaseController implements Notificat
             String key = java.util.UUID.nameUUIDFromBytes(signature.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
             output = new File(dir, key + ".jpg");
             if (!output.isFile() || output.length() == 0) {
-                OriNotificationPhotoLayout layout = oriChooseNotificationPhotoLayout(ratios);
                 collage = Bitmap.createBitmap(layout.width, layout.height, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(collage);
-                canvas.drawColor(0xff202124);
+                canvas.drawColor(0xff66696d);
                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
                 boolean drawn = false;
                 for (int i = 0; i < count; i++) {
