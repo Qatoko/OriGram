@@ -20,7 +20,7 @@ public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
-    private static int intensity = 100;
+    private static int intensity = 100, shakeAction;
     private static int gestureStrength = 100, fallSpeed = 100;
     private static int frameRateMode = 1; // 0: 30, 1: 60, 2: display
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
@@ -401,6 +401,7 @@ public final class OriGramSnowEngine {
         options[4] = p.getBoolean("messages", false);
         options[5] = p.getBoolean("fall_over_messages", true);
         options[6] = p.getBoolean("shake_caps", false);
+        shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         options[7] = p.getBoolean("media_viewer", true);
         options[8] = p.getBoolean("regrow_caps", false);
         options[0] = options[1] || options[2] || options[3] || options[4];
@@ -521,8 +522,14 @@ public final class OriGramSnowEngine {
         return capsEnabled() || postsEnabled() || messagesEnabled();
     }
 
+    public static int getShakeAction() { load(); return shakeAction; }
+    public static void setShakeAction(int action) {
+        load(); shakeAction = Math.max(0, Math.min(2, action));
+        prefs().edit().putInt("snow_shake_action", shakeAction).apply();
+        invalidateWeatherHosts();
+    }
     public static boolean shakeCapsEnabled() {
-        return getOption(6) && hasSnowCaps();
+        return getShakeAction() == 2 || (getShakeAction() == 1 && hasSnowCaps());
     }
 
     // Each rendered object has its own cover in addition to the global shake/rain state.
@@ -681,8 +688,11 @@ public final class OriGramSnowEngine {
     }
 
     public static void onDeviceShake(float force) {
-        if (!cameraActive() && !ApplicationLoader.mainInterfacePaused) OriGramLeafEngine.shake(force);
-        if (!shakeCapsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused || capCover < .08f) return;
+        if (cameraActive() || ApplicationLoader.mainInterfacePaused) return;
+        OriGramLeafEngine.shake(force);
+        OriGramFogEngine.shake(force);
+        if (getShakeAction() == 2) { setOption(1, !fallEnabled()); return; }
+        if (!shakeCapsEnabled() || capCover < .08f) return;
         OriGramWeatherAudio.snow(Math.min(1f, capCover * force / 12f));
         coverAtShake = capCover;
         shakeAge = 0f;
@@ -1011,9 +1021,11 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
     public static boolean overMessages(int effect) {
+        if (effect == STORM || effect == FROST || effect == FOG) return true;
         return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], true);
     }
     public static void setOverMessages(int effect, boolean value) {
+        if (effect == STORM || effect == FROST || effect == FOG) return;
         if (effect == SNOW) setOption(5, value);
         else { prefs().edit().putBoolean("over_messages_" + layerKeys[effect], value).apply(); invalidateWeatherHosts(); }
     }

@@ -122,7 +122,7 @@
     "flood_enabled": "Rain and flooding",
     "flood_shake": "Shake to spill water",
     "flood_flip": "Turn upside down to drain water",
-    "flood_refraction": "Water refraction (experimental)",
+    "flood_refraction": "Water refraction",
     "weather_effects": "Weather effects",
     "effects_title": "Effects",
     "effects_common": "General settings",
@@ -158,7 +158,10 @@
     "flood_glass_drops": "Subtle air bubbles",
     "leaf_opacity": "Leaf opacity",
     "flood_rubber_duck": "Rubber duck",
-    "weather_audio_duck": "Duck sounds"
+    "weather_audio_duck": "Duck sounds",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать без снегопада",
@@ -283,7 +286,7 @@
     "flood_enabled": "Дождь и затопление",
     "flood_shake": "Вытряхивать воду",
     "flood_flip": "Сливать воду при перевороте",
-    "flood_refraction": "Преломление воды (экспериментально)",
+    "flood_refraction": "Преломление воды",
     "weather_effects": "Погодные эффекты",
     "effects_title": "Эффекты",
     "effects_common": "Общие настройки",
@@ -319,7 +322,10 @@
     "flood_glass_drops": "Пузырьки в воде",
     "leaf_opacity": "Непрозрачность листьев",
     "flood_rubber_duck": "Резиновая уточка",
-    "weather_audio_duck": "Звуки уточки"
+    "weather_audio_duck": "Звуки уточки",
+    "fog_shake_time": "Время без тумана после встряхивания",
+    "weather_haptic_fog": "Вибрация при рассеивании",
+    "snow_action_toggle": "Включить / выключить снег"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -373,7 +379,7 @@
     "flood_enabled": "المطر والفيضان",
     "flood_shake": "هز الهاتف لتفريغ الماء",
     "flood_flip": "اقلب الهاتف لتصريف الماء",
-    "flood_refraction": "انكسار الماء (تجريبي)",
+    "flood_refraction": "انكسار الماء",
     "weather_effects": "تأثيرات الطقس",
     "effects_title": "التأثيرات",
     "effects_common": "الإعدادات العامة",
@@ -407,7 +413,10 @@
     "flood_action_toggle_rain": "تشغيل / إيقاف المطر",
     "flood_glass_drops": "فقاعات في الماء",
     "flood_rubber_duck": "بطة مطاطية",
-    "weather_audio_duck": "أصوات البطة"
+    "weather_audio_duck": "أصوات البطة",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -461,7 +470,7 @@
     "flood_enabled": "Regen und Überflutung",
     "flood_shake": "Wasser durch Schütteln ausschütten",
     "flood_flip": "Zum Ablassen umdrehen",
-    "flood_refraction": "Lichtbrechung im Wasser (experimentell)",
+    "flood_refraction": "Lichtbrechung im Wasser",
     "weather_effects": "Wettereffekte",
     "effects_title": "Effekte",
     "effects_common": "Allgemeine Einstellungen",
@@ -495,7 +504,10 @@
     "flood_action_toggle_rain": "Regen umschalten",
     "flood_glass_drops": "Luftblasen im Wasser",
     "flood_rubber_duck": "Gummiente",
-    "weather_audio_duck": "Entengeräusche"
+    "weather_audio_duck": "Entengeräusche",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -549,7 +561,7 @@
     "flood_enabled": "Lluvia e inundación",
     "flood_shake": "Agitar para derramar agua",
     "flood_flip": "Voltear para vaciar el agua",
-    "flood_refraction": "Refracción del agua (experimental)",
+    "flood_refraction": "Refracción del agua",
     "weather_effects": "Efectos meteorológicos",
     "effects_title": "Efectos",
     "effects_common": "Ajustes generales",
@@ -583,7 +595,10 @@
     "flood_action_toggle_rain": "Activar / desactivar lluvia",
     "flood_glass_drops": "Burbujas en el agua",
     "flood_rubber_duck": "Patito de goma",
-    "weather_audio_duck": "Sonidos del patito"
+    "weather_audio_duck": "Sonidos del patito",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -637,7 +652,7 @@
     "flood_enabled": "Pioggia e allagamento",
     "flood_shake": "Scuoti per far uscire l’acqua",
     "flood_flip": "Capovolgi per svuotare l’acqua",
-    "flood_refraction": "Rifrazione dell’acqua (sperimentale)",
+    "flood_refraction": "Rifrazione dell’acqua",
     "weather_effects": "Effetti meteo",
     "effects_title": "Effetti",
     "effects_common": "Impostazioni generali",
@@ -671,7 +686,10 @@
     "flood_action_toggle_rain": "Attiva / disattiva pioggia",
     "flood_glass_drops": "Bolle nell’acqua",
     "flood_rubber_duck": "Paperella di gomma",
-    "weather_audio_duck": "Suoni della paperella"
+    "weather_audio_duck": "Suoni della paperella",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -725,7 +743,7 @@
     "flood_enabled": "Regen en overstroming",
     "flood_shake": "Schud om water te morsen",
     "flood_flip": "Draai om om water af te voeren",
-    "flood_refraction": "Waterbreking (experimenteel)",
+    "flood_refraction": "Waterbreking",
     "weather_effects": "Weereffecten",
     "effects_title": "Effecten",
     "effects_common": "Algemene instellingen",
@@ -759,7 +777,10 @@
     "flood_action_toggle_rain": "Regen aan / uit",
     "flood_glass_drops": "Luchtbelletjes in het water",
     "flood_rubber_duck": "Rubberen eendje",
-    "weather_audio_duck": "Eendengeluiden"
+    "weather_audio_duck": "Eendengeluiden",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -813,7 +834,7 @@
     "flood_enabled": "Chuva e inundação",
     "flood_shake": "Agitar para derramar água",
     "flood_flip": "Virar para escoar a água",
-    "flood_refraction": "Refração da água (experimental)",
+    "flood_refraction": "Refração da água",
     "weather_effects": "Efeitos climáticos",
     "effects_title": "Efeitos",
     "effects_common": "Configurações gerais",
@@ -847,7 +868,10 @@
     "flood_action_toggle_rain": "Ativar / desativar chuva",
     "flood_glass_drops": "Bolhas na água",
     "flood_rubber_duck": "Patinho de borracha",
-    "weather_audio_duck": "Sons do patinho"
+    "weather_audio_duck": "Sons do patinho",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -901,7 +925,7 @@
     "flood_enabled": "비와 침수",
     "flood_shake": "흔들어서 물 빼기",
     "flood_flip": "뒤집어서 물 빼기",
-    "flood_refraction": "물 굴절 (실험적)",
+    "flood_refraction": "물 굴절",
     "weather_effects": "날씨 효과",
     "effects_title": "효과",
     "effects_common": "일반 설정",
@@ -935,7 +959,10 @@
     "flood_action_toggle_rain": "비 켜기 / 끄기",
     "flood_glass_drops": "물속 기포",
     "flood_rubber_duck": "고무 오리",
-    "weather_audio_duck": "오리 소리"
+    "weather_audio_duck": "오리 소리",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -989,7 +1016,7 @@
     "flood_enabled": "Дощ і затоплення",
     "flood_shake": "Витрушувати воду",
     "flood_flip": "Зливати воду при перевертанні",
-    "flood_refraction": "Заломлення води (експериментально)",
+    "flood_refraction": "Заломлення води",
     "weather_effects": "Погодні ефекти",
     "effects_title": "Ефекти",
     "effects_common": "Загальні налаштування",
@@ -1023,7 +1050,10 @@
     "flood_action_toggle_rain": "Увімк. / вимк. дощ",
     "flood_glass_drops": "Бульбашки у воді",
     "flood_rubber_duck": "Гумова качечка",
-    "weather_audio_duck": "Звуки качечки"
+    "weather_audio_duck": "Звуки качечки",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -1077,7 +1107,7 @@
     "flood_enabled": "Pluie et inondation",
     "flood_shake": "Secouer pour évacuer l’eau",
     "flood_flip": "Retourner pour vider l’eau",
-    "flood_refraction": "Réfraction de l’eau (expérimental)",
+    "flood_refraction": "Réfraction de l’eau",
     "weather_effects": "Effets météo",
     "effects_title": "Effets",
     "effects_common": "Paramètres généraux",
@@ -1111,7 +1141,10 @@
     "flood_action_toggle_rain": "Activer / désactiver la pluie",
     "flood_glass_drops": "Bulles dans l’eau",
     "flood_rubber_duck": "Canard en caoutchouc",
-    "weather_audio_duck": "Sons du canard"
+    "weather_audio_duck": "Sons du canard",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -1165,7 +1198,7 @@
     "flood_enabled": "Yağmur ve su baskını",
     "flood_shake": "Sallayarak suyu dök",
     "flood_flip": "Ters çevirerek suyu boşalt",
-    "flood_refraction": "Su kırılması (deneysel)",
+    "flood_refraction": "Su kırılması",
     "weather_effects": "Hava durumu efektleri",
     "effects_title": "Efektler",
     "effects_common": "Genel ayarlar",
@@ -1199,7 +1232,10 @@
     "flood_action_toggle_rain": "Yağmuru aç / kapat",
     "flood_glass_drops": "Sudaki kabarcıklar",
     "flood_rubber_duck": "Lastik ördek",
-    "weather_audio_duck": "Ördek sesleri"
+    "weather_audio_duck": "Ördek sesleri",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1253,7 +1289,7 @@
     "flood_enabled": "باران و آب‌گرفتگی",
     "flood_shake": "تکان دادن برای تخلیه آب",
     "flood_flip": "وارونه کردن برای تخلیه آب",
-    "flood_refraction": "شکست نور در آب (آزمایشی)",
+    "flood_refraction": "شکست نور در آب",
     "weather_effects": "جلوه‌های آب‌وهوا",
     "effects_title": "جلوه‌ها",
     "effects_common": "تنظیمات عمومی",
@@ -1287,7 +1323,10 @@
     "flood_action_toggle_rain": "روشن / خاموش کردن باران",
     "flood_glass_drops": "حباب‌های آب",
     "flood_rubber_duck": "اردک پلاستیکی",
-    "weather_audio_duck": "صدای اردک"
+    "weather_audio_duck": "صدای اردک",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1341,7 +1380,7 @@
     "flood_enabled": "גשם והצפה",
     "flood_shake": "לנער כדי לשפוך מים",
     "flood_flip": "להפוך כדי לנקז מים",
-    "flood_refraction": "שבירת אור במים (ניסיוני)",
+    "flood_refraction": "שבירת אור במים",
     "weather_effects": "אפקטי מזג אוויר",
     "effects_title": "אפקטים",
     "effects_common": "הגדרות כלליות",
@@ -1375,7 +1414,10 @@
     "flood_action_toggle_rain": "הפעלת / כיבוי גשם",
     "flood_glass_drops": "בועות במים",
     "flood_rubber_duck": "ברווז גומי",
-    "weather_audio_duck": "צלילי הברווז"
+    "weather_audio_duck": "צלילי הברווז",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1463,7 +1505,10 @@
     "flood_action_toggle_rain": "雨の切り替え",
     "flood_glass_drops": "水中の気泡",
     "flood_rubber_duck": "ゴムのアヒル",
-    "weather_audio_duck": "アヒルの音"
+    "weather_audio_duck": "アヒルの音",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1551,7 +1596,10 @@
     "flood_action_toggle_rain": "切换降雨",
     "flood_glass_drops": "水中气泡",
     "flood_rubber_duck": "橡皮小鸭",
-    "weather_audio_duck": "小鸭音效"
+    "weather_audio_duck": "小鸭音效",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1639,7 +1687,10 @@
     "flood_action_toggle_rain": "切換降雨",
     "flood_glass_drops": "水中氣泡",
     "flood_rubber_duck": "橡皮小鴨",
-    "weather_audio_duck": "小鴨音效"
+    "weather_audio_duck": "小鴨音效",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1693,7 +1744,7 @@
     "flood_enabled": "Deszcz i zalanie",
     "flood_shake": "Potrząśnij, aby wylać wodę",
     "flood_flip": "Odwróć, aby spuścić wodę",
-    "flood_refraction": "Załamanie światła w wodzie (eksperymentalne)",
+    "flood_refraction": "Załamanie światła w wodzie",
     "weather_effects": "Efekty pogodowe",
     "effects_title": "Efekty",
     "effects_common": "Ustawienia ogólne",
@@ -1727,7 +1778,10 @@
     "flood_action_toggle_rain": "Włącz / wyłącz deszcz",
     "flood_glass_drops": "Bąbelki w wodzie",
     "flood_rubber_duck": "Gumowa kaczuszka",
-    "weather_audio_duck": "Dźwięki kaczuszki"
+    "weather_audio_duck": "Dźwięki kaczuszki",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1781,7 +1835,7 @@
     "flood_enabled": "Hujan dan banjir",
     "flood_shake": "Goyang untuk menumpahkan air",
     "flood_flip": "Balik untuk menguras air",
-    "flood_refraction": "Pembiasan air (eksperimental)",
+    "flood_refraction": "Pembiasan air",
     "weather_effects": "Efek cuaca",
     "effects_title": "Efek",
     "effects_common": "Pengaturan umum",
@@ -1815,7 +1869,10 @@
     "flood_action_toggle_rain": "Aktifkan / nonaktifkan hujan",
     "flood_glass_drops": "Gelembung dalam air",
     "flood_rubber_duck": "Bebek karet",
-    "weather_audio_duck": "Suara bebek"
+    "weather_audio_duck": "Suara bebek",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1869,7 +1926,7 @@
     "flood_enabled": "Hujan dan banjir",
     "flood_shake": "Goncang untuk menumpahkan air",
     "flood_flip": "Terbalikkan untuk mengalirkan air",
-    "flood_refraction": "Pembiasan air (eksperimen)",
+    "flood_refraction": "Pembiasan air",
     "weather_effects": "Kesan cuaca",
     "effects_title": "Kesan",
     "effects_common": "Tetapan umum",
@@ -1903,7 +1960,10 @@
     "flood_action_toggle_rain": "Hidupkan / matikan hujan",
     "flood_glass_drops": "Gelembung dalam air",
     "flood_rubber_duck": "Itik getah",
-    "weather_audio_duck": "Bunyi itik"
+    "weather_audio_duck": "Bunyi itik",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -1957,7 +2017,7 @@
     "flood_enabled": "Mưa và ngập nước",
     "flood_shake": "Lắc để đổ nước",
     "flood_flip": "Lật ngược để xả nước",
-    "flood_refraction": "Khúc xạ nước (thử nghiệm)",
+    "flood_refraction": "Khúc xạ nước",
     "weather_effects": "Hiệu ứng thời tiết",
     "effects_title": "Hiệu ứng",
     "effects_common": "Cài đặt chung",
@@ -1991,7 +2051,10 @@
     "flood_action_toggle_rain": "Bật / tắt mưa",
     "flood_glass_drops": "Bọt khí trong nước",
     "flood_rubber_duck": "Vịt cao su",
-    "weather_audio_duck": "Âm thanh vịt"
+    "weather_audio_duck": "Âm thanh vịt",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -2045,7 +2108,7 @@
     "flood_enabled": "Sade ja tulva",
     "flood_shake": "Ravista veden poistamiseksi",
     "flood_flip": "Käännä ylösalaisin tyhjentääksesi veden",
-    "flood_refraction": "Veden taittuminen (kokeellinen)",
+    "flood_refraction": "Veden taittuminen",
     "weather_effects": "Säätehosteet",
     "effects_title": "Tehosteet",
     "effects_common": "Yleiset asetukset",
@@ -2079,7 +2142,10 @@
     "flood_action_toggle_rain": "Sade päälle / pois",
     "flood_glass_drops": "Ilmakuplat vedessä",
     "flood_rubber_duck": "Kumiankka",
-    "weather_audio_duck": "Ankan äänet"
+    "weather_audio_duck": "Ankan äänet",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -2133,7 +2199,7 @@
     "flood_enabled": "Regn och översvämning",
     "flood_shake": "Skaka för att hälla ut vatten",
     "flood_flip": "Vänd upp och ner för att tömma vatten",
-    "flood_refraction": "Ljusbrytning i vatten (experimentell)",
+    "flood_refraction": "Ljusbrytning i vatten",
     "weather_effects": "Vädereffekter",
     "effects_title": "Effekter",
     "effects_common": "Allmänna inställningar",
@@ -2167,7 +2233,10 @@
     "flood_action_toggle_rain": "Regn på / av",
     "flood_glass_drops": "Luftbubblor i vattnet",
     "flood_rubber_duck": "Gummianka",
-    "weather_audio_duck": "Ankljud"
+    "weather_audio_duck": "Ankljud",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -2221,7 +2290,7 @@
     "flood_enabled": "Déšť a zaplavení",
     "flood_shake": "Vytřepat vodu",
     "flood_flip": "Otočit vzhůru nohama a vypustit vodu",
-    "flood_refraction": "Lom světla ve vodě (experimentální)",
+    "flood_refraction": "Lom světla ve vodě",
     "weather_effects": "Efekty počasí",
     "effects_title": "Efekty",
     "effects_common": "Obecná nastavení",
@@ -2255,7 +2324,10 @@
     "flood_action_toggle_rain": "Zapnout / vypnout déšť",
     "flood_glass_drops": "Bublinky ve vodě",
     "flood_rubber_duck": "Gumová kachnička",
-    "weather_audio_duck": "Zvuky kachničky"
+    "weather_audio_duck": "Zvuky kachničky",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -2309,7 +2381,7 @@
     "flood_enabled": "Ploaie și inundație",
     "flood_shake": "Scutură pentru a vărsa apa",
     "flood_flip": "Întoarce pentru a scurge apa",
-    "flood_refraction": "Refracția apei (experimental)",
+    "flood_refraction": "Refracția apei",
     "weather_effects": "Efecte meteo",
     "effects_title": "Efecte",
     "effects_common": "Setări generale",
@@ -2343,7 +2415,10 @@
     "flood_action_toggle_rain": "Pornește / oprește ploaia",
     "flood_glass_drops": "Bule în apă",
     "flood_rubber_duck": "Rățușcă de cauciuc",
-    "weather_audio_duck": "Sunetele rățuștei"
+    "weather_audio_duck": "Sunetele rățuștei",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -2397,7 +2472,7 @@
     "flood_enabled": "Yomg‘ir va suv bosishi",
     "flood_shake": "Suvni silkitib to‘kish",
     "flood_flip": "Ag‘darib suvni to‘kish",
-    "flood_refraction": "Suvda yorug‘lik sinishi (tajribaviy)",
+    "flood_refraction": "Suvda yorug‘lik sinishi",
     "weather_effects": "Ob-havo effektlari",
     "effects_title": "Effektlar",
     "effects_common": "Umumiy sozlamalar",
@@ -2431,7 +2506,10 @@
     "flood_action_toggle_rain": "Yomg‘irni yoqish / o‘chirish",
     "flood_glass_drops": "Suvdagi pufakchalar",
     "flood_rubber_duck": "Rezina o‘rdakcha",
-    "weather_audio_duck": "O‘rdakcha tovushlari"
+    "weather_audio_duck": "O‘rdakcha tovushlari",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -2485,7 +2563,7 @@
     "flood_enabled": "Жаңбыр және су басу",
     "flood_shake": "Суды сілкіп төгу",
     "flood_flip": "Төңкеріп суды төгу",
-    "flood_refraction": "Судағы жарықтың сынуы (эксперименттік)",
+    "flood_refraction": "Судағы жарықтың сынуы",
     "weather_effects": "Ауа райы әсерлері",
     "effects_title": "Әсерлер",
     "effects_common": "Жалпы баптаулар",
@@ -2519,7 +2597,10 @@
     "flood_action_toggle_rain": "Жаңбырды қосу / өшіру",
     "flood_glass_drops": "Судағы көпіршіктер",
     "flood_rubber_duck": "Резеңке үйрек",
-    "weather_audio_duck": "Үйрек дыбыстары"
+    "weather_audio_duck": "Үйрек дыбыстары",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2573,7 +2654,7 @@
     "flood_enabled": "Дождж і затапленне",
     "flood_shake": "Вытрасваць ваду",
     "flood_flip": "Зліваць ваду пры пераварочванні",
-    "flood_refraction": "Праламленне вады (эксперыментальна)",
+    "flood_refraction": "Праламленне вады",
     "weather_effects": "Эфекты надвор'я",
     "effects_title": "Эфекты",
     "effects_common": "Агульныя налады",
@@ -2607,7 +2688,10 @@
     "flood_action_toggle_rain": "Укл. / выкл. дождж",
     "flood_glass_drops": "Бурбалкі ў вадзе",
     "flood_rubber_duck": "Гумавая качачка",
-    "weather_audio_duck": "Гукі качачкі"
+    "weather_audio_duck": "Гукі качачкі",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2661,7 +2745,7 @@
     "flood_enabled": "Pluja i inundació",
     "flood_shake": "Sacseja per vessar aigua",
     "flood_flip": "Gira per buidar l’aigua",
-    "flood_refraction": "Refracció de l’aigua (experimental)",
+    "flood_refraction": "Refracció de l’aigua",
     "weather_effects": "Efectes meteorològics",
     "effects_title": "Efectes",
     "effects_common": "Configuració general",
@@ -2695,7 +2779,10 @@
     "flood_action_toggle_rain": "Activa / desactiva la pluja",
     "flood_glass_drops": "Bombolles a l’aigua",
     "flood_rubber_duck": "Aneguet de goma",
-    "weather_audio_duck": "Sons de l'aneguet"
+    "weather_audio_duck": "Sons de l'aneguet",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -2749,7 +2836,7 @@
     "flood_enabled": "Kiša i poplava",
     "flood_shake": "Protresi za izlijevanje vode",
     "flood_flip": "Okreni za ispuštanje vode",
-    "flood_refraction": "Lom svjetlosti u vodi (eksperimentalno)",
+    "flood_refraction": "Lom svjetlosti u vodi",
     "weather_effects": "Vremenski efekti",
     "effects_title": "Efekti",
     "effects_common": "Opće postavke",
@@ -2783,7 +2870,10 @@
     "flood_action_toggle_rain": "Uključi / isključi kišu",
     "flood_glass_drops": "Mjehurići u vodi",
     "flood_rubber_duck": "Gumena patkica",
-    "weather_audio_duck": "Zvukovi patkice"
+    "weather_audio_duck": "Zvukovi patkice",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -2837,7 +2927,7 @@
     "flood_enabled": "Ulan at pagbaha",
     "flood_shake": "Ialog para matapon ang tubig",
     "flood_flip": "Baligtarin para maubos ang tubig",
-    "flood_refraction": "Repraksiyon ng tubig (eksperimental)",
+    "flood_refraction": "Repraksiyon ng tubig",
     "weather_effects": "Mga epekto ng panahon",
     "effects_title": "Mga epekto",
     "effects_common": "Pangkalahatang mga setting",
@@ -2871,7 +2961,10 @@
     "flood_action_toggle_rain": "I-on / i-off ang ulan",
     "flood_glass_drops": "Mga bula sa tubig",
     "flood_rubber_duck": "Gomang pato",
-    "weather_audio_duck": "Tunog ng pato"
+    "weather_audio_duck": "Tunog ng pato",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -2921,7 +3014,7 @@
     "snow_posts": "Hó a csatornabejegyzéseken",
     "snow_messages": "Hó a csevegőüzeneteken",
     "snow_fall_over_messages": "Hópelyhek az üzenetek és bejegyzések fölött",
-    "flood_refraction": "Fénytörés a vízben (kísérleti)",
+    "flood_refraction": "Fénytörés a vízben",
     "weather_effects": "Időjárási effektek",
     "effects_title": "Effektek",
     "effects_common": "Általános beállítások",
@@ -2955,7 +3048,10 @@
     "flood_action_toggle_rain": "Eső be / ki",
     "flood_glass_drops": "Buborékok a vízben",
     "flood_rubber_duck": "Gumikacsa",
-    "weather_audio_duck": "Kacsahangok"
+    "weather_audio_duck": "Kacsahangok",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -3005,7 +3101,7 @@
     "snow_posts": "Sneachta ar phoist chainéil",
     "snow_messages": "Sneachta ar theachtaireachtaí comhrá",
     "snow_fall_over_messages": "Calóga sneachta os cionn teachtaireachtaí agus postálacha",
-    "flood_refraction": "Athraonadh uisce (turgnamhach)",
+    "flood_refraction": "Athraonadh uisce",
     "weather_effects": "Maisíochtaí aimsire",
     "effects_title": "Maisíochtaí",
     "effects_common": "Socruithe ginearálta",
@@ -3039,7 +3135,10 @@
     "flood_action_toggle_rain": "Báisteach ar / as",
     "flood_glass_drops": "Boilgeoga san uisce",
     "flood_rubber_duck": "Lacha rubair",
-    "weather_audio_duck": "Fuaimeanna na lachan"
+    "weather_audio_duck": "Fuaimeanna na lachan",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -3089,7 +3188,7 @@
     "snow_posts": "Snø på kanalinnlegg",
     "snow_messages": "Snø på chatmeldinger",
     "snow_fall_over_messages": "Snøfnugg over meldinger og innlegg",
-    "flood_refraction": "Lysbrytning i vann (eksperimentell)",
+    "flood_refraction": "Lysbrytning i vann",
     "weather_effects": "Væreffekter",
     "effects_title": "Effekter",
     "effects_common": "Generelle innstillinger",
@@ -3123,7 +3222,10 @@
     "flood_action_toggle_rain": "Regn av / på",
     "flood_glass_drops": "Luftbobler i vannet",
     "flood_rubber_duck": "Gummiand",
-    "weather_audio_duck": "Andelyder"
+    "weather_audio_duck": "Andelyder",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -3173,7 +3275,7 @@
     "snow_posts": "Снег на објавама канала",
     "snow_messages": "Снег на порукама у чету",
     "snow_fall_over_messages": "Пахуље преко порука и објава",
-    "flood_refraction": "Преламање светлости у води (експериментално)",
+    "flood_refraction": "Преламање светлости у води",
     "weather_effects": "Временски ефекти",
     "effects_title": "Ефекти",
     "effects_common": "Општа подешавања",
@@ -3207,7 +3309,10 @@
     "flood_action_toggle_rain": "Укључи / искључи кишу",
     "flood_glass_drops": "Мехурићи у води",
     "flood_rubber_duck": "Гумена паткица",
-    "weather_audio_duck": "Звуци паткице"
+    "weather_audio_duck": "Звуци паткице",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -3257,7 +3362,7 @@
     "snow_posts": "Sneh na príspevkoch kanálov",
     "snow_messages": "Sneh na správach v chate",
     "snow_fall_over_messages": "Snehové vločky cez správy a príspevky",
-    "flood_refraction": "Lom svetla vo vode (experimentálne)",
+    "flood_refraction": "Lom svetla vo vode",
     "weather_effects": "Efekty počasia",
     "effects_title": "Efekty",
     "effects_common": "Všeobecné nastavenia",
@@ -3291,7 +3396,10 @@
     "flood_action_toggle_rain": "Zapnúť / vypnúť dážď",
     "flood_glass_drops": "Bublinky vo vode",
     "flood_rubber_duck": "Gumová kačička",
-    "weather_audio_duck": "Zvuky kačičky"
+    "weather_audio_duck": "Zvuky kačičky",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -3341,7 +3449,7 @@
     "snow_posts": "சேனல் பதிவுகளில் பனி",
     "snow_messages": "அரட்டை செய்திகளில் பனி",
     "snow_fall_over_messages": "செய்திகள் மற்றும் பதிவுகளின் மேல் பனித்துளிகள்",
-    "flood_refraction": "நீரில் ஒளிவிலகல் (சோதனை)",
+    "flood_refraction": "நீரில் ஒளிவிலகல்",
     "weather_effects": "வானிலை விளைவுகள்",
     "effects_title": "விளைவுகள்",
     "effects_common": "பொது அமைப்புகள்",
@@ -3375,6 +3483,9 @@
     "flood_action_toggle_rain": "மழையை இயக்கு / நிறுத்து",
     "flood_glass_drops": "நீரில் குமிழ்கள்",
     "flood_rubber_duck": "ரப்பர் வாத்து",
-    "weather_audio_duck": "வாத்து ஒலிகள்"
+    "weather_audio_duck": "வாத்து ஒலிகள்",
+    "fog_shake_time": "Fog-free time after shaking",
+    "weather_haptic_fog": "Fog clearing vibration",
+    "snow_action_toggle": "Toggle snowfall"
   }
 }

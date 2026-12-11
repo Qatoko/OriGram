@@ -33,7 +33,8 @@ public final class OriGramFogEngine {
     private static int[] pixels;
     private static float[] cleared, nextField, flowX, flowY, noise;
     private static Bitmap bitmap;
-    private static long lastFrame, lastTouchTime;
+    private static long lastFrame, lastTouchTime, shakeUntil;
+    private static int shakeSeconds = 5;
     private static float time, driftX, driftY, offsetX, offsetY, lastX, lastY;
     private static float impulseX, impulseY, tiltX, tiltY = 1f;
     private static boolean tiltReady;
@@ -46,7 +47,8 @@ public final class OriGramFogEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < options.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
-        options[1] = options[4] = true;
+        options[1] = options[2] = options[3] = options[4] = true;
+        shakeSeconds = Math.max(1, Math.min(30, p.getInt("shake_seconds", 5)));
         for (int i = 0; i < values.length; i++) values[i] = Math.max(0, Math.min(100, p.getInt(VALUE_KEYS[i], values[i])));
         style = Math.max(0, Math.min(2, p.getInt("style", 0)));
         loaded = true;
@@ -55,15 +57,25 @@ public final class OriGramFogEngine {
     public static boolean getOption(int i) { load(); return options[i]; }
     public static void setOption(int i, boolean v) {
         load();
-        if (i == 1 || i == 4) return;
+        if (i != 0) return;
         options[i] = v;
         prefs().edit().putBoolean(KEYS[i], v).apply();
         if (i == 0) {
             pause();
-            if (!v) resetFlow();
+            if (!v) { resetFlow(); shakeUntil = 0L; }
         }
         if (i == 1 && !v) { resetFlow(); touching = false; OriGramWeatherAudio.fogMotion(0f); }
         dirty = true;
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
+    public static int getShakeSeconds() { load(); return shakeSeconds; }
+    public static void setShakeSeconds(int seconds) { load(); shakeSeconds = Math.max(1, Math.min(30, seconds)); prefs().edit().putInt("shake_seconds", shakeSeconds).apply(); }
+    static void shake(float force) {
+        if (!enabled()) return;
+        shakeUntil = SystemClock.uptimeMillis() + shakeSeconds * 1000L;
+        resetFlow(); touching = false; dirty = true;
+        OriGramWeatherAudio.fogMotion(0f);
+        if (OriGramWeatherAudio.getOption("weather_haptic_fog")) OriGramWeatherHaptics.fog(force / 20f);
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getValue(int i) { load(); return values[i]; }
@@ -197,7 +209,7 @@ public final class OriGramFogEngine {
         return removed;
     }
     static void touch(View host, MotionEvent event) {
-        if (!enabled() || !options[1] || bitmap == null || !host.isShown()) return;
+        if (!enabled() || SystemClock.uptimeMillis() < shakeUntil || !options[1] || bitmap == null || !host.isShown()) return;
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
             touching = false; OriGramWeatherAudio.fogMotion(0f); return;
@@ -258,7 +270,7 @@ public final class OriGramFogEngine {
         advanceField(dt);
         offsetX *= Math.max(0f, 1f - dt * 2f);
         offsetY *= Math.max(0f, 1f - dt * 2f);
-        float density = values[0] / 100f;
+        float density = values[0] / 100f * clamp((now - shakeUntil) / 650f, 0f, 1f);
         float bank = options[4] ? Math.max(0f, (float) Math.sin(time * .27f) - .65f) * .55f : 0f;
         int tint = style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
         for (int y = 0; y < h; y++) {

@@ -88,6 +88,10 @@ final class OriGramWeatherHaptics {
                 new long[]{0L, 10L, 25L, 12L}, 2);
     }
 
+    static void fog(float force) {
+        pulse(new long[]{12L, 15L, 26L}, new int[]{amplitude(65f,force),0,amplitude(35f,force)}, new long[]{0L,12L,15L,20L}, 2);
+    }
+
     static void ice(float force) {
         long now = SystemClock.uptimeMillis();
         if (now - lastIce < 85L) return;

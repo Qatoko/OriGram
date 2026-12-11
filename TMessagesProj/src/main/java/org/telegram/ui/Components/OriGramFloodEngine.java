@@ -33,7 +33,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static int rainIntensity = 100;
     private int activeDropCount;
     // Small fixed pool shared by all weather hosts; no per-frame objects.
-    static final int GLASS_COUNT = 12;
+    static final int GLASS_COUNT = 24;
     private final float[] glassX = new float[GLASS_COUNT], glassY = new float[GLASS_COUNT];
     private final float[] glassR = new float[GLASS_COUNT], glassV = new float[GLASS_COUNT], glassAge = new float[GLASS_COUNT];
     private final float[] glassLenses = new float[GLASS_COUNT * 4];
@@ -396,6 +396,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5 || i == 6 || i == 7);
+        options[6] = true;
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
         maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
@@ -629,6 +630,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
     public static void setOption(int i, boolean value) {
         load();
+        if (i == 6) return;
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 6 && !value) INSTANCE.clearGlass();
@@ -904,7 +906,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         float density = Math.max(1f, AndroidUtilities.density);
         float activity = Math.min(1f, (rainVisible() ? .35f : .07f) + agitation * .65f
                 + Math.abs(angleVelocity) * .10f);
-        glassCredit = Math.min(1.5f, glassCredit + dt * (1f + activity * 4f));
+        glassCredit = Math.min(3f, glassCredit + dt * (3f + activity * 8f));
         for (int i = 0; i < GLASS_COUNT && glassCredit >= 1f; i++) {
             if (glassR[i] > 0f) continue;
             for (int attempt = 0; attempt < 8; attempt++) {

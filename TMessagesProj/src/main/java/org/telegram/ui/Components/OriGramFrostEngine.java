@@ -55,7 +55,7 @@ public final class OriGramFrostEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
-        options[1] = true;
+        options[1] = options[2] = true;
         duration = Math.max(15, Math.min(180, p.getInt("duration", 90)));
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
         wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
@@ -66,7 +66,7 @@ public final class OriGramFrostEngine {
     public static boolean getOption(int i) { load(); return options[i]; }
     public static void setOption(int i, boolean value) {
         load();
-        if (i == 1 || options[i] == value) return;
+        if (i != 0 || options[i] == value) return;
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 0) reset();

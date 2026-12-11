@@ -343,7 +343,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         preview.setTranslationY(y * (1f - p) + oriGramPreviewDragOffset * p);
         preview.setScaleX(p + (1f - p) * oriGramPreviewAnchor.width() / preview.getWidth());
         preview.setScaleY(p + (1f - p) * oriGramPreviewAnchor.height() / preview.getHeight());
-        preview.setAlpha(Math.min(1f, p * 7f));
+        preview.setAlpha(p <= 0f ? 0f : Math.min(1f, p * 3f));
     }
 
     private boolean previewBounds() {

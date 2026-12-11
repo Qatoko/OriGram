@@ -217,9 +217,9 @@ public final class OriGramWeatherAudio {
         if (depth == c.eqDepth) return;
         c.eqDepth = depth;
         if (depth == 0) {
-            if (c.eqEnabled && c.equalizer != null) {
-                try { c.equalizer.setEnabled(false); } catch (RuntimeException ignored) { releaseEqualizer(c); }
-                c.eqEnabled = false;
+            if (c.eqEnabled && c.equalizer != null && c.bandCut != null) {
+                try { for (short i = 0; i < c.bandCut.length; i++) c.equalizer.setBandLevel(i, (short) 0); }
+                catch (RuntimeException ignored) { releaseEqualizer(c); }
             }
             return;
         }
@@ -589,7 +589,7 @@ public final class OriGramWeatherAudio {
     private static void tickMotion(MotionLayer layer, long now, float dt) {
         if (layer.clip == null) return;
         boolean wipe = layer == fogMotion || layer == frostMotion;
-        if (now - layer.updated > (wipe ? 100L : 400L) || !getOption(layer.key)
+        if (now - layer.updated > (wipe ? 240L : 400L) || !getOption(layer.key)
                 || (layer == fogMotion && !OriGramFogEngine.enabled())
                 || (layer == frostMotion && !OriGramFrostEngine.enabled())) layer.target = 0f;
         boolean water=layer==waterMotion, leaves=layer==leafMotion;
@@ -608,7 +608,7 @@ public final class OriGramWeatherAudio {
         if(Math.abs(effective-layer.gain)<.0008f)layer.gain=effective;
         if (desired == 0f && layer.gain <= .0008f) {
             if (layer.quietSince == 0L) layer.quietSince = now;
-            if (leaves && clip.loopPlaying && layer.keepWarm && now - layer.quietSince < 1200L) gain(clip,0f);
+            if (clip.loopPlaying && layer.keepWarm && now - layer.quietSince < (wipe ? 1800L : 1200L)) gain(clip,0f);
             else syncLoop(clip,0f);
             if (!layer.keepWarm && now - layer.quietSince >= (water ? 1800L : 900L)) release(layer.clip);
         } else {
@@ -743,7 +743,7 @@ public final class OriGramWeatherAudio {
             long now = SystemClock.uptimeMillis();
             float dt = lastTick == 0L ? .02f : Math.min(.05f, (now - lastTick) / 1000f);
             lastTick = now;
-            if (now - lastRain > 750L) targetRain = 0f;
+            if (now - lastRain > 1500L) targetRain = 0f;
             float desiredDepth = combinedDepth(now - lastWater <= 500L ? targetDepth : 0f);
             audioDepth += (desiredDepth - audioDepth) * (1f - (float) Math.pow(.72f, dt / .1f));
             if (Math.abs(desiredDepth - audioDepth) < .005f) audioDepth = desiredDepth;
@@ -759,7 +759,8 @@ public final class OriGramWeatherAudio {
                     rainGain += (effectiveTarget-rainGain)*(1f-(float)Math.exp(-dt*(effectiveTarget>rainGain?3.5f:2.6f)));
                     if(Math.abs(effectiveTarget-rainGain)<.0008f)rainGain=effectiveTarget;
                     // Do not pause a decoder while its muted startup is in progress.
-                    if (targetRain <= .0008f || effectiveTarget > .0008f) syncLoop(rain,rainGain);
+                    if (keepRainWarm && rain.loopPlaying && rainGain <= .0008f && targetRain <= .0008f) gain(rain,0f);
+                    else if (targetRain <= .0008f || effectiveTarget > .0008f) syncLoop(rain,rainGain);
                     if (!keepRainWarm && targetRain <= 0f && rainGain <= .0008f) release(rain);
                 }
             }

@@ -51,6 +51,7 @@ public final class OriGramLeafEngine {
         SharedPreferences p = prefs();
         for (int i=0;i<options.length;i++) options[i]=p.getBoolean(KEYS[i],options[i]);
         for (int i=0;i<values.length;i++) values[i]=Math.max(0,Math.min(100,p.getInt(VALUE_KEYS[i],values[i])));
+        options[2] = true;
         types=p.getInt("types",7)&63; if(types==0)types=1;
         palette=Math.max(0,Math.min(3,p.getInt("palette",0)));
         loaded=true;
@@ -58,7 +59,7 @@ public final class OriGramLeafEngine {
     public static boolean enabled(){return getOption(0);}
     public static boolean getOption(int i){load();return options[i];}
     public static void setOption(int i,boolean value){
-        load(); options[i]=value; prefs().edit().putBoolean(KEYS[i],value).apply();
+        load(); if (i == 2) return; options[i]=value; prefs().edit().putBoolean(KEYS[i],value).apply();
         if(i==0){count=0;spawnCredit=0;pause();}
         if(i==1&&!value) for(int j=0;j<count;j++) leaves[j].rest=false;
         if(i==4&&!value){tiltX=0;tiltY=1;}

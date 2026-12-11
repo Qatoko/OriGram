@@ -298,11 +298,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private RectF effectsPreviewBounds() {
-        if (listView == null || !listView.isAttachedToWindow() || listView.isLayoutRequested()) return null;
+        if (listView == null || !listView.isAttachedToWindow()) return null;
         RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(0);
         if (holder == null || !(holder.itemView instanceof LinearLayout)) return null;
         View card = ((LinearLayout) holder.itemView).getChildAt(1);
-        if (card == null || !card.isLaidOut() || card.getWidth() == 0 || card.getHeight() == 0) return null;
+        if (card == null || card.getWidth() == 0 || card.getHeight() == 0) return null;
         int[] location = new int[2];
         card.getLocationOnScreen(location);
         return new RectF(location[0], location[1], location[0] + card.getWidth(), location[1] + card.getHeight());
@@ -320,8 +320,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
             @Override protected void appendOpenAnimator(boolean opening, ArrayList<Animator> animators) {
                 super.appendOpenAnimator(opening, animators);
-                if (anchor == null) return;
-                beginOriGramPreviewMorph(anchor, opening);
+                RectF start = opening ? anchor : effectsPreviewBounds();
+                if (start == null) start = anchor;
+                if (start == null) return;
+                beginOriGramPreviewMorph(start, opening);
                 ValueAnimator morph = ValueAnimator.ofFloat(opening ? 0f : 1f, opening ? 1f : 0f);
                 morph.addUpdateListener(animation -> {
                     RectF destination = opening ? anchor : effectsPreviewBounds();
@@ -910,13 +912,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         section(context, panel, "effects_display");
         addSelector(context, panel, "fog_style", new String[]{text("fog_neutral"), text("fog_cold"), text("fog_warm")},
                 OriGramFogEngine::getStyle, OriGramFogEngine::setStyle);
-        LinearLayout layers = pair(context, panel);
-        addMessageLayerToggle(context, layers, OriGramSnowEngine.FOG);
-        addFogToggle(context, layers, "weather_over_media", 3);
         section(context, panel, "effects_interaction");
-        addFogToggle(context, panel, "fog_scroll", 2);
-        section(context, panel, "sounds");
-        addWeatherAudioToggle(context, panel, "weather_audio_fog");
+        OriGramCapsuleSlider shake = new OriGramCapsuleSlider(context, getResourceProvider(), text("fog_shake_time"),
+                v -> v + " s", OriGramFogEngine::setShakeSeconds, true, true);
+        shake.setTag("fog_shake_time"); shake.setState(1, 30, OriGramFogEngine.getShakeSeconds());
+        LinearLayout.LayoutParams shakeParams = new LinearLayout.LayoutParams(-1, -2);
+        shakeParams.topMargin = dp(6); panel.addView(shake, shakeParams);
+        section(context, panel, "effects_feedback");
+        LinearLayout feedback = pair(context, panel);
+        addWeatherAudioToggle(context, feedback, "weather_audio_fog");
+        addWeatherAudioToggle(context, feedback, "weather_haptic_fog");
     }
 
     private void addFogToggle(Context context, LinearLayout panel, String label, int option) {
@@ -962,9 +967,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         addLeafToggle(context, panel, "leaf_accumulate", 1);
         section(context, panel, "effects_interaction");
-        LinearLayout interaction = pair(context, panel);
-        addLeafToggle(context, interaction, "leaf_interact", 2);
-        addLeafToggle(context, interaction, "leaf_motion", 4);
+        addLeafToggle(context, panel, "leaf_motion", 4);
         section(context, panel, "effects_feedback");
         LinearLayout feedback = pair(context, panel);
         addWeatherAudioToggle(context, feedback, "weather_audio_leaves");
@@ -984,9 +987,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void buildFrostPanel(Context context, LinearLayout panel) {
-        TextView hint = centered(context, text("frost_hint"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
-        hint.setPadding(dp(8), dp(4), dp(8), dp(10));
-        panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
         String[] keys = {"weather_frost", "frost_break", "weather_over_media"};
         OriGramToggleButton[] cells = new OriGramToggleButton[keys.length];
         for (int i = 0; i < keys.length; i++) {
@@ -1003,10 +1003,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             cells[i] = button;
         }
         placeToggle(panel, cells[0]);
-        section(context, panel, "effects_display");
-        LinearLayout layers = pair(context, panel);
-        addMessageLayerToggle(context, layers, OriGramSnowEngine.FROST);
-        placeToggle(layers, cells[2]);
         section(context, panel, "effects_physics");
         OriGramCapsuleSlider duration = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_duration"),
                 v -> (v * 15) + " s", v -> OriGramFrostEngine.setDuration(v * 15), true, true);
@@ -1042,9 +1038,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void buildStormPanel(Context context, LinearLayout panel) {
-        TextView warning = centered(context, text("storm_warning"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
-        warning.setPadding(dp(8), dp(4), dp(8), dp(10));
-        panel.addView(warning, new LinearLayout.LayoutParams(-1, -2));
         String[] keys = {"weather_storm", "storm_bolts", "storm_ambient", "weather_over_media"};
         OriGramToggleButton[] cells = new OriGramToggleButton[keys.length];
         for (int i = 0; i < keys.length; i++) {
@@ -1062,12 +1055,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         placeToggle(panel, cells[0]);
         section(context, panel, "effects_display");
-        LinearLayout visuals = pair(context, panel);
-        placeToggle(visuals, cells[1]);
-        placeToggle(visuals, cells[2]);
-        LinearLayout layers = pair(context, panel);
-        addMessageLayerToggle(context, layers, OriGramSnowEngine.STORM);
-        placeToggle(layers, cells[3]);
+        placeToggle(panel, cells[2]);
         section(context, panel, "effects_physics");
         addSelector(context, panel, "storm_frequency",
                 new String[]{text("storm_rare"), text("storm_normal"), text("storm_frequent"), text("storm_dynamic")},
@@ -1105,10 +1093,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 else OriGramSnowEngine.setOption(option, checked);
                 cell.setChecked(checked);
                 if (rain ? option == 0 : option == 1) refreshEffectTabs();
-                if (!rain && option == 1) {
-                    for (OriGramCapsuleSlider slider : sliders) if (slider != null) slider.setEnabled(checked);
-                    if (snowIntensity[0] != null) snowIntensity[0].setEnabled(checked);
-                }
             });
             cells[i] = cell;
         }
@@ -1118,9 +1102,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             LinearLayout layers = pair(context, panel);
             addMessageLayerToggle(context, layers, OriGramSnowEngine.RAIN);
             placeToggle(layers, cells[5]);
-            LinearLayout details = pair(context, panel);
-            placeToggle(details, cells[2]);
-            placeToggle(details, cells[3]);
+            placeToggle(panel, cells[3]);
             placeToggle(panel, cells[4]);
             section(context, panel, "effects_physics");
             placeToggle(panel, cells[1]);
@@ -1181,7 +1163,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     v -> (v * 10) + "%", v -> OriGramSnowEngine.setIntensity(v * 10), true, true);
             snowIntensity[0].setTag("snow_intensity");
             snowIntensity[0].setState(1, 30, OriGramSnowEngine.getIntensity() / 10);
-            snowIntensity[0].setEnabled(OriGramSnowEngine.fallEnabled());
             LinearLayout.LayoutParams intensityParams = new LinearLayout.LayoutParams(-1, -2);
             intensityParams.topMargin = dp(6);
             panel.addView(snowIntensity[0], intensityParams);
@@ -1195,14 +1176,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                         : (OriGramSnowEngine.getFallSpeed() - 25) / 25;
                 slider.setTag(keys[i]);
                 slider.setState(0, max, value);
-                slider.setEnabled(OriGramSnowEngine.fallEnabled());
                 sliders[i] = slider;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(6);
                 panel.addView(slider, lp);
             }
             section(context, panel, "effects_interaction");
-            placeToggle(panel, cells[5]);
+            addSelector(context, panel, "flood_shake_action",
+                    new String[]{text("flood_action_none"), text("snow_shake_caps"), text("snow_action_toggle")},
+                    OriGramSnowEngine::getShakeAction, OriGramSnowEngine::setShakeAction);
             section(context, panel, "effects_feedback");
             LinearLayout feedback = pair(context, panel);
             addWeatherAudioToggle(context, feedback, "weather_audio_snow");
@@ -1244,6 +1226,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     OriGramSnowEngine.setOption(i+1,i==4||i==6); return;
                 }
                 switch(key) {
+                    case "flood_shake_action": OriGramSnowEngine.setShakeAction(0); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(100); break;
                     case "snow_fall_speed": OriGramSnowEngine.setFallSpeed(100); break;
@@ -1294,6 +1277,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 int[] defaults={45,25,45,50};
                 for(int i=0;i<values.length;i++) if(values[i].equals(key)) { OriGramFogEngine.setValue(i,defaults[i]); return; }
                 if("fog_style".equals(key)) OriGramFogEngine.setStyle(0);
+                if("fog_shake_time".equals(key)) OriGramFogEngine.setShakeSeconds(5);
                 break;
             case COMMON:
                 if("snow_frame_rate".equals(key)) OriGramSnowEngine.setFrameRateMode(1);
@@ -1303,12 +1287,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"flood_shake_action","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
-            {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","weather_audio_fog"},
+            {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
             {"weather_audio_volume","snow_frame_rate","weather_audio_underwater"}
         };
         if (kind < 0 || kind >= keys.length) return;

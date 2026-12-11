@@ -50,6 +50,7 @@ public final class OriGramStormEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
+        options[1] = options[3] = true;
         frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 1)));
         brightness = Math.max(0, Math.min(100, p.getInt("brightness", 40)));
         loaded = true;
@@ -60,7 +61,7 @@ public final class OriGramStormEngine {
     public static boolean getOption(int option) { load(); return options[option]; }
     public static void setOption(int option, boolean enabled) {
         load();
-        if (options[option] == enabled) return;
+        if (option == 1 || option == 3 || options[option] == enabled) return;
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
         if (option == 0) pause();
