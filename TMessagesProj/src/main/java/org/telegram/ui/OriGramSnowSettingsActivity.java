@@ -30,6 +30,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramFloodEngine;
 import org.telegram.ui.Components.OriGramFrostEngine;
+import org.telegram.ui.Components.OriGramLeafEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
@@ -101,9 +102,20 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1f);
                 right.leftMargin = dp(3);
                 row.addView(weatherButton(context, 2), right);
+                LinearLayout second = new LinearLayout(context);
+                second.setOrientation(LinearLayout.HORIZONTAL);
+                second.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                second.setBackground(Theme.createRoundRectDrawable(dp(24), getThemedColor(Theme.key_windowBackgroundWhite)));
+                second.setPadding(dp(4), dp(4), dp(4), dp(4));
+                LinearLayout.LayoutParams secondParams = new LinearLayout.LayoutParams(-1, dp(82));
+                secondParams.topMargin = dp(6);
+                group.addView(second, secondParams);
                 LinearLayout.LayoutParams frost = new LinearLayout.LayoutParams(0, -1, 1f);
-                frost.leftMargin = dp(6);
-                row.addView(weatherButton(context, 3), frost);
+                frost.rightMargin = dp(3);
+                second.addView(weatherButton(context, 3), frost);
+                LinearLayout.LayoutParams leaves = new LinearLayout.LayoutParams(0, -1, 1f);
+                leaves.leftMargin = dp(3);
+                second.addView(weatherButton(context, 4), leaves);
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -126,7 +138,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         final boolean rain = kind == 1;
         final boolean storm = kind == 2;
         final boolean frost = kind == 3;
-        final String label = text(frost ? "weather_frost" : storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
+        final boolean leaves = kind == 4;
+        final String label = text(leaves ? "weather_leaves" : frost ? "weather_frost" : storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
@@ -156,7 +169,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 path.rewind();
-                if (frost) {
+                if (leaves) {
+                    path.moveTo(4, 20); path.cubicTo(5, 6, 12, 3, 21, 3);
+                    path.cubicTo(21, 14, 15, 21, 7, 17); path.moveTo(3, 22); path.lineTo(15, 10);
+                    canvas.drawPath(path, paint);
+                } else if (frost) {
                     path.moveTo(12, 2); path.lineTo(22, 8); path.lineTo(22, 16); path.lineTo(12, 22); path.lineTo(2, 16); path.lineTo(2, 8); path.close();
                     path.moveTo(12, 2); path.lineTo(10, 10); path.lineTo(15, 14); path.lineTo(12, 22);
                     path.moveTo(10, 10); path.lineTo(2, 8); path.moveTo(15, 14); path.lineTo(22, 8);
@@ -198,7 +215,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(5);
         button.addView(name, lp);
-        button.setOnClickListener(v -> { if (frost) showFrostSheet(); else if (storm) showStormSheet(); else showWeatherSheet(rain); });
+        button.setOnClickListener(v -> { if (leaves) showLeafSheet(); else if (frost) showFrostSheet(); else if (storm) showStormSheet(); else showWeatherSheet(rain); });
         return button;
     }
 
@@ -222,6 +239,76 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
         panel.addView(volume, lp);
+    }
+
+    private void showLeafSheet() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
+        panel.addView(centered(context, text("weather_leaves"), 20, true, Theme.key_dialogTextBlack),
+                new LinearLayout.LayoutParams(-1, dp(44)));
+        addLeafToggle(context, panel, "weather_leaves", 0);
+        panel.addView(centered(context, text("leaf_types"), 14, false, Theme.key_windowBackgroundWhiteGrayText4),
+                new LinearLayout.LayoutParams(-1, dp(36)));
+        String[] types = {"leaf_maple", "leaf_oak", "leaf_birch", "leaf_ginkgo", "leaf_sakura", "leaf_willow"};
+        for (int i = 0; i < types.length; i += 2) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            for (int j = i; j < i + 2; j++) {
+                final int type = j;
+                OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(types[j]));
+                button.setChecked(OriGramLeafEngine.hasType(type));
+                button.setOnClickListener(v -> {
+                    OriGramLeafEngine.toggleType(type);
+                    button.setChecked(OriGramLeafEngine.hasType(type));
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                lp.setMargins(dp(2), 0, dp(2), dp(6));
+                row.addView(button, lp);
+            }
+        }
+        String[] palettes = {"leaf_autumn", "leaf_spring", "leaf_summer", "leaf_mixed"};
+        OriGramCapsuleSlider palette = new OriGramCapsuleSlider(context, getResourceProvider(), text("leaf_palette"),
+                v -> text(palettes[v]), OriGramLeafEngine::setPalette, true, true);
+        palette.setState(0, 3, OriGramLeafEngine.getPalette());
+        panel.addView(palette, new LinearLayout.LayoutParams(-1, -2));
+        String[] labels = {"leaf_density", "leaf_wind", "leaf_size"};
+        for (int i = 0; i < labels.length; i++) {
+            final int kind = i;
+            OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(labels[i]),
+                    v -> (v * 5) + "%", v -> OriGramLeafEngine.setValue(kind, v * 5), true, true);
+            slider.setState(0, 20, OriGramLeafEngine.getValue(kind) / 5);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            panel.addView(slider, lp);
+        }
+        addLeafToggle(context, panel, "leaf_accumulate", 1);
+        addLeafToggle(context, panel, "leaf_interact", 2);
+        addLeafToggle(context, panel, "weather_in_media", 3);
+        addLeafToggle(context, panel, "leaf_motion", 4);
+        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+        builder.setCustomView(scroll);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
+    }
+
+    private void addLeafToggle(Context context, LinearLayout panel, String label, int option) {
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(label));
+        button.setChecked(OriGramLeafEngine.getOption(option));
+        button.setOnClickListener(v -> {
+            OriGramLeafEngine.setOption(option, !OriGramLeafEngine.getOption(option));
+            button.setChecked(OriGramLeafEngine.getOption(option));
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(6);
+        panel.addView(button, lp);
     }
 
     private void showFrostSheet() {

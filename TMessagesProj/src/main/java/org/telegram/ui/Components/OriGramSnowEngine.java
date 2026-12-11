@@ -144,11 +144,12 @@ public final class OriGramSnowEngine {
 
     private static void onFallFrame(long frameTimeNanos) {
         fallFramePosted = false;
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
             fallHosts.clear();
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
             OriGramFrostEngine.pause();
+            OriGramLeafEngine.pause();
             OriGramWeatherAudio.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
@@ -175,7 +176,7 @@ public final class OriGramSnowEngine {
             if (host == null || !host.isAttachedToWindow() || !host.isShown()
                     || host.getWindowVisibility() != View.VISIBLE || now - entry.getValue() > 500) {
                 it.remove();
-            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || capChanged || now - entry.getValue() >= 250L)) {
+            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || OriGramLeafEngine.enabled() || capChanged || now - entry.getValue() >= 250L)) {
                 host.invalidate();
             }
         }
@@ -186,6 +187,7 @@ public final class OriGramSnowEngine {
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
             OriGramFrostEngine.pause();
+            OriGramLeafEngine.pause();
             OriGramWeatherAudio.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
@@ -291,7 +293,7 @@ public final class OriGramSnowEngine {
     }
 
     private static boolean motionEnabled() {
-        return fallEnabled() && gestureStrength > 0 && !ApplicationLoader.mainInterfacePaused && !cameraActive();
+        return (fallEnabled() && gestureStrength > 0 || OriGramLeafEngine.enabled()) && !ApplicationLoader.mainInterfacePaused && !cameraActive();
     }
 
     private static void resetMotion() {
@@ -310,6 +312,8 @@ public final class OriGramSnowEngine {
         if ((dx == 0f && dy == 0f) || host == null || !motionEnabled()
                 || !host.isAttachedToWindow() || !host.isShown()
                 || host.getWindowVisibility() != View.VISIBLE || !host.hasWindowFocus()) return;
+        OriGramLeafEngine.scroll(dx, dy);
+        if (!fallEnabled() || gestureStrength == 0) return;
         final long now = SystemClock.uptimeMillis();
         if (now - lastMotionInput > 120) pendingX = pendingY = 0f;
         lastMotionInput = now;
@@ -507,6 +511,7 @@ public final class OriGramSnowEngine {
     }
 
     public static void onDeviceShake(float force) {
+        if (!cameraActive() && !ApplicationLoader.mainInterfacePaused) OriGramLeafEngine.shake(force);
         if (!shakeCapsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused || capCover < .08f) return;
         OriGramWeatherAudio.snow(Math.min(1f, capCover * force / 12f));
         coverAtShake = capCover;
@@ -737,7 +742,7 @@ public final class OriGramSnowEngine {
 
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled())
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled())
                 || !canDrawWeather(host, active, top, bottom)) {
             stopDrawingHost(host);
             return;
@@ -745,6 +750,7 @@ public final class OriGramSnowEngine {
         registerFallHost(host);
         if (fallEnabled()) drawSnowLayer(canvas, host, background, top, bottom, true);
         if (topWeatherSheet() == null) {
+            OriGramLeafEngine.draw(canvas, host, top, bottom);
             OriGramFloodEngine.draw(canvas, host, top, bottom);
             OriGramStormEngine.draw(canvas, host, top, bottom);
             OriGramFrostEngine.draw(canvas, host, top, bottom);
@@ -758,7 +764,7 @@ public final class OriGramSnowEngine {
             return;
         }
         registerWeatherSheet(host);
-        if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled()) {
+        if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled()) {
             stopDrawingHost(host);
             return;
         }
@@ -768,6 +774,7 @@ public final class OriGramSnowEngine {
             return;
         }
         registerFallHost(host);
+        OriGramLeafEngine.draw(canvas, host, 0, host.getHeight());
         OriGramFloodEngine.draw(canvas, host, 0, host.getHeight());
         OriGramStormEngine.draw(canvas, host, 0, host.getHeight());
         OriGramFrostEngine.draw(canvas, host, 0, host.getHeight());
@@ -779,12 +786,14 @@ public final class OriGramSnowEngine {
         final boolean rain = OriGramFloodEngine.enabled() && OriGramFloodEngine.getOption(5);
         final boolean storm = OriGramStormEngine.enabled() && OriGramStormEngine.getOption(3);
         final boolean frost = OriGramFrostEngine.enabled() && OriGramFrostEngine.getOption(2);
-        if (!canDrawWeather(host, active, 0, host.getHeight()) || (!snow && !rain && !storm && !frost)) {
+        final boolean leaves = OriGramLeafEngine.enabled() && OriGramLeafEngine.getOption(3);
+        if (!canDrawWeather(host, active, 0, host.getHeight()) || (!snow && !rain && !storm && !frost && !leaves)) {
             stopDrawingHost(host);
             return;
         }
         registerFallHost(host);
         if (snow) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
+        if (leaves) OriGramLeafEngine.draw(canvas, host, 0, host.getHeight());
         if (rain) OriGramFloodEngine.draw(canvas, host, 0, host.getHeight());
         else OriGramFloodRefraction.clearForHost(host);
         if (storm) OriGramStormEngine.draw(canvas, host, 0, host.getHeight());
