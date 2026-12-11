@@ -1899,7 +1899,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (layout == photoLayout && layout.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                         final int room = usesUnifiedMediaSheet(layout) ? getGalleryFullscreenRoom() : 0;
                         ((FrameLayout.LayoutParams) layout.getLayoutParams()).bottomMargin = -room;
-                        layout.listPaddingBottom += room;
+                        // At fullscreen the layout itself is lifted by room.
+                        // Retaining the same bottom padding would count that
+                        // lift twice and leave a blank row after the last photo.
+                        layout.listPaddingBottom += galleryFullscreenBottomPadding ? 0 : room;
+                        if (galleryFullscreenBottomPadding && !galleryFullscreenBottomControls) {
+                            layout.listPaddingBottom = Math.max(0, layout.listPaddingBottom - dp(48 + 7 + 7));
+                        }
                     }
                     layout.onPreMeasure(widthSize, heightSize - resize);
                 }
@@ -8497,6 +8503,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         - (nextAttachLayout == photoLayout ? galleryFullscreenLift(m) : 0f));
             }
         }
+        updateGalleryFullscreenBottomPadding(m);
         // The scroll thumb uses the translated grid's coordinates, not the sheet's absolute top.
         if (photoLayout != null && (currentAttachLayout == photoLayout || nextAttachLayout == photoLayout)) {
             photoLayout.updateSheetFastScroll(m);
@@ -8861,6 +8868,28 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float gallerySystemBarProgress(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
         return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(12));
+    }
+
+    private boolean galleryFullscreenBottomPadding, galleryFullscreenBottomControls;
+    private boolean galleryBottomRelayoutPosted;
+
+    private void updateGalleryFullscreenBottomPadding(AttachSheetMetrics m) {
+        final boolean owner = isFullscreenGalleryOwner();
+        final float progress = galleryFullscreenProgress(m);
+        // Switch only at either end of the morph, not on every drag frame.
+        final boolean full = owner && (progress >= .999f
+                || galleryFullscreenBottomPadding && progress > .001f);
+        final boolean controls = full && !m.bottomPanel.isEmpty();
+        if (full == galleryFullscreenBottomPadding && controls == galleryFullscreenBottomControls) return;
+        galleryFullscreenBottomPadding = full;
+        galleryFullscreenBottomControls = controls;
+        if (!galleryBottomRelayoutPosted && containerView != null) {
+            galleryBottomRelayoutPosted = true;
+            containerView.post(() -> {
+                galleryBottomRelayoutPosted = false;
+                if (!isDismissed()) containerView.requestLayout();
+            });
+        }
     }
 
     private int getGalleryFullscreenRoom() {
@@ -10404,6 +10433,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
         mediaSheetOffset = 0;
+        galleryFullscreenBottomPadding = galleryFullscreenBottomControls = false;
         manualMediaTop = manualLocationTop = -1f;
         manualGalleryAnchorTop = -1f;
         hasSavedGalleryTabGeometry = false;
