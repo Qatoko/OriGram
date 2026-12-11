@@ -2099,6 +2099,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
                 final AttachSheetMetrics m = sheetMetrics;
                 if (child == headerMenuOverlay && child.getVisibility() == View.VISIBLE) {
+                    // Keep the sheet chrome unchanged, below the menu rather than above it.
+                    drawAttachmentTopRim(canvas);
                     drawAttachmentSnowCap(canvas);
                 }
                 if (isOriGramCompactAttachment(m) && (isBottomPanel(child)
@@ -2169,6 +2171,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (inBubbleMode) {
                     return;
                 }
+            }
+
+            private void drawAttachmentTopRim(Canvas canvas) {
+                if (!isOriGramChatAttachment() || !hasSharedAttachmentHandle() || currentAttachLayout == null
+                        || (photoLayout != null && photoLayout.cameraOpened)) return;
+                final AttachSheetMetrics m = sheetMetrics;
+                oriGramTopRim.draw(canvas, m.columnLeft, m.sheetTop, m.columnRight,
+                        dp(AttachSheetChrome.CORNER_DP) * m.round, m.backgroundColor,
+                        m.round * (1f - galleryFullscreenProgress(m)));
             }
 
             private void drawAttachmentSnowCap(Canvas canvas) {
@@ -2243,10 +2254,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (isOriGramChatAttachment() && hasSharedAttachmentHandle() && currentAttachLayout != null
                         && (photoLayout == null || !photoLayout.cameraOpened)
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
-                    final AttachSheetMetrics m = sheetMetrics;
-                    oriGramTopRim.draw(canvas, m.columnLeft, m.sheetTop, m.columnRight,
-                            dp(AttachSheetChrome.CORNER_DP) * m.round, m.backgroundColor,
-                            m.round * (1f - galleryFullscreenProgress(m)));
+                    drawAttachmentTopRim(canvas);
                     drawAttachmentSnowCap(canvas);
                 }
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
@@ -10346,11 +10354,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (headerMenuOverlay == null) {
             headerMenuOverlay = new SimpleActionBarMenuOverlay(getContext());
             headerMenuOverlay.setUnderlayDrawer(canvas -> {
-                if (!hasSharedAttachmentHandle()) return;
+                if (currentAttachLayout == null || !hasSharedAttachmentHandle()) return;
                 canvas.save();
                 canvas.translate(-headerMenuOverlay.getX(), -headerMenuOverlay.getY());
-                drawOriGramAttachmentHandle(canvas,
-                        (1f - galleryFullscreenProgress(sheetMetrics)) * (1f - headerMenuOverlay.getMenuExpansion()));
+                // The menu covers the handle only where it actually overlaps it.
+                drawOriGramAttachmentHandle(canvas, 1f - galleryFullscreenProgress(sheetMetrics));
                 canvas.restore();
             });
             containerView.addView(headerMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
