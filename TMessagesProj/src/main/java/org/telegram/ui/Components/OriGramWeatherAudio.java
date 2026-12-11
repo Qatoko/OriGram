@@ -28,6 +28,39 @@ public final class OriGramWeatherAudio {
     private static final String[] SPLASH = {"water_splash_qubodup", "water_splash_freqman"};
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static final Random random = new Random();
+    // Each event family owns a shuffled deck. A prewarmed thunder clip only
+    // consumes its entry when handed off to playback, not when prepared.
+    private static final class VariantBag {
+        final String[] files;
+        final ArrayList<String> remaining = new ArrayList<>();
+        String last;
+        VariantBag(String[] files) { this.files = files; }
+        VariantBag(String prefix, int count) {
+            files = new String[count];
+            for (int i = 0; i < count; i++) files[i] = prefix + (i + 1 < 10 ? "0" : "") + (i + 1);
+        }
+        String peek() {
+            for (int i = remaining.size() - 1; i >= 0; i--)
+                if (missing.contains(remaining.get(i))) remaining.remove(i);
+            if (remaining.isEmpty()) {
+                for (String file : files) if (!missing.contains(file)) remaining.add(file);
+                java.util.Collections.shuffle(remaining, random);
+                if (remaining.size() > 1 && remaining.get(0).equals(last))
+                    java.util.Collections.swap(remaining, 0, 1 + random.nextInt(remaining.size() - 1));
+            }
+            return remaining.isEmpty() ? null : remaining.get(0);
+        }
+        void consume(String file) {
+            remaining.remove(file);
+            last = file;
+        }
+    }
+    private static final VariantBag nearBag = new VariantBag(NEAR), farBag = new VariantBag(FAR),
+            splashBag = new VariantBag(SPLASH),
+            tapBag = new VariantBag("water_tap_vibe_crc_", 10),
+            leafBag = new VariantBag("leaf_touch_klinkenstecker_", 8),
+            iceBag = new VariantBag("ice_crack_jacobisalemon_", 10),
+            snowBag = new VariantBag("snow_fall_nox_sound_", 6);
     private static final ArrayList<Clip> active = new ArrayList<>();
     private static final java.util.HashSet<String> missing = new java.util.HashSet<>();
     private static final AudioAttributes attributes = new AudioAttributes.Builder()
@@ -62,7 +95,6 @@ public final class OriGramWeatherAudio {
     private static short[] bandCut;
     private static int eqDepth = -1;
     private static final Clip[] warmThunder = new Clip[2];
-    private static final String[] nextThunder = new String[2];
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
     private static final String UNDERWATER = "weather_audio_underwater";
     private static float targetRain, rainGain, targetDepth, audioDepth;
@@ -268,14 +300,16 @@ public final class OriGramWeatherAudio {
             return null;
         }
     }
-    private static void play(String file, String key, float power, float pan) {
+    private static void playVariant(VariantBag bag, String key, float power, float pan) {
         if (!getOption(key) || !allowed() || active.size() >= 4) return;
+        String file = bag.peek();
+        if (file == null) return;
         Clip c = create(file, key, power, pan, false);
-        if (c != null) { active.add(c); ensureTick(); }
-    }
-    private static String numbered(String prefix, int count) {
-        int n = 1 + random.nextInt(count);
-        return prefix + (n < 10 ? "0" : "") + n;
+        if (c != null) {
+            bag.consume(file);
+            active.add(c);
+            ensureTick();
+        }
     }
     public static void tap(float pan, float force) {
         if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.waterTouch(force, false);
@@ -283,7 +317,7 @@ public final class OriGramWeatherAudio {
         long now = SystemClock.uptimeMillis();
         if (now - lastTap < 120) return;
         lastTap = now;
-        play(numbered("water_tap_vibe_crc_", 10), WATER, .25f + clamp(force) * .35f, pan);
+        playVariant(tapBag, WATER, .25f + clamp(force) * .35f, pan);
     }
     public static void drag(float pan, float force) {
         if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.waterTouch(force, true);
@@ -294,7 +328,7 @@ public final class OriGramWeatherAudio {
         long now = SystemClock.uptimeMillis();
         if (now - lastTap < 320L) return;
         lastTap = now;
-        play(numbered("water_tap_vibe_crc_", 10), WATER, .16f + .24f * clamp(force), pan);
+        playVariant(tapBag, WATER, .16f + .24f * clamp(force), pan);
     }
     public static void splash(float force, float pan) {
         if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.splash(force);
@@ -302,7 +336,7 @@ public final class OriGramWeatherAudio {
         long now = SystemClock.uptimeMillis();
         if (now - lastSplash < 450) return;
         lastSplash = now;
-        play(SPLASH[random.nextInt(SPLASH.length)], WATER, .25f + .55f * clamp(force), pan);
+        playVariant(splashBag, WATER, .25f + .55f * clamp(force), pan);
     }
     public static void drainSplash(float force, float pan, long durationMs) {
         if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.splash(force);
@@ -310,12 +344,8 @@ public final class OriGramWeatherAudio {
         long now = SystemClock.uptimeMillis();
         if (now - lastSplash < 450L) return;
         lastSplash = now;
-        Clip c = create(SPLASH[random.nextInt(SPLASH.length)], WATER, .25f + .55f * clamp(force), pan, false);
-        if (c == null) return;
         // A drain animation ending must not cut off the natural splash tail.
-        // Play the full recording; source edits, not a hard runtime deadline, define its length.
-        active.add(c);
-        ensureTick();
+        playVariant(splashBag, WATER, .25f + .55f * clamp(force), pan);
     }
     private static void motion(MotionLayer layer, float strength) {
         layer.updated = SystemClock.uptimeMillis();
@@ -334,14 +364,14 @@ public final class OriGramWeatherAudio {
         long now = SystemClock.uptimeMillis();
         if (now - lastLeafTouch < 180L) return;
         lastLeafTouch = now;
-        play(numbered("leaf_touch_klinkenstecker_", 8), LEAVES, .25f + .5f * clamp(force), pan);
+        playVariant(leafBag, LEAVES, .25f + .5f * clamp(force), pan);
     }
     public static void iceCrack(float force, float pan) {
         if (!getOption(ICE) || !allowed()) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastIce < 85L) return;
         lastIce = now;
-        play(numbered("ice_crack_jacobisalemon_", 10), ICE, .35f + .55f * clamp(force), pan);
+        playVariant(iceBag, ICE, .35f + .55f * clamp(force), pan);
     }
     private static void tickMotion(MotionLayer layer, long now, float dt) {
         if (layer.clip == null) return;
@@ -362,7 +392,7 @@ public final class OriGramWeatherAudio {
         long now = SystemClock.uptimeMillis();
         if (now - lastSnow < 450) return;
         lastSnow = now;
-        play(numbered("snow_fall_nox_sound_", 6), SNOW, .25f + clamp(force) * .65f, .5f);
+        playVariant(snowBag, SNOW, .25f + clamp(force) * .65f, .5f);
     }
     // Prepare one near and one distant recording before the next flash,
     // including the seek past recorded leading silence.
@@ -373,22 +403,12 @@ public final class OriGramWeatherAudio {
         }
         for (int i = 0; i < warmThunder.length; i++) {
             if (warmThunder[i] != null) continue;
-            String[] files = i == 0 ? NEAR : FAR;
-            String file = nextThunder[i];
-            if (file == null || missing.contains(file)) {
-                file = null;
-                int first = random.nextInt(files.length);
-                for (int j = 0; j < files.length; j++) {
-                    String candidate = files[(first + j) % files.length];
-                    if (!missing.contains(candidate)) { file = candidate; break; }
-                }
-                nextThunder[i] = file;
-            }
+            VariantBag bag = i == 0 ? nearBag : farBag;
+            String file = bag.peek();
             if (file == null) continue;
             OriGramWeatherAudioProfile.request(file);
             if (!OriGramWeatherAudioProfile.ready(file)) continue;
             warmThunder[i] = create(file, THUNDER, 0f, .5f, false, true);
-            nextThunder[i] = null;
         }
         if (warmThunder[0] != null || warmThunder[1] != null) ensureTick();
     }
@@ -396,6 +416,7 @@ public final class OriGramWeatherAudio {
         if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, 0L);
         if (!getOption(THUNDER) || !allowed()) return;
         int slot = near ? 0 : 1;
+        VariantBag bag = near ? nearBag : farBag;
         Clip clip = warmThunder[slot];
         float power = (near ? .85f : .45f) * clamp(strength);
         if (active.size() >= 4) {
@@ -410,16 +431,12 @@ public final class OriGramWeatherAudio {
             clip.power = power; clip.pan = clamp(pan);
             active.add(clip);
             gain(clip, power);
-            try { clip.player.start(); } catch (RuntimeException e) { release(clip); }
+            try { clip.player.start(); bag.consume(clip.file); } catch (RuntimeException e) { release(clip); }
             ensureTick();
         } else {
             // Cold-start fallback if the first strike precedes calibration.
-            String[] files = near ? NEAR : FAR;
-            String file = clip != null ? clip.file : nextThunder[slot];
-            if (file == null) file = files[random.nextInt(files.length)];
             release(clip);
-            nextThunder[slot] = null;
-            play(file, THUNDER, power, pan);
+            playVariant(bag, THUNDER, power, pan);
         }
         warmThunder();
     }

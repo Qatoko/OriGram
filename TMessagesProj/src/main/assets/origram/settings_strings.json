@@ -1,5 +1,6 @@
 {
   "en": {
+    "snow_regrow_caps": "Restore snow caps without snowfall",
     "weather_wipe_area": "Wipe area",
     "frost_break_area": "Ice breaking area",
     "weather_fog": "Fog",
@@ -137,6 +138,7 @@
     "weather_over_media": "Over media"
   },
   "ru": {
+    "snow_regrow_caps": "Восстанавливать сугробы без снегопада",
     "weather_wipe_area": "Область стирания",
     "frost_break_area": "Область разбития льда",
     "weather_fog": "Туман",
