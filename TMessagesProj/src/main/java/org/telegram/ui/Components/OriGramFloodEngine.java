@@ -22,8 +22,8 @@ import java.util.Random;
 /** One window-space rain and water simulation; no touchable views, bitmaps or per-drop objects. */
 public final class OriGramFloodEngine implements SensorEventListener {
     private static final OriGramFloodEngine INSTANCE = new OriGramFloodEngine();
-    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate", "media_viewer", "glass_drops"};
-    private static final boolean[] options = {false, true, true, false, true, true, true};
+    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate", "media_viewer", "glass_drops", "rubber_duck"};
+    private static final boolean[] options = {false, true, true, false, true, true, true, true};
     // Both gestures: 0 = nothing, 1 = drain, 2 = toggle rain.
     private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
     private static final java.util.ArrayList<Runnable> stateListeners = new java.util.ArrayList<>();
@@ -57,6 +57,119 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private final float[] ringX = new float[TOUCH_RING_COUNT], ringY = new float[TOUCH_RING_COUNT];
     private final float[] ringAge = new float[TOUCH_RING_COUNT], ringPower = new float[TOUCH_RING_COUNT];
     private int ringIndex;
+    // One procedural rubber duck. All positions are in the same liquid space.
+    private float duckX, duckY, duckVelocity, duckJump, duckJumpV, duckAlpha, duckFacing = 1f, duckAngle;
+    private boolean duckPlaced;
+    private final Paint duckPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path duckBody = new Path(), duckWing = new Path(), duckBill = new Path();
+    private boolean duckPathsReady;
+
+    private void initDuckPaths() {
+        if (duckPathsReady) return;
+        duckPathsReady = true;
+        duckBody.moveTo(-20, -7);
+        duckBody.cubicTo(-27, -8, -27, -18, -25, -20);
+        duckBody.cubicTo(-18, -16, -11, -11, -4, -12);
+        duckBody.cubicTo(2, -13, 1, -24, 6, -29);
+        duckBody.cubicTo(12, -38, 27, -34, 29, -23);
+        duckBody.cubicTo(31, -15, 25, -9, 21, -6);
+        duckBody.cubicTo(28, 4, 17, 11, 0, 11);
+        duckBody.cubicTo(-13, 11, -24, 5, -20, -7);
+        duckBody.close();
+        duckWing.moveTo(6, -5);
+        duckWing.cubicTo(-2, -11, -15, -7, -15, -2);
+        duckWing.cubicTo(-14, 5, 0, 6, 6, -5);
+        duckWing.close();
+        duckBill.moveTo(26, -23);
+        duckBill.cubicTo(32, -25, 38, -22, 38, -18);
+        duckBill.cubicTo(35, -14, 28, -15, 25, -17);
+        duckBill.close();
+    }
+
+    private void kickDuck(float x, float y, float strength) {
+        if (!options[7] || !duckPlaced || duckAlpha < .05f) return;
+        float dx = duckX - x, dy = duckY - y;
+        float distance = (float)Math.hypot(dx, dy);
+        float reach = AndroidUtilities.dpf2(135f);
+        if (distance > reach) return;
+        float force = Math.max(0f, 1f - distance / reach) * strength;
+        float tangent = dx * ny - dy * nx;
+        duckVelocity = Math.max(-AndroidUtilities.dpf2(220f), Math.min(AndroidUtilities.dpf2(220f),
+                duckVelocity + (tangent >= 0f ? 1f : -1f) * AndroidUtilities.dpf2(135f) * force));
+        duckJumpV = Math.max(duckJumpV, AndroidUtilities.dpf2(155f) * force);
+    }
+
+    private void drawDuck(Canvas canvas, float dt, float plane, float wave, float w, float h, boolean full) {
+        float unit = Math.min(AndroidUtilities.dpf2(.82f), Math.min(w,h)/90f);
+        float margin = 30f*unit;
+        boolean eligible = options[7] && level >= (duckPlaced ? .055f : .10f) && !full && level < .94f;
+        float tx = ny, ty = -nx;
+        // Intersect the actual liquid line with the viewport, not a fixed bottom edge.
+        float lo = -Float.MAX_VALUE, hi = Float.MAX_VALUE;
+        if (eligible && Math.abs(tx) > .0001f) {
+            float a = -nx*plane/tx, b = (w-nx*plane)/tx;
+            lo = Math.max(lo, Math.min(a,b)); hi = Math.min(hi, Math.max(a,b));
+        } else if (eligible && (nx*plane<0f || nx*plane>w)) eligible=false;
+        if (eligible && Math.abs(ty) > .0001f) {
+            float a = -ny*plane/ty, b = (h-ny*plane)/ty;
+            lo = Math.max(lo, Math.min(a,b)); hi = Math.min(hi, Math.max(a,b));
+        } else if (eligible && (ny*plane<0f || ny*plane>h)) eligible=false;
+        if (hi-lo < margin*2f) eligible=false;
+        if (eligible) {
+            lo += margin; hi -= margin;
+            float along = duckPlaced ? duckX*tx+duckY*ty : (lo+hi)*.5f;
+            float flow = angleVelocity*AndroidUtilities.dpf2(35f)
+                    + (targetX*tx+targetY*ty)*AndroidUtilities.dpf2(85f);
+            duckVelocity += (flow-duckVelocity)*Math.min(1f,dt*1.6f);
+            along += duckVelocity*dt;
+            if (along<lo || along>hi) {
+                along=Math.max(lo,Math.min(hi,along));
+                duckVelocity *= -.35f;
+                duckFacing = along<=lo ? 1f : -1f;
+            } else if (Math.abs(duckVelocity)>AndroidUtilities.dpf2(9f)) duckFacing=duckVelocity>0f?1f:-1f;
+            float surface = plane+waveOffset(along,wave);
+            float x=nx*surface+tx*along, y=ny*surface+ty*along;
+            if (frozenAtScreen(x+iceLocation[0], y+lastTop+iceLocation[1])) eligible=false;
+            else {
+                if (!duckPlaced) { duckX=x; duckY=y; duckJump=duckJumpV=0f; duckPlaced=true; }
+                float smooth=Math.min(1f,dt*12f);
+                duckX+=(x-duckX)*smooth; duckY+=(y-duckY)*smooth;
+                float sample=AndroidUtilities.dpf2(9f);
+                float slope=(waveOffset(along+sample,wave)-waveOffset(along-sample,wave))/(2f*sample);
+                float desired=(float)Math.toDegrees(Math.atan2(ty,tx))+(float)Math.toDegrees(Math.atan(slope))*.65f;
+                float delta=(desired-duckAngle)%360f;
+                if(delta>180f)delta-=360f; if(delta<-180f)delta+=360f;
+                duckAngle+=delta*Math.min(1f,dt*7f);
+            }
+        }
+        duckAlpha += ((eligible?1f:0f)-duckAlpha)*Math.min(1f,dt*(eligible?3.5f:5f));
+        if (duckAlpha < .008f) { if(!eligible){duckPlaced=false;duckVelocity=0f;duckAlpha=0f;} return; }
+        if(!duckPlaced)return;
+        duckJumpV-=AndroidUtilities.dpf2(480f)*dt;
+        duckJump+=duckJumpV*dt;
+        if(duckJump<0f){duckJump=0f;duckJumpV=0f;}
+        initDuckPaths();
+        float light=OriGramStormEngine.lightAt(duckX+iceLocation[0],duckY+lastTop+iceLocation[1]);
+        int save=canvas.save();
+        canvas.translate(duckX-nx*duckJump,duckY-ny*duckJump);
+        canvas.rotate(duckAngle); canvas.scale(unit*duckFacing,unit);
+        int alpha=Math.round(255f*duckAlpha);
+        duckPaint.setStyle(Paint.Style.FILL);
+        duckPaint.setColor(0xff174f68); duckPaint.setAlpha(Math.round(54f*duckAlpha));
+        canvas.drawOval(-25,-1,29,8,duckPaint);
+        duckPaint.setColor(OriGramStormEngine.litColor(0xffffb72d,light*.65f));duckPaint.setAlpha(alpha);
+        canvas.drawPath(duckBody,duckPaint);
+        duckPaint.setStyle(Paint.Style.STROKE);duckPaint.setStrokeWidth(1.2f);
+        duckPaint.setColor(0xffc78216);duckPaint.setAlpha(alpha);canvas.drawPath(duckBody,duckPaint);
+        duckPaint.setStyle(Paint.Style.FILL);
+        duckPaint.setColor(OriGramStormEngine.litColor(0xffffd859,light*.6f));duckPaint.setAlpha(alpha);
+        canvas.drawPath(duckWing,duckPaint);
+        duckPaint.setColor(0xffff852b);duckPaint.setAlpha(alpha);canvas.drawPath(duckBill,duckPaint);
+        duckPaint.setColor(0xff30251b);duckPaint.setAlpha(alpha);canvas.drawCircle(20,-25,2.1f,duckPaint);
+        duckPaint.setColor(0xfffff9d5);duckPaint.setAlpha(Math.round(185f*duckAlpha));canvas.drawCircle(20.6f,-25.6f,.7f,duckPaint);
+        canvas.drawOval(5,-30,16,-26,duckPaint);
+        canvas.restoreToCount(save);
+    }
 
     private void addTouchRing(float x, float y, float power) {
         ringX[ringIndex] = x; ringY[ringIndex] = y;
@@ -255,7 +368,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static void load() {
         if (loaded) return;
         SharedPreferences p = prefs();
-        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5 || i == 6);
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5 || i == 6 || i == 7);
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
         maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
@@ -351,12 +464,28 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static float stormIntersection(View host, float x0, float y0, float x1, float y1) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host) || e.level >= .999f) return -1f;
-        float a = e.projection(x0, y0 - e.lastTop) - e.lastPlane;
-        float b = e.projection(x1, y1 - e.lastTop) - e.lastPlane;
-        if (a >= 0f || b < 0f) return -1f;
-        float t = a / (a - b);
-        float x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-        return x >= 0f && x <= e.lastW && y >= e.lastTop && y <= e.lastTop + e.lastH ? t : -1f;
+        float previous = e.stormDepth(x0,y0);
+        for(int i=1;i<=12;i++){
+            float t=i/12f, x=x0+(x1-x0)*t, y=y0+(y1-y0)*t;
+            float depth=e.stormDepth(x,y);
+            if(previous<0f && depth>=0f){
+                float lo=(i-1)/12f, hi=t;
+                for(int j=0;j<7;j++){
+                    float mid=(lo+hi)*.5f;
+                    if(e.stormDepth(x0+(x1-x0)*mid,y0+(y1-y0)*mid)<0f)lo=mid;else hi=mid;
+                }
+                x=x0+(x1-x0)*hi;y=y0+(y1-y0)*hi;
+                if(x>=0f&&x<=e.lastW&&y>=e.lastTop&&y<=e.lastTop+e.lastH
+                        &&!frozenAtScreen(x+e.iceLocation[0],y+e.iceLocation[1]))return hi;
+            }
+            previous=depth;
+        }
+        return -1f;
+    }
+
+    private float stormDepth(float x,float y) {
+        float localY=y-lastTop;
+        return projection(x,localY)-lastPlane-waveOffset(x*ny-localY*nx,lastWave);
     }
 
     static void stormImpact(View host, float x, float y, float strength) {
@@ -364,18 +493,24 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (!e.stormWaterReady(host) || e.level >= .999f || strength <= 0f) return;
         float localY = y - e.lastTop;
         float along = x * e.ny - localY * e.nx;
-        e.addRipple(along, AndroidUtilities.dpf2(12f + 22f * strength));
-        e.addTouchRing(x, localY, Math.min(1f, .45f + strength));
+        strength = Math.min(1f, Math.max(.18f,strength) * (.8f + .2f*Math.min(1f,e.level*4f)));
+        e.addRipple(along, AndroidUtilities.dpf2(16f + 30f * strength));
+        e.addTouchRing(x, localY, Math.min(1f, .55f + strength));
+        e.kickDuck(x,localY,Math.min(1.6f,.8f+strength));
+        for(int j=-1;j<=1;j+=2){
+            float secondary=along+j*AndroidUtilities.dpf2(22f+28f*strength);
+            e.addRipple(secondary,AndroidUtilities.dpf2(5f+10f*strength));
+        }
         e.agitation = Math.min(1f, e.agitation + .55f * strength);
         OriGramWeatherAudio.splash(Math.min(1f, .35f + .65f * strength), x / Math.max(1f, e.lastW));
         float tx = e.ny, ty = -e.nx;
-        int count = 5 + Math.round(9f * strength);
+        int count = 12 + Math.round(19f * strength);
         for (int i = 0; i < count; i++) {
             int k = e.splashIndex;
             e.splashIndex = (e.splashIndex + 1) % SPLASH_COUNT;
-            float offset = AndroidUtilities.dpf2((e.random.nextFloat() - .5f) * 22f);
-            float normalSpeed = AndroidUtilities.dpf2(110f + e.random.nextFloat() * 260f);
-            float tangentSpeed = AndroidUtilities.dpf2((e.random.nextFloat() - .5f) * 310f);
+            float offset = AndroidUtilities.dpf2((e.random.nextFloat() - .5f) * (i<8?16f:72f));
+            float normalSpeed = AndroidUtilities.dpf2((160f + e.random.nextFloat() * 350f)*(.6f+.65f*strength));
+            float tangentSpeed = AndroidUtilities.dpf2((e.random.nextFloat() - .5f) * 440f);
             e.splashX[k] = x + tx * offset - e.nx * AndroidUtilities.dpf2(3f);
             e.splashY[k] = localY + ty * offset - e.ny * AndroidUtilities.dpf2(3f);
             e.splashVX[k] = -e.nx * normalSpeed + tx * tangentSpeed;
@@ -462,6 +597,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 6 && !value) INSTANCE.clearGlass();
+        if (i == 7 && !value) { INSTANCE.duckPlaced=false; INSTANCE.duckAlpha=0f; }
         if (i == 3) {
             if (value) OriGramFloodRefraction.resetFailure();
             else OriGramFloodRefraction.clear();
@@ -591,6 +727,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         float x = event.getX(), y = event.getY() - lastTop;
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
+            kickDuck(x,y,.75f);
             touchActive = true;
             touchX = x; touchY = y; lastTouch = now;
             lastTouchSound = 0L;
@@ -609,6 +746,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             float dx = x - touchX, dy = y - touchY;
             float distance = (float) Math.hypot(dx, dy);
             if (distance < AndroidUtilities.dp(3)) return;
+            kickDuck(x,y,Math.min(.5f,distance/Math.max(1f,AndroidUtilities.dpf2(75f))));
             float depth = projection(x, y) - lastPlane;
             float previousDepth = projection(touchX, touchY) - lastPlane;
             if (depth >= -AndroidUtilities.dp(25) || previousDepth >= -AndroidUtilities.dp(25)) {
@@ -704,8 +842,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 splashAge[i] = 10f;
                 continue;
             }
-            paint.setColor(0xffa4e5ff);
-            paint.setAlpha(Math.round(190 * Math.max(0f, 1f - splashAge[i] / 1.4f)));
+            float lit=OriGramStormEngine.lightAt(x+iceLocation[0],y+lastTop+iceLocation[1]);
+            paint.setColor(OriGramStormEngine.litColor(0xffa4e5ff,lit));
+            paint.setAlpha(Math.round(Math.min(255f,190f+65f*lit) * Math.max(0f, 1f - splashAge[i] / 1.4f)));
             canvas.drawCircle(x, y, splashRadius[i], paint);
         }
     }
@@ -908,6 +1047,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (lastW > 0f && lastH > 0f) {
                 // Preserve particle positions and waves as the weather moves between windows.
                 float sx = w / lastW, sy = h / lastH;
+                duckX*=sx; duckY*=sy;
                 for (int i = 0; i < DROP_COUNT; i++) {
                     dropX[i] *= sx;
                     dropY[i] *= sy;
@@ -1056,6 +1196,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 canvas.drawLine(x, y, x - wind * dropLength[i] / dropSpeed[i], y - dropLength[i], paint);
             }
         }
+        drawDuck(canvas, dt, plane, wave, w, h, full);
         drawSplashes(canvas, dt, plane, tx, ty, w, h);
         drawGlass(canvas);
         paint.setStyle(Paint.Style.FILL);

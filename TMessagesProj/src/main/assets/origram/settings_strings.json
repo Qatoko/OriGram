@@ -138,7 +138,8 @@
     "flood_action_toggle_rain": "Toggle rain",
     "weather_over_media": "Over media",
     "flood_glass_drops": "Drops on glass",
-    "leaf_opacity": "Leaf opacity"
+    "leaf_opacity": "Leaf opacity",
+    "flood_rubber_duck": "Rubber duck"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать сугробы без снегопада",
@@ -279,7 +280,8 @@
     "flood_action_toggle_rain": "Вкл. / выкл. дождь",
     "weather_over_media": "Поверх медиа",
     "flood_glass_drops": "Капли на стекле",
-    "leaf_opacity": "Непрозрачность листьев"
+    "leaf_opacity": "Непрозрачность листьев",
+    "flood_rubber_duck": "Резиновая уточка"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -347,7 +349,8 @@
     "flood_action_spill": "إفراغ بعض الماء",
     "flood_action_drain": "تصريف الماء",
     "flood_action_toggle_rain": "تشغيل / إيقاف المطر",
-    "flood_glass_drops": "قطرات على الزجاج"
+    "flood_glass_drops": "قطرات على الزجاج",
+    "flood_rubber_duck": "بطة مطاطية"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -415,7 +418,8 @@
     "flood_action_spill": "Etwas Wasser ausschütten",
     "flood_action_drain": "Wasser ablassen",
     "flood_action_toggle_rain": "Regen umschalten",
-    "flood_glass_drops": "Tropfen auf dem Glas"
+    "flood_glass_drops": "Tropfen auf dem Glas",
+    "flood_rubber_duck": "Gummiente"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -483,7 +487,8 @@
     "flood_action_spill": "Derramar un poco de agua",
     "flood_action_drain": "Vaciar el agua",
     "flood_action_toggle_rain": "Activar / desactivar lluvia",
-    "flood_glass_drops": "Gotas en el cristal"
+    "flood_glass_drops": "Gotas en el cristal",
+    "flood_rubber_duck": "Patito de goma"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -551,7 +556,8 @@
     "flood_action_spill": "Versa un po’ d’acqua",
     "flood_action_drain": "Svuota l’acqua",
     "flood_action_toggle_rain": "Attiva / disattiva pioggia",
-    "flood_glass_drops": "Gocce sul vetro"
+    "flood_glass_drops": "Gocce sul vetro",
+    "flood_rubber_duck": "Paperella di gomma"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -619,7 +625,8 @@
     "flood_action_spill": "Wat water morsen",
     "flood_action_drain": "Water afvoeren",
     "flood_action_toggle_rain": "Regen aan / uit",
-    "flood_glass_drops": "Druppels op het glas"
+    "flood_glass_drops": "Druppels op het glas",
+    "flood_rubber_duck": "Rubberen eendje"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -687,7 +694,8 @@
     "flood_action_spill": "Derramar um pouco de água",
     "flood_action_drain": "Drenar água",
     "flood_action_toggle_rain": "Ativar / desativar chuva",
-    "flood_glass_drops": "Gotas no vidro"
+    "flood_glass_drops": "Gotas no vidro",
+    "flood_rubber_duck": "Patinho de borracha"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -755,7 +763,8 @@
     "flood_action_spill": "물 조금 빼기",
     "flood_action_drain": "물 빼기",
     "flood_action_toggle_rain": "비 켜기 / 끄기",
-    "flood_glass_drops": "유리 위 물방울"
+    "flood_glass_drops": "유리 위 물방울",
+    "flood_rubber_duck": "고무 오리"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -823,7 +832,8 @@
     "flood_action_spill": "Витрушувати частину води",
     "flood_action_drain": "Зливати воду",
     "flood_action_toggle_rain": "Увімк. / вимк. дощ",
-    "flood_glass_drops": "Краплі на склі"
+    "flood_glass_drops": "Краплі на склі",
+    "flood_rubber_duck": "Гумова качечка"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -891,7 +901,8 @@
     "flood_action_spill": "Renverser un peu d’eau",
     "flood_action_drain": "Vider l’eau",
     "flood_action_toggle_rain": "Activer / désactiver la pluie",
-    "flood_glass_drops": "Gouttes sur la vitre"
+    "flood_glass_drops": "Gouttes sur la vitre",
+    "flood_rubber_duck": "Canard en caoutchouc"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -959,7 +970,8 @@
     "flood_action_spill": "Biraz su dök",
     "flood_action_drain": "Suyu boşalt",
     "flood_action_toggle_rain": "Yağmuru aç / kapat",
-    "flood_glass_drops": "Camdaki damlalar"
+    "flood_glass_drops": "Camdaki damlalar",
+    "flood_rubber_duck": "Lastik ördek"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1027,7 +1039,8 @@
     "flood_action_spill": "کمی آب بریز",
     "flood_action_drain": "تخلیه آب",
     "flood_action_toggle_rain": "روشن / خاموش کردن باران",
-    "flood_glass_drops": "قطره‌های روی شیشه"
+    "flood_glass_drops": "قطره‌های روی شیشه",
+    "flood_rubber_duck": "اردک پلاستیکی"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1095,7 +1108,8 @@
     "flood_action_spill": "שפיכת מעט מים",
     "flood_action_drain": "ניקוז מים",
     "flood_action_toggle_rain": "הפעלת / כיבוי גשם",
-    "flood_glass_drops": "טיפות על הזכוכית"
+    "flood_glass_drops": "טיפות על הזכוכית",
+    "flood_rubber_duck": "ברווז גומי"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1163,7 +1177,8 @@
     "flood_action_spill": "少し水をこぼす",
     "flood_action_drain": "排水する",
     "flood_action_toggle_rain": "雨の切り替え",
-    "flood_glass_drops": "ガラスの水滴"
+    "flood_glass_drops": "ガラスの水滴",
+    "flood_rubber_duck": "ゴムのアヒル"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1231,7 +1246,8 @@
     "flood_action_spill": "倒出部分水",
     "flood_action_drain": "排水",
     "flood_action_toggle_rain": "切换降雨",
-    "flood_glass_drops": "玻璃上的水滴"
+    "flood_glass_drops": "玻璃上的水滴",
+    "flood_rubber_duck": "橡皮小鸭"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1299,7 +1315,8 @@
     "flood_action_spill": "倒出部分水",
     "flood_action_drain": "排水",
     "flood_action_toggle_rain": "切換降雨",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "橡皮小鴨"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1367,7 +1384,8 @@
     "flood_action_spill": "Wylej trochę wody",
     "flood_action_drain": "Spuść wodę",
     "flood_action_toggle_rain": "Włącz / wyłącz deszcz",
-    "flood_glass_drops": "Krople na szybie"
+    "flood_glass_drops": "Krople na szybie",
+    "flood_rubber_duck": "Gumowa kaczuszka"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1435,7 +1453,8 @@
     "flood_action_spill": "Tumpahkan sedikit air",
     "flood_action_drain": "Kuras air",
     "flood_action_toggle_rain": "Aktifkan / nonaktifkan hujan",
-    "flood_glass_drops": "Tetesan pada kaca"
+    "flood_glass_drops": "Tetesan pada kaca",
+    "flood_rubber_duck": "Bebek karet"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1503,7 +1522,8 @@
     "flood_action_spill": "Tumpahkan sedikit air",
     "flood_action_drain": "Salurkan air",
     "flood_action_toggle_rain": "Hidupkan / matikan hujan",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Itik getah"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -1571,7 +1591,8 @@
     "flood_action_spill": "Đổ bớt nước",
     "flood_action_drain": "Xả nước",
     "flood_action_toggle_rain": "Bật / tắt mưa",
-    "flood_glass_drops": "Giọt nước trên kính"
+    "flood_glass_drops": "Giọt nước trên kính",
+    "flood_rubber_duck": "Vịt cao su"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1639,7 +1660,8 @@
     "flood_action_spill": "Läikytä hieman vettä",
     "flood_action_drain": "Tyhjennä vesi",
     "flood_action_toggle_rain": "Sade päälle / pois",
-    "flood_glass_drops": "Pisarat lasilla"
+    "flood_glass_drops": "Pisarat lasilla",
+    "flood_rubber_duck": "Kumiankka"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1707,7 +1729,8 @@
     "flood_action_spill": "Spill lite vatten",
     "flood_action_drain": "Töm vatten",
     "flood_action_toggle_rain": "Regn på / av",
-    "flood_glass_drops": "Droppar på glaset"
+    "flood_glass_drops": "Droppar på glaset",
+    "flood_rubber_duck": "Gummianka"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1775,7 +1798,8 @@
     "flood_action_spill": "Vytřepat trochu vody",
     "flood_action_drain": "Vypustit vodu",
     "flood_action_toggle_rain": "Zapnout / vypnout déšť",
-    "flood_glass_drops": "Kapky na skle"
+    "flood_glass_drops": "Kapky na skle",
+    "flood_rubber_duck": "Gumová kachnička"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1843,7 +1867,8 @@
     "flood_action_spill": "Varsă puțină apă",
     "flood_action_drain": "Scurge apa",
     "flood_action_toggle_rain": "Pornește / oprește ploaia",
-    "flood_glass_drops": "Picături pe sticlă"
+    "flood_glass_drops": "Picături pe sticlă",
+    "flood_rubber_duck": "Rățușcă de cauciuc"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1911,7 +1936,8 @@
     "flood_action_spill": "Bir oz suvni to‘kish",
     "flood_action_drain": "Suvni chiqarish",
     "flood_action_toggle_rain": "Yomg‘irni yoqish / o‘chirish",
-    "flood_glass_drops": "Oynadagi tomchilar"
+    "flood_glass_drops": "Oynadagi tomchilar",
+    "flood_rubber_duck": "Rezina o‘rdakcha"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1979,7 +2005,8 @@
     "flood_action_spill": "Аздап су төгу",
     "flood_action_drain": "Суды ағызу",
     "flood_action_toggle_rain": "Жаңбырды қосу / өшіру",
-    "flood_glass_drops": "Әйнектегі тамшылар"
+    "flood_glass_drops": "Әйнектегі тамшылар",
+    "flood_rubber_duck": "Резеңке үйрек"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2047,7 +2074,8 @@
     "flood_action_spill": "Вытрасваць частку вады",
     "flood_action_drain": "Зліваць ваду",
     "flood_action_toggle_rain": "Укл. / выкл. дождж",
-    "flood_glass_drops": "Кроплі на шкле"
+    "flood_glass_drops": "Кроплі на шкле",
+    "flood_rubber_duck": "Гумавая качачка"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2115,7 +2143,8 @@
     "flood_action_spill": "Vessa una mica d’aigua",
     "flood_action_drain": "Buida l’aigua",
     "flood_action_toggle_rain": "Activa / desactiva la pluja",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Aneguet de goma"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -2183,7 +2212,8 @@
     "flood_action_spill": "Izlij malo vode",
     "flood_action_drain": "Ispusti vodu",
     "flood_action_toggle_rain": "Uključi / isključi kišu",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Gumena patkica"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -2251,7 +2281,8 @@
     "flood_action_spill": "Itapon ang kaunting tubig",
     "flood_action_drain": "Alisin ang tubig",
     "flood_action_toggle_rain": "I-on / i-off ang ulan",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Gomang pato"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -2315,7 +2346,8 @@
     "flood_action_spill": "Egy kis víz kiöntése",
     "flood_action_drain": "Víz leeresztése",
     "flood_action_toggle_rain": "Eső be / ki",
-    "flood_glass_drops": "Cseppek az üvegen"
+    "flood_glass_drops": "Cseppek az üvegen",
+    "flood_rubber_duck": "Gumikacsa"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -2379,7 +2411,8 @@
     "flood_action_spill": "Doirt beagán uisce",
     "flood_action_drain": "Draenáil uisce",
     "flood_action_toggle_rain": "Báisteach ar / as",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Lacha rubair"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -2443,7 +2476,8 @@
     "flood_action_spill": "Søl litt vann",
     "flood_action_drain": "Tøm vann",
     "flood_action_toggle_rain": "Regn av / på",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Gummiand"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -2507,7 +2541,8 @@
     "flood_action_spill": "Проспи мало воде",
     "flood_action_drain": "Испусти воду",
     "flood_action_toggle_rain": "Укључи / искључи кишу",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Гумена паткица"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -2571,7 +2606,8 @@
     "flood_action_spill": "Vyliať trochu vody",
     "flood_action_drain": "Vypustiť vodu",
     "flood_action_toggle_rain": "Zapnúť / vypnúť dážď",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "Gumová kačička"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -2635,6 +2671,7 @@
     "flood_action_spill": "சிறிது நீரை வெளியேற்று",
     "flood_action_drain": "நீரை வெளியேற்று",
     "flood_action_toggle_rain": "மழையை இயக்கு / நிறுத்து",
-    "flood_glass_drops": "Drops on glass"
+    "flood_glass_drops": "Drops on glass",
+    "flood_rubber_duck": "ரப்பர் வாத்து"
   }
 }
