@@ -409,6 +409,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (options[4]) e.addLiquid(.000035f);
     }
     public static int getWaterPercent() { return Math.round(INSTANCE.totalVolume() * 100f); }
+    static boolean hasLiquidWater() { return INSTANCE.level > .001f; }
     static float acousticCoverage() { return enabled() ? INSTANCE.level : 0f; }
 
     public static void addStateListener(Runnable listener) { stateListeners.add(listener); }

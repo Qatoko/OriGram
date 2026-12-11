@@ -98,8 +98,8 @@ public final class OriGramLeafEngine {
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float dx=l.x-x,dy=l.y-y,dist=(float)Math.sqrt(dx*dx+dy*dy);
             if(dist>=r || l.frozen)continue;
-            touched+=(1-dist/r)*(l.type==4?.45f:1f);
-            float kick=(1-dist/r)*dp(115),safe=Math.max(dp(4),dist);
+            touched+=(1-dist/r)*(l.type==4?.45f:1f)*(1f-.85f*l.immersion);
+            float kick=(1-dist/r)*dp(115)*(1f-.65f*l.moisture),safe=Math.max(dp(4),dist);
             l.vx=clamp(l.vx+dx/safe*kick,dp(240));l.vy=clamp(l.vy+dy/safe*kick-tiltY*dp(20),dp(180));l.vx=clamp(l.vx-tiltX*dp(20),dp(240));l.rest=false;
         }
         if(touched>.08f) OriGramWeatherAudio.leafTouch(Math.min(1f,touched/3f),x/Math.max(1f,width));
@@ -107,7 +107,9 @@ public final class OriGramLeafEngine {
     private static float dp(float v){return AndroidUtilities.dp(v);}
     private static float clamp(float x,float max){return Math.max(-max,Math.min(max,x));}
     private static final class Leaf{
-        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;int type,color,petal,edge;boolean rest,floating,frozen;
+        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;
+        float moisture, saturationRate, sinkThreshold, immersion, sinkAge, bottomAge;
+        int type,color,petal,edge;boolean rest,floating,frozen,sinking;
     }
     private static int color(int type){
         if(type==4)return PETAL_COLORS[random.nextInt(PETAL_COLORS.length)];
@@ -139,7 +141,13 @@ public final class OriGramLeafEngine {
         }
         float initialSpeed=dp(25+random.nextFloat()*25)*l.depth;
         l.vx=tiltX*initialSpeed;l.vy=tiltY*initialSpeed;l.angle=random.nextFloat()*360;
-        l.spin=(random.nextFloat()-.5f)*(l.type==4?70:110);l.phase=random.nextFloat()*6.28f;l.rest=l.floating=l.frozen=false;l.age=l.restAge=l.floatAge=0;
+        l.spin=(random.nextFloat()-.5f)*(l.type==4?70:110);l.phase=random.nextFloat()*6.28f;
+        l.rest=l.floating=l.frozen=l.sinking=false;
+        l.age=l.restAge=l.floatAge=l.moisture=l.immersion=l.sinkAge=l.bottomAge=0f;
+        // A little variation in thickness and waxiness prevents every leaf
+        // from sinking in unison. Petals absorb water a little faster.
+        l.saturationRate=(l.type==4?.105f:.068f)*(.75f+random.nextFloat()*.65f);
+        l.sinkThreshold=.73f+random.nextFloat()*.19f;
     }
     private static void remove(int i){Leaf old=leaves[i];leaves[i]=leaves[--count];leaves[count]=old;}
     private static float edgeGravity(int edge){
@@ -176,6 +184,7 @@ public final class OriGramLeafEngine {
         float dt=Math.min(.05f,Math.max(0,now-lastTick)/1000f);lastTick=now;elapsed+=dt;
         // No synthetic wind: lateral drift follows the device's gravity vector.
         float breeze=tiltX*dp(75);
+        float rain=OriGramFloodEngine.activeRainStrength();
         int target=values[0]==0?0:4+values[0]*52/100;
         if(target==0){count=0;spawnCredit=0;OriGramWeatherAudio.leafMotion(0f);return;}
         int flying=0;for(int i=0;i<count;i++)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen)flying++;
@@ -190,36 +199,70 @@ public final class OriGramLeafEngine {
                 l.frozen=false;
             }
             boolean wet = waterVisible && OriGramFloodEngine.leafSurface(host, l.x+offsetX, l.y+offsetY, water);
+            // Rain moistens exposed leaves slowly; water contact saturates them
+            // much more quickly. Frozen leaves keep their current state.
+            if(rain>0f && !l.floating) l.moisture=Math.min(1f,l.moisture+dt*.014f*rain);
+            else if(!l.floating && (!wet || water[0]<-radius*.18f))
+                l.moisture=Math.max(0f,l.moisture-dt*.017f);
             if(l.floating && !wet){
-                // A different drawing host may temporarily have no water geometry.
-                if(waterVisible && OriGramFloodEngine.getWaterPercent()>0)continue;
-                l.floating=false;l.floatAge=0;l.rest=false;
+                // A different drawing host may temporarily have no geometry.
+                // Frozen volume alone must not keep leaves stuck in liquid mode.
+                if(waterVisible && OriGramFloodEngine.hasLiquidWater())continue;
+                l.floating=l.sinking=false;l.floatAge=l.sinkAge=l.bottomAge=0f;l.rest=false;
             }
             if(wet && (l.floating || water[0]>=-radius*.18f)){
                 if(!l.floating){l.floating=true;l.floatAge=0;l.rest=false;}
                 l.floatAge+=dt;
                 if(solid){l.frozen=true;l.vx=l.vy=0;continue;}
+                l.moisture=Math.min(1f,l.moisture+dt*l.saturationRate);
+                if(l.moisture>=l.sinkThreshold)l.sinking=true;
+                if(l.sinking)l.sinkAge+=dt;
                 float nx=water[1],ny=water[2],tx=ny,ty=-nx;
+                boolean full=water[4]>.5f, draining=water[5]>.5f;
+                float immersionTarget=full?1f:Math.min(1f,.12f+l.moisture*.52f+(l.sinking?l.sinkAge*.6f:0f));
+                l.immersion+=(immersionTarget-l.immersion)*Math.min(1f,dt*2.7f);
                 float tangent=l.vx*tx+l.vy*ty;
-                float targetFlow=water[3]+breeze*.38f*tx+impulseX*.2f*tx+impulseY*.2f*ty;
-                tangent+=(targetFlow-tangent)*Math.min(1f,dt*3f);
-                l.vx=tx*tangent;l.vy=ty*tangent;
-                // Project onto the real surface, then advance along its tangent.
-                float correction=water[0]+radius*.12f;
-                l.x-=nx*correction;l.y-=ny*correction;
-                l.x+=l.vx*dt;l.y+=l.vy*dt;
-                // Reproject at the new tangent position to track steep ripples.
-                if(OriGramFloodEngine.leafSurface(host,l.x+offsetX,l.y+offsetY,water)){
-                    correction=water[0]+radius*.12f;l.x-=water[1]*correction;l.y-=water[2]*correction;
+                float targetFlow=(water[3]+breeze*.38f*tx+impulseX*.2f*tx+impulseY*.2f*ty)*(1f-.68f*l.immersion);
+                tangent+=(targetFlow-tangent)*Math.min(1f,dt*2.4f);
+                // A wet leaf rides lower before losing buoyancy. Once sinking,
+                // it slowly travels with gravity instead of remaining pinned
+                // to the wave. Full-screen water has no visible free surface.
+                float normal=l.vx*nx+l.vy*ny;
+                float targetNormal;
+                if(l.sinking){
+                    float sinkSpeed=dp(12f+22f*l.moisture);
+                    targetNormal=full?sinkSpeed:Math.max(-dp(32f),Math.min(sinkSpeed,(radius*.25f+l.sinkAge*sinkSpeed-water[0])*2.4f));
+                }else if(full){
+                    targetNormal=dp(3f+6f*l.moisture);
+                }else{
+                    float desiredDepth=radius*(-.12f+.48f*l.moisture);
+                    targetNormal=Math.max(-dp(150f),Math.min(dp(150f),(desiredDepth-water[0])*7f));
                 }
+                normal+=(targetNormal-normal)*Math.min(1f,dt*5f);
+                l.vx=tx*tangent+nx*normal;l.vy=ty*tangent+ny*normal;
+                l.x+=l.vx*dt;l.y+=l.vy*dt;
+                float inset=radius*.25f;
+                float boundedX=Math.max(inset,Math.min(width-inset,l.x));
+                float boundedY=Math.max(inset,Math.min(height-inset,l.y));
+                boolean atBottom=(Math.abs(boundedX-l.x)>.01f&&Math.signum(l.x-boundedX)==Math.signum(nx))
+                        ||(Math.abs(boundedY-l.y)>.01f&&Math.signum(l.y-boundedY)==Math.signum(ny));
+                l.x=boundedX;l.y=boundedY;
+                if(l.sinking && atBottom)l.bottomAge+=dt;
+                else l.bottomAge=Math.max(0f,l.bottomAge-dt*.5f);
                 float surfaceAngle=(float)Math.toDegrees(Math.atan2(ty,tx))+90f;
-                float desired=surfaceAngle+(float)Math.sin(elapsed*1.7f+l.phase)*18f;
+                float desired=surfaceAngle+(float)Math.sin(elapsed*1.7f+l.phase)*(18f+25f*l.immersion);
                 float delta=(desired-l.angle)%360f;if(delta>180f)delta-=360f;if(delta<-180f)delta+=360f;
-                l.angle+=delta*Math.min(1f,dt*4f);
-                // The simulation is shared in screen space, not in the current panel's bounds.
-                if(l.x < -radius*2 || l.x > width+radius*2 || l.y < -radius*2 || l.y > height+radius*2 || l.floatAge>=35f){remove(i);continue;}
+                l.angle+=delta*Math.min(1f,dt*(4f-2f*l.immersion));
+                // When liquid drains past a leaf, let it fall/settle on the
+                // dry glass rather than teleporting it to a remote waterline.
+                if(draining&&!full&&OriGramFloodEngine.leafSurface(host,l.x+offsetX,l.y+offsetY,water)
+                        &&water[0]<-radius*.8f){
+                    l.floating=l.sinking=false;l.floatAge=l.sinkAge=l.bottomAge=0f;l.rest=false;
+                }
+                if(l.bottomAge>=4f || l.sinkAge>=22f){remove(i);continue;}
                 continue;
             }
+            l.immersion=Math.max(0f,l.immersion-dt*1.8f);
             if(l.rest){
                 l.restAge+=dt;
                 if(l.restAge>20||!options[1]){remove(i);continue;}
@@ -227,7 +270,7 @@ public final class OriGramLeafEngine {
                 if(l.rest)continue;
             }
             float sway=(float)Math.sin(elapsed*(1.4f+l.depth)+l.phase)*dp(24)*l.depth;
-            float gravitySpeed=dp((32+28*l.depth)*(l.type==4?.64f:1f));
+            float gravitySpeed=dp((32+28*l.depth)*(l.type==4?.64f:1f))*(1f+.24f*l.moisture);
             float targetX=tiltX*gravitySpeed+tiltY*sway+impulseX;
             float targetY=tiltY*gravitySpeed-tiltX*sway+impulseY;
             l.vx+=(targetX-l.vx)*Math.min(1,dt*1.8f);l.vy+=(targetY-l.vy)*Math.min(1,dt*2);
@@ -250,11 +293,19 @@ public final class OriGramLeafEngine {
             float naturalY=dp((32+28*l.depth)*(l.type==4?.64f:1f));
             float extra=l.rest?(l.edge==LEFT||l.edge==RIGHT?Math.abs(tiltY):Math.abs(tiltX))*dp(26):l.floating?(float)Math.hypot(l.vx,l.vy):
                     Math.max(0f,Math.abs(l.vx)-dp(28)) + Math.max(0f,Math.abs(l.vy-naturalY)-dp(16));
-            movement+=Math.min(1f,extra/Math.max(1f,dp(100)))*(l.type==4?.45f:1f);
+            movement+=Math.min(1f,extra/Math.max(1f,dp(100)))*(l.type==4?.45f:1f)*(1f-.85f*l.immersion);
         }
         OriGramWeatherAudio.leafMotion(Math.min(1f,movement/Math.max(4f,count*.38f)));
         impulseX*=Math.max(0,1-dt*4);impulseY*=Math.max(0,1-dt*4);
         // A lower density limits future spawns; already visible leaves finish their flight.
+    }
+    private static int wetColor(Leaf l){
+        float dark=1f-.30f*l.moisture;
+        float blend=.25f*l.immersion;
+        int r=(int)(((l.color>>16)&255)*dark*(1f-blend)+48f*blend);
+        int g=(int)(((l.color>>8)&255)*dark*(1f-blend)+95f*blend);
+        int b=(int)((l.color&255)*dark*(1f-blend)+115f*blend);
+        return 0xff000000|(r<<16)|(g<<8)|b;
     }
     private static void initShapes(){
         if(shapes[0]!=null)return;
@@ -302,11 +353,12 @@ public final class OriGramLeafEngine {
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float scale=l.size*(.55f+values[2]/100f);
-            float flip=l.floating||l.frozen?.85f:l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
+            float flip=l.frozen?.85f:l.floating?.85f-.20f*l.immersion+.10f*l.immersion*(float)Math.sin(elapsed*1.2f+l.phase):l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
-            int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235;
-            alpha = Math.round(alpha * values[3] / 100f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
+            int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):235;
+            float fade=Math.min(1f,Math.min(Math.max(0f,(4f-l.bottomAge)/1.8f),Math.max(0f,(22f-l.sinkAge)/3f)));
+            alpha = Math.round(alpha * values[3] / 100f * (1f-.47f*l.immersion) * fade);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(wetColor(l));paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);
         }
