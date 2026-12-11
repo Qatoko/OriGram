@@ -4878,6 +4878,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                     d.draw(canvas);
                 } else {
                     super.draw(canvas);
+                    if (!recordingAudioVideo && !isLiveComment && !isFormatMode()) {
+                        final float inset = dp(4);
+                        OriGramSnowEngine.drawSurfaceCap(canvas, this, inset, inset,
+                                getWidth() - inset, getHeight() - inset,
+                                (getHeight() - inset * 2) / 2f, 1f);
+                    }
                 }
             }
         };

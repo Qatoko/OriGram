@@ -11963,6 +11963,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             return;
         }
         final BlurredBackgroundDrawable background = factory.create(scrollSlidingTextTabStrip, colors);
+        background.setSnowOwner(scrollSlidingTextTabStrip);
         background.setRadius(dp(18));
         background.setPadding(dp(6.666f));
         scrollSlidingTextTabStrip.setBlurredBackground(background);

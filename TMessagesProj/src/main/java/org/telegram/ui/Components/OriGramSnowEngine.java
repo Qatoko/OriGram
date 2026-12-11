@@ -138,7 +138,7 @@ public final class OriGramSnowEngine {
                 x[i] = random.nextFloat();
                 y[i] = random.nextFloat();
                 speed[i] = dp(15 + random.nextFloat() * 32);
-                radius[i] = dp(.65f + random.nextFloat() * 1.15f);
+                radius[i] = dp(i % 17 == 0 ? 2.2f + random.nextFloat() * .8f : .65f + random.nextFloat() * 1.15f);
                 phase[i] = random.nextFloat() * 6.283f;
             }
         }
@@ -162,7 +162,7 @@ public final class OriGramSnowEngine {
             final float px = x[i] * width + drift;
             final float py = top + y[i] * heightRange;
             paint.setColor(light ? 0xff8db0ca : 0xfff0f8ff);
-            paint.setAlpha(75 + i % 4 * 23);
+            paint.setAlpha(i % 17 == 0 ? 145 : 75 + i % 4 * 23);
             canvas.drawCircle(px, py, radius[i], paint);
         }
     }
@@ -194,6 +194,23 @@ public final class OriGramSnowEngine {
         canvas.restoreToCount(save);
     }
 
+    // A few uneven rounded mounds, rather than a repeating sine ribbon.
+    private static float mound(float x, float center, float width) {
+        float t = (x - center) / Math.max(.001f, width);
+        return (float) Math.exp(-t * t * 2f);
+    }
+
+    private static float driftProfile(float u, float seed, float width) {
+        float phase = (float) Math.sin(seed * 1.73f);
+        float other = (float) Math.cos(seed * .83f);
+        float a = mound(u, .22f + .12f * phase, .16f);
+        float b = mound(u, .67f + .13f * other, .22f);
+        float c = width > dp(125) ? mound(u, .47f + .06f * other, .10f) : 0f;
+        return Math.min(1.25f, .10f + .84f * a + .66f * b + .35f * c);
+    }
+
+    private static int nextCapSeed;
+
     /** Per-surface cache, including the actual moving contour of composer bumps. */
     public static final class ContourCap {
         private final Path base = new Path(), snow = new Path();
@@ -204,11 +221,12 @@ public final class OriGramSnowEngine {
         private float width = -1, height, lastLeft, lastRight;
         private long shape;
         private boolean custom;
+        private final float seed = ++nextCapSeed * 1.618f;
 
         public void draw(Canvas canvas, View owner, android.graphics.RectF body, float leftRadius,
                          float rightRadius, Path contour, long shapeKey, float alpha) {
             if (owner != null) watch(owner);
-            if (!capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(18)) return;
+            if (!capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(13)) return;
             final float w = body.width(), h = body.height();
             final float lr = Math.max(0, Math.min(leftRadius, Math.min(w, h) / 2f));
             final float rr = Math.max(0, Math.min(rightRadius, Math.min(w, h) / 2f));
@@ -237,23 +255,22 @@ public final class OriGramSnowEngine {
                     }
                     measure.setPath(null, false);
                 }
-                final float thickness = Math.min(dp(8), Math.max(dp(3), h * .14f));
+                final float thickness = Math.min(dp(7), Math.max(dp(2.4f), h * .13f));
                 for (int layer = 0; layer < 2; layer++) {
                     final Path p = layer == 0 ? base : snow;
                     p.rewind();
                     for (int i = 0; i <= n; i++) {
                         float u = i / (float) n, x = start + (end - start) * u;
                         float taper = Math.min(1f, Math.min(u, 1f - u) * 7f);
-                        float lump = .55f + .30f * (float) Math.sin(x / dp(13) + .4f)
-                                + .15f * (float) Math.sin(x / dp(5.5f));
-                        float y = edge[i] - taper * thickness * (.35f + .50f * lump);
+                        float lump = driftProfile(u, seed, w);
+                        float y = edge[i] - taper * thickness * (.15f + .85f * lump);
                         if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                     }
                     for (int i = n; i >= 0; i--) {
                         float u = i / (float) n, x = start + (end - start) * u;
                         float taper = Math.min(1f, Math.min(u, 1f - u) * 7f);
-                        float lump = .55f + .45f * (float) Math.sin(x / dp(10) + 1.4f);
-                        p.lineTo(x, edge[i] + taper * thickness * ((layer == 0 ? .50f : .27f) + .25f * lump));
+                        float lump = driftProfile(1f - u, seed + .7f, w);
+                        p.lineTo(x, edge[i] + taper * thickness * ((layer == 0 ? .35f : .16f) + .27f * lump));
                     }
                     p.close();
                 }
@@ -286,7 +303,8 @@ public final class OriGramSnowEngine {
             if (width == w && height == h && radius == r) return;
             width = w; height = h; radius = r;
             final float start = r * .24f, end = w - start;
-            final int steps = Math.max(10, Math.min(64, (int) ((end - start) / dp(5))));
+            final int steps = Math.max(14, Math.min(96, (int) ((end - start) / dp(3))));
+            final float thickness = Math.min(dp(w > dp(220) && h < dp(45) ? 4.5f : 7f), Math.max(dp(2.4f), h * .13f));
             for (int layer = 0; layer < 2; layer++) {
                 final Path p = layer == 0 ? base : snow;
                 p.rewind();
@@ -294,16 +312,16 @@ public final class OriGramSnowEngine {
                     final float u = i / (float) steps;
                     final float x = start + (end - start) * u;
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 8f);
-                    final float wave = .55f + .30f * (float) Math.sin(x / dp(13) + seed) + .15f * (float) Math.sin(x / dp(5.5f));
-                    final float y = edge(x, r, w) - taper * dp(3.0f + 4.0f * wave);
+                    final float wave = driftProfile(u, seed, w);
+                    final float y = edge(x, r, w) - taper * thickness * (.15f + .85f * wave);
                     if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                 }
                 for (int i = steps; i >= 0; i--) {
                     final float u = i / (float) steps;
                     final float x = start + (end - start) * u;
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 8f);
-                    final float wave = .55f + .45f * (float) Math.sin(x / dp(10) + seed + .7f);
-                    final float y = edge(x, r, w) + taper * dp((layer == 0 ? 3.8f : 1.8f) + 2.3f * wave);
+                    final float wave = driftProfile(1f - u, seed + .7f, w);
+                    final float y = edge(x, r, w) + taper * thickness * ((layer == 0 ? .35f : .16f) + .27f * wave);
                     p.lineTo(x, y);
                 }
                 p.close();

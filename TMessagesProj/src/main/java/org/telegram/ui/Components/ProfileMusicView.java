@@ -375,6 +375,7 @@ public class ProfileMusicView extends View {
                 shaderPaint.setAlpha((int) (0xFF * alpha));
                 canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, shaderPaint);
             }
+            OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
         }
 
         clipPath.rewind();

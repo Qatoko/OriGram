@@ -157,7 +157,7 @@ public class BlurredBackgroundDrawableViewFactory {
             if (name.endsWith("Cell") || name.contains("Message") || name.contains("Avatar")) return false;
             if (name.equals("ActionBar") || name.equals("SimpleActionBar") || name.equals("Button2")
                     || name.equals("ProfileActionsView") || name.equals("ProfileMusicView")
-                    || name.contains("Button") || name.contains("Tabs") || name.contains("SearchField")
+                    || name.contains("Button") || name.contains("Tabs") || name.contains("TabStrip") || name.contains("SearchField")
                     || name.contains("MenuOverlay") || name.contains("ItemOptions")) return true;
         }
         return false;
