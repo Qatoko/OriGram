@@ -141,7 +141,11 @@ public class DataSettingsActivity extends BaseFragment {
     private static String galleryLimitLabel(int limit) {
         if (limit < 0) return galleryText("gallery_cache_off");
         if (limit == 0) return galleryText("gallery_cache_unlimited");
-        return org.telegram.messenger.OriGramSettingsStrings.formatFileSize(limit * 1024L * 1024L);
+        // These are discrete binary storage budgets, not measured decimal file sizes.
+        boolean gigabytes = limit >= 1024 && limit % 1024 == 0;
+        return org.telegram.messenger.OriGramSettingsStrings.ogText(
+            gigabytes ? "gallery_cache_limit_gb" : "gallery_cache_limit_mb",
+            java.text.NumberFormat.getIntegerInstance().format(gigabytes ? limit / 1024 : limit));
     }
 
     private static final int[] GALLERY_CACHE_LIMITS = {-1, 512, 1024, 2048, 4096, 8192, 16384, 0};
