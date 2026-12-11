@@ -1264,6 +1264,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             for (int i = 0; i < accounts.size(); i++) {
                 BackupImageView avatar = new BackupImageView(getContext());
                 avatar.setRoundRadius(dp(45));
+                avatar.setSize(dp(90), dp(90));
+                avatar.setClipToOutline(false);
                 avatar.setClickable(true);
                 avatar.setFocusable(true);
                 avatar.setOnClickListener(v -> {
@@ -1274,7 +1276,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 });
                 avatar.setOnLongClickListener(v -> beginReorder(avatar));
                 avatars.add(avatar);
-                addView(avatar, LayoutHelper.createFrame(90, 90, Gravity.CENTER));
+                // The hat extends above the image by about 13% of its diameter.
+                // Keep it inside the child's recording bounds even at fractional scale.
+                addView(avatar, LayoutHelper.createFrame(90, 120, Gravity.CENTER));
             }
             addAccountButton = null;
             if (accounts.size() < UserConfig.MAX_ACCOUNT_COUNT) {
@@ -3089,13 +3093,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (!group.isShown() || group.getWidth() <= 0 || group.getHeight() <= 0) continue;
                 org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(group, group,
                         0, 0, group.getWidth(), group.getHeight(), dp(19), dp(19), null);
-                if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) continue;
+                if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()
+                        && !org.telegram.ui.Components.OriGramSnowEngine.garlandEnabled()
+                        && !org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) continue;
                 snowBounds.set(0, 0, group.getWidth(), group.getHeight());
                 offsetDescendantRectToMyCoords(group, snowBounds);
                 final int snowSave = canvas.save();
                 canvas.translate(snowBounds.left, snowBounds.top);
+                if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow())
+                    org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, this,
+                            0, 0, group.getWidth(), group.getHeight(), dp(19), group.getAlpha(), false, null, null, false);
                 org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, group, this,
                         0, 0, group.getWidth(), group.getHeight(), dp(19), group.getAlpha());
+                if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow())
+                    org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, this,
+                            0, 0, group.getWidth(), group.getHeight(), dp(19), group.getAlpha(), false, null, null, false);
                 canvas.restoreToCount(snowSave);
             }
         }

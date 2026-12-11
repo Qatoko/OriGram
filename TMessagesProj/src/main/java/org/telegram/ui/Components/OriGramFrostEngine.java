@@ -60,7 +60,7 @@ public final class OriGramFrostEngine {
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
         wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
         breakArea = Math.max(0, Math.min(100, p.getInt("break_area", 50)));
-        breakMode = Math.max(0, Math.min(1, p.getInt("break_mode", 0)));
+        breakMode = Math.max(0, Math.min(1, p.getInt("break_mode", 1)));
         loaded = true;
     }
     public static boolean enabled() { return getOption(0); }

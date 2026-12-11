@@ -126,7 +126,24 @@ public final class OriGramWeatherAudio {
         if (settings == null) settings = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_audio", 0);
         return settings;
     }
-    public static boolean getOption(String key) { return prefs().getBoolean(key, UNDERWATER.equals(key) || DUCK.equals(key)); }
+    public static boolean defaultOption(String key) {
+        switch (key) {
+            case "weather_audio_underwater":
+            case "weather_audio_duck":
+            case "weather_audio_rain":
+            case "weather_audio_water":
+            case "weather_audio_thunder":
+            case "weather_audio_ice":
+            case "weather_audio_leaves":
+            case "weather_haptic_snow":
+            case "weather_haptic_thunder":
+            case "weather_haptic_ice":
+                return true;
+            default:
+                return false;
+        }
+    }
+    public static boolean getOption(String key) { return prefs().getBoolean(key, defaultOption(key)); }
     public static void setOption(String key, boolean value) {
         prefs().edit().putBoolean(key, value).apply();
         if (!value) {
@@ -151,7 +168,7 @@ public final class OriGramWeatherAudio {
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getVolume() {
-        if (volume < 0) volume = Math.max(0, Math.min(100, prefs().getInt("volume", 60)));
+        if (volume < 0) volume = Math.max(0, Math.min(100, prefs().getInt("volume", 40)));
         return volume;
     }
     public static void setVolume(int value) {

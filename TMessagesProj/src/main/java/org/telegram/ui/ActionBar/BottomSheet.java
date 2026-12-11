@@ -607,8 +607,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (oriGramDragHandle && containerView != null) {
                     float y = event.getY() - containerView.getY();
                     final float x = event.getX() - containerView.getX();
-                    oriGramHandleGesture = x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft
-                            && y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(28);
+                    // Compact sheets place actual header buttons inside the old 28dp
+                    // full-width handle band. Only reserve the central grip there.
+                    boolean handleX = oriGramCompactHandlePadding
+                            ? Math.abs(x - containerView.getWidth() / 2f) <= dp(36)
+                            : x >= backgroundPaddingLeft && x < containerView.getWidth() - backgroundPaddingLeft;
+                    oriGramHandleGesture = handleX
+                            && y >= backgroundPaddingTop - dp(2) && y <= backgroundPaddingTop + dp(oriGramCompactHandlePadding ? 12 : 28);
                 }
             }
             if (usesOriGramModalGestures() && !dismissed && containerView != null

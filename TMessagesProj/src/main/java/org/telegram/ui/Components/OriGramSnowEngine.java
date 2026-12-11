@@ -18,7 +18,7 @@ import java.util.Random;
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
-    private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
+    private static final boolean[] options = {true, false, true, true, true, false, true, false, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
     private static int garlandPalette;
@@ -26,14 +26,14 @@ public final class OriGramSnowEngine {
     private static int pinePlacement, pineDensity = 100;
     private static boolean decorOverSnow, decorOverHat, garlandAround, pineAround;
     private static int lastWeatherTab, lastWeatherEffect;
-    private static int intensity = 100, shakeAction, particleType, capGrowthSpeed = 100;
+    private static int intensity = 100, shakeAction = 1, particleType = 1, capGrowthSpeed = 50;
     private static int avatarDecoration = 1; // 0 none, 1 snow, 2 festive hat
     private static float fallFadeFrom, fallFadeTo;
     private static long fallFadeStart, fallFadeDuration = 450L;
     private static boolean initialCapGrowth;
     private static boolean tiltEnabled = true;
     private static float tiltX, tiltY = 1f;
-    private static int gestureStrength = 100, fallSpeed = 100;
+    private static int gestureStrength = 200, fallSpeed = 200;
     private static int frameRateMode = 1; // 0: 30, 1: 60, 2: display
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
     private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
@@ -543,36 +543,36 @@ public final class OriGramSnowEngine {
         if (!p.getBoolean("independent_effects", false)) {
             final boolean wasEnabled = p.getBoolean("enabled", false);
             options[1] = wasEnabled && p.getBoolean("fall", true);
-            options[2] = wasEnabled && p.getBoolean("caps", true);
+            options[2] = !p.contains("enabled") && !p.contains("caps") ? true : wasEnabled && p.getBoolean("caps", true);
             p.edit().putBoolean("fall", options[1]).putBoolean("caps", options[2])
                     .putBoolean("independent_effects", true).apply();
         } else {
             options[1] = p.getBoolean("fall", false);
-            options[2] = p.getBoolean("caps", false);
+            options[2] = p.getBoolean("caps", true);
         }
-        options[3] = p.getBoolean("posts", false);
-        options[4] = p.getBoolean("messages", false);
-        options[5] = p.getBoolean("fall_over_messages", true);
-        options[6] = p.getBoolean("shake_caps", false);
+        options[3] = p.getBoolean("posts", true);
+        options[4] = p.getBoolean("messages", true);
+        options[5] = p.getBoolean("fall_over_messages", false);
+        options[6] = p.getBoolean("shake_caps", true);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = Math.max(0, Math.min(2, p.getInt("pine_placement", 0)));
-        pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 100)));
+        pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         decorOverSnow = p.getBoolean("decor_over_snow", false);
         decorOverHat = p.getBoolean("decor_over_hat", false);
         garlandAround = p.getBoolean("garland_around", false);
         pineAround = p.getBoolean("pine_around", false);
         lastWeatherTab = Math.max(0, Math.min(6, p.getInt("last_weather_tab", 0)));
         lastWeatherEffect = Math.max(0, Math.min(5, p.getInt("last_weather_effect", 0)));
-        particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
+        particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 1)));
         avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
-        capGrowthSpeed = Math.max(1, Math.min(100, p.getInt("cap_growth_speed", 100)));
+        capGrowthSpeed = Math.max(1, Math.min(100, p.getInt("cap_growth_speed", 50)));
         fallFadeTo = options[1] ? 1f : 0f;
         fallFadeStart = SystemClock.uptimeMillis();
-        options[7] = p.getBoolean("media_viewer", true);
+        options[7] = p.getBoolean("media_viewer", false);
         options[8] = p.getBoolean("regrow_caps", false);
         options[0] = options[1] || options[2] || options[3] || options[4];
         int legacyIntensity = p.getInt("intensity", 1);
@@ -582,8 +582,8 @@ public final class OriGramSnowEngine {
         boolean messageCaps = options[3] || options[4];
         if (options[3] != options[4]) p.edit().putBoolean("posts", messageCaps).putBoolean("messages", messageCaps).apply();
         options[3] = options[4] = messageCaps;
-        gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
-        fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 100)));
+        gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 200)));
+        fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 200)));
         frameRateMode = Math.max(0, Math.min(2, p.getInt("frame_rate_mode", 1)));
         loaded = true;
     }
