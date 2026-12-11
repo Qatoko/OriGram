@@ -2619,6 +2619,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         return Math.max(0, list.getMeasuredHeight() - scroll.topOffset - list.getPaddingBottom() - scroll.bottomOffset);
     }
 
+    private int getGalleryFastScrollFirstRowTop(RecyclerListView list) {
+        final int top = parentAlert.getOriGramGalleryFastScrollFirstRowTop(this, listAdditionalH);
+        return top == Integer.MAX_VALUE ? list.getFastScroll().topOffset : top;
+    }
+
+    private int getGalleryFastScrollContentViewport(RecyclerListView list) {
+        // The track starts below the header; the content starts at the native
+        // fullscreen row boundary. Use the same content origin in both maps.
+        return Math.max(0, getFastScrollViewport(list) + list.getFastScroll().topOffset
+                - getGalleryFastScrollFirstRowTop(list));
+    }
+
     private ObjectAnimator fastScrollAlphaAnimator;
     private ValueAnimator galleryScrollThumbAnimator;
     private float galleryScrollThumbProgress;
@@ -5977,8 +5989,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (position < 0) return 0f;
                 final int stride = Math.max(1, itemSize + dp(GAP));
                 final int rows = (int) Math.ceil(Math.max(0, itemsCount - 1) / (float) itemsPerRow);
-                final float range = Math.max(1, rows * stride - getFastScrollViewport(listView));
-                final float offset = (position / itemsPerRow) * stride + listView.getFastScroll().topOffset - first.getTop();
+                final float range = Math.max(1, rows * stride - getGalleryFastScrollContentViewport(listView));
+                final float offset = (position / itemsPerRow) * stride + getGalleryFastScrollFirstRowTop(listView) - first.getTop();
                 return Utilities.clamp(offset / range, 1f, 0f);
             }
             int parentCount = itemsPerRow;
@@ -6047,11 +6059,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 final int stride = Math.max(1, itemSize + dp(GAP));
                 final int count = Math.max(0, getTotalItemsCount() - 1);
                 final int rows = (int) Math.ceil(count / (float) itemsPerRow);
+                final int firstRowTop = getGalleryFastScrollFirstRowTop(listView);
                 final float offset = Utilities.clamp(progress, 1f, 0f)
-                        * Math.max(0, rows * stride - getFastScrollViewport(listView));
+                        * Math.max(0, rows * stride - getGalleryFastScrollContentViewport(listView));
                 final int row = Math.min(Math.max(0, rows - 1), (int) (offset / stride));
                 position[0] = Math.min(Math.max(0, count - 1), row * itemsPerRow);
-                position[1] = Math.round(offset - row * stride) + listView.getPaddingTop() - listView.getFastScroll().topOffset;
+                position[1] = Math.round(offset - row * stride) + listView.getPaddingTop() - firstRowTop;
                 return;
             }
             int topH = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();

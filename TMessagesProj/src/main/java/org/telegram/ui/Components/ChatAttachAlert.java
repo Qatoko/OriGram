@@ -9403,6 +9403,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         stopMediaHeaderFling();
         cancelGalleryListFling();
         releaseMediaHeaderDrag();
+        if (layout.gridView != null) layout.gridView.stopScroll();
         computeSheetMetrics();
         if (manualMediaTop < 0f) {
             // Keep the sheet and the thumb's coordinate space fixed while
@@ -9508,6 +9509,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) photoLayout.getLayoutParams();
         return listAdditionalTop + Math.max(dp(7), getSheetHeaderOffset() + dp(11) + dp(12)
                 - (lp == null ? 0 : lp.topMargin));
+    }
+
+    int getOriGramGalleryFastScrollFirstRowTop(ChatAttachAlertPhotoLayout layout, int listAdditionalTop) {
+        if (layout != photoLayout || !usesUnifiedMediaSheet(layout)) return Integer.MAX_VALUE;
+        // The thumb must end at the same row-zero boundary as normal scrolling,
+        // not at the thumb track (which begins below the glass header).
+        return getGalleryFullscreenFirstRowLimit(listAdditionalTop);
     }
 
     private boolean isGalleryAtFullscreenListStart(RecyclerView list) {
