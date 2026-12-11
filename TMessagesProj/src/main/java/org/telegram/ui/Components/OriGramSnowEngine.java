@@ -21,6 +21,7 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
     private static int intensity = 100, shakeAction, particleType, capGrowthSpeed = 100;
+    private static int avatarDecoration = 1; // 0 none, 1 snow, 2 festive hat
     private static float fallFadeFrom, fallFadeTo;
     private static long fallFadeStart, fallFadeDuration = 450L;
     private static boolean initialCapGrowth;
@@ -239,6 +240,12 @@ public final class OriGramSnowEngine {
                 || !host.isAttachedToWindow()) return;
         watch(host);
         if (!allowsCapOwner(host) || !capsEnabled() || cameraActive() || alpha <= .01f || avatarInsideCapsule(host)) return;
+        final int decoration = getAvatarDecoration();
+        if (decoration == 0) {
+            AvatarCap previous = avatarCaps.get(receiver);
+            if (previous != null) previous.local.registered = false;
+            return;
+        }
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
             cap = new AvatarCap();
@@ -248,6 +255,11 @@ public final class OriGramSnowEngine {
         cap.update(width, r);
         registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         final int save = canvas.save();
+        if (decoration == 2) {
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, alpha);
+            canvas.restoreToCount(save);
+            return;
+        }
         // A shallow dusting hugs the avatar instead of floating above its rim.
         canvas.translate(left, top + Math.max(0f, dp(1.5f) - top));
         deformCap(canvas, width);
@@ -255,11 +267,88 @@ public final class OriGramSnowEngine {
         canvas.restoreToCount(save);
     }
 
+    private static void drawFestiveAvatarHat(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
+                                             View host, AvatarCap cap, float left, float top, float w, float alpha) {
+        cap.updateHat(w);
+        final String key = receiver.getImageKey();
+        final int hash = key != null ? key.hashCode() : (int)(cap.seed * 1000f);
+        final float direction = (hash & 1) == 0 ? 1f : -1f;
+        final float angle = direction * (5f + ((hash >>> 1) & 7));
+        final float target = clamp((getTiltEnabled() ? tiltX * 5f : 0f)
+                + windX / Math.max(1f, dp(45)), 9f);
+        final long now = SystemClock.uptimeMillis();
+        final long elapsed = cap.hatFrame == 0L ? 100L : Math.min(100L, Math.max(0L, now - cap.hatFrame));
+        cap.hatFrame = now;
+        cap.hatSway += (target - cap.hatSway) * (1f - (float)Math.exp(-elapsed / 95f));
+        if (Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
+
+        // Keep the crown within the top of a tightly clipped avatar host.
+        canvas.translate(left, top + Math.max(0f, .20f * w - top));
+        canvas.rotate(angle + cap.hatSway * .35f, .5f * w, .20f * w);
+        canvas.scale(direction, 1f, .5f * w, .20f * w);
+        final float flash = OriGramStormEngine.flash();
+        final int opacity = Math.round(255f * Math.min(1f, alpha));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xff982334, flash*.55f));
+        avatarPaint.setAlpha(opacity);
+        canvas.drawPath(cap.hatShadow, avatarPaint);
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffdb3747, flash*.55f));
+        avatarPaint.setAlpha(opacity);
+        canvas.drawPath(cap.hatBody, avatarPaint);
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffd5e5ee, flash*.65f));
+        avatarPaint.setAlpha(opacity);
+        canvas.drawRoundRect(.17f*w, .135f*w, .77f*w, .275f*w, .069f*w, .069f*w, avatarPaint);
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xfffafcff, flash*.75f));
+        avatarPaint.setAlpha(opacity);
+        canvas.drawRoundRect(.18f*w, .13f*w, .76f*w, .25f*w, .06f*w, .06f*w, avatarPaint);
+        final int pom = canvas.save();
+        canvas.rotate(cap.hatSway * direction, .76f*w, -.045f*w);
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffcbdde8, flash*.65f));
+        avatarPaint.setAlpha(opacity);
+        canvas.drawCircle(.83f*w, .045f*w, .085f*w, avatarPaint);
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xfffafcff, flash*.75f));
+        avatarPaint.setAlpha(opacity);
+        canvas.drawCircle(.82f*w, .025f*w, .075f*w, avatarPaint);
+        canvas.restoreToCount(pom);
+        // Only the accumulated snow sheds or washes away, never the fabric hat.
+        paintCap(canvas, cap.hatSnow, cap.hatSnow, avatarPaint, cap.local, alpha,
+                0xffc6dce9, 0xfff6fbff, 180, 245);
+    }
+
     private static final class AvatarCap {
         final LocalCap local = new LocalCap();
         final Path base = new Path(), snow = new Path();
         final float seed = ++nextCapSeed * 1.618f;
         float width = -1, radius;
+        final Path hatBody = new Path(), hatShadow = new Path(), hatSnow = new Path();
+        float hatWidth = -1f, hatSway;
+        long hatFrame;
+        void updateHat(float w) {
+            if (hatWidth == w) return;
+            hatWidth = w;
+            hatShadow.rewind();
+            hatShadow.moveTo(.20f*w,.19f*w);
+            hatShadow.cubicTo(.22f*w,-.08f*w,.37f*w,-.19f*w,.53f*w,-.15f*w);
+            hatShadow.cubicTo(.69f*w,-.13f*w,.79f*w,-.06f*w,.86f*w,.035f*w);
+            hatShadow.lineTo(.79f*w,.075f*w);
+            hatShadow.cubicTo(.71f*w,-.005f*w,.65f*w,-.02f*w,.61f*w,.045f*w);
+            hatShadow.lineTo(.75f*w,.19f*w);
+            hatShadow.close();
+            hatBody.rewind();
+            hatBody.moveTo(.22f*w,.16f*w);
+            hatBody.cubicTo(.25f*w,-.07f*w,.38f*w,-.16f*w,.53f*w,-.13f*w);
+            hatBody.cubicTo(.65f*w,-.12f*w,.77f*w,-.055f*w,.835f*w,.025f*w);
+            hatBody.lineTo(.79f*w,.045f*w);
+            hatBody.cubicTo(.70f*w,-.035f*w,.61f*w,-.055f*w,.585f*w,.04f*w);
+            hatBody.lineTo(.71f*w,.16f*w);
+            hatBody.close();
+            hatSnow.rewind();
+            hatSnow.moveTo(.33f*w,-.105f*w);
+            hatSnow.cubicTo(.37f*w,-.16f*w,.40f*w,-.17f*w,.445f*w,-.17f*w);
+            hatSnow.cubicTo(.49f*w,-.195f*w,.55f*w,-.165f*w,.575f*w,-.13f*w);
+            hatSnow.cubicTo(.51f*w,-.145f*w,.47f*w,-.125f*w,.435f*w,-.14f*w);
+            hatSnow.cubicTo(.39f*w,-.135f*w,.36f*w,-.115f*w,.33f*w,-.105f*w);
+            hatSnow.close();
+        }
         private float edge(float x, float w, float r) {
             final float dx = Math.max(0f, r - Math.min(x, w - x));
             return r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
@@ -409,6 +498,7 @@ public final class OriGramSnowEngine {
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
+        avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
         capGrowthSpeed = Math.max(10, Math.min(300, p.getInt("cap_growth_speed", 100)));
         fallFadeTo = options[1] ? 1f : 0f;
         fallFadeStart = SystemClock.uptimeMillis();
@@ -461,6 +551,18 @@ public final class OriGramSnowEngine {
     }
 
     public static int getIntensity() { load(); return intensity; }
+    public static int getAvatarDecoration() { load(); return avatarDecoration; }
+    public static void setAvatarDecoration(int value) {
+        load();
+        value = Math.max(0, Math.min(2, value));
+        if (avatarDecoration == value) return;
+        avatarDecoration = value;
+        prefs().edit().putInt("avatar_decoration", value).apply();
+        if (value == 0) {
+            for (AvatarCap cap : avatarCaps.values()) cap.local.registered = false;
+        }
+        invalidateWeatherHosts();
+    }
     public static int getParticleType() { load(); return particleType; }
     public static void setParticleType(int value) {
         load();

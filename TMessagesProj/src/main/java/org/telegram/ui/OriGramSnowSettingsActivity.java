@@ -915,7 +915,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.origram_weather_lucide_message_square;
             case "weather_over_media": return R.drawable.origram_weather_lucide_image;
             case "snow_regrow_caps": case "fog_restore": return R.drawable.origram_weather_lucide_refresh_cw;
-            case "snow_particle_type": case "leaf_types": return R.drawable.origram_weather_lucide_shapes;
+            case "snow_avatar_decoration": case "snow_particle_type": case "leaf_types": return R.drawable.origram_weather_lucide_shapes;
             case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.origram_weather_lucide_palette;
             case "snow_cap_growth": case "snow_intensity": case "snow_fall_speed": case "flood_intensity":
             case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.origram_weather_lucide_gauge;
@@ -1293,6 +1293,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             placeToggle(accumulation, cells[1]);
             placeToggle(accumulation, cells[2]);
             placeToggle(panel, cells[7]);
+            addSelector(context, panel, "snow_avatar_decoration",
+                    new String[]{text("snow_avatar_none"), text("snow_avatar_mounds"), text("snow_avatar_hats")},
+                    OriGramSnowEngine::getAvatarDecoration, OriGramSnowEngine::setAvatarDecoration);
             OriGramCapsuleSlider growth = new OriGramCapsuleSlider(context, getResourceProvider(), text("snow_cap_growth"),
                     n -> (n * 10) + "%", n -> OriGramSnowEngine.setCapGrowthSpeed(n * 10), true, true);
             growth.setTag("snow_cap_growth");
@@ -1423,6 +1426,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     case "flood_shake_action": OriGramSnowEngine.setShakeAction(0); break;
                     case "snow_cap_growth": OriGramSnowEngine.setCapGrowthSpeed(100); break;
                     case "snow_particle_type": OriGramSnowEngine.setParticleType(0); break;
+                    case "snow_avatar_decoration": OriGramSnowEngine.setAvatarDecoration(1); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(100); break;
                     case "snow_fall_speed": OriGramSnowEngine.setFallSpeed(100); break;
@@ -1489,7 +1493,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_particle_type","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_avatar_decoration","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","storm_scorch_size","storm_scorch_style","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},

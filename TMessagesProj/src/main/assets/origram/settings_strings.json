@@ -1,5 +1,9 @@
 {
   "en": {
+    "snow_avatar_decoration": "Avatar decoration",
+    "snow_avatar_none": "No decoration",
+    "snow_avatar_mounds": "Snow caps",
+    "snow_avatar_hats": "Festive hats",
     "snow_regrow_caps": "Restore without snowfall",
     "weather_wipe_area": "Wipe area",
     "frost_break_area": "Ice breaking area",
@@ -181,6 +185,10 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "snow_avatar_decoration": "Украшение аватарок",
+    "snow_avatar_none": "Без украшений",
+    "snow_avatar_mounds": "Сугробы",
+    "snow_avatar_hats": "Новогодние шапочки",
     "snow_regrow_caps": "Восстанавливать без снегопада",
     "weather_wipe_area": "Область стирания",
     "frost_break_area": "Область разбития льда",
