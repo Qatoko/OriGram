@@ -401,7 +401,7 @@ public final class OriGramSnowEngine {
             prefs().edit().putBoolean(KEYS[option], enabled).apply();
         }
         options[0] = options[1] || options[2] || options[3] || options[4];
-        if (!shakeCapsEnabled()) resetCapCover();
+        if (!hasSnowCaps()) resetCapCover();
         GLOBAL_FALL.pause();
         resetMotion();
         invalidateWatchers();
@@ -478,8 +478,12 @@ public final class OriGramSnowEngine {
     public static boolean postsEnabled() { return getOption(3); }
     public static boolean messagesEnabled() { return getOption(4); }
     public static boolean fallOverMessages() { return getOption(5); }
+    private static boolean hasSnowCaps() {
+        return capsEnabled() || postsEnabled() || messagesEnabled();
+    }
+
     public static boolean shakeCapsEnabled() {
-        return getOption(6) && (capsEnabled() || postsEnabled() || messagesEnabled());
+        return getOption(6) && hasSnowCaps();
     }
 
     // One snow-cover state and bounded analytic particles; no per-element timers.
@@ -503,7 +507,7 @@ public final class OriGramSnowEngine {
     }
 
     private static boolean advanceCapCover(long now) {
-        if (!shakeCapsEnabled()) return false;
+        if (!hasSnowCaps()) return false;
         final float dt = lastCoverFrame == 0L ? 0f : Math.min(.10f, Math.max(0L, now - lastCoverFrame) / 1000f);
         lastCoverFrame = now;
         final float old = capCover;
@@ -514,8 +518,10 @@ public final class OriGramSnowEngine {
             capCover = coverAtShake * (1f - progress * (2f - progress));
         } else if (shedding) {
             capCover = 0f;
-        } else if (fallEnabled()) {
-            capCover = Math.min(1f, capCover + dt * (intensity == 0 ? .065f : intensity == 2 ? .18f : .11f));
+        } else {
+            final float snowGrowth = fallEnabled() ? (intensity == 0 ? .065f : intensity == 2 ? .18f : .11f) : 0f;
+            final float rainWash = .20f * OriGramFloodEngine.activeRainStrength();
+            capCover = Math.max(0f, Math.min(1f, capCover + dt * (snowGrowth - rainWash)));
         }
         final boolean changed = shedding || old != capCover;
         if (changed) {
@@ -682,7 +688,7 @@ public final class OriGramSnowEngine {
             canvas.clipRect(0, top, host.getWidth(), bottom);
             clipBehindCapsules(canvas, host);
             // Coordinates stay relative to the window, not the moving panel edge.
-            GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background);
+            GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
             canvas.restoreToCount(save);
         }
         OriGramFloodEngine.draw(canvas, host, top, bottom);
@@ -714,6 +720,10 @@ public final class OriGramSnowEngine {
     public void pause() { lastFrame = 0L; lastFallSerial = -1; if (this == GLOBAL_FALL) resetMotion(); }
 
     public void drawFall(Canvas canvas, int width, int height, float top, int background) {
+        drawFall(canvas, width, height, top, background, null);
+    }
+
+    private void drawFall(Canvas canvas, int width, int height, float top, int background, View weatherHost) {
         if (width <= 0 || height <= top) return;
         if (x == null) {
             x = new float[MAX_FLAKES];
@@ -755,6 +765,8 @@ public final class OriGramSnowEngine {
         for (int i = 0; i < count; i++) {
             // Small flakes catch more wind; the larger ones have more inertia.
             final float response = .65f + (i % 7) * .075f;
+            final float oldX = x[i] * width + (float) Math.sin((time - dt) * .65f + phase[i]) * dp(9);
+            final float oldY = top + y[i] * heightRange;
             x[i] += moveX * response / width;
             // Gravity is always downward, even during upward parallax.
             y[i] += (speed[i] * (fallSpeed / 100f) * dt + moveY * response) / heightRange;
@@ -770,6 +782,16 @@ public final class OriGramSnowEngine {
             final float drift = (float) Math.sin(time * .65f + phase[i]) * dp(9);
             final float px = x[i] * width + drift;
             final float py = top + y[i] * heightRange;
+            if (OriGramFloodEngine.snowInWater(weatherHost, px, py)) {
+                if (advance) {
+                    if (!OriGramFloodEngine.snowInWater(weatherHost, oldX, oldY)) {
+                        OriGramFloodEngine.meltSnow(weatherHost, px, py);
+                    }
+                    x[i] = random.nextFloat();
+                    y[i] = -.04f;
+                }
+                continue;
+            }
             paint.setColor(light ? 0xff8db0ca : 0xfff0f8ff);
             paint.setAlpha(55 + i * 37 % 100);
             canvas.drawCircle(px, py, radius[i], paint);

@@ -28,7 +28,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
     private static final java.util.ArrayList<Runnable> stateListeners = new java.util.ArrayList<>();
     private static boolean loaded;
-    private static final int DROP_COUNT = 76;
+    private static final int BASE_DROP_COUNT = 76;
+    private static final int DROP_COUNT = BASE_DROP_COUNT * 2;
+    private static int rainIntensity = 100;
+    private int activeDropCount;
+    private java.lang.ref.WeakReference<View> waterHost;
     private final Random random = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path water = new Path(), rim = new Path();
@@ -107,6 +111,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
         maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
+        rainIntensity = Math.max(10, Math.min(200, p.getInt("rain_intensity", 100)));
         loaded = true;
     }
 
@@ -119,6 +124,44 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static int getShakeAction() { load(); return shakeAction; }
     public static int getFlipAction() { load(); return flipAction; }
     public static int getMaxPercent() { load(); return maxPercent; }
+    public static int getRainIntensity() { load(); return rainIntensity; }
+    public static void setRainIntensity(int percent) {
+        load();
+        percent = Math.max(10, Math.min(200, percent));
+        if (rainIntensity == percent) return;
+        rainIntensity = percent;
+        prefs().edit().putInt("rain_intensity", rainIntensity).apply();
+        OriGramSnowEngine.invalidateWeatherHosts();
+        notifyState();
+    }
+
+    static float activeRainStrength() {
+        load();
+        return rainVisible() ? rainIntensity / 100f : 0f;
+    }
+
+    // Snow and water share window coordinates, but different sheets may render
+    // in the same frame. Only collide against a fresh plane from the same host.
+    static boolean snowInWater(View host, float x, float y) {
+        OriGramFloodEngine e = INSTANCE;
+        if (host == null || e.waterHost == null || e.waterHost.get() != host
+                || !e.surfaceReady || e.level <= .001f || SystemClock.uptimeMillis() - e.lastFrame > 200L
+                || x < 0f || x > e.lastW || y < e.lastTop || y > e.lastTop + e.lastH) return false;
+        return e.projection(x, y - e.lastTop) >= e.lastPlane;
+    }
+
+    static void meltSnow(View host, float x, float y) {
+        if (!snowInWater(host, x, y)) return;
+        OriGramFloodEngine e = INSTANCE;
+        if (e.level < .999f) {
+            e.addRipple(x * e.ny - (y - e.lastTop) * e.nx, AndroidUtilities.dpf2(.7f));
+        }
+        // Snow adds only a tiny amount and obeys the user's accumulation
+        // switch and fill limit, even if rain itself is disabled.
+        if (options[4] && e.level < maxPercent / 100f) {
+            e.level = Math.min(maxPercent / 100f, e.level + .000035f);
+        }
+    }
     public static int getWaterPercent() { return Math.round(INSTANCE.level * 100f); }
 
     public static void addStateListener(Runnable listener) { stateListeners.add(listener); }
@@ -197,6 +240,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (listening && manager != null) manager.unregisterListener(this);
         listening = sensorReady = false;
         surfaceReady = touchActive = false;
+        waterHost = null;
+        activeDropCount = 0;
         java.util.Arrays.fill(ringAge, 10f);
         upsideDown = shakeLatched = rainWasVisible = false;
         pendingSplash = 0;
@@ -461,7 +506,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (draining) {
             level = Math.max(0f, level - dt * .65f);
         } else if (options[4] && rainVisible()) {
-            level = Math.min(maxPercent / 100f, level + dt * .024f);
+            level = Math.min(maxPercent / 100f, level + dt * .024f * (rainIntensity / 100f));
         }
         int percent = getWaterPercent();
         if (reportedPercent != percent) {
@@ -473,6 +518,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         final float plane = full ? Math.min(0f, nx * w) + Math.min(0f, ny * h) - AndroidUtilities.dp(80) : waterPlane(w, h);
         lastPlane = plane;
         lastTop = top;
+        if (waterHost == null || waterHost.get() != host) waterHost = new java.lang.ref.WeakReference<>(host);
         surfaceReady = true;
         final float tx = ny, ty = -nx;
         emitSplashes(plane, tx, ty, w, h);
@@ -532,11 +578,12 @@ public final class OriGramFloodEngine implements SensorEventListener {
         paint.setColor(0x889edaff);
         final float wind = nx * AndroidUtilities.dp(130);
         final boolean rain = rainVisible();
-        if (rain && !rainWasVisible) {
-            for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, false);
-        }
+        final int targetDropCount = rain ? Math.max(1, Math.round(BASE_DROP_COUNT * rainIntensity / 100f)) : 0;
+        if (rain && !rainWasVisible) activeDropCount = 0;
+        for (int i = activeDropCount; i < targetDropCount; i++) resetDrop(i, w, h, false);
+        activeDropCount = targetDropCount;
         rainWasVisible = rain;
-        for (int i = 0; rain && i < DROP_COUNT; i++) {
+        for (int i = 0; i < activeDropCount; i++) {
             float oldX = dropX[i], oldY = dropY[i];
             dropX[i] += wind * dt;
             dropY[i] += dropSpeed[i] * dt;

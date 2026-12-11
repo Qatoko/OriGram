@@ -210,6 +210,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         Runnable floodRefresh = null;
         if (rain) {
+            OriGramCapsuleSlider intensity = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_intensity"),
+                    v -> (v * 10) + "%", v -> OriGramFloodEngine.setRainIntensity(v * 10), true, true);
             OriGramCapsuleSlider max = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_max_level"),
                     v -> v + "%", OriGramFloodEngine::setMaxPercent, true, true);
             OriGramCapsuleSlider water = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_water_level"),
@@ -220,7 +222,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             OriGramCapsuleSlider flip = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_flip_action"),
                     v -> text(v == 0 ? "flood_action_none" : v == 1 ? "flood_action_drain" : "flood_action_toggle_rain"),
                     OriGramFloodEngine::setFlipAction, false, true);
-            for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{max, water, shake, flip}) {
+            for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{intensity, max, water, shake, flip}) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(6);
                 panel.addView(slider, lp);
@@ -230,6 +232,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     int option = FLOOD_OPTIONS[i];
                     floodCells[i].setChecked((option != 3 || OriGramFloodEngine.refractionSupported()) && OriGramFloodEngine.getOption(option));
                 }
+                intensity.setState(1, 20, OriGramFloodEngine.getRainIntensity() / 10);
                 max.setState(0, 100, OriGramFloodEngine.getMaxPercent());
                 water.setState(0, 100, OriGramFloodEngine.getWaterPercent());
                 shake.setState(0, 2, OriGramFloodEngine.getShakeAction());

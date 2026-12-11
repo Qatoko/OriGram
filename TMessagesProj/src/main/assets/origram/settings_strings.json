@@ -1,5 +1,6 @@
 {
   "en": {
+    "flood_intensity": "Rain intensity",
     "snow_shake_caps": "Shake off accumulated snow",
     "snow_title": "New Year mood",
     "snow_fall": "Snowfall",
@@ -75,6 +76,7 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "flood_intensity": "Интенсивность дождя",
     "snow_shake_caps": "Стряхивать снег",
     "snow_title": "Новогоднее настроение",
     "snow_fall": "Снегопад",
