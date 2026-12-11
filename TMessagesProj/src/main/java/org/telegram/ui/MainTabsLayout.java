@@ -345,6 +345,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             oriGramSnow.drawOwnedCap(canvas, 0, inset, inset, getWidth() - inset, getHeight() - inset,
                     dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, this, this);
         }
+        org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
+                inset, inset, getWidth() - inset, false);
     }
 
     private final org.telegram.ui.Components.OriGramSnowEngine oriGramSnow = new org.telegram.ui.Components.OriGramSnowEngine();

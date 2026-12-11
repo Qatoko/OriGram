@@ -20,6 +20,7 @@ public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
+    private static boolean garlandEnabled;
     private static int intensity = 100, shakeAction, particleType, capGrowthSpeed = 100;
     private static int avatarDecoration = 1; // 0 none, 1 snow, 2 festive hat
     private static float fallFadeFrom, fallFadeTo;
@@ -533,6 +534,7 @@ public final class OriGramSnowEngine {
         options[6] = p.getBoolean("shake_caps", false);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
+        garlandEnabled = p.getBoolean("garland_enabled", false);
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
         avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
         capGrowthSpeed = Math.max(10, Math.min(300, p.getInt("cap_growth_speed", 100)));
@@ -584,6 +586,74 @@ public final class OriGramSnowEngine {
         GLOBAL_FALL.pause();
         resetMotion();
         invalidateWatchers();
+    }
+
+    public static boolean garlandEnabled() { load(); return garlandEnabled; }
+
+    public static void setGarlandEnabled(boolean enabled) {
+        load();
+        if (garlandEnabled == enabled) return;
+        garlandEnabled = enabled;
+        prefs().edit().putBoolean("garland_enabled", enabled).apply();
+        invalidateWatchers();
+    }
+
+    private static final Paint garlandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Path garlandWire = new Path();
+
+    private static float garlandY(float t, int count) {
+        return dp(1.2f + 2.2f * (float) Math.pow(Math.abs(2f * t - 1f), 5)
+                + .65f * (float) Math.sin(t * (count - 1) * Math.PI));
+    }
+
+    /** Paint within the pill's upper rim; never add a view over the navigation hit targets. */
+    public static void drawGarland(Canvas canvas, View host, float left, float top,
+                                   float right, boolean preview) {
+        watch(host);
+        if (!garlandEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused
+                || (!preview && settingsPreviewActive()) || right - left < dp(48)) return;
+        float start = left + dp(12), end = right - dp(12), width = end - start;
+        int count = Math.max(3, Math.min(24, Math.round(width / dp(22)) + 1));
+        float opacity = preview ? 1f : editorScreenAlpha();
+        if (opacity <= .002f) return;
+        double seconds = SystemClock.uptimeMillis() / 1000.0;
+        garlandWire.rewind();
+        garlandWire.moveTo(start, top + garlandY(0f, count));
+        for (int i = 1; i <= count * 4; i++) {
+            float t = i / (float) (count * 4);
+            garlandWire.lineTo(start + t * width, top + garlandY(t, count));
+        }
+        garlandPaint.setStyle(Paint.Style.STROKE);
+        garlandPaint.setStrokeCap(Paint.Cap.ROUND);
+        garlandPaint.setStrokeWidth(dp(.7f));
+        garlandPaint.setColor(0xff50634e);
+        garlandPaint.setAlpha(Math.round(180 * opacity));
+        canvas.drawPath(garlandWire, garlandPaint);
+        garlandPaint.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < count; i++) {
+            float t = i / (float) (count - 1);
+            float x = start + t * width, y = top + garlandY(t, count) + dp(2.3f);
+            float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
+            garlandPaint.setColor(0xffffb85d);
+            garlandPaint.setAlpha(Math.round(18 * pulse * opacity));
+            canvas.drawCircle(x, y, dp(5.2f), garlandPaint);
+            garlandPaint.setAlpha(Math.round(32 * pulse * opacity));
+            canvas.drawCircle(x, y, dp(3.4f), garlandPaint);
+            garlandPaint.setColor(0xff52624d);
+            garlandPaint.setAlpha(Math.round(220 * opacity));
+            canvas.drawRoundRect(x - dp(.8f), y - dp(2.8f), x + dp(.8f), y - dp(.7f),
+                    dp(.4f), dp(.4f), garlandPaint);
+            garlandPaint.setColor(0xffffd18a);
+            garlandPaint.setAlpha(Math.round((125 + 130 * pulse) * opacity));
+            canvas.drawOval(x - dp(1.45f), y - dp(1.1f), x + dp(1.45f), y + dp(2.2f), garlandPaint);
+            garlandPaint.setColor(0xfffff3d0);
+            garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
+            canvas.drawCircle(x - dp(.35f), y + dp(.1f), dp(.65f), garlandPaint);
+        }
+        if (host.isAttachedToWindow() && host.isShown()
+                && host.getWindowVisibility() == View.VISIBLE && host.hasWindowFocus()) {
+            host.postInvalidateDelayed(33L);
+        }
     }
 
     public static int getIntensity() { load(); return intensity; }
@@ -1553,8 +1623,13 @@ public final class OriGramSnowEngine {
     private long lastFrame;
     private long lastFallSerial = -1;
     private float time;
+    private float crystalMotionX, crystalMotionY;
 
-    public void pause() { lastFrame = 0L; lastFallSerial = -1; if (this == GLOBAL_FALL) resetMotion(); }
+    public void pause() {
+        lastFrame = 0L; lastFallSerial = -1;
+        crystalMotionX = crystalMotionY = 0f;
+        if (this == GLOBAL_FALL) resetMotion();
+    }
 
     public void drawFall(Canvas canvas, int width, int height, float top, int background) {
         if (settingsPreviewActive()) return;
@@ -1605,8 +1680,15 @@ public final class OriGramSnowEngine {
             float size = Math.max(dp(2.4f), r * 2.8f);
             int save = canvas.save();
             canvas.translate(px, py);
+            // Orthographic projection of a tumbling, flat ice crystal. Rotate the
+            // compression axis separately from its in-plane spin.
+            float axis = (float) Math.toDegrees(phase[index]) + time * (index % 2 == 0 ? 9f : -7f);
+            float angle = time * (.65f + index % 7 * .13f) + phase[index] * 1.7f
+                    + crystalMotionX * .9f + crystalMotionY * .55f;
+            float face = Math.max(.13f, Math.abs((float) Math.cos(angle)));
+            canvas.rotate(axis + crystalMotionX * 28f);
+            canvas.scale(size * face, size);
             canvas.rotate((float) Math.toDegrees(phase[index]) + time * (index % 2 == 0 ? 13f : -10f));
-            canvas.scale(size, size);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(.14f);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -1667,6 +1749,11 @@ public final class OriGramSnowEngine {
             }
             pendingX = pendingY = 0f;
             updateCapMotion(moveX, moveY, dt);
+            float response = Math.min(1f, dt * 5f);
+            float targetX = clamp(windX / dp(400f), 1f) + (getTiltEnabled() ? tiltX * .5f : 0f);
+            float targetY = clamp(windY / dp(400f), 1f) + (getTiltEnabled() ? (tiltY - 1f) * .35f : 0f);
+            crystalMotionX += (targetX - crystalMotionX) * response;
+            crystalMotionY += (targetY - crystalMotionY) * response;
             time += dt;
         }
         final float heightRange = height - top;

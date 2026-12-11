@@ -1,5 +1,6 @@
 {
   "en": {
+    "garland_enabled": "Fairy lights",
     "login_network_notice": "Telegram blocks and slowdowns may affect OriGram too.",
     "login_network_details": "OriGram connects to the same Telegram servers using the same protocol as the official app. Blocks, throttling and service outages may affect OriGram too. Installing OriGram does not automatically bypass these restrictions.",
     "login_sms_notice": "Keep your official Telegram app signed in until you sign in to OriGram. SMS codes may be unavailable.",
@@ -192,6 +193,7 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "garland_enabled": "Гирлянды",
     "login_network_notice": "Блокировки и замедление Telegram могут затрагивать и OriGram.",
     "login_network_details": "OriGram использует те же серверы и протокол Telegram, что и официальный клиент. Блокировки, замедление и перебои могут затрагивать и OriGram. Установка OriGram сама по себе не обходит эти ограничения.",
     "login_sms_notice": "Не удаляйте официальный Telegram и не выходите из аккаунта до входа в OriGram. Код по SMS может не прийти.",
@@ -384,6 +386,7 @@
     "frost_break_drag": "Нажатие и движение"
   },
   "ar": {
+    "garland_enabled": "أضواء الزينة",
     "section_interface": "الواجهة والمحتوى",
     "interface": "الواجهة",
     "navigation": "التنقل",
@@ -483,6 +486,7 @@
     "storm_scorch_duration": "مدة بقاء آثار الحرق"
   },
   "de": {
+    "garland_enabled": "Lichterketten",
     "section_interface": "Oberfläche & Inhalte",
     "interface": "Oberfläche",
     "navigation": "Navigation",
@@ -582,6 +586,7 @@
     "storm_scorch_duration": "Dauer der Brandflecken"
   },
   "es": {
+    "garland_enabled": "Guirnaldas de luces",
     "section_interface": "Interfaz y contenido",
     "interface": "Interfaz",
     "navigation": "Navegación",
@@ -681,6 +686,7 @@
     "storm_scorch_duration": "Duración de las marcas de quemadura"
   },
   "it": {
+    "garland_enabled": "Luci decorative",
     "section_interface": "Interfaccia e contenuti",
     "interface": "Interfaccia",
     "navigation": "Navigazione",
@@ -780,6 +786,7 @@
     "storm_scorch_duration": "Durata delle bruciature"
   },
   "nl": {
+    "garland_enabled": "Lichtslingers",
     "section_interface": "Interface & inhoud",
     "interface": "Interface",
     "navigation": "Navigatie",
@@ -879,6 +886,7 @@
     "storm_scorch_duration": "Duur van schroeiplekken"
   },
   "pt": {
+    "garland_enabled": "Luzes decorativas",
     "section_interface": "Interface e conteúdo",
     "interface": "Interface",
     "navigation": "Navegação",
@@ -978,6 +986,7 @@
     "storm_scorch_duration": "Duração das marcas de queimadura"
   },
   "ko": {
+    "garland_enabled": "장식 조명",
     "section_interface": "인터페이스 및 콘텐츠",
     "interface": "인터페이스",
     "navigation": "탐색",
@@ -1077,6 +1086,7 @@
     "storm_scorch_duration": "그을음 지속 시간"
   },
   "uk": {
+    "garland_enabled": "Гірлянди",
     "section_interface": "Інтерфейс і вміст",
     "interface": "Інтерфейс",
     "navigation": "Навігація",
@@ -1176,6 +1186,7 @@
     "storm_scorch_duration": "Час зникнення плям"
   },
   "fr": {
+    "garland_enabled": "Guirlandes lumineuses",
     "section_interface": "Interface et contenu",
     "interface": "Interface",
     "navigation": "Navigation",
@@ -1275,6 +1286,7 @@
     "storm_scorch_duration": "Durée des traces de brûlure"
   },
   "tr": {
+    "garland_enabled": "Işık zincirleri",
     "section_interface": "Arayüz ve içerik",
     "interface": "Arayüz",
     "navigation": "Gezinme",
@@ -1374,6 +1386,7 @@
     "storm_scorch_duration": "Yanık izi süresi"
   },
   "fa": {
+    "garland_enabled": "ریسهٔ چراغ",
     "section_interface": "رابط و محتوا",
     "interface": "رابط کاربری",
     "navigation": "ناوبری",
@@ -1473,6 +1486,7 @@
     "storm_scorch_duration": "مدت ماندگاری آثار سوختگی"
   },
   "he": {
+    "garland_enabled": "שרשראות אורות",
     "section_interface": "ממשק ותוכן",
     "interface": "ממשק",
     "navigation": "ניווט",
@@ -1572,6 +1586,7 @@
     "storm_scorch_duration": "משך סימני החריכה"
   },
   "ja": {
+    "garland_enabled": "イルミネーション",
     "section_interface": "インターフェースとコンテンツ",
     "interface": "インターフェース",
     "navigation": "ナビゲーション",
@@ -1671,6 +1686,7 @@
     "storm_scorch_duration": "焦げ跡の持続時間"
   },
   "zh": {
+    "garland_enabled": "彩灯",
     "section_interface": "界面与内容",
     "interface": "界面",
     "navigation": "导航",
@@ -1770,6 +1786,7 @@
     "storm_scorch_duration": "焦痕持续时间"
   },
   "zh_tw": {
+    "garland_enabled": "彩灯",
     "section_interface": "介面與內容",
     "interface": "介面",
     "navigation": "導覽",
@@ -1869,6 +1886,7 @@
     "storm_scorch_duration": "焦痕持續時間"
   },
   "pl": {
+    "garland_enabled": "Lampki dekoracyjne",
     "section_interface": "Interfejs i treści",
     "interface": "Interfejs",
     "navigation": "Nawigacja",
@@ -1968,6 +1986,7 @@
     "storm_scorch_duration": "Czas utrzymywania się przypaleń"
   },
   "id": {
+    "garland_enabled": "Lampu hias",
     "section_interface": "Antarmuka & konten",
     "interface": "Antarmuka",
     "navigation": "Navigasi",
@@ -2067,6 +2086,7 @@
     "storm_scorch_duration": "Durasi bekas hangus"
   },
   "ms": {
+    "garland_enabled": "Lampu hiasan",
     "section_interface": "Antara muka & kandungan",
     "interface": "Antara muka",
     "navigation": "Navigasi",
@@ -2166,6 +2186,7 @@
     "storm_scorch_duration": "Tempoh kesan hangus"
   },
   "vi": {
+    "garland_enabled": "Đèn dây trang trí",
     "section_interface": "Giao diện và nội dung",
     "interface": "Giao diện",
     "navigation": "Điều hướng",
@@ -2265,6 +2286,7 @@
     "storm_scorch_duration": "Thời gian tồn tại vết cháy"
   },
   "fi": {
+    "garland_enabled": "Valosarjat",
     "section_interface": "Käyttöliittymä ja sisältö",
     "interface": "Käyttöliittymä",
     "navigation": "Navigointi",
@@ -2364,6 +2386,7 @@
     "storm_scorch_duration": "Palojälkien kesto"
   },
   "sv": {
+    "garland_enabled": "Ljusslingor",
     "section_interface": "Gränssnitt och innehåll",
     "interface": "Gränssnitt",
     "navigation": "Navigering",
@@ -2463,6 +2486,7 @@
     "storm_scorch_duration": "Brännmärkenas varaktighet"
   },
   "cs": {
+    "garland_enabled": "Světelné řetězy",
     "section_interface": "Rozhraní a obsah",
     "interface": "Rozhraní",
     "navigation": "Navigace",
@@ -2562,6 +2586,7 @@
     "storm_scorch_duration": "Doba trvání ožehnutí"
   },
   "ro": {
+    "garland_enabled": "Ghirlande luminoase",
     "section_interface": "Interfață și conținut",
     "interface": "Interfață",
     "navigation": "Navigare",
@@ -2661,6 +2686,7 @@
     "storm_scorch_duration": "Durata urmelor de arsură"
   },
   "uz": {
+    "garland_enabled": "Chiroqli bezaklar",
     "section_interface": "Interfeys va kontent",
     "interface": "Interfeys",
     "navigation": "Navigatsiya",
@@ -2760,6 +2786,7 @@
     "storm_scorch_duration": "Kuyish izlarining davomiyligi"
   },
   "kk": {
+    "garland_enabled": "Жарық гирляндалары",
     "section_interface": "Интерфейс және мазмұн",
     "interface": "Интерфейс",
     "navigation": "Навигация",
@@ -2859,6 +2886,7 @@
     "storm_scorch_duration": "Күйік іздерінің сақталу уақыты"
   },
   "be": {
+    "garland_enabled": "Гірлянды",
     "section_interface": "Інтэрфейс і змесціва",
     "interface": "Інтэрфейс",
     "navigation": "Навігацыя",
@@ -3730,6 +3758,7 @@
     "storm_scorch_duration": "Trvanie stôp opálenia"
   },
   "ta": {
+    "garland_enabled": "அலங்கார விளக்குகள்",
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
     "interface": "இடைமுகம்",
     "navigation": "வழிசெலுத்தல்",

@@ -1015,6 +1015,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "storm_brightness": case "leaf_opacity": return R.drawable.origram_weather_lucide_sun;
             case "frost_maximum": return R.drawable.origram_weather_lucide_thermometer_snowflake;
             case "flood_rubber_duck": return R.drawable.origram_weather_lucide_shapes;
+            case "garland_enabled": return R.drawable.origram_weather_lucide_sun;
             default: return 0;
         }
     }
@@ -1136,6 +1137,29 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addSelector(context, panel, "snow_frame_rate", new String[]{"30 FPS", "60 FPS", text("snow_display_rate")},
                 OriGramSnowEngine::getFrameRateMode, OriGramSnowEngine::setFrameRateMode);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
+        section(context, panel, "effects_display");
+        OriGramToggleButton garland = new OriGramToggleButton(context, getResourceProvider(), text("garland_enabled"));
+        garland.setTag("garland_enabled");
+        garland.setChecked(OriGramSnowEngine.garlandEnabled());
+        placeToggle(panel, garland);
+        View sample = new View(context) {
+            private final android.graphics.Paint samplePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float left = dp(12), right = getWidth() - dp(12);
+                if (right <= left) return;
+                samplePaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                canvas.drawRoundRect(left, dp(5), right, getHeight() - dp(5), dp(18), dp(18), samplePaint);
+                OriGramSnowEngine.drawGarland(canvas, this, left, dp(5), right, true);
+            }
+        };
+        sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        panel.addView(sample, new LinearLayout.LayoutParams(-1, dp(46)));
+        garland.setOnClickListener(v -> {
+            OriGramSnowEngine.setGarlandEnabled(!OriGramSnowEngine.garlandEnabled());
+            garland.setChecked(OriGramSnowEngine.garlandEnabled());
+            sample.invalidate();
+        });
     }
 
     private void buildFogPanel(Context context, LinearLayout panel) {
@@ -1574,6 +1598,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 break;
             case COMMON:
                 if("snow_frame_rate".equals(key)) OriGramSnowEngine.setFrameRateMode(1);
+                if("garland_enabled".equals(key)) OriGramSnowEngine.setGarlandEnabled(false);
                 break;
         }
     }
@@ -1586,7 +1611,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
