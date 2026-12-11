@@ -315,7 +315,13 @@ public final class OriGramWeatherAudio {
         if (!allowed() || !getOption(clip.key) || (loop && !loopWanted(clip))) { release(clip); return; }
         clip.ready = true;
         if (clip.warming) return;
-        if(loop){syncLoop(clip,loopGain(clip));ensureTick();return;}
+        if(loop){
+            if (clip == rain) {
+                rainGain = 0f;
+                if (targetRain > .0008f) startRainMuted(clip);
+            } else syncLoop(clip,loopGain(clip));
+            ensureTick();return;
+        }
         if (clip.fadeEnd > 0L && SystemClock.uptimeMillis() >= clip.fadeEnd) { release(clip); return; }
         gain(clip, loop ? loopGain(clip) : clip.power);
         try { clip.durationMs=clip.player.getDuration(); clip.player.start(); clip.startedAt=SystemClock.uptimeMillis(); } catch (RuntimeException e) { release(clip); return; }
@@ -498,6 +504,16 @@ public final class OriGramWeatherAudio {
     }
     // Prepare once while the effect is available, but leave the decoder
     // paused at silence. Resuming the prepared player keeps the loop phase.
+    private static void startRainMuted(Clip clip) {
+        if (clip == null || clip.released || !clip.ready || clip.loopPlaying) return;
+        try {
+            clip.player.setVolume(0f, 0f);
+            clip.player.start();
+            clip.loopPlaying = true;
+            clip.startedAt = SystemClock.uptimeMillis();
+        } catch (RuntimeException e) { release(clip); }
+    }
+
     private static void syncLoop(Clip clip,float power) {
         if(clip==null||clip.released||!clip.ready)return;
         try{
@@ -605,6 +621,13 @@ public final class OriGramWeatherAudio {
     static void warmActiveEffects(long now) {
         if (now - lastWarmCheck < 250L) return;
         lastWarmCheck = now;
+        // Prioritize the ambience decoder at cold startup.
+        keepRainWarm = OriGramFloodEngine.getOption(0) && getOption(RAIN);
+        if (keepRainWarm && allowed()) {
+            prepareRain(now);
+            if (rain != null && (!rain.ready || (targetRain > .0008f
+                    && (!rain.loopPlaying || now - rain.startedAt < 400L)))) return;
+        }
         boolean water = OriGramFloodEngine.enabled();
         boolean snow = OriGramSnowEngine.capsEnabled() || OriGramSnowEngine.postsEnabled()
                 || OriGramSnowEngine.messagesEnabled();
@@ -698,11 +721,16 @@ public final class OriGramWeatherAudio {
                 if (c.fadeEnd > 0L && now >= c.fadeEnd) { release(c); continue; }
                 if (c.ready) gain(c, c.power);
             }
-            if (rain != null) {
-                rainGain += (targetRain-rainGain)*(1f-(float)Math.exp(-dt*(targetRain>rainGain?4f:2.6f)));
-                if(Math.abs(targetRain-rainGain)<.0008f)rainGain=targetRain;
-                syncLoop(rain,rainGain);
-                if (!keepRainWarm && targetRain <= 0f && rainGain <= .0008f) release(rain);
+            if (rain != null && rain.ready) {
+                if (targetRain > .0008f && !rain.loopPlaying) startRainMuted(rain);
+                if (rain != null) {
+                    float effectiveTarget = rain.loopPlaying && now - rain.startedAt < 100L ? 0f : targetRain;
+                    rainGain += (effectiveTarget-rainGain)*(1f-(float)Math.exp(-dt*(effectiveTarget>rainGain?3.5f:2.6f)));
+                    if(Math.abs(effectiveTarget-rainGain)<.0008f)rainGain=effectiveTarget;
+                    // Do not pause a decoder while its muted startup is in progress.
+                    if (targetRain <= .0008f || effectiveTarget > .0008f) syncLoop(rain,rainGain);
+                    if (!keepRainWarm && targetRain <= 0f && rainGain <= .0008f) release(rain);
+                }
             }
             for (MotionLayer layer : motionLayers) tickMotion(layer, now, dt);
             updateShortVoices(now);

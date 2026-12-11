@@ -147,7 +147,7 @@
     "flood_action_drain": "Drain water",
     "flood_action_toggle_rain": "Toggle rain",
     "weather_over_media": "Over media",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Subtle air bubbles",
     "leaf_opacity": "Leaf opacity",
     "flood_rubber_duck": "Rubber duck",
     "weather_audio_duck": "Duck sounds"
@@ -300,7 +300,7 @@
     "flood_action_drain": "Сливать воду",
     "flood_action_toggle_rain": "Вкл. / выкл. дождь",
     "weather_over_media": "Поверх медиа",
-    "flood_glass_drops": "Капли на стекле",
+    "flood_glass_drops": "Пузырьки в воде",
     "leaf_opacity": "Непрозрачность листьев",
     "flood_rubber_duck": "Резиновая уточка",
     "weather_audio_duck": "Звуки уточки"
@@ -381,7 +381,7 @@
     "flood_action_spill": "إفراغ بعض الماء",
     "flood_action_drain": "تصريف الماء",
     "flood_action_toggle_rain": "تشغيل / إيقاف المطر",
-    "flood_glass_drops": "قطرات على الزجاج",
+    "flood_glass_drops": "فقاعات في الماء",
     "flood_rubber_duck": "بطة مطاطية",
     "weather_audio_duck": "أصوات البطة"
   },
@@ -461,7 +461,7 @@
     "flood_action_spill": "Etwas Wasser ausschütten",
     "flood_action_drain": "Wasser ablassen",
     "flood_action_toggle_rain": "Regen umschalten",
-    "flood_glass_drops": "Tropfen auf dem Glas",
+    "flood_glass_drops": "Luftblasen im Wasser",
     "flood_rubber_duck": "Gummiente",
     "weather_audio_duck": "Entengeräusche"
   },
@@ -541,7 +541,7 @@
     "flood_action_spill": "Derramar un poco de agua",
     "flood_action_drain": "Vaciar el agua",
     "flood_action_toggle_rain": "Activar / desactivar lluvia",
-    "flood_glass_drops": "Gotas en el cristal",
+    "flood_glass_drops": "Burbujas en el agua",
     "flood_rubber_duck": "Patito de goma",
     "weather_audio_duck": "Sonidos del patito"
   },
@@ -621,7 +621,7 @@
     "flood_action_spill": "Versa un po’ d’acqua",
     "flood_action_drain": "Svuota l’acqua",
     "flood_action_toggle_rain": "Attiva / disattiva pioggia",
-    "flood_glass_drops": "Gocce sul vetro",
+    "flood_glass_drops": "Bolle nell’acqua",
     "flood_rubber_duck": "Paperella di gomma",
     "weather_audio_duck": "Suoni della paperella"
   },
@@ -701,7 +701,7 @@
     "flood_action_spill": "Wat water morsen",
     "flood_action_drain": "Water afvoeren",
     "flood_action_toggle_rain": "Regen aan / uit",
-    "flood_glass_drops": "Druppels op het glas",
+    "flood_glass_drops": "Luchtbelletjes in het water",
     "flood_rubber_duck": "Rubberen eendje",
     "weather_audio_duck": "Eendengeluiden"
   },
@@ -781,7 +781,7 @@
     "flood_action_spill": "Derramar um pouco de água",
     "flood_action_drain": "Drenar água",
     "flood_action_toggle_rain": "Ativar / desativar chuva",
-    "flood_glass_drops": "Gotas no vidro",
+    "flood_glass_drops": "Bolhas na água",
     "flood_rubber_duck": "Patinho de borracha",
     "weather_audio_duck": "Sons do patinho"
   },
@@ -861,7 +861,7 @@
     "flood_action_spill": "물 조금 빼기",
     "flood_action_drain": "물 빼기",
     "flood_action_toggle_rain": "비 켜기 / 끄기",
-    "flood_glass_drops": "유리 위 물방울",
+    "flood_glass_drops": "물속 기포",
     "flood_rubber_duck": "고무 오리",
     "weather_audio_duck": "오리 소리"
   },
@@ -941,7 +941,7 @@
     "flood_action_spill": "Витрушувати частину води",
     "flood_action_drain": "Зливати воду",
     "flood_action_toggle_rain": "Увімк. / вимк. дощ",
-    "flood_glass_drops": "Краплі на склі",
+    "flood_glass_drops": "Бульбашки у воді",
     "flood_rubber_duck": "Гумова качечка",
     "weather_audio_duck": "Звуки качечки"
   },
@@ -1021,7 +1021,7 @@
     "flood_action_spill": "Renverser un peu d’eau",
     "flood_action_drain": "Vider l’eau",
     "flood_action_toggle_rain": "Activer / désactiver la pluie",
-    "flood_glass_drops": "Gouttes sur la vitre",
+    "flood_glass_drops": "Bulles dans l’eau",
     "flood_rubber_duck": "Canard en caoutchouc",
     "weather_audio_duck": "Sons du canard"
   },
@@ -1101,7 +1101,7 @@
     "flood_action_spill": "Biraz su dök",
     "flood_action_drain": "Suyu boşalt",
     "flood_action_toggle_rain": "Yağmuru aç / kapat",
-    "flood_glass_drops": "Camdaki damlalar",
+    "flood_glass_drops": "Sudaki kabarcıklar",
     "flood_rubber_duck": "Lastik ördek",
     "weather_audio_duck": "Ördek sesleri"
   },
@@ -1181,7 +1181,7 @@
     "flood_action_spill": "کمی آب بریز",
     "flood_action_drain": "تخلیه آب",
     "flood_action_toggle_rain": "روشن / خاموش کردن باران",
-    "flood_glass_drops": "قطره‌های روی شیشه",
+    "flood_glass_drops": "حباب‌های آب",
     "flood_rubber_duck": "اردک پلاستیکی",
     "weather_audio_duck": "صدای اردک"
   },
@@ -1261,7 +1261,7 @@
     "flood_action_spill": "שפיכת מעט מים",
     "flood_action_drain": "ניקוז מים",
     "flood_action_toggle_rain": "הפעלת / כיבוי גשם",
-    "flood_glass_drops": "טיפות על הזכוכית",
+    "flood_glass_drops": "בועות במים",
     "flood_rubber_duck": "ברווז גומי",
     "weather_audio_duck": "צלילי הברווז"
   },
@@ -1341,7 +1341,7 @@
     "flood_action_spill": "少し水をこぼす",
     "flood_action_drain": "排水する",
     "flood_action_toggle_rain": "雨の切り替え",
-    "flood_glass_drops": "ガラスの水滴",
+    "flood_glass_drops": "水中の気泡",
     "flood_rubber_duck": "ゴムのアヒル",
     "weather_audio_duck": "アヒルの音"
   },
@@ -1421,7 +1421,7 @@
     "flood_action_spill": "倒出部分水",
     "flood_action_drain": "排水",
     "flood_action_toggle_rain": "切换降雨",
-    "flood_glass_drops": "玻璃上的水滴",
+    "flood_glass_drops": "水中气泡",
     "flood_rubber_duck": "橡皮小鸭",
     "weather_audio_duck": "小鸭音效"
   },
@@ -1501,7 +1501,7 @@
     "flood_action_spill": "倒出部分水",
     "flood_action_drain": "排水",
     "flood_action_toggle_rain": "切換降雨",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "水中氣泡",
     "flood_rubber_duck": "橡皮小鴨",
     "weather_audio_duck": "小鴨音效"
   },
@@ -1581,7 +1581,7 @@
     "flood_action_spill": "Wylej trochę wody",
     "flood_action_drain": "Spuść wodę",
     "flood_action_toggle_rain": "Włącz / wyłącz deszcz",
-    "flood_glass_drops": "Krople na szybie",
+    "flood_glass_drops": "Bąbelki w wodzie",
     "flood_rubber_duck": "Gumowa kaczuszka",
     "weather_audio_duck": "Dźwięki kaczuszki"
   },
@@ -1661,7 +1661,7 @@
     "flood_action_spill": "Tumpahkan sedikit air",
     "flood_action_drain": "Kuras air",
     "flood_action_toggle_rain": "Aktifkan / nonaktifkan hujan",
-    "flood_glass_drops": "Tetesan pada kaca",
+    "flood_glass_drops": "Gelembung dalam air",
     "flood_rubber_duck": "Bebek karet",
     "weather_audio_duck": "Suara bebek"
   },
@@ -1741,7 +1741,7 @@
     "flood_action_spill": "Tumpahkan sedikit air",
     "flood_action_drain": "Salurkan air",
     "flood_action_toggle_rain": "Hidupkan / matikan hujan",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Gelembung dalam air",
     "flood_rubber_duck": "Itik getah",
     "weather_audio_duck": "Bunyi itik"
   },
@@ -1821,7 +1821,7 @@
     "flood_action_spill": "Đổ bớt nước",
     "flood_action_drain": "Xả nước",
     "flood_action_toggle_rain": "Bật / tắt mưa",
-    "flood_glass_drops": "Giọt nước trên kính",
+    "flood_glass_drops": "Bọt khí trong nước",
     "flood_rubber_duck": "Vịt cao su",
     "weather_audio_duck": "Âm thanh vịt"
   },
@@ -1901,7 +1901,7 @@
     "flood_action_spill": "Läikytä hieman vettä",
     "flood_action_drain": "Tyhjennä vesi",
     "flood_action_toggle_rain": "Sade päälle / pois",
-    "flood_glass_drops": "Pisarat lasilla",
+    "flood_glass_drops": "Ilmakuplat vedessä",
     "flood_rubber_duck": "Kumiankka",
     "weather_audio_duck": "Ankan äänet"
   },
@@ -1981,7 +1981,7 @@
     "flood_action_spill": "Spill lite vatten",
     "flood_action_drain": "Töm vatten",
     "flood_action_toggle_rain": "Regn på / av",
-    "flood_glass_drops": "Droppar på glaset",
+    "flood_glass_drops": "Luftbubblor i vattnet",
     "flood_rubber_duck": "Gummianka",
     "weather_audio_duck": "Ankljud"
   },
@@ -2061,7 +2061,7 @@
     "flood_action_spill": "Vytřepat trochu vody",
     "flood_action_drain": "Vypustit vodu",
     "flood_action_toggle_rain": "Zapnout / vypnout déšť",
-    "flood_glass_drops": "Kapky na skle",
+    "flood_glass_drops": "Bublinky ve vodě",
     "flood_rubber_duck": "Gumová kachnička",
     "weather_audio_duck": "Zvuky kachničky"
   },
@@ -2141,7 +2141,7 @@
     "flood_action_spill": "Varsă puțină apă",
     "flood_action_drain": "Scurge apa",
     "flood_action_toggle_rain": "Pornește / oprește ploaia",
-    "flood_glass_drops": "Picături pe sticlă",
+    "flood_glass_drops": "Bule în apă",
     "flood_rubber_duck": "Rățușcă de cauciuc",
     "weather_audio_duck": "Sunetele rățuștei"
   },
@@ -2221,7 +2221,7 @@
     "flood_action_spill": "Bir oz suvni to‘kish",
     "flood_action_drain": "Suvni chiqarish",
     "flood_action_toggle_rain": "Yomg‘irni yoqish / o‘chirish",
-    "flood_glass_drops": "Oynadagi tomchilar",
+    "flood_glass_drops": "Suvdagi pufakchalar",
     "flood_rubber_duck": "Rezina o‘rdakcha",
     "weather_audio_duck": "O‘rdakcha tovushlari"
   },
@@ -2301,7 +2301,7 @@
     "flood_action_spill": "Аздап су төгу",
     "flood_action_drain": "Суды ағызу",
     "flood_action_toggle_rain": "Жаңбырды қосу / өшіру",
-    "flood_glass_drops": "Әйнектегі тамшылар",
+    "flood_glass_drops": "Судағы көпіршіктер",
     "flood_rubber_duck": "Резеңке үйрек",
     "weather_audio_duck": "Үйрек дыбыстары"
   },
@@ -2381,7 +2381,7 @@
     "flood_action_spill": "Вытрасваць частку вады",
     "flood_action_drain": "Зліваць ваду",
     "flood_action_toggle_rain": "Укл. / выкл. дождж",
-    "flood_glass_drops": "Кроплі на шкле",
+    "flood_glass_drops": "Бурбалкі ў вадзе",
     "flood_rubber_duck": "Гумавая качачка",
     "weather_audio_duck": "Гукі качачкі"
   },
@@ -2461,7 +2461,7 @@
     "flood_action_spill": "Vessa una mica d’aigua",
     "flood_action_drain": "Buida l’aigua",
     "flood_action_toggle_rain": "Activa / desactiva la pluja",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Bombolles a l’aigua",
     "flood_rubber_duck": "Aneguet de goma",
     "weather_audio_duck": "Sons de l'aneguet"
   },
@@ -2541,7 +2541,7 @@
     "flood_action_spill": "Izlij malo vode",
     "flood_action_drain": "Ispusti vodu",
     "flood_action_toggle_rain": "Uključi / isključi kišu",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Mjehurići u vodi",
     "flood_rubber_duck": "Gumena patkica",
     "weather_audio_duck": "Zvukovi patkice"
   },
@@ -2621,7 +2621,7 @@
     "flood_action_spill": "Itapon ang kaunting tubig",
     "flood_action_drain": "Alisin ang tubig",
     "flood_action_toggle_rain": "I-on / i-off ang ulan",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Mga bula sa tubig",
     "flood_rubber_duck": "Gomang pato",
     "weather_audio_duck": "Tunog ng pato"
   },
@@ -2697,7 +2697,7 @@
     "flood_action_spill": "Egy kis víz kiöntése",
     "flood_action_drain": "Víz leeresztése",
     "flood_action_toggle_rain": "Eső be / ki",
-    "flood_glass_drops": "Cseppek az üvegen",
+    "flood_glass_drops": "Buborékok a vízben",
     "flood_rubber_duck": "Gumikacsa",
     "weather_audio_duck": "Kacsahangok"
   },
@@ -2773,7 +2773,7 @@
     "flood_action_spill": "Doirt beagán uisce",
     "flood_action_drain": "Draenáil uisce",
     "flood_action_toggle_rain": "Báisteach ar / as",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Boilgeoga san uisce",
     "flood_rubber_duck": "Lacha rubair",
     "weather_audio_duck": "Fuaimeanna na lachan"
   },
@@ -2849,7 +2849,7 @@
     "flood_action_spill": "Søl litt vann",
     "flood_action_drain": "Tøm vann",
     "flood_action_toggle_rain": "Regn av / på",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Luftbobler i vannet",
     "flood_rubber_duck": "Gummiand",
     "weather_audio_duck": "Andelyder"
   },
@@ -2925,7 +2925,7 @@
     "flood_action_spill": "Проспи мало воде",
     "flood_action_drain": "Испусти воду",
     "flood_action_toggle_rain": "Укључи / искључи кишу",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Мехурићи у води",
     "flood_rubber_duck": "Гумена паткица",
     "weather_audio_duck": "Звуци паткице"
   },
@@ -3001,7 +3001,7 @@
     "flood_action_spill": "Vyliať trochu vody",
     "flood_action_drain": "Vypustiť vodu",
     "flood_action_toggle_rain": "Zapnúť / vypnúť dážď",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "Bublinky vo vode",
     "flood_rubber_duck": "Gumová kačička",
     "weather_audio_duck": "Zvuky kačičky"
   },
@@ -3077,7 +3077,7 @@
     "flood_action_spill": "சிறிது நீரை வெளியேற்று",
     "flood_action_drain": "நீரை வெளியேற்று",
     "flood_action_toggle_rain": "மழையை இயக்கு / நிறுத்து",
-    "flood_glass_drops": "Drops on glass",
+    "flood_glass_drops": "நீரில் குமிழ்கள்",
     "flood_rubber_duck": "ரப்பர் வாத்து",
     "weather_audio_duck": "வாத்து ஒலிகள்"
   }
