@@ -1,11 +1,15 @@
 package org.telegram.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -27,6 +31,8 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramDropdown;
@@ -164,7 +170,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             @Override protected void onDraw(Canvas canvas) {
                 int save = canvas.save();
                 canvas.scale(getWidth() / 24f, getHeight() / 24f);
-                paint.setColor(getThemedColor(button.isSelected() ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
+                paint.setColor(((TextView) button.getChildAt(1)).getCurrentTextColor());
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.7f);
                 paint.setStrokeCap(Paint.Cap.ROUND);
@@ -259,6 +265,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private final class EffectsPanel extends LinearLayout {
         private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
+        private final float[] tabFill = new float[EFFECT_LABELS.length];
+        private final GradientDrawable[] tabBackgrounds = new GradientDrawable[EFFECT_LABELS.length];
+        private ValueAnimator tabColorAnimator;
+        private int previewTab = -1;
         private final ScrollView scroll;
         private final View commonButton;
         private BottomSheet sheet;
@@ -317,7 +327,87 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             header.addView(commonButton, commonParams);
             addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
-            LinearLayout strip = new LinearLayout(context);
+            LinearLayout strip = new LinearLayout(context) {
+                final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+                float downX, downY;
+                boolean selecting, vertical;
+
+                private int target(float x) {
+                    for (int i = 0; i < getChildCount(); i++) {
+                        View child = getChildAt(i);
+                        if (x < (i + 1 == getChildCount() ? getWidth()
+                                : (child.getRight() + getChildAt(i + 1).getLeft()) * .5f)) return i;
+                    }
+                    return getChildCount() - 1;
+                }
+
+                @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+                    switch (event.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            downX = event.getRawX();
+                            downY = event.getRawY();
+                            selecting = vertical = false;
+                            setPreviewTab(-1);
+                            break;
+                        case MotionEvent.ACTION_MOVE:
+                            if (vertical) break;
+                            float dx = event.getRawX() - downX;
+                            float dy = event.getRawY() - downY;
+                            if (Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop) {
+                                if (Math.abs(dx) > Math.abs(dy)) {
+                                    selecting = true;
+                                    getParent().requestDisallowInterceptTouchEvent(true);
+                                    setPreviewTab(target(event.getX()));
+                                    return true;
+                                }
+                                vertical = true;
+                            }
+                            break;
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL:
+                            selecting = vertical = false;
+                            setPreviewTab(-1);
+                            break;
+                    }
+                    return super.onInterceptTouchEvent(event);
+                }
+
+                @Override public boolean onTouchEvent(MotionEvent event) {
+                    if (!selecting) {
+                        // A drag may also begin in the small gap between buttons.
+                        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) return true;
+                        if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !vertical) {
+                            float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+                            if (Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop) {
+                                if (Math.abs(dx) > Math.abs(dy)) {
+                                    selecting = true;
+                                    getParent().requestDisallowInterceptTouchEvent(true);
+                                } else vertical = true;
+                            }
+                        }
+                        if (!selecting) return true;
+                    }
+                    switch (event.getActionMasked()) {
+                        case MotionEvent.ACTION_MOVE:
+                            setPreviewTab(target(event.getX()));
+                            break;
+                        case MotionEvent.ACTION_UP:
+                            int index = target(event.getX());
+                            if (index == current) setPreviewTab(-1);
+                            else switchEffect(index);
+                            selecting = vertical = false;
+                            getParent().requestDisallowInterceptTouchEvent(false);
+                            break;
+                        case MotionEvent.ACTION_CANCEL:
+                        case MotionEvent.ACTION_POINTER_DOWN:
+                            selecting = vertical = false;
+                            setPreviewTab(-1);
+                            getParent().requestDisallowInterceptTouchEvent(false);
+                            break;
+                    }
+                    return true;
+                }
+            };
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(64));
@@ -326,6 +416,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             for (int i = 0; i < tabs.length; i++) {
                 final int kind = i;
                 tabs[i] = weatherButton(context, i, () -> switchEffect(kind));
+                tabBackgrounds[i] = new GradientDrawable();
+                tabBackgrounds[i].setCornerRadius(dp(16));
+                tabs[i].setBackground(tabBackgrounds[i]);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
                 if (i > 0) params.leftMargin = dp(3);
                 strip.addView(tabs[i], params);
@@ -351,26 +444,79 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 commonButton.setBackground(effectButtonBackground(commonSelected));
                 commonButton.invalidate();
             }
+            boolean changed = false;
             for (int i = 0; i < tabs.length; i++) {
                 LinearLayout tab = tabs[i];
                 boolean selected = current == i;
                 boolean active = effectEnabled(i);
-                if (tab.getBackground() != null && tab.isSelected() == selected && activeStates[i] == active) continue;
+                View dot = tab.getChildAt(2);
+                if (dot.getBackground() != null && tab.isSelected() == selected && activeStates[i] == active) continue;
+                changed = true;
                 activeStates[i] = active;
                 tab.setSelected(selected);
-                tab.setBackground(effectButtonBackground(selected));
-                int foreground = getThemedColor(selected ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText);
-                ((TextView) tab.getChildAt(1)).setTextColor(foreground);
-                View dot = tab.getChildAt(2);
                 dot.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
-                dot.setBackground(Theme.createRoundRectDrawable(dp(3), getThemedColor(
-                        selected ? Theme.key_featuredStickers_buttonText : Theme.key_featuredStickers_addButton)));
-                tab.getChildAt(0).invalidate();
+                if (dot.getBackground() == null) dot.setBackground(new GradientDrawable());
+                ((GradientDrawable) dot.getBackground()).setCornerRadius(dp(3));
             }
+            if (changed) applyTabColorFrame();
+        }
+
+        private void applyTabColorFrame() {
+            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+            int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+            int normal = androidx.core.graphics.ColorUtils.blendARGB(surface, normalText, .025f);
+            int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
+            for (int i = 0; i < tabs.length; i++) {
+                float fill = tabFill[i];
+                tabBackgrounds[i].setColor(androidx.core.graphics.ColorUtils.blendARGB(normal, accent, fill));
+                ((TextView) tabs[i].getChildAt(1)).setTextColor(
+                        androidx.core.graphics.ColorUtils.blendARGB(normalText, activeText, fill));
+                tabs[i].getChildAt(0).invalidate();
+                View dot = tabs[i].getChildAt(2);
+                if (dot.getBackground() instanceof GradientDrawable) {
+                    ((GradientDrawable) dot.getBackground()).setColor(
+                            androidx.core.graphics.ColorUtils.blendARGB(accent, activeText, fill));
+                }
+            }
+        }
+
+        private void setPreviewTab(int index) {
+            int next = index == current ? -1 : index;
+            if (previewTab == next) return;
+            previewTab = next;
+            animateTabColors(false);
+        }
+
+        private void animateTabColors(boolean immediate) {
+            if (tabColorAnimator != null) {
+                tabColorAnimator.cancel();
+                tabColorAnimator = null;
+            }
+            float[] from = tabFill.clone();
+            float[] to = new float[tabFill.length];
+            if (current >= 0 && current < COMMON) to[current] = 1f;
+            if (previewTab >= 0 && previewTab < COMMON) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
+            if (immediate) {
+                System.arraycopy(to, 0, tabFill, 0, tabFill.length);
+                applyTabColorFrame();
+                return;
+            }
+            tabColorAnimator = ValueAnimator.ofFloat(0f, 1f);
+            tabColorAnimator.setDuration(240);
+            tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            tabColorAnimator.addUpdateListener(animation -> {
+                float t = (Float) animation.getAnimatedValue();
+                for (int i = 0; i < tabFill.length; i++) tabFill[i] = from[i] + (to[i] - from[i]) * t;
+                applyTabColorFrame();
+            });
+            tabColorAnimator.start();
         }
 
         void switchEffect(int kind) {
             if (disposed || kind == current) return;
+            boolean first = current < 0;
+            previewTab = -1;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             current = kind;
             if (kind != COMMON) selectedEffect = kind;
@@ -399,6 +545,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             refreshTabs();
+            animateTabColors(first);
+            if (!first) {
+                content.setAlpha(0f);
+                content.animate().alpha(1f).setDuration(180).start();
+            }
             final int savedY = effectScrollY[kind];
             if (savedY > 0) {
                 scroll.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
@@ -423,6 +574,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (disposed) return;
             if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
+            if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);
             listening = false;
