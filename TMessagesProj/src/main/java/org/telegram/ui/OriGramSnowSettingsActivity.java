@@ -188,7 +188,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
-        final int[] icons = {R.drawable.origram_weather_lucide_snowflake, R.drawable.origram_weather_lucide_cloud_rain, R.drawable.origram_weather_lucide_cloud_lightning, R.drawable.origram_weather_lucide_box, R.drawable.origram_weather_lucide_leaf, R.drawable.origram_weather_lucide_cloud_fog};
+        final int[] icons = {R.drawable.origram_weather_lucide_snowflake, R.drawable.origram_weather_lucide_cloud_rain, R.drawable.origram_weather_lucide_cloud_lightning, R.drawable.origram_weather_lucide_thermometer_snowflake, R.drawable.origram_weather_lucide_leaf, R.drawable.origram_weather_lucide_cloud_fog};
         View icon = new View(context) {
             private final android.graphics.drawable.Drawable drawable = context.getDrawable(icons[kind]).mutate();
             @Override protected void onDraw(Canvas canvas) {
@@ -1070,6 +1070,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             LinearLayout layers = pair(context, panel);
             placeToggle(layers, cells[4]);
             placeToggle(layers, cells[6]);
+            addSelector(context, panel, "snow_particle_type",
+                    new String[]{text("snow_type_circles"), text("snow_type_flakes"), text("snow_type_fireflies")},
+                    OriGramSnowEngine::getParticleType, OriGramSnowEngine::setParticleType);
             section(context, panel, "effects_physics");
         }
         Runnable floodRefresh = null;
@@ -1184,6 +1187,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 switch(key) {
                     case "leaf_motion": OriGramSnowEngine.setTiltEnabled(true); break;
                     case "flood_shake_action": OriGramSnowEngine.setShakeAction(0); break;
+                    case "snow_particle_type": OriGramSnowEngine.setParticleType(0); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(100); break;
                     case "snow_fall_speed": OriGramSnowEngine.setFallSpeed(100); break;
@@ -1245,7 +1249,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},

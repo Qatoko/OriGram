@@ -161,7 +161,11 @@
     "weather_audio_duck": "Duck sounds",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "snow_particle_type": "Snow type",
+    "snow_type_circles": "Circles",
+    "snow_type_flakes": "Snowflakes",
+    "snow_type_fireflies": "Fireflies"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать без снегопада",
@@ -325,7 +329,11 @@
     "weather_audio_duck": "Звуки уточки",
     "fog_shake_time": "Время без тумана после встряхивания",
     "weather_haptic_fog": "Вибрация при рассеивании",
-    "snow_action_toggle": "Включить / выключить снег"
+    "snow_action_toggle": "Включить / выключить снег",
+    "snow_particle_type": "Тип снега",
+    "snow_type_circles": "Круги",
+    "snow_type_flakes": "Снежинки",
+    "snow_type_fireflies": "Светлячки"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -417,7 +425,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "الإمالة"
+    "leaf_motion": "الإمالة",
+    "snow_particle_type": "نوع الثلج",
+    "snow_type_circles": "دوائر",
+    "snow_type_flakes": "رقاقات الثلج",
+    "snow_type_fireflies": "يراعات"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -509,7 +521,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Neigung"
+    "leaf_motion": "Neigung",
+    "snow_particle_type": "Schneeart",
+    "snow_type_circles": "Kreise",
+    "snow_type_flakes": "Schneeflocken",
+    "snow_type_fireflies": "Glühwürmchen"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -601,7 +617,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Inclinación"
+    "leaf_motion": "Inclinación",
+    "snow_particle_type": "Tipo de nieve",
+    "snow_type_circles": "Círculos",
+    "snow_type_flakes": "Copos de nieve",
+    "snow_type_fireflies": "Luciérnagas"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -693,7 +713,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Inclinazione"
+    "leaf_motion": "Inclinazione",
+    "snow_particle_type": "Tipo di neve",
+    "snow_type_circles": "Cerchi",
+    "snow_type_flakes": "Fiocchi di neve",
+    "snow_type_fireflies": "Lucciole"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -785,7 +809,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Kantelen"
+    "leaf_motion": "Kantelen",
+    "snow_particle_type": "Sneeuwtype",
+    "snow_type_circles": "Cirkels",
+    "snow_type_flakes": "Sneeuwvlokken",
+    "snow_type_fireflies": "Vuurvliegjes"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -877,7 +905,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Inclinação"
+    "leaf_motion": "Inclinação",
+    "snow_particle_type": "Tipo de neve",
+    "snow_type_circles": "Círculos",
+    "snow_type_flakes": "Flocos de neve",
+    "snow_type_fireflies": "Vaga-lumes"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -969,7 +1001,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "기울기"
+    "leaf_motion": "기울기",
+    "snow_particle_type": "눈 유형",
+    "snow_type_circles": "원형",
+    "snow_type_flakes": "눈송이",
+    "snow_type_fireflies": "반딧불이"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -1061,7 +1097,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Нахил"
+    "leaf_motion": "Нахил",
+    "snow_particle_type": "Тип снігу",
+    "snow_type_circles": "Кола",
+    "snow_type_flakes": "Сніжинки",
+    "snow_type_fireflies": "Світлячки"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -1153,7 +1193,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Inclinaison"
+    "leaf_motion": "Inclinaison",
+    "snow_particle_type": "Type de neige",
+    "snow_type_circles": "Cercles",
+    "snow_type_flakes": "Flocons",
+    "snow_type_fireflies": "Lucioles"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -1245,7 +1289,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Eğim"
+    "leaf_motion": "Eğim",
+    "snow_particle_type": "Kar türü",
+    "snow_type_circles": "Daireler",
+    "snow_type_flakes": "Kar taneleri",
+    "snow_type_fireflies": "Ateş böcekleri"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1337,7 +1385,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "کج کردن"
+    "leaf_motion": "کج کردن",
+    "snow_particle_type": "نوع برف",
+    "snow_type_circles": "دایره‌ها",
+    "snow_type_flakes": "دانه‌های برف",
+    "snow_type_fireflies": "کرم‌های شب‌تاب"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1429,7 +1481,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "הטיה"
+    "leaf_motion": "הטיה",
+    "snow_particle_type": "סוג שלג",
+    "snow_type_circles": "עיגולים",
+    "snow_type_flakes": "פתיתי שלג",
+    "snow_type_fireflies": "גחליליות"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1521,7 +1577,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "傾き"
+    "leaf_motion": "傾き",
+    "snow_particle_type": "雪の種類",
+    "snow_type_circles": "丸",
+    "snow_type_flakes": "雪の結晶",
+    "snow_type_fireflies": "ホタル"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1613,7 +1673,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "倾斜"
+    "leaf_motion": "倾斜",
+    "snow_particle_type": "雪花类型",
+    "snow_type_circles": "圆点",
+    "snow_type_flakes": "雪花",
+    "snow_type_fireflies": "萤火虫"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1705,7 +1769,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "傾斜"
+    "leaf_motion": "傾斜",
+    "snow_particle_type": "雪花類型",
+    "snow_type_circles": "圓點",
+    "snow_type_flakes": "雪花",
+    "snow_type_fireflies": "螢火蟲"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1797,7 +1865,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Przechylenie"
+    "leaf_motion": "Przechylenie",
+    "snow_particle_type": "Typ śniegu",
+    "snow_type_circles": "Kółka",
+    "snow_type_flakes": "Płatki śniegu",
+    "snow_type_fireflies": "Świetliki"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1889,7 +1961,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Kemiringan"
+    "leaf_motion": "Kemiringan",
+    "snow_particle_type": "Jenis salju",
+    "snow_type_circles": "Lingkaran",
+    "snow_type_flakes": "Keping salju",
+    "snow_type_fireflies": "Kunang-kunang"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1981,7 +2057,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Kecondongan"
+    "leaf_motion": "Kecondongan",
+    "snow_particle_type": "Jenis salji",
+    "snow_type_circles": "Bulatan",
+    "snow_type_flakes": "Emping salji",
+    "snow_type_fireflies": "Kelip-kelip"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -2073,7 +2153,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Nghiêng"
+    "leaf_motion": "Nghiêng",
+    "snow_particle_type": "Kiểu tuyết",
+    "snow_type_circles": "Hình tròn",
+    "snow_type_flakes": "Bông tuyết",
+    "snow_type_fireflies": "Đom đóm"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -2165,7 +2249,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Kallistus"
+    "leaf_motion": "Kallistus",
+    "snow_particle_type": "Lumen tyyppi",
+    "snow_type_circles": "Ympyrät",
+    "snow_type_flakes": "Lumihiutaleet",
+    "snow_type_fireflies": "Tulikärpäset"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -2257,7 +2345,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Lutning"
+    "leaf_motion": "Lutning",
+    "snow_particle_type": "Snötyp",
+    "snow_type_circles": "Cirklar",
+    "snow_type_flakes": "Snöflingor",
+    "snow_type_fireflies": "Eldflugor"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -2349,7 +2441,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Naklonění"
+    "leaf_motion": "Naklonění",
+    "snow_particle_type": "Typ sněhu",
+    "snow_type_circles": "Kroužky",
+    "snow_type_flakes": "Sněhové vločky",
+    "snow_type_fireflies": "Světlušky"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -2441,7 +2537,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Înclinare"
+    "leaf_motion": "Înclinare",
+    "snow_particle_type": "Tip de zăpadă",
+    "snow_type_circles": "Cercuri",
+    "snow_type_flakes": "Fulgi de zăpadă",
+    "snow_type_fireflies": "Licurici"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -2533,7 +2633,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Qiyalik"
+    "leaf_motion": "Qiyalik",
+    "snow_particle_type": "Qor turi",
+    "snow_type_circles": "Doiralar",
+    "snow_type_flakes": "Qor parchalari",
+    "snow_type_fireflies": "Yaltirboshlar"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -2625,7 +2729,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Еңкейту"
+    "leaf_motion": "Еңкейту",
+    "snow_particle_type": "Қар түрі",
+    "snow_type_circles": "Дөңгелектер",
+    "snow_type_flakes": "Қар ұшқындары",
+    "snow_type_fireflies": "Жарқырауық қоңыздар"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2717,7 +2825,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Нахіл"
+    "leaf_motion": "Нахіл",
+    "snow_particle_type": "Тып снегу",
+    "snow_type_circles": "Кругі",
+    "snow_type_flakes": "Сняжынкі",
+    "snow_type_fireflies": "Светлячкі"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2809,7 +2921,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Inclinació"
+    "leaf_motion": "Inclinació",
+    "snow_particle_type": "Tipus de neu",
+    "snow_type_circles": "Cercles",
+    "snow_type_flakes": "Flocs de neu",
+    "snow_type_fireflies": "Cuques de llum"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -2901,7 +3017,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Nagib"
+    "leaf_motion": "Nagib",
+    "snow_particle_type": "Vrsta snijega",
+    "snow_type_circles": "Krugovi",
+    "snow_type_flakes": "Pahulje",
+    "snow_type_fireflies": "Krijesnice"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -2993,7 +3113,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Pagkiling"
+    "leaf_motion": "Pagkiling",
+    "snow_particle_type": "Uri ng niyebe",
+    "snow_type_circles": "Mga bilog",
+    "snow_type_flakes": "Snowflake",
+    "snow_type_fireflies": "Alitaptap"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -3081,7 +3205,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Döntés"
+    "leaf_motion": "Döntés",
+    "snow_particle_type": "Hótípus",
+    "snow_type_circles": "Körök",
+    "snow_type_flakes": "Hópelyhek",
+    "snow_type_fireflies": "Szentjánosbogarak"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -3169,7 +3297,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Claonadh"
+    "leaf_motion": "Claonadh",
+    "snow_particle_type": "Cineál sneachta",
+    "snow_type_circles": "Ciorcail",
+    "snow_type_flakes": "Calóga sneachta",
+    "snow_type_fireflies": "Cuileoga dóiteáin"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -3257,7 +3389,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Vipping"
+    "leaf_motion": "Vipping",
+    "snow_particle_type": "Snøtype",
+    "snow_type_circles": "Sirkler",
+    "snow_type_flakes": "Snøfnugg",
+    "snow_type_fireflies": "Ildfluer"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -3345,7 +3481,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Нагиб"
+    "leaf_motion": "Нагиб",
+    "snow_particle_type": "Врста снега",
+    "snow_type_circles": "Кругови",
+    "snow_type_flakes": "Пахуље",
+    "snow_type_fireflies": "Свици"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -3433,7 +3573,11 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "Naklonenie"
+    "leaf_motion": "Naklonenie",
+    "snow_particle_type": "Typ snehu",
+    "snow_type_circles": "Kruhy",
+    "snow_type_flakes": "Snehové vločky",
+    "snow_type_fireflies": "Svetlušky"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -3521,6 +3665,10 @@
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
     "snow_action_toggle": "Toggle snowfall",
-    "leaf_motion": "சாய்வு"
+    "leaf_motion": "சாய்வு",
+    "snow_particle_type": "பனி வகை",
+    "snow_type_circles": "வட்டங்கள்",
+    "snow_type_flakes": "பனித்துளிகள்",
+    "snow_type_fireflies": "மின்மினிப் பூச்சிகள்"
   }
 }

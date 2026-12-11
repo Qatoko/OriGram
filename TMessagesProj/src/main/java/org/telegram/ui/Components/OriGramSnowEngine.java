@@ -20,7 +20,7 @@ public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
-    private static int intensity = 100, shakeAction;
+    private static int intensity = 100, shakeAction, particleType;
     private static boolean tiltEnabled = true;
     private static float tiltX, tiltY = 1f;
     private static int gestureStrength = 100, fallSpeed = 100;
@@ -405,6 +405,7 @@ public final class OriGramSnowEngine {
         options[6] = p.getBoolean("shake_caps", false);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
+        particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
         options[7] = p.getBoolean("media_viewer", true);
         options[8] = p.getBoolean("regrow_caps", false);
         options[0] = options[1] || options[2] || options[3] || options[4];
@@ -447,6 +448,14 @@ public final class OriGramSnowEngine {
     }
 
     public static int getIntensity() { load(); return intensity; }
+    public static int getParticleType() { load(); return particleType; }
+    public static void setParticleType(int value) {
+        load();
+        particleType = Math.max(0, Math.min(2, value));
+        prefs().edit().putInt("particle_type", particleType).apply();
+        invalidateWeatherHosts();
+    }
+
     public static void setIntensity(int value) {
         load();
         value = Math.max(10, Math.min(300, value));
@@ -1362,6 +1371,73 @@ public final class OriGramSnowEngine {
     }
 
     private static final int[] snowLightLocation = new int[2];
+    // Three reusable sixfold crystal silhouettes. No paths allocated per particle/frame.
+    private static final Path[] CRYSTALS = makeCrystals();
+    private static Path[] makeCrystals() {
+        Path[] shapes = new Path[3];
+        for (int kind = 0; kind < shapes.length; kind++) {
+            Path p = shapes[kind] = new Path();
+            for (int arm = 0; arm < 6; arm++) {
+                double angle = arm * Math.PI / 3;
+                float ux = (float) Math.cos(angle), uy = (float) Math.sin(angle);
+                float vx = -uy, vy = ux;
+                p.moveTo(0f, 0f); p.lineTo(ux, uy);
+                for (int branch = 0; branch < (kind == 0 ? 1 : 2); branch++) {
+                    float t = branch == 0 ? .66f : .38f, length = branch == 0 ? .27f : .17f;
+                    for (int sign = -1; sign <= 1; sign += 2) {
+                        p.moveTo(t * ux, t * uy);
+                        p.lineTo((t + length * .5f) * ux + sign * length * .866f * vx,
+                                (t + length * .5f) * uy + sign * length * .866f * vy);
+                    }
+                }
+                if (kind == 2) {
+                    p.moveTo(.23f * ux, .23f * uy);
+                    p.lineTo(.23f * (float) Math.cos(angle + Math.PI / 3), .23f * (float) Math.sin(angle + Math.PI / 3));
+                }
+            }
+        }
+        return shapes;
+    }
+    private static final android.graphics.RadialGradient FIREFLY_GLOW =
+            new android.graphics.RadialGradient(0f, 0f, 1f,
+                    new int[]{0xfffff8ad, 0x99d9ff65, 0x28a9e65a, 0x00a9e65a},
+                    new float[]{0f, .20f, .52f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+
+    private void drawParticle(Canvas canvas, float px, float py, float r, int index, float lit, boolean light) {
+        int alpha = Math.min(255, Math.round(55 + index * 37 % 100 + 125f * lit));
+        paint.setColor(OriGramStormEngine.litColor(light ? 0xff8db0ca : 0xfff0f8ff, lit));
+        paint.setAlpha(alpha);
+        if (particleType == 1) {
+            float size = Math.max(dp(2.4f), r * 2.8f);
+            int save = canvas.save();
+            canvas.translate(px, py);
+            canvas.rotate((float) Math.toDegrees(phase[index]) + time * (index % 2 == 0 ? 13f : -10f));
+            canvas.scale(size, size);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(.14f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawPath(CRYSTALS[index % CRYSTALS.length], paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.restoreToCount(save);
+        } else if (particleType == 2) {
+            float pulse = .38f + .62f * (.5f + .5f * (float) Math.sin(time * (1.3f + index % 5 * .19f) + phase[index]));
+            float size = Math.max(dp(3f), r * 4.2f);
+            int save = canvas.save();
+            canvas.translate(px, py);
+            canvas.scale(size, size);
+            paint.setShader(FIREFLY_GLOW);
+            paint.setAlpha(Math.min(255, Math.round((155f + 70f * lit) * pulse)));
+            canvas.drawCircle(0f, 0f, 1f, paint);
+            paint.setShader(null);
+            paint.setColor(light ? 0xff8eb731 : 0xfffffac2);
+            paint.setAlpha(Math.round((light ? 220f : 255f) * pulse));
+            canvas.drawCircle(0f, 0f, .16f, paint);
+            canvas.restoreToCount(save);
+        } else {
+            canvas.drawCircle(px, py, r, paint);
+        }
+    }
 
     private void drawFall(Canvas canvas, int width, int height, float top, int background, View weatherHost) {
         if (width <= 0 || height <= top) return;
@@ -1409,7 +1485,7 @@ public final class OriGramSnowEngine {
             final float response = .65f + (i % 7) * .075f;
             final float oldX = x[i] * width + (float) Math.sin((time - dt) * .65f + phase[i]) * dp(9);
             final float oldY = top + y[i] * heightRange;
-            final float fall = speed[i] * (fallSpeed / 100f) * dt;
+            final float fall = speed[i] * (fallSpeed / 100f) * dt * (particleType == 2 ? .48f : 1f);
             final float gx = getTiltEnabled() ? tiltX : 0f;
             final float gy = getTiltEnabled() ? tiltY : 1f;
             x[i] += (fall * gx + moveX * response) / width;
@@ -1437,9 +1513,7 @@ public final class OriGramSnowEngine {
                 continue;
             }
             float lit = flash ? OriGramStormEngine.lightAt(px + snowLightLocation[0], py + snowLightLocation[1]) : 0f;
-            paint.setColor(OriGramStormEngine.litColor(light ? 0xff8db0ca : 0xfff0f8ff, lit));
-            paint.setAlpha(Math.min(255, Math.round(55 + i * 37 % 100 + 125f * lit)));
-            canvas.drawCircle(px, py, radius[i], paint);
+            drawParticle(canvas, px, py, radius[i], i, lit, light);
         }
     }
 
