@@ -25,7 +25,7 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramFloodEngine;
@@ -185,22 +185,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(title, new LinearLayout.LayoutParams(-1, dp(44)));
         OriGramCapsuleSlider[] sliders = new OriGramCapsuleSlider[4];
         String[] labels = rain ? FLOOD_LABELS : SNOW_LABELS;
-        TextCheckCell[] floodCells = rain ? new TextCheckCell[labels.length] : null;
+        OriGramToggleButton[] floodCells = rain ? new OriGramToggleButton[labels.length] : null;
         for (int i = 0; i < labels.length; i++) {
             final int option = rain ? FLOOD_OPTIONS[i] : i + 1;
-            TextCheckCell cell = new TextCheckCell(context, 16, true, getResourceProvider());
+            OriGramToggleButton cell = new OriGramToggleButton(context, getResourceProvider(), text(labels[i]));
             boolean supported = !rain || option != 3 || OriGramFloodEngine.refractionSupported();
-            cell.setTextAndCheck(text(labels[i]), supported && (rain ? OriGramFloodEngine.getOption(option) : OriGramSnowEngine.getOption(option)), false);
-            // The primary label is the first child of TextCheckCell. Keep the
-            // switch in its normal position while permitting two-line titles.
-            TextView primary = (TextView) cell.getChildAt(0);
-            primary.setSingleLine(false);
-            primary.setMaxLines(2);
-            primary.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            cell.setHeight(54);
+            cell.setChecked(supported && (rain ? OriGramFloodEngine.getOption(option) : OriGramSnowEngine.getOption(option)));
             cell.setAlpha(supported ? 1f : .45f);
             cell.setEnabled(supported);
-            cell.setBackground(Theme.getSelectorDrawable(false));
             cell.setOnClickListener(v -> {
                 if (!supported) return;
                 boolean checked = !(rain ? OriGramFloodEngine.getOption(option) : OriGramSnowEngine.getOption(option));
@@ -211,7 +203,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     for (OriGramCapsuleSlider slider : sliders) if (slider != null) slider.setEnabled(checked);
                 }
             });
-            panel.addView(cell, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(-1, -2);
+            cellParams.bottomMargin = dp(6);
+            panel.addView(cell, cellParams);
             if (rain) floodCells[i] = cell;
         }
         Runnable floodRefresh = null;

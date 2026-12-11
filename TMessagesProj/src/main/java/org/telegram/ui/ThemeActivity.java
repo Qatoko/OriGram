@@ -939,7 +939,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
-        final TextView seconds;
+        final org.telegram.ui.Components.OriGramToggleButton seconds;
         final ColorDrawable editorBackground = new ColorDrawable();
         ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
@@ -1310,21 +1310,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius = new BubbleRadiusCell(context);
             content.addView(bubbleRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            seconds = new TextView(context) {
-                @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(info);
-                    info.setClassName("android.widget.Switch");
-                    info.setCheckable(true);
-                    info.setChecked(SharedConfig.oriGramShowSeconds);
-                }
-            };
-            seconds.setText(getString(R.string.OriGramShowSeconds));
-            seconds.setTextSize(15);
-            seconds.setTypeface(AndroidUtilities.bold());
-            seconds.setGravity(Gravity.CENTER);
-            seconds.setPadding(dp(12), dp(8), dp(12), dp(8));
-            seconds.setMinHeight(dp(44));
-            seconds.setFocusable(true);
+            seconds = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(R.string.OriGramShowSeconds));
             seconds.setOnClickListener(v -> {
                 SharedConfig.toggleOriGramShowSeconds();
                 updateSecondsButton();
@@ -1505,19 +1491,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void updateSecondsButton() {
-            boolean checked = SharedConfig.oriGramShowSeconds;
-            int normal = Theme.getColor(checked ? Theme.key_featuredStickers_addButton
-                    : Theme.key_windowBackgroundWhite, getResourceProvider());
-            int panelColor = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
-            if (!checked && normal == panelColor) {
-                normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-            }
-            int pressed = Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
-                    : Theme.key_listSelector, getResourceProvider());
-            seconds.setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
-                    : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-            seconds.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xFF000000));
-            seconds.setSelected(checked);
+            seconds.setChecked(SharedConfig.oriGramShowSeconds);
+            seconds.updateColors();
         }
 
         void updateEditorColors() {
