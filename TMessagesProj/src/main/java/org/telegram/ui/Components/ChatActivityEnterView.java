@@ -5120,7 +5120,28 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         final Drawable drawable1 = getContext().getResources().getDrawable(R.drawable.input_calendar1).mutate();
         final Drawable drawable2 = getContext().getResources().getDrawable(R.drawable.input_calendar2).mutate();
-        CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2);
+        CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2) {
+            @Override
+            public void draw(Canvas canvas) {
+                final Paint layer = nightGlyphLayer();
+                if (layer == null) {
+                    super.draw(canvas);
+                    return;
+                }
+                // Apply exactly the composer's vibrant blend to the calendar
+                // outline alone. The scheduled-message dot is drawn afterwards
+                // in its independent theme color, outside the tinted layer.
+                final android.graphics.Rect bounds = getBounds();
+                final int save = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, layer);
+                drawable1.setBounds(bounds);
+                drawable1.draw(canvas);
+                canvas.restoreToCount(save);
+                final int x = bounds.centerX() - drawable2.getIntrinsicWidth() / 2;
+                final int y = bounds.centerY() - drawable2.getIntrinsicHeight() / 2;
+                drawable2.setBounds(x, y, x + drawable2.getIntrinsicWidth(), y + drawable2.getIntrinsicHeight());
+                drawable2.draw(canvas);
+            }
+        };
 
         scheduledButton = new ImageView(getContext()) {
             private float innerTranslationX;
@@ -15044,12 +15065,14 @@ public class ChatActivityEnterView extends FrameLayout implements
             setIosIconLayer(emojiButton, true, iosIconLayerPaint);
             setIosIconLayer(attachButton, true, iosIconLayerPaint);
             setIosIconLayer(notifyButton, true, iosIconLayerPaint);
+            if (scheduledButton != null) scheduledButton.invalidate();
             setIosIconLayer(messageEditText, messageEditText != null && messageEditText.length() == 0, iosHintLayerPaint);
         } else if (iosIconVibrantOn) {
             iosIconVibrantOn = false;
             setIosIconLayer(emojiButton, false, null);
             setIosIconLayer(attachButton, false, null);
             setIosIconLayer(notifyButton, false, null);
+            if (scheduledButton != null) scheduledButton.invalidate();
             setIosIconLayer(messageEditText, false, null);
         }
     }
