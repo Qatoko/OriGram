@@ -59,7 +59,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         listView.setOnItemClickListener((view, position) -> {
             if (position < 1 || position > 2) return;
             OriGramSnowEngine.setOption(position, !OriGramSnowEngine.getOption(position));
-            adapter.notifyItemRangeChanged(1, 5);
+            adapter.notifyItemRangeChanged(1, 6);
         });
         root.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         return root;
@@ -68,7 +68,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private final class Adapter extends RecyclerListView.SelectionAdapter {
         private final Context context;
         Adapter(Context context) { this.context = context; }
-        @Override public int getItemCount() { return 6; }
+        @Override public int getItemCount() { return 7; }
         @Override public int getItemViewType(int position) { return position == 0 ? 0 : position >= 3 ? 2 : 1; }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
             final int p = holder.getAdapterPosition();
@@ -157,21 +157,24 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private String titleKey() {
-            return kind == 0 ? "snow_intensity" : kind == 1 ? "snow_gesture_strength" : "snow_fall_speed";
+            return kind == 0 ? "snow_intensity" : kind == 1 ? "snow_gesture_strength"
+                    : kind == 2 ? "snow_fall_speed" : "snow_frame_rate";
         }
         private int percent(int value) { return kind == 1 ? value * 10 : 25 + value * 25; }
         private void apply(int value) {
             if (kind == 0) OriGramSnowEngine.setIntensity(value);
             else if (kind == 1) OriGramSnowEngine.setGestureStrength(percent(value));
-            else OriGramSnowEngine.setFallSpeed(percent(value));
+            else if (kind == 2) OriGramSnowEngine.setFallSpeed(percent(value));
+            else OriGramSnowEngine.setFrameRateMode(value);
         }
         void bind(int kind) {
             binding = true;
             this.kind = kind;
-            slider.setMax(kind == 0 ? 2 : kind == 1 ? 20 : 7);
+            slider.setMax(kind == 0 || kind == 3 ? 2 : kind == 1 ? 50 : 39);
             int value = kind == 0 ? OriGramSnowEngine.getIntensity()
                     : kind == 1 ? OriGramSnowEngine.getGestureStrength() / 10
-                    : (OriGramSnowEngine.getFallSpeed() - 25) / 25;
+                    : kind == 2 ? (OriGramSnowEngine.getFallSpeed() - 25) / 25
+                    : OriGramSnowEngine.getFrameRateMode();
             slider.setProgress(value);
             slider.setContentDescription(text(titleKey()));
             minus.setContentDescription(text(titleKey()) + " −");
@@ -185,7 +188,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             updateLabel(value);
         }
         private void updateLabel(int value) {
-            label.setText(text(titleKey()) + " · " + (kind == 0 ? text(LEVELS[value]) : percent(value) + "%"));
+            final String display = kind == 0 ? text(LEVELS[value])
+                    : kind == 3 ? (value == 0 ? "30 FPS" : value == 1 ? "60 FPS" : text("snow_display_rate"))
+                    : percent(value) + "%";
+            label.setText(text(titleKey()) + " · " + display);
             minus.setAlpha(value == 0 ? .35f : 1f);
             plus.setAlpha(value == slider.getMax() ? .35f : 1f);
         }

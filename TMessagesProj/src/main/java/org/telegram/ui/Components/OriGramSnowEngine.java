@@ -7,6 +7,7 @@ import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.MotionEvent;
+import android.view.Choreographer;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AndroidUtilities;
@@ -22,9 +23,66 @@ public final class OriGramSnowEngine {
     private static boolean loaded;
     private static int intensity = 1;
     private static int gestureStrength = 100, fallSpeed = 100;
+    private static int frameRateMode = 1; // 0: 30, 1: 60, 2: display
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
     private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
     private static WeakReference<View> cameraOwner;
+
+    // One display-synchronised clock for all visible snowfall surfaces.
+    private static final java.util.WeakHashMap<View, Long> fallHosts = new java.util.WeakHashMap<>();
+    private static boolean fallFramePosted;
+    private static long nextFallFrameNanos, fallFrameSerial;
+    private static final Choreographer.FrameCallback FALL_FRAME = OriGramSnowEngine::onFallFrame;
+
+    private static void registerFallHost(View host) {
+        fallHosts.put(host, SystemClock.uptimeMillis());
+        if (!fallFramePosted) {
+            fallFramePosted = true;
+            nextFallFrameNanos = 0;
+            Choreographer.getInstance().postFrameCallback(FALL_FRAME);
+        }
+    }
+
+    private static void onFallFrame(long frameTimeNanos) {
+        fallFramePosted = false;
+        if (!fallEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+            fallHosts.clear();
+            GLOBAL_FALL.pause();
+            nextFallFrameNanos = 0;
+            return;
+        }
+        final long now = SystemClock.uptimeMillis();
+        final long interval = frameRateMode == 0 ? 33333333L : frameRateMode == 1 ? 16666667L : 0L;
+        final boolean due = interval == 0 || nextFallFrameNanos == 0
+                || frameTimeNanos + 1000000L >= nextFallFrameNanos;
+        if (due) {
+            ++fallFrameSerial;
+            if (interval == 0) nextFallFrameNanos = 0;
+            else if (nextFallFrameNanos == 0 || frameTimeNanos - nextFallFrameNanos > interval) {
+                nextFallFrameNanos = frameTimeNanos + interval;
+            } else {
+                nextFallFrameNanos += interval;
+            }
+        }
+        final java.util.Iterator<java.util.Map.Entry<View, Long>> it = fallHosts.entrySet().iterator();
+        while (it.hasNext()) {
+            final java.util.Map.Entry<View, Long> entry = it.next();
+            final View host = entry.getKey();
+            if (host == null || !host.isAttachedToWindow() || !host.isShown()
+                    || host.getWindowVisibility() != View.VISIBLE || now - entry.getValue() > 500) {
+                it.remove();
+            } else if (due) {
+                host.invalidate();
+            }
+        }
+        if (!fallHosts.isEmpty()) {
+            fallFramePosted = true;
+            Choreographer.getInstance().postFrameCallback(FALL_FRAME);
+        } else {
+            GLOBAL_FALL.pause();
+            nextFallFrameNanos = 0;
+        }
+    }
     private static final java.util.WeakHashMap<org.telegram.messenger.ImageReceiver, AvatarCap> avatarCaps = new java.util.WeakHashMap<>();
     private static final Paint avatarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -261,8 +319,9 @@ public final class OriGramSnowEngine {
         }
         options[0] = options[1] || options[2];
         intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
-        gestureStrength = Math.max(0, Math.min(200, p.getInt("gesture_strength", 100)));
-        fallSpeed = Math.max(25, Math.min(200, p.getInt("fall_speed", 100)));
+        gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
+        fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 100)));
+        frameRateMode = Math.max(0, Math.min(2, p.getInt("frame_rate_mode", 1)));
         loaded = true;
     }
 
@@ -299,7 +358,7 @@ public final class OriGramSnowEngine {
     public static int getGestureStrength() { load(); return gestureStrength; }
     public static void setGestureStrength(int value) {
         load();
-        value = Math.max(0, Math.min(200, value));
+        value = Math.max(0, Math.min(500, value));
         if (gestureStrength == value) return;
         gestureStrength = value;
         prefs().edit().putInt("gesture_strength", value).apply();
@@ -310,10 +369,21 @@ public final class OriGramSnowEngine {
     public static int getFallSpeed() { load(); return fallSpeed; }
     public static void setFallSpeed(int value) {
         load();
-        value = Math.max(25, Math.min(200, value));
+        value = Math.max(25, Math.min(1000, value));
         if (fallSpeed == value) return;
         fallSpeed = value;
         prefs().edit().putInt("fall_speed", value).apply();
+        invalidateWatchers();
+    }
+
+    public static int getFrameRateMode() { load(); return frameRateMode; }
+    public static void setFrameRateMode(int value) {
+        load();
+        value = Math.max(0, Math.min(2, value));
+        if (frameRateMode == value) return;
+        frameRateMode = value;
+        nextFallFrameNanos = 0;
+        prefs().edit().putInt("frame_rate_mode", value).apply();
         invalidateWatchers();
     }
 
@@ -354,13 +424,16 @@ public final class OriGramSnowEngine {
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
         if (!fallEnabled() || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
-                || !host.isShown() || host.getWindowVisibility() != View.VISIBLE || bottom <= top) return;
+                || !host.isShown() || host.getWindowVisibility() != View.VISIBLE || bottom <= top) {
+            fallHosts.remove(host);
+            return;
+        }
+        registerFallHost(host);
         final int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
         // Coordinates stay relative to the window, not the moving panel edge.
         GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background);
         canvas.restoreToCount(save);
-        host.postInvalidateDelayed(33);
     }
 
     public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,
@@ -383,9 +456,10 @@ public final class OriGramSnowEngine {
     private static final int MAX_FLAKES = 90;
     private float[] x, y, speed, radius, phase;
     private long lastFrame;
+    private long lastFallSerial = -1;
     private float time;
 
-    public void pause() { lastFrame = 0L; }
+    public void pause() { lastFrame = 0L; lastFallSerial = -1; }
 
     public void drawFall(Canvas canvas, int width, int height, float top, int background) {
         if (width <= 0 || height <= top) return;
@@ -404,10 +478,16 @@ public final class OriGramSnowEngine {
             }
         }
         final long now = SystemClock.uptimeMillis();
-        final float dt = lastFrame == 0 ? 0 : Math.min(.05f, (now - lastFrame) / 1000f);
-        lastFrame = now;
-        advanceWind(now);
-        time += dt;
+        // Other UI redraws and multiple windows must not advance the global
+        // particle simulation more often than the selected animation clock.
+        final boolean advance = this != GLOBAL_FALL || lastFallSerial != fallFrameSerial;
+        final float dt = !advance || lastFrame == 0 ? 0f : Math.min(.10f, Math.max(0, now - lastFrame) / 1000f);
+        if (advance) {
+            lastFrame = now;
+            lastFallSerial = fallFrameSerial;
+            advanceWind(now);
+            time += dt;
+        }
         final float heightRange = height - top;
         final int density = intensity == 0 ? 10500 : intensity == 2 ? 3900 : 6500;
         final int limit = intensity == 0 ? 30 : intensity == 2 ? 90 : 54;
