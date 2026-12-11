@@ -31,7 +31,7 @@ import org.telegram.ui.Components.RecyclerListView;
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private Adapter adapter;
-    private static final String[] LABELS = {"snow_enabled", "snow_fall", "snow_caps"};
+    private static final String[] LABELS = {"snow_fall", "snow_caps"};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
 
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
@@ -57,11 +57,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(adapter = new Adapter(context));
         listView.setOnItemClickListener((view, position) -> {
-            if (position < 1 || position > 3) return;
-            final int option = position - 1;
-            if (option != 0 && !OriGramSnowEngine.getOption(0)) return;
-            OriGramSnowEngine.setOption(option, !OriGramSnowEngine.getOption(option));
-            adapter.notifyItemRangeChanged(1, 4);
+            if (position < 1 || position > 2) return;
+            OriGramSnowEngine.setOption(position, !OriGramSnowEngine.getOption(position));
+            adapter.notifyItemRangeChanged(1, 5);
         });
         root.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         return root;
@@ -70,34 +68,38 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private final class Adapter extends RecyclerListView.SelectionAdapter {
         private final Context context;
         Adapter(Context context) { this.context = context; }
-        @Override public int getItemCount() { return 5; }
-        @Override public int getItemViewType(int position) { return position == 0 ? 0 : position == 4 ? 2 : 1; }
+        @Override public int getItemCount() { return 6; }
+        @Override public int getItemViewType(int position) { return position == 0 ? 0 : position >= 3 ? 2 : 1; }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
             final int p = holder.getAdapterPosition();
-            return p == 1 || (p == 2 || p == 3) && OriGramSnowEngine.getOption(0);
+            return p == 1 || p == 2;
         }
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-            View view = type == 0 ? new HeaderCell(context) : type == 1 ? new TextCheckCell(context) : new IntensityCell(context);
+            View view = type == 0 ? new HeaderCell(context) : type == 1 ? new TextCheckCell(context) : new SnowSliderCell(context);
             view.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             return new RecyclerListView.Holder(view);
         }
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             if (position == 0) {
                 ((HeaderCell) holder.itemView).setText(text("snow_title"));
-            } else if (position == 4) {
-                ((IntensityCell) holder.itemView).bind();
+            } else if (position >= 3) {
+                ((SnowSliderCell) holder.itemView).bind(position - 3);
             } else {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
-                cell.setTextAndCheck(text(LABELS[position - 1]), OriGramSnowEngine.getOption(position - 1), false);
-                cell.setAlpha(position == 1 || OriGramSnowEngine.getOption(0) ? 1f : .45f);
+                cell.setTextAndCheck(text(LABELS[position - 1]), OriGramSnowEngine.getOption(position), false);
+                cell.setAlpha(1f);
             }
         }
     }
 
-    private final class IntensityCell extends LinearLayout {
+    private final class SnowSliderCell extends LinearLayout {
         private final TextView label;
         private final SeekBar slider;
-        IntensityCell(Context context) {
+        private final TextView minus, plus;
+        private int kind;
+        private boolean binding;
+
+        SnowSliderCell(Context context) {
             super(context);
             setOrientation(VERTICAL);
             setPadding(dp(20), dp(12), dp(20), dp(12));
@@ -106,30 +108,86 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             label.setTextSize(15);
             label.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             addView(label, new LinearLayout.LayoutParams(-1, -2));
+
+            final LinearLayout controls = new LinearLayout(context);
+            controls.setGravity(Gravity.CENTER_VERTICAL);
+            controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            minus = arrow(context, "−");
+            plus = arrow(context, "+");
             slider = new SeekBar(context);
-            slider.setMax(2);
             int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
             slider.setProgressTintList(ColorStateList.valueOf(accent));
             slider.setThumbTintList(ColorStateList.valueOf(accent));
-            slider.setContentDescription(text("snow_intensity"));
-            addView(slider, new LinearLayout.LayoutParams(-1, dp(40)));
+            controls.addView(minus, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            controls.addView(slider, new LinearLayout.LayoutParams(0, dp(40), 1f));
+            controls.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            addView(controls, new LinearLayout.LayoutParams(-1, dp(44)));
+            minus.setOnClickListener(v -> step(-1));
+            plus.setOnClickListener(v -> step(1));
             slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                    if (fromUser) OriGramSnowEngine.setIntensity(value);
+                    if (binding) return;
+                    if (fromUser) apply(value);
                     updateLabel(value);
                 }
-                @Override public void onStartTrackingTouch(SeekBar bar) { }
-                @Override public void onStopTrackingTouch(SeekBar bar) { }
+                @Override public void onStartTrackingTouch(SeekBar bar) {
+                    bar.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                @Override public void onStopTrackingTouch(SeekBar bar) {
+                    bar.getParent().requestDisallowInterceptTouchEvent(false);
+                }
             });
         }
-        void bind() {
-            int value = OriGramSnowEngine.getIntensity();
+
+        private TextView arrow(Context context, String glyph) {
+            TextView button = new TextView(context);
+            button.setText(glyph);
+            button.setTextSize(22);
+            button.setGravity(Gravity.CENTER);
+            button.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            return button;
+        }
+
+        private void step(int direction) {
+            if (!slider.isEnabled()) return;
+            final int value = Math.max(0, Math.min(slider.getMax(), slider.getProgress() + direction));
             slider.setProgress(value);
-            boolean enabled = OriGramSnowEngine.getOption(0) && OriGramSnowEngine.getOption(1);
-            slider.setEnabled(enabled);
-            setAlpha(enabled ? 1f : .45f);
+            apply(value);
             updateLabel(value);
         }
-        private void updateLabel(int value) { label.setText(text("snow_intensity") + " · " + text(LEVELS[value])); }
+
+        private String titleKey() {
+            return kind == 0 ? "snow_intensity" : kind == 1 ? "snow_gesture_strength" : "snow_fall_speed";
+        }
+        private int percent(int value) { return kind == 1 ? value * 10 : 25 + value * 25; }
+        private void apply(int value) {
+            if (kind == 0) OriGramSnowEngine.setIntensity(value);
+            else if (kind == 1) OriGramSnowEngine.setGestureStrength(percent(value));
+            else OriGramSnowEngine.setFallSpeed(percent(value));
+        }
+        void bind(int kind) {
+            binding = true;
+            this.kind = kind;
+            slider.setMax(kind == 0 ? 2 : kind == 1 ? 20 : 7);
+            int value = kind == 0 ? OriGramSnowEngine.getIntensity()
+                    : kind == 1 ? OriGramSnowEngine.getGestureStrength() / 10
+                    : (OriGramSnowEngine.getFallSpeed() - 25) / 25;
+            slider.setProgress(value);
+            slider.setContentDescription(text(titleKey()));
+            minus.setContentDescription(text(titleKey()) + " −");
+            plus.setContentDescription(text(titleKey()) + " +");
+            boolean enabled = OriGramSnowEngine.fallEnabled();
+            slider.setEnabled(enabled);
+            minus.setEnabled(enabled);
+            plus.setEnabled(enabled);
+            setAlpha(enabled ? 1f : .45f);
+            binding = false;
+            updateLabel(value);
+        }
+        private void updateLabel(int value) {
+            label.setText(text(titleKey()) + " · " + (kind == 0 ? text(LEVELS[value]) : percent(value) + "%"));
+            minus.setAlpha(value == 0 ? .35f : 1f);
+            plus.setAlpha(value == slider.getMax() ? .35f : 1f);
+        }
     }
 }

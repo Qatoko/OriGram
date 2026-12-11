@@ -18,9 +18,10 @@ import java.util.Random;
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps"};
-    private static final boolean[] options = {false, true, true};
+    private static final boolean[] options = {false, false, false};
     private static boolean loaded;
     private static int intensity = 1;
+    private static int gestureStrength = 100, fallSpeed = 100;
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
     private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
     private static WeakReference<View> cameraOwner;
@@ -123,7 +124,7 @@ public final class OriGramSnowEngine {
     }
 
     private static boolean motionEnabled() {
-        return fallEnabled() && !ApplicationLoader.mainInterfacePaused && !cameraActive();
+        return fallEnabled() && gestureStrength > 0 && !ApplicationLoader.mainInterfacePaused && !cameraActive();
     }
 
     private static void resetMotion() {
@@ -188,8 +189,9 @@ public final class OriGramSnowEngine {
     }
 
     private static void addWind(float vx, float vy, long now, float blend) {
-        final float targetX = clamp(vx * .23f, dp(240));
-        final float targetY = clamp(vy * .18f, dp(190));
+        final float strength = gestureStrength / 100f;
+        final float targetX = clamp(vx * .23f, dp(240)) * strength;
+        final float targetY = clamp(vy * .18f, dp(190)) * strength;
         windX += (targetX - windX) * blend;
         windY += (targetY - windY) * blend;
         lastImpulse = now;
@@ -242,8 +244,21 @@ public final class OriGramSnowEngine {
 
     private static void load() {
         if (loaded) return;
-        for (int i = 0; i < KEYS.length; i++) options[i] = prefs().getBoolean(KEYS[i], options[i]);
-        intensity = Math.max(0, Math.min(2, prefs().getInt("intensity", 1)));
+        final SharedPreferences p = prefs();
+        if (!p.getBoolean("independent_effects", false)) {
+            final boolean wasEnabled = p.getBoolean("enabled", false);
+            options[1] = wasEnabled && p.getBoolean("fall", true);
+            options[2] = wasEnabled && p.getBoolean("caps", true);
+            p.edit().putBoolean("fall", options[1]).putBoolean("caps", options[2])
+                    .putBoolean("independent_effects", true).apply();
+        } else {
+            options[1] = p.getBoolean("fall", false);
+            options[2] = p.getBoolean("caps", false);
+        }
+        options[0] = options[1] || options[2];
+        intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
+        gestureStrength = Math.max(0, Math.min(200, p.getInt("gesture_strength", 100)));
+        fallSpeed = Math.max(25, Math.min(200, p.getInt("fall_speed", 100)));
         loaded = true;
     }
 
@@ -254,8 +269,14 @@ public final class OriGramSnowEngine {
 
     public static void setOption(int option, boolean enabled) {
         load();
-        options[option] = enabled;
-        prefs().edit().putBoolean(KEYS[option], enabled).apply();
+        if (option == 0) {
+            options[1] = options[2] = enabled;
+            prefs().edit().putBoolean(KEYS[1], enabled).putBoolean(KEYS[2], enabled).apply();
+        } else {
+            options[option] = enabled;
+            prefs().edit().putBoolean(KEYS[option], enabled).apply();
+        }
+        options[0] = options[1] || options[2];
         GLOBAL_FALL.pause();
         resetMotion();
         invalidateWatchers();
@@ -268,6 +289,27 @@ public final class OriGramSnowEngine {
         if (intensity == value) return;
         intensity = value;
         prefs().edit().putInt("intensity", value).apply();
+        invalidateWatchers();
+    }
+
+    public static int getGestureStrength() { load(); return gestureStrength; }
+    public static void setGestureStrength(int value) {
+        load();
+        value = Math.max(0, Math.min(200, value));
+        if (gestureStrength == value) return;
+        gestureStrength = value;
+        prefs().edit().putInt("gesture_strength", value).apply();
+        if (value == 0) resetMotion();
+        invalidateWatchers();
+    }
+
+    public static int getFallSpeed() { load(); return fallSpeed; }
+    public static void setFallSpeed(int value) {
+        load();
+        value = Math.max(25, Math.min(200, value));
+        if (fallSpeed == value) return;
+        fallSpeed = value;
+        prefs().edit().putInt("fall_speed", value).apply();
         invalidateWatchers();
     }
 
@@ -293,8 +335,8 @@ public final class OriGramSnowEngine {
         }
     }
 
-    public static boolean fallEnabled() { return getOption(0) && options[1]; }
-    public static boolean capsEnabled() { return getOption(0) && options[2]; }
+    public static boolean fallEnabled() { return getOption(1); }
+    public static boolean capsEnabled() { return getOption(2); }
 
     public static void watch(View view) {
         for (int i = watchers.size() - 1; i >= 0; i--) {
@@ -372,7 +414,7 @@ public final class OriGramSnowEngine {
             // Small flakes catch more wind; the larger ones have more inertia.
             final float response = .65f + (i % 7) * .075f;
             x[i] += windX * response * dt / width;
-            y[i] += (speed[i] + windY * response) * dt / heightRange;
+            y[i] += (speed[i] * (fallSpeed / 100f) + windY * response) * dt / heightRange;
             if (x[i] > 1.04f) x[i] = -.04f;
             else if (x[i] < -.04f) x[i] = 1.04f;
             if (y[i] > 1.04f) {

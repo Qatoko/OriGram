@@ -1,7 +1,6 @@
 {
   "en": {
     "snow_title": "New Year mood",
-    "snow_enabled": "Winter mode",
     "snow_fall": "Snowfall",
     "snow_caps": "Snow on interface elements",
     "snow_intensity": "Snowfall intensity",
@@ -47,11 +46,12 @@
     "remember_folder_scroll": "Remember folder scroll position",
     "optimization": "Optimization",
     "recording": "Recording",
-    "auto_theme_local_time": "By sunrise and sunset"
+    "auto_theme_local_time": "By sunrise and sunset",
+    "snow_gesture_strength": "Gesture response strength",
+    "snow_fall_speed": "Snowfall speed"
   },
   "ru": {
     "snow_title": "Новогоднее настроение",
-    "snow_enabled": "Зимний режим",
     "snow_fall": "Снегопад",
     "snow_caps": "Снег на элементах",
     "snow_intensity": "Интенсивность снегопада",
@@ -97,7 +97,9 @@
     "remember_folder_scroll": "Сохранять позицию в папках",
     "optimization": "Оптимизация",
     "recording": "Запись",
-    "auto_theme_local_time": "По восходу и закату"
+    "auto_theme_local_time": "По восходу и закату",
+    "snow_gesture_strength": "Сила реакции на жесты",
+    "snow_fall_speed": "Скорость падения снега"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -139,7 +141,9 @@
     "remember_folder_scroll": "تذكّر موضع التمرير في المجلدات",
     "optimization": "التحسين",
     "recording": "التسجيل",
-    "auto_theme_local_time": "حسب الشروق والغروب"
+    "auto_theme_local_time": "حسب الشروق والغروب",
+    "snow_gesture_strength": "قوة الاستجابة للإيماءات",
+    "snow_fall_speed": "سرعة تساقط الثلج"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -181,7 +185,9 @@
     "remember_folder_scroll": "Scrollposition in Ordnern merken",
     "optimization": "Optimierung",
     "recording": "Aufnahme",
-    "auto_theme_local_time": "Nach Sonnenauf- und -untergang"
+    "auto_theme_local_time": "Nach Sonnenauf- und -untergang",
+    "snow_gesture_strength": "Stärke der Gestenreaktion",
+    "snow_fall_speed": "Schneefallgeschwindigkeit"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -223,7 +229,9 @@
     "remember_folder_scroll": "Recordar posición en carpetas",
     "optimization": "Optimización",
     "recording": "Grabación",
-    "auto_theme_local_time": "Según el amanecer y el atardecer"
+    "auto_theme_local_time": "Según el amanecer y el atardecer",
+    "snow_gesture_strength": "Intensidad de respuesta a gestos",
+    "snow_fall_speed": "Velocidad de caída de la nieve"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -265,7 +273,9 @@
     "remember_folder_scroll": "Ricorda la posizione nelle cartelle",
     "optimization": "Ottimizzazione",
     "recording": "Registrazione",
-    "auto_theme_local_time": "In base ad alba e tramonto"
+    "auto_theme_local_time": "In base ad alba e tramonto",
+    "snow_gesture_strength": "Intensità della risposta ai gesti",
+    "snow_fall_speed": "Velocità di caduta della neve"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -307,7 +317,9 @@
     "remember_folder_scroll": "Scrollpositie in mappen onthouden",
     "optimization": "Optimalisatie",
     "recording": "Opname",
-    "auto_theme_local_time": "Op basis van zonsopkomst en zonsondergang"
+    "auto_theme_local_time": "Op basis van zonsopkomst en zonsondergang",
+    "snow_gesture_strength": "Sterkte van gebarenreactie",
+    "snow_fall_speed": "Sneeuwvalsnelheid"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -349,7 +361,9 @@
     "remember_folder_scroll": "Lembrar posição nas pastas",
     "optimization": "Otimização",
     "recording": "Gravação",
-    "auto_theme_local_time": "Pelo nascer e pôr do sol"
+    "auto_theme_local_time": "Pelo nascer e pôr do sol",
+    "snow_gesture_strength": "Intensidade da resposta a gestos",
+    "snow_fall_speed": "Velocidade da queda de neve"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -391,7 +405,9 @@
     "remember_folder_scroll": "폴더 스크롤 위치 기억",
     "optimization": "최적화",
     "recording": "녹음·녹화",
-    "auto_theme_local_time": "일출 및 일몰 기준"
+    "auto_theme_local_time": "일출 및 일몰 기준",
+    "snow_gesture_strength": "제스처 반응 강도",
+    "snow_fall_speed": "눈 내리는 속도"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -433,7 +449,9 @@
     "remember_folder_scroll": "Зберігати позицію в папках",
     "optimization": "Оптимізація",
     "recording": "Запис",
-    "auto_theme_local_time": "За сходом і заходом сонця"
+    "auto_theme_local_time": "За сходом і заходом сонця",
+    "snow_gesture_strength": "Сила реакції на жести",
+    "snow_fall_speed": "Швидкість падіння снігу"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -475,7 +493,9 @@
     "remember_folder_scroll": "Mémoriser la position dans les dossiers",
     "optimization": "Optimisation",
     "recording": "Enregistrement",
-    "auto_theme_local_time": "Selon le lever et le coucher du soleil"
+    "auto_theme_local_time": "Selon le lever et le coucher du soleil",
+    "snow_gesture_strength": "Intensité de la réaction aux gestes",
+    "snow_fall_speed": "Vitesse de chute de la neige"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -517,7 +537,9 @@
     "remember_folder_scroll": "Klasörlerde kaydırma konumunu hatırla",
     "optimization": "Optimizasyon",
     "recording": "Kayıt",
-    "auto_theme_local_time": "Gün doğumu ve batımına göre"
+    "auto_theme_local_time": "Gün doğumu ve batımına göre",
+    "snow_gesture_strength": "Hareketlere tepki gücü",
+    "snow_fall_speed": "Kar yağış hızı"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -559,7 +581,9 @@
     "remember_folder_scroll": "به خاطر سپردن موقعیت پیمایش در پوشه‌ها",
     "optimization": "بهینه‌سازی",
     "recording": "ضبط",
-    "auto_theme_local_time": "بر اساس طلوع و غروب خورشید"
+    "auto_theme_local_time": "بر اساس طلوع و غروب خورشید",
+    "snow_gesture_strength": "شدت واکنش به حرکت انگشت",
+    "snow_fall_speed": "سرعت بارش برف"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -601,7 +625,9 @@
     "remember_folder_scroll": "זכירת מיקום הגלילה בתיקיות",
     "optimization": "מיטוב",
     "recording": "הקלטה",
-    "auto_theme_local_time": "לפי זריחה ושקיעה"
+    "auto_theme_local_time": "לפי זריחה ושקיעה",
+    "snow_gesture_strength": "עוצמת תגובה למחוות",
+    "snow_fall_speed": "מהירות ירידת השלג"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -643,7 +669,9 @@
     "remember_folder_scroll": "フォルダーのスクロール位置を記憶",
     "optimization": "最適化",
     "recording": "録音・録画",
-    "auto_theme_local_time": "日の出と日の入りに合わせる"
+    "auto_theme_local_time": "日の出と日の入りに合わせる",
+    "snow_gesture_strength": "ジェスチャーへの反応の強さ",
+    "snow_fall_speed": "雪の落下速度"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -685,7 +713,9 @@
     "remember_folder_scroll": "记住文件夹滚动位置",
     "optimization": "优化",
     "recording": "录制",
-    "auto_theme_local_time": "按日出和日落"
+    "auto_theme_local_time": "按日出和日落",
+    "snow_gesture_strength": "手势响应强度",
+    "snow_fall_speed": "雪花下落速度"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -727,7 +757,9 @@
     "remember_folder_scroll": "記住資料夾捲動位置",
     "optimization": "最佳化",
     "recording": "錄製",
-    "auto_theme_local_time": "依日出和日落"
+    "auto_theme_local_time": "依日出和日落",
+    "snow_gesture_strength": "手勢反應強度",
+    "snow_fall_speed": "雪花飄落速度"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -769,7 +801,9 @@
     "remember_folder_scroll": "Zapamiętuj pozycję w folderach",
     "optimization": "Optymalizacja",
     "recording": "Nagrywanie",
-    "auto_theme_local_time": "Według wschodu i zachodu słońca"
+    "auto_theme_local_time": "Według wschodu i zachodu słońca",
+    "snow_gesture_strength": "Siła reakcji na gesty",
+    "snow_fall_speed": "Prędkość opadania śniegu"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -811,7 +845,9 @@
     "remember_folder_scroll": "Ingat posisi gulir dalam folder",
     "optimization": "Optimasi",
     "recording": "Perekaman",
-    "auto_theme_local_time": "Menurut matahari terbit dan terbenam"
+    "auto_theme_local_time": "Menurut matahari terbit dan terbenam",
+    "snow_gesture_strength": "Kekuatan respons gestur",
+    "snow_fall_speed": "Kecepatan turunnya salju"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -853,7 +889,9 @@
     "remember_folder_scroll": "Ingat kedudukan tatal dalam folder",
     "optimization": "Pengoptimuman",
     "recording": "Rakaman",
-    "auto_theme_local_time": "Mengikut matahari terbit dan terbenam"
+    "auto_theme_local_time": "Mengikut matahari terbit dan terbenam",
+    "snow_gesture_strength": "Kekuatan tindak balas gerak isyarat",
+    "snow_fall_speed": "Kelajuan salji turun"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -895,7 +933,9 @@
     "remember_folder_scroll": "Ghi nhớ vị trí cuộn trong thư mục",
     "optimization": "Tối ưu hóa",
     "recording": "Ghi âm, hình",
-    "auto_theme_local_time": "Theo giờ mặt trời mọc và lặn"
+    "auto_theme_local_time": "Theo giờ mặt trời mọc và lặn",
+    "snow_gesture_strength": "Cường độ phản hồi cử chỉ",
+    "snow_fall_speed": "Tốc độ tuyết rơi"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -937,7 +977,9 @@
     "remember_folder_scroll": "Muista kansioiden vierityskohta",
     "optimization": "Optimointi",
     "recording": "Tallennus",
-    "auto_theme_local_time": "Auringonnousun ja -laskun mukaan"
+    "auto_theme_local_time": "Auringonnousun ja -laskun mukaan",
+    "snow_gesture_strength": "Eleisiin reagoinnin voimakkuus",
+    "snow_fall_speed": "Lumisateen nopeus"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -979,7 +1021,9 @@
     "remember_folder_scroll": "Kom ihåg rullningsposition i mappar",
     "optimization": "Optimering",
     "recording": "Inspelning",
-    "auto_theme_local_time": "Efter soluppgång och solnedgång"
+    "auto_theme_local_time": "Efter soluppgång och solnedgång",
+    "snow_gesture_strength": "Styrka på gestrespons",
+    "snow_fall_speed": "Snöns fallhastighet"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1021,7 +1065,9 @@
     "remember_folder_scroll": "Pamatovat pozici posunu ve složkách",
     "optimization": "Optimalizace",
     "recording": "Nahrávání",
-    "auto_theme_local_time": "Podle východu a západu slunce"
+    "auto_theme_local_time": "Podle východu a západu slunce",
+    "snow_gesture_strength": "Síla reakce na gesta",
+    "snow_fall_speed": "Rychlost padání sněhu"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1063,7 +1109,9 @@
     "remember_folder_scroll": "Memorează poziția în dosare",
     "optimization": "Optimizare",
     "recording": "Înregistrare",
-    "auto_theme_local_time": "După răsărit și apus"
+    "auto_theme_local_time": "După răsărit și apus",
+    "snow_gesture_strength": "Intensitatea reacției la gesturi",
+    "snow_fall_speed": "Viteza de cădere a zăpezii"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1105,7 +1153,9 @@
     "remember_folder_scroll": "Jildlardagi aylantirish joyini eslab qolish",
     "optimization": "Optimallashtirish",
     "recording": "Yozib olish",
-    "auto_theme_local_time": "Quyosh chiqishi va botishiga ko‘ra"
+    "auto_theme_local_time": "Quyosh chiqishi va botishiga ko‘ra",
+    "snow_gesture_strength": "Imoralarga javob kuchi",
+    "snow_fall_speed": "Qor yog‘ish tezligi"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1147,7 +1197,9 @@
     "remember_folder_scroll": "Қалталардағы айналдыру орнын сақтау",
     "optimization": "Оңтайландыру",
     "recording": "Жазу",
-    "auto_theme_local_time": "Күннің шығуы мен батуына қарай"
+    "auto_theme_local_time": "Күннің шығуы мен батуына қарай",
+    "snow_gesture_strength": "Қимылдарға жауап күші",
+    "snow_fall_speed": "Қардың түсу жылдамдығы"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1189,7 +1241,9 @@
     "remember_folder_scroll": "Захоўваць пазіцыю ў папках",
     "optimization": "Аптымізацыя",
     "recording": "Запіс",
-    "auto_theme_local_time": "Па ўсходзе і заходзе сонца"
+    "auto_theme_local_time": "Па ўсходзе і заходзе сонца",
+    "snow_gesture_strength": "Сіла рэакцыі на жэсты",
+    "snow_fall_speed": "Хуткасць падзення снегу"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1231,7 +1285,9 @@
     "remember_folder_scroll": "Recorda la posició a les carpetes",
     "optimization": "Optimització",
     "recording": "Enregistrament",
-    "auto_theme_local_time": "Segons la sortida i la posta del sol"
+    "auto_theme_local_time": "Segons la sortida i la posta del sol",
+    "snow_gesture_strength": "Intensitat de resposta als gestos",
+    "snow_fall_speed": "Velocitat de caiguda de la neu"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1273,7 +1329,9 @@
     "remember_folder_scroll": "Pamti položaj pomicanja u mapama",
     "optimization": "Optimizacija",
     "recording": "Snimanje",
-    "auto_theme_local_time": "Prema izlasku i zalasku sunca"
+    "auto_theme_local_time": "Prema izlasku i zalasku sunca",
+    "snow_gesture_strength": "Jačina reakcije na geste",
+    "snow_fall_speed": "Brzina padanja snijega"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1315,7 +1373,9 @@
     "remember_folder_scroll": "Tandaan ang posisyon ng pag-scroll sa mga folder",
     "optimization": "Pag-optimize",
     "recording": "Pagre-record",
-    "auto_theme_local_time": "Ayon sa pagsikat at paglubog ng araw"
+    "auto_theme_local_time": "Ayon sa pagsikat at paglubog ng araw",
+    "snow_gesture_strength": "Lakas ng tugon sa kilos",
+    "snow_fall_speed": "Bilis ng pagbagsak ng niyebe"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1357,7 +1417,9 @@
     "remember_folder_scroll": "Mappák görgetési pozíciójának megjegyzése",
     "optimization": "Optimalizálás",
     "recording": "Felvétel",
-    "auto_theme_local_time": "Napkelte és napnyugta szerint"
+    "auto_theme_local_time": "Napkelte és napnyugta szerint",
+    "snow_gesture_strength": "Gesztusreakció erőssége",
+    "snow_fall_speed": "Hóesés sebessége"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1399,7 +1461,9 @@
     "remember_folder_scroll": "Cuimhnigh ar shuíomh scrollaithe i bhfillteáin",
     "optimization": "Barrfheabhsú",
     "recording": "Taifeadadh",
-    "auto_theme_local_time": "De réir éirí agus luí na gréine"
+    "auto_theme_local_time": "De réir éirí agus luí na gréine",
+    "snow_gesture_strength": "Neart freagartha ar ghothaí",
+    "snow_fall_speed": "Luas titim sneachta"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1441,7 +1505,9 @@
     "remember_folder_scroll": "Husk rulleposisjon i mapper",
     "optimization": "Optimalisering",
     "recording": "Opptak",
-    "auto_theme_local_time": "Etter soloppgang og solnedgang"
+    "auto_theme_local_time": "Etter soloppgang og solnedgang",
+    "snow_gesture_strength": "Styrke på gestrespons",
+    "snow_fall_speed": "Snøens fallhastighet"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1483,7 +1549,9 @@
     "remember_folder_scroll": "Памти положај померања у фасциклама",
     "optimization": "Оптимизација",
     "recording": "Снимање",
-    "auto_theme_local_time": "Према изласку и заласку сунца"
+    "auto_theme_local_time": "Према изласку и заласку сунца",
+    "snow_gesture_strength": "Јачина реакције на покрете",
+    "snow_fall_speed": "Брзина падања снега"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1525,7 +1593,9 @@
     "remember_folder_scroll": "Zapamätať polohu posunu v priečinkoch",
     "optimization": "Optimalizácia",
     "recording": "Nahrávanie",
-    "auto_theme_local_time": "Podľa východu a západu slnka"
+    "auto_theme_local_time": "Podľa východu a západu slnka",
+    "snow_gesture_strength": "Sila reakcie na gestá",
+    "snow_fall_speed": "Rýchlosť padania snehu"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1567,6 +1637,8 @@
     "remember_folder_scroll": "கோப்புறைகளில் உருட்டல் நிலையை நினைவில் கொள்",
     "optimization": "மேம்படுத்தல்",
     "recording": "பதிவு",
-    "auto_theme_local_time": "சூரிய உதயம் மற்றும் அஸ்தமனத்தின்படி"
+    "auto_theme_local_time": "சூரிய உதயம் மற்றும் அஸ்தமனத்தின்படி",
+    "snow_gesture_strength": "சைகை எதிர்வினை வலிமை",
+    "snow_fall_speed": "பனி விழும் வேகம்"
   }
 }
