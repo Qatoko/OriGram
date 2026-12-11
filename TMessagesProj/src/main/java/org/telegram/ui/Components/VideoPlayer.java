@@ -276,6 +276,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 builder.setLooper(looper);
             }
             player = builder.build();
+            OriGramWeatherMediaFilter.attach(player);
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -299,6 +300,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 audioPlayer = withSteadyPositionUpdates(new ExoPlayer.Builder(ApplicationLoader.applicationContext)
                         .setTrackSelector(trackSelector)
                         .setLoadControl(loadControl)).build();
+                OriGramWeatherMediaFilter.attach(audioPlayer);
                 audioPlayer.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1351,10 +1353,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public void releasePlayer(boolean async) {
         activePlayers.remove(playerId);
         if (player != null) {
+            OriGramWeatherMediaFilter.detach(player);
             player.release();
             player = null;
         }
         if (audioPlayer != null) {
+            OriGramWeatherMediaFilter.detach(audioPlayer);
             audioPlayer.release();
             audioPlayer = null;
         }

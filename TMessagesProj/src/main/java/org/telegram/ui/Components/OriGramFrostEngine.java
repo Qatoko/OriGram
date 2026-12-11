@@ -37,7 +37,8 @@ public final class OriGramFrostEngine {
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private static final Path crystals = new Path(), hardCrystals = new Path(), crackPath = new Path();
     private static long lastTick;
-    private static float elapsed;
+    private static float elapsed, acousticCoverage;
+    static float acousticCoverage() { return enabled() ? acousticCoverage : 0f; }
     private static boolean dirty = true;
     private static WeakReference<View> owner;
     private static final WeakHashMap<View, Gesture> gestures = new WeakHashMap<>();
@@ -89,6 +90,7 @@ public final class OriGramFrostEngine {
     public static void reset() {
         if (ice != null) { Arrays.fill(ice, 0); Arrays.fill(hold, 0); }
         elapsed = 0;
+        acousticCoverage = 0f;
         lastTick = 0;
         cracks.clear();
         changed();
@@ -161,11 +163,14 @@ public final class OriGramFrostEngine {
     }
     private static void rebuild() {
         crystals.rewind(); hardCrystals.rewind();
+        float total = 0f;
         for (int i = 0; i < ice.length; i++) {
             float v = ice[i];
+            total += v;
             int alpha = Math.round(68f * clamp(v / .4f) + 108f * clamp((v - .4f) / .6f));
             pixels[i] = (alpha << 24) | 0x00c5e6f4;
         }
+        acousticCoverage = total / Math.max(1, ice.length);
         fog.setPixels(pixels, 0, columns, 0, 0, columns, rows);
         for (int y = 1; y < rows - 1; y += 2) {
             for (int x = 1; x < columns - 1; x += 2) {

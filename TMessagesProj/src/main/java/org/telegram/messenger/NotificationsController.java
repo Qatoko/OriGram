@@ -3446,7 +3446,7 @@ public class NotificationsController extends BaseController implements Notificat
                         soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
                             if (status == 0) {
                                 try {
-                                    soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
+                                    org.telegram.ui.Components.OriGramWeatherMediaFilter.playChatSound(soundPool, sampleId);
                                 } catch (Exception e) {
                                     FileLog.e(e);
                                 }
@@ -3459,7 +3459,7 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     if (soundIn != 0) {
                         try {
-                            soundPool.play(soundIn, 1.0f, 1.0f, 1, 0, 1.0f);
+                            org.telegram.ui.Components.OriGramWeatherMediaFilter.playChatSound(soundPool, soundIn);
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -6056,7 +6056,7 @@ public class NotificationsController extends BaseController implements Notificat
                     soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
                         if (status == 0) {
                             try {
-                                soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
+                                org.telegram.ui.Components.OriGramWeatherMediaFilter.playChatSound(soundPool, sampleId);
                             } catch (Exception e) {
                                 FileLog.e(e);
                             }
@@ -6069,7 +6069,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (soundOut != 0) {
                     try {
-                        soundPool.play(soundOut, 1.0f, 1.0f, 1, 0, 1.0f);
+                        org.telegram.ui.Components.OriGramWeatherMediaFilter.playChatSound(soundPool, soundOut);
                     } catch (Exception e) {
                         FileLog.e(e);
                     }

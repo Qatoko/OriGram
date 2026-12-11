@@ -85,8 +85,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private float angleVelocity, lastPlane, lastTop, touchX, touchY;
     private float lastWave, lastLeafLevel;
     private boolean leafDraining;
-    private long lastTouch, lastTouchSound;
-    private float touchSoundTravel;
+    private long lastTouch, lastTouchSound, lastDragRipple;
+    private float touchSoundTravel, dragRippleTravel;
     private boolean touchActive, surfaceReady;
     private SensorManager manager;
     private boolean listening, sensorReady, upsideDown, shakeLatched, rainWasVisible;
@@ -266,6 +266,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
     }
     public static int getWaterPercent() { return Math.round(INSTANCE.level * 100f); }
+    static float acousticCoverage() { return enabled() ? INSTANCE.level : 0f; }
 
     public static void addStateListener(Runnable listener) { stateListeners.add(listener); }
     public static void removeStateListener(Runnable listener) { stateListeners.remove(listener); }
@@ -444,7 +445,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
             touchActive = true;
             touchX = x; touchY = y; lastTouch = now;
             lastTouchSound = 0L;
-            touchSoundTravel = 0f;
+            touchSoundTravel = dragRippleTravel = 0f;
+            lastDragRipple = now;
             float depth = projection(x, y) - lastPlane;
             if (depth >= 0f) {
                 addTouchRing(x, y, 1f);
@@ -479,11 +481,19 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 } else {
                     touchSoundTravel = 0f;
                 }
-                if (depth >= 0f) addTouchRing(x, y, Math.min(1f, .35f + speed * .4f));
+                // A drag leaves a sparse wake, not a new concentric circle on every MOVE.
+                // Taps remain immediate; a surface crossing can make one fresh ring.
+                boolean crossedSurface = (depth >= 0f) != (previousDepth >= 0f);
+                dragRippleTravel += distance;
                 float attenuation = Math.max(.18f, 1f - Math.max(0f, depth) / AndroidUtilities.dp(180));
-                addRipple(impactX * ny - impactY * nx,
-                        Math.min(AndroidUtilities.dp(14), AndroidUtilities.dp(4) + speed * 7f) * attenuation);
-                agitation = Math.min(1f, agitation + Math.min(.14f, speed * .035f) * attenuation);
+                if (crossedSurface || (now - lastDragRipple >= 140L && dragRippleTravel >= AndroidUtilities.dp(40))) {
+                    if (depth >= 0f && crossedSurface) addTouchRing(impactX, impactY, .55f);
+                    addRipple(impactX * ny - impactY * nx,
+                            Math.min(AndroidUtilities.dp(10), AndroidUtilities.dp(2) + speed * 4f) * attenuation);
+                    lastDragRipple = now;
+                    dragRippleTravel = 0f;
+                }
+                agitation = Math.min(1f, agitation + Math.min(.10f, speed * .025f) * attenuation);
             }
             touchX = x; touchY = y; lastTouch = now;
         }

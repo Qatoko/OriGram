@@ -151,12 +151,14 @@ public final class OriGramSnowEngine {
             OriGramFrostEngine.pause();
             OriGramLeafEngine.pause();
             OriGramFogEngine.pause();
+            OriGramWeatherMediaFilter.clear();
             OriGramWeatherAudio.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
             return;
         }
         final long now = SystemClock.uptimeMillis();
+        OriGramWeatherMediaFilter.update(now);
         final long interval = frameRateMode == 0 ? 33333333L : frameRateMode == 1 ? 16666667L : 0L;
         final boolean due = interval == 0 || nextFallFrameNanos == 0
                 || frameTimeNanos + 1000000L >= nextFallFrameNanos;
@@ -191,6 +193,7 @@ public final class OriGramSnowEngine {
             OriGramFrostEngine.pause();
             OriGramLeafEngine.pause();
             OriGramFogEngine.pause();
+            OriGramWeatherMediaFilter.clear();
             OriGramWeatherAudio.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
