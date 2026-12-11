@@ -326,7 +326,7 @@ public final class OriGramWeatherAudio {
         if (!getOption(key) || !allowed()) return;
         String file = bag.peek();
         if (file == null) return;
-        if (active.isEmpty() && rain == null && waterMotion.clip == null && leafMotion.clip == null)
+        if (active.isEmpty() && rain == null && !hasMotion())
             audioDepth = combinedDepth(SystemClock.uptimeMillis() - lastWater <= 500L ? targetDepth : 0f);
         Clip c = bag.warm;
         if (c != null && (!file.equals(c.file) || c.released)) {

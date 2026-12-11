@@ -37,3 +37,9 @@ snow_fall_nox_sound_01..06.ogg | Footsteps_Mountain_Boots_Snow_Walk_Mono.wav by 
 - ice_crack_reflektwave_01..10.ogg — ReflektWave, https://freesound.org/s/842578/; mono, segmented, faded and peak-adjusted.
 
 Verify each source's license and attribution before public release.
+
+- leaf_motion_jonathanjansen.ogg — jonathanjansen, https://freesound.org/s/15877/; looped.
+- leaf_touch_klinkenstecker_01..08.ogg — klinkenstecker, https://freesound.org/s/850003/; segmented and faded.
+- water_motion_reflektwave.ogg — ReflektWave, https://freesound.org/s/829298/; looped.
+
+Licenses for these three sources also require verification before distribution.
