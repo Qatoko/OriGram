@@ -1591,8 +1591,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
             @Override
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                if (recyclerView.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) {
-                    OriGramSnowEngine.onFlingScroll(recyclerView, dx, dy);
+                if (recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                    OriGramSnowEngine.onContentScroll(recyclerView, dx, dy);
                 }
                 if (onScrollListener != null) {
                     onScrollListener.onScrolled(recyclerView, dx, dy);

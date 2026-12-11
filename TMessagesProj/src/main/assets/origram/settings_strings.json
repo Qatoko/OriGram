@@ -47,7 +47,7 @@
     "optimization": "Optimization",
     "recording": "Recording",
     "auto_theme_local_time": "By sunrise and sunset",
-    "snow_gesture_strength": "Gesture response strength",
+    "snow_gesture_strength": "Parallax strength",
     "snow_fall_speed": "Snowfall speed",
     "snow_frame_rate": "Frame rate",
     "snow_display_rate": "Display refresh rate"
@@ -100,7 +100,7 @@
     "optimization": "Оптимизация",
     "recording": "Запись",
     "auto_theme_local_time": "По восходу и закату",
-    "snow_gesture_strength": "Сила реакции на жесты",
+    "snow_gesture_strength": "Сила параллакса",
     "snow_fall_speed": "Скорость падения снега",
     "snow_frame_rate": "Частота кадров",
     "snow_display_rate": "Частота экрана"
@@ -146,7 +146,7 @@
     "optimization": "التحسين",
     "recording": "التسجيل",
     "auto_theme_local_time": "حسب الشروق والغروب",
-    "snow_gesture_strength": "قوة الاستجابة للإيماءات",
+    "snow_gesture_strength": "قوة اختلاف المنظر",
     "snow_fall_speed": "سرعة تساقط الثلج",
     "snow_frame_rate": "معدل الإطارات",
     "snow_display_rate": "معدل تحديث الشاشة"
@@ -192,7 +192,7 @@
     "optimization": "Optimierung",
     "recording": "Aufnahme",
     "auto_theme_local_time": "Nach Sonnenauf- und -untergang",
-    "snow_gesture_strength": "Stärke der Gestenreaktion",
+    "snow_gesture_strength": "Parallaxenstärke",
     "snow_fall_speed": "Schneefallgeschwindigkeit",
     "snow_frame_rate": "Bildrate",
     "snow_display_rate": "Bildschirmfrequenz"
@@ -238,7 +238,7 @@
     "optimization": "Optimización",
     "recording": "Grabación",
     "auto_theme_local_time": "Según el amanecer y el atardecer",
-    "snow_gesture_strength": "Intensidad de respuesta a gestos",
+    "snow_gesture_strength": "Intensidad del paralaje",
     "snow_fall_speed": "Velocidad de caída de la nieve",
     "snow_frame_rate": "Frecuencia de fotogramas",
     "snow_display_rate": "Frecuencia de pantalla"
@@ -284,7 +284,7 @@
     "optimization": "Ottimizzazione",
     "recording": "Registrazione",
     "auto_theme_local_time": "In base ad alba e tramonto",
-    "snow_gesture_strength": "Intensità della risposta ai gesti",
+    "snow_gesture_strength": "Intensità della parallasse",
     "snow_fall_speed": "Velocità di caduta della neve",
     "snow_frame_rate": "Frequenza dei fotogrammi",
     "snow_display_rate": "Frequenza dello schermo"
@@ -330,7 +330,7 @@
     "optimization": "Optimalisatie",
     "recording": "Opname",
     "auto_theme_local_time": "Op basis van zonsopkomst en zonsondergang",
-    "snow_gesture_strength": "Sterkte van gebarenreactie",
+    "snow_gesture_strength": "Parallaxsterkte",
     "snow_fall_speed": "Sneeuwvalsnelheid",
     "snow_frame_rate": "Beeldsnelheid",
     "snow_display_rate": "Verversingssnelheid scherm"
@@ -376,7 +376,7 @@
     "optimization": "Otimização",
     "recording": "Gravação",
     "auto_theme_local_time": "Pelo nascer e pôr do sol",
-    "snow_gesture_strength": "Intensidade da resposta a gestos",
+    "snow_gesture_strength": "Intensidade da paralaxe",
     "snow_fall_speed": "Velocidade da queda de neve",
     "snow_frame_rate": "Taxa de quadros",
     "snow_display_rate": "Taxa de atualização da tela"
@@ -422,7 +422,7 @@
     "optimization": "최적화",
     "recording": "녹음·녹화",
     "auto_theme_local_time": "일출 및 일몰 기준",
-    "snow_gesture_strength": "제스처 반응 강도",
+    "snow_gesture_strength": "시차 효과 강도",
     "snow_fall_speed": "눈 내리는 속도",
     "snow_frame_rate": "프레임 속도",
     "snow_display_rate": "화면 주사율"
@@ -468,7 +468,7 @@
     "optimization": "Оптимізація",
     "recording": "Запис",
     "auto_theme_local_time": "За сходом і заходом сонця",
-    "snow_gesture_strength": "Сила реакції на жести",
+    "snow_gesture_strength": "Сила паралаксу",
     "snow_fall_speed": "Швидкість падіння снігу",
     "snow_frame_rate": "Частота кадрів",
     "snow_display_rate": "Частота екрана"
@@ -514,7 +514,7 @@
     "optimization": "Optimisation",
     "recording": "Enregistrement",
     "auto_theme_local_time": "Selon le lever et le coucher du soleil",
-    "snow_gesture_strength": "Intensité de la réaction aux gestes",
+    "snow_gesture_strength": "Intensité de la parallaxe",
     "snow_fall_speed": "Vitesse de chute de la neige",
     "snow_frame_rate": "Fréquence d’images",
     "snow_display_rate": "Fréquence de l’écran"
@@ -560,7 +560,7 @@
     "optimization": "Optimizasyon",
     "recording": "Kayıt",
     "auto_theme_local_time": "Gün doğumu ve batımına göre",
-    "snow_gesture_strength": "Hareketlere tepki gücü",
+    "snow_gesture_strength": "Paralaks gücü",
     "snow_fall_speed": "Kar yağış hızı",
     "snow_frame_rate": "Kare hızı",
     "snow_display_rate": "Ekran yenileme hızı"
@@ -606,7 +606,7 @@
     "optimization": "بهینه‌سازی",
     "recording": "ضبط",
     "auto_theme_local_time": "بر اساس طلوع و غروب خورشید",
-    "snow_gesture_strength": "شدت واکنش به حرکت انگشت",
+    "snow_gesture_strength": "شدت پارالاکس",
     "snow_fall_speed": "سرعت بارش برف",
     "snow_frame_rate": "نرخ فریم",
     "snow_display_rate": "نرخ نوسازی صفحه"
@@ -652,7 +652,7 @@
     "optimization": "מיטוב",
     "recording": "הקלטה",
     "auto_theme_local_time": "לפי זריחה ושקיעה",
-    "snow_gesture_strength": "עוצמת תגובה למחוות",
+    "snow_gesture_strength": "עוצמת פרלקסה",
     "snow_fall_speed": "מהירות ירידת השלג",
     "snow_frame_rate": "קצב פריימים",
     "snow_display_rate": "קצב רענון המסך"
@@ -698,7 +698,7 @@
     "optimization": "最適化",
     "recording": "録音・録画",
     "auto_theme_local_time": "日の出と日の入りに合わせる",
-    "snow_gesture_strength": "ジェスチャーへの反応の強さ",
+    "snow_gesture_strength": "視差効果の強さ",
     "snow_fall_speed": "雪の落下速度",
     "snow_frame_rate": "フレームレート",
     "snow_display_rate": "画面のリフレッシュレート"
@@ -744,7 +744,7 @@
     "optimization": "优化",
     "recording": "录制",
     "auto_theme_local_time": "按日出和日落",
-    "snow_gesture_strength": "手势响应强度",
+    "snow_gesture_strength": "视差强度",
     "snow_fall_speed": "雪花下落速度",
     "snow_frame_rate": "帧率",
     "snow_display_rate": "屏幕刷新率"
@@ -790,7 +790,7 @@
     "optimization": "最佳化",
     "recording": "錄製",
     "auto_theme_local_time": "依日出和日落",
-    "snow_gesture_strength": "手勢反應強度",
+    "snow_gesture_strength": "視差強度",
     "snow_fall_speed": "雪花飄落速度",
     "snow_frame_rate": "幀率",
     "snow_display_rate": "螢幕更新率"
@@ -836,7 +836,7 @@
     "optimization": "Optymalizacja",
     "recording": "Nagrywanie",
     "auto_theme_local_time": "Według wschodu i zachodu słońca",
-    "snow_gesture_strength": "Siła reakcji na gesty",
+    "snow_gesture_strength": "Siła paralaksy",
     "snow_fall_speed": "Prędkość opadania śniegu",
     "snow_frame_rate": "Liczba klatek",
     "snow_display_rate": "Częstotliwość ekranu"
@@ -882,7 +882,7 @@
     "optimization": "Optimasi",
     "recording": "Perekaman",
     "auto_theme_local_time": "Menurut matahari terbit dan terbenam",
-    "snow_gesture_strength": "Kekuatan respons gestur",
+    "snow_gesture_strength": "Kekuatan paralaks",
     "snow_fall_speed": "Kecepatan turunnya salju",
     "snow_frame_rate": "Laju bingkai",
     "snow_display_rate": "Laju penyegaran layar"
@@ -928,7 +928,7 @@
     "optimization": "Pengoptimuman",
     "recording": "Rakaman",
     "auto_theme_local_time": "Mengikut matahari terbit dan terbenam",
-    "snow_gesture_strength": "Kekuatan tindak balas gerak isyarat",
+    "snow_gesture_strength": "Kekuatan paralaks",
     "snow_fall_speed": "Kelajuan salji turun",
     "snow_frame_rate": "Kadar bingkai",
     "snow_display_rate": "Kadar segar semula skrin"
@@ -974,7 +974,7 @@
     "optimization": "Tối ưu hóa",
     "recording": "Ghi âm, hình",
     "auto_theme_local_time": "Theo giờ mặt trời mọc và lặn",
-    "snow_gesture_strength": "Cường độ phản hồi cử chỉ",
+    "snow_gesture_strength": "Cường độ thị sai",
     "snow_fall_speed": "Tốc độ tuyết rơi",
     "snow_frame_rate": "Tốc độ khung hình",
     "snow_display_rate": "Tần số quét màn hình"
@@ -1020,7 +1020,7 @@
     "optimization": "Optimointi",
     "recording": "Tallennus",
     "auto_theme_local_time": "Auringonnousun ja -laskun mukaan",
-    "snow_gesture_strength": "Eleisiin reagoinnin voimakkuus",
+    "snow_gesture_strength": "Parallaksin voimakkuus",
     "snow_fall_speed": "Lumisateen nopeus",
     "snow_frame_rate": "Kuvataajuus",
     "snow_display_rate": "Näytön virkistystaajuus"
@@ -1066,7 +1066,7 @@
     "optimization": "Optimering",
     "recording": "Inspelning",
     "auto_theme_local_time": "Efter soluppgång och solnedgång",
-    "snow_gesture_strength": "Styrka på gestrespons",
+    "snow_gesture_strength": "Parallaxstyrka",
     "snow_fall_speed": "Snöns fallhastighet",
     "snow_frame_rate": "Bildfrekvens",
     "snow_display_rate": "Skärmens uppdateringsfrekvens"
@@ -1112,7 +1112,7 @@
     "optimization": "Optimalizace",
     "recording": "Nahrávání",
     "auto_theme_local_time": "Podle východu a západu slunce",
-    "snow_gesture_strength": "Síla reakce na gesta",
+    "snow_gesture_strength": "Síla paralaxy",
     "snow_fall_speed": "Rychlost padání sněhu",
     "snow_frame_rate": "Snímková frekvence",
     "snow_display_rate": "Obnovovací frekvence displeje"
@@ -1158,7 +1158,7 @@
     "optimization": "Optimizare",
     "recording": "Înregistrare",
     "auto_theme_local_time": "După răsărit și apus",
-    "snow_gesture_strength": "Intensitatea reacției la gesturi",
+    "snow_gesture_strength": "Intensitatea paralaxei",
     "snow_fall_speed": "Viteza de cădere a zăpezii",
     "snow_frame_rate": "Rată de cadre",
     "snow_display_rate": "Rata de reîmprospătare a ecranului"
@@ -1204,7 +1204,7 @@
     "optimization": "Optimallashtirish",
     "recording": "Yozib olish",
     "auto_theme_local_time": "Quyosh chiqishi va botishiga ko‘ra",
-    "snow_gesture_strength": "Imoralarga javob kuchi",
+    "snow_gesture_strength": "Parallaks kuchi",
     "snow_fall_speed": "Qor yog‘ish tezligi",
     "snow_frame_rate": "Kadrlar tezligi",
     "snow_display_rate": "Ekran yangilanish tezligi"
@@ -1250,7 +1250,7 @@
     "optimization": "Оңтайландыру",
     "recording": "Жазу",
     "auto_theme_local_time": "Күннің шығуы мен батуына қарай",
-    "snow_gesture_strength": "Қимылдарға жауап күші",
+    "snow_gesture_strength": "Параллакс күші",
     "snow_fall_speed": "Қардың түсу жылдамдығы",
     "snow_frame_rate": "Кадр жиілігі",
     "snow_display_rate": "Экран жиілігі"
@@ -1296,7 +1296,7 @@
     "optimization": "Аптымізацыя",
     "recording": "Запіс",
     "auto_theme_local_time": "Па ўсходзе і заходзе сонца",
-    "snow_gesture_strength": "Сіла рэакцыі на жэсты",
+    "snow_gesture_strength": "Сіла паралаксу",
     "snow_fall_speed": "Хуткасць падзення снегу",
     "snow_frame_rate": "Частата кадраў",
     "snow_display_rate": "Частата экрана"
@@ -1342,7 +1342,7 @@
     "optimization": "Optimització",
     "recording": "Enregistrament",
     "auto_theme_local_time": "Segons la sortida i la posta del sol",
-    "snow_gesture_strength": "Intensitat de resposta als gestos",
+    "snow_gesture_strength": "Intensitat de la paral·laxi",
     "snow_fall_speed": "Velocitat de caiguda de la neu",
     "snow_frame_rate": "Freqüència de fotogrames",
     "snow_display_rate": "Freqüència de la pantalla"
@@ -1388,7 +1388,7 @@
     "optimization": "Optimizacija",
     "recording": "Snimanje",
     "auto_theme_local_time": "Prema izlasku i zalasku sunca",
-    "snow_gesture_strength": "Jačina reakcije na geste",
+    "snow_gesture_strength": "Jačina paralakse",
     "snow_fall_speed": "Brzina padanja snijega",
     "snow_frame_rate": "Brzina sličica",
     "snow_display_rate": "Brzina osvježavanja zaslona"
@@ -1434,7 +1434,7 @@
     "optimization": "Pag-optimize",
     "recording": "Pagre-record",
     "auto_theme_local_time": "Ayon sa pagsikat at paglubog ng araw",
-    "snow_gesture_strength": "Lakas ng tugon sa kilos",
+    "snow_gesture_strength": "Lakas ng parallax",
     "snow_fall_speed": "Bilis ng pagbagsak ng niyebe",
     "snow_frame_rate": "Frame rate",
     "snow_display_rate": "Refresh rate ng screen"
@@ -1480,7 +1480,7 @@
     "optimization": "Optimalizálás",
     "recording": "Felvétel",
     "auto_theme_local_time": "Napkelte és napnyugta szerint",
-    "snow_gesture_strength": "Gesztusreakció erőssége",
+    "snow_gesture_strength": "Parallaxiserősség",
     "snow_fall_speed": "Hóesés sebessége",
     "snow_frame_rate": "Képkockasebesség",
     "snow_display_rate": "Kijelző frissítési frekvenciája"
@@ -1526,7 +1526,7 @@
     "optimization": "Barrfheabhsú",
     "recording": "Taifeadadh",
     "auto_theme_local_time": "De réir éirí agus luí na gréine",
-    "snow_gesture_strength": "Neart freagartha ar ghothaí",
+    "snow_gesture_strength": "Neart na parailéise",
     "snow_fall_speed": "Luas titim sneachta",
     "snow_frame_rate": "Ráta frámaí",
     "snow_display_rate": "Ráta athnuachana an scáileáin"
@@ -1572,7 +1572,7 @@
     "optimization": "Optimalisering",
     "recording": "Opptak",
     "auto_theme_local_time": "Etter soloppgang og solnedgang",
-    "snow_gesture_strength": "Styrke på gestrespons",
+    "snow_gesture_strength": "Parallaksstyrke",
     "snow_fall_speed": "Snøens fallhastighet",
     "snow_frame_rate": "Bildefrekvens",
     "snow_display_rate": "Skjermens oppdateringsfrekvens"
@@ -1618,7 +1618,7 @@
     "optimization": "Оптимизација",
     "recording": "Снимање",
     "auto_theme_local_time": "Према изласку и заласку сунца",
-    "snow_gesture_strength": "Јачина реакције на покрете",
+    "snow_gesture_strength": "Јачина паралаксе",
     "snow_fall_speed": "Брзина падања снега",
     "snow_frame_rate": "Брзина кадрова",
     "snow_display_rate": "Освежавање екрана"
@@ -1664,7 +1664,7 @@
     "optimization": "Optimalizácia",
     "recording": "Nahrávanie",
     "auto_theme_local_time": "Podľa východu a západu slnka",
-    "snow_gesture_strength": "Sila reakcie na gestá",
+    "snow_gesture_strength": "Sila paralaxy",
     "snow_fall_speed": "Rýchlosť padania snehu",
     "snow_frame_rate": "Snímková frekvencia",
     "snow_display_rate": "Obnovovacia frekvencia displeja"
@@ -1710,7 +1710,7 @@
     "optimization": "மேம்படுத்தல்",
     "recording": "பதிவு",
     "auto_theme_local_time": "சூரிய உதயம் மற்றும் அஸ்தமனத்தின்படி",
-    "snow_gesture_strength": "சைகை எதிர்வினை வலிமை",
+    "snow_gesture_strength": "இடமாறு தோற்ற வலிமை",
     "snow_fall_speed": "பனி விழும் வேகம்",
     "snow_frame_rate": "படச்சட்ட வீதம்",
     "snow_display_rate": "திரை புதுப்பிப்பு வீதம்"

@@ -473,6 +473,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void setTranslationX(float translationX) {
             if (getTranslationX() != translationX) {
+                final float delta = translationX - getTranslationX();
+                if (viewPages[0] == this && viewPages[1] != null
+                        && viewPages[1].getVisibility() == View.VISIBLE
+                        && Math.abs(delta) <= Math.max(dp(48), getWidth() * .55f)) {
+                    org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, delta, 0f);
+                }
                 super.setTranslationX(translationX);
                 if (tabsAnimationInProgress) {
                     if (viewPages[0] == this) {

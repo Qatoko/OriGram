@@ -1066,6 +1066,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Keep
     public void setInnerTranslationX(float value) {
+        if (startedTracking || animationInProgress) {
+            org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, value - innerTranslationX, 0f);
+        }
         innerTranslationX = value;
         invalidate();
 
@@ -2023,7 +2026,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         containerView.invalidate();
                         invalidate();
                     } else {
-                        containerView.setTranslationX(dp(48) * (1.0f - interpolated));
+                        final float nextX = dp(48) * (1.0f - interpolated);
+                        org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, nextX - containerView.getTranslationX(), 0f);
+                        containerView.setTranslationX(nextX);
                     }
                 } else {
                     float clampedReverseInterpolated = MathUtils.clamp(1f - interpolated, 0, 1);
@@ -2038,7 +2043,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         containerView.invalidate();
                         invalidate();
                     } else {
-                        containerViewBack.setTranslationX(dp(48) * interpolated);
+                        final float nextX = dp(48) * interpolated;
+                        org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, nextX - containerViewBack.getTranslationX(), 0f);
+                        containerViewBack.setTranslationX(nextX);
                     }
                 }
                 if (animationProgress < 1) {

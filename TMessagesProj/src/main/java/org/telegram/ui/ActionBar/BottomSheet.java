@@ -1525,6 +1525,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
                 if (attachedFragment == null && containerView != null && containerView.getVisibility() == View.VISIBLE) {
+                    if (!(BottomSheet.this instanceof org.telegram.ui.Components.ChatAttachAlert)) {
+                        org.telegram.ui.Components.OriGramSnowEngine.onContentPosition(this, containerView.getX(), containerView.getY());
+                    }
                     final int save = canvas.save();
                     canvas.clipRect(containerView.getX() + backgroundPaddingLeft, containerView.getY() + backgroundPaddingTop,
                             containerView.getX() + containerView.getWidth() - backgroundPaddingLeft,
@@ -2489,9 +2492,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return false;
         }
         if (dispatchOriGramWindowBackground(ev)) return true;
-        if (attachedFragment == null && container != null) {
-            org.telegram.ui.Components.OriGramSnowEngine.observeTouch(container, ev);
-        }
         return super.dispatchTouchEvent(ev);
     }
 

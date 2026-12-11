@@ -468,6 +468,10 @@ public class ViewPagerFixed extends FrameLayout {
         if (view == viewPages[0]) {
             final int dx = previousTranslationX - translationX;
             if (dx != 0) {
+                if (viewPages[1] != null && viewPages[1].getVisibility() == View.VISIBLE
+                        && Math.abs(dx) <= Math.max(org.telegram.messenger.AndroidUtilities.dp(48), getWidth() * .55f)) {
+                    OriGramSnowEngine.onContentMove(this, -dx, 0f);
+                }
                 for (int i = 0; i < onScrollListeners.size(); i++) {
                     onScrollListeners.get(i).onScrolled(dx);
                 }

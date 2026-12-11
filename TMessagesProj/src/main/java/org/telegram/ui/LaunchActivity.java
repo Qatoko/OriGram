@@ -9582,15 +9582,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         @Override
-        public boolean dispatchTouchEvent(MotionEvent event) {
-            if (!(PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible())
-                    && !(passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE)) {
-                org.telegram.ui.Components.OriGramSnowEngine.observeTouch(this, event);
-            }
-            return super.dispatchTouchEvent(event);
-        }
-
-        @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
             super.dispatchDraw(canvas);
             drawRippleAbove(canvas, this);

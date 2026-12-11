@@ -6,7 +6,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
-import android.view.MotionEvent;
 import android.view.Choreographer;
 
 import org.telegram.messenger.ApplicationLoader;
@@ -172,13 +171,16 @@ public final class OriGramSnowEngine {
         }
     }
 
-    // One screen-space wind field. Touch observers never consume events.
-    private static float windX, windY;
-    private static float touchX, touchY, downX, downY;
-    private static long touchTime, lastImpulse, motionFrame, lastFling, lastCapFrame;
-    private static int touchPointer = -1;
-    private static boolean dragging, capsMoving;
-    private static WeakReference<View> touchOwner;
+    // Real screen-space displacement, accumulated once per snowfall frame.
+    private static float windX, windY, pendingX, pendingY;
+    private static long lastMotionInput;
+    private static boolean capsMoving;
+    private static final java.util.WeakHashMap<View, MotionPosition> positions = new java.util.WeakHashMap<>();
+
+    private static final class MotionPosition {
+        float x, y;
+        long time;
+    }
 
     private static float clamp(float value, float limit) {
         return Math.max(-limit, Math.min(limit, value));
@@ -189,104 +191,61 @@ public final class OriGramSnowEngine {
     }
 
     private static void resetMotion() {
-        windX = windY = 0f;
-        touchPointer = -1;
-        dragging = false;
-        touchOwner = null;
-        touchTime = lastImpulse = motionFrame = lastFling = lastCapFrame = 0;
+        windX = windY = pendingX = pendingY = 0f;
+        lastMotionInput = 0;
         capsMoving = false;
+        positions.clear();
     }
 
-    public static void observeTouch(View owner, MotionEvent event) {
-        if (owner == null || !motionEnabled()) return;
-        final int action = event.getActionMasked();
-        final long now = event.getEventTime();
-        if (action == MotionEvent.ACTION_DOWN) {
-            touchOwner = new WeakReference<>(owner);
-            touchPointer = event.getPointerId(0);
-            touchX = downX = event.getX();
-            touchY = downY = event.getY();
-            touchTime = now;
-            dragging = false;
-            lastFling = 0;
-            return;
-        }
-        if (touchOwner == null || touchOwner.get() != owner || touchPointer < 0) return;
-        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP
-                || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
-            touchPointer = -1;
-            touchOwner = null;
-            dragging = false;
-            lastFling = 0;
-            return;
-        }
-        if (action != MotionEvent.ACTION_MOVE) return;
-        final int pointer = event.findPointerIndex(touchPointer);
-        if (pointer < 0) return;
-        final float x = event.getX(pointer), y = event.getY(pointer);
-        final float dx = x - touchX, dy = y - touchY;
-        final long elapsed = now - touchTime;
-        if (!dragging && Math.max(Math.abs(x - downX), Math.abs(y - downY)) >= dp(7)) dragging = true;
-        if (dragging && elapsed > 0) {
-            final float seconds = Math.max(.008f, Math.min(.050f, elapsed / 1000f));
-            // Observer motion is opposite the visible content displacement.
-            // Moving the observer up makes the falling flakes move down faster.
-            addWind(dx / seconds, dy / seconds, SystemClock.uptimeMillis(), .40f);
-        }
-        touchX = x;
-        touchY = y;
-        touchTime = now;
+    public static void onContentScroll(View host, int dx, int dy) {
+        // RecyclerView reports consumed scroll offsets, opposite the visible content.
+        onContentMove(host, -dx, -dy);
     }
 
-    public static void onFlingScroll(View view, int dx, int dy) {
-        if (!motionEnabled() || touchPointer >= 0 || !view.isShown() || !view.hasWindowFocus()
-                || (dx == 0 && dy == 0)) return;
+    public static void onContentMove(View host, float dx, float dy) {
+        if ((dx == 0f && dy == 0f) || host == null || !motionEnabled()
+                || !host.isAttachedToWindow() || !host.isShown()
+                || host.getWindowVisibility() != View.VISIBLE || !host.hasWindowFocus()) return;
         final long now = SystemClock.uptimeMillis();
-        final float seconds = lastFling == 0 ? .016f : Math.max(.008f, Math.min(.050f, (now - lastFling) / 1000f));
-        lastFling = now;
-        // RecyclerView deltas describe observer motion, opposite visible content.
-        // Match the drag direction during the inertial continuation.
-        addWind(-dx / seconds, -dy / seconds, now, .24f);
-    }
-
-    private static void addWind(float vx, float vy, long now, float blend) {
-        // A slightly stronger baseline makes ordinary swipes visibly move the snow.
+        if (now - lastMotionInput > 120) pendingX = pendingY = 0f;
+        lastMotionInput = now;
         final float strength = gestureStrength / 100f * 1.4f;
-        final float targetX = clamp(vx * .23f, dp(240)) * strength;
-        final float targetY = clamp(vy * .18f, dp(190)) * strength;
-        windX += (targetX - windX) * blend;
-        windY += (targetY - windY) * blend;
-        lastImpulse = now;
+        pendingX += dx * .23f * strength;
+        pendingY += dy * .18f * strength;
     }
 
-    private static void advanceWind(long now) {
-        if (motionFrame == now) return;
-        final float dt = motionFrame == 0 ? 0f : Math.min(.08f, Math.max(0, now - motionFrame) / 1000f);
-        if (motionFrame != 0 && now - motionFrame > 500) {
-            windX = windY = 0f;
-            touchPointer = -1;
-            touchOwner = null;
-            dragging = false;
+    public static void onContentPosition(View host, float x, float y) {
+        if (host == null || !motionEnabled()) return;
+        final long now = SystemClock.uptimeMillis();
+        MotionPosition p = positions.get(host);
+        if (p == null) {
+            p = new MotionPosition();
+            positions.put(host, p);
+        } else if (now - p.time <= 150) {
+            final float dx = x - p.x, dy = y - p.y;
+            if (Math.abs(dx) <= Math.max(dp(48), host.getWidth() * .45f)
+                    && Math.abs(dy) <= Math.max(dp(48), host.getHeight() * .45f)) {
+                onContentMove(host, dx, dy);
+            }
         }
-        motionFrame = now;
-        if (now - lastImpulse > 35) {
-            final float decay = (float) Math.exp(-dt / .19f);
-            windX *= decay;
-            windY *= decay;
-        }
-        if (Math.abs(windX) < dp(.5f)) windX = 0f;
-        if (Math.abs(windY) < dp(.5f)) windY = 0f;
-        final boolean moving = capsEnabled() && (windX != 0f || windY != 0f);
-        if ((moving || capsMoving) && (now - lastCapFrame >= 33 || !moving)) {
-            lastCapFrame = now;
-            // Only repaint the visible cap hosts during the short gust.
+        p.x = x;
+        p.y = y;
+        p.time = now;
+    }
+
+    private static void updateCapMotion(float dx, float dy, float dt) {
+        windX = dt > 0f ? dx / dt : 0f;
+        windY = dt > 0f ? dy / dt : 0f;
+        final boolean moving = capsEnabled() && (dx != 0f || dy != 0f);
+        if (moving || capsMoving) {
             for (int i = watchers.size() - 1; i >= 0; i--) {
                 final View view = watchers.get(i).get();
                 if (view == null) watchers.remove(i);
-                else if (view.isAttachedToWindow() && view.isShown() && view.getWindowVisibility() == View.VISIBLE) view.postInvalidateOnAnimation();
+                else if (view.isAttachedToWindow() && view.isShown()
+                        && view.getWindowVisibility() == View.VISIBLE) view.postInvalidateOnAnimation();
             }
-            capsMoving = moving;
         }
+        capsMoving = moving;
     }
 
     private static void deformCap(Canvas canvas, float width) {
@@ -459,7 +418,7 @@ public final class OriGramSnowEngine {
     private long lastFallSerial = -1;
     private float time;
 
-    public void pause() { lastFrame = 0L; lastFallSerial = -1; }
+    public void pause() { lastFrame = 0L; lastFallSerial = -1; if (this == GLOBAL_FALL) resetMotion(); }
 
     public void drawFall(Canvas canvas, int width, int height, float top, int background) {
         if (width <= 0 || height <= top) return;
@@ -482,10 +441,16 @@ public final class OriGramSnowEngine {
         // particle simulation more often than the selected animation clock.
         final boolean advance = this != GLOBAL_FALL || lastFallSerial != fallFrameSerial;
         final float dt = !advance || lastFrame == 0 ? 0f : Math.min(.10f, Math.max(0, now - lastFrame) / 1000f);
+        float moveX = 0f, moveY = 0f;
         if (advance) {
             lastFrame = now;
             lastFallSerial = fallFrameSerial;
-            advanceWind(now);
+            if (motionEnabled() && now - lastMotionInput <= 120) {
+                moveX = pendingX;
+                moveY = pendingY;
+            }
+            pendingX = pendingY = 0f;
+            updateCapMotion(moveX, moveY, dt);
             time += dt;
         }
         final float heightRange = height - top;
@@ -497,8 +462,9 @@ public final class OriGramSnowEngine {
         for (int i = 0; i < count; i++) {
             // Small flakes catch more wind; the larger ones have more inertia.
             final float response = .65f + (i % 7) * .075f;
-            x[i] += windX * response * dt / width;
-            y[i] += (speed[i] * (fallSpeed / 100f) + windY * response) * dt / heightRange;
+            x[i] += moveX * response / width;
+            // Gravity is always downward, even during upward parallax.
+            y[i] += (speed[i] * (fallSpeed / 100f) * dt + moveY * response) / heightRange;
             if (x[i] > 1.04f) x[i] = -.04f;
             else if (x[i] < -.04f) x[i] = 1.04f;
             if (y[i] > 1.04f) {

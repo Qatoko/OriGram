@@ -2212,6 +2212,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                 }
                 super.dispatchDraw(canvas);
+                if (currentAttachLayout != null && hasSharedAttachmentHandle()) {
+                    OriGramSnowEngine.onContentPosition(this, getTranslationX(), sheetMetrics.sheetTop + getTranslationY());
+                }
                 if (isOriGramChatAttachment() && hasSharedAttachmentHandle() && currentAttachLayout != null
                         && (photoLayout == null || !photoLayout.cameraOpened)
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
