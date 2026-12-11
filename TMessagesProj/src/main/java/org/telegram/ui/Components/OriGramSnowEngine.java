@@ -189,7 +189,8 @@ public final class OriGramSnowEngine {
     }
 
     private static void addWind(float vx, float vy, long now, float blend) {
-        final float strength = gestureStrength / 100f;
+        // A slightly stronger baseline makes ordinary swipes visibly move the snow.
+        final float strength = gestureStrength / 100f * 1.4f;
         final float targetX = clamp(vx * .23f, dp(240)) * strength;
         final float targetY = clamp(vy * .18f, dp(190)) * strength;
         windX += (targetX - windX) * blend;
