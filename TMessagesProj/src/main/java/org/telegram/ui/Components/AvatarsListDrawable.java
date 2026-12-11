@@ -127,6 +127,7 @@ public class AvatarsListDrawable extends Drawable {
 
         private AvatarItem(View parent) {
             imageReceiver = new ImageReceiver(parent);
+            imageReceiver.setSuppressOriGramAvatarSnow(true);
             imageReceiver.setRoundRadius(avatarSize / 2);
             avatarDrawable = new AvatarDrawable();
             avatarDrawable.setTextSize(dp(22));

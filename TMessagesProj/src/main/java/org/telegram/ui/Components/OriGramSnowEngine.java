@@ -64,8 +64,8 @@ public final class OriGramSnowEngine {
         final float r = Math.min(cornerRadius, Math.min(width, height) / 2f);
         cap.update(width, r);
         final int save = canvas.save();
-        // Keep the cap visible even in avatar views with a tight top clip.
-        canvas.translate(left, Math.max(top, dp(2f)));
+        // A shallow dusting hugs the avatar instead of floating above its rim.
+        canvas.translate(left, top + Math.max(0f, dp(1.5f) - top));
         deformCap(canvas, width);
         avatarPaint.setColor(0xffb7d4e5);
         avatarPaint.setAlpha(Math.round(225 * Math.min(1f, alpha)));
@@ -88,23 +88,26 @@ public final class OriGramSnowEngine {
             if (width == w && radius == r) return;
             width = w;
             radius = r;
-            final float start = w * .23f, end = w * .77f;
-            final float thickness = Math.min(dp(4.5f), w * .10f);
-            final float center = .47f + .08f * (float) Math.sin(seed);
+            final float shift = .065f * (float) Math.sin(seed * 1.7f);
+            final float start = w * (.17f + shift), end = w * (.83f + shift);
+            final float thickness = Math.min(dp(3f), w * .065f);
+            final float center = .43f + .13f * (float) Math.sin(seed);
             for (int layer = 0; layer < 2; layer++) {
                 final Path p = layer == 0 ? base : snow;
                 p.rewind();
                 for (int i = 0; i <= 24; i++) {
                     final float u = i / 24f, x = start + (end - start) * u;
                     final float taper = (float) Math.sin(Math.PI * u);
-                    final float pile = .2f + .8f * mound(u, center, .36f);
+                    final float pile = .22f + .67f * mound(u, center, .31f)
+                            + .23f * mound(u, .74f, .18f);
                     final float y = edge(x, w, r) - taper * thickness * pile;
                     if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                 }
                 for (int i = 24; i >= 0; i--) {
                     final float u = i / 24f, x = start + (end - start) * u;
                     final float taper = (float) Math.sin(Math.PI * u);
-                    p.lineTo(x, edge(x, w, r) + taper * thickness * (layer == 0 ? .65f : .38f));
+                    final float pile = .30f + .70f * mound(u, center + .08f, .35f);
+                    p.lineTo(x, edge(x, w, r) + taper * thickness * pile * (layer == 0 ? .48f : .26f));
                 }
                 p.close();
             }
