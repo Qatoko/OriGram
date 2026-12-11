@@ -2165,12 +2165,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (oriGramAttachmentMinimized) {
+                    OriGramSnowEngine.clearFallOccluder(this);
                     if (passcodeView != null && passcodeView.getVisibility() == View.VISIBLE) {
                         drawChild(canvas, passcodeView, getDrawingTime());
                     }
                     return;
                 }
                 final float visibleBottom = oriGramChatKeyboardClipBottom(sheetMetrics);
+                if (currentAttachLayout != null) {
+                    final AttachSheetMetrics m = sheetMetrics;
+                    final float statusFill = unifiedStatusBarFactor(m);
+                    OriGramSnowEngine.registerSheetFallOccluder(this, m.columnLeft,
+                            statusFill >= .999f ? 0f : m.sheetTop, m.columnRight,
+                            Math.min(visibleBottom, m.containerHeight), dp(AttachSheetChrome.CORNER_DP) * m.round);
+                } else {
+                    OriGramSnowEngine.clearFallOccluder(this);
+                }
                 final boolean typingClip = visibleBottom < getHeight();
                 if (typingClip) {
                     canvas.save();
@@ -2218,6 +2228,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final AttachSheetMetrics m = sheetMetrics;
                     oriGramTopRim.draw(canvas, m.columnLeft, m.sheetTop, m.columnRight,
                             dp(AttachSheetChrome.CORNER_DP) * m.round, m.backgroundColor,
+                            m.round * (1f - galleryFullscreenProgress(m)));
+                    OriGramSnowEngine.drawSurfaceCap(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
+                            m.containerHeight, dp(AttachSheetChrome.CORNER_DP) * m.round,
                             m.round * (1f - galleryFullscreenProgress(m)));
                 }
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
