@@ -148,6 +148,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         invalidate();
     }
 
+    private final org.telegram.ui.Components.OriGramSnowEngine.ContourCap opaqueSnowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+
     private void drawOpaqueButton(Canvas canvas, RectF bounds, float alpha) {
         if (alpha <= 0f || bounds.isEmpty()) return;
         opaqueButtonPaint.setColor((opaqueButtonColor != null ? opaqueButtonColor
@@ -155,6 +157,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         opaqueButtonPaint.setAlpha(Math.max(0, Math.min(255, Math.round(alpha * 255f))));
         float radius = bounds.height() / 2f;
         canvas.drawRoundRect(bounds, radius, radius, opaqueButtonPaint);
+        opaqueSnowCap.draw(canvas, this, bounds, radius, radius, null, 0L, alpha);
     }
 
     /** A left-side action with the same morphing menu overlay as native menu items. */

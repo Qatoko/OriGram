@@ -148,6 +148,21 @@ public class BlurredBackgroundDrawableViewFactory {
         }
     }
 
+    private static boolean isSnowControl(View view) {
+        if (view == null) return false;
+        // The chat list and bottom navigation already own explicit caps.
+        if (view.getClass().getName().contains("DialogsActivity") || view.getClass().getName().contains("MainTabsLayout")) return false;
+        for (Class<?> type = view.getClass(); type != null && type != View.class; type = type.getSuperclass()) {
+            final String name = type.getSimpleName();
+            if (name.endsWith("Cell") || name.contains("Message") || name.contains("Avatar")) return false;
+            if (name.equals("ActionBar") || name.equals("SimpleActionBar") || name.equals("Button2")
+                    || name.equals("ProfileActionsView") || name.equals("ProfileMusicView")
+                    || name.contains("Button") || name.contains("Tabs") || name.contains("SearchField")
+                    || name.contains("MenuOverlay") || name.contains("ItemOptions")) return true;
+        }
+        return false;
+    }
+
     public BlurredBackgroundDrawable create(View view, boolean multiwindow) {
         return create(view, null, multiwindow);
     }
@@ -165,6 +180,7 @@ public class BlurredBackgroundDrawableViewFactory {
 
         drawable.setColorProvider(provider);
         drawable.setOutset(outsetX, outsetY);
+        if (isSnowControl(view)) drawable.setSnowOwner(view);
 
         if (linkedViews != null && view != null) {
             linkedViews.add(view);

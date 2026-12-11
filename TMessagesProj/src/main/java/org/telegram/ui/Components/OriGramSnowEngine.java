@@ -194,6 +194,82 @@ public final class OriGramSnowEngine {
         canvas.restoreToCount(save);
     }
 
+    /** Per-surface cache, including the actual moving contour of composer bumps. */
+    public static final class ContourCap {
+        private final Path base = new Path(), snow = new Path();
+        private final android.graphics.PathMeasure measure = new android.graphics.PathMeasure();
+        private final float[] pos = new float[2];
+        private final float[] edge = new float[97];
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float width = -1, height, lastLeft, lastRight;
+        private long shape;
+        private boolean custom;
+
+        public void draw(Canvas canvas, View owner, android.graphics.RectF body, float leftRadius,
+                         float rightRadius, Path contour, long shapeKey, float alpha) {
+            if (owner != null) watch(owner);
+            if (!capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(18)) return;
+            final float w = body.width(), h = body.height();
+            final float lr = Math.max(0, Math.min(leftRadius, Math.min(w, h) / 2f));
+            final float rr = Math.max(0, Math.min(rightRadius, Math.min(w, h) / 2f));
+            if (width != w || height != h || lastLeft != lr || lastRight != rr || shape != shapeKey || custom != (contour != null)) {
+                width = w; height = h; lastLeft = lr; lastRight = rr; shape = shapeKey; custom = contour != null;
+                final float start = Math.max(dp(2), lr * .28f), end = w - Math.max(dp(2), rr * .28f);
+                final int n = Math.min(96, Math.max(8, Math.round((end - start) / dp(3))));
+                for (int i = 0; i <= n; i++) {
+                    final float x = start + (end - start) * i / n;
+                    final float r = x < w / 2f ? lr : rr;
+                    final float dx = Math.max(0f, r - Math.min(x, w - x));
+                    edge[i] = r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
+                }
+                if (contour != null) {
+                    // Sample the real silhouette, not independent bump circles. The top
+                    // envelope also follows overlapping/merged composer lenses.
+                    measure.setPath(contour, true);
+                    final float length = measure.getLength();
+                    final int samples = Math.min(1400, Math.max(32, (int) (length / Math.max(1f, dp(.65f)))));
+                    for (int i = 0; i <= samples; i++) {
+                        if (!measure.getPosTan(length * i / samples, pos, null)) continue;
+                        final float x = pos[0] - body.left;
+                        if (x < start || x > end) continue;
+                        final int k = Math.max(0, Math.min(n, Math.round((x - start) / (end - start) * n)));
+                        edge[k] = Math.min(edge[k], pos[1] - body.top);
+                    }
+                    measure.setPath(null, false);
+                }
+                final float thickness = Math.min(dp(8), Math.max(dp(3), h * .14f));
+                for (int layer = 0; layer < 2; layer++) {
+                    final Path p = layer == 0 ? base : snow;
+                    p.rewind();
+                    for (int i = 0; i <= n; i++) {
+                        float u = i / (float) n, x = start + (end - start) * u;
+                        float taper = Math.min(1f, Math.min(u, 1f - u) * 7f);
+                        float lump = .55f + .30f * (float) Math.sin(x / dp(13) + .4f)
+                                + .15f * (float) Math.sin(x / dp(5.5f));
+                        float y = edge[i] - taper * thickness * (.35f + .50f * lump);
+                        if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+                    }
+                    for (int i = n; i >= 0; i--) {
+                        float u = i / (float) n, x = start + (end - start) * u;
+                        float taper = Math.min(1f, Math.min(u, 1f - u) * 7f);
+                        float lump = .55f + .45f * (float) Math.sin(x / dp(10) + 1.4f);
+                        p.lineTo(x, edge[i] + taper * thickness * ((layer == 0 ? .50f : .27f) + .25f * lump));
+                    }
+                    p.close();
+                }
+            }
+            final int save = canvas.save();
+            canvas.translate(body.left, body.top);
+            paint.setColor(0xffb7d4e5);
+            paint.setAlpha(Math.round(225 * Math.min(1f, alpha)));
+            canvas.drawPath(base, paint);
+            paint.setColor(0xfff6fbff);
+            paint.setAlpha(Math.round(250 * Math.min(1f, alpha)));
+            canvas.drawPath(snow, paint);
+            canvas.restoreToCount(save);
+        }
+    }
+
     private static final class Cap {
         final Path base = new Path(), snow = new Path();
         final float seed;
@@ -218,16 +294,16 @@ public final class OriGramSnowEngine {
                     final float u = i / (float) steps;
                     final float x = start + (end - start) * u;
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 8f);
-                    final float wave = .65f + .35f * (float) Math.sin(u * 15 + seed);
-                    final float y = edge(x, r, w) - taper * dp(2.2f + 2.0f * wave);
+                    final float wave = .55f + .30f * (float) Math.sin(x / dp(13) + seed) + .15f * (float) Math.sin(x / dp(5.5f));
+                    final float y = edge(x, r, w) - taper * dp(3.0f + 4.0f * wave);
                     if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                 }
                 for (int i = steps; i >= 0; i--) {
                     final float u = i / (float) steps;
                     final float x = start + (end - start) * u;
                     final float taper = Math.min(1f, Math.min(u, 1f - u) * 8f);
-                    final float wave = .6f + .4f * (float) Math.sin(u * 22 + seed + .7f);
-                    final float y = edge(x, r, w) + taper * dp((layer == 0 ? 3.2f : 2.1f) + 1.7f * wave);
+                    final float wave = .55f + .45f * (float) Math.sin(x / dp(10) + seed + .7f);
+                    final float y = edge(x, r, w) + taper * dp((layer == 0 ? 3.8f : 1.8f) + 2.3f * wave);
                     p.lineTo(x, y);
                 }
                 p.close();

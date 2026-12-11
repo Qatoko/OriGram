@@ -20222,6 +20222,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             // user 11-25: no halo around the send button while Always-AI rewrites (aiFx.drawGlow)
             if (isNewDesignSendButton) {
                 canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
+                OriGramSnowEngine.drawSurfaceCap(canvas, this, backgroundRect.left, backgroundRect.top,
+                        backgroundRect.right, backgroundRect.bottom, dp(RADIUS), backgroundPaint.getAlpha() / 255f);
             }
             if (aiFxOn) aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor());
 

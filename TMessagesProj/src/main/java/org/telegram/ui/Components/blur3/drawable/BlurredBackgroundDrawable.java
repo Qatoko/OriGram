@@ -97,6 +97,13 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     }
 
     private boolean clipToOutline = true;
+    private WeakReference<View> snowOwner;
+    private org.telegram.ui.Components.OriGramSnowEngine.ContourCap snowCap;
+
+    public BlurredBackgroundDrawable setSnowOwner(View owner) {
+        snowOwner = owner == null ? null : new WeakReference<>(owner);
+        return this;
+    }
 
     public BlurredBackgroundDrawable setClipToOutline(boolean clipToOutline) {
         this.clipToOutline = clipToOutline;
@@ -1001,6 +1008,21 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
         impl.draw(canvas, drawn);
         drawRim(canvas, getAlpha() / 255f);
+        final View snowView = snowOwner == null ? null : snowOwner.get();
+        if (snowView != null && snowView.isShown()) {
+            org.telegram.ui.Components.OriGramSnowEngine.watch(snowView);
+            final RectF body = boundProps.body;
+            // Do not decorate full-screen backgrounds, rectangular fades, or keyboard glass.
+            if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()
+                    && body.height() <= dp(112) && body.width() >= dp(18)
+                    && boundProps.radii[0] >= dp(7) && boundProps.radii[2] >= dp(7)
+                    && (boundProps.topBumpCount > 0 || !boundProps.hasArrow())) {
+                if (snowCap == null) snowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+                snowCap.draw(canvas, snowView, body, boundProps.radii[0], boundProps.radii[2],
+                        boundProps.topBumpCount > 0 ? boundProps.path : null,
+                        boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
+            }
+        }
     }
 
     private static GlassSource softwareSource(GlassSource source) {
