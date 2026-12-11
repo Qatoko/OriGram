@@ -143,8 +143,9 @@ public final class OriGramSnowEngine {
 
     private static void onFallFrame(long frameTimeNanos) {
         fallFramePosted = false;
-        if (!fallEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
             fallHosts.clear();
+            OriGramFloodEngine.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
             return;
@@ -177,6 +178,7 @@ public final class OriGramSnowEngine {
             fallFramePosted = true;
             Choreographer.getInstance().postFrameCallback(FALL_FRAME);
         } else {
+            OriGramFloodEngine.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
         }
@@ -463,6 +465,8 @@ public final class OriGramSnowEngine {
         return owner != null && owner.isAttachedToWindow() && owner.isShown();
     }
 
+    public static void invalidateWeatherHosts() { invalidateWatchers(); }
+
     private static void invalidateWatchers() {
         for (int i = watchers.size() - 1; i >= 0; i--) {
             final View view = watchers.get(i).get();
@@ -593,18 +597,22 @@ public final class OriGramSnowEngine {
 
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if (!fallEnabled() || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled()) || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
                 || !host.isShown() || host.getWindowVisibility() != View.VISIBLE || bottom <= top) {
             fallHosts.remove(host);
+            OriGramFloodEngine.pause();
             return;
         }
         registerFallHost(host);
-        final int save = canvas.save();
-        canvas.clipRect(0, top, host.getWidth(), bottom);
-        clipBehindCapsules(canvas, host);
-        // Coordinates stay relative to the window, not the moving panel edge.
-        GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background);
-        canvas.restoreToCount(save);
+        if (fallEnabled()) {
+            final int save = canvas.save();
+            canvas.clipRect(0, top, host.getWidth(), bottom);
+            clipBehindCapsules(canvas, host);
+            // Coordinates stay relative to the window, not the moving panel edge.
+            GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background);
+            canvas.restoreToCount(save);
+        }
+        OriGramFloodEngine.draw(canvas, host, top, bottom);
     }
 
     public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,

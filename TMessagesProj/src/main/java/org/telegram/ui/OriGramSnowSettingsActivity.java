@@ -25,6 +25,7 @@ import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramSnowEngine;
+import org.telegram.ui.Components.OriGramFloodEngine;
 import org.telegram.ui.Components.RecyclerListView;
 
 /** Full settings destination for the winter mode, rather than a modal sheet. */
@@ -32,6 +33,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private Adapter adapter;
     private static final String[] LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages"};
+    private static final String[] FLOOD_LABELS = {"flood_enabled", "flood_shake", "flood_flip"};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
 
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
@@ -57,9 +59,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(adapter = new Adapter(context));
         listView.setOnItemClickListener((view, position) -> {
-            if (position < 1 || position > 5) return;
-            OriGramSnowEngine.setOption(position, !OriGramSnowEngine.getOption(position));
-            adapter.notifyItemRangeChanged(1, 9);
+            if (position >= 1 && position <= 5) {
+                OriGramSnowEngine.setOption(position, !OriGramSnowEngine.getOption(position));
+                adapter.notifyItemRangeChanged(1, 9);
+            } else if (position >= 11 && position <= 13) {
+                int option = position - 11;
+                OriGramFloodEngine.setOption(option, !OriGramFloodEngine.getOption(option));
+                adapter.notifyItemRangeChanged(11, 3);
+            }
         });
         root.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         return root;
@@ -68,11 +75,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private final class Adapter extends RecyclerListView.SelectionAdapter {
         private final Context context;
         Adapter(Context context) { this.context = context; }
-        @Override public int getItemCount() { return 10; }
-        @Override public int getItemViewType(int position) { return position == 0 ? 0 : position >= 6 ? 2 : 1; }
+        @Override public int getItemCount() { return 14; }
+        @Override public int getItemViewType(int position) {
+            return position == 0 || position == 10 ? 0 : position >= 6 && position <= 9 ? 2 : 1;
+        }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
             final int p = holder.getAdapterPosition();
-            return p >= 1 && p <= 5;
+            return p >= 1 && p <= 5 || p >= 11 && p <= 13;
         }
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             View view = type == 0 ? new HeaderCell(context) : type == 1 ? new TextCheckCell(context) : new SnowSliderCell(context);
@@ -82,6 +91,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             if (position == 0) {
                 ((HeaderCell) holder.itemView).setText(text("snow_title"));
+            } else if (position == 10) {
+                ((HeaderCell) holder.itemView).setText(text("flood_title"));
+            } else if (position >= 11) {
+                final int option = position - 11;
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                cell.setTextAndCheck(text(FLOOD_LABELS[option]), OriGramFloodEngine.getOption(option), false);
+                cell.setAlpha(1f);
             } else if (position >= 6) {
                 ((SnowSliderCell) holder.itemView).bind(position - 6);
             } else {

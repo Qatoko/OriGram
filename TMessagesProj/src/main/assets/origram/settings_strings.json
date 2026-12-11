@@ -53,7 +53,11 @@
     "snow_display_rate": "Display refresh rate",
     "snow_posts": "Snow on channel posts",
     "snow_messages": "Snow on chat messages",
-    "snow_fall_over_messages": "Snowflakes over messages and posts"
+    "snow_fall_over_messages": "Snowflakes over messages and posts",
+    "flood_title": "Flood",
+    "flood_enabled": "Rain and flooding",
+    "flood_shake": "Shake to spill water",
+    "flood_flip": "Turn upside down to drain water"
   },
   "ru": {
     "snow_title": "Новогоднее настроение",
@@ -109,7 +113,11 @@
     "snow_display_rate": "Частота экрана",
     "snow_posts": "Снег на постах каналов",
     "snow_messages": "Снег на сообщениях в чатах",
-    "snow_fall_over_messages": "Снежинки поверх сообщений и постов"
+    "snow_fall_over_messages": "Снежинки поверх сообщений и постов",
+    "flood_title": "Затопление",
+    "flood_enabled": "Дождь и затопление",
+    "flood_shake": "Вытряхивать воду",
+    "flood_flip": "Сливать воду при перевороте"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -158,7 +166,11 @@
     "snow_display_rate": "معدل تحديث الشاشة",
     "snow_posts": "الثلج على منشورات القنوات",
     "snow_messages": "الثلج على رسائل المحادثات",
-    "snow_fall_over_messages": "رقاقات الثلج فوق الرسائل والمنشورات"
+    "snow_fall_over_messages": "رقاقات الثلج فوق الرسائل والمنشورات",
+    "flood_title": "الفيضان",
+    "flood_enabled": "المطر والفيضان",
+    "flood_shake": "هز الهاتف لتفريغ الماء",
+    "flood_flip": "اقلب الهاتف لتصريف الماء"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -207,7 +219,11 @@
     "snow_display_rate": "Bildschirmfrequenz",
     "snow_posts": "Schnee auf Kanalbeiträgen",
     "snow_messages": "Schnee auf Chatnachrichten",
-    "snow_fall_over_messages": "Schneeflocken über Nachrichten und Beiträgen"
+    "snow_fall_over_messages": "Schneeflocken über Nachrichten und Beiträgen",
+    "flood_title": "Überflutung",
+    "flood_enabled": "Regen und Überflutung",
+    "flood_shake": "Wasser durch Schütteln ausschütten",
+    "flood_flip": "Zum Ablassen umdrehen"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -256,7 +272,11 @@
     "snow_display_rate": "Frecuencia de pantalla",
     "snow_posts": "Nieve en publicaciones de canales",
     "snow_messages": "Nieve en mensajes de chat",
-    "snow_fall_over_messages": "Copos de nieve sobre mensajes y publicaciones"
+    "snow_fall_over_messages": "Copos de nieve sobre mensajes y publicaciones",
+    "flood_title": "Inundación",
+    "flood_enabled": "Lluvia e inundación",
+    "flood_shake": "Agitar para derramar agua",
+    "flood_flip": "Voltear para vaciar el agua"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -305,7 +325,11 @@
     "snow_display_rate": "Frequenza dello schermo",
     "snow_posts": "Neve sui post dei canali",
     "snow_messages": "Neve sui messaggi delle chat",
-    "snow_fall_over_messages": "Fiocchi di neve sopra messaggi e post"
+    "snow_fall_over_messages": "Fiocchi di neve sopra messaggi e post",
+    "flood_title": "Allagamento",
+    "flood_enabled": "Pioggia e allagamento",
+    "flood_shake": "Scuoti per far uscire l’acqua",
+    "flood_flip": "Capovolgi per svuotare l’acqua"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -354,7 +378,11 @@
     "snow_display_rate": "Verversingssnelheid scherm",
     "snow_posts": "Sneeuw op kanaalberichten",
     "snow_messages": "Sneeuw op chatberichten",
-    "snow_fall_over_messages": "Sneeuwvlokken over berichten en posts"
+    "snow_fall_over_messages": "Sneeuwvlokken over berichten en posts",
+    "flood_title": "Overstroming",
+    "flood_enabled": "Regen en overstroming",
+    "flood_shake": "Schud om water te morsen",
+    "flood_flip": "Draai om om water af te voeren"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -403,7 +431,11 @@
     "snow_display_rate": "Taxa de atualização da tela",
     "snow_posts": "Neve nas publicações de canais",
     "snow_messages": "Neve nas mensagens de chat",
-    "snow_fall_over_messages": "Flocos de neve sobre mensagens e publicações"
+    "snow_fall_over_messages": "Flocos de neve sobre mensagens e publicações",
+    "flood_title": "Inundação",
+    "flood_enabled": "Chuva e inundação",
+    "flood_shake": "Agitar para derramar água",
+    "flood_flip": "Virar para escoar a água"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -452,7 +484,11 @@
     "snow_display_rate": "화면 주사율",
     "snow_posts": "채널 게시물에 눈",
     "snow_messages": "채팅 메시지에 눈",
-    "snow_fall_over_messages": "메시지와 게시물 위에 눈송이"
+    "snow_fall_over_messages": "메시지와 게시물 위에 눈송이",
+    "flood_title": "침수",
+    "flood_enabled": "비와 침수",
+    "flood_shake": "흔들어서 물 빼기",
+    "flood_flip": "뒤집어서 물 빼기"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -501,7 +537,11 @@
     "snow_display_rate": "Частота екрана",
     "snow_posts": "Сніг на дописах каналів",
     "snow_messages": "Сніг на повідомленнях у чатах",
-    "snow_fall_over_messages": "Сніжинки поверх повідомлень і дописів"
+    "snow_fall_over_messages": "Сніжинки поверх повідомлень і дописів",
+    "flood_title": "Затоплення",
+    "flood_enabled": "Дощ і затоплення",
+    "flood_shake": "Витрушувати воду",
+    "flood_flip": "Зливати воду при перевертанні"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -550,7 +590,11 @@
     "snow_display_rate": "Fréquence de l’écran",
     "snow_posts": "Neige sur les publications des chaînes",
     "snow_messages": "Neige sur les messages de chat",
-    "snow_fall_over_messages": "Flocons sur les messages et publications"
+    "snow_fall_over_messages": "Flocons sur les messages et publications",
+    "flood_title": "Inondation",
+    "flood_enabled": "Pluie et inondation",
+    "flood_shake": "Secouer pour évacuer l’eau",
+    "flood_flip": "Retourner pour vider l’eau"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -599,7 +643,11 @@
     "snow_display_rate": "Ekran yenileme hızı",
     "snow_posts": "Kanal gönderilerinde kar",
     "snow_messages": "Sohbet mesajlarında kar",
-    "snow_fall_over_messages": "Mesaj ve gönderilerin üzerinde kar taneleri"
+    "snow_fall_over_messages": "Mesaj ve gönderilerin üzerinde kar taneleri",
+    "flood_title": "Su baskını",
+    "flood_enabled": "Yağmur ve su baskını",
+    "flood_shake": "Sallayarak suyu dök",
+    "flood_flip": "Ters çevirerek suyu boşalt"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -648,7 +696,11 @@
     "snow_display_rate": "نرخ نوسازی صفحه",
     "snow_posts": "برف روی پست‌های کانال",
     "snow_messages": "برف روی پیام‌های گفتگو",
-    "snow_fall_over_messages": "دانه‌های برف روی پیام‌ها و پست‌ها"
+    "snow_fall_over_messages": "دانه‌های برف روی پیام‌ها و پست‌ها",
+    "flood_title": "آب‌گرفتگی",
+    "flood_enabled": "باران و آب‌گرفتگی",
+    "flood_shake": "تکان دادن برای تخلیه آب",
+    "flood_flip": "وارونه کردن برای تخلیه آب"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -697,7 +749,11 @@
     "snow_display_rate": "קצב רענון המסך",
     "snow_posts": "שלג על פוסטים בערוצים",
     "snow_messages": "שלג על הודעות בצ׳אטים",
-    "snow_fall_over_messages": "פתיתי שלג מעל הודעות ופוסטים"
+    "snow_fall_over_messages": "פתיתי שלג מעל הודעות ופוסטים",
+    "flood_title": "הצפה",
+    "flood_enabled": "גשם והצפה",
+    "flood_shake": "לנער כדי לשפוך מים",
+    "flood_flip": "להפוך כדי לנקז מים"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -746,7 +802,11 @@
     "snow_display_rate": "画面のリフレッシュレート",
     "snow_posts": "チャンネル投稿に雪",
     "snow_messages": "チャットメッセージに雪",
-    "snow_fall_over_messages": "メッセージと投稿の上に雪が降る"
+    "snow_fall_over_messages": "メッセージと投稿の上に雪が降る",
+    "flood_title": "浸水",
+    "flood_enabled": "雨と浸水",
+    "flood_shake": "振って水をこぼす",
+    "flood_flip": "逆さにして排水"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -795,7 +855,11 @@
     "snow_display_rate": "屏幕刷新率",
     "snow_posts": "频道帖子积雪",
     "snow_messages": "聊天消息积雪",
-    "snow_fall_over_messages": "雪花覆盖消息和帖子"
+    "snow_fall_over_messages": "雪花覆盖消息和帖子",
+    "flood_title": "积水",
+    "flood_enabled": "下雨与积水",
+    "flood_shake": "摇晃倒出积水",
+    "flood_flip": "倒置排水"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -844,7 +908,11 @@
     "snow_display_rate": "螢幕更新率",
     "snow_posts": "頻道貼文積雪",
     "snow_messages": "聊天訊息積雪",
-    "snow_fall_over_messages": "雪花覆蓋訊息和貼文"
+    "snow_fall_over_messages": "雪花覆蓋訊息和貼文",
+    "flood_title": "積水",
+    "flood_enabled": "下雨與積水",
+    "flood_shake": "搖晃倒出積水",
+    "flood_flip": "倒置排水"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -893,7 +961,11 @@
     "snow_display_rate": "Częstotliwość ekranu",
     "snow_posts": "Śnieg na postach kanałów",
     "snow_messages": "Śnieg na wiadomościach czatu",
-    "snow_fall_over_messages": "Płatki śniegu na wiadomościach i postach"
+    "snow_fall_over_messages": "Płatki śniegu na wiadomościach i postach",
+    "flood_title": "Zalanie",
+    "flood_enabled": "Deszcz i zalanie",
+    "flood_shake": "Potrząśnij, aby wylać wodę",
+    "flood_flip": "Odwróć, aby spuścić wodę"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -942,7 +1014,11 @@
     "snow_display_rate": "Laju penyegaran layar",
     "snow_posts": "Salju pada postingan kanal",
     "snow_messages": "Salju pada pesan obrolan",
-    "snow_fall_over_messages": "Keping salju di atas pesan dan postingan"
+    "snow_fall_over_messages": "Keping salju di atas pesan dan postingan",
+    "flood_title": "Banjir",
+    "flood_enabled": "Hujan dan banjir",
+    "flood_shake": "Goyang untuk menumpahkan air",
+    "flood_flip": "Balik untuk menguras air"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -991,7 +1067,11 @@
     "snow_display_rate": "Kadar segar semula skrin",
     "snow_posts": "Salji pada siaran saluran",
     "snow_messages": "Salji pada mesej sembang",
-    "snow_fall_over_messages": "Emping salji di atas mesej dan siaran"
+    "snow_fall_over_messages": "Emping salji di atas mesej dan siaran",
+    "flood_title": "Banjir",
+    "flood_enabled": "Hujan dan banjir",
+    "flood_shake": "Goncang untuk menumpahkan air",
+    "flood_flip": "Terbalikkan untuk mengalirkan air"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -1040,7 +1120,11 @@
     "snow_display_rate": "Tần số quét màn hình",
     "snow_posts": "Tuyết trên bài đăng kênh",
     "snow_messages": "Tuyết trên tin nhắn trò chuyện",
-    "snow_fall_over_messages": "Bông tuyết phủ lên tin nhắn và bài đăng"
+    "snow_fall_over_messages": "Bông tuyết phủ lên tin nhắn và bài đăng",
+    "flood_title": "Ngập nước",
+    "flood_enabled": "Mưa và ngập nước",
+    "flood_shake": "Lắc để đổ nước",
+    "flood_flip": "Lật ngược để xả nước"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1089,7 +1173,11 @@
     "snow_display_rate": "Näytön virkistystaajuus",
     "snow_posts": "Lunta kanavajulkaisuissa",
     "snow_messages": "Lunta keskusteluviesteissä",
-    "snow_fall_over_messages": "Lumihiutaleet viestien ja julkaisujen päällä"
+    "snow_fall_over_messages": "Lumihiutaleet viestien ja julkaisujen päällä",
+    "flood_title": "Tulva",
+    "flood_enabled": "Sade ja tulva",
+    "flood_shake": "Ravista veden poistamiseksi",
+    "flood_flip": "Käännä ylösalaisin tyhjentääksesi veden"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1138,7 +1226,11 @@
     "snow_display_rate": "Skärmens uppdateringsfrekvens",
     "snow_posts": "Snö på kanalinlägg",
     "snow_messages": "Snö på chattmeddelanden",
-    "snow_fall_over_messages": "Snöflingor över meddelanden och inlägg"
+    "snow_fall_over_messages": "Snöflingor över meddelanden och inlägg",
+    "flood_title": "Översvämning",
+    "flood_enabled": "Regn och översvämning",
+    "flood_shake": "Skaka för att hälla ut vatten",
+    "flood_flip": "Vänd upp och ner för att tömma vatten"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1187,7 +1279,11 @@
     "snow_display_rate": "Obnovovací frekvence displeje",
     "snow_posts": "Sníh na příspěvcích kanálů",
     "snow_messages": "Sníh na zprávách v chatu",
-    "snow_fall_over_messages": "Sněhové vločky přes zprávy a příspěvky"
+    "snow_fall_over_messages": "Sněhové vločky přes zprávy a příspěvky",
+    "flood_title": "Zaplavení",
+    "flood_enabled": "Déšť a zaplavení",
+    "flood_shake": "Vytřepat vodu",
+    "flood_flip": "Otočit vzhůru nohama a vypustit vodu"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1236,7 +1332,11 @@
     "snow_display_rate": "Rata de reîmprospătare a ecranului",
     "snow_posts": "Zăpadă pe postările canalelor",
     "snow_messages": "Zăpadă pe mesajele din chat",
-    "snow_fall_over_messages": "Fulgi de zăpadă peste mesaje și postări"
+    "snow_fall_over_messages": "Fulgi de zăpadă peste mesaje și postări",
+    "flood_title": "Inundație",
+    "flood_enabled": "Ploaie și inundație",
+    "flood_shake": "Scutură pentru a vărsa apa",
+    "flood_flip": "Întoarce pentru a scurge apa"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1285,7 +1385,11 @@
     "snow_display_rate": "Ekran yangilanish tezligi",
     "snow_posts": "Kanal postlarida qor",
     "snow_messages": "Chat xabarlarida qor",
-    "snow_fall_over_messages": "Xabarlar va postlar ustida qor parchalari"
+    "snow_fall_over_messages": "Xabarlar va postlar ustida qor parchalari",
+    "flood_title": "Suv bosishi",
+    "flood_enabled": "Yomg‘ir va suv bosishi",
+    "flood_shake": "Suvni silkitib to‘kish",
+    "flood_flip": "Ag‘darib suvni to‘kish"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1334,7 +1438,11 @@
     "snow_display_rate": "Экран жиілігі",
     "snow_posts": "Арна жазбаларындағы қар",
     "snow_messages": "Чат хабарламаларындағы қар",
-    "snow_fall_over_messages": "Хабарламалар мен жазбалардың үстінде қар ұшқындары"
+    "snow_fall_over_messages": "Хабарламалар мен жазбалардың үстінде қар ұшқындары",
+    "flood_title": "Су басу",
+    "flood_enabled": "Жаңбыр және су басу",
+    "flood_shake": "Суды сілкіп төгу",
+    "flood_flip": "Төңкеріп суды төгу"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1383,7 +1491,11 @@
     "snow_display_rate": "Частата экрана",
     "snow_posts": "Снег на допісах каналаў",
     "snow_messages": "Снег на паведамленнях у чатах",
-    "snow_fall_over_messages": "Сняжынкі паверх паведамленняў і допісаў"
+    "snow_fall_over_messages": "Сняжынкі паверх паведамленняў і допісаў",
+    "flood_title": "Затапленне",
+    "flood_enabled": "Дождж і затапленне",
+    "flood_shake": "Вытрасваць ваду",
+    "flood_flip": "Зліваць ваду пры пераварочванні"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1432,7 +1544,11 @@
     "snow_display_rate": "Freqüència de la pantalla",
     "snow_posts": "Neu a les publicacions dels canals",
     "snow_messages": "Neu als missatges dels xats",
-    "snow_fall_over_messages": "Flocs de neu sobre missatges i publicacions"
+    "snow_fall_over_messages": "Flocs de neu sobre missatges i publicacions",
+    "flood_title": "Inundació",
+    "flood_enabled": "Pluja i inundació",
+    "flood_shake": "Sacseja per vessar aigua",
+    "flood_flip": "Gira per buidar l’aigua"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1481,7 +1597,11 @@
     "snow_display_rate": "Brzina osvježavanja zaslona",
     "snow_posts": "Snijeg na objavama kanala",
     "snow_messages": "Snijeg na porukama u chatu",
-    "snow_fall_over_messages": "Pahulje preko poruka i objava"
+    "snow_fall_over_messages": "Pahulje preko poruka i objava",
+    "flood_title": "Poplava",
+    "flood_enabled": "Kiša i poplava",
+    "flood_shake": "Protresi za izlijevanje vode",
+    "flood_flip": "Okreni za ispuštanje vode"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1530,7 +1650,11 @@
     "snow_display_rate": "Refresh rate ng screen",
     "snow_posts": "Niyebe sa mga post ng channel",
     "snow_messages": "Niyebe sa mga mensahe sa chat",
-    "snow_fall_over_messages": "Mga snowflake sa ibabaw ng mensahe at post"
+    "snow_fall_over_messages": "Mga snowflake sa ibabaw ng mensahe at post",
+    "flood_title": "Pagbaha",
+    "flood_enabled": "Ulan at pagbaha",
+    "flood_shake": "Ialog para matapon ang tubig",
+    "flood_flip": "Baligtarin para maubos ang tubig"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
