@@ -31,6 +31,8 @@ public final class OriGramStormEngine {
     private static boolean loaded, visibleBolt;
     private static int frequency = 1, brightness = 40;
     private static long nextStrike, strikeStart, lastDraw;
+    private static long cycleStart, cycleDuration;
+    private static final int DYNAMIC = 3;
     private static float strength;
     private static final long DURATION = 650L;
 
@@ -44,7 +46,7 @@ public final class OriGramStormEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
-        frequency = Math.max(0, Math.min(2, p.getInt("frequency", 1)));
+        frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 1)));
         brightness = Math.max(0, Math.min(100, p.getInt("brightness", 40)));
         loaded = true;
     }
@@ -62,11 +64,13 @@ public final class OriGramStormEngine {
     public static int getFrequency() { load(); return frequency; }
     public static void setFrequency(int value) {
         load();
-        value = Math.max(0, Math.min(2, value));
+        value = Math.max(0, Math.min(DYNAMIC, value));
         if (frequency == value) return;
         frequency = value;
         prefs().edit().putInt("frequency", value).apply();
-        nextStrike = SystemClock.uptimeMillis() + interval();
+        long now = SystemClock.uptimeMillis();
+        cycleStart = 0L;
+        nextStrike = now + interval(now);
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getBrightness() { load(); return brightness; }
@@ -79,14 +83,32 @@ public final class OriGramStormEngine {
         OriGramSnowEngine.invalidateWeatherHosts();
     }
 
-    private static long interval() {
+    // A continuous calm -> approach -> peak -> retreat -> calm envelope.
+    // The existing weather host clock drives it; no timer or frame loop is added.
+    private static float stormIntensity(long now) {
+        if (frequency != DYNAMIC) return .6f;
+        if (cycleStart == 0L || now - cycleStart >= cycleDuration) {
+            cycleStart = now;
+            cycleDuration = 75000L + random.nextInt(45001);
+        }
+        float phase = clamp((now - cycleStart) / (float) cycleDuration, 0f, 1f);
+        float envelope = (float) Math.sin(Math.PI * phase);
+        return .12f + .88f * envelope * envelope;
+    }
+
+    private static long interval(long now) {
+        if (frequency == DYNAMIC) {
+            float intensity = stormIntensity(now);
+            return Math.round(5000f + (1f - intensity) * 22000f
+                    + random.nextFloat() * (3500f + (1f - intensity) * 4500f));
+        }
         return frequency == 0 ? 15000 + random.nextInt(16001)
                 : frequency == 2 ? 5000 + random.nextInt(5001)
                 : 8500 + random.nextInt(10001);
     }
 
     static void pause() {
-        nextStrike = strikeStart = lastDraw = 0L;
+        nextStrike = strikeStart = lastDraw = cycleStart = 0L;
         illumination = null;
         OriGramWeatherAudio.cancelThunder();
         OriGramWeatherHaptics.cancelThunder();
@@ -103,13 +125,17 @@ public final class OriGramStormEngine {
 
     private static void startStrike(long now, View host, float top, float bottom) {
         strikeStart = now;
-        nextStrike = now + interval();
-        strength = .55f + random.nextFloat() * .45f;
-        visibleBolt = random.nextFloat() < .55f;
+        float intensity = stormIntensity(now);
+        nextStrike = now + interval(now);
+        strength = frequency == DYNAMIC
+                ? (.45f + .55f * intensity) * (.65f + random.nextFloat() * .35f)
+                : .55f + random.nextFloat() * .45f;
+        visibleBolt = random.nextFloat() < (frequency == DYNAMIC ? .15f + .55f * intensity : .55f);
         points = 11 + random.nextInt(9);
         xs[0] = .10f + random.nextFloat() * .80f;
         ys[0] = top / host.getHeight() - .02f;
         float length = .35f + random.nextFloat() * .62f;
+        if (frequency == DYNAMIC) length *= .65f + .35f * intensity;
         float drift = (random.nextFloat() - .5f) * .34f;
         for (int i = 1; i < points; i++) {
             xs[i] = clamp(xs[i - 1] + drift / points + (random.nextFloat() - .5f) * .22f, .025f, .975f);
@@ -174,15 +200,17 @@ public final class OriGramStormEngine {
         long now = SystemClock.uptimeMillis();
         if (lastDraw == 0L || now - lastDraw > 1000L) {
             strikeStart = 0L;
-            nextStrike = now + 2500L + random.nextInt(2001);
+            nextStrike = now + (frequency == DYNAMIC ? 6000L + random.nextInt(6001) : 2500L + random.nextInt(2001));
         }
         lastDraw = now;
+        float intensity = stormIntensity(now);
         if (brightness > 0 && now >= nextStrike) startStrike(now, host, top, bottom);
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
         paint.setStyle(Paint.Style.FILL);
         if (options[2]) {
-            paint.setColor(0x16071932);
+            paint.setColor(0xff071932);
+            paint.setAlpha(frequency == DYNAMIC ? Math.round(5f + 32f * intensity) : 22);
             canvas.drawRect(0, top, host.getWidth(), bottom, paint);
         }
         long age = now - strikeStart;

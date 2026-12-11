@@ -305,9 +305,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addWeatherAudioToggle(context, panel, "weather_haptic_thunder");
         addWeatherVolume(context, panel);
         OriGramCapsuleSlider frequency = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_frequency"),
-                v -> text(v == 0 ? "storm_rare" : v == 1 ? "storm_normal" : "storm_frequent"),
+                v -> text(v == 0 ? "storm_rare" : v == 1 ? "storm_normal" : v == 2 ? "storm_frequent" : "storm_dynamic"),
                 OriGramStormEngine::setFrequency, true, true);
-        frequency.setState(0, 2, OriGramStormEngine.getFrequency());
+        frequency.setState(0, 3, OriGramStormEngine.getFrequency());
         OriGramCapsuleSlider brightness = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_brightness"),
                 v -> (v * 10) + "%", v -> OriGramStormEngine.setBrightness(v * 10), true, true);
         brightness.setState(0, 10, OriGramStormEngine.getBrightness() / 10);
