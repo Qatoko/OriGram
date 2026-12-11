@@ -376,6 +376,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final ScrollView scroll;
         private final View commonButton, resetButton;
         private final TextView headerTitle;
+        private String headerTarget;
         private boolean resetMode;
         private View resetTarget;
         private float resetDownX, resetDownY;
@@ -632,9 +633,28 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         private void updateHeader() {
             if (current < 0) return;
-            headerTitle.setText(resetMode ? text("effects_reset_hint") :
-                    text(current == COMMON ? "effects_common" : EFFECT_LABELS[current]));
-            headerTitle.setTextSize(resetMode ? 15 : 20);
+            final String nextTitle = resetMode ? text("effects_reset_hint") :
+                    text(current == COMMON ? "effects_common" : EFFECT_LABELS[current]);
+            final int nextSize = resetMode ? 15 : 20;
+            if (!TextUtils.equals(headerTarget, nextTitle)) {
+                boolean first = headerTarget == null || !headerTitle.isAttachedToWindow();
+                headerTarget = nextTitle;
+                headerTitle.animate().cancel();
+                if (first) {
+                    headerTitle.setText(nextTitle);
+                    headerTitle.setTextSize(nextSize);
+                    headerTitle.setAlpha(1f);
+                } else {
+                    headerTitle.animate().alpha(0f).setDuration(90)
+                            .setInterpolator(CubicBezierInterpolator.DEFAULT).withEndAction(() -> {
+                                if (disposed || !TextUtils.equals(headerTarget, nextTitle)) return;
+                                headerTitle.setText(nextTitle);
+                                headerTitle.setTextSize(nextSize);
+                                headerTitle.animate().alpha(1f).setDuration(150)
+                                        .setInterpolator(CubicBezierInterpolator.DEFAULT).start();
+                            }).start();
+                }
+            }
             resetButton.setBackground(effectButtonBackground(resetMode));
             resetButton.invalidate();
         }
@@ -865,6 +885,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             setLivePreview(false);
             if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
+            headerTitle.animate().cancel();
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);

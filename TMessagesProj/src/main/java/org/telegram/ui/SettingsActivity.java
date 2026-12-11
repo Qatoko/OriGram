@@ -3590,7 +3590,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     value = ogText("update_available");
                 }
             }
-            setMetricText(versionStatus, value);
+            if (downloading) {
+                // Frequent percentage notifications must not restart the metric fade.
+                versionStatus.animate().cancel();
+                versionStatus.setAlpha(1f);
+                if (!TextUtils.equals(versionStatus.getText(), value)) versionStatus.setText(value);
+            } else {
+                setMetricText(versionStatus, value);
+            }
             if (updateBadge != null) updateBadge.setVisibility(OriGramSystemIconInstaller.hasUnseenUpdate(account) ? View.VISIBLE : View.GONE);
         }
 
