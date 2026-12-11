@@ -27,29 +27,51 @@ final class OriGramWeatherAudioProfile {
     });
     private static final ConcurrentHashMap<String, Profile> profiles = new ConcurrentHashMap<>();
     private static final java.util.Set<String> pending = ConcurrentHashMap.newKeySet();
-    private static final Profile FALLBACK = new Profile(1f, 0L);
+    private static final Profile FALLBACK = new Profile(1f, 0L, null);
     private static final class Profile {
-        final float gain; final long onset;
-        Profile(float gain, long onset) { this.gain = gain; this.onset = onset; }
+        final float gain; final long onset; final float[] motion;
+        Profile(float gain, long onset, float[] motion) { this.gain = gain; this.onset = onset; this.motion=motion; }
     }
     private OriGramWeatherAudioProfile() {}
     static boolean ready(String file) { return profiles.containsKey(file); }
     static float gain(String file) { Profile p = profiles.get(file); return p == null ? 1f : p.gain; }
     static long onset(String file) { Profile p = profiles.get(file); return p == null ? 0L : p.onset; }
+    static float motionGain(String file,int positionMs) {
+        Profile p=profiles.get(file);
+        if(p==null||p.motion==null||p.motion.length==0)return 1f;
+        float at=Math.max(0,positionMs)/200f;
+        int i=((int)at)%p.motion.length, j=(i+1)%p.motion.length;
+        return p.motion[i]+(p.motion[j]-p.motion[i])*(at-(int)at);
+    }
+    private static String encodeMotion(float[] values) {
+        if(values==null)return "";
+        StringBuilder b=new StringBuilder();
+        for(float x:values){if(b.length()>0)b.append(',');b.append(Math.round(x*1000f));}
+        return b.toString();
+    }
+    private static float[] decodeMotion(String data) {
+        if(data==null||data.isEmpty())return null;
+        try {
+            String[] parts=data.split(",");
+            float[] result=new float[parts.length];
+            for(int i=0;i<parts.length;i++)result[i]=Integer.parseInt(parts[i])/1000f;
+            return result;
+        }catch(RuntimeException ignored){return null;}
+    }
     static void request(String file) {
         if (profiles.containsKey(file) || !pending.add(file)) return;
         worker.execute(() -> {
             Profile profile = FALLBACK;
             try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
-                SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v2", Context.MODE_PRIVATE);
+                SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v3", Context.MODE_PRIVATE);
                 String key = file + "_" + fd.getLength();
                 if (cache.contains(key + "_gain")) {
-                    profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L));
+                    profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L), decodeMotion(cache.getString(key+"_motion","")));
                 } else {
                     Profile measured = analyze(fd, file);
                     if (measured != null) {
                         profile = measured;
-                        cache.edit().putFloat(key + "_gain", profile.gain).putLong(key + "_onset", profile.onset).apply();
+                        cache.edit().putFloat(key + "_gain", profile.gain).putLong(key + "_onset", profile.onset).putString(key+"_motion",encodeMotion(profile.motion)).apply();
                     }
                 }
             } catch (Exception ignored) {
@@ -159,14 +181,32 @@ final class OriGramWeatherAudioProfile {
             for (int i = 0; i < count; i++) if (rms[i] >= Math.max(.001f, max * .04f)) audible[n++] = rms[i];
             if (n == 0) return FALLBACK;
             java.util.Arrays.sort(audible, 0, n);
-            float reference = audible[Math.min(n - 1, (int) (n * .85f))];
+            float reference = audible[Math.min(n-1,(int)(n*(loop?.65f:.78f)))];
             // Calibrate variations to the same category, not all sounds to
             // the same loudness. Existing force/distance and underwater gain remain.
-            float target = thunder ? .30f : file.startsWith("fog_motion_") ? .065f : file.startsWith("frost_motion_") ? .11f : file.startsWith("rain_") ? .15f
-                    : file.startsWith("water_splash_") ? .23f : file.startsWith("water_tap_") ? .19f : .18f;
-            float gain = Math.max(.22f, Math.min(3f, target / Math.max(.001f, reference)));
-            gain = Math.min(gain, .97f / peak);
-            return new Profile(gain, onset);
+            float target = thunder ? .24f : file.startsWith("fog_motion_") ? .12f
+                    : file.startsWith("frost_motion_") ? .15f : file.startsWith("rain_") ? .12f
+                    : file.startsWith("water_motion_") ? .17f : file.startsWith("leaf_motion_") ? .14f
+                    : file.startsWith("water_splash_") ? .20f : file.startsWith("water_tap_") ? .20f
+                    : file.startsWith("duck_squeak_") ? .17f : .19f;
+            // MediaPlayer volume cannot amplify beyond 1.0; the mixer has
+            // headroom before its final clamp, so do not cap correction at 1 here.
+            float gain=Math.max(.08f,Math.min(6f,target/Math.max(.001f,reference)));
+            float[] motion=null;
+            if(file.startsWith("water_motion_")) {
+                int blocks=(count+9)/10;
+                motion=new float[blocks];
+                for(int i=0;i<blocks;i++){
+                    double energy=0;int samplesInBlock=0;
+                    for(int j=-5;j<15;j++){
+                        float r=rms[Math.floorMod(i*10+j,count)];
+                        energy+=r*r;samplesInBlock++;
+                    }
+                    float local=(float)Math.sqrt(energy/samplesInBlock);
+                    motion[i]=Math.max(.50f,Math.min(1.65f,(float)Math.pow(reference/Math.max(reference*.22f,local),.65)));
+                }
+            }
+            return new Profile(gain,onset,motion);
         } finally {
             if (decoder != null) {
                 if (started) try { decoder.stop(); } catch (RuntimeException ignored) {}

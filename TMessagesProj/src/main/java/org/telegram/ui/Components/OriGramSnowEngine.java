@@ -152,7 +152,8 @@ public final class OriGramSnowEngine {
             OriGramLeafEngine.pause();
             OriGramFogEngine.pause();
             OriGramWeatherMediaFilter.clear();
-            OriGramWeatherAudio.pause();
+            if (ApplicationLoader.mainInterfacePaused || cameraActive()) OriGramWeatherAudio.pause();
+            else OriGramWeatherAudio.fadeWeather();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
             return;
@@ -195,7 +196,8 @@ public final class OriGramSnowEngine {
             OriGramLeafEngine.pause();
             OriGramFogEngine.pause();
             OriGramWeatherMediaFilter.clear();
-            OriGramWeatherAudio.pause();
+            if (ApplicationLoader.mainInterfacePaused || cameraActive()) OriGramWeatherAudio.pause();
+            else OriGramWeatherAudio.fadeWeather();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
         }

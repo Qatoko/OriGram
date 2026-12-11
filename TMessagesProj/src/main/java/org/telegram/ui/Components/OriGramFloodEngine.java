@@ -658,6 +658,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     private void stop() {
+        OriGramWeatherAudio.waterMotion(0f);
+        OriGramWeatherAudio.rain(0f);
         OriGramFloodRefraction.clear();
         if (listening && manager != null) manager.unregisterListener(this);
         listening = sensorReady = false;
@@ -1120,7 +1122,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         // Follow the damped liquid spring and actual agitation, not raw accelerometer readings.
         float motion = Math.max(0f, Math.abs(angleVelocity) / 3.8f - .035f) + agitation * .55f;
         if (draining && level > 0f) motion = Math.max(motion, .65f);
-        OriGramWeatherAudio.waterMotion(Math.min(1f, motion) * Math.min(1f, level * 4f));
+        OriGramWeatherAudio.waterMotion((float)Math.pow(Math.min(1f,motion),.78f) * Math.min(1f,level*4f));
         OriGramWeatherAudio.rain(rainVisible() ? rainIntensity / 100f : 0f);
         int percent = getWaterPercent();
         if (reportedPercent != percent) {
