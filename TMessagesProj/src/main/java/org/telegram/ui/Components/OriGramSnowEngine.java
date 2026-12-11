@@ -17,8 +17,8 @@ import java.util.Random;
 
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
-    private static final String[] KEYS = {"enabled", "fall", "caps"};
-    private static final boolean[] options = {false, false, false};
+    private static final String[] KEYS = {"enabled", "fall", "caps", "posts"};
+    private static final boolean[] options = {false, false, false, false};
     private static boolean loaded;
     private static int intensity = 1;
     private static int gestureStrength = 100, fallSpeed = 100;
@@ -358,6 +358,8 @@ public final class OriGramSnowEngine {
             options[2] = p.getBoolean("caps", false);
         }
         options[0] = options[1] || options[2];
+        options[3] = p.getBoolean("posts", false);
+        options[0] = options[1] || options[2] || options[3];
         intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
         gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
         fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 100)));
@@ -373,13 +375,14 @@ public final class OriGramSnowEngine {
     public static void setOption(int option, boolean enabled) {
         load();
         if (option == 0) {
-            options[1] = options[2] = enabled;
-            prefs().edit().putBoolean(KEYS[1], enabled).putBoolean(KEYS[2], enabled).apply();
+            options[1] = options[2] = options[3] = enabled;
+            prefs().edit().putBoolean(KEYS[1], enabled).putBoolean(KEYS[2], enabled)
+                    .putBoolean(KEYS[3], enabled).apply();
         } else {
             options[option] = enabled;
             prefs().edit().putBoolean(KEYS[option], enabled).apply();
         }
-        options[0] = options[1] || options[2];
+        options[0] = options[1] || options[2] || options[3];
         GLOBAL_FALL.pause();
         resetMotion();
         invalidateWatchers();
@@ -451,6 +454,66 @@ public final class OriGramSnowEngine {
 
     public static boolean fallEnabled() { return getOption(1); }
     public static boolean capsEnabled() { return getOption(2); }
+    public static boolean postsEnabled() { return getOption(3); }
+
+    // Small separated drifts along the actual outer top edge of a channel post.
+    // Stable per-message shapes, bounded cache, no per-message views or timers.
+    private static final android.util.LruCache<Long, PostCap> postCaps = new android.util.LruCache<>(96);
+    private static final Paint postPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    public static void drawPostCap(Canvas canvas, View host, long seed, float left, float top,
+                                   float right, float corner, float alpha) {
+        if (!postsEnabled() || cameraActive() || alpha <= .01f || right - left < dp(38)) return;
+        PostCap cap = postCaps.get(seed);
+        if (cap == null) {
+            cap = new PostCap(seed);
+            postCaps.put(seed, cap);
+        }
+        cap.update(right - left, corner);
+        final int save = canvas.save();
+        canvas.translate(left, top);
+        postPaint.setColor(0xffc7dfed);
+        postPaint.setAlpha(Math.round(180 * Math.min(1f, alpha)));
+        canvas.drawPath(cap.base, postPaint);
+        postPaint.setColor(0xfff5faff);
+        postPaint.setAlpha(Math.round(235 * Math.min(1f, alpha)));
+        canvas.drawPath(cap.snow, postPaint);
+        canvas.restoreToCount(save);
+    }
+
+    private static final class PostCap {
+        final Path base = new Path(), snow = new Path();
+        final long seed;
+        float width = -1, corner;
+        PostCap(long seed) { this.seed = seed; }
+
+        void update(float w, float r) {
+            if (width == w && corner == r) return;
+            width = w;
+            corner = r;
+            final float margin = Math.min(w * .24f, Math.max(dp(4), r + dp(1)));
+            final float span = w - margin * 2;
+            final int piles = Math.max(1, Math.min(5, Math.round(span / dp(68))));
+            base.rewind();
+            snow.rewind();
+            for (int i = 0; i < piles; i++) {
+                final float part = span / piles;
+                final float phase = (float) Math.sin((seed % 8191) * .017 + i * 2.71);
+                final float center = margin + (i + .5f + phase * .10f) * part;
+                final float half = part * (.32f + .07f * phase);
+                final float h = dp(2.4f + .9f * phase);
+                final float l = center - half, e = center + half;
+                for (int layer = 0; layer < 2; layer++) {
+                    final Path p = layer == 0 ? base : snow;
+                    p.moveTo(l, 0);
+                    p.cubicTo(l + half * .28f, -h * .14f, center - half * .62f, -h, center - half * .15f, -h);
+                    p.cubicTo(center + half * .43f, -h, e - half * .36f, -h * .2f, e, 0);
+                    p.quadTo(center, dp(layer == 0 ? 1.4f : .65f), l, 0);
+                    p.close();
+                }
+            }
+        }
+    }
 
     public static void watch(View view) {
         for (int i = watchers.size() - 1; i >= 0; i--) {

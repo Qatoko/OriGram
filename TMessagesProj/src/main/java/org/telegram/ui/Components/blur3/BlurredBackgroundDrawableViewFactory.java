@@ -156,7 +156,7 @@ public class BlurredBackgroundDrawableViewFactory {
             final String name = type.getSimpleName();
             if (name.endsWith("Cell") || name.contains("Message") || name.contains("Avatar")) return false;
             if (name.equals("ActionBar") || name.equals("SimpleActionBar") || name.equals("Button2")
-                    || name.equals("ProfileActionsView") || name.equals("ProfileMusicView")
+                    || name.equals("ProfileActionsView") || name.equals("ProfileMusicView") || name.equals("ChatActivityTopPanelLayout")
                     || name.contains("Button") || name.contains("Tabs") || name.contains("TabStrip") || name.contains("SearchField")
                     || name.contains("MenuOverlay") || name.contains("ItemOptions")) return true;
         }

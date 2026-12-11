@@ -31,7 +31,7 @@ import org.telegram.ui.Components.RecyclerListView;
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private Adapter adapter;
-    private static final String[] LABELS = {"snow_fall", "snow_caps"};
+    private static final String[] LABELS = {"snow_fall", "snow_caps", "snow_posts"};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
 
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
@@ -57,9 +57,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(adapter = new Adapter(context));
         listView.setOnItemClickListener((view, position) -> {
-            if (position < 1 || position > 2) return;
+            if (position < 1 || position > 3) return;
             OriGramSnowEngine.setOption(position, !OriGramSnowEngine.getOption(position));
-            adapter.notifyItemRangeChanged(1, 6);
+            adapter.notifyItemRangeChanged(1, 7);
         });
         root.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         return root;
@@ -68,11 +68,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private final class Adapter extends RecyclerListView.SelectionAdapter {
         private final Context context;
         Adapter(Context context) { this.context = context; }
-        @Override public int getItemCount() { return 7; }
-        @Override public int getItemViewType(int position) { return position == 0 ? 0 : position >= 3 ? 2 : 1; }
+        @Override public int getItemCount() { return 8; }
+        @Override public int getItemViewType(int position) { return position == 0 ? 0 : position >= 4 ? 2 : 1; }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
             final int p = holder.getAdapterPosition();
-            return p == 1 || p == 2;
+            return p >= 1 && p <= 3;
         }
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             View view = type == 0 ? new HeaderCell(context) : type == 1 ? new TextCheckCell(context) : new SnowSliderCell(context);
@@ -82,8 +82,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             if (position == 0) {
                 ((HeaderCell) holder.itemView).setText(text("snow_title"));
-            } else if (position >= 3) {
-                ((SnowSliderCell) holder.itemView).bind(position - 3);
+            } else if (position >= 4) {
+                ((SnowSliderCell) holder.itemView).bind(position - 4);
             } else {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
                 cell.setTextAndCheck(text(LABELS[position - 1]), OriGramSnowEngine.getOption(position), false);

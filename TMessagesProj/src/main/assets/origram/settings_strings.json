@@ -50,7 +50,8 @@
     "snow_gesture_strength": "Parallax strength",
     "snow_fall_speed": "Snowfall speed",
     "snow_frame_rate": "Frame rate",
-    "snow_display_rate": "Display refresh rate"
+    "snow_display_rate": "Display refresh rate",
+    "snow_posts": "Snow on channel posts"
   },
   "ru": {
     "snow_title": "Новогоднее настроение",
@@ -103,7 +104,8 @@
     "snow_gesture_strength": "Сила параллакса",
     "snow_fall_speed": "Скорость падения снега",
     "snow_frame_rate": "Частота кадров",
-    "snow_display_rate": "Частота экрана"
+    "snow_display_rate": "Частота экрана",
+    "snow_posts": "Снег на постах каналов"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -149,7 +151,8 @@
     "snow_gesture_strength": "قوة اختلاف المنظر",
     "snow_fall_speed": "سرعة تساقط الثلج",
     "snow_frame_rate": "معدل الإطارات",
-    "snow_display_rate": "معدل تحديث الشاشة"
+    "snow_display_rate": "معدل تحديث الشاشة",
+    "snow_posts": "الثلج على منشورات القنوات"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -195,7 +198,8 @@
     "snow_gesture_strength": "Parallaxenstärke",
     "snow_fall_speed": "Schneefallgeschwindigkeit",
     "snow_frame_rate": "Bildrate",
-    "snow_display_rate": "Bildschirmfrequenz"
+    "snow_display_rate": "Bildschirmfrequenz",
+    "snow_posts": "Schnee auf Kanalbeiträgen"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -241,7 +245,8 @@
     "snow_gesture_strength": "Intensidad del paralaje",
     "snow_fall_speed": "Velocidad de caída de la nieve",
     "snow_frame_rate": "Frecuencia de fotogramas",
-    "snow_display_rate": "Frecuencia de pantalla"
+    "snow_display_rate": "Frecuencia de pantalla",
+    "snow_posts": "Nieve en publicaciones de canales"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -287,7 +292,8 @@
     "snow_gesture_strength": "Intensità della parallasse",
     "snow_fall_speed": "Velocità di caduta della neve",
     "snow_frame_rate": "Frequenza dei fotogrammi",
-    "snow_display_rate": "Frequenza dello schermo"
+    "snow_display_rate": "Frequenza dello schermo",
+    "snow_posts": "Neve sui post dei canali"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -333,7 +339,8 @@
     "snow_gesture_strength": "Parallaxsterkte",
     "snow_fall_speed": "Sneeuwvalsnelheid",
     "snow_frame_rate": "Beeldsnelheid",
-    "snow_display_rate": "Verversingssnelheid scherm"
+    "snow_display_rate": "Verversingssnelheid scherm",
+    "snow_posts": "Sneeuw op kanaalberichten"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -379,7 +386,8 @@
     "snow_gesture_strength": "Intensidade da paralaxe",
     "snow_fall_speed": "Velocidade da queda de neve",
     "snow_frame_rate": "Taxa de quadros",
-    "snow_display_rate": "Taxa de atualização da tela"
+    "snow_display_rate": "Taxa de atualização da tela",
+    "snow_posts": "Neve nas publicações de canais"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -425,7 +433,8 @@
     "snow_gesture_strength": "시차 효과 강도",
     "snow_fall_speed": "눈 내리는 속도",
     "snow_frame_rate": "프레임 속도",
-    "snow_display_rate": "화면 주사율"
+    "snow_display_rate": "화면 주사율",
+    "snow_posts": "채널 게시물에 눈"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -471,7 +480,8 @@
     "snow_gesture_strength": "Сила паралаксу",
     "snow_fall_speed": "Швидкість падіння снігу",
     "snow_frame_rate": "Частота кадрів",
-    "snow_display_rate": "Частота екрана"
+    "snow_display_rate": "Частота екрана",
+    "snow_posts": "Сніг на дописах каналів"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -517,7 +527,8 @@
     "snow_gesture_strength": "Intensité de la parallaxe",
     "snow_fall_speed": "Vitesse de chute de la neige",
     "snow_frame_rate": "Fréquence d’images",
-    "snow_display_rate": "Fréquence de l’écran"
+    "snow_display_rate": "Fréquence de l’écran",
+    "snow_posts": "Neige sur les publications des chaînes"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -563,7 +574,8 @@
     "snow_gesture_strength": "Paralaks gücü",
     "snow_fall_speed": "Kar yağış hızı",
     "snow_frame_rate": "Kare hızı",
-    "snow_display_rate": "Ekran yenileme hızı"
+    "snow_display_rate": "Ekran yenileme hızı",
+    "snow_posts": "Kanal gönderilerinde kar"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -609,7 +621,8 @@
     "snow_gesture_strength": "شدت پارالاکس",
     "snow_fall_speed": "سرعت بارش برف",
     "snow_frame_rate": "نرخ فریم",
-    "snow_display_rate": "نرخ نوسازی صفحه"
+    "snow_display_rate": "نرخ نوسازی صفحه",
+    "snow_posts": "برف روی پست‌های کانال"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -655,7 +668,8 @@
     "snow_gesture_strength": "עוצמת פרלקסה",
     "snow_fall_speed": "מהירות ירידת השלג",
     "snow_frame_rate": "קצב פריימים",
-    "snow_display_rate": "קצב רענון המסך"
+    "snow_display_rate": "קצב רענון המסך",
+    "snow_posts": "שלג על פוסטים בערוצים"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -701,7 +715,8 @@
     "snow_gesture_strength": "視差効果の強さ",
     "snow_fall_speed": "雪の落下速度",
     "snow_frame_rate": "フレームレート",
-    "snow_display_rate": "画面のリフレッシュレート"
+    "snow_display_rate": "画面のリフレッシュレート",
+    "snow_posts": "チャンネル投稿に雪"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -747,7 +762,8 @@
     "snow_gesture_strength": "视差强度",
     "snow_fall_speed": "雪花下落速度",
     "snow_frame_rate": "帧率",
-    "snow_display_rate": "屏幕刷新率"
+    "snow_display_rate": "屏幕刷新率",
+    "snow_posts": "频道帖子积雪"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -793,7 +809,8 @@
     "snow_gesture_strength": "視差強度",
     "snow_fall_speed": "雪花飄落速度",
     "snow_frame_rate": "幀率",
-    "snow_display_rate": "螢幕更新率"
+    "snow_display_rate": "螢幕更新率",
+    "snow_posts": "頻道貼文積雪"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -839,7 +856,8 @@
     "snow_gesture_strength": "Siła paralaksy",
     "snow_fall_speed": "Prędkość opadania śniegu",
     "snow_frame_rate": "Liczba klatek",
-    "snow_display_rate": "Częstotliwość ekranu"
+    "snow_display_rate": "Częstotliwość ekranu",
+    "snow_posts": "Śnieg na postach kanałów"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -885,7 +903,8 @@
     "snow_gesture_strength": "Kekuatan paralaks",
     "snow_fall_speed": "Kecepatan turunnya salju",
     "snow_frame_rate": "Laju bingkai",
-    "snow_display_rate": "Laju penyegaran layar"
+    "snow_display_rate": "Laju penyegaran layar",
+    "snow_posts": "Salju pada postingan kanal"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -931,7 +950,8 @@
     "snow_gesture_strength": "Kekuatan paralaks",
     "snow_fall_speed": "Kelajuan salji turun",
     "snow_frame_rate": "Kadar bingkai",
-    "snow_display_rate": "Kadar segar semula skrin"
+    "snow_display_rate": "Kadar segar semula skrin",
+    "snow_posts": "Salji pada siaran saluran"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -977,7 +997,8 @@
     "snow_gesture_strength": "Cường độ thị sai",
     "snow_fall_speed": "Tốc độ tuyết rơi",
     "snow_frame_rate": "Tốc độ khung hình",
-    "snow_display_rate": "Tần số quét màn hình"
+    "snow_display_rate": "Tần số quét màn hình",
+    "snow_posts": "Tuyết trên bài đăng kênh"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1023,7 +1044,8 @@
     "snow_gesture_strength": "Parallaksin voimakkuus",
     "snow_fall_speed": "Lumisateen nopeus",
     "snow_frame_rate": "Kuvataajuus",
-    "snow_display_rate": "Näytön virkistystaajuus"
+    "snow_display_rate": "Näytön virkistystaajuus",
+    "snow_posts": "Lunta kanavajulkaisuissa"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1069,7 +1091,8 @@
     "snow_gesture_strength": "Parallaxstyrka",
     "snow_fall_speed": "Snöns fallhastighet",
     "snow_frame_rate": "Bildfrekvens",
-    "snow_display_rate": "Skärmens uppdateringsfrekvens"
+    "snow_display_rate": "Skärmens uppdateringsfrekvens",
+    "snow_posts": "Snö på kanalinlägg"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1115,7 +1138,8 @@
     "snow_gesture_strength": "Síla paralaxy",
     "snow_fall_speed": "Rychlost padání sněhu",
     "snow_frame_rate": "Snímková frekvence",
-    "snow_display_rate": "Obnovovací frekvence displeje"
+    "snow_display_rate": "Obnovovací frekvence displeje",
+    "snow_posts": "Sníh na příspěvcích kanálů"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1161,7 +1185,8 @@
     "snow_gesture_strength": "Intensitatea paralaxei",
     "snow_fall_speed": "Viteza de cădere a zăpezii",
     "snow_frame_rate": "Rată de cadre",
-    "snow_display_rate": "Rata de reîmprospătare a ecranului"
+    "snow_display_rate": "Rata de reîmprospătare a ecranului",
+    "snow_posts": "Zăpadă pe postările canalelor"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1207,7 +1232,8 @@
     "snow_gesture_strength": "Parallaks kuchi",
     "snow_fall_speed": "Qor yog‘ish tezligi",
     "snow_frame_rate": "Kadrlar tezligi",
-    "snow_display_rate": "Ekran yangilanish tezligi"
+    "snow_display_rate": "Ekran yangilanish tezligi",
+    "snow_posts": "Kanal postlarida qor"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1253,7 +1279,8 @@
     "snow_gesture_strength": "Параллакс күші",
     "snow_fall_speed": "Қардың түсу жылдамдығы",
     "snow_frame_rate": "Кадр жиілігі",
-    "snow_display_rate": "Экран жиілігі"
+    "snow_display_rate": "Экран жиілігі",
+    "snow_posts": "Арна жазбаларындағы қар"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1299,7 +1326,8 @@
     "snow_gesture_strength": "Сіла паралаксу",
     "snow_fall_speed": "Хуткасць падзення снегу",
     "snow_frame_rate": "Частата кадраў",
-    "snow_display_rate": "Частата экрана"
+    "snow_display_rate": "Частата экрана",
+    "snow_posts": "Снег на допісах каналаў"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1345,7 +1373,8 @@
     "snow_gesture_strength": "Intensitat de la paral·laxi",
     "snow_fall_speed": "Velocitat de caiguda de la neu",
     "snow_frame_rate": "Freqüència de fotogrames",
-    "snow_display_rate": "Freqüència de la pantalla"
+    "snow_display_rate": "Freqüència de la pantalla",
+    "snow_posts": "Neu a les publicacions dels canals"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1391,7 +1420,8 @@
     "snow_gesture_strength": "Jačina paralakse",
     "snow_fall_speed": "Brzina padanja snijega",
     "snow_frame_rate": "Brzina sličica",
-    "snow_display_rate": "Brzina osvježavanja zaslona"
+    "snow_display_rate": "Brzina osvježavanja zaslona",
+    "snow_posts": "Snijeg na objavama kanala"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1437,7 +1467,8 @@
     "snow_gesture_strength": "Lakas ng parallax",
     "snow_fall_speed": "Bilis ng pagbagsak ng niyebe",
     "snow_frame_rate": "Frame rate",
-    "snow_display_rate": "Refresh rate ng screen"
+    "snow_display_rate": "Refresh rate ng screen",
+    "snow_posts": "Niyebe sa mga post ng channel"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1483,7 +1514,8 @@
     "snow_gesture_strength": "Parallaxiserősség",
     "snow_fall_speed": "Hóesés sebessége",
     "snow_frame_rate": "Képkockasebesség",
-    "snow_display_rate": "Kijelző frissítési frekvenciája"
+    "snow_display_rate": "Kijelző frissítési frekvenciája",
+    "snow_posts": "Hó a csatornabejegyzéseken"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1529,7 +1561,8 @@
     "snow_gesture_strength": "Neart na parailéise",
     "snow_fall_speed": "Luas titim sneachta",
     "snow_frame_rate": "Ráta frámaí",
-    "snow_display_rate": "Ráta athnuachana an scáileáin"
+    "snow_display_rate": "Ráta athnuachana an scáileáin",
+    "snow_posts": "Sneachta ar phoist chainéil"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1575,7 +1608,8 @@
     "snow_gesture_strength": "Parallaksstyrke",
     "snow_fall_speed": "Snøens fallhastighet",
     "snow_frame_rate": "Bildefrekvens",
-    "snow_display_rate": "Skjermens oppdateringsfrekvens"
+    "snow_display_rate": "Skjermens oppdateringsfrekvens",
+    "snow_posts": "Snø på kanalinnlegg"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1621,7 +1655,8 @@
     "snow_gesture_strength": "Јачина паралаксе",
     "snow_fall_speed": "Брзина падања снега",
     "snow_frame_rate": "Брзина кадрова",
-    "snow_display_rate": "Освежавање екрана"
+    "snow_display_rate": "Освежавање екрана",
+    "snow_posts": "Снег на објавама канала"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1667,7 +1702,8 @@
     "snow_gesture_strength": "Sila paralaxy",
     "snow_fall_speed": "Rýchlosť padania snehu",
     "snow_frame_rate": "Snímková frekvencia",
-    "snow_display_rate": "Obnovovacia frekvencia displeja"
+    "snow_display_rate": "Obnovovacia frekvencia displeja",
+    "snow_posts": "Sneh na príspevkoch kanálov"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1713,6 +1749,7 @@
     "snow_gesture_strength": "இடமாறு தோற்ற வலிமை",
     "snow_fall_speed": "பனி விழும் வேகம்",
     "snow_frame_rate": "படச்சட்ட வீதம்",
-    "snow_display_rate": "திரை புதுப்பிப்பு வீதம்"
+    "snow_display_rate": "திரை புதுப்பிப்பு வீதம்",
+    "snow_posts": "சேனல் பதிவுகளில் பனி"
   }
 }

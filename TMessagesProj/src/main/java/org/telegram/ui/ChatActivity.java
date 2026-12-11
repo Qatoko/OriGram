@@ -5756,13 +5756,67 @@ public class ChatActivity extends BaseFragment implements
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
+                    drawOriGramPostSnow(canvas);
                     canvas.restoreToCount(restoreToCount);
                 } else {
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
+                    drawOriGramPostSnow(canvas);
                 }
                 canvas.restore();
+            }
+
+            private void drawOriGramPostSnow(Canvas canvas) {
+                if (currentChat == null || !ChatObject.isChannel(currentChat) || currentChat.megagroup) return;
+                org.telegram.ui.Components.OriGramSnowEngine.watch(this);
+                if (!org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()) return;
+                final int count = getChildCount();
+                final int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                for (int i = 0; i < count; i++) {
+                    final View child = getChildAt(i);
+                    if (!(child instanceof ChatMessageCell) || child.getVisibility() != View.VISIBLE
+                            || child.getAlpha() <= .01f || child.getY() + child.getHeight() < 0
+                            || child.getY() > getHeight() || child == scrimView) continue;
+                    final ChatMessageCell cell = (ChatMessageCell) child;
+                    final MessageObject message = cell.getMessageObject();
+                    if (message == null || message.deleted || message.isSticker() || message.isAnimatedSticker()
+                            || message.isRoundVideo()) continue;
+                    final MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
+                    final MessageObject.GroupedMessagePosition position = cell.getCurrentPosition();
+                    float left = cell.getX() + cell.getBackgroundDrawableLeft();
+                    float right = cell.getX() + cell.getBackgroundDrawableRight();
+                    float top = cell.getY() + cell.getPaddingTop() + cell.getBackgroundDrawableTop();
+                    long seed = ((long) message.getId() << 32) ^ message.getDialogId();
+                    if (group != null) {
+                        // Only the top-left member owns the complete outer top edge.
+                        if (position == null || (position.flags & MessageObject.POSITION_FLAG_TOP) == 0
+                                || (position.flags & MessageObject.POSITION_FLAG_LEFT) == 0) continue;
+                        seed = group.groupId ^ message.getDialogId();
+                        for (int j = 0; j < count; j++) {
+                            final View other = getChildAt(j);
+                            if (other == child || !(other instanceof ChatMessageCell)
+                                    || other.getVisibility() != View.VISIBLE) continue;
+                            final ChatMessageCell member = (ChatMessageCell) other;
+                            final MessageObject.GroupedMessagePosition p = member.getCurrentPosition();
+                            if (member.getCurrentMessagesGroup() != group || p == null
+                                    || (p.flags & MessageObject.POSITION_FLAG_TOP) == 0) continue;
+                            left = Math.min(left, member.getX() + member.getBackgroundDrawableLeft());
+                            right = Math.max(right, member.getX() + member.getBackgroundDrawableRight());
+                            top = Math.min(top, member.getY() + member.getPaddingTop() + member.getBackgroundDrawableTop());
+                        }
+                    }
+                    final int capSave = canvas.save();
+                    if (cell.getScaleX() != 1f || cell.getScaleY() != 1f) {
+                        canvas.scale(cell.getScaleX(), cell.getScaleY(),
+                                cell.getX() + cell.getPivotX(), cell.getY() + cell.getPivotY());
+                    }
+                    org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
+                            left, top + dp(1), right, dp(SharedConfig.bubbleRadius), cell.getAlpha());
+                    canvas.restoreToCount(capSave);
+                }
+                canvas.restoreToCount(save);
             }
 
             protected void drawChatForegroundElements(Canvas canvas, RectF position) {
