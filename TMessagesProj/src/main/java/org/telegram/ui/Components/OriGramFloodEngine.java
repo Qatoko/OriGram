@@ -467,7 +467,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             else OriGramFloodRefraction.clear();
         }
         // Switching rain or accumulation off leaves the water volume untouched.
-        if (!enabled() && !OriGramSnowEngine.shakeCapsEnabled() && !OriGramLeafEngine.enabled()) INSTANCE.stop();
+        if (!enabled() && !OriGramSnowEngine.shakeCapsEnabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
@@ -555,6 +555,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             targetX = gx / magnitude;
             targetY = gy / magnitude;
             OriGramLeafEngine.tilt(targetX, targetY);
+            OriGramFogEngine.tilt(targetX, targetY);
             if (targetY > -.45f) upsideDown = false;
             if (!upsideDown && targetY < -.82f) {
                 upsideDown = true;
@@ -884,7 +885,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             OriGramWeatherAudio.setWaterDepth(0f);
             OriGramWeatherAudio.waterMotion(0f);
             OriGramWeatherAudio.rain(0f);
-            if (OriGramSnowEngine.shakeCapsEnabled() || OriGramLeafEngine.enabled()) INSTANCE.start(host);
+            if (OriGramSnowEngine.shakeCapsEnabled() || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled()) INSTANCE.start(host);
             else if (INSTANCE.listening) INSTANCE.stop();
             return;
         }

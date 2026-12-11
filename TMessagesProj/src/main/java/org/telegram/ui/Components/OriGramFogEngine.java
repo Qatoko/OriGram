@@ -31,10 +31,12 @@ public final class OriGramFogEngine {
     private static boolean loaded, dirty = true, touching;
     private static int style, w, h, screenW, screenH;
     private static int[] pixels;
-    private static float[] cleared, noise;
+    private static float[] cleared, nextField, flowX, flowY, noise;
     private static Bitmap bitmap;
     private static long lastFrame, lastTouchTime;
     private static float time, driftX, driftY, offsetX, offsetY, lastX, lastY;
+    private static float impulseX, impulseY, tiltX, tiltY = 1f;
+    private static boolean tiltReady;
     private OriGramFogEngine() {}
 
     private static SharedPreferences prefs() {
@@ -56,9 +58,9 @@ public final class OriGramFogEngine {
         prefs().edit().putBoolean(KEYS[i], v).apply();
         if (i == 0) {
             pause();
-            if (!v && cleared != null) Arrays.fill(cleared, 0f);
+            if (!v) resetFlow();
         }
-        if (i == 1 && !v && cleared != null) { Arrays.fill(cleared, 0f); touching = false; }
+        if (i == 1 && !v) { resetFlow(); touching = false; OriGramWeatherAudio.fogMotion(0f); }
         dirty = true;
         OriGramSnowEngine.invalidateWeatherHosts();
     }
@@ -74,11 +76,34 @@ public final class OriGramFogEngine {
         prefs().edit().putInt("style", style).apply();
         dirty = true; OriGramSnowEngine.invalidateWeatherHosts();
     }
-    static void pause() { lastFrame = 0; touching = false; offsetX = offsetY = 0; }
+    private static void resetFlow() {
+        if (cleared != null) {
+            Arrays.fill(cleared, 0f); Arrays.fill(nextField, 0f);
+            Arrays.fill(flowX, 0f); Arrays.fill(flowY, 0f);
+        }
+        impulseX = impulseY = 0f;
+    }
+    static void pause() {
+        lastFrame = 0; touching = false; offsetX = offsetY = 0;
+        tiltReady = false; impulseX = impulseY = 0f;
+        OriGramWeatherAudio.fogMotion(0f);
+    }
+    static void tilt(float x, float y) {
+        if (!enabled()) return;
+        if (tiltReady) {
+            float sensitivity = .25f + values[1] / 100f;
+            impulseX = clamp(impulseX + (x - tiltX) * 13f * sensitivity, -20f, 20f);
+            impulseY = clamp(impulseY + (y - tiltY) * 13f * sensitivity, -20f, 20f);
+        }
+        tiltX = x; tiltY = y; tiltReady = true;
+    }
     static void scroll(float dx, float dy) {
         if (!enabled() || !options[2]) return;
         offsetX = clamp(offsetX + dx * .025f, -9f, 9f);
         offsetY = clamp(offsetY + dy * .025f, -9f, 9f);
+        float sensitivity = .25f + values[1] / 100f;
+        impulseX = clamp(impulseX + dx * .028f * sensitivity, -24f, 24f);
+        impulseY = clamp(impulseY + dy * .028f * sensitivity, -24f, 24f);
     }
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
     private static float smooth(float v) { return v * v * (3f - 2f * v); }
@@ -123,24 +148,48 @@ public final class OriGramFogEngine {
         w = 72; h = Math.max(40, Math.min(160, Math.round(72f * sh / sw)));
         bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         pixels = new int[w * h]; cleared = new float[w * h];
+        nextField = new float[w * h]; flowX = new float[w * h]; flowY = new float[w * h];
         initNoise();
         dirty = true; touching = false; lastFrame = 0;
     }
-    private static float clearAt(float sx, float sy) {
+    private static float clearAt(float sx, float sy, float dragX, float dragY, float power) {
         float removed = 0f;
         float gx = sx * w / screenW, gy = sy * h / screenH;
         float scale = values[3] <= 50 ? .4f + .6f * values[3] / 50f : 1f + 2f * (values[3] - 50) / 50f;
         float radius = AndroidUtilities.dp(64f * scale);
         float rx = Math.max(2f, radius * w / screenW), ry = Math.max(2f, radius * h / screenH);
-        int x0 = Math.max(0, (int) (gx - rx)), x1 = Math.min(w - 1, (int) (gx + rx + 1));
-        int y0 = Math.max(0, (int) (gy - ry)), y1 = Math.min(h - 1, (int) (gy + ry + 1));
+        int x0 = Math.max(0, (int) (gx - rx * 1.65f)), x1 = Math.min(w - 1, (int) (gx + rx * 1.65f + 1));
+        int y0 = Math.max(0, (int) (gy - ry * 1.65f)), y1 = Math.min(h - 1, (int) (gy + ry * 1.65f + 1));
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
             float dx = (x + .5f - gx) / rx, dy = (y + .5f - gy) / ry;
-            float strength = smooth(clamp(1f - dx * dx - dy * dy, 0f, 1f));
+            float dist = (float)Math.sqrt(dx * dx + dy * dy);
+            if (dist >= 1.65f) continue;
             int i = y * w + x;
-            float old = cleared[i];
-            cleared[i] = Math.max(old, strength);
-            removed += cleared[i] - old;
+            if (dist < 1f) {
+                float strength = smooth(clamp(1f - dist * dist, 0f, 1f));
+                float old = cleared[i];
+                cleared[i] = Math.max(old, strength);
+                removed += cleared[i] - old;
+            }
+            // Push the fog toward the edge and curl the two sides of the wake
+            // in opposite directions. Positive field = clear, negative = denser.
+            float envelope = smooth(clamp(1f - dist / 1.65f, 0f, 1f));
+            float side = dragX * dy - dragY * dx;
+            float curl = clamp(side * 2f, -1f, 1f) * power;
+            float strength = (.35f + values[1] / 100f) * envelope;
+            flowX[i] = clamp(flowX[i] + strength * (dx * 8f + dragX * power * 5f - dy * curl * 13f), -35f, 35f);
+            flowY[i] = clamp(flowY[i] + strength * (dy * 8f + dragY * power * 5f + dx * curl * 13f), -35f, 35f);
+        }
+        if (removed > .001f) {
+            float deposit = Math.min(.09f, removed / Math.max(1f, rx * ry) * .32f);
+            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+                float dx = (x + .5f - gx) / rx, dy = (y + .5f - gy) / ry;
+                float r = (float)Math.sqrt(dx * dx + dy * dy);
+                if (r <= .88f || r >= 1.55f) continue;
+                float ring = smooth(clamp(1f - Math.abs(r - 1.16f) / .34f, 0f, 1f));
+                int i = y * w + x;
+                cleared[i] = Math.max(-.55f, cleared[i] - deposit * ring);
+            }
         }
         dirty = true;
         return removed;
@@ -155,29 +204,59 @@ public final class OriGramFogEngine {
         if (event.getPointerCount() != 1) { touching = false; OriGramWeatherAudio.fogMotion(0f); return; }
         float x = event.getRawX(), y = event.getRawY();
         if (action == MotionEvent.ACTION_DOWN || !touching) {
-            clearAt(x, y); touching = true;
+            clearAt(x, y, 0f, 0f, 0f); touching = true;
         } else {
             float dx = x - lastX, dy = y - lastY;
             int steps = Math.max(1, Math.min(32, (int) Math.ceil(Math.hypot(dx, dy) / Math.max(1, AndroidUtilities.dp(15)))));
-            float removed = 0f;
-            for (int j = 1; j <= steps; j++) removed += clearAt(lastX + dx * j / steps, lastY + dy * j / steps);
-            float speed = (float)Math.hypot(dx, dy) * 1000f / Math.max(8L, event.getEventTime() - lastTouchTime);
+            float distance = (float)Math.hypot(dx, dy);
+            float speed = distance * 1000f / Math.max(8L, event.getEventTime() - lastTouchTime);
             float power = Math.min(1f, speed / Math.max(1, AndroidUtilities.dp(650)));
+            float removed = 0f;
+            if (distance > .5f) {
+                float ux = dx / distance, uy = dy / distance;
+                for (int j = 1; j <= steps; j++)
+                    removed += clearAt(lastX + dx * j / steps, lastY + dy * j / steps, ux, uy, power);
+            }
             OriGramWeatherAudio.fogMotion(removed > .01f ? power * Math.min(1f, values[0] / 30f) : 0f);
         }
         lastX = x; lastY = y; lastTouchTime = event.getEventTime();
+    }
+    private static float sampleField(float x, float y) {
+        x = clamp(x, 0f, w - 1f); y = clamp(y, 0f, h - 1f);
+        int x0 = (int)x, y0 = (int)y;
+        int x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+        return mix(mix(cleared[y0*w+x0], cleared[y0*w+x1], x-x0),
+                mix(cleared[y1*w+x0], cleared[y1*w+x1], x-x0), y-y0);
+    }
+    private static void advanceField(float dt) {
+        if (dt <= 0f) return;
+        float decay = (float)Math.exp(-dt * 2.4f);
+        float restore = dt * (.08f + values[2] * .008f);
+        float spread = Math.min(.16f, dt * 1.4f);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int i = y*w+x;
+            float sx = x - (flowX[i] + impulseX) * dt;
+            float sy = y - (flowY[i] + impulseY) * dt;
+            float f = sampleField(sx, sy);
+            float neighbours = (cleared[y*w+Math.max(0,x-1)] + cleared[y*w+Math.min(w-1,x+1)]
+                    + cleared[Math.max(0,y-1)*w+x] + cleared[Math.min(h-1,y+1)*w+x]) * .25f;
+            f = mix(f, neighbours, spread);
+            nextField[i] = f >= 0f ? Math.max(0f, f - restore) : Math.min(0f, f + restore * .8f);
+            flowX[i] *= decay; flowY[i] *= decay;
+        }
+        float[] swap = cleared; cleared = nextField; nextField = swap;
+        driftX = (driftX - impulseX * dt * .7f) % (TILE * 20);
+        driftY = (driftY - impulseY * dt * .7f) % (TILE * 20);
+        impulseX *= decay; impulseY *= decay;
     }
     private static void render(long now) {
         if (!dirty && lastFrame != 0 && now - lastFrame < 33) return;
         float dt = lastFrame == 0 ? 0f : Math.min(.10f, (now - lastFrame) / 1000f);
         lastFrame = now; dirty = false; time = (time + dt) % 600f;
-        float speed = values[1] / 100f;
-        driftX = (driftX + dt * speed * 7f) % (TILE * 20);
-        driftY = (driftY + dt * speed * 2f) % (TILE * 20);
+        advanceField(dt);
         offsetX *= Math.max(0f, 1f - dt * 2f);
         offsetY *= Math.max(0f, 1f - dt * 2f);
         float density = values[0] / 100f;
-        float restore = dt * (.08f + values[2] * .008f);
         float bank = options[4] ? Math.max(0f, (float) Math.sin(time * .27f) - .65f) * .55f : 0f;
         int tint = style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
         for (int y = 0; y < h; y++) {
@@ -189,7 +268,6 @@ public final class OriGramFogEngine {
                 float c = sample(px * 1.5f + driftX * .65f - offsetX, py * 1.1f - driftY * .6f - offsetY + 31f);
                 float cloud = smooth(clamp((a * .42f + b * .37f + c * .21f - .16f) * 1.6f, 0f, 1f));
                 int i = y * w + x;
-                cleared[i] = Math.max(0f, cleared[i] - restore);
                 float opacity = density * (0.10f + .72f * cloud + bank * a) * (1f - cleared[i]);
                 pixels[i] = (Math.round(255f * clamp(opacity, 0f, .94f)) << 24) | tint;
             }
