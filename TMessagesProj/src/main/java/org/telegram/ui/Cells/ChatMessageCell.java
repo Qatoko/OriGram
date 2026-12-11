@@ -19269,9 +19269,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     /**
      * Upper visible body edge for snow: left, top, right, top-left and top-right radius.
      * MessageDrawable has inner padding and, for text bubbles, a separate tail inset.
-     * Media at the top uses the ImageReceiver's actual per-corner radius.
+     * Snow caps follow the outer message bubble, not its inset media.
+     * Bubbleless media still uses the ImageReceiver's actual per-corner radius.
      */
     public boolean getOriGramSnowTopEdge(float[] edge) {
+        return getOriGramSnowTopEdge(edge, false);
+    }
+
+    private boolean getOriGramSnowTopEdge(float[] edge, boolean preferMedia) {
         if (currentMessageObject == null || !wasLayout) return false;
         final float left = getBackgroundDrawableLeft();
         final float right = getBackgroundDrawableRight();
@@ -19286,7 +19291,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 && Math.abs(imageTop - top) <= dp(6)
                 && (groupedMedia || compact || Math.abs(imageLeft - left) <= dp(12)
                 && Math.abs(imageRight - right) <= dp(12));
-        if (mediaAtTop) {
+        final boolean hasBubble = drawBackground && (!compact || currentMessageObject.isOutOwner());
+        if (mediaAtTop && (preferMedia || !hasBubble)) {
             final int[] radii = photoImage.getRoundRadius();
             if (radii == null || radii.length < 2) return false;
             edge[0] = imageLeft;
@@ -19296,7 +19302,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             edge[4] = radii[1];
             return true;
         }
-        if (!drawBackground || compact && !currentMessageObject.isOutOwner()) return false;
+        if (!hasBubble) return false;
         final boolean out = currentMessageObject.isOutOwner();
         final boolean forceMediaByGroup = currentPosition != null && currentMessagesGroup != null
                 && currentMessagesGroup.isDocuments && (currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) == 0;
@@ -19344,7 +19350,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return;
         }
         if (drawBackground && !currentMessageObject.isSticker() && !currentMessageObject.isAnimatedSticker()
-                && !currentMessageObject.isRoundVideo() && getOriGramSnowTopEdge(edge)) {
+                && !currentMessageObject.isRoundVideo() && getOriGramSnowTopEdge(edge, true)) {
             final float left = edge[0], top = paddingTop + edge[1], right = edge[2];
             final float bottom = paddingTop + getBackgroundDrawableBottom() - dp(2);
             if (right > left && bottom > top) {
