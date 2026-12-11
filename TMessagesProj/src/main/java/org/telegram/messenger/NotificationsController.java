@@ -5562,8 +5562,8 @@ public class NotificationsController extends BaseController implements Notificat
                                 && oriCanCollagePhoto(messageObject)) {
                             ArrayList<MessageObject> photos = new ArrayList<>();
                             photos.add(messageObject);
-                            for (int b = a - 1; b >= 0; b--) {
-                                MessageObject next = messageObjects.get(b);
+                            for (int photoIndex = a - 1; photoIndex >= 0; photoIndex--) {
+                                MessageObject next = messageObjects.get(photoIndex);
                                 if (!oriCanCollagePhoto(next) || next.getSenderId() != messageObject.getSenderId()
                                         || MessageObject.getTopicId(currentAccount, next.messageOwner, getMessagesController().isForum(next)) != topicId) {
                                     break;
@@ -5620,10 +5620,10 @@ public class NotificationsController extends BaseController implements Notificat
                                     if (!videoPreview) {
                                         oriWatchNotificationFile(attach);
                                     } else if (messageObject.photoThumbs != null) {
-                                        for (TLRPC.PhotoSize size : messageObject.photoThumbs) {
-                                            if (size != null && size.location != null) {
-                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(size, true));
-                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(size, false));
+                                        for (TLRPC.PhotoSize thumbSize : messageObject.photoThumbs) {
+                                            if (thumbSize != null && thumbSize.location != null) {
+                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(thumbSize, true));
+                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(thumbSize, false));
                                             }
                                         }
                                     }
