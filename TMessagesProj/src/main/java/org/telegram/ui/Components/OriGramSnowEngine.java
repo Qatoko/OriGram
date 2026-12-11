@@ -159,6 +159,7 @@ public final class OriGramSnowEngine {
         }
         final long now = SystemClock.uptimeMillis();
         OriGramWeatherMediaFilter.update(now);
+        OriGramWeatherAudio.warmActiveEffects(now);
         final long interval = frameRateMode == 0 ? 33333333L : frameRateMode == 1 ? 16666667L : 0L;
         final boolean due = interval == 0 || nextFallFrameNanos == 0
                 || frameTimeNanos + 1000000L >= nextFallFrameNanos;

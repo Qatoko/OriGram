@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Decode only the app's weather assets off the UI thread, once per asset.
- * Store a robust RMS-based gain correction and the audible thunder onset.
+ * Store a robust RMS-based gain correction and the audible onset of one-shot effects.
  * No processing of user media or global audio output. */
 final class OriGramWeatherAudioProfile {
     private static final String DIR = "origram/";
@@ -41,7 +41,7 @@ final class OriGramWeatherAudioProfile {
         worker.execute(() -> {
             Profile profile = FALLBACK;
             try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
-                SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v1", Context.MODE_PRIVATE);
+                SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v2", Context.MODE_PRIVATE);
                 String key = file + "_" + fd.getLength();
                 if (cache.contains(key + "_gain")) {
                     profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L));
@@ -140,13 +140,16 @@ final class OriGramWeatherAudioProfile {
             for (int i = 0; i < count; i++) max = Math.max(max, rms[i]);
             boolean thunder = file.startsWith("near_") || file.startsWith("distant_");
             long onset = 0;
-            if (thunder) {
-                // Ignore isolated clicks and near-silence, retain the first
-                // sustained audible rise, with 20 ms of natural attack.
-                float threshold = Math.max(.002f, max * .065f);
-                for (int i = 0; i + 1 < count; i++) {
-                    if (rms[i] >= threshold && rms[i + 1] >= threshold) {
-                        onset = Math.max(0L, i * 20L - 20L);
+            boolean loop = file.startsWith("rain_loop_") || file.startsWith("water_motion_")
+                    || file.startsWith("leaf_motion_");
+            if (!loop) {
+                // Preserve the natural attack. Short taps/cracks may be just
+                // one window long; do not require a sustained thunder-like rise.
+                float threshold = thunder ? Math.max(.002f, max * .065f)
+                        : Math.max(.0012f, max * .025f);
+                for (int i = 0; i < count; i++) {
+                    if (rms[i] >= threshold && (!thunder || i + 1 < count && rms[i + 1] >= threshold)) {
+                        onset = Math.max(0L, i * 20L - (thunder ? 20L : 25L));
                         break;
                     }
                 }
