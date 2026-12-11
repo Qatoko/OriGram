@@ -14,6 +14,9 @@ import java.util.HashSet;
 public class OriGramToggleButton extends TextView implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
     private boolean checked;
+    private android.animation.ValueAnimator colorAnimator;
+    private android.graphics.drawable.GradientDrawable animatedSurface;
+    private float indicatorProgress;
     private android.graphics.drawable.Drawable leadingIcon, checkedIcon, uncheckedIcon;
 
     public OriGramToggleButton(Context context, Theme.ResourcesProvider provider, CharSequence title) {
@@ -38,6 +41,7 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
         uncheckedIcon = getContext().getDrawable(org.telegram.messenger.R.drawable.origram_weather_lucide_x).mutate();
         int horizontal = AndroidUtilities.dp(30);
         setPadding(horizontal, getPaddingTop(), horizontal, getPaddingBottom());
+        indicatorProgress = checked ? 1f : 0f;
         invalidate();
     }
 
@@ -57,24 +61,67 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
         int inset = AndroidUtilities.dp(16);
         int color = getCurrentTextColor();
         drawWeatherIcon(canvas, leadingIcon, inset, AndroidUtilities.dp(18), color, 255);
-        drawWeatherIcon(canvas, checked ? checkedIcon : uncheckedIcon, getWidth() - inset,
-                AndroidUtilities.dp(16), color, checked ? 255 : 135);
+        drawWeatherIcon(canvas, uncheckedIcon, getWidth() - inset,
+                AndroidUtilities.dp(16), color, Math.round(135f * (1f - indicatorProgress)));
+        drawWeatherIcon(canvas, checkedIcon, getWidth() - inset,
+                AndroidUtilities.dp(16), color, Math.round(255f * indicatorProgress));
     }
 
     public void setChecked(boolean value) {
         if (checked == value) return;
+        int oldText = getCurrentTextColor();
+        int oldSurface = animatedSurface != null ? animatedSurface.getColor().getDefaultColor() : surface(checked);
+        float oldIndicator = indicatorProgress;
+        if (colorAnimator != null) colorAnimator.cancel();
         checked = value;
-        updateColors();
+        if (leadingIcon == null || !isAttachedToWindow() || !isShown()) {
+            indicatorProgress = checked ? 1f : 0f;
+            updateColors();
+            return;
+        }
+        final int targetSurface = surface(checked);
+        final int targetText = Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
+                : Theme.key_windowBackgroundWhiteBlackText, provider);
+        final float targetIndicator = checked ? 1f : 0f;
+        animatedSurface = new android.graphics.drawable.GradientDrawable();
+        animatedSurface.setCornerRadius(AndroidUtilities.dp(16));
+        animatedSurface.setColor(oldSurface);
+        setBackground(animatedSurface);
+        setSelected(checked);
+        colorAnimator = android.animation.ValueAnimator.ofFloat(0f,1f);
+        colorAnimator.setDuration(220L);
+        colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        colorAnimator.addUpdateListener(anim -> {
+            float t = (Float) anim.getAnimatedValue();
+            animatedSurface.setColor(androidx.core.graphics.ColorUtils.blendARGB(oldSurface,targetSurface,t));
+            setTextColor(androidx.core.graphics.ColorUtils.blendARGB(oldText,targetText,t));
+            indicatorProgress = oldIndicator + (targetIndicator-oldIndicator)*t;
+            invalidate();
+        });
+        colorAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (colorAnimator != animation) return;
+                colorAnimator = null; animatedSurface = null;
+                indicatorProgress = checked ? 1f : 0f;
+                updateColors();
+            }
+        });
+        colorAnimator.start();
     }
 
     public boolean isChecked() { return checked; }
 
-    @Override public void updateColors() {
-        int normal = Theme.getColor(checked ? Theme.key_featuredStickers_addButton
+    private int surface(boolean state) {
+        int normal = Theme.getColor(state ? Theme.key_featuredStickers_addButton
                 : Theme.key_windowBackgroundWhite, provider);
-        if (!checked && normal == Theme.getColor(Theme.key_dialogBackground, provider)) {
+        if (!state && normal == Theme.getColor(Theme.key_dialogBackground, provider)) {
             normal = Theme.getColor(Theme.key_windowBackgroundGray, provider);
         }
+        return normal;
+    }
+
+    @Override public void updateColors() {
+        int normal = surface(checked);
         int pressed = Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
                 : Theme.key_listSelector, provider);
         setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_buttonText

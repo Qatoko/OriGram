@@ -109,7 +109,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 FrameLayout previewCard = new FrameLayout(context) {
                     @Override protected void dispatchDraw(Canvas canvas) {
                         super.dispatchDraw(canvas);
-                        OriGramSnowEngine.drawSurfaceCap(canvas, this, 0, 0, getWidth(), getHeight(), dp(16), 1f);
+                        if (getChildCount() > 0 && getChildAt(0) instanceof ThemePreviewMessagesCell) {
+                            org.telegram.ui.Components.OriGramStaticWeatherPreview.draw(canvas, this,
+                                    (ThemePreviewMessagesCell) getChildAt(0));
+                        }
                     }
                 };
                 GradientDrawable background = new GradientDrawable();
@@ -248,6 +251,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             listView.requestLayout();
         }
         effectsListState = null;
+        if (listView != null) {
+            for (int i = 0; i < listView.getChildCount(); i++) {
+                View row = listView.getChildAt(i);
+                if (row instanceof ViewGroup) {
+                    ViewGroup group = (ViewGroup) row;
+                    for (int j = 0; j < group.getChildCount(); j++) group.getChildAt(j).invalidate();
+                }
+            }
+        }
     }
 
     private RectF effectsPreviewBounds() {
@@ -477,9 +489,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 final int kind = i;
                 tabs[i] = weatherButton(context, i, () -> {
                     if (current == kind) {
-                        if (resetMode) resetSetting(kind, primaryKey(kind));
-                        else togglePrimary(kind);
-                        rebuildCurrent();
+                        if (resetMode) {
+                            resetSetting(kind, primaryKey(kind));
+                            rebuildCurrent();
+                        } else {
+                            togglePrimary(kind);
+                            syncPrimaryButton();
+                            refreshTabs();
+                        }
                     } else switchEffect(kind);
                 });
                 tabBackgrounds[i] = new GradientDrawable();
@@ -608,8 +625,17 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             listening = true;
         }
 
+        private void syncPrimaryButton() {
+            if (current < 0 || current >= COMMON || scroll.getChildCount() == 0) return;
+            View button = scroll.getChildAt(0).findViewWithTag(primaryKey(current));
+            if (button instanceof OriGramToggleButton) {
+                ((OriGramToggleButton) button).setChecked(effectEnabled(current));
+            }
+        }
+
         void refreshTabs() {
             if (disposed) return;
+            syncPrimaryButton();
             boolean commonSelected = current == COMMON;
             if (commonButton.getBackground() == null || commonButton.isSelected() != commonSelected) {
                 commonButton.setSelected(commonSelected);
@@ -624,9 +650,29 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 View dot = tab.getChildAt(2);
                 if (dot.getBackground() != null && tab.isSelected() == selected && activeStates[i] == active) continue;
                 changed = true;
+                boolean animate = dot.getBackground() != null && activeStates[i] != active;
                 activeStates[i] = active;
                 tab.setSelected(selected);
-                dot.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+                if (animate) {
+                    tab.animate().cancel();
+                    tab.setScaleX(.92f); tab.setScaleY(.92f);
+                    tab.animate().scaleX(1f).scaleY(1f).setDuration(220)
+                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    dot.animate().cancel();
+                    if (active) {
+                        dot.setVisibility(View.VISIBLE);
+                        dot.setAlpha(0f); dot.setScaleX(.5f); dot.setScaleY(.5f);
+                        dot.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+                    } else {
+                        final int index = i;
+                        dot.animate().alpha(0f).scaleX(.5f).scaleY(.5f).setDuration(150)
+                                .withEndAction(() -> { if (!activeStates[index]) dot.setVisibility(View.INVISIBLE); }).start();
+                    }
+                } else {
+                    dot.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+                    dot.setAlpha(active ? 1f : 0f);
+                    dot.setScaleX(1f); dot.setScaleY(1f);
+                }
                 if (dot.getBackground() == null) dot.setBackground(new GradientDrawable());
                 ((GradientDrawable) dot.getBackground()).setCornerRadius(dp(3));
             }

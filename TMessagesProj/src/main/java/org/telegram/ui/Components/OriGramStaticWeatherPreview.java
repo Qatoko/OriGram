@@ -1,0 +1,115 @@
+package org.telegram.ui.Components;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.LinearGradient;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.view.View;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
+
+/** A deterministic illustration of enabled weather; never advances the live simulation. */
+public final class OriGramStaticWeatherPreview {
+    private static final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Path path = new Path(), messages = new Path(), media = new Path();
+    private static final RectF rect = new RectF();
+    private static final float[] edge = new float[5];
+    private static final RadialGradient glow = new RadialGradient(0f,0f,1f,
+            new int[]{0xfffffac2,0x88c8ff66,0x00a9e65a},new float[]{0f,.3f,1f},Shader.TileMode.CLAMP);
+    private static float dp(float v) { return AndroidUtilities.dpf2(v); }
+    private static float rand(int i,int seed) {
+        int n=(i+1)*0x45d9f3b+seed*0x119de1f3; n=(n^(n>>>16))*0x45d9f3b;
+        return (n & 0x7fffffff)/2147483647f;
+    }
+    private static void color(int c) { p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(c); }
+    private static void line(Canvas c,float x,float y,float a,float b,float width,int ink) {
+        color(ink); p.setStrokeWidth(dp(width)); p.setStrokeCap(Paint.Cap.ROUND); c.drawLine(x,y,a,b,p);
+    }
+    private static void clip(Canvas c,int effect) {
+        if (!OriGramSnowEngine.overMessages(effect) && !messages.isEmpty()) c.clipPath(messages,android.graphics.Region.Op.DIFFERENCE);
+        if (!OriGramSnowEngine.overMedia(effect) && !media.isEmpty()) c.clipPath(media,android.graphics.Region.Op.DIFFERENCE);
+    }
+    private static void cap(Canvas c,float left,float right,float top) {
+        float width=right-left;
+        if(width<dp(8)) return;
+        color(0xffe6f4ff);
+        path.rewind(); path.moveTo(left,top); 
+        for(int i=1;i<=12;i++) {
+            float x=left+width*i/12f;
+            float y=top-dp(2f+3f*rand(i,7))*(float)Math.sin(Math.PI*i/12f);
+            path.lineTo(x,y);
+        }
+        path.lineTo(right,top+dp(1));path.lineTo(left,top+dp(1));path.close();c.drawPath(path,p);
+    }
+    public static void draw(Canvas c,View host,ThemePreviewMessagesCell chat) {
+        float w=host.getWidth(),h=host.getHeight();if(w<=0||h<=0)return;
+        messages.rewind();media.rewind();
+        for(ChatMessageCell cell:chat.getCells()) {
+            if(cell==null||cell.getMessageObject()==null)continue;
+            float x=chat.getX()+cell.getX(), y=chat.getY()+cell.getY()+cell.getPaddingTop();
+            if(OriGramSnowEngine.messagesEnabled()&&!cell.isPinnedTop()&&cell.getOriGramSnowTopEdge(edge)) {
+                cap(c,x+edge[0],x+edge[2],y+edge[1]);
+            }
+            if(cell.getMessageObject().type==org.telegram.messenger.MessageObject.TYPE_PHOTO) {
+                org.telegram.messenger.ImageReceiver im=cell.getPhotoImage();
+                if(im!=null&&im.getImageWidth()>0){
+                    rect.set(x+im.getImageX(),y+im.getImageY(),x+im.getImageX()+im.getImageWidth(),y+im.getImageY()+im.getImageHeight());
+                    media.addRoundRect(rect,dp(9),dp(9),Path.Direction.CW);
+                }
+            } else {
+                rect.set(x+cell.getBackgroundDrawableLeft(),y+cell.getBackgroundDrawableTop(),x+cell.getBackgroundDrawableRight(),y+cell.getBackgroundDrawableBottom());
+                if(!rect.isEmpty())messages.addRoundRect(rect,dp(9),dp(9),Path.Direction.CW);
+            }
+        }
+        if(OriGramSnowEngine.capsEnabled())cap(c,dp(6),w-dp(6),dp(4));
+        if(OriGramSnowEngine.fallEnabled()){
+            int save=c.save();clip(c,OriGramSnowEngine.SNOW);
+            int type=OriGramSnowEngine.getParticleType(), count=Math.min(100,Math.max(8,OriGramSnowEngine.getIntensity()/3));
+            for(int i=0;i<count;i++){
+                float x=rand(i,1)*w,y=rand(i,2)*h,r=dp(1f+rand(i,3)*1.3f);
+                if(type==2){int s=c.save();c.translate(x,y);c.scale(r*4,r*4);color(0xffffffff);p.setShader(glow);c.drawCircle(0,0,1,p);p.setShader(null);c.restoreToCount(s);}
+                else if(type==1){for(int k=0;k<6;k++){double a=k*Math.PI/3;float dx=(float)Math.cos(a)*r*2.7f,dy=(float)Math.sin(a)*r*2.7f;line(c,x,y,x+dx,y+dy,.65f,0xddebfaff);line(c,x+dx*.6f,y+dy*.6f,x+dx*.85f-dy*.27f,y+dy*.85f+dx*.27f,.55f,0xddebfaff);line(c,x+dx*.6f,y+dy*.6f,x+dx*.85f+dy*.27f,y+dy*.85f-dx*.27f,.55f,0xddebfaff);}}
+                else{color(0xcceaf6ff);c.drawCircle(x,y,r,p);}
+            }c.restoreToCount(save);
+        }
+        if(OriGramFloodEngine.getOption(0)||OriGramFloodEngine.getWaterPercent()>0){
+            int save=c.save();clip(c,OriGramSnowEngine.RAIN);
+            if(OriGramFloodEngine.getOption(0)) for(int i=0;i<Math.min(70,Math.max(8,OriGramFloodEngine.getRainIntensity()/2));i++){
+                float x=rand(i,4)*w,y=rand(i,5)*h;line(c,x,y,x-dp(2),y+dp(8+rand(i,6)*12),.8f,0xaa9bd9ff);
+            }
+            float level=OriGramFloodEngine.getWaterPercent()/100f;
+            if(level<=0&&OriGramFloodEngine.getOption(0)&&OriGramFloodEngine.getOption(4))level=Math.min(.18f,OriGramFloodEngine.getMaxPercent()/100f);
+            if(level>0){float y=h*(1-level);color(0x6643bada);c.drawRect(0,y,w,h,p);line(c,0,y,w,y,1.3f,0xbb99e5ff);
+                if(OriGramFloodEngine.getOption(7)){float x=w*.73f; color(0xffffd247);c.drawOval(x-dp(12),y-dp(5),x+dp(12),y+dp(8),p);c.drawCircle(x+dp(8),y-dp(7),dp(6),p);color(0xffff9134);c.drawOval(x+dp(11),y-dp(8),x+dp(18),y-dp(4),p);color(0xff332715);c.drawCircle(x+dp(10),y-dp(8),dp(1),p);}
+            }c.restoreToCount(save);
+        }
+        if(OriGramLeafEngine.enabled()){
+            int save=c.save();clip(c,OriGramSnowEngine.LEAVES);
+            int[] colors={0xffd69035,0xffc05838,0xffe8b84c,0xff83a953,0xffeda4bb};
+            for(int i=0;i<18;i++){float x=rand(i,8)*w,y=rand(i,9)*h; if(OriGramLeafEngine.getOption(1)&&i<5)y=h-dp(5+rand(i,10)*7);
+                int s=c.save();c.translate(x,y);c.rotate(rand(i,11)*360);float r=dp(3+rand(i,12)*4);color(colors[i%colors.length]);c.drawOval(-r,-r*1.7f,r,r*1.7f,p);line(c,0,-r*1.4f,0,r*1.8f,.55f,0x88614125);c.restoreToCount(s);}
+            c.restoreToCount(save);
+        }
+        if(OriGramFogEngine.enabled()){
+            int tint=OriGramFogEngine.getStyle()==1?0xb9d7ed:OriGramFogEngine.getStyle()==2?0xead8c2:0xd8dce1;
+            int alpha=Math.min(180,Math.max(0,OriGramFogEngine.getValue(0)*2));
+            color(0xffffffff);p.setShader(new LinearGradient(0,0,0,h,new int[]{tint|(alpha<<24),tint|(alpha/3<<24),tint|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
+        }
+        if(OriGramFrostEngine.enabled()){
+            int alpha=Math.min(210,OriGramFrostEngine.getMaximum()*2);if(alpha>0){
+            color(0xffffffff);p.setShader(new LinearGradient(0,0,w,0,new int[]{0xbedcf0|(alpha<<24),0x0fbaddef,0xbedcf0|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
+            for(int i=0;i<24;i++){float y=rand(i,13)*h,x=i%2==0?0:w,dx=(i%2==0?1:-1)*dp(6+rand(i,14)*22);line(c,x,y,x+dx,y+dp(4),.7f,0xbbe8f8ff);line(c,x+dx*.5f,y+dp(2),x+dx*.8f,y-dp(6),.5f,0x99e8f8ff);}
+            }
+        }
+        if(OriGramStormEngine.enabled()&&OriGramStormEngine.getBrightness()>0){
+            color(0x29071932);c.drawRect(0,0,w,h,p);
+            path.rewind();path.moveTo(w*.68f,0);path.lineTo(w*.52f,h*.23f);path.lineTo(w*.66f,h*.26f);path.lineTo(w*.43f,h*.63f);path.lineTo(w*.51f,h*.65f);path.lineTo(w*.38f,h*.86f);
+            color(0x776ba5ff);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(5));p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);p.setColor(0xffeef8ff);p.setStrokeWidth(dp(1.5f));c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
+        }
+    }
+    private OriGramStaticWeatherPreview(){}
+}
