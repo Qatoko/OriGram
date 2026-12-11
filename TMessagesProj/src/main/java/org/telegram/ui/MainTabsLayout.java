@@ -332,8 +332,15 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         super.dispatchDraw(canvas);
+        org.telegram.ui.Components.OriGramSnowEngine.watch(this);
+        if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
+            final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN - .334f);
+            oriGramSnow.drawCap(canvas, 0, inset, inset, getWidth() - inset, getHeight() - inset,
+                    dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f);
+        }
     }
 
+    private final org.telegram.ui.Components.OriGramSnowEngine oriGramSnow = new org.telegram.ui.Components.OriGramSnowEngine();
 
     final Paint selectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final SpringAnimation scaleX = new SpringAnimation(this, DynamicAnimation.SCALE_X, 1f);

@@ -1147,9 +1147,37 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (!hasMainTabs && communityId == 0) {
                 AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
             }
+            if (origramIndependentHeader()) {
+                org.telegram.ui.Components.OriGramSnowEngine.watch(this);
+                if (!searching && !searchIsShowed && progressToActionMode == 0
+                        && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
+                        && !inPreviewMode && (blurredView == null || blurredView.getVisibility() != View.VISIBLE)) {
+                    final int save = canvas.save();
+                    final float headerBottom = Math.max(0, top + (actionBar == null ? 0 : actionBar.getMeasuredHeight()));
+                    canvas.clipRect(0, headerBottom, getWidth(), getHeight() - navigationBarHeight);
+                    if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
+                        oriGramSnow.drawOnChild(canvas, this, fragmentSearchField, dp(4), dp(20), 0);
+                        oriGramSnow.drawOnChild(canvas, this, filterTabsView, dp(9), dp(16), 1);
+                        oriGramSnow.drawOnChild(canvas, this, floatingButton3, 0, dp(24), 2);
+                        oriGramSnow.drawOnChild(canvas, this, floatingButtonStories, dp(6), dp(18), 3);
+                    }
+                    if (org.telegram.ui.Components.OriGramSnowEngine.fallEnabled() && !isPaused
+                            && !ApplicationLoader.mainInterfacePaused && isShown() && hasWindowFocus()) {
+                        oriGramSnow.drawFall(canvas, getWidth(), getHeight(), headerBottom,
+                                getThemedColor(Theme.key_windowBackgroundWhite));
+                        postInvalidateDelayed(33);
+                    } else {
+                        oriGramSnow.pause();
+                    }
+                    canvas.restoreToCount(save);
+                } else {
+                    oriGramSnow.pause();
+                }
+            }
             wasDrawn = true;
         }
 
+        private final org.telegram.ui.Components.OriGramSnowEngine oriGramSnow = new org.telegram.ui.Components.OriGramSnowEngine();
         private boolean wasPortrait;
 
         @Override

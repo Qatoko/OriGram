@@ -2825,7 +2825,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile logicTile = tile(ogText("behavior"), 5, 0xFFB2A35D, false);
             logicTile.setOnClickListener(v -> openLogic.run());
             CornerButton fun = cornerButton(21, 0xFFD6B66C, ogText("fun"), false, true,
-                () -> showFutureSection(ogText("fun"), ogText("coming_soon")));
+                this::showSnowSettings);
             CornerButton tools = cornerButton(6, 0xFF88A6BA, utilitiesTitle(), false, true,
                 openUtilities);
             addWeighted(row(54), withSides(logicTile, fun, tools, false), 1f, false);
@@ -2980,6 +2980,39 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         // that state to unrelated tiles or shortcuts.
         @Override
         protected void dispatchSetPressed(boolean pressed) {
+        }
+
+        private void showSnowSettings() {
+            final Context context = getContext();
+            final LinearLayout panel = new LinearLayout(context);
+            panel.setOrientation(VERTICAL);
+            panel.setPadding(dp(12), dp(8), dp(12), dp(12));
+            final TextView title = new TextView(context);
+            title.setText(ogText("snow_title"));
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+            title.setTypeface(AndroidUtilities.bold());
+            title.setGravity(Gravity.CENTER);
+            title.setTextSize(20);
+            panel.addView(title, new LinearLayout.LayoutParams(-1, dp(48)));
+            final String[] labels = {"snow_enabled", "snow_fall", "snow_caps"};
+            for (int i = 0; i < labels.length; i++) {
+                final int option = i;
+                final org.telegram.ui.Cells.TextCheckCell cell = new org.telegram.ui.Cells.TextCheckCell(context, 16, true, resourcesProvider);
+                cell.setTextAndCheck(ogText(labels[i]), org.telegram.ui.Components.OriGramSnowEngine.getOption(i), false);
+                cell.setOnClickListener(view -> {
+                    final boolean checked = !org.telegram.ui.Components.OriGramSnowEngine.getOption(option);
+                    org.telegram.ui.Components.OriGramSnowEngine.setOption(option, checked);
+                    cell.setChecked(checked);
+                });
+                panel.addView(cell, new LinearLayout.LayoutParams(-1, dp(52)));
+            }
+            final BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
+            builder.setCustomView(panel);
+            builder.setApplyTopPadding(false);
+            builder.setApplyBottomPadding(true);
+            final BottomSheet sheet = builder.create();
+            sheet.setOriGramDragHandle(true);
+            sheet.show();
         }
 
         private void showFutureSection(String title, String message) {

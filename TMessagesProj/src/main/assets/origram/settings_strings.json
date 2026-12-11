@@ -1,5 +1,9 @@
 {
   "en": {
+    "snow_title": "New Year mood",
+    "snow_enabled": "Winter mode",
+    "snow_fall": "Snowfall in chats",
+    "snow_caps": "Snow on buttons",
     "section_interface": "Interface & content",
     "interface": "Interface",
     "navigation": "Navigation",
@@ -42,6 +46,10 @@
     "auto_theme_local_time": "By sunrise and sunset"
   },
   "ru": {
+    "snow_title": "Новогоднее настроение",
+    "snow_enabled": "Зимний режим",
+    "snow_fall": "Снегопад в списке чатов",
+    "snow_caps": "Снег на кнопках",
     "section_interface": "Интерфейс и контент",
     "interface": "Интерфейс",
     "navigation": "Навигация",
