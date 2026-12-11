@@ -5552,7 +5552,7 @@ public class NotificationsController extends BaseController implements Notificat
 
                     if (!DialogObject.isEncryptedDialog(dialogId)) {
                         boolean setPhoto = false;
-                        // Group consecutive, visible photos from one sender into one native attachment.
+                        // Group consecutive, visible photos and videos from one sender into one native attachment.
                         if (oriCollageRemaining > 0) {
                             oriCollageRemaining--;
                             setPhoto = true;
@@ -5561,12 +5561,12 @@ public class NotificationsController extends BaseController implements Notificat
                             }
                         } else if (preview[0] && !waitingForPasscode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                                 && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()
-                                && oriCanCollagePhoto(messageObject)) {
+                                && oriCanCollageMedia(messageObject)) {
                             ArrayList<MessageObject> photos = new ArrayList<>();
                             photos.add(messageObject);
                             for (int photoIndex = a - 1; photoIndex >= 0; photoIndex--) {
                                 MessageObject next = messageObjects.get(photoIndex);
-                                if (!oriCanCollagePhoto(next) || next.getSenderId() != messageObject.getSenderId()
+                                if (!oriCanCollageMedia(next) || next.getSenderId() != messageObject.getSenderId()
                                         || MessageObject.getTopicId(currentAccount, next.messageOwner, getMessagesController().isForum(next)) != topicId) {
                                     break;
                                 }
@@ -5577,7 +5577,16 @@ public class NotificationsController extends BaseController implements Notificat
                                 photos.add(next);
                             }
                             if (photos.size() > 1) {
-                                String photoCount = LocaleController.formatPluralString("Photos", photos.size());
+                                int videoCount = 0;
+                                for (MessageObject item : photos) {
+                                    if (item.isVideo()) {
+                                        videoCount++;
+                                    }
+                                }
+                                int imageCount = photos.size() - videoCount;
+                                String photoCount = imageCount == 0 ? LocaleController.formatPluralString("Videos", videoCount)
+                                        : videoCount == 0 ? LocaleController.formatPluralString("Photos", imageCount)
+                                        : LocaleController.formatPluralString("Photos", imageCount) + ", " + LocaleController.formatPluralString("Videos", videoCount);
                                 NotificationCompat.MessagingStyle.Message collage = new NotificationCompat.MessagingStyle.Message(
                                         photoCount, ((long) messageObject.messageOwner.date) * 1000L, person);
                                 Uri collageUri = oriNotificationCollage(photos);
@@ -5950,9 +5959,9 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     // Only reuse existing JPEG thumbnails; never download a video for a notification.
-    private boolean oriCanCollagePhoto(MessageObject message) {
-        return message.type == MessageObject.TYPE_PHOTO && !message.isFcmMessage()
-                && !message.isSecretMedia() && !message.hasMediaSpoilers();
+    private boolean oriCanCollageMedia(MessageObject message) {
+        return !message.isFcmMessage() && !message.isSecretMedia() && !message.hasMediaSpoilers()
+                && (message.type == MessageObject.TYPE_PHOTO || message.isVideo() && !message.isRoundVideo());
     }
 
     private void oriWatchNotificationFile(File file) {
@@ -5969,7 +5978,7 @@ public class NotificationsController extends BaseController implements Notificat
     private void oriRequestNotificationPhoto(MessageObject message) {
         boolean video = message.isVideo() && !message.isRoundVideo();
         if (message.isFcmMessage() || message.isSecretMedia() || message.hasMediaSpoilers()
-                || (!video && !oriCanCollagePhoto(message)) || message.photoThumbs == null
+                || !oriCanCollageMedia(message) || message.photoThumbs == null
                 || (video ? message.getDocument() == null : message.getPhoto() == null)) {
             return;
         }
@@ -6153,7 +6162,8 @@ public class NotificationsController extends BaseController implements Notificat
             for (int i = candidateStart; i < photos.size(); i++) {
                 MessageObject photo = photos.get(i);
                 File file = oriCachedNotificationThumbnail(photo);
-                if (file == null) {
+                // Never decode or download the full video for a notification.
+                if (file == null && !photo.isVideo()) {
                     file = getFileLoader().getPathToMessage(photo.messageOwner);
                 }
                 if (file == null || !file.isFile() || file.length() == 0) {
@@ -6212,11 +6222,11 @@ public class NotificationsController extends BaseController implements Notificat
                 layout = new OriNotificationPhotoLayout(w, h, new Rect[]{new Rect(0, 0, w, h)}, 0, Math.min(w, h));
             }
             final int firstVisible = readyBitmaps.size() - count;
-            StringBuilder signature = new StringBuilder("layout6:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
+            StringBuilder signature = new StringBuilder("layout7:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
             for (int i = firstVisible; i < readyBitmaps.size(); i++) {
                 MessageObject photo = readyPhotos.get(i);
                 File file = readyFiles.get(i);
-                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(candidateRatios[i])
+                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(photo.isVideo()).append(':').append(candidateRatios[i])
                         .append(':').append(file.getAbsolutePath()).append(':').append(file.length()).append(':').append(file.lastModified());
             }
             // FileProvider exposes this app-private cache directory, not arbitrary public files.
@@ -6249,6 +6259,10 @@ public class NotificationsController extends BaseController implements Notificat
                     int saved = canvas.save();
                     canvas.clipRect(tile);
                     canvas.drawBitmap(bitmap, null, dest, paint);
+                    if (readyPhotos.get(firstVisible + i).isVideo()) {
+                        float radius = Math.max(3, Math.min(tile.width(), tile.height()) * .105f);
+                        oriDrawNotificationPlayMarker(canvas, paint, tile.exactCenterX(), tile.exactCenterY(), radius);
+                    }
                     canvas.restoreToCount(saved);
                     if (i == 0 && photos.size() > count) {
                         String extra = "+" + (photos.size() - count);
@@ -6315,6 +6329,18 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     // Add a small play marker to the still thumbnail without fetching the video.
+    private static void oriDrawNotificationPlayMarker(Canvas canvas, Paint paint, float cx, float cy, float radius) {
+        paint.setColor(0x99000000);
+        canvas.drawCircle(cx, cy, radius, paint);
+        Path triangle = new Path();
+        triangle.moveTo(cx - radius * .25f, cy - radius * .46f);
+        triangle.lineTo(cx + radius * .47f, cy);
+        triangle.lineTo(cx - radius * .25f, cy + radius * .46f);
+        triangle.close();
+        paint.setColor(Color.WHITE);
+        canvas.drawPath(triangle, paint);
+    }
+
     private File oriNotificationVideoPoster(MessageObject message, File thumbnail) {
         Bitmap source = null, poster = null;
         File output = null;
@@ -6346,15 +6372,7 @@ public class NotificationsController extends BaseController implements Notificat
                 canvas.drawBitmap(source, 0, 0, paint);
                 float cx = poster.getWidth() / 2f, cy = poster.getHeight() / 2f;
                 float radius = Math.max(3, Math.min(poster.getWidth(), poster.getHeight()) * .105f);
-                paint.setColor(0x99000000);
-                canvas.drawCircle(cx, cy, radius, paint);
-                Path triangle = new Path();
-                triangle.moveTo(cx - radius * .25f, cy - radius * .46f);
-                triangle.lineTo(cx + radius * .47f, cy);
-                triangle.lineTo(cx - radius * .25f, cy + radius * .46f);
-                triangle.close();
-                paint.setColor(Color.WHITE);
-                canvas.drawPath(triangle, paint);
+                oriDrawNotificationPlayMarker(canvas, paint, cx, cy, radius);
                 try (FileOutputStream stream = new FileOutputStream(output)) {
                     if (!poster.compress(Bitmap.CompressFormat.JPEG, 86, stream)) {
                         output.delete();
