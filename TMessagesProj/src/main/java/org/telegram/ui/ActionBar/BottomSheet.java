@@ -284,6 +284,29 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected View nestedScrollChild;
     private boolean disableScroll;
+    @Nullable private View oriGramWeatherPreview;
+    private final Rect oriGramPreviewRect = new Rect();
+    private final int[] oriGramPreviewLocation = new int[2];
+    private final int[] oriGramPreviewHostLocation = new int[2];
+
+    /** A local preview is not part of the window-wide weather simulation. */
+    public void setOriGramWeatherPreview(@Nullable View view) {
+        oriGramWeatherPreview = view;
+        if (container != null) container.invalidate();
+    }
+
+    private boolean previewBounds() {
+        View preview = oriGramWeatherPreview;
+        if (preview == null || !preview.isShown() || !preview.getLocalVisibleRect(oriGramPreviewRect)) return false;
+        preview.getLocationOnScreen(oriGramPreviewLocation);
+        oriGramPreviewRect.offset(oriGramPreviewLocation[0], oriGramPreviewLocation[1]);
+        return !oriGramPreviewRect.isEmpty();
+    }
+
+    private boolean isWeatherPreviewTouch(MotionEvent event) {
+        return !isSimpleMenuShown() && previewBounds()
+                && oriGramPreviewRect.contains((int) event.getRawX(), (int) event.getRawY());
+    }
     private float currentPanTranslationY;
 
     protected int navBarColorKey = Theme.key_windowBackgroundGray;
@@ -527,7 +550,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     if (oriGramOutsideGesture) return true;
                     oriGramBodyCandidate = !oriGramHandleGesture && !disableScroll
                             && currentSheetAnimationType == 0 && !isTouchOutside(event.getX(), event.getY());
-                    if (oriGramBodyCandidate) {
+                    if (oriGramBodyCandidate && isWeatherPreviewTouch(event)) {
+                        oriGramBodyCandidate = false;
+                    } else if (oriGramBodyCandidate) {
                         oriGramBodyScrollTarget = oriGramScrollTargetAt(containerView, event.getRawX(), event.getRawY());
                     }
                 } else if (oriGramOutsideGesture) {
@@ -1650,18 +1675,33 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     }
                 }
                 boolean media = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().hasOpaqueWeatherOverlay();
+                int previewSave = canvas.save();
+                if (previewBounds()) {
+                    getLocationOnScreen(oriGramPreviewHostLocation);
+                    oriGramPreviewRect.offset(-oriGramPreviewHostLocation[0], -oriGramPreviewHostLocation[1]);
+                    if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutRect(oriGramPreviewRect);
+                    else canvas.clipRect(oriGramPreviewRect, android.graphics.Region.Op.DIFFERENCE);
+                }
                 org.telegram.ui.Components.OriGramSnowEngine.drawSheetWeather(canvas, this,
                         attachedFragment == null && !media && containerView != null && containerView.getVisibility() == View.VISIBLE
                                 && containerView.getY() < getHeight() && containerView.getY() + containerView.getHeight() > 0,
                         containerView, backgroundPaddingLeft, backgroundPaddingTop);
+                canvas.restoreToCount(previewSave);
             }
 
+            private boolean localWeatherGesture;
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
-                if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
-                org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
-                org.telegram.ui.Components.OriGramSnowEngine.onObjectTouch(this, event);
-                return super.dispatchTouchEvent(event);
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) localWeatherGesture = isWeatherPreviewTouch(event);
+                if (!localWeatherGesture) {
+                    if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
+                    org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
+                    org.telegram.ui.Components.OriGramSnowEngine.onObjectTouch(this, event);
+                }
+                boolean handled = super.dispatchTouchEvent(event);
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) localWeatherGesture = false;
+                return handled;
             }
 
             @Override

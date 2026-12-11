@@ -38,6 +38,7 @@ import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
 import org.telegram.ui.Components.OriGramWeatherAudio;
+import org.telegram.ui.Components.OriGramWeatherPreview;
 import org.telegram.ui.Components.RecyclerListView;
 
 /** One weather settings sheet in Fun, with independent tabs for each effect. */
@@ -47,6 +48,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private int selectedEffect;
     private static final int COMMON = 6;
     private final int[] effectScrollY = new int[COMMON + 1];
+    private final boolean[] previewExpanded = new boolean[COMMON];
     private static final String[] EFFECT_LABELS = {"weather_snow", "weather_rain", "weather_storm", "weather_frost", "weather_leaves", "weather_fog"};
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media", "snow_regrow_caps"};
     private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_rubber_duck", "flood_refraction", "weather_over_media"};
@@ -373,6 +375,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (kind != COMMON) selectedEffect = kind;
             rainRefresh = null;
             scroll.scrollTo(0, 0);
+            sheet.setOriGramWeatherPreview(null);
             scroll.removeAllViews();
             LinearLayout content = new LinearLayout(getContext());
             content.setOrientation(VERTICAL);
@@ -387,6 +390,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 case 5: buildFogPanel(getContext(), content); break;
                 case COMMON: buildCommonPanel(getContext(), content); break;
             }
+            if (kind != COMMON) addEffectPreview(content, kind);
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             refreshTabs();
             final int savedY = effectScrollY[kind];
@@ -409,8 +413,43 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
         }
 
+        private void addEffectPreview(LinearLayout content, int kind) {
+            Context context = content.getContext();
+            LinearLayout block = new LinearLayout(context);
+            block.setOrientation(VERTICAL);
+            LinearLayout.LayoutParams blockParams = new LinearLayout.LayoutParams(-1, -2);
+            blockParams.bottomMargin = dp(6);
+            // Keep the main effect toggle (and the storm/frost safety hint) first.
+            int index = kind == 2 || kind == 3 ? 2 : 1;
+            content.addView(block, Math.min(index, content.getChildCount()), blockParams);
+            TextView button = centered(context, "", 14, true, Theme.key_windowBackgroundWhiteBlackText);
+            button.setBackground(effectButtonBackground(false));
+            button.setClickable(true);
+            button.setFocusable(true);
+            block.addView(button, new LinearLayout.LayoutParams(-1, dp(40)));
+            OriGramWeatherPreview preview = new OriGramWeatherPreview(context, getResourceProvider(), kind,
+                    text("effects_preview"), text("effects_preview_hint"), text("effects_preview_lightning"));
+            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(154));
+            previewParams.topMargin = dp(6);
+            block.addView(preview, previewParams);
+            Runnable update = () -> {
+                boolean expanded = previewExpanded[kind];
+                button.setText(text("effects_preview") + (expanded ? "  \u2303" : "  \u2304"));
+                button.setContentDescription(text("effects_preview"));
+                preview.setVisibility(expanded ? View.VISIBLE : View.GONE);
+                sheet.setOriGramWeatherPreview(expanded ? preview : null);
+                if (expanded) preview.invalidate();
+            };
+            button.setOnClickListener(v -> {
+                previewExpanded[kind] = !previewExpanded[kind];
+                update.run();
+            });
+            update.run();
+        }
+
         void dispose() {
             if (disposed) return;
+            if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);
