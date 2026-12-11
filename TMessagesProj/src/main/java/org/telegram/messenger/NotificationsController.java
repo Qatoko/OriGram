@@ -6144,24 +6144,59 @@ public class NotificationsController extends BaseController implements Notificat
     private Uri oriNotificationCollage(ArrayList<MessageObject> photos) {
         Bitmap collage = null;
         File output = null;
+        ArrayList<Bitmap> readyBitmaps = new ArrayList<>();
         try {
             final int maxVisible = Math.min(6, photos.size());
             final int candidateStart = photos.size() - maxVisible;
-            File[] candidateFiles = new File[maxVisible];
-            float[] candidateRatios = new float[maxVisible];
-            for (int i = 0; i < maxVisible; i++) {
-                MessageObject photo = photos.get(candidateStart + i);
+            ArrayList<MessageObject> readyPhotos = new ArrayList<>();
+            ArrayList<File> readyFiles = new ArrayList<>();
+            for (int i = candidateStart; i < photos.size(); i++) {
+                MessageObject photo = photos.get(i);
                 File file = oriCachedNotificationThumbnail(photo);
                 if (file == null) {
                     file = getFileLoader().getPathToMessage(photo.messageOwner);
                 }
-                candidateFiles[i] = file;
-                candidateRatios[i] = oriNotificationPhotoRatio(file != null && file.isFile() && file.length() > 0 ? file : null, photo);
+                if (file == null || !file.isFile() || file.length() == 0) {
+                    oriWatchNotificationFile(file);
+                    oriRequestNotificationPhoto(photo);
+                    continue;
+                }
+                Bitmap bitmap = null;
+                try {
+                    BitmapFactory.Options options = new BitmapFactory.Options();
+                    options.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                    if (options.outWidth > 0 && options.outHeight > 0) {
+                        options.inSampleSize = 1;
+                        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 800) {
+                            options.inSampleSize *= 2;
+                        }
+                        options.inJustDecodeBounds = false;
+                        bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                    }
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                if (bitmap == null) {
+                    oriRequestNotificationPhoto(photo);
+                    continue;
+                }
+                readyBitmaps.add(bitmap);
+                readyPhotos.add(photo);
+                readyFiles.add(file);
             }
-            int count = maxVisible;
+            if (readyBitmaps.isEmpty()) {
+                return null;
+            }
+            int count = readyBitmaps.size();
+            float[] candidateRatios = new float[count];
+            for (int i = 0; i < count; i++) {
+                Bitmap bitmap = readyBitmaps.get(i);
+                candidateRatios[i] = Math.max(.25f, Math.min(4f, bitmap.getWidth() / (float) bitmap.getHeight()));
+            }
             OriNotificationPhotoLayout layout = null;
             while (count >= 2) {
-                float[] visibleRatios = java.util.Arrays.copyOfRange(candidateRatios, maxVisible - count, maxVisible);
+                float[] visibleRatios = java.util.Arrays.copyOfRange(candidateRatios, readyBitmaps.size() - count, readyBitmaps.size());
                 layout = oriChooseNotificationPhotoLayout(visibleRatios, count > 2);
                 if (layout != null) {
                     break;
@@ -6169,30 +6204,20 @@ public class NotificationsController extends BaseController implements Notificat
                 count--;
             }
             if (layout == null) {
-                return null;
+                count = 1;
+                Bitmap bitmap = readyBitmaps.get(readyBitmaps.size() - 1);
+                float scale = Math.min(640f / bitmap.getWidth(), 540f / bitmap.getHeight());
+                int w = Math.max(1, Math.round(bitmap.getWidth() * scale));
+                int h = Math.max(1, Math.round(bitmap.getHeight() * scale));
+                layout = new OriNotificationPhotoLayout(w, h, new Rect[]{new Rect(0, 0, w, h)}, 0, Math.min(w, h));
             }
-            final int firstVisible = photos.size() - count;
-            File[] files = new File[count];
-            StringBuilder signature = new StringBuilder("layout5:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
-            boolean hasImage = false;
-            for (int i = 0; i < count; i++) {
-                // Keep the newest photos and preserve their chronological order.
-                MessageObject photo = photos.get(firstVisible + i);
-                File file = candidateFiles[maxVisible - count + i];
-                if (file == null || !file.isFile() || file.length() == 0) {
-                    oriWatchNotificationFile(file);
-                    oriRequestNotificationPhoto(photo);
-                    file = null;
-                }
-                files[i] = file;
-                hasImage |= file != null;
-                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(candidateRatios[maxVisible - count + i]);
-                if (file != null) {
-                    signature.append(':').append(file.getAbsolutePath()).append(':').append(file.length()).append(':').append(file.lastModified());
-                }
-            }
-            if (!hasImage) {
-                return null;
+            final int firstVisible = readyBitmaps.size() - count;
+            StringBuilder signature = new StringBuilder("layout6:").append(currentAccount).append(':').append(photos.size()).append(':').append(count);
+            for (int i = firstVisible; i < readyBitmaps.size(); i++) {
+                MessageObject photo = readyPhotos.get(i);
+                File file = readyFiles.get(i);
+                signature.append(':').append(photo.getDialogId()).append(':').append(photo.getId()).append(':').append(candidateRatios[i])
+                        .append(':').append(file.getAbsolutePath()).append(':').append(file.length()).append(':').append(file.lastModified());
             }
             // FileProvider exposes this app-private cache directory, not arbitrary public files.
             File dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "cache/ori_notification_collages");
@@ -6206,54 +6231,25 @@ public class NotificationsController extends BaseController implements Notificat
                 Canvas canvas = new Canvas(collage);
                 canvas.drawColor(0xff66696d);
                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                boolean drawn = false;
                 for (int i = 0; i < count; i++) {
                     Rect tile = layout.tiles[i];
                     int right = tile.right, bottom = tile.bottom;
                     paint.setColor(0xff3c4043);
                     canvas.drawRect(tile, paint);
-                    Bitmap bitmap = null;
-                    try {
-                        File file = files[i];
-                        if (file != null) {
-                            BitmapFactory.Options options = new BitmapFactory.Options();
-                            options.inJustDecodeBounds = true;
-                            BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-                            options.inSampleSize = 1;
-                            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 800) {
-                                options.inSampleSize *= 2;
-                            }
-                            options.inJustDecodeBounds = false;
-                            bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-                        }
-                        if (bitmap != null) {
-                            // Fit rather than crop so memes and screenshots keep all their text.
-                            float scale = Math.min(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
-                            float fillScale = Math.max(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
-                            // Remove thin letterboxing without cutting off meaningful content.
-                            // Center-crop only when the total lost dimension is about 5% or less.
-                            if (fillScale / scale <= 1.05f) {
-                                scale = fillScale;
-                            }
-                            float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
-                            android.graphics.RectF dest = new android.graphics.RectF(tile.exactCenterX() - w / 2, tile.exactCenterY() - h / 2,
-                                    tile.exactCenterX() + w / 2, tile.exactCenterY() + h / 2);
-                            int saved = canvas.save();
-                            canvas.clipRect(tile);
-                            canvas.drawBitmap(bitmap, null, dest, paint);
-                            canvas.restoreToCount(saved);
-                            drawn = true;
-                        } else {
-                            paint.setColor(0xffaeb3b7);
-                            paint.setTextSize(34);
-                            paint.setTextAlign(Paint.Align.CENTER);
-                            canvas.drawText("…", tile.exactCenterX(), tile.exactCenterY() + 10, paint);
-                        }
-                    } finally {
-                        if (bitmap != null) {
-                            bitmap.recycle();
-                        }
+                    Bitmap bitmap = readyBitmaps.get(firstVisible + i);
+                    // Preserve the image unless only a thin letterbox would remain.
+                    float scale = Math.min(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
+                    float fillScale = Math.max(tile.width() / (float) bitmap.getWidth(), tile.height() / (float) bitmap.getHeight());
+                    if (fillScale / scale <= 1.05f) {
+                        scale = fillScale;
                     }
+                    float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
+                    android.graphics.RectF dest = new android.graphics.RectF(tile.exactCenterX() - w / 2, tile.exactCenterY() - h / 2,
+                            tile.exactCenterX() + w / 2, tile.exactCenterY() + h / 2);
+                    int saved = canvas.save();
+                    canvas.clipRect(tile);
+                    canvas.drawBitmap(bitmap, null, dest, paint);
+                    canvas.restoreToCount(saved);
                     if (i == 0 && photos.size() > count) {
                         String extra = "+" + (photos.size() - count);
                         float inset = Math.min(8, Math.min(tile.width(), tile.height()) * .08f);
@@ -6269,9 +6265,6 @@ public class NotificationsController extends BaseController implements Notificat
                         paint.setTextAlign(Paint.Align.CENTER);
                         canvas.drawText(extra, badge.centerX(), badge.centerY() - (paint.ascent() + paint.descent()) / 2, paint);
                     }
-                }
-                if (!drawn) {
-                    return null;
                 }
                 try (FileOutputStream stream = new FileOutputStream(output)) {
                     if (!collage.compress(Bitmap.CompressFormat.JPEG, 86, stream)) {
@@ -6296,6 +6289,9 @@ public class NotificationsController extends BaseController implements Notificat
         } finally {
             if (collage != null) {
                 collage.recycle();
+            }
+            for (Bitmap bitmap : readyBitmaps) {
+                bitmap.recycle();
             }
         }
     }
