@@ -433,7 +433,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static boolean snowInWater(View host, float x, float y) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host)) return false;
-        host.getLocationOnScreen(e.hostOrigin);
+        OriGramSnowEngine.weatherLocation(host, e.hostOrigin);
         x+=e.hostOrigin[0]; y+=e.hostOrigin[1];
         if(x<0f||x>e.lastW||y<0f||y>e.lastH||frozenAtScreen(x,y))return false;
         return e.projection(x,y)>=e.lastPlane+e.waveOffset(x*e.ny-y*e.nx,e.lastWave);
@@ -444,7 +444,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static boolean leafSurface(View host, float x, float y, float[] out) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host)) return false;
-        host.getLocationOnScreen(e.hostOrigin);
+        OriGramSnowEngine.weatherLocation(host, e.hostOrigin);
         x+=e.hostOrigin[0];
         float localY = y + e.hostOrigin[1];
         float along = x * e.ny - localY * e.nx;
@@ -493,7 +493,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static float stormIntersection(View host, float x0, float y0, float x1, float y1) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host) || e.level >= .999f) return -1f;
-        host.getLocationOnScreen(e.hostOrigin);
+        OriGramSnowEngine.weatherLocation(host, e.hostOrigin);
         x0+=e.hostOrigin[0];x1+=e.hostOrigin[0];y0+=e.hostOrigin[1];y1+=e.hostOrigin[1];
         float previous = e.stormDepth(x0,y0);
         for(int i=1;i<=12;i++){
@@ -522,7 +522,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     static void stormImpact(View host, float x, float y, float strength) {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host) || e.level >= .999f || strength <= 0f) return;
-        host.getLocationOnScreen(e.hostOrigin);
+        OriGramSnowEngine.weatherLocation(host, e.hostOrigin);
         x+=e.hostOrigin[0];
         float localY = y + e.hostOrigin[1];
         float along = x * e.ny - localY * e.nx;
@@ -557,7 +557,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host)) return;
         int save = canvas.save();
-        host.getLocationOnScreen(e.hostOrigin);
+        OriGramSnowEngine.weatherLocation(host, e.hostOrigin);
         canvas.translate(-e.hostOrigin[0],-e.hostOrigin[1]);
         if (e.level < 1f) canvas.clipPath(e.water);
         if (e.frozenCount > 0) canvas.clipPath(e.frozenMask, android.graphics.Region.Op.DIFFERENCE);
@@ -570,7 +570,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (!snowInWater(host, x, y)) return;
         OriGramFloodEngine e = INSTANCE;
         if (e.level < .999f) {
-            host.getLocationOnScreen(e.hostOrigin);
+            OriGramSnowEngine.weatherLocation(host, e.hostOrigin);
             e.addRipple((x+e.hostOrigin[0])*e.ny-(y+e.hostOrigin[1])*e.nx,AndroidUtilities.dpf2(.7f));
         }
         // Snow adds only a tiny amount and obeys the user's accumulation
@@ -624,7 +624,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
 
     static void drawRefractionBehind(View host) {
-        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && (INSTANCE.level > .015f || (options[6] && INSTANCE.glassCount > 0))) OriGramFloodRefraction.applyBehind(host);
+        if (OriGramSnowEngine.allowsWeatherHost(host) && OriGramSnowEngine.allowRainRefraction() && getOption(3) && (INSTANCE.level > .015f || (options[6] && INSTANCE.glassCount > 0))) OriGramFloodRefraction.applyBehind(host);
         else OriGramFloodRefraction.clearForHost(host);
     }
     public static void setOption(int i, boolean value) {
@@ -646,6 +646,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static void pause() { INSTANCE.stop(); }
 
     public static void onOverlayTouch(View host, MotionEvent event) {
+        if (!OriGramSnowEngine.allowsWeatherHost(host)) return;
         OriGramLeafEngine.touch(host, event);
         OriGramFogEngine.touch(host, event);
         if (INSTANCE.surfaceReady) INSTANCE.observeTouch(event);
@@ -741,7 +742,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     public static void onTouch(MotionEvent event) {
-        if (!enabled()) return;
+        if (!enabled() || OriGramSnowEngine.settingsPreviewActive()) return;
         INSTANCE.observeTouch(event);
     }
 
@@ -762,7 +763,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (!surfaceReady || level <= .001f || event.getPointerCount() != 1
                 || SystemClock.uptimeMillis() - lastFrame > 200L) return;
         if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
-        float x = event.getRawX(), y = event.getRawY();
+        View touchHost = waterHost == null ? null : waterHost.get();
+        float x = OriGramSnowEngine.weatherTouchX(touchHost, event), y = OriGramSnowEngine.weatherTouchY(touchHost, event);
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
             if(tapDuck(x,y)){touchActive=false;return;}
@@ -1060,6 +1062,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     public static void draw(Canvas canvas, View host, float top, float bottom) {
+        if (!OriGramSnowEngine.allowsWeatherHost(host)) return;
         if (!enabled()) {
             OriGramWeatherAudio.setWaterDepth(0f);
             OriGramWeatherAudio.waterMotion(0f);
@@ -1162,7 +1165,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         for (int i = 0; i < rippleAge.length; i++) rippleAge[i] += dt;
         final int save = canvas.save();
         canvas.clipRect(0f,top,host.getWidth(),bottom);
-        host.getLocationOnScreen(hostOrigin);
+        OriGramSnowEngine.weatherLocation(host, hostOrigin);
         canvas.translate(-hostOrigin[0],-hostOrigin[1]);
         canvas.clipRect(0f,0f,w,h);
 

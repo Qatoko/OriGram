@@ -93,7 +93,7 @@ public final class OriGramLeafEngine {
         if(host instanceof android.view.View && !host.isShown())return;
         int action=event.getActionMasked();
         if(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_MOVE)return;
-        float x=event.getRawX()-originX,y=event.getRawY()-originY,r=dp(68);
+        float x=OriGramSnowEngine.weatherTouchX(host,event)-originX,y=OriGramSnowEngine.weatherTouchY(host,event)-originY,r=dp(68);
         float touched=0f;
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float dx=l.x-x,dy=l.y-y,dist=(float)Math.sqrt(dx*dx+dy*dy);
@@ -347,7 +347,7 @@ public final class OriGramLeafEngine {
             for(int i=0;i<count;i++){Leaf l=leaves[i];l.x*=sx;l.y*=sy;}
             width=w;height=h;
         }
-        host.getLocationOnScreen(location);
+        OriGramSnowEngine.weatherLocation(host, location);
         initShapes();
         if(advanceSimulation)advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);

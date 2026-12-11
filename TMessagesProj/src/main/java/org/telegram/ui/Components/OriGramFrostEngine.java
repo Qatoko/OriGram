@@ -220,7 +220,7 @@ public final class OriGramFrostEngine {
         } else if (flash <= .001f && litBitmap) {
             fog.setPixels(pixels,0,columns,0,0,columns,rows); litBitmap=false; lastLighting=0L;
         }
-        host.getLocationOnScreen(location);
+        OriGramSnowEngine.weatherLocation(host, location);
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
         canvas.translate(originX - location[0], originY - location[1]);
@@ -334,16 +334,17 @@ public final class OriGramFrostEngine {
     /** Break solid ice immediately at contact; consume the stream only when blocking is enabled.
      * A swipe breaks once at its initial contact, not continuously. */
     public static boolean onTouch(View host, MotionEvent event) {
+        if (!OriGramSnowEngine.allowsWeatherHost(host)) return false;
         int action = event.getActionMasked();
         Gesture g = gestures.get(host);
         if (action == MotionEvent.ACTION_DOWN) {
             gestures.remove(host);
-            if (!enabled() || ice == null || owner == null || owner.get() != host || OriGramSnowEngine.frostMaskedAt(host, event.getRawX(), event.getRawY())) return false;
-            float x = (event.getRawX() - originX) * columns / width;
-            float y = (event.getRawY() - originY) * rows / height;
+            if (!enabled() || ice == null || owner == null || owner.get() != host || OriGramSnowEngine.frostMaskedAt(host, OriGramSnowEngine.weatherTouchX(host, event), OriGramSnowEngine.weatherTouchY(host, event))) return false;
+            float x = (OriGramSnowEngine.weatherTouchX(host, event) - originX) * columns / width;
+            float y = (OriGramSnowEngine.weatherTouchY(host, event) - originY) * rows / height;
             g = new Gesture();
-            g.downX = event.getRawX(); g.downY = event.getRawY(); g.lastTouchTime = event.getEventTime();
-            g.x = x; g.y = y; g.solid = solidAt(host, event.getRawX(), event.getRawY());
+            g.downX = OriGramSnowEngine.weatherTouchX(host, event); g.downY = OriGramSnowEngine.weatherTouchY(host, event); g.lastTouchTime = event.getEventTime();
+            g.x = x; g.y = y; g.solid = solidAt(host, OriGramSnowEngine.weatherTouchX(host, event), OriGramSnowEngine.weatherTouchY(host, event));
             g.blocked = g.solid && getOption(1);
             gestures.put(host, g);
             if (g.solid) { smash(x,y); changed(); }
@@ -353,12 +354,12 @@ public final class OriGramFrostEngine {
         if (g == null) return false;
         boolean blocked = g.blocked;
         if (action == MotionEvent.ACTION_CANCEL) { OriGramWeatherAudio.frostMotion(0f); gestures.remove(host); return blocked; }
-        float dx = event.getRawX() - g.downX, dy = event.getRawY() - g.downY;
+        float dx = OriGramSnowEngine.weatherTouchX(host, event) - g.downX, dy = OriGramSnowEngine.weatherTouchY(host, event) - g.downY;
         float slop = ViewConfiguration.get(host.getContext()).getScaledTouchSlop();
         if (dx * dx + dy * dy > slop * slop || action == MotionEvent.ACTION_POINTER_DOWN) g.moved = true;
         if (enabled() && ice != null && owner != null && owner.get() == host) {
-            float x = (event.getRawX() - originX) * columns / width;
-            float y = (event.getRawY() - originY) * rows / height;
+            float x = (OriGramSnowEngine.weatherTouchX(host, event) - originX) * columns / width;
+            float y = (OriGramSnowEngine.weatherTouchY(host, event) - originY) * rows / height;
             if (action == MotionEvent.ACTION_MOVE && !g.solid && event.getPointerCount() == 1) {
                 float speed = (float)Math.hypot((x-g.x)*width/columns, (y-g.y)*height/rows) * 1000f / Math.max(8L, event.getEventTime()-g.lastTouchTime);
                 float removed = wipe(g.x, g.y, x, y);

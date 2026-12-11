@@ -160,7 +160,7 @@ public final class OriGramSnowEngine {
             return;
         }
         final long now = SystemClock.uptimeMillis();
-        OriGramWeatherMediaFilter.update(now);
+        if (!settingsPreviewActive()) OriGramWeatherMediaFilter.update(now);
         OriGramWeatherAudio.warmActiveEffects(now);
         final long interval = frameRateMode == 0 ? 33333333L : frameRateMode == 1 ? 16666667L : 0L;
         final boolean due = interval == 0 || nextFallFrameNanos == 0
@@ -233,7 +233,7 @@ public final class OriGramSnowEngine {
                 || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
                 || !host.isAttachedToWindow()) return;
         watch(host);
-        if (!capsEnabled() || cameraActive() || alpha <= .01f || avatarInsideCapsule(host)) return;
+        if (!allowsCapOwner(host) || !capsEnabled() || cameraActive() || alpha <= .01f || avatarInsideCapsule(host)) return;
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
             cap = new AvatarCap();
@@ -321,7 +321,7 @@ public final class OriGramSnowEngine {
     }
 
     public static void onContentMove(View host, float dx, float dy) {
-        if ((dx == 0f && dy == 0f) || host == null || !motionEnabled()
+        if ((dx == 0f && dy == 0f) || host == null || !allowsWeatherHost(host) || !motionEnabled()
                 || !host.isAttachedToWindow() || !host.isShown()
                 || host.getWindowVisibility() != View.VISIBLE || !host.hasWindowFocus()) return;
         OriGramLeafEngine.scroll(dx, dy);
@@ -336,7 +336,7 @@ public final class OriGramSnowEngine {
     }
 
     public static void onContentPosition(View host, float x, float y) {
-        if (host == null || !motionEnabled()) return;
+        if (host == null || !allowsWeatherHost(host) || !motionEnabled()) return;
         final long now = SystemClock.uptimeMillis();
         MotionPosition p = positions.get(host);
         if (p == null) {
@@ -586,7 +586,7 @@ public final class OriGramSnowEngine {
         float bestArea = Float.MAX_VALUE;
         for (LocalCap cap : localCaps.keySet()) {
             final View owner = cap.owner == null ? null : cap.owner.get();
-            if (!cap.registered || (cap.post ? !postsEnabled() && !messagesEnabled() : !capsEnabled())
+            if (!allowsCapOwner(owner) || !cap.registered || (cap.post ? !postsEnabled() && !messagesEnabled() : !capsEnabled())
                     || owner == null || !owner.isAttachedToWindow() || !owner.isShown()
                     || owner.getWindowVisibility() != View.VISIBLE || !insideHost(owner, host)
                     || owner.getAlpha() <= .02f || !owner.getLocalVisibleRect(visibleCapOwner)) continue;
@@ -619,7 +619,7 @@ public final class OriGramSnowEngine {
 
     /** The attachment header is a surface, not a clickable child view. */
     public static void shedSurfaceCap(View host) {
-        if (host == null || !capsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused) return;
+        if (host == null || !allowsCapOwner(host) || !capsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused) return;
         OriGramSnowEngine engine = surfaces.get(host);
         if (engine == null || engine.caps[0] == null) return;
         shedLocalCap(engine.caps[0].local, host, SystemClock.uptimeMillis());
@@ -774,7 +774,7 @@ public final class OriGramSnowEngine {
     public static void drawPostCap(Canvas canvas, View host, long seed, float left, float top,
                                    float right, float leftRadius, float rightRadius, float alpha) {
         if (host != null) watch(host);
-        if ((!postsEnabled() && !messagesEnabled()) || cameraActive() || alpha <= .01f || right - left < dp(24)) return;
+        if (!allowsCapOwner(host) || (!postsEnabled() && !messagesEnabled()) || cameraActive() || alpha <= .01f || right - left < dp(24)) return;
         PostCap cap = postCaps.get(seed);
         if (cap == null) {
             cap = new PostCap(seed);
@@ -787,7 +787,7 @@ public final class OriGramSnowEngine {
     /** Round video snow uses the same message/post settings, with a circular rim. */
     public static void drawRoundVideoCap(Canvas canvas, long seed, float left, float top,
                                          float diameter, float alpha) {
-        if ((!postsEnabled() && !messagesEnabled()) || cameraActive() || alpha <= .01f || diameter < dp(24)) return;
+        if (settingsPreviewActive() || (!postsEnabled() && !messagesEnabled()) || cameraActive() || alpha <= .01f || diameter < dp(24)) return;
         PostCap cap = postCaps.get(seed);
         if (cap == null) {
             cap = new PostCap(seed);
@@ -913,14 +913,77 @@ public final class OriGramSnowEngine {
     // All full-window weather fields use one screen-space extent, not the
     // changing measured bounds of a dialog, keyboard or photo transition.
     static void weatherScreenSize(View host, android.graphics.Point out) {
+        if (host == settingsPreviewHost) { out.set(host.getWidth(), host.getHeight()); return; }
         android.view.Display display = host.getDisplay();
         if (display != null) display.getRealSize(out);
         else out.set(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);
         if (out.x <= 0 || out.y <= 0) out.set(Math.max(1, host.getWidth()), Math.max(1, host.getHeight()));
     }
 
+    // One temporary simulation destination while the effects editor is visible.
+    // Saved options are untouched; closing the editor restores normal routing.
+    private static View settingsPreviewHost, settingsPreviewPanel;
+
+    public static boolean settingsPreviewActive() { return settingsPreviewHost != null; }
+
+    public static void beginSettingsPreview(View host) {
+        if (settingsPreviewHost == host) return;
+        settingsPreviewHost = host;
+        settingsPreviewPanel = null;
+        fallHosts.clear();
+        OriGramFloodRefraction.clear();
+        OriGramWeatherMediaFilter.clear();
+        OriGramStormEngine.pause();
+        invalidateWeatherHosts();
+        host.invalidate();
+    }
+
+    public static void setSettingsPreviewPanel(View panel) {
+        if (settingsPreviewHost != null) settingsPreviewPanel = panel;
+    }
+
+    public static void endSettingsPreview(View host) {
+        if (settingsPreviewHost != host) return;
+        releaseWeatherOverlay(host);
+        settingsPreviewHost = settingsPreviewPanel = null;
+        OriGramFloodRefraction.clear();
+        OriGramStormEngine.pause();
+        invalidateWeatherHosts();
+    }
+
+    static boolean allowsWeatherHost(View host) {
+        return settingsPreviewHost == null || host == settingsPreviewHost;
+    }
+
+    private static boolean allowsCapOwner(View owner) {
+        return settingsPreviewHost == null || owner == settingsPreviewPanel
+                || owner != null && insideHost(owner, settingsPreviewHost);
+    }
+
+    static void weatherLocation(View host, int[] out) {
+        if (host == settingsPreviewHost) { out[0] = out[1] = 0; }
+        else host.getLocationOnScreen(out);
+    }
+
+    static float weatherTouchX(View host, android.view.MotionEvent event) {
+        return host != null && host == settingsPreviewHost ? event.getX() : event.getRawX();
+    }
+
+    static float weatherTouchY(View host, android.view.MotionEvent event) {
+        return host != null && host == settingsPreviewHost ? event.getY() : event.getRawY();
+    }
+
+    public static void drawSettingsPreview(Canvas canvas, View host, int background) {
+        if (host != settingsPreviewHost || !canDrawWeather(host, true, 0, host.getHeight())) return;
+        watch(host);
+        registerFallHost(host);
+        drawStormBackground(canvas, host, 0, host.getHeight(), true);
+        if (fallEnabled()) drawSnowLayer(canvas, host, background, 0, host.getHeight(), false);
+        drawOtherWeather(canvas, host, 0, host.getHeight());
+    }
+
     private static boolean canDrawWeather(View host, boolean active, float top, float bottom) {
-        return active && !cameraActive() && !ApplicationLoader.mainInterfacePaused
+        return allowsWeatherHost(host) && active && !cameraActive() && !ApplicationLoader.mainInterfacePaused
                 && host.isShown() && host.getWindowVisibility() == View.VISIBLE && bottom > top;
     }
 
@@ -1018,6 +1081,11 @@ public final class OriGramSnowEngine {
     }
     private static void clipContent(Canvas canvas, View host, int effect) {
         if (!effectEnabled(effect)) return;
+        if (host == settingsPreviewHost) {
+            if (!overMessages(effect)) clipPreviewMask(canvas, messageMasks.get(host));
+            if (!overMedia(effect)) clipPreviewMask(canvas, mediaMasks.get(host));
+            return;
+        }
         if (viewerMediaMasks.containsKey(host)) {
             if (!overMedia(effect)) {
                 Path media = viewerMediaMasks.get(host);
@@ -1031,6 +1099,19 @@ public final class OriGramSnowEngine {
         if (!overMessages(effect)) clipContentMap(canvas, host, messageMasks);
         if (!overMedia(effect)) clipContentMap(canvas, host, mediaMasks);
     }
+    private static void clipPreviewMask(Canvas canvas, Path path) {
+        if (path == null || path.isEmpty()) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(path);
+        else canvas.clipPath(path, android.graphics.Region.Op.DIFFERENCE);
+    }
+
+    private static boolean hitPreviewMask(View host, Path path, float x, float y) {
+        if (path == null || path.isEmpty()) return false;
+        touchClip.set(0, 0, host.getWidth(), host.getHeight());
+        touchMask.setPath(path, touchClip);
+        return touchMask.contains((int)x, (int)y);
+    }
+
     private static boolean hitContentMap(View host, float x, float y, java.util.WeakHashMap<View, Path> masks) {
         for (java.util.Map.Entry<View, Path> entry : masks.entrySet()) {
             if (!mapContentMask(host, entry.getKey(), entry.getValue())) continue;
@@ -1041,6 +1122,10 @@ public final class OriGramSnowEngine {
         return false;
     }
     static boolean frostMaskedAt(View host, float rawX, float rawY) {
+        if (host == settingsPreviewHost) {
+            return (!overMessages(FROST) && hitPreviewMask(host, messageMasks.get(host), rawX, rawY))
+                    || (!overMedia(FROST) && hitPreviewMask(host, mediaMasks.get(host), rawX, rawY));
+        }
         host.getLocationOnScreen(windowOrigin);
         float x = rawX - windowOrigin[0], y = rawY - windowOrigin[1];
         if (viewerMediaMasks.containsKey(host)) {
@@ -1216,7 +1301,7 @@ public final class OriGramSnowEngine {
     public static void drawSurfaceCap(Canvas canvas, View host, View invalidator, float left, float top,
                                       float right, float bottom, float radius, float alpha) {
         watch(invalidator);
-        if (!capsEnabled() || cameraActive() || alpha <= 0f) return;
+        if (!allowsCapOwner(host) || !capsEnabled() || cameraActive() || alpha <= 0f) return;
         OriGramSnowEngine engine = surfaces.get(host);
         if (engine == null) {
             engine = new OriGramSnowEngine();
@@ -1239,7 +1324,7 @@ public final class OriGramSnowEngine {
     public void pause() { lastFrame = 0L; lastFallSerial = -1; if (this == GLOBAL_FALL) resetMotion(); }
 
     public void drawFall(Canvas canvas, int width, int height, float top, int background) {
-        drawFall(canvas, width, height, top, background, null);
+        if (!settingsPreviewActive()) drawFall(canvas, width, height, top, background, null);
     }
 
     private static final int[] snowLightLocation = new int[2];
@@ -1283,7 +1368,7 @@ public final class OriGramSnowEngine {
         final int count = Math.min(limit, Math.max(8, (int) (width * heightRange / (dp(1) * dp(1) * density))));
         final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(background | 0xff000000) > .65;
         boolean flash = weatherHost != null && OriGramStormEngine.flash() > .001f;
-        if (flash) weatherHost.getLocationOnScreen(snowLightLocation);
+        if (flash) weatherLocation(weatherHost, snowLightLocation);
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < count; i++) {
             // Small flakes catch more wind; the larger ones have more inertia.
@@ -1340,7 +1425,7 @@ public final class OriGramSnowEngine {
     }
 
     public void drawOwnedCap(Canvas canvas, int slot, float left, float top, float right, float bottom, float radius, float alpha, View owner, View invalidator) {
-        if (right <= left || bottom <= top || alpha <= 0 || slot < 0 || slot >= caps.length) return;
+        if (!allowsCapOwner(owner) || right <= left || bottom <= top || alpha <= 0 || slot < 0 || slot >= caps.length) return;
         Cap cap = caps[slot];
         if (cap == null) cap = caps[slot] = new Cap(slot);
         cap.update(right - left, bottom - top, radius);
@@ -1412,7 +1497,7 @@ public final class OriGramSnowEngine {
         public void draw(Canvas canvas, View owner, android.graphics.RectF body, float leftRadius,
                          float rightRadius, Path contour, long shapeKey, float alpha) {
             if (owner != null) watch(owner);
-            if (!capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(13)) return;
+            if (!allowsCapOwner(owner) || !capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(13)) return;
             registerLocalCap(local, owner, owner, body.left, body.top, body.right, body.bottom, false);
             final float w = body.width(), h = body.height();
             final float lr = Math.max(0, Math.min(leftRadius, Math.min(w, h) / 2f));

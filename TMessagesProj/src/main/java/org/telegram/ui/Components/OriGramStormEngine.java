@@ -177,7 +177,7 @@ public final class OriGramStormEngine {
         }
         lightX = visibleBolt ? xs[points / 2] : xs[0];
         lightY = visibleBolt ? clamp(ys[points / 2], 0f, 1f) : .08f;
-        host.getLocationOnScreen(strikeLocation);
+        OriGramSnowEngine.weatherLocation(host, strikeLocation);
         OriGramSnowEngine.weatherScreenSize(host, screen);
         sourceScreenX = strikeLocation[0] + lightX * host.getWidth();
         sourceScreenY = strikeLocation[1] + lightY * host.getHeight();
@@ -212,7 +212,7 @@ public final class OriGramStormEngine {
 
     private static void drawLighting(Canvas canvas, View host, float top, float bottom, float light) {
         int w = host.getWidth(), h = host.getHeight();
-        host.getLocationOnScreen(drawLocation);
+        OriGramSnowEngine.weatherLocation(host, drawLocation);
         if (illumination == null || gradientW != w || gradientH != h || gradientX != drawLocation[0] || gradientY != drawLocation[1]) {
             gradientW = w; gradientH = h; gradientX = drawLocation[0]; gradientY = drawLocation[1];
             illumination = new RadialGradient(sourceScreenX-gradientX, sourceScreenY-gradientY, lightRadius * 1.4f,

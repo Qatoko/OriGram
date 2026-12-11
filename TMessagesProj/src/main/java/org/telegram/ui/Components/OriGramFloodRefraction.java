@@ -97,7 +97,7 @@ final class OriGramFloodRefraction {
 
     private static boolean update(View view, long now) {
         try {
-            view.getLocationOnScreen(hostPosition);
+            OriGramSnowEngine.weatherLocation(view, hostPosition);
             Api33.apply(view, normalX, normalY, surfacePlane, surfaceTop, phase,
                     waveHeight, motion, hostPosition[0] - sourcePosition[0],
                     hostPosition[1] - sourcePosition[1], now, lenses, lensCount);

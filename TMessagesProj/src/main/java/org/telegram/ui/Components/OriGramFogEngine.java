@@ -202,7 +202,7 @@ public final class OriGramFogEngine {
         }
         if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
         if (event.getPointerCount() != 1) { touching = false; OriGramWeatherAudio.fogMotion(0f); return; }
-        float x = event.getRawX(), y = event.getRawY();
+        float x = OriGramSnowEngine.weatherTouchX(host, event), y = OriGramSnowEngine.weatherTouchY(host, event);
         if (action == MotionEvent.ACTION_DOWN || !touching) {
             clearAt(x, y, 0f, 0f, 0f); touching = true;
         } else {
@@ -281,7 +281,7 @@ public final class OriGramFogEngine {
         ensureSize(host);
         if (bitmap == null) return;
         render(SystemClock.uptimeMillis());
-        host.getLocationOnScreen(location);
+        OriGramSnowEngine.weatherLocation(host, location);
         dst.set(-location[0], -location[1], screenW - location[0], screenH - location[1]);
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);

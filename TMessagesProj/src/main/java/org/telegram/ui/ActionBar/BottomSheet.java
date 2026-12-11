@@ -1120,6 +1120,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     int pb = t + backgroundPaddingTop - dp(8);
                     preview.layout(pl, pb - ph, pl + pw, pb);
                     syncOriGramPreviewPosition();
+                    org.telegram.ui.Components.OriGramSnowEngine.setSettingsPreviewPanel(containerView);
                 }
             }
 
