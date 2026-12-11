@@ -1325,7 +1325,8 @@ public abstract class AttachSheetDialog extends Dialog {
                 canvas.drawRect(0, getMeasuredHeight() - getSafeInsetBottom(), getMeasuredWidth(), getMeasuredHeight(), backgroundPaint);
             }
             boolean media = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().hasWeatherOverlay();
-            OriGramSnowEngine.drawSheetWeather(canvas, this, !media && weatherOverlayActive());
+            OriGramSnowEngine.drawSheetWeather(canvas, this, !media && weatherOverlayActive(),
+                    containerView, backgroundPaddingLeft, Math.max(backgroundPaddingTop, Math.round(getSheetVisibleTop())));
         }
 
         @Override
