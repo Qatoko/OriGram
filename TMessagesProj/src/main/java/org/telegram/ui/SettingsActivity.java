@@ -3084,10 +3084,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             // The rounded capsule clips its own contents. Paint its snow from
             // the enclosing mosaic so the upper half can extend into the gap.
             org.telegram.ui.Components.OriGramSnowEngine.watch(this);
-            if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) return;
             for (int i = 0; i < snowCapsules.size(); i++) {
                 final FrameLayout group = snowCapsules.get(i);
                 if (!group.isShown() || group.getWidth() <= 0 || group.getHeight() <= 0) continue;
+                org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(group, group,
+                        0, 0, group.getWidth(), group.getHeight(), dp(19), dp(19), null);
+                if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) continue;
                 snowBounds.set(0, 0, group.getWidth(), group.getHeight());
                 offsetDescendantRectToMyCoords(group, snowBounds);
                 org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, group,

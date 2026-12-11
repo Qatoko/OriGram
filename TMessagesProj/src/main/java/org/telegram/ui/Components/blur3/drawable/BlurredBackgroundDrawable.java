@@ -101,6 +101,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     private org.telegram.ui.Components.OriGramSnowEngine.ContourCap snowCap;
 
     public BlurredBackgroundDrawable setSnowOwner(View owner) {
+        org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);
         snowOwner = owner == null ? null : new WeakReference<>(owner);
         return this;
     }
@@ -1013,15 +1014,23 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             org.telegram.ui.Components.OriGramSnowEngine.watch(snowView);
             final RectF body = boundProps.body;
             // Do not decorate full-screen backgrounds, rectangular fades, or keyboard glass.
-            if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()
-                    && body.height() <= dp(112) && body.width() >= dp(18)
+            if (getAlpha() > 5 && body.height() <= dp(112) && body.width() >= dp(18)
                     && boundProps.radii[0] >= dp(7) && boundProps.radii[2] >= dp(7)
                     && (boundProps.topBumpCount > 0 || !boundProps.hasArrow())) {
-                if (snowCap == null) snowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
-                snowCap.draw(canvas, snowView, body, boundProps.radii[0], boundProps.radii[2],
-                        boundProps.topBumpCount > 0 ? boundProps.path : null,
-                        boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
+                org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(this, snowView,
+                        body.left, body.top, body.right, body.bottom, boundProps.radii[0], boundProps.radii[2],
+                        boundProps.topBumpCount > 0 ? boundProps.path : null);
+                if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
+                    if (snowCap == null) snowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
+                    snowCap.draw(canvas, snowView, body, boundProps.radii[0], boundProps.radii[2],
+                            boundProps.topBumpCount > 0 ? boundProps.path : null,
+                            boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
+                }
+            } else {
+                org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);
             }
+        } else {
+            org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);
         }
     }
 

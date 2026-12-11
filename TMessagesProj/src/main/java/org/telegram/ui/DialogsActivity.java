@@ -1161,13 +1161,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     final int save = canvas.save();
                     final float headerBottom = Math.max(0, top + (actionBar == null ? 0 : actionBar.getMeasuredHeight()));
                     canvas.clipRect(0, headerBottom, getWidth(), getHeight() - navigationBarHeight);
-                    if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
-                        oriGramSnow.drawOnChild(canvas, this, fragmentSearchField, dp(4), dp(20), 0);
-                        oriGramSnow.drawOnChild(canvas, this, filterTabsView, dp(9), dp(16), 1);
-                        oriGramSnow.drawOnChild(canvas, this, floatingButton3, 0, dp(24), 2);
-                        oriGramSnow.drawOnChild(canvas, this, floatingButtonStories, dp(6), dp(18), 3);
-                    }
+                    oriGramSnow.drawOnChild(canvas, this, fragmentSearchField, dp(4), dp(20), 0);
+                    oriGramSnow.drawOnChild(canvas, this, filterTabsView, dp(9), dp(16), 1);
+                    oriGramSnow.drawOnChild(canvas, this, floatingButton3, 0, dp(24), 2);
+                    oriGramSnow.drawOnChild(canvas, this, floatingButtonStories, dp(6), dp(18), 3);
                     canvas.restoreToCount(save);
+                } else {
+                    org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(fragmentSearchField);
+                    org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(filterTabsView);
+                    org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(floatingButton3);
+                    org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(floatingButtonStories);
                 }
             }
             wasDrawn = true;

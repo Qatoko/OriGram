@@ -4880,6 +4880,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                     super.draw(canvas);
                     if (!recordingAudioVideo && !isLiveComment && !isFormatMode()) {
                         final float inset = dp(4);
+                        OriGramSnowEngine.registerFallOccluder(this, this, inset, inset,
+                                getWidth() - inset, getHeight() - inset,
+                                (getHeight() - inset * 2) / 2f, (getHeight() - inset * 2) / 2f, null);
                         OriGramSnowEngine.drawSurfaceCap(canvas, this, inset, inset,
                                 getWidth() - inset, getHeight() - inset,
                                 (getHeight() - inset * 2) / 2f, 1f);
@@ -20228,8 +20231,12 @@ public class ChatActivityEnterView extends FrameLayout implements
             // user 11-25: no halo around the send button while Always-AI rewrites (aiFx.drawGlow)
             if (isNewDesignSendButton) {
                 canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
+                OriGramSnowEngine.registerFallOccluder(this, this, backgroundRect.left, backgroundRect.top,
+                        backgroundRect.right, backgroundRect.bottom, dp(RADIUS), dp(RADIUS), null);
                 OriGramSnowEngine.drawSurfaceCap(canvas, this, backgroundRect.left, backgroundRect.top,
                         backgroundRect.right, backgroundRect.bottom, dp(RADIUS), backgroundPaint.getAlpha() / 255f);
+            } else {
+                OriGramSnowEngine.clearFallOccluder(this);
             }
             if (aiFxOn) aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor());
 

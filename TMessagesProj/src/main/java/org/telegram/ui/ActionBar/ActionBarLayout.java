@@ -2027,7 +2027,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         invalidate();
                     } else {
                         final float nextX = dp(48) * (1.0f - interpolated);
-                        org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, nextX - containerView.getTranslationX(), 0f);
+                        org.telegram.ui.Components.OriGramSnowEngine.onContentMove(ActionBarLayout.this, nextX - containerView.getTranslationX(), 0f);
                         containerView.setTranslationX(nextX);
                     }
                 } else {
@@ -2044,7 +2044,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         invalidate();
                     } else {
                         final float nextX = dp(48) * interpolated;
-                        org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, nextX - containerViewBack.getTranslationX(), 0f);
+                        org.telegram.ui.Components.OriGramSnowEngine.onContentMove(ActionBarLayout.this, nextX - containerViewBack.getTranslationX(), 0f);
                         containerViewBack.setTranslationX(nextX);
                     }
                 }

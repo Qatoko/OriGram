@@ -333,8 +333,11 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         super.dispatchDraw(canvas);
         org.telegram.ui.Components.OriGramSnowEngine.watch(this);
+        final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN - .334f);
+        org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(this, this,
+                inset, inset, getWidth() - inset, getHeight() - inset,
+                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), null);
         if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
-            final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN - .334f);
             oriGramSnow.drawCap(canvas, 0, inset, inset, getWidth() - inset, getHeight() - inset,
                     dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f);
         }

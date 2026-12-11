@@ -27,6 +27,87 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
     private static WeakReference<View> cameraOwner;
 
+    // The global snowfall is painted after the UI. Cut out the actual capsule
+    // silhouettes so flakes appear behind those controls, not on their labels.
+    private static final java.util.WeakHashMap<Object, FallOccluder> fallOccluders = new java.util.WeakHashMap<>();
+    private static final android.graphics.Matrix maskMatrix = new android.graphics.Matrix();
+    private static final android.graphics.Path maskPath = new android.graphics.Path();
+    private static final int[] maskOrigin = new int[2], windowOrigin = new int[2];
+    private static final float[] maskZero = new float[2];
+
+    private static final class FallOccluder {
+        WeakReference<View> owner;
+        final Path path = new Path();
+        final android.graphics.RectF bounds = new android.graphics.RectF();
+        float leftRadius, rightRadius;
+        boolean custom;
+    }
+
+    public static void clearFallOccluder(Object key) {
+        fallOccluders.remove(key);
+    }
+
+    public static void registerFallOccluder(Object key, View owner, float left, float top,
+                                            float right, float bottom, float lr, float rr, Path contour) {
+        if (key == null || owner == null || right <= left || bottom <= top) {
+            clearFallOccluder(key);
+            return;
+        }
+        // Keep registrations even with snowfall disabled: cached RenderNodes
+        // may not redraw their contents when the effect is switched back on.
+        FallOccluder mask = fallOccluders.get(key);
+        if (mask == null) {
+            mask = new FallOccluder();
+            fallOccluders.put(key, mask);
+        }
+        if (mask.owner == null || mask.owner.get() != owner) mask.owner = new WeakReference<>(owner);
+        final boolean custom = contour != null;
+        if (custom) {
+            mask.path.set(contour);
+        } else if (mask.custom || mask.bounds.left != left || mask.bounds.top != top
+                || mask.bounds.right != right || mask.bounds.bottom != bottom
+                || mask.leftRadius != lr || mask.rightRadius != rr || mask.path.isEmpty()) {
+            mask.path.rewind();
+            final float maxRadius = Math.min(right - left, bottom - top) / 2f;
+            final float l = Math.max(0, Math.min(lr, maxRadius));
+            final float r = Math.max(0, Math.min(rr, maxRadius));
+            mask.bounds.set(left, top, right, bottom);
+            mask.path.addRoundRect(mask.bounds, new float[]{l,l,r,r,r,r,l,l}, Path.Direction.CW);
+        }
+        mask.bounds.set(left, top, right, bottom);
+        mask.leftRadius = lr;
+        mask.rightRadius = rr;
+        mask.custom = custom;
+    }
+
+    private static void clipBehindCapsules(Canvas canvas, View host) {
+        host.getLocationOnScreen(windowOrigin);
+        final View root = host.getRootView();
+        for (FallOccluder mask : fallOccluders.values()) {
+            final View owner = mask.owner == null ? null : mask.owner.get();
+            if (owner == null || !owner.isAttachedToWindow() || !owner.isShown()
+                    || owner.getRootView() != root || owner.getAlpha() <= .02f) continue;
+            // Re-evaluate the view transform even if its display list is cached.
+            maskMatrix.reset();
+            boolean visible = true;
+            for (View v = owner; v != null; ) {
+                if (v.getAlpha() <= .02f) { visible = false; break; }
+                maskMatrix.postConcat(v.getMatrix());
+                final android.view.ViewParent parent = v.getParent();
+                v = parent instanceof View ? (View) parent : null;
+            }
+            if (!visible) continue;
+            owner.getLocationOnScreen(maskOrigin);
+            maskZero[0] = maskZero[1] = 0f;
+            maskMatrix.mapPoints(maskZero);
+            maskMatrix.postTranslate(maskOrigin[0] - windowOrigin[0] - maskZero[0],
+                    maskOrigin[1] - windowOrigin[1] - maskZero[1]);
+            mask.path.transform(maskMatrix, maskPath);
+            if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(maskPath);
+            else canvas.clipPath(maskPath, android.graphics.Region.Op.DIFFERENCE);
+        }
+    }
+
     // One display-synchronised clock for all visible snowfall surfaces.
     private static final java.util.WeakHashMap<View, Long> fallHosts = new java.util.WeakHashMap<>();
     private static boolean fallFramePosted;
@@ -390,6 +471,7 @@ public final class OriGramSnowEngine {
         registerFallHost(host);
         final int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
+        clipBehindCapsules(canvas, host);
         // Coordinates stay relative to the window, not the moving panel edge.
         GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background);
         canvas.restoreToCount(save);
@@ -486,6 +568,9 @@ public final class OriGramSnowEngine {
     public void drawOnChild(Canvas canvas, View parent, View child, float inset, float radius, int slot) {
         if (child == null || child.getParent() != parent || child.getVisibility() != View.VISIBLE
                 || child.getAlpha() < .05f || child.getWidth() <= 0 || child.getHeight() <= 0) return;
+        registerFallOccluder(child, child, inset, inset, child.getWidth() - inset,
+                child.getHeight() - inset, radius, radius, null);
+        if (!capsEnabled()) return;
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
