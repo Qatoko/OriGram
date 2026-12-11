@@ -6,6 +6,7 @@ import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.SoundPool;
 import android.media.audiofx.Equalizer;
 import android.os.Handler;
 import android.os.Looper;
@@ -104,6 +105,14 @@ public final class OriGramWeatherAudio {
     private static final VariantBag[] variantBags = {tapBag, splashBag, iceBag, leafBag, snowBag, nearBag, farBag, duckBag};
     private static final String[] variantKeys = {WATER, WATER, ICE, LEAVES, SNOW, THUNDER, THUNDER, DUCK};
     private static long lastWarmCheck;
+    private static SoundPool shortPool;
+    private static final java.util.HashMap<String,Sample> samples=new java.util.HashMap<>();
+    private static final ArrayList<ShortVoice> shortVoices=new ArrayList<>();
+    private static final class Sample { int dry,wet; boolean dryReady,wetReady,failed; }
+    private static final class ShortVoice {
+        final int id; final String key,file; final float power,pan,baseRate; final long end;
+        ShortVoice(int id,String key,String file,float power,float pan,float rate,long end){this.id=id;this.key=key;this.file=file;this.power=power;this.pan=pan;this.baseRate=rate;this.end=end;}
+    }
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
     private static final String UNDERWATER = "weather_audio_underwater";
     private static float targetRain, rainGain, targetDepth, audioDepth;
@@ -134,6 +143,7 @@ public final class OriGramWeatherAudio {
                 if (c.key.equals(key)) release(c);
             }
         }
+        if(!value)updateShortVoices(SystemClock.uptimeMillis());
         if (value) {
             lastWarmCheck = 0L;
             warmActiveEffects(SystemClock.uptimeMillis());
@@ -150,6 +160,7 @@ public final class OriGramWeatherAudio {
         if (rain != null) gain(rain, rainGain);
         for (MotionLayer layer : motionLayers) if (layer.clip != null) gain(layer.clip, layer.gain);
         for (Clip c : active) gain(c, c.power);
+        updateShortVoices(SystemClock.uptimeMillis());
     }
     private static float clamp(float x) { return Math.max(0f, Math.min(1f, x)); }
     private static boolean allowed() {
@@ -353,12 +364,87 @@ public final class OriGramWeatherAudio {
             return null;
         }
     }
+    private static boolean ensureShortPool(){
+        if(shortPool!=null)return true;
+        try{
+            SoundPool pool=new SoundPool.Builder().setMaxStreams(64).setAudioAttributes(attributes).build();
+            shortPool=pool;
+            pool.setOnLoadCompleteListener((p,id,status)->handler.post(()->{
+                if(p!=shortPool)return;
+                for(Sample s:samples.values()){
+                    if(s.dry==id){s.dryReady=status==0;s.failed=status!=0;break;}
+                    if(s.wet==id){s.wetReady=status==0;break;}
+                }
+            }));
+            return true;
+        }catch(RuntimeException e){shortPool=null;return false;}
+    }
+    private static void loadShort(String file){
+        OriGramWeatherAudioProfile.request(file);
+        if(samples.containsKey(file)||!OriGramWeatherAudioProfile.ready(file))return;
+        java.io.File dry=OriGramWeatherAudioProfile.shortFile(file,false);
+        java.io.File wet=OriGramWeatherAudioProfile.shortFile(file,true);
+        if(dry==null||!ensureShortPool())return;
+        Sample sample=new Sample();samples.put(file,sample);
+        try{
+            sample.dry=shortPool.load(dry.getAbsolutePath(),1);
+            if(sample.dry==0)sample.failed=true;
+            if(wet!=null)sample.wet=shortPool.load(wet.getAbsolutePath(),1);
+        }catch(RuntimeException e){sample.failed=true;}
+    }
+    private static float shortGain(String key,String file,float power){
+        float attenuation=WATER.equals(key)?.18f:.45f;
+        return clamp(clamp(power)*OriGramWeatherAudioProfile.gain(file)*.52f*getVolume()/100f*(1f-attenuation*audioDepth));
+    }
+    private static float shortRate(float base){
+        return Math.max(.65f,Math.min(1.2f,base*(1f-.18f*audioDepth)));
+    }
+    private static boolean playShort(String file,String key,float power,float pan){
+        Sample s=samples.get(file);
+        if(s==null||!s.dryReady||s.failed||shortPool==null)return false;
+        int id=audioDepth>.42f&&s.wetReady?s.wet:s.dry;
+        float base=DUCK.equals(key)?.94f+random.nextFloat()*.12f:1f;
+        float rate=shortRate(base),g=shortGain(key,file,power);
+        float angle=clamp(pan)*(float)(Math.PI*.5);
+        try{
+            int stream=shortPool.play(id,g*(float)Math.cos(angle),g*(float)Math.sin(angle),1,0,rate);
+            if(stream==0)return false;
+            long end=SystemClock.uptimeMillis()+Math.round(OriGramWeatherAudioProfile.shortDuration(file)/.65f)+100L;
+            shortVoices.add(new ShortVoice(stream,key,file,power,pan,base,end));
+            ensureTick();return true;
+        }catch(RuntimeException e){return false;}
+    }
+    private static void updateShortVoices(long now){
+        if(shortPool==null){shortVoices.clear();return;}
+        for(int i=shortVoices.size()-1;i>=0;i--){
+            ShortVoice s=shortVoices.get(i);
+            if(now>=s.end){shortVoices.remove(i);continue;}
+            if(!getOption(s.key)){shortPool.stop(s.id);shortVoices.remove(i);continue;}
+            float g=shortGain(s.key,s.file,s.power),a=clamp(s.pan)*(float)(Math.PI*.5);
+            try{shortPool.setVolume(s.id,g*(float)Math.cos(a),g*(float)Math.sin(a));shortPool.setRate(s.id,shortRate(s.baseRate));}
+            catch(RuntimeException ignored){}
+        }
+    }
+    private static void releaseShortPool(){
+        if(shortPool!=null){try{shortPool.release();}catch(RuntimeException ignored){}shortPool=null;}
+        samples.clear();shortVoices.clear();
+    }
     private static void playVariant(VariantBag bag, String key, float power, float pan) {
         if (!getOption(key) || !allowed()) return;
         String file = bag.peek();
         if (file == null) return;
         if (active.isEmpty() && rain == null && !hasMotion())
             audioDepth = combinedDepth(SystemClock.uptimeMillis() - lastWater <= 500L ? targetDepth : 0f);
+        if(OriGramWeatherAudioProfile.isShort(file)){
+            for(String candidate:bag.files)loadShort(candidate);
+            // Prefer a ready shuffled variant during the initial preload. Do
+            // not wait for a decoder if another recording can play immediately.
+            if(!playShort(file,key,power,pan)){
+                for(String candidate:bag.remaining){
+                    if(!candidate.equals(file)&&playShort(candidate,key,power,pan)){file=candidate;bag.consume(file);return;}
+                }
+            }else{bag.consume(file);return;}
+        }
         Clip c = bag.warm;
         if (c != null && (!file.equals(c.file) || c.released)) {
             release(c);
@@ -462,6 +548,10 @@ public final class OriGramWeatherAudio {
         }
         String file = bag.peek();
         if (file == null) return;
+        if(OriGramWeatherAudioProfile.isShort(file)){
+            for(String candidate:bag.files)loadShort(candidate);
+            return;
+        }
         if (bag.warm != null && !file.equals(bag.warm.file)) release(bag.warm);
         if (bag.warm != null) return;
         OriGramWeatherAudioProfile.request(file);
@@ -566,16 +656,18 @@ public final class OriGramWeatherAudio {
                 if (targetRain <= 0f && rainGain <= .001f) release(rain);
             }
             for (MotionLayer layer : motionLayers) tickMotion(layer, now, dt);
-            if (rain != null || hasMotion() || !active.isEmpty()) ensureTick();
+            updateShortVoices(now);
+            if (rain != null || hasMotion() || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();
             else { releaseEqualizer(); lastTick = 0L; }
         }
     };
     static void fadeWeather() {
         targetRain=0f;
         for(MotionLayer layer:motionLayers) layer.target=0f;
-        if(rain!=null||hasMotion()||!active.isEmpty())ensureTick();
+        if(rain!=null||hasMotion()||!active.isEmpty()||!shortVoices.isEmpty())ensureTick();
     }
     public static void pause() {
+        releaseShortPool();
         cancelThunder();
         for (VariantBag bag : variantBags) release(bag.warm);
         lastWarmCheck = 0L;

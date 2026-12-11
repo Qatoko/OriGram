@@ -27,10 +27,11 @@ final class OriGramWeatherAudioProfile {
     });
     private static final ConcurrentHashMap<String, Profile> profiles = new ConcurrentHashMap<>();
     private static final java.util.Set<String> pending = ConcurrentHashMap.newKeySet();
-    private static final Profile FALLBACK = new Profile(1f, 0L, null);
+    private static final Profile FALLBACK = new Profile(1f, 0L, null, 0);
+    private static final ConcurrentHashMap<String, java.io.File[]> shortFiles=new ConcurrentHashMap<>();
     private static final class Profile {
-        final float gain; final long onset; final float[] motion;
-        Profile(float gain, long onset, float[] motion) { this.gain = gain; this.onset = onset; this.motion=motion; }
+        final float gain; final long onset; final float[] motion; final int duration;
+        Profile(float gain, long onset, float[] motion,int duration) { this.gain = gain; this.onset = onset; this.motion=motion;this.duration=duration; }
     }
     private OriGramWeatherAudioProfile() {}
     static boolean ready(String file) { return profiles.containsKey(file); }
@@ -58,6 +59,39 @@ final class OriGramWeatherAudioProfile {
             return result;
         }catch(RuntimeException ignored){return null;}
     }
+    static boolean isShort(String file) {
+        return file.startsWith("water_tap_")||file.startsWith("water_splash_")||file.startsWith("ice_crack_")
+                ||file.startsWith("leaf_touch_")||file.startsWith("snow_fall_")||file.startsWith("duck_squeak_");
+    }
+    static java.io.File shortFile(String file,boolean wet) {
+        java.io.File[] files=shortFiles.get(file);
+        return files==null?null:files[wet?1:0];
+    }
+    static int shortDuration(String file) {
+        Profile p=profiles.get(file);return p==null?0:p.duration;
+    }
+    // A cached PCM copy removes the leading silence and provides a genuinely
+    // low-pass filtered underwater variant without needing a global EQ.
+    private static void writeWav(java.io.File out,short[] pcm,int from,int end,int rate,boolean wet) throws Exception {
+        int count=end-from;
+        ByteBuffer b=ByteBuffer.allocate(44+count*2).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(0x46464952).putInt(36+count*2).putInt(0x45564157);
+        b.putInt(0x20746d66).putInt(16).putShort((short)1).putShort((short)1);
+        b.putInt(rate).putInt(rate*2).putShort((short)2).putShort((short)16);
+        b.putInt(0x61746164).putInt(count*2);
+        float lo=0f,lo2=0f;
+        float coeff=1f-(float)Math.exp(-2*Math.PI*1150f/rate);
+        int attack=Math.max(1,rate/500),tail=Math.max(1,Math.min(rate/15,count/5));
+        for(int i=0;i<count;i++){
+            float x=pcm[from+i];
+            if(wet){lo+=coeff*(x-lo);lo2+=coeff*(lo-lo2);x=.15f*x+.85f*lo2;}
+            float f=Math.min(1f,i/(float)attack)*Math.min(1f,(count-1-i)/(float)tail);
+            b.putShort((short)Math.round(x*f));
+        }
+        java.io.File tmp=new java.io.File(out.getPath()+".tmp");
+        try(java.io.FileOutputStream stream=new java.io.FileOutputStream(tmp)){stream.write(b.array());}
+        if(!tmp.renameTo(out)){tmp.delete();throw new java.io.IOException("weather WAV cache");}
+    }
     static void request(String file) {
         if (profiles.containsKey(file) || !pending.add(file)) return;
         worker.execute(() -> {
@@ -65,15 +99,26 @@ final class OriGramWeatherAudioProfile {
             try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
                 SharedPreferences cache = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_calibration_v3", Context.MODE_PRIVATE);
                 String key = file + "_" + fd.getLength();
-                if (cache.contains(key + "_gain")) {
-                    profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L), decodeMotion(cache.getString(key+"_motion","")));
-                } else {
-                    Profile measured = analyze(fd, file);
-                    if (measured != null) {
-                        profile = measured;
-                        cache.edit().putFloat(key + "_gain", profile.gain).putLong(key + "_onset", profile.onset).putString(key+"_motion",encodeMotion(profile.motion)).apply();
+                java.io.File dry=null,wet=null;
+                if(isShort(file)){
+                    java.io.File dir=new java.io.File(ApplicationLoader.applicationContext.getCacheDir(),"weather_pcm_v1");
+                    if(dir.isDirectory()||dir.mkdirs()){
+                        dry=new java.io.File(dir,key+".wav");wet=new java.io.File(dir,key+"_wet.wav");
                     }
                 }
+                int duration=cache.getInt(key+"_pcm_duration",-1);
+                boolean cached=cache.contains(key+"_gain")&&(!isShort(file)
+                        || duration==0 || (duration>0&&dry!=null&&dry.isFile()&&wet.isFile()));
+                if (cached) {
+                    profile = new Profile(cache.getFloat(key + "_gain", 1f), cache.getLong(key + "_onset", 0L), decodeMotion(cache.getString(key+"_motion","")),Math.max(0,duration));
+                } else {
+                    Profile measured = analyze(fd, file,dry,wet);
+                    if (measured != null) {
+                        profile = measured;
+                        cache.edit().putFloat(key + "_gain", profile.gain).putLong(key + "_onset", profile.onset).putString(key+"_motion",encodeMotion(profile.motion)).putInt(key+"_pcm_duration",profile.duration).apply();
+                    }
+                }
+                if(profile.duration>0&&dry!=null&&dry.isFile()&&wet.isFile())shortFiles.put(file,new java.io.File[]{dry,wet});
             } catch (Exception ignored) {
                 // Optional asset or codec missing: preserve original playback.
             } finally {
@@ -82,7 +127,7 @@ final class OriGramWeatherAudioProfile {
             }
         });
     }
-    private static Profile analyze(AssetFileDescriptor fd, String file) throws Exception {
+    private static Profile analyze(AssetFileDescriptor fd, String file,java.io.File dry,java.io.File wet) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
         boolean started = false;
@@ -108,6 +153,11 @@ final class OriGramWeatherAudioProfile {
             int count = 0, samples = 0;
             double sum = 0;
             float peak = 0f;
+            // SoundPool decodes at most about 1 MB per sample. Long recordings
+            // retain the original MediaPlayer path rather than being truncated.
+            short[] mono=dry==null?null:new short[480000];
+            int monoCount=0,channelIndex=0;float monoSum=0f;
+            boolean pcmTooLong=false;
             boolean inputEnded = false, outputEnded = false;
             long deadline = SystemClock.elapsedRealtime() + 15000L;
             while (!outputEnded && count < rms.length && SystemClock.elapsedRealtime() < deadline) {
@@ -145,6 +195,14 @@ final class OriGramWeatherAudioProfile {
                             float value = bytes == 4 ? pcm.getFloat() : pcm.getShort() / 32768f;
                             if (!Float.isFinite(value)) value = 0;
                             peak = Math.max(peak, Math.abs(value));
+                            if(mono!=null&&!pcmTooLong){
+                                monoSum+=value;
+                                if(++channelIndex>=channels){
+                                    if(monoCount>=mono.length)pcmTooLong=true;
+                                    else mono[monoCount++]=(short)Math.round(Math.max(-1f,Math.min(1f,monoSum/channels))*32767f);
+                                    monoSum=0f;channelIndex=0;
+                                }
+                            }
                             sum += value * value;
                             if (++samples >= window) {
                                 rms[count++] = (float) Math.sqrt(sum / samples);
@@ -206,7 +264,22 @@ final class OriGramWeatherAudioProfile {
                     motion[i]=Math.max(.50f,Math.min(1.65f,(float)Math.pow(reference/Math.max(reference*.22f,local),.65)));
                 }
             }
-            return new Profile(gain,onset,motion);
+            int duration=0;
+            if(mono!=null&&!pcmTooLong&&outputEnded&&monoCount>0&&rate>0){
+                int maxSample=0;
+                for(int i=0;i<monoCount;i++)maxSample=Math.max(maxSample,Math.abs((int)mono[i]));
+                int threshold=Math.max(90,Math.round(maxSample*.025f));
+                int first=0;while(first<monoCount&&Math.abs((int)mono[first])<threshold)first++;
+                int from=Math.max(0,first-rate/250);
+                if(first<monoCount&&monoCount-from>rate/100){
+                    try{
+                        writeWav(dry,mono,from,monoCount,rate,false);
+                        writeWav(wet,mono,from,monoCount,rate,true);
+                        duration=Math.max(1,Math.round((monoCount-from)*1000f/rate));
+                    }catch(Exception ignored){dry.delete();wet.delete();}
+                }
+            }
+            return new Profile(gain,onset,motion,duration);
         } finally {
             if (decoder != null) {
                 if (started) try { decoder.stop(); } catch (RuntimeException ignored) {}

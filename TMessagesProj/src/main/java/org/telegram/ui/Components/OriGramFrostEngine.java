@@ -331,8 +331,8 @@ public final class OriGramFrostEngine {
         cracks.add(new Crack(x, y, 5.2f * scale));
         OriGramWeatherAudio.iceCrack(Math.min(1f, scale * .55f), x / Math.max(1f, columns));
     }
-    /** Consume the complete stream only when a gesture starts on solid ice.
-     * A blocked swipe does not crack ice; a tap does. Non-solid touches pass through. */
+    /** Break solid ice immediately at contact; consume the stream only when blocking is enabled.
+     * A swipe breaks once at its initial contact, not continuously. */
     public static boolean onTouch(View host, MotionEvent event) {
         int action = event.getActionMasked();
         Gesture g = gestures.get(host);
@@ -346,7 +346,8 @@ public final class OriGramFrostEngine {
             g.x = x; g.y = y; g.solid = solidAt(host, event.getRawX(), event.getRawY());
             g.blocked = g.solid && getOption(1);
             gestures.put(host, g);
-            if (!g.solid) { clear(x, y, 2.2f * radiusScale(wipeArea), false); changed(); }
+            if (g.solid) { smash(x,y); changed(); }
+            else { clear(x, y, 2.2f * radiusScale(wipeArea), false); changed(); }
             return g.blocked;
         }
         if (g == null) return false;
@@ -363,8 +364,6 @@ public final class OriGramFrostEngine {
                 float removed = wipe(g.x, g.y, x, y);
                 OriGramWeatherAudio.frostMotion(removed > .005f ? Math.min(1f, speed / Math.max(1, AndroidUtilities.dp(650))) : 0f);
                 g.x = x; g.y = y; g.lastTouchTime = event.getEventTime(); changed();
-            } else if (action == MotionEvent.ACTION_UP && g.solid && !g.moved) {
-                smash(x, y); changed();
             }
         }
         if (action == MotionEvent.ACTION_UP) { OriGramWeatherAudio.frostMotion(0f); gestures.remove(host); }
