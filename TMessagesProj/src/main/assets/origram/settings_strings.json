@@ -1,5 +1,12 @@
 {
   "en": {
+    "pine_enabled": "Evergreen decorations",
+    "pine_placement": "Placement",
+    "pine_everywhere": "Everywhere",
+    "pine_capsules": "Capsules",
+    "pine_round": "Round objects",
+    "pine_density": "Needle density",
+    "pine_size": "Needle size",
     "garland_palette": "Light colors",
     "garland_warm": "Warm",
     "garland_accent": "Accent shades",
@@ -200,6 +207,13 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "pine_enabled": "Хвоя",
+    "pine_placement": "Расположение",
+    "pine_everywhere": "Везде",
+    "pine_capsules": "Капсулы",
+    "pine_round": "Круглые объекты",
+    "pine_density": "Густота хвои",
+    "pine_size": "Размер иголок",
     "garland_palette": "Цветовая схема",
     "garland_warm": "Тёплая",
     "garland_accent": "Оттенки акцента",
@@ -400,6 +414,13 @@
     "frost_break_drag": "Нажатие и движение"
   },
   "ar": {
+    "pine_enabled": "زينة الصنوبر",
+    "pine_placement": "الموضع",
+    "pine_everywhere": "في كل مكان",
+    "pine_capsules": "الكبسولات",
+    "pine_round": "العناصر الدائرية",
+    "pine_density": "كثافة الإبر",
+    "pine_size": "حجم الإبر",
     "garland_palette": "نظام الألوان",
     "garland_warm": "دافئة",
     "garland_accent": "درجات اللون المميز",
@@ -507,6 +528,13 @@
     "storm_scorch_duration": "مدة بقاء آثار الحرق"
   },
   "de": {
+    "pine_enabled": "Tannendekoration",
+    "pine_placement": "Platzierung",
+    "pine_everywhere": "Überall",
+    "pine_capsules": "Kapseln",
+    "pine_round": "Runde Objekte",
+    "pine_density": "Nadeldichte",
+    "pine_size": "Nadelgröße",
     "garland_palette": "Farbschema",
     "garland_warm": "Warm",
     "garland_accent": "Akzenttöne",
@@ -614,6 +642,13 @@
     "storm_scorch_duration": "Dauer der Brandflecken"
   },
   "es": {
+    "pine_enabled": "Decoración de pino",
+    "pine_placement": "Ubicación",
+    "pine_everywhere": "En todas partes",
+    "pine_capsules": "Cápsulas",
+    "pine_round": "Objetos redondos",
+    "pine_density": "Densidad de agujas",
+    "pine_size": "Tamaño de agujas",
     "garland_palette": "Esquema de colores",
     "garland_warm": "Cálido",
     "garland_accent": "Tonos de acento",
@@ -721,6 +756,13 @@
     "storm_scorch_duration": "Duración de las marcas de quemadura"
   },
   "it": {
+    "pine_enabled": "Decorazioni di abete",
+    "pine_placement": "Posizione",
+    "pine_everywhere": "Ovunque",
+    "pine_capsules": "Capsule",
+    "pine_round": "Oggetti rotondi",
+    "pine_density": "Densità degli aghi",
+    "pine_size": "Dimensione degli aghi",
     "garland_palette": "Schema colori",
     "garland_warm": "Caldo",
     "garland_accent": "Tonalità di accento",
@@ -828,6 +870,13 @@
     "storm_scorch_duration": "Durata delle bruciature"
   },
   "nl": {
+    "pine_enabled": "Dennentakken",
+    "pine_placement": "Plaatsing",
+    "pine_everywhere": "Overal",
+    "pine_capsules": "Capsules",
+    "pine_round": "Ronde objecten",
+    "pine_density": "Naalddichtheid",
+    "pine_size": "Naaldgrootte",
     "garland_palette": "Kleurenschema",
     "garland_warm": "Warm",
     "garland_accent": "Accenttinten",
@@ -935,6 +984,13 @@
     "storm_scorch_duration": "Duur van schroeiplekken"
   },
   "pt": {
+    "pine_enabled": "Decoração de pinheiro",
+    "pine_placement": "Localização",
+    "pine_everywhere": "Em todo lugar",
+    "pine_capsules": "Cápsulas",
+    "pine_round": "Objetos redondos",
+    "pine_density": "Densidade das agulhas",
+    "pine_size": "Tamanho das agulhas",
     "garland_palette": "Esquema de cores",
     "garland_warm": "Quente",
     "garland_accent": "Tons de destaque",
@@ -1042,6 +1098,13 @@
     "storm_scorch_duration": "Duração das marcas de queimadura"
   },
   "ko": {
+    "pine_enabled": "침엽수 장식",
+    "pine_placement": "위치",
+    "pine_everywhere": "모든 곳",
+    "pine_capsules": "캡슐",
+    "pine_round": "둥근 요소",
+    "pine_density": "잎 밀도",
+    "pine_size": "잎 크기",
     "garland_palette": "색상 구성",
     "garland_warm": "따뜻한 색",
     "garland_accent": "강조색 계열",
@@ -1149,6 +1212,13 @@
     "storm_scorch_duration": "그을음 지속 시간"
   },
   "uk": {
+    "pine_enabled": "Хвоя",
+    "pine_placement": "Розташування",
+    "pine_everywhere": "Усюди",
+    "pine_capsules": "Капсули",
+    "pine_round": "Круглі об’єкти",
+    "pine_density": "Густота хвої",
+    "pine_size": "Розмір голок",
     "garland_palette": "Колірна схема",
     "garland_warm": "Тепла",
     "garland_accent": "Відтінки акценту",
@@ -1256,6 +1326,13 @@
     "storm_scorch_duration": "Час зникнення плям"
   },
   "fr": {
+    "pine_enabled": "Décoration de sapin",
+    "pine_placement": "Emplacement",
+    "pine_everywhere": "Partout",
+    "pine_capsules": "Capsules",
+    "pine_round": "Objets ronds",
+    "pine_density": "Densité des aiguilles",
+    "pine_size": "Taille des aiguilles",
     "garland_palette": "Palette de couleurs",
     "garland_warm": "Chaude",
     "garland_accent": "Nuances d’accent",
@@ -1363,6 +1440,13 @@
     "storm_scorch_duration": "Durée des traces de brûlure"
   },
   "tr": {
+    "pine_enabled": "Çam süsleri",
+    "pine_placement": "Konum",
+    "pine_everywhere": "Her yerde",
+    "pine_capsules": "Kapsüller",
+    "pine_round": "Yuvarlak nesneler",
+    "pine_density": "İğne yoğunluğu",
+    "pine_size": "İğne boyutu",
     "garland_palette": "Renk düzeni",
     "garland_warm": "Sıcak",
     "garland_accent": "Vurgu tonları",
@@ -1470,6 +1554,13 @@
     "storm_scorch_duration": "Yanık izi süresi"
   },
   "fa": {
+    "pine_enabled": "تزئینات کاج",
+    "pine_placement": "موقعیت",
+    "pine_everywhere": "همه جا",
+    "pine_capsules": "کپسول‌ها",
+    "pine_round": "عناصر گرد",
+    "pine_density": "تراکم برگ‌ها",
+    "pine_size": "اندازه برگ‌ها",
     "garland_palette": "طرح رنگ",
     "garland_warm": "گرم",
     "garland_accent": "طیف رنگ تأکیدی",
@@ -1577,6 +1668,13 @@
     "storm_scorch_duration": "مدت ماندگاری آثار سوختگی"
   },
   "he": {
+    "pine_enabled": "קישוטי ענפים ירוקים",
+    "pine_placement": "מיקום",
+    "pine_everywhere": "בכל מקום",
+    "pine_capsules": "קפסולות",
+    "pine_round": "עצמים עגולים",
+    "pine_density": "צפיפות המחטים",
+    "pine_size": "גודל המחטים",
     "garland_palette": "ערכת צבעים",
     "garland_warm": "חמים",
     "garland_accent": "גווני הדגשה",
@@ -1684,6 +1782,13 @@
     "storm_scorch_duration": "משך סימני החריכה"
   },
   "ja": {
+    "pine_enabled": "針葉樹の装飾",
+    "pine_placement": "配置",
+    "pine_everywhere": "すべて",
+    "pine_capsules": "カプセル",
+    "pine_round": "丸いオブジェクト",
+    "pine_density": "葉の密度",
+    "pine_size": "葉の大きさ",
     "garland_palette": "配色",
     "garland_warm": "暖色",
     "garland_accent": "アクセントカラー",
@@ -1791,6 +1896,13 @@
     "storm_scorch_duration": "焦げ跡の持続時間"
   },
   "zh": {
+    "pine_enabled": "松枝装饰",
+    "pine_placement": "位置",
+    "pine_everywhere": "所有位置",
+    "pine_capsules": "胶囊",
+    "pine_round": "圆形元素",
+    "pine_density": "松针密度",
+    "pine_size": "松针大小",
     "garland_palette": "配色方案",
     "garland_warm": "暖色",
     "garland_accent": "强调色系",
@@ -1898,6 +2010,13 @@
     "storm_scorch_duration": "焦痕持续时间"
   },
   "zh_tw": {
+    "pine_enabled": "松枝裝飾",
+    "pine_placement": "位置",
+    "pine_everywhere": "所有位置",
+    "pine_capsules": "膠囊",
+    "pine_round": "圓形元素",
+    "pine_density": "松針密度",
+    "pine_size": "松針大小",
     "garland_palette": "配色方案",
     "garland_warm": "暖色",
     "garland_accent": "強調色系",
@@ -2005,6 +2124,13 @@
     "storm_scorch_duration": "焦痕持續時間"
   },
   "pl": {
+    "pine_enabled": "Dekoracje iglaste",
+    "pine_placement": "Położenie",
+    "pine_everywhere": "Wszędzie",
+    "pine_capsules": "Kapsuły",
+    "pine_round": "Okrągłe obiekty",
+    "pine_density": "Gęstość igieł",
+    "pine_size": "Rozmiar igieł",
     "garland_palette": "Schemat kolorów",
     "garland_warm": "Ciepły",
     "garland_accent": "Odcienie akcentu",
@@ -2112,6 +2238,13 @@
     "storm_scorch_duration": "Czas utrzymywania się przypaleń"
   },
   "id": {
+    "pine_enabled": "Dekorasi pinus",
+    "pine_placement": "Penempatan",
+    "pine_everywhere": "Di mana saja",
+    "pine_capsules": "Kapsul",
+    "pine_round": "Objek bulat",
+    "pine_density": "Kerapatan daun",
+    "pine_size": "Ukuran daun",
     "garland_palette": "Skema warna",
     "garland_warm": "Hangat",
     "garland_accent": "Nuansa aksen",
@@ -2219,6 +2352,13 @@
     "storm_scorch_duration": "Durasi bekas hangus"
   },
   "ms": {
+    "pine_enabled": "Hiasan pain",
+    "pine_placement": "Kedudukan",
+    "pine_everywhere": "Di mana-mana",
+    "pine_capsules": "Kapsul",
+    "pine_round": "Objek bulat",
+    "pine_density": "Ketumpatan jarum",
+    "pine_size": "Saiz jarum",
     "garland_palette": "Skema warna",
     "garland_warm": "Hangat",
     "garland_accent": "Tona aksen",
@@ -2326,6 +2466,13 @@
     "storm_scorch_duration": "Tempoh kesan hangus"
   },
   "vi": {
+    "pine_enabled": "Trang trí cành thông",
+    "pine_placement": "Vị trí",
+    "pine_everywhere": "Mọi nơi",
+    "pine_capsules": "Viên nang",
+    "pine_round": "Đối tượng tròn",
+    "pine_density": "Mật độ lá kim",
+    "pine_size": "Kích thước lá kim",
     "garland_palette": "Bảng màu",
     "garland_warm": "Ấm",
     "garland_accent": "Sắc độ màu nhấn",
@@ -2433,6 +2580,13 @@
     "storm_scorch_duration": "Thời gian tồn tại vết cháy"
   },
   "fi": {
+    "pine_enabled": "Havukoristeet",
+    "pine_placement": "Sijainti",
+    "pine_everywhere": "Kaikkialla",
+    "pine_capsules": "Kapselit",
+    "pine_round": "Pyöreät kohteet",
+    "pine_density": "Neulasten tiheys",
+    "pine_size": "Neulasten koko",
     "garland_palette": "Värimaailma",
     "garland_warm": "Lämmin",
     "garland_accent": "Korostussävyt",
@@ -2540,6 +2694,13 @@
     "storm_scorch_duration": "Palojälkien kesto"
   },
   "sv": {
+    "pine_enabled": "Grankvistar",
+    "pine_placement": "Placering",
+    "pine_everywhere": "Överallt",
+    "pine_capsules": "Kapslar",
+    "pine_round": "Runda objekt",
+    "pine_density": "Barrtäthet",
+    "pine_size": "Barrstorlek",
     "garland_palette": "Färgschema",
     "garland_warm": "Varm",
     "garland_accent": "Accentnyanser",
@@ -2647,6 +2808,13 @@
     "storm_scorch_duration": "Brännmärkenas varaktighet"
   },
   "cs": {
+    "pine_enabled": "Jehličnaté ozdoby",
+    "pine_placement": "Umístění",
+    "pine_everywhere": "Všude",
+    "pine_capsules": "Kapsle",
+    "pine_round": "Kulaté objekty",
+    "pine_density": "Hustota jehličí",
+    "pine_size": "Velikost jehličí",
     "garland_palette": "Barevné schéma",
     "garland_warm": "Teplé",
     "garland_accent": "Odstíny akcentu",
@@ -2754,6 +2922,13 @@
     "storm_scorch_duration": "Doba trvání ožehnutí"
   },
   "ro": {
+    "pine_enabled": "Decorațiuni de brad",
+    "pine_placement": "Amplasare",
+    "pine_everywhere": "Peste tot",
+    "pine_capsules": "Capsule",
+    "pine_round": "Obiecte rotunde",
+    "pine_density": "Densitatea acelor",
+    "pine_size": "Dimensiunea acelor",
     "garland_palette": "Schemă de culori",
     "garland_warm": "Caldă",
     "garland_accent": "Nuanțe de accent",
@@ -2861,6 +3036,13 @@
     "storm_scorch_duration": "Durata urmelor de arsură"
   },
   "uz": {
+    "pine_enabled": "Qarag‘ay bezaklari",
+    "pine_placement": "Joylashuv",
+    "pine_everywhere": "Hamma joyda",
+    "pine_capsules": "Kapsulalar",
+    "pine_round": "Dumaloq obyektlar",
+    "pine_density": "Igna zichligi",
+    "pine_size": "Igna o‘lchami",
     "garland_palette": "Rang sxemasi",
     "garland_warm": "Iliq",
     "garland_accent": "Urg‘u rang tuslari",
@@ -2968,6 +3150,13 @@
     "storm_scorch_duration": "Kuyish izlarining davomiyligi"
   },
   "kk": {
+    "pine_enabled": "Қылқан жапырақ",
+    "pine_placement": "Орналасуы",
+    "pine_everywhere": "Барлық жерде",
+    "pine_capsules": "Капсулалар",
+    "pine_round": "Дөңгелек нысандар",
+    "pine_density": "Қылқан тығыздығы",
+    "pine_size": "Қылқан өлшемі",
     "garland_palette": "Түс схемасы",
     "garland_warm": "Жылы",
     "garland_accent": "Акцент реңктері",
@@ -3075,6 +3264,13 @@
     "storm_scorch_duration": "Күйік іздерінің сақталу уақыты"
   },
   "be": {
+    "pine_enabled": "Ігліца",
+    "pine_placement": "Размяшчэнне",
+    "pine_everywhere": "Усюды",
+    "pine_capsules": "Капсулы",
+    "pine_round": "Круглыя аб’екты",
+    "pine_density": "Гушчыня ігліцы",
+    "pine_size": "Памер іголак",
     "garland_palette": "Колеравая схема",
     "garland_warm": "Цёплая",
     "garland_accent": "Адценні акцэнту",
@@ -3182,6 +3378,13 @@
     "storm_scorch_duration": "Час знікнення плям"
   },
   "ca": {
+    "pine_enabled": "Decoració de pi",
+    "pine_placement": "Ubicació",
+    "pine_everywhere": "A tot arreu",
+    "pine_capsules": "Càpsules",
+    "pine_round": "Objectes rodons",
+    "pine_density": "Densitat de les agulles",
+    "pine_size": "Mida de les agulles",
     "garland_palette": "Esquema de colors",
     "garland_warm": "Càlid",
     "garland_accent": "Tons d'accent",
@@ -3288,6 +3491,13 @@
     "storm_scorch_duration": "Durada de les marques de cremada"
   },
   "hr": {
+    "pine_enabled": "Crnogorični ukrasi",
+    "pine_placement": "Položaj",
+    "pine_everywhere": "Posvuda",
+    "pine_capsules": "Kapsule",
+    "pine_round": "Okrugli objekti",
+    "pine_density": "Gustoća iglica",
+    "pine_size": "Veličina iglica",
     "garland_palette": "Shema boja",
     "garland_warm": "Topla",
     "garland_accent": "Nijanse akcenta",
@@ -3394,6 +3604,13 @@
     "storm_scorch_duration": "Trajanje tragova paljenja"
   },
   "fil": {
+    "pine_enabled": "Dekorasyong pine",
+    "pine_placement": "Lokasyon",
+    "pine_everywhere": "Kahit saan",
+    "pine_capsules": "Mga capsule",
+    "pine_round": "Mga bilog na bagay",
+    "pine_density": "Dami ng dahon",
+    "pine_size": "Laki ng dahon",
     "garland_palette": "Kulay",
     "garland_warm": "Mainit",
     "garland_accent": "Mga kulay ng accent",
@@ -3500,6 +3717,13 @@
     "storm_scorch_duration": "Tagal ng mga bakas ng sunog"
   },
   "hu": {
+    "pine_enabled": "Fenyődíszek",
+    "pine_placement": "Elhelyezés",
+    "pine_everywhere": "Mindenhol",
+    "pine_capsules": "Kapszulák",
+    "pine_round": "Kerek elemek",
+    "pine_density": "Tűlevél sűrűsége",
+    "pine_size": "Tűlevél mérete",
     "garland_palette": "Színséma",
     "garland_warm": "Meleg",
     "garland_accent": "Kiemelőszín árnyalatai",
@@ -3602,6 +3826,13 @@
     "storm_scorch_duration": "Égésnyomok időtartama"
   },
   "ga": {
+    "pine_enabled": "Maisiúcháin síorghlasa",
+    "pine_placement": "Suíomh",
+    "pine_everywhere": "Gach áit",
+    "pine_capsules": "Capsúil",
+    "pine_round": "Rudaí cruinne",
+    "pine_density": "Dlús snáthaidí",
+    "pine_size": "Méid snáthaidí",
     "garland_palette": "Scéim dathanna",
     "garland_warm": "Te",
     "garland_accent": "Scáthanna aibhsithe",
@@ -3704,6 +3935,13 @@
     "storm_scorch_duration": "Fad na marcanna dóite"
   },
   "nb": {
+    "pine_enabled": "Grankvister",
+    "pine_placement": "Plassering",
+    "pine_everywhere": "Overalt",
+    "pine_capsules": "Kapsler",
+    "pine_round": "Runde objekter",
+    "pine_density": "Nåletetthet",
+    "pine_size": "Nålestørrelse",
     "garland_palette": "Fargevalg",
     "garland_warm": "Varm",
     "garland_accent": "Aksentnyanser",
@@ -3806,6 +4044,13 @@
     "storm_scorch_duration": "Varighet på svimerker"
   },
   "sr": {
+    "pine_enabled": "Четинарски украси",
+    "pine_placement": "Положај",
+    "pine_everywhere": "Свуда",
+    "pine_capsules": "Капсуле",
+    "pine_round": "Округли објекти",
+    "pine_density": "Густина иглица",
+    "pine_size": "Величина иглица",
     "garland_palette": "Шема боја",
     "garland_warm": "Топла",
     "garland_accent": "Нијансе акцента",
@@ -3908,6 +4153,13 @@
     "storm_scorch_duration": "Трајање трагова паљења"
   },
   "sk": {
+    "pine_enabled": "Ihličnaté ozdoby",
+    "pine_placement": "Umiestnenie",
+    "pine_everywhere": "Všade",
+    "pine_capsules": "Kapsuly",
+    "pine_round": "Okrúhle objekty",
+    "pine_density": "Hustota ihličia",
+    "pine_size": "Veľkosť ihličia",
     "garland_palette": "Farebná schéma",
     "garland_warm": "Teplá",
     "garland_accent": "Odtiene akcentu",
@@ -4010,6 +4262,13 @@
     "storm_scorch_duration": "Trvanie stôp opálenia"
   },
   "ta": {
+    "pine_enabled": "பசுமை அலங்காரம்",
+    "pine_placement": "இடம்",
+    "pine_everywhere": "எல்லா இடங்களிலும்",
+    "pine_capsules": "காப்ஸ்யூல்கள்",
+    "pine_round": "வட்டப் பொருட்கள்",
+    "pine_density": "ஊசி இலை அடர்த்தி",
+    "pine_size": "ஊசி இலை அளவு",
     "garland_palette": "வண்ணத் திட்டம்",
     "garland_warm": "வெப்பமான",
     "garland_accent": "உச்சரிப்பு வண்ணங்கள்",

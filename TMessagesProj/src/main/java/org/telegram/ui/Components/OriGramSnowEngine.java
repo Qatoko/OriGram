@@ -22,6 +22,8 @@ public final class OriGramSnowEngine {
     private static boolean loaded;
     private static boolean garlandEnabled;
     private static int garlandPalette;
+    private static boolean pineEnabled;
+    private static int pinePlacement, pineDensity = 100, pineSize = 100;
     private static int intensity = 100, shakeAction, particleType, capGrowthSpeed = 100;
     private static int avatarDecoration = 1; // 0 none, 1 snow, 2 festive hat
     private static float fallFadeFrom, fallFadeTo;
@@ -241,7 +243,11 @@ public final class OriGramSnowEngine {
                 || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
                 || !host.isAttachedToWindow()) return;
         watch(host);
-        if (!allowsCapOwner(host) || !capsEnabled() || cameraActive() || alpha <= .01f || avatarInsideCapsule(host)) return;
+        if (!allowsCapOwner(host) || cameraActive() || alpha <= .01f) return;
+        // Only truly circular peer avatars receive wreaths, not rounded-square media.
+        if (cornerRadius >= Math.min(width, height) * .43f)
+            drawPineWreath(canvas, host, left, top, Math.min(width, height), alpha, false);
+        if (!capsEnabled() || avatarInsideCapsule(host)) return;
         alpha *= editorScreenAlpha();
         final int decoration = getAvatarDecoration();
         if (decoration == 0) {
@@ -324,6 +330,7 @@ public final class OriGramSnowEngine {
             drawAvatarCap(canvas, receiver, host, left, top, size, size, size / 2f, 1f);
             return;
         }
+        drawPineWreath(canvas, host, left, top, size, 1f, true);
         if (!capsEnabled() || getAvatarDecoration() == 0) return;
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
@@ -537,6 +544,10 @@ public final class OriGramSnowEngine {
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
+        pineEnabled = p.getBoolean("pine_enabled", false);
+        pinePlacement = Math.max(0, Math.min(2, p.getInt("pine_placement", 0)));
+        pineDensity = Math.max(50, Math.min(150, p.getInt("pine_density", 100)));
+        pineSize = Math.max(50, Math.min(150, p.getInt("pine_size", 100)));
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
         avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
         capGrowthSpeed = Math.max(10, Math.min(300, p.getInt("cap_growth_speed", 100)));
@@ -629,6 +640,176 @@ public final class OriGramSnowEngine {
         }
     }
 
+    public static boolean pineEnabled() { load(); return pineEnabled; }
+    public static boolean pineCapsulesEnabled() { return pineEnabled() && pinePlacement != 2; }
+    public static boolean pineWreathsEnabled() { return pineEnabled() && pinePlacement != 1; }
+    public static void setPineEnabled(boolean value) {
+        load();
+        pineEnabled = value;
+        prefs().edit().putBoolean("pine_enabled", value).apply();
+        invalidateWatchers();
+    }
+    public static int getPinePlacement() { load(); return pinePlacement; }
+    public static void setPinePlacement(int value) {
+        load();
+        pinePlacement = Math.max(0, Math.min(2, value));
+        prefs().edit().putInt("pine_placement", pinePlacement).apply();
+        invalidateWatchers();
+    }
+    public static int getPineDensity() { load(); return pineDensity; }
+    public static int getPineSize() { load(); return pineSize; }
+    public static void setPineDensity(int value) {
+        load();
+        pineDensity = Math.max(50, Math.min(150, value));
+        prefs().edit().putInt("pine_density", pineDensity).apply();
+        wreathCache.evictAll();
+        invalidateWatchers();
+    }
+    public static void setPineSize(int value) {
+        load();
+        pineSize = Math.max(50, Math.min(150, value));
+        prefs().edit().putInt("pine_size", pineSize).apply();
+        wreathCache.evictAll();
+        invalidateWatchers();
+    }
+
+    // Batched, deterministic evergreen geometry: three reusable stroke layers,
+    // with no per-needle objects or random flicker during scrolling.
+    private static final class PineShape {
+        final Path stems = new Path(), needles = new Path(), tips = new Path();
+        void clear() { stems.rewind(); needles.rewind(); tips.rewind(); }
+    }
+    private static final Paint pinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final PineShape pineStrip = new PineShape();
+    private static final android.util.LruCache<Integer, PineShape> wreathCache = new android.util.LruCache<>(32);
+
+    private static float pineRandom(int seed) {
+        int n = (seed + 1) * 0x45d9f3b;
+        n = (n ^ (n >>> 16)) * 0x45d9f3b;
+        return (n & 0x7fffffff) / 2147483647f;
+    }
+
+    private static void pineLine(Path path, float x, float y, float a, float b) {
+        path.moveTo(x, y); path.lineTo(a, b);
+    }
+
+    private static void pineSprig(PineShape shape, float x, float y, float angle,
+                                  float length, float spread, int seed) {
+        final float ux = (float) Math.cos(angle), uy = (float) Math.sin(angle);
+        final float vx = -uy, vy = ux;
+        pineLine(shape.stems, x - ux * length * .35f, y - uy * length * .35f,
+                x + ux * length * .65f, y + uy * length * .65f);
+        for (int k = 0; k < 5; k++) {
+            float u = (k / 4f - .35f) * length;
+            float bx = x + ux * u, by = y + uy * u;
+            for (int side = -1; side <= 1; side += 2) {
+                int id = seed * 31 + k * 2 + side;
+                float reach = spread * (.67f + .43f * pineRandom(id)) * (1f - .30f * k / 4f);
+                float forward = length * (.17f + .12f * pineRandom(id + 91));
+                Path path = (k + seed + side) % 3 == 0 ? shape.tips : shape.needles;
+                pineLine(path, bx, by, bx + ux * forward + vx * reach * side,
+                        by + uy * forward + vy * reach * side);
+            }
+        }
+    }
+
+    private static void paintPine(Canvas canvas, PineShape shape, float alpha, float scale, boolean frozen) {
+        float flash = frozen ? 0f : OriGramStormEngine.flash();
+        pinePaint.setStyle(Paint.Style.STROKE);
+        pinePaint.setStrokeCap(Paint.Cap.ROUND);
+        pinePaint.setStrokeWidth(dp(1.25f) * scale);
+        pinePaint.setColor(OriGramStormEngine.litColor(0xff244c32, flash * .45f));
+        pinePaint.setAlpha(Math.round(245 * alpha));
+        canvas.drawPath(shape.stems, pinePaint);
+        pinePaint.setStrokeWidth(dp(.78f) * scale);
+        pinePaint.setColor(OriGramStormEngine.litColor(0xff397744, flash * .55f));
+        pinePaint.setAlpha(Math.round(250 * alpha));
+        canvas.drawPath(shape.needles, pinePaint);
+        pinePaint.setStrokeWidth(dp(.58f) * scale);
+        pinePaint.setColor(OriGramStormEngine.litColor(0xff79a96a, flash * .65f));
+        pinePaint.setAlpha(Math.round(235 * alpha));
+        canvas.drawPath(shape.tips, pinePaint);
+    }
+
+    private static void drawPineStrip(Canvas canvas, float left, float top, float right,
+                                      float centerGap, boolean compact, GarlandContour contour,
+                                      float alpha, boolean frozen) {
+        float scale = (compact ? .65f : 1f) * pineSize / 100f;
+        float start = left + dp(12), end = right - dp(12), mid = (left + right) * .5f;
+        if (end <= start) return;
+        int count = Math.max(2, Math.min(180, Math.round((end - start) / dp(5.5f) * pineDensity / 100f)));
+        pineStrip.clear();
+        for (int i = 0; i <= count; i++) {
+            float t = i / (float) count, x = start + (end - start) * t;
+            if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(3f) * scale) continue;
+            float edge = garlandEdge(x, top, contour);
+            float slope = contour == null ? 0f : (garlandEdge(x + dp(1), top, contour)
+                    - garlandEdge(x - dp(1), top, contour)) / dp(2);
+            float y = edge + dp(2.1f + 2.2f * (float) Math.pow(Math.abs(2f * t - 1f), 5));
+            float angle = (float) Math.atan(slope) + (pineRandom(i + 17) - .5f) * .75f;
+            if ((i & 1) == 1) angle += (float) Math.PI;
+            pineSprig(pineStrip, x, y, angle, dp(7.5f + 3f * pineRandom(i + 4)) * scale,
+                    dp(3.0f + 1.1f * pineRandom(i + 71)) * scale, i);
+        }
+        paintPine(canvas, pineStrip, alpha, Math.min(1.2f, scale), frozen);
+    }
+
+    /** Thin evergreen ring: keep the needles at the rim, not across the portrait. */
+    private static void drawPineWreath(Canvas canvas, View host, float left, float top,
+                                       float size, float alpha, boolean frozen) {
+        if (!pineWreathsEnabled() || size < dp(20) || alpha <= .01f || host == null
+                || cameraActive() || ApplicationLoader.mainInterfacePaused
+                || (!frozen && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())) return;
+        watch(host);
+        float opacity = Math.max(0f, Math.min(1f, alpha)) * (frozen ? 1f : editorScreenAlpha());
+        if (opacity <= .002f) return;
+        final float cx = left + size / 2f, cy = top + size / 2f;
+        final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42))) * pineSize / 100f;
+        final float radius = Math.max(dp(7), size / 2f - dp(.65f));
+        final int cacheKey = Math.round(size);
+        PineShape shape = wreathCache.get(cacheKey);
+        if (shape == null) {
+            shape = new PineShape();
+            float cachedSize = cacheKey;
+            float cr = Math.max(dp(7), cachedSize / 2f - dp(.65f));
+            float cs = Math.min(1.25f, Math.max(.60f, cachedSize / dp(42))) * pineSize / 100f;
+            int count = Math.max(12, Math.min(180, Math.round((float) (2 * Math.PI * cr / dp(4.4f)) * pineDensity / 100f)));
+            for (int i = 0; i < count; i++) {
+                float angle = (float) (i * 2 * Math.PI / count);
+                float x = (float) Math.cos(angle) * cr, y = (float) Math.sin(angle) * cr;
+                float direction = angle + (float) Math.PI / 2f + (pineRandom(i + 131) - .5f) * .55f;
+                pineSprig(shape, x, y, direction, dp(6f + 2.5f * pineRandom(i + 11)) * cs,
+                        dp(2.3f + .8f * pineRandom(i + 57)) * cs, i + 71);
+            }
+            wreathCache.put(cacheKey, shape);
+        }
+        int save = canvas.save();
+        canvas.translate(cx, cy);
+        paintPine(canvas, shape, opacity, Math.min(1.15f, scale), frozen);
+        canvas.restoreToCount(save);
+        if (garlandEnabled()) {
+            int count = Math.max(4, Math.min(18, Math.round((float) (2 * Math.PI * radius / dp(15)))));
+            int accent = garlandPalette == 1
+                    ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
+            long now = SystemClock.uptimeMillis();
+            double seconds = frozen ? 2.4 : now / 1000.0;
+            garlandPaint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < count; i++) {
+                double angle = i * Math.PI * 2 / count - Math.PI / 2;
+                float x = cx + (float) Math.cos(angle) * radius, y = cy + (float) Math.sin(angle) * radius;
+                float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
+                int color = garlandColor(i, accent);
+                garlandPaint.setColor(color);
+                garlandPaint.setAlpha(Math.round(35 * pulse * opacity));
+                canvas.drawCircle(x, y, dp(2.8f) * Math.min(1f, scale), garlandPaint);
+                garlandPaint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color, 0xffffffff, .30f));
+                garlandPaint.setAlpha(Math.round((125 + 130 * pulse) * opacity));
+                canvas.drawCircle(x, y, dp(1.05f) * Math.min(1f, scale), garlandPaint);
+            }
+            if (!frozen) scheduleGarlandFrame(host, now);
+        }
+    }
+
     private static final Paint garlandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path garlandWire = new Path();
 
@@ -666,13 +847,15 @@ public final class OriGramSnowEngine {
                                     boolean frozen, GarlandContour contour) {
         if (host == null) return;
         watch(host);
-        if (!garlandEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused
+        if ((!garlandEnabled() && !pineCapsulesEnabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused
                 || (!preview && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())
                 || right - left < dp(compact ? 65 : 48)) return;
         float start = left + dp(12), end = right - dp(12), width = end - start;
         int count = Math.max(3, Math.min(24, Math.round(width / dp(22)) + 1));
         float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : editorScreenAlpha());
         if (opacity <= .002f) return;
+        if (pineCapsulesEnabled()) drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen);
+        if (!garlandEnabled()) return;
         final float mid = (left + right) * .5f;
         final float scale = compact ? .65f : 1f;
         final long now = SystemClock.uptimeMillis();
@@ -728,7 +911,11 @@ public final class OriGramSnowEngine {
             canvas.drawCircle(x - dp(.35f), y + dp(.1f), dp(.65f), garlandPaint);
             canvas.restoreToCount(bulbSave);
         }
-        if (!frozen && host.isAttachedToWindow() && host.isShown()
+        if (!frozen) scheduleGarlandFrame(host, now);
+    }
+
+    private static void scheduleGarlandFrame(View host, long now) {
+        if (host.isAttachedToWindow() && host.isShown()
                 && host.getWindowVisibility() == View.VISIBLE && host.hasWindowFocus()) {
             Long scheduled = garlandInvalidations.get(host);
             if (scheduled == null || now >= scheduled) {
@@ -1895,12 +2082,19 @@ public final class OriGramSnowEngine {
                 || child.getAlpha() < .05f || child.getWidth() <= 0 || child.getHeight() <= 0) return;
         registerFallOccluder(child, child, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, radius, null);
-        if (!capsEnabled() && (!decorate || !garlandEnabled())) return;
+        float w = child.getWidth() - 2f * inset, h = child.getHeight() - 2f * inset;
+        boolean round = !decorate && Math.abs(w - h) <= Math.min(w, h) * .12f
+                && radius >= Math.min(w, h) * .43f;
+        if (!capsEnabled() && !(decorate && (garlandEnabled() || pineCapsulesEnabled()))
+                && !(round && pineWreathsEnabled())) return;
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
+        if (round) drawPineWreath(canvas, parent, inset, inset, Math.min(w, h), child.getAlpha(), false);
+        if (decorate && pineCapsulesEnabled()) drawGarland(canvas, parent, inset, inset, child.getWidth() - inset,
+                child.getAlpha(), 0f, false, null);
         if (capsEnabled()) drawOwnedCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha(), child, parent);
-        if (decorate) drawGarland(canvas, parent, inset, inset, child.getWidth() - inset,
+        if (decorate && !pineCapsulesEnabled()) drawGarland(canvas, parent, inset, inset, child.getWidth() - inset,
                 child.getAlpha(), 0f, false, null);
         canvas.restoreToCount(save);
     }

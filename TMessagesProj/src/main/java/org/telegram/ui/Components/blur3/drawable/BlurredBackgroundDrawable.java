@@ -1041,16 +1041,25 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                             body.left, body.top, body.right, body.bottom, boundProps.radii[0], boundProps.radii[2],
                             boundProps.topBumpCount > 0 ? boundProps.path : null);
                 }
+                if (org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
+                if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
+                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, snowView,
+                            body.left, body.top, body.right, getAlpha() / 255f, 0f, false,
+                            boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null);
+                }
+                }
                 if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
                     if (snowCap == null) snowCap = new org.telegram.ui.Components.OriGramSnowEngine.ContourCap();
                     snowCap.draw(canvas, snowView, body, boundProps.radii[0], boundProps.radii[2],
                             boundProps.topBumpCount > 0 ? boundProps.path : null,
                             boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
                 }
+                if (!org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) {
                 if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
                     org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, snowView,
                             body.left, body.top, body.right, getAlpha() / 255f, 0f, false,
                             boundProps.topBumpCount > 0 ? boundProps::garlandContourHeight : null);
+                }
                 }
             } else {
                 org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(this);

@@ -1017,6 +1017,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "flood_rubber_duck": return R.drawable.origram_weather_lucide_shapes;
             case "garland_enabled": return R.drawable.origram_weather_lucide_sun;
             case "garland_palette": return R.drawable.origram_weather_lucide_palette;
+            case "pine_enabled": return R.drawable.origram_weather_lucide_leaf;
+            case "pine_placement": return R.drawable.origram_weather_lucide_shapes;
+            case "pine_density": return R.drawable.origram_weather_lucide_gauge;
+            case "pine_size": return R.drawable.origram_weather_lucide_move;
             default: return 0;
         }
     }
@@ -1151,6 +1155,31 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 text("garland_warm"), text("garland_accent"), text("garland_multicolor"),
                 text("garland_cold"), text("garland_pastel"), text("garland_christmas")},
                 OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
+        section(context, panel, "effects_display");
+        OriGramToggleButton pine = new OriGramToggleButton(context, getResourceProvider(), text("pine_enabled"));
+        pine.setTag("pine_enabled");
+        pine.setChecked(OriGramSnowEngine.pineEnabled());
+        placeToggle(panel, pine);
+        pine.setOnClickListener(v -> {
+            OriGramSnowEngine.setPineEnabled(!OriGramSnowEngine.pineEnabled());
+            pine.setChecked(OriGramSnowEngine.pineEnabled());
+        });
+        addSelector(context, panel, "pine_placement", new String[]{
+                text("pine_everywhere"), text("pine_capsules"), text("pine_round")},
+                OriGramSnowEngine::getPinePlacement, OriGramSnowEngine::setPinePlacement);
+        addPineSlider(context, panel, "pine_density", OriGramSnowEngine::getPineDensity, OriGramSnowEngine::setPineDensity);
+        addPineSlider(context, panel, "pine_size", OriGramSnowEngine::getPineSize, OriGramSnowEngine::setPineSize);
+    }
+
+    private void addPineSlider(Context context, LinearLayout panel, String key,
+                               java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
+        OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(key),
+                v -> (v * 5) + "%", v -> set.accept(v * 5), true, true);
+        slider.setTag(key);
+        slider.setState(10, 30, get.getAsInt() / 5);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        panel.addView(slider, lp);
     }
 
     private void buildFogPanel(Context context, LinearLayout panel) {
@@ -1591,6 +1620,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("snow_frame_rate".equals(key)) OriGramSnowEngine.setFrameRateMode(1);
                 if("garland_enabled".equals(key)) OriGramSnowEngine.setGarlandEnabled(false);
                 if("garland_palette".equals(key)) OriGramSnowEngine.setGarlandPalette(0);
+                if("pine_enabled".equals(key)) OriGramSnowEngine.setPineEnabled(false);
+                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(0);
+                if("pine_density".equals(key)) OriGramSnowEngine.setPineDensity(100);
+                if("pine_size".equals(key)) OriGramSnowEngine.setPineSize(100);
                 break;
         }
     }
@@ -1603,7 +1636,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","pine_enabled","pine_placement","pine_density","pine_size"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
