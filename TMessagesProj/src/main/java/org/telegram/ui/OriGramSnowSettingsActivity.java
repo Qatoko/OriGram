@@ -55,8 +55,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
         FrameLayout root = new FrameLayout(context);
+        // Own-background fragments must supply an opaque surface even before
+        // their list has laid out, including during navigation transitions.
+        org.telegram.ui.ActionBar.ThemeBind.backgroundColor(root, Theme.key_windowBackgroundGray, getResourceProvider());
         fragmentView = root;
         listView = new RecyclerListView(context);
+        org.telegram.ui.ActionBar.ThemeBind.backgroundColor(listView, Theme.key_windowBackgroundGray, getResourceProvider());
         listView.setLayoutManager(new LinearLayoutManager(context));
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(new RecyclerListView.SelectionAdapter() {
@@ -67,12 +71,23 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 group.setOrientation(LinearLayout.VERTICAL);
                 group.setPadding(dp(12), dp(12), dp(12), dp(6));
                 group.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-                TextView heading = centered(context, text("weather_effects"), 14, false, Theme.key_windowBackgroundWhiteGrayText);
+                TextView heading = centered(context, text("weather_effects"), 14, false, Theme.key_windowBackgroundWhiteGrayText4);
                 group.addView(heading, new LinearLayout.LayoutParams(-1, dp(36)));
-                LinearLayout row = new LinearLayout(context);
+                LinearLayout row = new LinearLayout(context) {
+                    @Override protected void dispatchDraw(Canvas canvas) {
+                        super.dispatchDraw(canvas);
+                        OriGramSnowEngine.drawSurfaceCap(canvas, this, 0, 0, getWidth(), getHeight(), dp(24), 1f);
+                    }
+                };
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                group.addView(row, new LinearLayout.LayoutParams(-1, dp(74)));
+                row.setBackground(Theme.createRoundRectDrawable(dp(24), getThemedColor(Theme.key_windowBackgroundWhite)));
+                row.setPadding(dp(4), dp(4), dp(4), dp(4));
+                row.setClipChildren(false);
+                row.setClipToPadding(false);
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+                group.addView(row, new LinearLayout.LayoutParams(-1, dp(82)));
                 LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -1, 1f);
                 left.rightMargin = dp(3);
                 row.addView(weatherButton(context, false), left);
@@ -101,9 +116,17 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
-        int color = getThemedColor(Theme.key_windowBackgroundWhite);
-        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), color, Theme.multAlpha(accent, .20f)));
+        int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+        int ink = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        int color = androidx.core.graphics.ColorUtils.blendARGB(surface, ink, .025f);
+        android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
+        fill.setColor(color);
+        fill.setCornerRadius(dp(19));
+        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+        mask.setColor(0xffffffff);
+        mask.setCornerRadius(dp(19));
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.multAlpha(ink, .14f)), fill, mask));
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(text(rain ? "weather_rain" : "weather_snow"));
@@ -165,9 +188,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         TextCheckCell[] floodCells = rain ? new TextCheckCell[labels.length] : null;
         for (int i = 0; i < labels.length; i++) {
             final int option = rain ? FLOOD_OPTIONS[i] : i + 1;
-            TextCheckCell cell = new TextCheckCell(context);
+            TextCheckCell cell = new TextCheckCell(context, 16, true, getResourceProvider());
             boolean supported = !rain || option != 3 || OriGramFloodEngine.refractionSupported();
             cell.setTextAndCheck(text(labels[i]), supported && (rain ? OriGramFloodEngine.getOption(option) : OriGramSnowEngine.getOption(option)), false);
+            // The primary label is the first child of TextCheckCell. Keep the
+            // switch in its normal position while permitting two-line titles.
+            TextView primary = (TextView) cell.getChildAt(0);
+            primary.setSingleLine(false);
+            primary.setMaxLines(2);
+            primary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            cell.setHeight(54);
             cell.setAlpha(supported ? 1f : .45f);
             cell.setEnabled(supported);
             cell.setBackground(Theme.getSelectorDrawable(false));
