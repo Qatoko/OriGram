@@ -95,6 +95,9 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         refresh();
     }
 
+    /** Optional inline icon; the title and selected value retain their center alignment. */
+    public void setLabelIcon(int resId) { OriGramInlineLabelIcon.apply(titleView, resId); }
+
     private TextView label(Context context, int size, boolean bold) {
         TextView text = new TextView(context);
         text.setGravity(Gravity.CENTER);

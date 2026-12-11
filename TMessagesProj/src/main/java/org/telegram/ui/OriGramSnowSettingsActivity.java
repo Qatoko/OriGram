@@ -708,6 +708,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 case 5: buildFogPanel(getContext(), content); break;
                 case COMMON: buildCommonPanel(getContext(), content); break;
             }
+            applyWeatherControlIcons(content);
             if (chatPreview == null) {
                 chatPreview = new OriGramWeatherPreview.ChatPreview(getContext(), parentLayout, getResourceProvider(),
                         selectedEffect, text("effects_preview"), text("effects_preview_hint"), text("effects_preview_lightning"));
@@ -755,12 +756,62 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    // All sections use the same centered heading and adaptive two-column rows.
+    // Keep visual grouping, but let the controls explain themselves.
     private void section(Context context, LinearLayout panel, String key) {
-        TextView heading = centered(context, text(key), 14, false, Theme.key_windowBackgroundWhiteGrayText4);
-        heading.setPadding(0, dp(9), 0, dp(5));
-        heading.setMinHeight(dp(34));
-        panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        View space = new View(context);
+        space.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        panel.addView(space, new LinearLayout.LayoutParams(-1, dp(7)));
+    }
+
+    private static int weatherControlIcon(String key) {
+        if (key.startsWith("weather_haptic_")) return R.drawable.origram_weather_lucide_vibrate;
+        if (key.startsWith("weather_audio_")) return R.drawable.origram_weather_lucide_volume_2;
+        switch (key) {
+            case "snow_fall": return R.drawable.origram_weather_lucide_snowflake;
+            case "flood_rain_enabled": return R.drawable.origram_weather_lucide_cloud_rain;
+            case "weather_storm": return R.drawable.origram_weather_lucide_cloud_lightning;
+            case "weather_frost": return R.drawable.origram_weather_lucide_thermometer_snowflake;
+            case "weather_leaves": return R.drawable.origram_weather_lucide_leaf;
+            case "weather_fog": return R.drawable.origram_weather_lucide_cloud_fog;
+            case "snow_caps": case "flood_accumulate": case "leaf_accumulate": return R.drawable.origram_weather_lucide_layers;
+            case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.origram_weather_lucide_message_square;
+            case "weather_over_media": return R.drawable.origram_weather_lucide_image;
+            case "snow_regrow_caps": case "fog_restore": return R.drawable.origram_weather_lucide_refresh_cw;
+            case "snow_particle_type": case "leaf_types": return R.drawable.origram_weather_lucide_shapes;
+            case "leaf_palette": case "fog_style": return R.drawable.origram_weather_lucide_palette;
+            case "snow_cap_growth": case "snow_intensity": case "snow_fall_speed": case "flood_intensity":
+            case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.origram_weather_lucide_gauge;
+            case "leaf_motion": case "flood_shake_action": case "flood_flip_action": return R.drawable.origram_weather_lucide_smartphone;
+            case "snow_gesture_strength": case "leaf_size": return R.drawable.origram_weather_lucide_move;
+            case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.origram_weather_lucide_timer;
+            case "flood_water_level": case "flood_max_level": case "flood_refraction": return R.drawable.origram_weather_lucide_droplets;
+            case "weather_wipe_area": case "frost_break_area": return R.drawable.origram_weather_lucide_eraser;
+            case "storm_burn_ui": return R.drawable.origram_weather_lucide_flame;
+            case "storm_brightness": case "storm_ambient": case "leaf_opacity": return R.drawable.origram_weather_lucide_sun;
+            case "frost_maximum": return R.drawable.origram_weather_lucide_thermometer_snowflake;
+            case "flood_rubber_duck": return R.drawable.origram_weather_lucide_shapes;
+            default: return 0;
+        }
+    }
+
+    private void applyWeatherControlIcons(View view) {
+        if (view.getTag() instanceof String) {
+            int icon = weatherControlIcon((String) view.getTag());
+            if (icon != 0) {
+                if (view instanceof OriGramToggleButton) {
+                    org.telegram.ui.Components.OriGramInlineLabelIcon.apply((TextView) view, icon);
+                } else if (view instanceof OriGramCapsuleSlider) {
+                    ((OriGramCapsuleSlider) view).setLabelIcon(icon);
+                } else if (view instanceof OriGramDropdown) {
+                    ((OriGramDropdown) view).setLabelIcon(icon);
+                }
+                return;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) applyWeatherControlIcons(group.getChildAt(i));
+        }
     }
 
     private LinearLayout pair(Context context, LinearLayout panel) {

@@ -88,6 +88,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         updateColors();
     }
 
+    /** Optional inline icon, used by weather settings without affecting other sliders. */
+    public void setLabelIcon(int resId) { OriGramInlineLabelIcon.apply(label, resId); }
+
     private static int dp(float v) { return AndroidUtilities.dp(v); }
     private int color(int key) { return Theme.getColor(key, provider); }
     private int surface() {
