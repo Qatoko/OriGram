@@ -312,6 +312,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
             @Override protected void appendOpenAnimator(boolean opening, ArrayList<Animator> animators) {
                 super.appendOpenAnimator(opening, animators);
+                if (!opening) {
+                    panel.setLivePreview(false);
+                    restoreEffectsBackground();
+                }
                 RectF start = opening ? anchor : effectsPreviewBounds();
                 if (start == null) start = anchor;
                 if (start == null) return;
@@ -339,10 +343,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         sheet.setDimBehindAlpha(255);
         sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
             @Override public void onOpenAnimationEnd() {
+                if (effectsPanel != panel || panel.disposed || sheet.isDismissed()) return;
+                panel.setLivePreview(true);
                 detachEffectsBackground(panel);
             }
         });
-        sheet.setOnHideListener(dialog -> restoreEffectsBackground());
+        sheet.setOnHideListener(dialog -> {
+            panel.setLivePreview(false);
+            restoreEffectsBackground();
+        });
         effectsPanel = panel;
         panel.sheet = sheet;
         panel.start();
@@ -842,8 +851,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
         }
 
+        void setLivePreview(boolean enabled) {
+            if (chatPreview != null) chatPreview.setLive(enabled,
+                    enabled && sheet != null ? sheet.getContainerView() : null);
+        }
+
         void dispose() {
             if (disposed) return;
+            setLivePreview(false);
             if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }

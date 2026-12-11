@@ -26,6 +26,8 @@ public final class OriGramWeatherPreview {
         private final Theme.ResourcesProvider provider;
         private int naturalHeight, naturalWidth;
         private float fit = 1f;
+        private boolean live;
+        private View livePanel;
 
         public ChatPreview(Context context, INavigationLayout layout, Theme.ResourcesProvider provider,
                            int effect, String title, String hint, String lightningHint) {
@@ -47,6 +49,14 @@ public final class OriGramWeatherPreview {
 
         // Every enabled effect is shown together, independently of the chosen settings tab.
         public void setEffect(int effect) { scene.invalidate(); }
+
+        /** Switch destinations only when the sheet has completed its open transition. */
+        public void setLive(boolean enabled, View panel) {
+            live = enabled;
+            livePanel = enabled ? panel : null;
+            scene.syncLiveRouting();
+            scene.invalidate();
+        }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getSize(widthSpec);
@@ -81,7 +91,16 @@ public final class OriGramWeatherPreview {
 
             @Override protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
-                OriGramSnowEngine.beginSettingsPreview(this);
+                syncLiveRouting();
+            }
+
+            private void syncLiveRouting() {
+                if (live && isAttachedToWindow()) {
+                    OriGramSnowEngine.beginSettingsPreview(this);
+                    OriGramSnowEngine.setSettingsPreviewPanel(livePanel);
+                } else {
+                    OriGramSnowEngine.endSettingsPreview(this);
+                }
             }
 
             @Override protected void onDetachedFromWindow() {
@@ -91,6 +110,10 @@ public final class OriGramWeatherPreview {
 
             @Override protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
+                if (!live) {
+                    OriGramStaticWeatherPreview.draw(canvas, this, chat);
+                    return;
+                }
                 messages.rewind();
                 media.rewind();
                 OriGramSnowEngine.beginPostCaps(this);
@@ -133,6 +156,7 @@ public final class OriGramWeatherPreview {
             @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
 
             @Override public boolean onTouchEvent(MotionEvent event) {
+                if (!live) return true;
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
