@@ -33,7 +33,7 @@ public final class OriGramFogEngine {
     private static int[] pixels;
     private static float[] cleared, noise;
     private static Bitmap bitmap;
-    private static long lastFrame;
+    private static long lastFrame, lastTouchTime;
     private static float time, driftX, driftY, offsetX, offsetY, lastX, lastY;
     private OriGramFogEngine() {}
 
@@ -126,7 +126,8 @@ public final class OriGramFogEngine {
         initNoise();
         dirty = true; touching = false; lastFrame = 0;
     }
-    private static void clearAt(float sx, float sy) {
+    private static float clearAt(float sx, float sy) {
+        float removed = 0f;
         float gx = sx * w / screenW, gy = sy * h / screenH;
         float scale = values[3] <= 50 ? .4f + .6f * values[3] / 50f : 1f + 2f * (values[3] - 50) / 50f;
         float radius = AndroidUtilities.dp(64f * scale);
@@ -137,27 +138,34 @@ public final class OriGramFogEngine {
             float dx = (x + .5f - gx) / rx, dy = (y + .5f - gy) / ry;
             float strength = smooth(clamp(1f - dx * dx - dy * dy, 0f, 1f));
             int i = y * w + x;
-            cleared[i] = Math.max(cleared[i], strength);
+            float old = cleared[i];
+            cleared[i] = Math.max(old, strength);
+            removed += cleared[i] - old;
         }
         dirty = true;
+        return removed;
     }
     static void touch(View host, MotionEvent event) {
         if (!enabled() || !options[1] || bitmap == null || !host.isShown()) return;
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
-            touching = false; return;
+            touching = false; OriGramWeatherAudio.fogMotion(0f); return;
         }
         if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
-        if (event.getPointerCount() != 1) { touching = false; return; }
+        if (event.getPointerCount() != 1) { touching = false; OriGramWeatherAudio.fogMotion(0f); return; }
         float x = event.getRawX(), y = event.getRawY();
         if (action == MotionEvent.ACTION_DOWN || !touching) {
             clearAt(x, y); touching = true;
         } else {
             float dx = x - lastX, dy = y - lastY;
             int steps = Math.max(1, Math.min(32, (int) Math.ceil(Math.hypot(dx, dy) / Math.max(1, AndroidUtilities.dp(15)))));
-            for (int j = 1; j <= steps; j++) clearAt(lastX + dx * j / steps, lastY + dy * j / steps);
+            float removed = 0f;
+            for (int j = 1; j <= steps; j++) removed += clearAt(lastX + dx * j / steps, lastY + dy * j / steps);
+            float speed = (float)Math.hypot(dx, dy) * 1000f / Math.max(8L, event.getEventTime() - lastTouchTime);
+            float power = Math.min(1f, speed / Math.max(1, AndroidUtilities.dp(650)));
+            OriGramWeatherAudio.fogMotion(removed > .01f ? power * Math.min(1f, values[0] / 30f) : 0f);
         }
-        lastX = x; lastY = y;
+        lastX = x; lastY = y; lastTouchTime = event.getEventTime();
     }
     private static void render(long now) {
         if (!dirty && lastFrame != 0 && now - lastFrame < 33) return;

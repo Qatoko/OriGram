@@ -297,6 +297,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addMessageLayerToggle(context, panel, OriGramSnowEngine.FOG);
         addFogToggle(context, panel, "weather_over_media", 3);
         addFogToggle(context, panel, "fog_banks", 4);
+        addWeatherAudioToggle(context, panel, "weather_audio_fog");
+        addWeatherVolume(context, panel);
         ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
         scroll.setFillViewport(false);
         scroll.addView(panel);

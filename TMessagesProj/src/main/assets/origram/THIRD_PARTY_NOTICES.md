@@ -29,3 +29,11 @@ water_splash_freqman.ogg | Splash 1.wav by FreqMan | https://freesound.org/s/258
 water_splash_qubodup.ogg | Big Water Splash by qubodup | https://freesound.org/s/442773/ | cc0
 
 snow_fall_nox_sound_01..06.ogg | Footsteps_Mountain_Boots_Snow_Walk_Mono.wav by Nox_Sound | https://freesound.org/s/613849/ | CC0 1.0
+
+## New weather sources — license verification required before distribution
+
+- fog_motion_thisusernameis.ogg — thisusernameis, https://freesound.org/s/830335/; mono, bandpass, trimmed and crossfaded.
+- frost_motion_aidansamuel.ogg — aidansamuel, https://freesound.org/s/540146/; mono, bandpass, trimmed and crossfaded.
+- ice_crack_reflektwave_01..10.ogg — ReflektWave, https://freesound.org/s/842578/; mono, segmented, faded and peak-adjusted.
+
+Verify each source's license and attribution before public release.

@@ -141,7 +141,7 @@ final class OriGramWeatherAudioProfile {
             boolean thunder = file.startsWith("near_") || file.startsWith("distant_");
             long onset = 0;
             boolean loop = file.startsWith("rain_loop_") || file.startsWith("water_motion_")
-                    || file.startsWith("leaf_motion_");
+                    || file.startsWith("leaf_motion_") || file.startsWith("fog_motion_") || file.startsWith("frost_motion_");
             if (!loop) {
                 // Preserve the natural attack. Short taps/cracks may be just
                 // one window long; do not require a sustained thunder-like rise.
@@ -162,7 +162,7 @@ final class OriGramWeatherAudioProfile {
             float reference = audible[Math.min(n - 1, (int) (n * .85f))];
             // Calibrate variations to the same category, not all sounds to
             // the same loudness. Existing force/distance and underwater gain remain.
-            float target = thunder ? .30f : file.startsWith("rain_") ? .15f
+            float target = thunder ? .30f : file.startsWith("fog_motion_") ? .065f : file.startsWith("frost_motion_") ? .11f : file.startsWith("rain_") ? .15f
                     : file.startsWith("water_splash_") ? .23f : file.startsWith("water_tap_") ? .19f : .18f;
             float gain = Math.max(.22f, Math.min(3f, target / Math.max(.001f, reference)));
             gain = Math.min(gain, .97f / peak);

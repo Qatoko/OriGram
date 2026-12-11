@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.AndroidUtilities;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -255,7 +256,7 @@ public final class OriGramFrostEngine {
         }
     }
     private static final class Gesture {
-        float downX, downY, x, y; boolean blocked, solid, moved;
+        float downX, downY, x, y; long lastTouchTime; boolean blocked, solid, moved;
     }
     static boolean solidAt(View host, float screenX, float screenY) {
         if (!enabled() || ice == null) return false;
@@ -266,7 +267,8 @@ public final class OriGramFrostEngine {
         if (x < 0 || y < 0 || x >= columns || y >= rows) return 0f;
         return ice[(int)y * columns + (int)x];
     }
-    private static void clear(float x, float y, float radius, boolean smash) {
+    private static float clear(float x, float y, float radius, boolean smash) {
+        float removed = 0f;
         int left = Math.max(0, (int)Math.floor(x - radius * 1.3f));
         int right = Math.min(columns - 1, (int)Math.ceil(x + radius * 1.3f));
         int top = Math.max(0, (int)Math.floor(y - radius * 1.3f));
@@ -280,19 +282,24 @@ public final class OriGramFrostEngine {
                 float r = radius * (smash ? .83f + noise(i + 7) * .34f : 1f);
                 if (distance > r) continue;
                 float remaining = clamp((distance / r - .65f) / .35f);
+                float old = ice[i];
                 ice[i] *= remaining;
+                removed += old - ice[i];
                 hold[i] = smash ? 3f : 1.3f;
             }
         }
         dirty = true;
+        return removed;
     }
-    private static void wipe(float x0, float y0, float x1, float y1) {
+    private static float wipe(float x0, float y0, float x1, float y1) {
         float dx = x1 - x0, dy = y1 - y0;
+        float removed = 0f;
         int steps = Math.max(1, Math.min(160, (int)Math.ceil(Math.sqrt(dx*dx + dy*dy) * 2)));
         for (int i = 0; i <= steps; i++) {
             float t = i / (float)steps;
-            clear(x0 + dx*t, y0 + dy*t, 2.2f * radiusScale(wipeArea), false);
+            removed += clear(x0 + dx*t, y0 + dy*t, 2.2f * radiusScale(wipeArea), false);
         }
+        return removed;
     }
     private static void smash(float x, float y) {
         float scale = radiusScale(breakArea);
@@ -312,7 +319,7 @@ public final class OriGramFrostEngine {
             float x = (event.getRawX() - originX) * columns / width;
             float y = (event.getRawY() - originY) * rows / height;
             g = new Gesture();
-            g.downX = event.getRawX(); g.downY = event.getRawY();
+            g.downX = event.getRawX(); g.downY = event.getRawY(); g.lastTouchTime = event.getEventTime();
             g.x = x; g.y = y; g.solid = value(x, y) >= SOLID;
             g.blocked = g.solid && getOption(1);
             gestures.put(host, g);
@@ -321,7 +328,7 @@ public final class OriGramFrostEngine {
         }
         if (g == null) return false;
         boolean blocked = g.blocked;
-        if (action == MotionEvent.ACTION_CANCEL) { gestures.remove(host); return blocked; }
+        if (action == MotionEvent.ACTION_CANCEL) { OriGramWeatherAudio.frostMotion(0f); gestures.remove(host); return blocked; }
         float dx = event.getRawX() - g.downX, dy = event.getRawY() - g.downY;
         float slop = ViewConfiguration.get(host.getContext()).getScaledTouchSlop();
         if (dx * dx + dy * dy > slop * slop || action == MotionEvent.ACTION_POINTER_DOWN) g.moved = true;
@@ -329,12 +336,15 @@ public final class OriGramFrostEngine {
             float x = (event.getRawX() - originX) * columns / width;
             float y = (event.getRawY() - originY) * rows / height;
             if (action == MotionEvent.ACTION_MOVE && !g.solid && event.getPointerCount() == 1) {
-                wipe(g.x, g.y, x, y); g.x = x; g.y = y; changed();
+                float speed = (float)Math.hypot((x-g.x)*width/columns, (y-g.y)*height/rows) * 1000f / Math.max(8L, event.getEventTime()-g.lastTouchTime);
+                float removed = wipe(g.x, g.y, x, y);
+                OriGramWeatherAudio.frostMotion(removed > .005f ? Math.min(1f, speed / Math.max(1, AndroidUtilities.dp(650))) : 0f);
+                g.x = x; g.y = y; g.lastTouchTime = event.getEventTime(); changed();
             } else if (action == MotionEvent.ACTION_UP && g.solid && !g.moved) {
                 smash(x, y); changed();
             }
         }
-        if (action == MotionEvent.ACTION_UP) gestures.remove(host);
+        if (action == MotionEvent.ACTION_UP) { OriGramWeatherAudio.frostMotion(0f); gestures.remove(host); }
         return blocked;
     }
 }
