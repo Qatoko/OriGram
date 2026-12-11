@@ -18994,10 +18994,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public boolean hasWeatherOverlay() {
-        return weatherOverlayDrawn && canDrawWeatherOverlay() && backgroundDrawable.getAlpha() >= 250;
+        return weatherOverlayDrawn && canDrawWeatherOverlay();
     }
 
-    private boolean weatherOverlayDrawn, weatherOverlayOpaque;
+    private boolean weatherOverlayDrawn;
     private final Path weatherMediaPath = new Path(), weatherViewerPath = new Path();
     private final int[] weatherContainerLocation = new int[2], weatherWindowLocation = new int[2];
 
@@ -24246,7 +24246,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             weatherOverlayDrawn = false;
-            weatherOverlayOpaque = false;
             centerImage.onAttachedToWindow();
             leftImage.onAttachedToWindow();
             rightImage.onAttachedToWindow();
@@ -24257,7 +24256,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             weatherOverlayDrawn = false;
-            weatherOverlayOpaque = false;
             org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
             org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
             centerImage.onDetachedFromWindow();
@@ -24335,20 +24333,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 weatherViewerPath.offset(weatherContainerLocation[0] - weatherWindowLocation[0], weatherContainerLocation[1] - weatherWindowLocation[1]);
             }
             org.telegram.ui.Components.OriGramSnowEngine.registerViewerMediaMask(this, weatherActive ? weatherViewerPath : null);
-            final int weatherAlpha = weatherActive ? backgroundDrawable.getAlpha() : 0;
-            final boolean opaque = weatherActive && weatherAlpha >= 250;
-            if (weatherOverlayDrawn != weatherActive || weatherOverlayOpaque != opaque) {
+            // Weather is a continuous screen-space layer, not a part of the
+            // fading photo background. Transfer ownership on the first drawn frame.
+            if (weatherOverlayDrawn != weatherActive) {
                 weatherOverlayDrawn = weatherActive;
-                weatherOverlayOpaque = opaque;
                 org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
             }
-            if (weatherAlpha > 0 && weatherAlpha < 250) {
-                int weatherSave = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), weatherAlpha);
-                org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, true);
-                canvas.restoreToCount(weatherSave);
-            } else {
-                org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, weatherAlpha > 0);
-            }
+            org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, weatherActive);
         }
     }
 }

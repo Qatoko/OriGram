@@ -864,6 +864,7 @@ public final class OriGramSnowEngine {
         boolean removed = fallHosts.remove(host) != null;
         mediaMasks.remove(host);
         messageMasks.remove(host);
+        viewerMediaMasks.remove(host);
         for (int i = weatherSheets.size() - 1; i >= 0; i--) {
             View view = weatherSheets.get(i).get();
             if (view == null || view == host) {
@@ -900,6 +901,8 @@ public final class OriGramSnowEngine {
     private static final String[] layerKeys = {"snow", "rain", "storm", "frost", "leaves", "fog"};
     private static final java.util.WeakHashMap<View, Path> messageMasks = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Path> mediaMasks = new java.util.WeakHashMap<>();
+    // Viewer masks belong only to the viewer, never to the underlying chat.
+    private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
     public static boolean overMessages(int effect) {
         return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], true);
@@ -945,7 +948,14 @@ public final class OriGramSnowEngine {
         setContentMask(mediaMasks, owner, media);
     }
     public static void registerViewerMediaMask(View owner, Path media) {
-        setContentMask(mediaMasks, owner, media);
+        if (media == null) {
+            viewerMediaMasks.remove(owner);
+        } else {
+            Path stored = viewerMediaMasks.get(owner);
+            if (stored == null) { stored = new Path(); viewerMediaMasks.put(owner, stored); }
+            // An empty path still marks the viewer during its opening animation.
+            stored.set(media);
+        }
     }
     private static boolean mapContentMask(View host, View owner, Path path) {
         if (owner == null || !owner.isAttachedToWindow() || !owner.isShown() ||
@@ -974,6 +984,16 @@ public final class OriGramSnowEngine {
     }
     private static void clipContent(Canvas canvas, View host, int effect) {
         if (!effectEnabled(effect)) return;
+        if (viewerMediaMasks.containsKey(host)) {
+            if (!overMedia(effect)) {
+                Path media = viewerMediaMasks.get(host);
+                if (media != null && !media.isEmpty()) {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(media);
+                    else canvas.clipPath(media, android.graphics.Region.Op.DIFFERENCE);
+                }
+            }
+            return;
+        }
         if (!overMessages(effect)) clipContentMap(canvas, host, messageMasks);
         if (!overMedia(effect)) clipContentMap(canvas, host, mediaMasks);
     }
@@ -989,13 +1009,56 @@ public final class OriGramSnowEngine {
     static boolean frostMaskedAt(View host, float rawX, float rawY) {
         host.getLocationOnScreen(windowOrigin);
         float x = rawX - windowOrigin[0], y = rawY - windowOrigin[1];
+        if (viewerMediaMasks.containsKey(host)) {
+            Path media = viewerMediaMasks.get(host);
+            if (overMedia(FROST) || media == null || media.isEmpty()) return false;
+            touchClip.set(0, 0, host.getWidth(), host.getHeight());
+            touchMask.setPath(media, touchClip);
+            return touchMask.contains((int)x, (int)y);
+        }
         return (!overMessages(FROST) && hitContentMap(host,x,y,messageMasks))
                 || (!overMedia(FROST) && hitContentMap(host,x,y,mediaMasks));
     }
     // RenderEffect affects the whole view, not the clipped weather canvas.
     static boolean allowRainRefraction() { return overMessages(RAIN) && overMedia(RAIN); }
 
+    private static final Path fogPanelPath = new Path();
+    private static final android.graphics.RectF fogPanelRect = new android.graphics.RectF();
+    private static final float[] fogPanelRadii = new float[8];
+    private static final int[] fogPanelOrigin = new int[2], fogHostOrigin = new int[2];
+
+    private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
+                                     View panel, int horizontalPadding, int topPadding) {
+        if (!OriGramFogEngine.enabled()) return;
+        int save = canvas.save();
+        if (panel != null) {
+            // Keep fog in the activity behind a separate sheet. Only paint the
+            // actual sheet surface here, not its transparent full-screen scrim.
+            panel.getLocationOnScreen(fogPanelOrigin);
+            host.getLocationOnScreen(fogHostOrigin);
+            float x = fogPanelOrigin[0] - fogHostOrigin[0];
+            float y = fogPanelOrigin[1] - fogHostOrigin[1];
+            float left = x + horizontalPadding, right = x + panel.getWidth() - horizontalPadding;
+            float panelTop = y + topPadding, panelBottom = y + panel.getHeight();
+            if (right <= left || panelBottom <= panelTop) { canvas.restoreToCount(save); return; }
+            fogPanelPath.rewind();
+            float r = dp(12);
+            fogPanelRect.set(left, panelTop, right, panelBottom);
+            fogPanelRadii[0] = fogPanelRadii[1] = fogPanelRadii[2] = fogPanelRadii[3] = r;
+            fogPanelPath.addRoundRect(fogPanelRect, fogPanelRadii, Path.Direction.CW);
+            canvas.clipPath(fogPanelPath);
+        }
+        clipContent(canvas,host,FOG);
+        OriGramFogEngine.draw(canvas,host,top,bottom);
+        canvas.restoreToCount(save);
+    }
+
     private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom) {
+        drawOtherWeather(canvas, host, top, bottom, null, 0, 0);
+    }
+
+    private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom,
+                                         View fogPanel, int horizontalPadding, int topPadding) {
         int save = canvas.save();
         clipContent(canvas,host,RAIN);
         OriGramFloodEngine.draw(canvas,host,top,bottom);
@@ -1004,10 +1067,7 @@ public final class OriGramSnowEngine {
         clipContent(canvas,host,LEAVES);
         OriGramLeafEngine.draw(canvas,host,top,bottom,OriGramFloodEngine.enabled(),OriGramFrostEngine.enabled());
         canvas.restoreToCount(save);
-        save = canvas.save();
-        clipContent(canvas,host,FOG);
-        OriGramFogEngine.draw(canvas,host,top,bottom);
-        canvas.restoreToCount(save);
+        drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
         save = canvas.save();
         clipContent(canvas,host,STORM);
         OriGramStormEngine.draw(canvas,host,top,bottom);
@@ -1038,10 +1098,14 @@ public final class OriGramSnowEngine {
         if (fallEnabled()) drawSnowLayer(canvas, host, background, top, bottom, true);
         if (topWeatherSheet() == null) {
             drawOtherWeather(canvas, host, top, bottom);
-        } else OriGramFloodEngine.drawRefractionBehind(host);
+        } else {
+            OriGramFloodEngine.drawRefractionBehind(host);
+            drawFogLayer(canvas, host, top, bottom, null, 0, 0);
+        }
     }
 
-    public static void drawSheetWeather(Canvas canvas, View host, boolean active) {
+    public static void drawSheetWeather(Canvas canvas, View host, boolean active,
+                                        View panel, int horizontalPadding, int topPadding) {
         watch(host);
         if (!canDrawWeather(host, active, 0, host.getHeight())) {
             releaseWeatherOverlay(host);
@@ -1055,10 +1119,11 @@ public final class OriGramSnowEngine {
         if (topWeatherSheet() != host) {
             registerFallHost(host);
             OriGramFloodEngine.drawRefractionBehind(host);
+            drawFogLayer(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
             return;
         }
         registerFallHost(host);
-        drawOtherWeather(canvas, host, 0, host.getHeight());
+        drawOtherWeather(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
     }
 
     public static void drawMediaWeather(Canvas canvas, View host, boolean active) {

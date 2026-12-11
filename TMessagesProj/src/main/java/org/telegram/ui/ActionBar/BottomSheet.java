@@ -1628,7 +1628,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 boolean media = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().hasWeatherOverlay();
                 org.telegram.ui.Components.OriGramSnowEngine.drawSheetWeather(canvas, this,
                         attachedFragment == null && !media && containerView != null && containerView.getVisibility() == View.VISIBLE
-                                && containerView.getY() < getHeight() && containerView.getY() + containerView.getHeight() > 0);
+                                && containerView.getY() < getHeight() && containerView.getY() + containerView.getHeight() > 0,
+                        containerView, backgroundPaddingLeft, backgroundPaddingTop);
             }
 
             @Override
