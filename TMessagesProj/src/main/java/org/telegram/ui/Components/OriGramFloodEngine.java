@@ -983,7 +983,13 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeWidth(r * .65f);
                 paint.setColor(0xffa4d8eb); paint.setAlpha(Math.round(34f * fade));
-                canvas.drawLine(x - nx * (r + trail), y - ny * (r + trail), x, y, paint);
+                // The wet streak is behind the bead, never a line through
+                // its translucent center. Account for the rounded stroke cap.
+                float edge = r + paint.getStrokeWidth() * .5f;
+                if (r + trail > edge) {
+                    canvas.drawLine(x - nx * (r + trail), y - ny * (r + trail),
+                            x - nx * edge, y - ny * edge, paint);
+                }
             }
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xff153745); paint.setAlpha(Math.round(40f * fade));

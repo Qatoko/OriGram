@@ -75,6 +75,7 @@ public final class OriGramWeatherPreview {
         private final class NativeScene extends FrameLayout {
             private final Path messages = new Path(), media = new Path();
             private final RectF rect = new RectF();
+            private final float[] snowEdge = new float[5];
             private float lastX, lastY;
             NativeScene(Context context) { super(context); setClickable(true); }
 
@@ -95,27 +96,33 @@ public final class OriGramWeatherPreview {
                 OriGramSnowEngine.beginPostCaps(this);
                 for (ChatMessageCell cell : chat.getCells()) {
                     if (cell == null || cell.getMessageObject() == null) continue;
-                    if (OriGramSnowEngine.messagesEnabled()) {
-                        float left = cell.getLeft()+cell.getBackgroundDrawableLeft();
-                        float right = cell.getLeft()+cell.getBackgroundDrawableRight();
-                        float top = cell.getTop()+cell.getBackgroundDrawableTop();
-                        float bottom = cell.getTop()+cell.getBackgroundDrawableBottom();
+                    // Match ChatActivity: the native snow edge includes the actual
+                    // photo/bubble contour, while cell padding is a separate offset.
+                    float cellX = chat.getX() + cell.getX();
+                    float cellY = chat.getY() + cell.getY();
+                    float contentY = cellY + cell.getPaddingTop();
+                    if (OriGramSnowEngine.messagesEnabled() && !cell.isPinnedTop()
+                            && cell.getOriGramSnowTopEdge(snowEdge)) {
+                        float left = cellX + snowEdge[0];
+                        float right = cellX + snowEdge[2];
+                        float top = contentY + snowEdge[1];
+                        float bottom = cellY + cell.getHeight();
                         long seed = Long.MIN_VALUE + cell.getMessageObject().getId();
-                        float radius = AndroidUtilities.dp(org.telegram.messenger.SharedConfig.bubbleRadius);
-                        OriGramSnowEngine.drawPostCap(canvas, this, seed, left, top, right, radius, radius, 1f);
+                        OriGramSnowEngine.drawPostCap(canvas, this, seed, left, top, right,
+                                snowEdge[3], snowEdge[4], cell.getAlpha());
                         OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, bottom);
                     }
                     if (cell.getMessageObject().type == MessageObject.TYPE_PHOTO) {
                         org.telegram.messenger.ImageReceiver image = cell.getPhotoImage();
                         if (image != null && image.getImageWidth() > 0) {
-                            rect.set(cell.getLeft()+image.getImageX(), cell.getTop()+image.getImageY(),
-                                    cell.getLeft()+image.getImageX()+image.getImageWidth(),
-                                    cell.getTop()+image.getImageY()+image.getImageHeight());
+                            rect.set(cellX+image.getImageX(), contentY+image.getImageY(),
+                                    cellX+image.getImageX()+image.getImageWidth(),
+                                    contentY+image.getImageY()+image.getImageHeight());
                             media.addRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), Path.Direction.CW);
                         }
                     } else {
-                        rect.set(cell.getLeft()+cell.getBackgroundDrawableLeft(), cell.getTop()+cell.getBackgroundDrawableTop(),
-                                cell.getLeft()+cell.getBackgroundDrawableRight(), cell.getTop()+cell.getBackgroundDrawableBottom());
+                        rect.set(cellX+cell.getBackgroundDrawableLeft(), contentY+cell.getBackgroundDrawableTop(),
+                                cellX+cell.getBackgroundDrawableRight(), contentY+cell.getBackgroundDrawableBottom());
                         if (!rect.isEmpty()) messages.addRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), Path.Direction.CW);
                     }
                 }
