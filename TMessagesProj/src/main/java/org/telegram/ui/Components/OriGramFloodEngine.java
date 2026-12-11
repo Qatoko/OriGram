@@ -11,6 +11,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.SystemClock;
 import android.view.Surface;
+import android.view.MotionEvent;
 import android.view.View;
 
 import org.telegram.messenger.ApplicationLoader;
@@ -32,8 +33,15 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private final float[] dropSpeed = new float[DROP_COUNT], dropLength = new float[DROP_COUNT];
     private final float[] cornersX = new float[4], cornersY = new float[4];
     private final float[] cutX = new float[8], cutY = new float[8];
-    private final float[] rippleX = new float[16], rippleAge = new float[16];
-    private int rippleIndex;
+    private final float[] rippleX = new float[32], rippleAge = new float[32], ripplePower = new float[32];
+    private static final int SPLASH_COUNT = 48;
+    private final float[] splashX = new float[SPLASH_COUNT], splashY = new float[SPLASH_COUNT];
+    private final float[] splashVX = new float[SPLASH_COUNT], splashVY = new float[SPLASH_COUNT];
+    private final float[] splashAge = new float[SPLASH_COUNT], splashRadius = new float[SPLASH_COUNT];
+    private int rippleIndex, splashIndex, pendingSplash;
+    private float angleVelocity, lastPlane, lastTop, touchX, touchY;
+    private long lastTouch;
+    private boolean touchActive, surfaceReady;
     private SensorManager manager;
     private boolean listening, sensorReady;
     private float ax, ay, az;
@@ -44,6 +52,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
     private OriGramFloodEngine() {
         java.util.Arrays.fill(rippleAge, 10f);
+        java.util.Arrays.fill(splashAge, 10f);
     }
 
     private static SharedPreferences prefs() {
@@ -70,6 +79,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
             INSTANCE.nx = INSTANCE.targetX = 0f;
             INSTANCE.ny = INSTANCE.targetY = 1f;
             java.util.Arrays.fill(INSTANCE.rippleAge, 10f);
+            java.util.Arrays.fill(INSTANCE.splashAge, 10f);
+            INSTANCE.pendingSplash = 0;
+            INSTANCE.angleVelocity = 0f;
         }
         OriGramSnowEngine.invalidateWeatherHosts();
     }
@@ -94,6 +106,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private void stop() {
         if (listening && manager != null) manager.unregisterListener(this);
         listening = sensorReady = false;
+        surfaceReady = touchActive = false;
+        pendingSplash = 0;
+        angleVelocity = 0f;
         lastFrame = lastSensorTime = 0L;
         targetX = 0f;
         targetY = 1f;
@@ -110,9 +125,12 @@ public final class OriGramFloodEngine implements SensorEventListener {
         } else {
             final float dx = x - ax, dy = y - ay, dz = z - az;
             final float force = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (getOption(1) && force > 8.5f && now - lastShake > 420) {
-                level = Math.max(0f, level - Math.min(.25f, .08f + force * .006f));
+            if (force > 8.5f && now - lastShake > 420) {
                 agitation = Math.min(1f, agitation + .8f);
+                if (getOption(1) && level > .001f) {
+                    pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
+                    level = Math.max(0f, level - Math.min(.25f, .08f + force * .006f));
+                }
                 lastShake = now;
             }
             ax += dx * .12f; ay += dy * .12f; az += dz * .12f;
@@ -130,6 +148,121 @@ public final class OriGramFloodEngine implements SensorEventListener {
             targetY = gy / magnitude;
         }
         lastSensorTime = now;
+    }
+
+    public static void onTouch(MotionEvent event) {
+        if (!enabled()) return;
+        INSTANCE.observeTouch(event);
+    }
+
+    private void addRipple(float along, float power) {
+        rippleX[rippleIndex] = along;
+        rippleAge[rippleIndex] = 0f;
+        ripplePower[rippleIndex] = power;
+        rippleIndex = (rippleIndex + 1) % rippleAge.length;
+    }
+
+    private void observeTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_POINTER_DOWN) {
+            touchActive = false;
+            return;
+        }
+        if (!surfaceReady || level <= .001f || event.getPointerCount() != 1
+                || SystemClock.uptimeMillis() - lastFrame > 200L) return;
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
+        float x = event.getX(), y = event.getY() - lastTop;
+        long now = SystemClock.uptimeMillis();
+        if (action == MotionEvent.ACTION_DOWN) {
+            touchActive = true;
+            touchX = x; touchY = y; lastTouch = now;
+            float depth = projection(x, y) - lastPlane;
+            if (Math.abs(depth) < AndroidUtilities.dp(28) || depth > 0f && depth < AndroidUtilities.dp(100)) {
+                addRipple(x * ny - y * nx, AndroidUtilities.dp(7f) * Math.max(.25f, 1f - Math.abs(depth) / AndroidUtilities.dp(130)));
+            }
+        } else if (touchActive && now - lastTouch >= 28) {
+            float dx = x - touchX, dy = y - touchY;
+            float distance = (float) Math.hypot(dx, dy);
+            if (distance < AndroidUtilities.dp(3)) return;
+            float depth = projection(x, y) - lastPlane;
+            float previousDepth = projection(touchX, touchY) - lastPlane;
+            if (depth >= -AndroidUtilities.dp(25) || previousDepth >= -AndroidUtilities.dp(25)) {
+                float impactX = x, impactY = y;
+                if (depth * previousDepth < 0f) {
+                    float t = previousDepth / (previousDepth - depth);
+                    impactX = touchX + dx * t; impactY = touchY + dy * t;
+                }
+                float speed = distance / Math.max(1f, now - lastTouch);
+                float attenuation = Math.max(.18f, 1f - Math.max(0f, depth) / AndroidUtilities.dp(180));
+                addRipple(impactX * ny - impactY * nx,
+                        Math.min(AndroidUtilities.dp(14), AndroidUtilities.dp(4) + speed * 7f) * attenuation);
+                agitation = Math.min(1f, agitation + Math.min(.14f, speed * .035f) * attenuation);
+            }
+            touchX = x; touchY = y; lastTouch = now;
+        }
+    }
+
+    private void emitSplashes(float plane, float tx, float ty, float w, float h) {
+        if (pendingSplash <= 0) return;
+        float min = Math.min(0f, tx * w) + Math.min(0f, ty * h);
+        float max = Math.max(0f, tx * w) + Math.max(0f, ty * h);
+        // Intersect the actual water line with the viewport before sampling.
+        float lo = min, hi = max;
+        if (Math.abs(tx) > .0001f) {
+            float a = -nx * plane / tx, b = (w - nx * plane) / tx;
+            lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
+        } else if (nx * plane < 0f || nx * plane > w) {
+            pendingSplash = 0; return;
+        }
+        if (Math.abs(ty) > .0001f) {
+            float a = -ny * plane / ty, b = (h - ny * plane) / ty;
+            lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
+        } else if (ny * plane < 0f || ny * plane > h) {
+            pendingSplash = 0; return;
+        }
+        if (hi <= lo) { pendingSplash = 0; return; }
+        for (int i = 0; i < pendingSplash; i++) {
+            float along = lo + (hi - lo) * random.nextFloat();
+            float normalSpeed = AndroidUtilities.dp(180 + random.nextInt(420));
+            float tangentSpeed = AndroidUtilities.dp(random.nextInt(541) - 270);
+            int k = splashIndex;
+            splashIndex = (splashIndex + 1) % SPLASH_COUNT;
+            splashX[k] = nx * plane + tx * along - nx * AndroidUtilities.dp(3);
+            splashY[k] = ny * plane + ty * along - ny * AndroidUtilities.dp(3);
+            splashVX[k] = -nx * normalSpeed + tx * tangentSpeed;
+            splashVY[k] = -ny * normalSpeed + ty * tangentSpeed;
+            splashRadius[k] = AndroidUtilities.dp(1f + random.nextFloat() * 1.8f);
+            splashAge[k] = 0f;
+        }
+        pendingSplash = 0;
+    }
+
+    private void drawSplashes(Canvas canvas, float dt, float plane, float tx, float ty, float w, float h) {
+        paint.setStyle(Paint.Style.FILL);
+        final float gravity = AndroidUtilities.dp(820);
+        final float margin = AndroidUtilities.dp(12);
+        for (int i = 0; i < SPLASH_COUNT; i++) {
+            if (splashAge[i] >= 1.4f) continue;
+            splashAge[i] += dt;
+            splashVX[i] += nx * gravity * dt;
+            splashVY[i] += ny * gravity * dt;
+            splashX[i] += splashVX[i] * dt;
+            splashY[i] += splashVY[i] * dt;
+            float x = splashX[i], y = splashY[i];
+            if (x < -margin || x > w + margin || y < -margin || y > h + margin) {
+                splashAge[i] = 10f;
+                continue;
+            }
+            if (level > .001f && splashAge[i] > .09f && projection(x, y) >= plane) {
+                addRipple(x * tx + y * ty, AndroidUtilities.dp(4));
+                splashAge[i] = 10f;
+                continue;
+            }
+            paint.setColor(0xffa4e5ff);
+            paint.setAlpha(Math.round(190 * Math.max(0f, 1f - splashAge[i] / 1.4f)));
+            canvas.drawCircle(x, y, splashRadius[i], paint);
+        }
     }
 
     private void resetDrop(int i, float w, float h, boolean scattered) {
@@ -199,19 +332,31 @@ public final class OriGramFloodEngine implements SensorEventListener {
             lastW = w; lastH = h;
             for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, true);
             java.util.Arrays.fill(rippleAge, 10f);
+            java.util.Arrays.fill(splashAge, 10f);
+            touchActive = false;
         }
-        // Smooth the angle along the shortest arc, including a full 180-degree flip.
+        // Damped angular spring: liquid overshoots, then settles instead of snapping.
         float angle = (float) Math.atan2(ny, nx);
         float target = (float) Math.atan2(targetY, targetX);
-        float delta = (float) Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
-        angle += delta * Math.min(1f, dt * 6f);
+        int steps = Math.max(1, (int) Math.ceil(dt / .0125f));
+        float step = dt / steps;
+        for (int i = 0; i < steps; i++) {
+            float delta = (float) Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
+            angleVelocity += (delta * 42f - angleVelocity * 6.2f) * step;
+            angleVelocity = Math.max(-8f, Math.min(8f, angleVelocity));
+            angle += angleVelocity * step;
+        }
         nx = (float) Math.cos(angle); ny = (float) Math.sin(angle);
         agitation = Math.max(0f, agitation - dt * .52f);
         boolean draining = getOption(2) && targetY < -.72f && sensorReady && now - lastSensorTime < 500;
         level = Math.max(0f, Math.min(.98f, level + dt * (draining ? -.65f : .024f)));
         time += dt;
         final float plane = waterPlane(w, h);
+        lastPlane = plane;
+        lastTop = top;
+        surfaceReady = true;
         final float tx = ny, ty = -nx;
+        emitSplashes(plane, tx, ty, w, h);
         final float span = (float) Math.hypot(w, h) + AndroidUtilities.dp(20);
         for (int i = 0; i < rippleAge.length; i++) rippleAge[i] += dt;
         final int save = canvas.save();
@@ -220,17 +365,19 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
         if (level > .001f) {
             water.rewind(); rim.rewind();
-            final float wave = AndroidUtilities.dp(1.7f + agitation * 9f);
+            final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
             for (int i = 0; i <= 80; i++) {
                 final float along = -span + span * 2f * i / 80f;
                 float offset = wave * ((float) Math.sin(along / AndroidUtilities.dp(43) + time * 3f) * .65f
                         + (float) Math.sin(along / AndroidUtilities.dp(21) - time * 4f) * .35f);
                 for (int j = 0; j < rippleAge.length; j++) {
-                    if (rippleAge[j] >= .75f) continue;
+                    if (rippleAge[j] >= 1.05f) continue;
                     float distance = Math.abs(along - rippleX[j]);
-                    float front = rippleAge[j] * AndroidUtilities.dp(95);
-                    float envelope = Math.max(0f, 1f - Math.abs(distance - front) / AndroidUtilities.dp(13));
-                    offset += AndroidUtilities.dp(2.2f) * envelope * (1f - rippleAge[j] / .75f);
+                    float front = rippleAge[j] * AndroidUtilities.dp(135);
+                    float relative = (distance - front) / AndroidUtilities.dp(16);
+                    float envelope = Math.max(0f, 1f - Math.abs(relative) / 1.7f);
+                    offset -= ripplePower[j] * envelope * (float) Math.cos(relative * 2.6f)
+                            * (1f - rippleAge[j] / 1.05f);
                 }
                 final float x = nx * (plane + offset) + tx * along;
                 final float y = ny * (plane + offset) + ty * along;
@@ -261,9 +408,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             boolean inside = x >= 0f && x <= w && y >= 0f && y <= h;
             if (level > .001f && inside && projection(x, y) >= plane) {
                 if (projection(oldX, oldY) < plane) {
-                    rippleX[rippleIndex] = x * tx + y * ty;
-                    rippleAge[rippleIndex] = 0f;
-                    rippleIndex = (rippleIndex + 1) % rippleAge.length;
+                    addRipple(x * tx + y * ty, AndroidUtilities.dp(2.2f));
                 }
                 resetDrop(i, w, h, false);
             } else if (y > h + dropLength[i] || x < -AndroidUtilities.dp(30) || x > w + AndroidUtilities.dp(30)) {
@@ -272,6 +417,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 canvas.drawLine(x, y, x - wind * dropLength[i] / dropSpeed[i], y - dropLength[i], paint);
             }
         }
+        drawSplashes(canvas, dt, plane, tx, ty, w, h);
         paint.setStyle(Paint.Style.FILL);
         canvas.restoreToCount(save);
     }
