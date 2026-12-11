@@ -5813,7 +5813,14 @@ public class ChatActivity extends BaseFragment implements
             private final float[] oriGramSnowMemberEdge = new float[5];
 
             private void drawOriGramPostSnow(Canvas canvas) {
-                org.telegram.ui.Components.OriGramSnowEngine.beginPostCaps(this);
+                drawOriGramPostSnow(canvas, false);
+            }
+
+            @Override
+            void drawOriGramPostSnow(Canvas canvas, boolean selectedLayer) {
+                if (!selectedLayer) org.telegram.ui.Components.OriGramSnowEngine.beginPostCaps(this);
+                final MessageObject.GroupedMessages selectedGroup = scrimView instanceof ChatMessageCell
+                        ? ((ChatMessageCell) scrimView).getCurrentMessagesGroup() : null;
                 final boolean channelPost = currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup;
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);
                 if (channelPost ? !org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()
@@ -5825,8 +5832,11 @@ public class ChatActivity extends BaseFragment implements
                     final View child = getChildAt(i);
                     if (!(child instanceof ChatMessageCell) || child.getVisibility() != View.VISIBLE
                             || child.getAlpha() <= .01f || child.getY() + child.getHeight() < 0
-                            || child.getY() > getHeight() || child == scrimView) continue;
+                            || child.getY() > getHeight()) continue;
                     final ChatMessageCell cell = (ChatMessageCell) child;
+                    final boolean selected = child == scrimView
+                            || selectedGroup != null && cell.getCurrentMessagesGroup() == selectedGroup;
+                    if (selectedLayer != selected) continue;
                     final MessageObject message = cell.getMessageObject();
                     if (message == null || message.deleted || message.isSticker() || message.isAnimatedSticker()) continue;
                     if (message.isRoundVideo()) {
@@ -19631,6 +19641,25 @@ public class ChatActivity extends BaseFragment implements
                             drawChildElement(canvas, listTop, cell, 4);
                         }
                         drawReactionsAfter.clear();
+                    }
+                    // The selected bubble/album is redrawn above the scrim rather than in
+                    // the list. Paint its existing snow cap in the very same coordinate space.
+                    if (scrimView instanceof ChatMessageCell && scrimViewTask == null) {
+                        int snowSave = canvas.save();
+                        float snowBottom = getMeasuredHeight()
+                                - windowInsetsStateHolder.getCurrentMaxBottomInset()
+                                - inputIslandHeightCurrent
+                                - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM) - dp(9);
+                        float snowTop = listTop;
+                        if (mentionContainer != null) {
+                            snowTop += mentionContainer.clipTop();
+                            snowBottom -= mentionContainer.clipBottom();
+                        }
+                        canvas.clipRect(Math.max(chatListView.getLeft(), getSideMenuWidth()),
+                                snowTop, chatListView.getRight(), snowBottom);
+                        canvas.translate(chatListView.getLeft(), chatListView.getY());
+                        chatListView.drawOriGramPostSnow(canvas, true);
+                        canvas.restoreToCount(snowSave);
                     }
                 }
 
@@ -49117,6 +49146,7 @@ public class ChatActivity extends BaseFragment implements
 
         abstract void drawChatBackgroundElements(Canvas canvas, @Nullable RectF position);
         abstract void drawChatForegroundElements(Canvas canvas, @Nullable RectF position);
+        abstract void drawOriGramPostSnow(Canvas canvas, boolean selectedLayer);
     }
 
     @Override
