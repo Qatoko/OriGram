@@ -4589,7 +4589,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float computeOriGramRestClipBottom(AttachSheetMetrics m) {
-        if (!isManualChatAttachment() || currentAttachLayout == photoLayout) return m.containerHeight;
+        if (!isManualChatAttachment() || currentAttachLayout == photoLayout || currentAttachLayout == locationLayout) {
+            return m.containerHeight;
+        }
         final float composerTop = oriGramComposerRestBottom(m);
         if (composerTop >= m.containerHeight) return m.containerHeight;
         final float headerBottom = m.sheetTop + m.headerRowHeight + dp(11);
@@ -9209,9 +9211,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
         if (isOriGramChatAttachment()) {
             float maximumTop = getOriGramHeaderDockTop(m);
-            if (!location && currentAttachLayout == photoLayout) {
-                // A slightly shorter gallery than the native opening, not a
-                // header-only resting state. Keep room for media on small screens.
+            if (location || currentAttachLayout == photoLayout) {
+                // Both pickers keep usable content at their compact stop and
+                // extend to the bottom of the window, independently of the composer.
                 maximumTop = getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
             }
             return Math.max(m.insetTop, Math.min(top, maximumTop));
