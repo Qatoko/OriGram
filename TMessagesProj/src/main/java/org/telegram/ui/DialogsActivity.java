@@ -400,6 +400,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private int origramRestoreRetries;
         private long origramRestoreTargetId;
         private boolean origramHasUserScroll;
+        private boolean origramFolderTouchActive, origramFolderTopStop;
 
         private RecyclerListView animationSupportListView;
         private DialogsAdapter animationSupportDialogsAdapter;
@@ -2029,7 +2030,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return false;
             }
 
-            return super.dispatchTouchEvent(ev);
+            final int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                parentPage.origramFolderTouchActive = true;
+                final View first = parentPage.layoutManager == null ? null
+                        : parentPage.layoutManager.findViewByPosition(origramFolderFirstRow(parentPage));
+                parentPage.origramFolderTopStop = origramCanStopAtFolders(parentPage)
+                        && (first == null || first.getTop() < getPaddingTop() + scrollYOffset - dp(1));
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                parentPage.origramFolderTouchActive = false;
+            }
+            final boolean handled = super.dispatchTouchEvent(ev);
+            if (!parentPage.origramFolderTouchActive && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                parentPage.origramFolderTopStop = false;
+            }
+            return handled;
         }
 
         private boolean drawMovingViewsOverlayed() {
@@ -4178,6 +4193,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             }
                         }
                     }
+                    // Stop the gesture that approaches the first chat at the
+                    // folder strip, including its remaining fling. A new
+                    // touch starting there may reveal search/stories/archive.
+                    if (dy < 0 && viewPage.origramFolderTopStop && origramCanStopAtFolders(viewPage)) {
+                        final int firstPosition = origramFolderFirstRow(viewPage);
+                        final int boundary = viewPage.listView.getPaddingTop() + Math.round(scrollYOffset);
+                        View first = findViewByPosition(firstPosition);
+                        int requested = dy;
+                        if (first != null) {
+                            requested = -Math.min(-dy, Math.max(0, boundary - first.getTop()));
+                        }
+                        if (requested == 0) return 0;
+                        int consumed = super.scrollVerticallyBy(requested, recycler, state);
+                        // A fast frame can lay out the first row for the first
+                        // time after passing the boundary. Undo only that excess
+                        // using the layout manager, not a pending scroll anchor.
+                        first = findViewByPosition(firstPosition);
+                        if (first != null && first.getTop() > boundary) {
+                            consumed += super.scrollVerticallyBy(first.getTop() - boundary, recycler, state);
+                        }
+                        return Math.min(0, consumed);
+                    }
                     int measuredDy = dy;
                     if (dy > 0 && storiesOverscroll != 0 && !(actionBar != null && actionBar.isActionModeShowed())) {
                         float newOverscroll = storiesOverscroll - dy;
@@ -4518,8 +4555,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             }
                             viewPage.dialogsAdapter.notifyDataSetChanged();
                         }
-                        checkAutoscrollToStories(viewPage);
+                        if (!viewPage.origramFolderTopStop) checkAutoscrollToStories(viewPage);
                         origramSaveScrollPosition(viewPage);
+                        if (!viewPage.origramFolderTouchActive) viewPage.origramFolderTopStop = false;
                     }
                     if (!isPaused) listViewTick(); // a standstill ends at the scroll's start and begins at its stop
                 }
@@ -6795,7 +6833,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && communityId == 0 && TextUtils.isEmpty(searchString);
     }
 
+    private int origramFolderFirstRow(ViewPage page) {
+        return page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()
+                && page.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0;
+    }
+
+    private boolean origramCanStopAtFolders(ViewPage page) {
+        return origramIndependentHeader() && viewPages != null && page == viewPages[0]
+                && canShowFilterTabsView && filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE
+                && !origramSwitchingFolders() && !searching && !searchIsShowed && progressToActionMode == 0
+                && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment());
+    }
+
     private void origramUpdateSharedHeader(ViewPage page, int dy) {
+        if (dy < 0 && page.origramFolderTopStop && origramCanStopAtFolders(page)) return;
         float next = MathUtils.clamp(scrollYOffset - dy, -getMaxScrollYOffset(), 0f);
         if (dy < 0) {
             // Moving towards older screen coordinates is not enough to reveal
@@ -6869,6 +6920,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.origramRestoreLayoutPending = false;
         page.origramScrollDirty = false;
         page.origramHasUserScroll = false;
+        page.origramFolderTouchActive = page.origramFolderTopStop = false;
         page.origramLastScrollSave = 0;
         page.origramRestoreRetries = 0;
         page.origramRestoreTarget = RecyclerView.NO_POSITION;
