@@ -5601,8 +5601,8 @@ public class NotificationsController extends BaseController implements Notificat
                                 if (videoPreview || messageObject.type == MessageObject.TYPE_PHOTO && (attach == null || !attach.isFile())) {
                                     File thumbnail = oriCachedNotificationThumbnail(messageObject);
                                     if (thumbnail != null) {
-                                        attach = thumbnail;
-                                    } else if (!videoPreview) {
+                                        attach = videoPreview ? oriNotificationVideoPoster(messageObject, thumbnail) : thumbnail;
+                                    } else {
                                         oriRequestNotificationPhoto(messageObject);
                                     }
                                 }
@@ -5967,7 +5967,10 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void oriRequestNotificationPhoto(MessageObject message) {
-        if (!oriCanCollagePhoto(message) || message.photoThumbs == null || message.getPhoto() == null) {
+        boolean video = message.isVideo() && !message.isRoundVideo();
+        if (message.isFcmMessage() || message.isSecretMedia() || message.hasMediaSpoilers()
+                || (!video && !oriCanCollagePhoto(message)) || message.photoThumbs == null
+                || (video ? message.getDocument() == null : message.getPhoto() == null)) {
             return;
         }
         try {
@@ -5996,7 +5999,9 @@ public class NotificationsController extends BaseController implements Notificat
             if (oriPendingNotificationPhotos.containsKey(key) || oriPendingNotificationPhotos.size() >= 64) {
                 return;
             }
-            ImageLocation location = ImageLocation.getForPhoto(best, message.getPhoto());
+            ImageLocation location = video
+                    ? ImageLocation.getForDocument(best, message.getDocument())
+                    : ImageLocation.getForPhoto(best, message.getPhoto());
             if (location != null) {
                 oriPendingNotificationPhotos.put(key, now);
                 getFileLoader().loadFile(location, message, null, FileLoader.PRIORITY_HIGH, 1);
@@ -6269,20 +6274,7 @@ public class NotificationsController extends BaseController implements Notificat
             Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", output);
             context.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             // Keep the URI valid when the shade is opened later, and bound the derived cache.
-            File[] old = dir.listFiles();
-            if (old != null) {
-                java.util.Arrays.sort(old, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-                for (int i = 0; i < old.length; i++) {
-                    File file = old[i];
-                    if (!file.equals(output) && (i >= 96 || System.currentTimeMillis() - file.lastModified() > 86_400_000L)) {
-                        try {
-                            context.revokeUriPermission(FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        } catch (Exception ignored) {
-                        }
-                        file.delete();
-                    }
-                }
-            }
+            oriPruneNotificationPreviewCache(dir, output);
             return uri;
         } catch (Exception e) {
             if (output != null && output.length() == 0) {
@@ -6293,6 +6285,91 @@ public class NotificationsController extends BaseController implements Notificat
         } finally {
             if (collage != null) {
                 collage.recycle();
+            }
+        }
+    }
+
+    private void oriPruneNotificationPreviewCache(File dir, File output) {
+        Context context = ApplicationLoader.applicationContext;
+        File[] old = dir.listFiles();
+        if (old != null) {
+            java.util.Arrays.sort(old, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (int i = 0; i < old.length; i++) {
+                File file = old[i];
+                if (!file.equals(output) && (i >= 96 || System.currentTimeMillis() - file.lastModified() > 86_400_000L)) {
+                    try {
+                        context.revokeUriPermission(FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) {
+                    }
+                    file.delete();
+                }
+            }
+        }
+    }
+
+    // Add a small play marker to the still thumbnail without fetching the video.
+    private File oriNotificationVideoPoster(MessageObject message, File thumbnail) {
+        Bitmap source = null, poster = null;
+        File output = null;
+        try {
+            File dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "cache/ori_notification_collages");
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                return thumbnail;
+            }
+            String signature = "video1:" + currentAccount + ":" + message.getDialogId() + ":" + message.getId()
+                    + ":" + thumbnail.getAbsolutePath() + ":" + thumbnail.length() + ":" + thumbnail.lastModified();
+            String key = java.util.UUID.nameUUIDFromBytes(signature.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            output = new File(dir, key + ".jpg");
+            if (!output.isFile() || output.length() == 0) {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(thumbnail.getAbsolutePath(), options);
+                options.inSampleSize = 1;
+                while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 800) {
+                    options.inSampleSize *= 2;
+                }
+                options.inJustDecodeBounds = false;
+                source = BitmapFactory.decodeFile(thumbnail.getAbsolutePath(), options);
+                if (source == null) {
+                    return thumbnail;
+                }
+                poster = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(poster);
+                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                canvas.drawBitmap(source, 0, 0, paint);
+                float cx = poster.getWidth() / 2f, cy = poster.getHeight() / 2f;
+                float radius = Math.max(3, Math.min(poster.getWidth(), poster.getHeight()) * .105f);
+                paint.setColor(0x99000000);
+                canvas.drawCircle(cx, cy, radius, paint);
+                Path triangle = new Path();
+                triangle.moveTo(cx - radius * .25f, cy - radius * .46f);
+                triangle.lineTo(cx + radius * .47f, cy);
+                triangle.lineTo(cx - radius * .25f, cy + radius * .46f);
+                triangle.close();
+                paint.setColor(Color.WHITE);
+                canvas.drawPath(triangle, paint);
+                try (FileOutputStream stream = new FileOutputStream(output)) {
+                    if (!poster.compress(Bitmap.CompressFormat.JPEG, 86, stream)) {
+                        output.delete();
+                        return thumbnail;
+                    }
+                }
+            }
+            output.setLastModified(System.currentTimeMillis());
+            oriPruneNotificationPreviewCache(dir, output);
+            return output;
+        } catch (Exception e) {
+            if (output != null) {
+                output.delete();
+            }
+            FileLog.e(e);
+            return thumbnail;
+        } finally {
+            if (source != null) {
+                source.recycle();
+            }
+            if (poster != null) {
+                poster.recycle();
             }
         }
     }
