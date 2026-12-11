@@ -294,8 +294,11 @@ public final class OriGramSnowEngine {
         if (!frozen && Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
         final float sway = frozen ? 0f : cap.hatSway;
 
-        // Keep the crown within the top of a tightly clipped avatar host.
-        canvas.translate(left, top + Math.max(0f, .13f * w - top));
+        // Anchor the cuff to the avatar's actual upper arc. Profile avatars can
+        // draw outside their local bounds; do not shift the crown into the face.
+        // On small tightly packed rows retain at most a tiny safety inset.
+        final float inset = w >= dp(56) ? 0f : Math.min(dp(1.5f), Math.max(0f, .13f * w - top));
+        canvas.translate(left, top + inset);
         // Keep the cuff seated on the avatar; only the loose tip/pom moves.
         canvas.scale(direction, 1f, .5f * w, 0f);
         final float flash = frozen ? 0f : OriGramStormEngine.flash();
@@ -552,7 +555,7 @@ public final class OriGramSnowEngine {
         pineSize = Math.max(50, Math.min(150, p.getInt("pine_size", 100)));
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
         avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
-        capGrowthSpeed = Math.max(10, Math.min(300, p.getInt("cap_growth_speed", 100)));
+        capGrowthSpeed = Math.max(1, Math.min(100, p.getInt("cap_growth_speed", 100)));
         fallFadeTo = options[1] ? 1f : 0f;
         fallFadeStart = SystemClock.uptimeMillis();
         options[7] = p.getBoolean("media_viewer", true);
@@ -854,7 +857,7 @@ public final class OriGramSnowEngine {
                 || right - left < dp(compact ? 65 : 48)) return;
         float start = left + dp(12), end = right - dp(12), width = end - start;
         int count = Math.max(3, Math.min(24, Math.round(width / dp(22)) + 1));
-        float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : editorScreenAlpha());
+        float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : decorationAlpha(host));
         if (opacity <= .002f) return;
         if (pineCapsulesEnabled()) drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen);
         if (!garlandEnabled()) return;
@@ -1021,7 +1024,7 @@ public final class OriGramSnowEngine {
     public static boolean fallVisible() { return fallEnabled() || fallVisibility(SystemClock.uptimeMillis()) > .001f; }
     public static int getCapGrowthSpeed() { load(); return capGrowthSpeed; }
     public static void setCapGrowthSpeed(int value) {
-        load(); capGrowthSpeed = Math.max(10, Math.min(300, value));
+        load(); capGrowthSpeed = Math.max(1, Math.min(100, value));
         prefs().edit().putInt("cap_growth_speed", capGrowthSpeed).apply();
         invalidateWeatherHosts();
     }
@@ -1476,7 +1479,22 @@ public final class OriGramSnowEngine {
     // One temporary simulation destination while the effects editor is visible.
     // Saved options are untouched; closing the editor restores normal routing.
     private static View settingsPreviewHost, settingsPreviewPanel;
+    private static WeakReference<View> editorDecorationPanel;
     private static float editorScreenAlpha = 1f;
+
+    // The editor's own rim stays visible during the background weather fade.
+    // Keep a weak reference; this is not a second weather simulation host.
+    public static void setEditorDecorationPanel(View panel) {
+        View previous = editorDecorationPanel == null ? null : editorDecorationPanel.get();
+        editorDecorationPanel = panel == null ? null : new WeakReference<>(panel);
+        if (previous != null) previous.invalidate();
+        if (panel != null) panel.invalidate();
+    }
+
+    private static float decorationAlpha(View owner) {
+        View panel = editorDecorationPanel == null ? null : editorDecorationPanel.get();
+        return owner != null && panel == owner ? 1f : editorScreenAlpha();
+    }
 
     public static void setEditorScreenAlpha(float alpha) {
         editorScreenAlpha = Math.max(0f, Math.min(1f, alpha));
@@ -2115,7 +2133,7 @@ public final class OriGramSnowEngine {
         canvas.translate(left, top);
         deformCap(canvas, right - left);
         paint.setStyle(Paint.Style.FILL);
-        paintCap(canvas, cap.base, cap.snow, paint, cap.local, alpha * editorScreenAlpha(), 0xffbfdaea, 0xfff5faff, 225, 250);
+        paintCap(canvas, cap.base, cap.snow, paint, cap.local, alpha * decorationAlpha(owner), 0xffbfdaea, 0xfff5faff, 225, 250);
         canvas.restoreToCount(save);
     }
 

@@ -935,6 +935,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         void fadeIntoLivePreview() {
             if (weatherScreenFade != null) return;
+            if (sheet != null) OriGramSnowEngine.setEditorDecorationPanel(sheet.getContainerView());
             final ValueAnimator fade = ValueAnimator.ofFloat(1f, 0f);
             weatherScreenFade = fade;
             fade.setDuration(300L);
@@ -963,6 +964,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
             if (chatPreview != null) chatPreview.setLive(enabled,
                     enabled && sheet != null ? sheet.getContainerView() : null);
+            if (!enabled) OriGramSnowEngine.setEditorDecorationPanel(null);
         }
 
         void dispose() {
@@ -1428,9 +1430,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     new String[]{text("snow_avatar_none"), text("snow_avatar_mounds"), text("snow_avatar_hats")},
                     OriGramSnowEngine::getAvatarDecoration, OriGramSnowEngine::setAvatarDecoration);
             OriGramCapsuleSlider growth = new OriGramCapsuleSlider(context, getResourceProvider(), text("snow_cap_growth"),
-                    n -> (n * 10) + "%", n -> OriGramSnowEngine.setCapGrowthSpeed(n * 10), true, true);
+                    n -> n + "%", OriGramSnowEngine::setCapGrowthSpeed, true, true);
             growth.setTag("snow_cap_growth");
-            growth.setState(1, 30, OriGramSnowEngine.getCapGrowthSpeed() / 10);
+            growth.setState(1, 100, OriGramSnowEngine.getCapGrowthSpeed());
             LinearLayout.LayoutParams growthParams = new LinearLayout.LayoutParams(-1, -2);
             growthParams.topMargin = dp(6);
             panel.addView(growth, growthParams);
