@@ -309,7 +309,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
 
     static void drawRefractionBehind(View host) {
-        if (getOption(3) && INSTANCE.level > .015f) OriGramFloodRefraction.applyBehind(host);
+        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && INSTANCE.level > .015f) OriGramFloodRefraction.applyBehind(host);
         else OriGramFloodRefraction.clearForHost(host);
     }
     public static void setOption(int i, boolean value) {
@@ -690,7 +690,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
         final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
         lastWave = wave;
-        if (getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
+        if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
             OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
         } else {
             OriGramFloodRefraction.clear();

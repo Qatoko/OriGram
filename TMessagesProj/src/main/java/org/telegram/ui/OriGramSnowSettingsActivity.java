@@ -41,8 +41,8 @@ import org.telegram.ui.Components.RecyclerListView;
 /** Weather shortcuts in Fun; each effect has its own ordinary modal sheet. */
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
-    private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_in_media"};
-    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction", "weather_in_media"};
+    private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media"};
+    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction", "weather_over_media"};
     private static final int[] FLOOD_OPTIONS = {0, 4, 3, 5};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
@@ -230,6 +230,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return button;
     }
 
+    private void addMessageLayerToggle(Context context, LinearLayout panel, int effect) {
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text("snow_fall_over_messages"));
+        button.setChecked(OriGramSnowEngine.overMessages(effect));
+        button.setOnClickListener(v -> {
+            boolean checked = !OriGramSnowEngine.overMessages(effect);
+            OriGramSnowEngine.setOverMessages(effect, checked);
+            button.setChecked(checked);
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(6);
+        panel.addView(button, lp);
+    }
+
     private void addWeatherAudioToggle(Context context, LinearLayout panel, String key) {
         OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(key));
         button.setChecked(OriGramWeatherAudio.getOption(key));
@@ -281,7 +294,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(style, styleParams);
         addFogToggle(context, panel, "fog_touch", 1);
         addFogToggle(context, panel, "fog_scroll", 2);
-        addFogToggle(context, panel, "weather_in_media", 3);
+        addMessageLayerToggle(context, panel, OriGramSnowEngine.FOG);
+        addFogToggle(context, panel, "weather_over_media", 3);
         addFogToggle(context, panel, "fog_banks", 4);
         ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
         scroll.setFillViewport(false);
@@ -351,7 +365,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         addLeafToggle(context, panel, "leaf_accumulate", 1);
         addLeafToggle(context, panel, "leaf_interact", 2);
-        addLeafToggle(context, panel, "weather_in_media", 3);
+        addMessageLayerToggle(context, panel, OriGramSnowEngine.LEAVES);
+        addLeafToggle(context, panel, "weather_over_media", 3);
         addLeafToggle(context, panel, "leaf_motion", 4);
         ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
         scroll.setFillViewport(false);
@@ -386,7 +401,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         TextView hint = centered(context, text("frost_hint"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
         hint.setPadding(dp(8), dp(4), dp(8), dp(10));
         panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-        String[] keys = {"weather_frost", "frost_break", "weather_in_media"};
+        String[] keys = {"weather_frost", "frost_break", "weather_over_media"};
         for (int i = 0; i < keys.length; i++) {
             final int option = i;
             OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(keys[i]));
@@ -400,6 +415,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             lp.bottomMargin = dp(6);
             panel.addView(button, lp);
         }
+        addMessageLayerToggle(context, panel, OriGramSnowEngine.FROST);
         OriGramCapsuleSlider duration = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_duration"),
                 v -> (v * 15) + " s", v -> OriGramFrostEngine.setDuration(v * 15), true, true);
         duration.setState(1, 12, OriGramFrostEngine.getDuration() / 15);
@@ -443,7 +459,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         TextView warning = centered(context, text("storm_warning"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
         warning.setPadding(dp(8), dp(4), dp(8), dp(10));
         panel.addView(warning, new LinearLayout.LayoutParams(-1, -2));
-        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient", "weather_in_media"};
+        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient", "weather_over_media"};
         for (int i = 0; i < keys.length; i++) {
             final int option = i;
             OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(keys[i]));
@@ -457,6 +473,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             lp.bottomMargin = dp(6);
             panel.addView(button, lp);
         }
+        addMessageLayerToggle(context, panel, OriGramSnowEngine.STORM);
         addWeatherAudioToggle(context, panel, "weather_audio_thunder");
         addWeatherAudioToggle(context, panel, "weather_haptic_thunder");
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
@@ -517,6 +534,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (rain) floodCells[i] = cell;
         }
         if (rain) {
+            addMessageLayerToggle(context, panel, OriGramSnowEngine.RAIN);
             addWeatherAudioToggle(context, panel, "weather_audio_rain");
             addWeatherAudioToggle(context, panel, "weather_audio_water");
             addWeatherAudioToggle(context, panel, "weather_haptic_water");

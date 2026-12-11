@@ -113,7 +113,7 @@
     "snow_display_rate": "Display refresh rate",
     "snow_posts": "Snow on channel posts",
     "snow_messages": "Snow on chat messages",
-    "snow_fall_over_messages": "Snowflakes over messages and posts",
+    "snow_fall_over_messages": "Over messages and posts",
     "flood_title": "Flood",
     "flood_enabled": "Rain and flooding",
     "flood_shake": "Shake to spill water",
@@ -131,7 +131,8 @@
     "flood_action_none": "Nothing",
     "flood_action_spill": "Spill some water",
     "flood_action_drain": "Drain water",
-    "flood_action_toggle_rain": "Toggle rain"
+    "flood_action_toggle_rain": "Toggle rain",
+    "weather_over_media": "Over media"
   },
   "ru": {
     "weather_wipe_area": "Область стирания",
@@ -247,7 +248,7 @@
     "snow_display_rate": "Частота экрана",
     "snow_posts": "Снег на постах каналов",
     "snow_messages": "Снег на сообщениях в чатах",
-    "snow_fall_over_messages": "Снежинки поверх сообщений и постов",
+    "snow_fall_over_messages": "Поверх сообщений и постов",
     "flood_title": "Затопление",
     "flood_enabled": "Дождь и затопление",
     "flood_shake": "Вытряхивать воду",
@@ -265,7 +266,8 @@
     "flood_action_none": "Ничего",
     "flood_action_spill": "Вытряхивать часть воды",
     "flood_action_drain": "Сливать воду",
-    "flood_action_toggle_rain": "Вкл. / выкл. дождь"
+    "flood_action_toggle_rain": "Вкл. / выкл. дождь",
+    "weather_over_media": "Поверх медиа"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",

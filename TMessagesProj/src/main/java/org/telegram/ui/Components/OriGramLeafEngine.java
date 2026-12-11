@@ -29,6 +29,8 @@ public final class OriGramLeafEngine {
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path[] shapes = new Path[6];
     private static final Path[] veins = new Path[6];
+    private static final Path[] petals = new Path[6];
+    private static final int[] PETAL_COLORS = {0xffffe8ef,0xffffd6e5,0xfff8bfd4,0xfff3a9c5,0xfffbe0eb,0xfffff1f5};
     private static final int[][] colors = {
         {0xffcc542e,0xffe99432,0xffe9bd42,0xff9f512e,0xffae6b30},
         {0xff87ba65,0xffb7d77c,0xffe9a1b7,0xffe7c2d0,0xff9fc870},
@@ -99,10 +101,10 @@ public final class OriGramLeafEngine {
     private static float dp(float v){return AndroidUtilities.dp(v);}
     private static float clamp(float x,float max){return Math.max(-max,Math.min(max,x));}
     private static final class Leaf{
-        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;int type,color;boolean rest,floating,frozen;
+        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;int type,color,petal;boolean rest,floating,frozen;
     }
     private static int color(int type){
-        if(type==4){int[] pink={0xfff0a8c1,0xfff5c2d5,0xffe48daa};return pink[random.nextInt(pink.length)];}
+        if(type==4)return PETAL_COLORS[random.nextInt(PETAL_COLORS.length)];
         int[] p=colors[palette==3?random.nextInt(3):palette];
         return p[random.nextInt(p.length)];
     }
@@ -114,11 +116,11 @@ public final class OriGramLeafEngine {
     private static void spawn(boolean spread){
         if(count==MAX)return;
         Leaf l=leaves[count];if(l==null)leaves[count]=l=new Leaf();count++;
-        l.type=pickType();l.color=color(l.type);l.x=random.nextFloat()*width;
+        l.type=pickType();l.petal=random.nextInt(petals.length);l.color=color(l.type);l.x=random.nextFloat()*width;
         l.y=spread?random.nextFloat()*height:-dp(25);l.depth=.55f+random.nextFloat()*.75f;
-        l.size=dp(9+random.nextFloat()*15)*l.depth;
+        l.size=dp(l.type==4?7+random.nextFloat()*10:9+random.nextFloat()*15)*l.depth;
         l.vx=0;l.vy=dp(25+random.nextFloat()*25)*l.depth;l.angle=random.nextFloat()*360;
-        l.spin=(random.nextFloat()-.5f)*110;l.phase=random.nextFloat()*6.28f;l.rest=l.floating=l.frozen=false;l.age=l.restAge=l.floatAge=0;
+        l.spin=(random.nextFloat()-.5f)*(l.type==4?70:110);l.phase=random.nextFloat()*6.28f;l.rest=l.floating=l.frozen=false;l.age=l.restAge=l.floatAge=0;
     }
     private static void remove(int i){Leaf old=leaves[i];leaves[i]=leaves[--count];leaves[count]=old;}
     private static void advance(long now, View host, float offsetX, float offsetY, boolean waterVisible, boolean frostVisible){
@@ -180,11 +182,11 @@ public final class OriGramLeafEngine {
             }
             float sway=(float)Math.sin(elapsed*(1.4f+l.depth)+l.phase)*dp(24)*l.depth;
             float targetX=breeze+sway+tiltX*dp(35)+impulseX;
-            float targetY=dp(32+28*l.depth)*Math.max(.35f,tiltY)+impulseY;
+            float targetY=dp((32+28*l.depth)*(l.type==4?.64f:1f))*Math.max(.35f,tiltY)+impulseY;
             l.vx+=(targetX-l.vx)*Math.min(1,dt*1.8f);l.vy+=(targetY-l.vy)*Math.min(1,dt*2);
             l.x+=l.vx*dt;l.y+=l.vy*dt;l.angle+=l.spin*dt;
             if(l.y>=height-radius*.38f&&l.vy>0){
-                if(options[1]){l.rest=true;l.restAge=0;l.y=height-radius*.38f;l.vy=0;}
+                if(options[1]){l.rest=true;l.restAge=0;l.y=height-radius*.38f;l.vy=0;if(l.type==4)l.angle=(random.nextBoolean()?90:270)+(random.nextFloat()-.5f)*70;}
                 else{remove(i);continue;}
             }
             if(l.x<-radius*2||l.x>width+radius*2||l.y<-dp(140)||l.age>55)remove(i);
@@ -200,7 +202,19 @@ public final class OriGramLeafEngine {
         p=shapes[1];p.moveTo(0,-1);p.cubicTo(.48f,-1,.6f,-.6f,.37f,-.48f);p.cubicTo(.99f,-.55f,.83f,-.04f,.42f,.02f);p.cubicTo(.9f,.22f,.64f,.57f,.24f,.5f);p.quadTo(.4f,.8f,0,.78f);p.quadTo(-.4f,.8f,-.24f,.5f);p.cubicTo(-.64f,.57f,-.9f,.22f,-.42f,.02f);p.cubicTo(-.83f,-.04f,-.99f,-.55f,-.37f,-.48f);p.cubicTo(-.6f,-.6f,-.48f,-1,0,-1);p.close();
         p=shapes[2];p.moveTo(0,-1);p.lineTo(.18f,-.65f);p.lineTo(.37f,-.62f);p.lineTo(.31f,-.42f);p.lineTo(.58f,-.31f);p.lineTo(.45f,-.12f);p.lineTo(.63f,.05f);p.lineTo(.47f,.22f);p.lineTo(.48f,.42f);p.quadTo(0,1,-.48f,.42f);p.lineTo(-.47f,.22f);p.lineTo(-.63f,.05f);p.lineTo(-.45f,-.12f);p.lineTo(-.58f,-.31f);p.lineTo(-.31f,-.42f);p.lineTo(-.37f,-.62f);p.lineTo(-.18f,-.65f);p.close();
         p=shapes[3];p.moveTo(0,.66f);p.cubicTo(-.2f,.25f,-1,.17f,-.93f,-.45f);p.quadTo(-.65f,-1,-.06f,-.62f);p.lineTo(0,-.43f);p.lineTo(.06f,-.62f);p.quadTo(.65f,-1,.93f,-.45f);p.cubicTo(1,.17f,.2f,.25f,0,.66f);p.close();
-        p=shapes[4];p.moveTo(0,.82f);p.cubicTo(-.83f,.36f,-.8f,-.68f,-.2f,-.86f);p.lineTo(0,-.64f);p.lineTo(.2f,-.86f);p.cubicTo(.8f,-.68f,.83f,.36f,0,.82f);p.close();
+        // Cherry petals with rounded lobes, narrow attachment and a shallow notch.
+        for(int i=0;i<petals.length;i++){
+            Path petal=petals[i]=new Path();
+            float w=.76f+(i%3)*.10f, notch=.07f+(i%3)*.045f, skew=(i-2.5f)*.035f;
+            petal.moveTo(skew,.88f);
+            petal.cubicTo(-.38f,.60f,-w,.10f,-w,-.44f);
+            petal.cubicTo(-w,-.89f,-.30f,-1.03f,-.10f,-.88f);
+            petal.quadTo(0,-.88f+notch,.10f,-.88f);
+            petal.cubicTo(.35f,-1.02f,w,-.86f,w,-.43f);
+            petal.cubicTo(w,.10f,.37f,.59f,skew,.88f);
+            petal.close();
+        }
+        shapes[4].set(petals[0]);
         p=shapes[5];p.moveTo(0,-1);p.cubicTo(.35f,-.35f,.48f,.37f,0,1);p.cubicTo(-.48f,.37f,-.35f,-.35f,0,-1);p.close();
         for(int i=0;i<6;i++){p=veins[i];p.moveTo(0,i==3?.94f:.98f);p.lineTo(0,i==3?-.43f:-.76f);if(i==4)continue;for(int j=0;j<3;j++){float y=.38f-j*.32f;float x=i==5?.18f:i==3?.55f:.34f;p.moveTo(0,y);p.lineTo(x,y-.23f);p.moveTo(0,y);p.lineTo(-x,y-.23f);}}
     }
@@ -224,8 +238,8 @@ public final class OriGramLeafEngine {
             Leaf l=leaves[i];float scale=l.size*(.55f+values[2]/100f);
             float flip=l.floating||l.frozen?.85f:l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235);canvas.drawPath(shapes[l.type],paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);canvas.drawPath(veins[l.type],paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
+            if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);
         }
         canvas.restoreToCount(save);

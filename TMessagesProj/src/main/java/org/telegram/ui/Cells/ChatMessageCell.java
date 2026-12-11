@@ -19358,7 +19358,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 path.addRoundRect(left, top, right, bottom, radii, Path.Direction.CW);
             }
         }
-        // Unbubbled stickers, round videos and media use their image bounds and actual corner radii.
+        buildOriGramMediaFallMask(path, radii);
+    }
+
+    public void buildOriGramMediaFallMask(Path path, float[] radii) {
+        if (currentMessageObject == null || currentMessageObject.deleted || !wasLayout) return;
+        final float paddingTop = getPaddingTop();
         if (drawPhotoImage && photoImage.getVisible()) {
             final float left = photoImage.getImageX(), top = paddingTop + photoImage.getImageY();
             final float right = photoImage.getImageX2(), bottom = paddingTop + photoImage.getImageY2();

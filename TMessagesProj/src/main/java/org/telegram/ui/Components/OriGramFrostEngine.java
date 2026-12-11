@@ -302,7 +302,7 @@ public final class OriGramFrostEngine {
         Gesture g = gestures.get(host);
         if (action == MotionEvent.ACTION_DOWN) {
             gestures.remove(host);
-            if (!enabled() || ice == null || owner == null || owner.get() != host) return false;
+            if (!enabled() || ice == null || owner == null || owner.get() != host || OriGramSnowEngine.frostMaskedAt(host, event.getRawX(), event.getRawY())) return false;
             float x = (event.getRawX() - originX) * columns / width;
             float y = (event.getRawY() - originY) * rows / height;
             g = new Gesture();

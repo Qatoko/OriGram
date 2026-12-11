@@ -18998,6 +18998,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private boolean weatherOverlayDrawn, weatherOverlayOpaque;
+    private final Path weatherMediaPath = new Path(), weatherViewerPath = new Path();
+    private final int[] weatherContainerLocation = new int[2], weatherWindowLocation = new int[2];
 
     private boolean canDrawWeatherOverlay() {
         return isVisible && !windowViewSkipRender && windowView != null
@@ -19695,6 +19697,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     @SuppressLint({"NewApi", "DrawAllocation"})
     private void onDraw(Canvas canvas) {
+        weatherMediaPath.rewind();
         Canvas realCanvas = canvas;
         if (BLUR_RENDERNODE()) {
             if (renderNode == null) {
@@ -20169,6 +20172,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             float scale = Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight);
             int width = (int) (originalWidth * scale);
             int height = (int) (originalHeight * scale);
+            if (width > 0 && height > 0 && alpha > .02f) {
+                weatherMediaPath.addRect(-width / 2f, -height / 2f, width / 2f, height / 2f, Path.Direction.CW);
+                weatherMediaPath.transform(centerImageTransform);
+            }
 
             boolean applyCrop;
             float scaleToFitX = 1.0f;
@@ -24321,6 +24328,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             }
             final boolean weatherActive = canDrawWeatherOverlay();
+            weatherViewerPath.set(weatherMediaPath);
+            if (containerView != null) {
+                containerView.getLocationOnScreen(weatherContainerLocation);
+                getLocationOnScreen(weatherWindowLocation);
+                weatherViewerPath.offset(weatherContainerLocation[0] - weatherWindowLocation[0], weatherContainerLocation[1] - weatherWindowLocation[1]);
+            }
+            org.telegram.ui.Components.OriGramSnowEngine.registerViewerMediaMask(this, weatherActive ? weatherViewerPath : null);
             final int weatherAlpha = weatherActive ? backgroundDrawable.getAlpha() : 0;
             final boolean opaque = weatherActive && weatherAlpha >= 250;
             if (weatherOverlayDrawn != weatherActive || weatherOverlayOpaque != opaque) {
