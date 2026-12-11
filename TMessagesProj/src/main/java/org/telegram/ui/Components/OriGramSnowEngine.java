@@ -20,7 +20,10 @@ public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
-    private static int intensity = 100, shakeAction, particleType;
+    private static int intensity = 100, shakeAction, particleType, capGrowthSpeed = 100;
+    private static float fallFadeFrom, fallFadeTo;
+    private static long fallFadeStart, fallFadeDuration = 450L;
+    private static boolean initialCapGrowth;
     private static boolean tiltEnabled = true;
     private static float tiltX, tiltY = 1f;
     private static int gestureStrength = 100, fallSpeed = 100;
@@ -147,7 +150,7 @@ public final class OriGramSnowEngine {
 
     private static void onFallFrame(long frameTimeNanos) {
         fallFramePosted = false;
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+        if ((!fallVisible() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.visible()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
             fallHosts.clear();
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
@@ -185,7 +188,7 @@ public final class OriGramSnowEngine {
             if (host == null || !host.isAttachedToWindow() || !host.isShown()
                     || host.getWindowVisibility() != View.VISIBLE || now - entry.getValue() > 500) {
                 it.remove();
-            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled() || capChanged || !activeLocalCaps.isEmpty() || now - entry.getValue() >= 250L)) {
+            } else if (due && (fallVisible() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || OriGramLeafEngine.enabled() || OriGramFogEngine.visible() || capChanged || !activeLocalCaps.isEmpty() || now - entry.getValue() >= 250L)) {
                 host.invalidate();
             }
         }
@@ -406,6 +409,9 @@ public final class OriGramSnowEngine {
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 0)));
+        capGrowthSpeed = Math.max(10, Math.min(300, p.getInt("cap_growth_speed", 100)));
+        fallFadeTo = options[1] ? 1f : 0f;
+        fallFadeStart = SystemClock.uptimeMillis();
         options[7] = p.getBoolean("media_viewer", true);
         options[8] = p.getBoolean("regrow_caps", false);
         options[0] = options[1] || options[2] || options[3] || options[4];
@@ -429,6 +435,7 @@ public final class OriGramSnowEngine {
 
     public static void setOption(int option, boolean enabled) {
         load();
+        boolean oldFall = options[1], oldCaps = hasSnowCaps();
         if (option == 0) {
             options[1] = options[2] = options[3] = options[4] = enabled;
             prefs().edit().putBoolean(KEYS[1], enabled).putBoolean(KEYS[2], enabled)
@@ -442,6 +449,12 @@ public final class OriGramSnowEngine {
         }
         options[0] = options[1] || options[2] || options[3] || options[4];
         if (!hasSnowCaps()) resetCapCover();
+        else if (!oldCaps) { capCover = 0f; initialCapGrowth = true; lastCoverFrame = 0L; }
+        if (oldFall != options[1]) {
+            long now = SystemClock.uptimeMillis();
+            fallFadeFrom = fallVisibility(now); fallFadeTo = options[1] ? 1f : 0f;
+            fallFadeStart = now; fallFadeDuration = options[1] ? 450L : 320L;
+        }
         GLOBAL_FALL.pause();
         resetMotion();
         invalidateWatchers();
@@ -522,9 +535,21 @@ public final class OriGramSnowEngine {
     }
 
     public static boolean fallEnabled() { return getOption(1); }
+    private static float fallVisibility(long now) {
+        float t = Math.max(0f, Math.min(1f, (now - fallFadeStart) / (float) Math.max(1L, fallFadeDuration)));
+        return fallFadeFrom + (fallFadeTo - fallFadeFrom) * t * t * (3f - 2f * t);
+    }
+    public static boolean fallVisible() { return fallEnabled() || fallVisibility(SystemClock.uptimeMillis()) > .001f; }
+    public static int getCapGrowthSpeed() { load(); return capGrowthSpeed; }
+    public static void setCapGrowthSpeed(int value) {
+        load(); capGrowthSpeed = Math.max(10, Math.min(300, value));
+        prefs().edit().putInt("cap_growth_speed", capGrowthSpeed).apply();
+        invalidateWeatherHosts();
+    }
+    private static float capGrowthRate() { return .11f * intensity / 100f * capGrowthSpeed / 100f; }
     private static boolean canRegrowCaps() { return fallEnabled() || getOption(8); }
     private static boolean recoveringGlobalCaps() {
-        return getOption(8) && hasSnowCaps() && capCover < 1f;
+        return (initialCapGrowth || canRegrowCaps()) && hasSnowCaps() && capCover < 1f;
     }
     public static boolean capsEnabled() { return getOption(2); }
     public static boolean postsEnabled() { return getOption(3); }
@@ -578,7 +603,7 @@ public final class OriGramSnowEngine {
                 return startCover * (1f - p * (2f - p));
             }
             if (age < .75f || !canRegrowCaps()) return 0f;
-            final float rate = .11f * intensity / 100f;
+            final float rate = capGrowthRate();
             return Math.min(1f, (age - .75f) * rate);
         }
     }
@@ -705,6 +730,7 @@ public final class OriGramSnowEngine {
         for (LocalCap cap : localCaps.keySet()) { cap.shedAt = -1L; cap.registered = false; }
         activeLocalCaps.clear();
         capCover = coverAtShake = 1f;
+        initialCapGrowth = false;
         shakeAge = 10f;
         lastCoverFrame = 0L;
     }
@@ -716,6 +742,7 @@ public final class OriGramSnowEngine {
         if (getShakeAction() == 2) { setOption(1, !fallEnabled()); return; }
         if (!shakeCapsEnabled() || capCover < .08f) return;
         OriGramWeatherAudio.snow(Math.min(1f, capCover * force / 12f));
+        initialCapGrowth = false;
         coverAtShake = capCover;
         shakeAge = 0f;
         lastCoverFrame = SystemClock.uptimeMillis();
@@ -735,9 +762,10 @@ public final class OriGramSnowEngine {
         } else if (shedding) {
             capCover = 0f;
         } else {
-            final float snowGrowth = canRegrowCaps() ? (.11f * intensity / 100f) : 0f;
+            final float snowGrowth = (initialCapGrowth || canRegrowCaps()) ? capGrowthRate() : 0f;
             final float rainWash = .20f * OriGramFloodEngine.activeRainStrength();
             capCover = Math.max(0f, Math.min(1f, capCover + dt * (snowGrowth - rainWash)));
+            if (capCover >= 1f) initialCapGrowth = false;
         }
         final boolean changed = shedding || old != capCover;
         if (changed) {
@@ -758,6 +786,10 @@ public final class OriGramSnowEngine {
         final float localCover = local.fraction(now);
         // Resume a visible cap if recovery was enabled after it had shed,
         // or if its host was temporarily detached during a menu transition.
+        if (recoveringGlobalCaps() && local.invalidator != null) {
+            View drawHost = local.invalidator.get();
+            if (drawHost != null && drawHost.isAttachedToWindow() && drawHost.isShown()) registerFallHost(drawHost);
+        }
         if (canRegrowCaps() && local.shedAt >= 0L && localCover < 1f) {
             View drawHost = local.invalidator == null ? null : local.invalidator.get();
             if (drawHost != null && drawHost.isAttachedToWindow() && drawHost.isShown()) {
@@ -1019,7 +1051,7 @@ public final class OriGramSnowEngine {
         watch(host);
         registerFallHost(host);
         drawStormBackground(canvas, host, 0, host.getHeight(), true);
-        if (fallEnabled()) drawSnowLayer(canvas, host, background, 0, host.getHeight(), false);
+        if (fallVisible()) drawSnowLayer(canvas, host, background, 0, host.getHeight(), false);
         drawOtherWeather(canvas, host, 0, host.getHeight());
     }
 
@@ -1063,12 +1095,12 @@ public final class OriGramSnowEngine {
     }
     private static boolean effectEnabled(int effect) {
         switch (effect) {
-            case SNOW: return fallEnabled();
+            case SNOW: return fallVisible();
             case RAIN: return OriGramFloodEngine.enabled();
             case STORM: return OriGramStormEngine.enabled();
             case FROST: return OriGramFrostEngine.enabled();
             case LEAVES: return OriGramLeafEngine.enabled();
-            default: return OriGramFogEngine.enabled();
+            default: return OriGramFogEngine.visible();
         }
     }
     public static boolean needsContentMasks() {
@@ -1213,7 +1245,7 @@ public final class OriGramSnowEngine {
 
     private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
                                      View panel, int horizontalPadding, int topPadding) {
-        if (!OriGramFogEngine.enabled()) return;
+        if (!OriGramFogEngine.visible()) return;
         int save = canvas.save();
         if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
             canvas.restoreToCount(save);
@@ -1288,14 +1320,14 @@ public final class OriGramSnowEngine {
 
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled())
+        if ((!fallVisible() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !recoveringGlobalCaps() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.visible())
                 || !canDrawWeather(host, active, top, bottom)) {
             stopDrawingHost(host);
             return;
         }
         registerFallHost(host);
         drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
-        if (fallEnabled()) drawSnowLayer(canvas, host, background, top, bottom, true);
+        if (fallVisible()) drawSnowLayer(canvas, host, background, top, bottom, true);
         // Never remove the background weather just because a sheet starts drawing.
         // The sheet paints only over its own surface, from the same world.
         drawOtherWeather(canvas,host,top,bottom);
@@ -1308,7 +1340,7 @@ public final class OriGramSnowEngine {
             releaseWeatherOverlay(host);
             return;
         }
-        if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) {
+        if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.visible()) {
             releaseWeatherOverlay(host);
             return;
         }
@@ -1324,14 +1356,14 @@ public final class OriGramSnowEngine {
     public static void drawMediaWeather(Canvas canvas, View host, boolean active) {
         watch(host);
         if (!canDrawWeather(host, active, 0, host.getHeight()) ||
-                (!fallEnabled() && !OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() &&
-                 !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled())) {
+                (!fallVisible() && !OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() &&
+                 !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.visible())) {
             stopDrawingHost(host);
             return;
         }
         registerFallHost(host);
         drawStormBackground(canvas, host, 0, host.getHeight(), true);
-        if (fallEnabled()) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
+        if (fallVisible()) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
         drawOtherWeather(canvas, host, 0, host.getHeight());
     }
 
@@ -1359,7 +1391,7 @@ public final class OriGramSnowEngine {
     private final Cap[] caps = new Cap[4];
     private final Random random = new Random();
     private static final int MAX_FLAKES = 180;
-    private float[] x, y, speed, radius, phase;
+    private float[] x, y, speed, radius, phase, particleAge;
     private long lastFrame;
     private long lastFallSerial = -1;
     private float time;
@@ -1403,10 +1435,10 @@ public final class OriGramSnowEngine {
                     new int[]{0xfffff8ad, 0x99d9ff65, 0x28a9e65a, 0x00a9e65a},
                     new float[]{0f, .20f, .52f, 1f}, android.graphics.Shader.TileMode.CLAMP);
 
-    private void drawParticle(Canvas canvas, float px, float py, float r, int index, float lit, boolean light) {
+    private void drawParticle(Canvas canvas, float px, float py, float r, int index, float lit, boolean light, float visibility) {
         int alpha = Math.min(255, Math.round(55 + index * 37 % 100 + 125f * lit));
         paint.setColor(OriGramStormEngine.litColor(light ? 0xff8db0ca : 0xfff0f8ff, lit));
-        paint.setAlpha(alpha);
+        paint.setAlpha(Math.round(alpha * visibility));
         if (particleType == 1) {
             float size = Math.max(dp(2.4f), r * 2.8f);
             int save = canvas.save();
@@ -1427,11 +1459,11 @@ public final class OriGramSnowEngine {
             canvas.translate(px, py);
             canvas.scale(size, size);
             paint.setShader(FIREFLY_GLOW);
-            paint.setAlpha(Math.min(255, Math.round((155f + 70f * lit) * pulse)));
+            paint.setAlpha(Math.min(255, Math.round((155f + 70f * lit) * pulse * visibility)));
             canvas.drawCircle(0f, 0f, 1f, paint);
             paint.setShader(null);
             paint.setColor(light ? 0xff8eb731 : 0xfffffac2);
-            paint.setAlpha(Math.round((light ? 220f : 255f) * pulse));
+            paint.setAlpha(Math.round((light ? 220f : 255f) * pulse * visibility));
             canvas.drawCircle(0f, 0f, .16f, paint);
             canvas.restoreToCount(save);
         } else {
@@ -1447,6 +1479,8 @@ public final class OriGramSnowEngine {
             speed = new float[MAX_FLAKES];
             radius = new float[MAX_FLAKES];
             phase = new float[MAX_FLAKES];
+            particleAge = new float[MAX_FLAKES];
+            java.util.Arrays.fill(particleAge, .7f);
             for (int i = 0; i < MAX_FLAKES; i++) {
                 x[i] = random.nextFloat();
                 y[i] = random.nextFloat();
@@ -1456,6 +1490,7 @@ public final class OriGramSnowEngine {
             }
         }
         final long now = SystemClock.uptimeMillis();
+        final float visibility = fallVisibility(now);
         // Other UI redraws and multiple windows must not advance the global
         // particle simulation more often than the selected animation clock.
         final boolean advance = this != GLOBAL_FALL || lastFallSerial != fallFrameSerial;
@@ -1490,14 +1525,15 @@ public final class OriGramSnowEngine {
             final float gy = getTiltEnabled() ? tiltY : 1f;
             x[i] += (fall * gx + moveX * response) / width;
             y[i] += (fall * gy + moveY * response) / heightRange;
-            if (x[i] > 1.04f) x[i] = -.04f;
-            else if (x[i] < -.04f) x[i] = 1.04f;
+            particleAge[i] = Math.min(.7f, particleAge[i] + dt);
+            if (x[i] > 1.04f) { x[i] = -.04f; particleAge[i] = 0f; }
+            else if (x[i] < -.04f) { x[i] = 1.04f; particleAge[i] = 0f; }
             if (y[i] > 1.04f) {
                 y[i] = -.04f;
-                x[i] = random.nextFloat();
+                x[i] = random.nextFloat(); particleAge[i] = 0f;
             } else if (y[i] < -.04f) {
                 y[i] = 1.04f;
-                x[i] = random.nextFloat();
+                x[i] = random.nextFloat(); particleAge[i] = 0f;
             }
             final float drift = (float) Math.sin(time * .65f + phase[i]) * dp(9);
             final float px = x[i] * width + drift;
@@ -1508,12 +1544,14 @@ public final class OriGramSnowEngine {
                         OriGramFloodEngine.meltSnow(weatherHost, px, py);
                     }
                     x[i] = random.nextFloat();
-                    y[i] = -.04f;
+                    y[i] = -.04f; particleAge[i] = 0f;
                 }
                 continue;
             }
             float lit = flash ? OriGramStormEngine.lightAt(px + snowLightLocation[0], py + snowLightLocation[1]) : 0f;
-            drawParticle(canvas, px, py, radius[i], i, lit, light);
+            float birth = Math.min(1f, particleAge[i] / .45f);
+            float edge = Math.min(1f, Math.max(0f, Math.min(Math.min(x[i], 1f - x[i]), Math.min(y[i], 1f - y[i])) * 35f));
+            drawParticle(canvas, px, py, radius[i], i, lit, light, visibility * birth * edge);
         }
     }
 

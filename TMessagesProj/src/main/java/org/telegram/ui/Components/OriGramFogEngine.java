@@ -33,7 +33,9 @@ public final class OriGramFogEngine {
     private static int[] pixels;
     private static float[] cleared, nextField, flowX, flowY, noise;
     private static Bitmap bitmap;
-    private static long lastFrame, lastTouchTime, shakeUntil;
+    private static long lastFrame, lastTouchTime, shakeUntil, fadeStart;
+    private static long fadeDuration = 500L;
+    private static float fadeFrom, fadeTo;
     private static int shakeSeconds = 5;
     private static float time, driftX, driftY, offsetX, offsetY, lastX, lastY;
     private static float impulseX, impulseY, tiltX, tiltY = 1f;
@@ -52,17 +54,28 @@ public final class OriGramFogEngine {
         for (int i = 0; i < values.length; i++) values[i] = Math.max(0, Math.min(100, p.getInt(VALUE_KEYS[i], values[i])));
         style = Math.max(0, Math.min(2, p.getInt("style", 0)));
         loaded = true;
+        if (options[0]) { fadeTo = 1f; fadeStart = SystemClock.uptimeMillis(); }
     }
     public static boolean enabled() { return getOption(0); }
+    private static float visibility(long now) {
+        float p = clamp((now - fadeStart) / (float) Math.max(1L, fadeDuration), 0f, 1f);
+        return fadeFrom + (fadeTo - fadeFrom) * p * p * (3f - 2f * p);
+    }
+    private static void fade(float to, long duration, long now) {
+        fadeFrom = visibility(now); fadeTo = to; fadeDuration = duration; fadeStart = now; dirty = true;
+    }
+    static boolean visible() { return enabled() || visibility(SystemClock.uptimeMillis()) > .001f; }
     public static boolean getOption(int i) { load(); return options[i]; }
     public static void setOption(int i, boolean v) {
         load();
-        if (i != 0) return;
+        if (i != 0 || options[i] == v) return;
         options[i] = v;
         prefs().edit().putBoolean(KEYS[i], v).apply();
         if (i == 0) {
-            pause();
-            if (!v) { resetFlow(); shakeUntil = 0L; }
+            long now = SystemClock.uptimeMillis();
+            shakeUntil = 0L;
+            fade(v ? 1f : 0f, v ? 500L : 350L, now);
+            if (!v) { touching = false; OriGramWeatherAudio.fogMotion(0f); }
         }
         if (i == 1 && !v) { resetFlow(); touching = false; OriGramWeatherAudio.fogMotion(0f); }
         dirty = true;
@@ -72,8 +85,10 @@ public final class OriGramFogEngine {
     public static void setShakeSeconds(int seconds) { load(); shakeSeconds = Math.max(1, Math.min(30, seconds)); prefs().edit().putInt("shake_seconds", shakeSeconds).apply(); }
     static void shake(float force) {
         if (!enabled()) return;
-        shakeUntil = SystemClock.uptimeMillis() + shakeSeconds * 1000L;
-        resetFlow(); touching = false; dirty = true;
+        long now = SystemClock.uptimeMillis();
+        fade(0f, 260L, now);
+        shakeUntil = now + 260L + shakeSeconds * 1000L;
+        touching = false; dirty = true;
         OriGramWeatherAudio.fogMotion(0f);
         if (OriGramWeatherAudio.getOption("weather_haptic_fog")) OriGramWeatherHaptics.fog(force / 20f);
         OriGramSnowEngine.invalidateWeatherHosts();
@@ -270,7 +285,10 @@ public final class OriGramFogEngine {
         advanceField(dt);
         offsetX *= Math.max(0f, 1f - dt * 2f);
         offsetY *= Math.max(0f, 1f - dt * 2f);
-        float density = values[0] / 100f * clamp((now - shakeUntil) / 650f, 0f, 1f);
+        if (shakeUntil != 0L && now >= shakeUntil && enabled()) {
+            shakeUntil = 0L; resetFlow(); fade(1f, 700L, now);
+        }
+        float density = values[0] / 100f * visibility(now);
         float bank = options[4] ? Math.max(0f, (float) Math.sin(time * .27f) - .65f) * .55f : 0f;
         int tint = style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
         for (int y = 0; y < h; y++) {
@@ -291,7 +309,7 @@ public final class OriGramFogEngine {
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
     }
     static void draw(Canvas canvas, View host, float top, float bottom) {
-        if (!enabled() || bottom <= top || host.getWidth() <= 0) return;
+        if (!visible() || bottom <= top || host.getWidth() <= 0) return;
         ensureSize(host);
         if (bitmap == null) return;
         render(SystemClock.uptimeMillis());

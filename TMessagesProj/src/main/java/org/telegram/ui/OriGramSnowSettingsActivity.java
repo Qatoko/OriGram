@@ -1000,7 +1000,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void buildStormPanel(Context context, LinearLayout panel) {
-        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient", "weather_over_media"};
+        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient", "weather_over_media", "storm_burn_ui"};
         OriGramToggleButton[] cells = new OriGramToggleButton[keys.length];
         for (int i = 0; i < keys.length; i++) {
             final int option = i;
@@ -1018,6 +1018,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         placeToggle(panel, cells[0]);
         section(context, panel, "effects_display");
         placeToggle(panel, cells[2]);
+        placeToggle(panel, cells[4]);
         section(context, panel, "effects_physics");
         addSelector(context, panel, "storm_frequency",
                 new String[]{text("storm_rare"), text("storm_normal"), text("storm_frequent"), text("storm_dynamic")},
@@ -1074,6 +1075,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             placeToggle(accumulation, cells[1]);
             placeToggle(accumulation, cells[2]);
             placeToggle(panel, cells[7]);
+            OriGramCapsuleSlider growth = new OriGramCapsuleSlider(context, getResourceProvider(), text("snow_cap_growth"),
+                    n -> (n * 10) + "%", n -> OriGramSnowEngine.setCapGrowthSpeed(n * 10), true, true);
+            growth.setTag("snow_cap_growth");
+            growth.setState(1, 30, OriGramSnowEngine.getCapGrowthSpeed() / 10);
+            LinearLayout.LayoutParams growthParams = new LinearLayout.LayoutParams(-1, -2);
+            growthParams.topMargin = dp(6);
+            panel.addView(growth, growthParams);
             section(context, panel, "effects_display");
             LinearLayout layers = pair(context, panel);
             placeToggle(layers, cells[4]);
@@ -1195,6 +1203,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 switch(key) {
                     case "leaf_motion": OriGramSnowEngine.setTiltEnabled(true); break;
                     case "flood_shake_action": OriGramSnowEngine.setShakeAction(0); break;
+                    case "snow_cap_growth": OriGramSnowEngine.setCapGrowthSpeed(100); break;
                     case "snow_particle_type": OriGramSnowEngine.setParticleType(0); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(100); break;
@@ -1215,6 +1224,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case 2:
                 toggles=new String[]{"weather_storm","storm_bolts","storm_ambient","weather_over_media"};
                 for(int i=0;i<toggles.length;i++) if(toggles[i].equals(key)) { OriGramStormEngine.setOption(i,i!=0); return; }
+                if("storm_burn_ui".equals(key)) OriGramStormEngine.setOption(4,false);
                 if("storm_frequency".equals(key)) OriGramStormEngine.setFrequency(1);
                 if("storm_brightness".equals(key)) OriGramStormEngine.setBrightness(40);
                 break;
@@ -1257,9 +1267,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_particle_type","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
-            {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","weather_audio_thunder","weather_haptic_thunder"},
+            {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},

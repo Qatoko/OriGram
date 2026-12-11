@@ -165,7 +165,9 @@
     "snow_particle_type": "Snow type",
     "snow_type_circles": "Circles",
     "snow_type_flakes": "Snowflakes",
-    "snow_type_fireflies": "Fireflies"
+    "snow_type_fireflies": "Fireflies",
+    "snow_cap_growth": "Accumulation speed",
+    "storm_burn_ui": "Scorch interface"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать без снегопада",
@@ -333,7 +335,9 @@
     "snow_particle_type": "Тип снега",
     "snow_type_circles": "Круги",
     "snow_type_flakes": "Снежинки",
-    "snow_type_fireflies": "Светлячки"
+    "snow_type_fireflies": "Светлячки",
+    "snow_cap_growth": "Скорость накопления",
+    "storm_burn_ui": "Обугливание интерфейса"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -429,7 +433,9 @@
     "snow_particle_type": "نوع الثلج",
     "snow_type_circles": "دوائر",
     "snow_type_flakes": "رقاقات الثلج",
-    "snow_type_fireflies": "يراعات"
+    "snow_type_fireflies": "يراعات",
+    "snow_cap_growth": "سرعة التراكم",
+    "storm_burn_ui": "حرق الواجهة"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -525,7 +531,9 @@
     "snow_particle_type": "Schneeart",
     "snow_type_circles": "Kreise",
     "snow_type_flakes": "Schneeflocken",
-    "snow_type_fireflies": "Glühwürmchen"
+    "snow_type_fireflies": "Glühwürmchen",
+    "snow_cap_growth": "Ansammlungsgeschwindigkeit",
+    "storm_burn_ui": "Oberfläche versengen"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -621,7 +629,9 @@
     "snow_particle_type": "Tipo de nieve",
     "snow_type_circles": "Círculos",
     "snow_type_flakes": "Copos de nieve",
-    "snow_type_fireflies": "Luciérnagas"
+    "snow_type_fireflies": "Luciérnagas",
+    "snow_cap_growth": "Velocidad de acumulación",
+    "storm_burn_ui": "Chamuscado de la interfaz"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -717,7 +727,9 @@
     "snow_particle_type": "Tipo di neve",
     "snow_type_circles": "Cerchi",
     "snow_type_flakes": "Fiocchi di neve",
-    "snow_type_fireflies": "Lucciole"
+    "snow_type_fireflies": "Lucciole",
+    "snow_cap_growth": "Velocità di accumulo",
+    "storm_burn_ui": "Bruciature sull’interfaccia"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -813,7 +825,9 @@
     "snow_particle_type": "Sneeuwtype",
     "snow_type_circles": "Cirkels",
     "snow_type_flakes": "Sneeuwvlokken",
-    "snow_type_fireflies": "Vuurvliegjes"
+    "snow_type_fireflies": "Vuurvliegjes",
+    "snow_cap_growth": "Ophopingssnelheid",
+    "storm_burn_ui": "Interface verschroeien"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -909,7 +923,9 @@
     "snow_particle_type": "Tipo de neve",
     "snow_type_circles": "Círculos",
     "snow_type_flakes": "Flocos de neve",
-    "snow_type_fireflies": "Vaga-lumes"
+    "snow_type_fireflies": "Vaga-lumes",
+    "snow_cap_growth": "Velocidade de acumulação",
+    "storm_burn_ui": "Queimar interface"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -1005,7 +1021,9 @@
     "snow_particle_type": "눈 유형",
     "snow_type_circles": "원형",
     "snow_type_flakes": "눈송이",
-    "snow_type_fireflies": "반딧불이"
+    "snow_type_fireflies": "반딧불이",
+    "snow_cap_growth": "쌓이는 속도",
+    "storm_burn_ui": "인터페이스 그을림"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -1101,7 +1119,9 @@
     "snow_particle_type": "Тип снігу",
     "snow_type_circles": "Кола",
     "snow_type_flakes": "Сніжинки",
-    "snow_type_fireflies": "Світлячки"
+    "snow_type_fireflies": "Світлячки",
+    "snow_cap_growth": "Швидкість накопичення",
+    "storm_burn_ui": "Обвуглення інтерфейсу"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -1197,7 +1217,9 @@
     "snow_particle_type": "Type de neige",
     "snow_type_circles": "Cercles",
     "snow_type_flakes": "Flocons",
-    "snow_type_fireflies": "Lucioles"
+    "snow_type_fireflies": "Lucioles",
+    "snow_cap_growth": "Vitesse d’accumulation",
+    "storm_burn_ui": "Interface brûlée"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -1293,7 +1315,9 @@
     "snow_particle_type": "Kar türü",
     "snow_type_circles": "Daireler",
     "snow_type_flakes": "Kar taneleri",
-    "snow_type_fireflies": "Ateş böcekleri"
+    "snow_type_fireflies": "Ateş böcekleri",
+    "snow_cap_growth": "Birikme hızı",
+    "storm_burn_ui": "Arayüzü yak"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1389,7 +1413,9 @@
     "snow_particle_type": "نوع برف",
     "snow_type_circles": "دایره‌ها",
     "snow_type_flakes": "دانه‌های برف",
-    "snow_type_fireflies": "کرم‌های شب‌تاب"
+    "snow_type_fireflies": "کرم‌های شب‌تاب",
+    "snow_cap_growth": "سرعت انباشت",
+    "storm_burn_ui": "سوختگی رابط"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1485,7 +1511,9 @@
     "snow_particle_type": "סוג שלג",
     "snow_type_circles": "עיגולים",
     "snow_type_flakes": "פתיתי שלג",
-    "snow_type_fireflies": "גחליליות"
+    "snow_type_fireflies": "גחליליות",
+    "snow_cap_growth": "מהירות הצטברות",
+    "storm_burn_ui": "חריכת הממשק"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1581,7 +1609,9 @@
     "snow_particle_type": "雪の種類",
     "snow_type_circles": "丸",
     "snow_type_flakes": "雪の結晶",
-    "snow_type_fireflies": "ホタル"
+    "snow_type_fireflies": "ホタル",
+    "snow_cap_growth": "積もる速さ",
+    "storm_burn_ui": "画面を焦がす"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1677,7 +1707,9 @@
     "snow_particle_type": "雪花类型",
     "snow_type_circles": "圆点",
     "snow_type_flakes": "雪花",
-    "snow_type_fireflies": "萤火虫"
+    "snow_type_fireflies": "萤火虫",
+    "snow_cap_growth": "积雪速度",
+    "storm_burn_ui": "界面烧焦效果"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1773,7 +1805,9 @@
     "snow_particle_type": "雪花類型",
     "snow_type_circles": "圓點",
     "snow_type_flakes": "雪花",
-    "snow_type_fireflies": "螢火蟲"
+    "snow_type_fireflies": "螢火蟲",
+    "snow_cap_growth": "積雪速度",
+    "storm_burn_ui": "介面燒焦效果"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1869,7 +1903,9 @@
     "snow_particle_type": "Typ śniegu",
     "snow_type_circles": "Kółka",
     "snow_type_flakes": "Płatki śniegu",
-    "snow_type_fireflies": "Świetliki"
+    "snow_type_fireflies": "Świetliki",
+    "snow_cap_growth": "Szybkość gromadzenia",
+    "storm_burn_ui": "Przypalanie interfejsu"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1965,7 +2001,9 @@
     "snow_particle_type": "Jenis salju",
     "snow_type_circles": "Lingkaran",
     "snow_type_flakes": "Keping salju",
-    "snow_type_fireflies": "Kunang-kunang"
+    "snow_type_fireflies": "Kunang-kunang",
+    "snow_cap_growth": "Kecepatan penumpukan",
+    "storm_burn_ui": "Efek hangus antarmuka"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -2061,7 +2099,9 @@
     "snow_particle_type": "Jenis salji",
     "snow_type_circles": "Bulatan",
     "snow_type_flakes": "Emping salji",
-    "snow_type_fireflies": "Kelip-kelip"
+    "snow_type_fireflies": "Kelip-kelip",
+    "snow_cap_growth": "Kelajuan pengumpulan",
+    "storm_burn_ui": "Kesan hangus antara muka"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -2157,7 +2197,9 @@
     "snow_particle_type": "Kiểu tuyết",
     "snow_type_circles": "Hình tròn",
     "snow_type_flakes": "Bông tuyết",
-    "snow_type_fireflies": "Đom đóm"
+    "snow_type_fireflies": "Đom đóm",
+    "snow_cap_growth": "Tốc độ tích tụ",
+    "storm_burn_ui": "Vết cháy giao diện"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -2253,7 +2295,9 @@
     "snow_particle_type": "Lumen tyyppi",
     "snow_type_circles": "Ympyrät",
     "snow_type_flakes": "Lumihiutaleet",
-    "snow_type_fireflies": "Tulikärpäset"
+    "snow_type_fireflies": "Tulikärpäset",
+    "snow_cap_growth": "Kertymisnopeus",
+    "storm_burn_ui": "Käyttöliittymän palojäljet"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -2349,7 +2393,9 @@
     "snow_particle_type": "Snötyp",
     "snow_type_circles": "Cirklar",
     "snow_type_flakes": "Snöflingor",
-    "snow_type_fireflies": "Eldflugor"
+    "snow_type_fireflies": "Eldflugor",
+    "snow_cap_growth": "Ansamlingshastighet",
+    "storm_burn_ui": "Brännmärken i gränssnittet"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -2445,7 +2491,9 @@
     "snow_particle_type": "Typ sněhu",
     "snow_type_circles": "Kroužky",
     "snow_type_flakes": "Sněhové vločky",
-    "snow_type_fireflies": "Světlušky"
+    "snow_type_fireflies": "Světlušky",
+    "snow_cap_growth": "Rychlost hromadění",
+    "storm_burn_ui": "Ožehnutí rozhraní"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -2541,7 +2589,9 @@
     "snow_particle_type": "Tip de zăpadă",
     "snow_type_circles": "Cercuri",
     "snow_type_flakes": "Fulgi de zăpadă",
-    "snow_type_fireflies": "Licurici"
+    "snow_type_fireflies": "Licurici",
+    "snow_cap_growth": "Viteza de acumulare",
+    "storm_burn_ui": "Arderea interfeței"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -2637,7 +2687,9 @@
     "snow_particle_type": "Qor turi",
     "snow_type_circles": "Doiralar",
     "snow_type_flakes": "Qor parchalari",
-    "snow_type_fireflies": "Yaltirboshlar"
+    "snow_type_fireflies": "Yaltirboshlar",
+    "snow_cap_growth": "To‘planish tezligi",
+    "storm_burn_ui": "Interfeysda kuyish izlari"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -2733,7 +2785,9 @@
     "snow_particle_type": "Қар түрі",
     "snow_type_circles": "Дөңгелектер",
     "snow_type_flakes": "Қар ұшқындары",
-    "snow_type_fireflies": "Жарқырауық қоңыздар"
+    "snow_type_fireflies": "Жарқырауық қоңыздар",
+    "snow_cap_growth": "Жиналу жылдамдығы",
+    "storm_burn_ui": "Интерфейстің күюі"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2829,7 +2883,9 @@
     "snow_particle_type": "Тып снегу",
     "snow_type_circles": "Кругі",
     "snow_type_flakes": "Сняжынкі",
-    "snow_type_fireflies": "Светлячкі"
+    "snow_type_fireflies": "Светлячкі",
+    "snow_cap_growth": "Хуткасць назапашвання",
+    "storm_burn_ui": "Абвугленне інтэрфейсу"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2925,7 +2981,9 @@
     "snow_particle_type": "Tipus de neu",
     "snow_type_circles": "Cercles",
     "snow_type_flakes": "Flocs de neu",
-    "snow_type_fireflies": "Cuques de llum"
+    "snow_type_fireflies": "Cuques de llum",
+    "snow_cap_growth": "Velocitat d’acumulació",
+    "storm_burn_ui": "Interfície socarrimada"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -3021,7 +3079,9 @@
     "snow_particle_type": "Vrsta snijega",
     "snow_type_circles": "Krugovi",
     "snow_type_flakes": "Pahulje",
-    "snow_type_fireflies": "Krijesnice"
+    "snow_type_fireflies": "Krijesnice",
+    "snow_cap_growth": "Brzina nakupljanja",
+    "storm_burn_ui": "Tragovi paljenja sučelja"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -3117,7 +3177,9 @@
     "snow_particle_type": "Uri ng niyebe",
     "snow_type_circles": "Mga bilog",
     "snow_type_flakes": "Snowflake",
-    "snow_type_fireflies": "Alitaptap"
+    "snow_type_fireflies": "Alitaptap",
+    "snow_cap_growth": "Bilis ng pag-ipon",
+    "storm_burn_ui": "Mga bakas ng sunog sa interface"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -3209,7 +3271,9 @@
     "snow_particle_type": "Hótípus",
     "snow_type_circles": "Körök",
     "snow_type_flakes": "Hópelyhek",
-    "snow_type_fireflies": "Szentjánosbogarak"
+    "snow_type_fireflies": "Szentjánosbogarak",
+    "snow_cap_growth": "Felhalmozódási sebesség",
+    "storm_burn_ui": "Felület megperzselése"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -3301,7 +3365,9 @@
     "snow_particle_type": "Cineál sneachta",
     "snow_type_circles": "Ciorcail",
     "snow_type_flakes": "Calóga sneachta",
-    "snow_type_fireflies": "Cuileoga dóiteáin"
+    "snow_type_fireflies": "Cuileoga dóiteáin",
+    "snow_cap_growth": "Luas carntha",
+    "storm_burn_ui": "Dó an chomhéadain"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -3393,7 +3459,9 @@
     "snow_particle_type": "Snøtype",
     "snow_type_circles": "Sirkler",
     "snow_type_flakes": "Snøfnugg",
-    "snow_type_fireflies": "Ildfluer"
+    "snow_type_fireflies": "Ildfluer",
+    "snow_cap_growth": "Opphopningshastighet",
+    "storm_burn_ui": "Svimerker i grensesnittet"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -3485,7 +3553,9 @@
     "snow_particle_type": "Врста снега",
     "snow_type_circles": "Кругови",
     "snow_type_flakes": "Пахуље",
-    "snow_type_fireflies": "Свици"
+    "snow_type_fireflies": "Свици",
+    "snow_cap_growth": "Брзина накупљања",
+    "storm_burn_ui": "Трагови паљења интерфејса"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -3577,7 +3647,9 @@
     "snow_particle_type": "Typ snehu",
     "snow_type_circles": "Kruhy",
     "snow_type_flakes": "Snehové vločky",
-    "snow_type_fireflies": "Svetlušky"
+    "snow_type_fireflies": "Svetlušky",
+    "snow_cap_growth": "Rýchlosť hromadenia",
+    "storm_burn_ui": "Opálenie rozhrania"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -3669,6 +3741,8 @@
     "snow_particle_type": "பனி வகை",
     "snow_type_circles": "வட்டங்கள்",
     "snow_type_flakes": "பனித்துளிகள்",
-    "snow_type_fireflies": "மின்மினிப் பூச்சிகள்"
+    "snow_type_fireflies": "மின்மினிப் பூச்சிகள்",
+    "snow_cap_growth": "குவியும் வேகம்",
+    "storm_burn_ui": "இடைமுகத்தில் கருகல்"
   }
 }

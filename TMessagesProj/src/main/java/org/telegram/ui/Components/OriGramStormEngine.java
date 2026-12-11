@@ -16,8 +16,8 @@ import java.util.Random;
 
 /** Opt-in, bounded, shared storm timeline. No touch interception or independent animation loop. */
 public final class OriGramStormEngine {
-    private static final String[] KEYS = {"enabled", "bolts", "ambient", "media_viewer"};
-    private static final boolean[] options = {false, true, true, true};
+    private static final String[] KEYS = {"enabled", "bolts", "ambient", "media_viewer", "burn_ui"};
+    private static final boolean[] options = {false, true, true, true, false};
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();
@@ -65,6 +65,7 @@ public final class OriGramStormEngine {
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
         if (option == 0) pause();
+        if (!enabled && (option == 0 || option == 4)) OriGramStormScorch.clear();
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getFrequency() { load(); return frequency; }
@@ -186,6 +187,9 @@ public final class OriGramStormEngine {
         sourceEndY = strikeLocation[1] + ys[points - 1] * host.getHeight();
         lightRadius = Math.max(1f, Math.max(screen.x, screen.y) * (visibleBolt ? .48f : .75f));
         illumination = null;
+        if (visibleBolt && options[4]) {
+            OriGramStormScorch.hit(host, xs[points - 1] * host.getWidth(), ys[points - 1] * host.getHeight(), strength * brightness / 100f);
+        }
         OriGramWeatherAudio.thunder(visibleBolt, xs[points - 1], strength);
     }
 
@@ -262,6 +266,7 @@ public final class OriGramStormEngine {
     }
 
     static void draw(Canvas canvas, View host, float top, float bottom) {
+        if (enabled() && options[4]) OriGramStormScorch.draw(canvas, host, top, bottom);
         if (flash() <= .001f || !options[1] || !visibleBolt) return;
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
