@@ -38,6 +38,7 @@ public final class OriGramLeafEngine {
     };
     private static long lastTick;
     private static float elapsed, tiltX, tiltY = 1f, impulseX, impulseY;
+    private static final int LEFT=0, RIGHT=1, TOP=2, BOTTOM=3;
     private static float spawnCredit;
     private static final float[] water = new float[6];
     private OriGramLeafEngine() {}
@@ -78,12 +79,14 @@ public final class OriGramLeafEngine {
     static void tilt(float x,float y){if(enabled()&&getOption(4)){tiltX=x;tiltY=y;}}
     static void shake(float force){
         if(!enabled()||!getOption(4))return;
-        for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.frozen)continue;l.rest=false;l.vy=-dp(60+Math.min(20,force)*6+random.nextFloat()*60);l.vx+=(random.nextFloat()-.5f)*dp(180);}
+        for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.frozen)continue;l.rest=false;float kick=dp(60+Math.min(20,force)*6+random.nextFloat()*60);
+            float side=(random.nextFloat()-.5f)*dp(180);
+            l.vx=-tiltX*kick-tiltY*side;l.vy=-tiltY*kick+tiltX*side;}
     }
     static void scroll(float dx,float dy){
         if(!enabled()||!getOption(2))return;
         impulseX=clamp(impulseX+dx*3,dp(220));impulseY=clamp(impulseY+dy*2,dp(160));
-        if(Math.abs(dy)+Math.abs(dx)>dp(12))for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.rest){l.rest=false;l.vy=-dp(25+random.nextFloat()*70);}}
+        if(Math.abs(dy)+Math.abs(dx)>dp(12))for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.rest){l.rest=false;float kick=dp(25+random.nextFloat()*70);l.vx=-tiltX*kick;l.vy=-tiltY*kick;}}
     }
     static void touch(View host,MotionEvent event){
         if(!enabled()||!getOption(2)||width==0)return;
@@ -97,14 +100,14 @@ public final class OriGramLeafEngine {
             if(dist>=r || l.frozen)continue;
             touched+=(1-dist/r)*(l.type==4?.45f:1f);
             float kick=(1-dist/r)*dp(115),safe=Math.max(dp(4),dist);
-            l.vx=clamp(l.vx+dx/safe*kick,dp(240));l.vy=clamp(l.vy+dy/safe*kick-dp(20),dp(180));l.rest=false;
+            l.vx=clamp(l.vx+dx/safe*kick,dp(240));l.vy=clamp(l.vy+dy/safe*kick-tiltY*dp(20),dp(180));l.vx=clamp(l.vx-tiltX*dp(20),dp(240));l.rest=false;
         }
         if(touched>.08f) OriGramWeatherAudio.leafTouch(Math.min(1f,touched/3f),x/Math.max(1f,width));
     }
     private static float dp(float v){return AndroidUtilities.dp(v);}
     private static float clamp(float x,float max){return Math.max(-max,Math.min(max,x));}
     private static final class Leaf{
-        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;int type,color,petal;boolean rest,floating,frozen;
+        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;int type,color,petal,edge;boolean rest,floating,frozen;
     }
     private static int color(int type){
         if(type==4)return PETAL_COLORS[random.nextInt(PETAL_COLORS.length)];
@@ -119,13 +122,54 @@ public final class OriGramLeafEngine {
     private static void spawn(boolean spread){
         if(count==MAX)return;
         Leaf l=leaves[count];if(l==null)leaves[count]=l=new Leaf();count++;
-        l.type=pickType();l.petal=random.nextInt(petals.length);l.color=color(l.type);l.x=random.nextFloat()*width;
-        l.y=spread?random.nextFloat()*height:-dp(25);l.depth=.55f+random.nextFloat()*.75f;
+        l.type=pickType();l.petal=random.nextInt(petals.length);l.color=color(l.type);
+        l.depth=.55f+random.nextFloat()*.75f;
         l.size=dp(l.type==4?7+random.nextFloat()*10:9+random.nextFloat()*15)*l.depth;
-        l.vx=0;l.vy=dp(25+random.nextFloat()*25)*l.depth;l.angle=random.nextFloat()*360;
+        l.x=random.nextFloat()*width;l.y=random.nextFloat()*height;
+        if(!spread){
+            // Inflow is proportional to the projected length of each upwind edge.
+            // At a diagonal both upstream edges can supply leaves without a hard switch.
+            float margin=l.size*(.55f+values[2]/100f)*.9f;
+            float sideWeight=Math.abs(tiltX)*height, verticalWeight=Math.abs(tiltY)*width;
+            if(random.nextFloat()*(sideWeight+verticalWeight)<sideWeight){
+                l.x=tiltX>0?-margin:width+margin;
+            }else{
+                l.y=tiltY>=0?-margin:height+margin;
+            }
+        }
+        float initialSpeed=dp(25+random.nextFloat()*25)*l.depth;
+        l.vx=tiltX*initialSpeed;l.vy=tiltY*initialSpeed;l.angle=random.nextFloat()*360;
         l.spin=(random.nextFloat()-.5f)*(l.type==4?70:110);l.phase=random.nextFloat()*6.28f;l.rest=l.floating=l.frozen=false;l.age=l.restAge=l.floatAge=0;
     }
     private static void remove(int i){Leaf old=leaves[i];leaves[i]=leaves[--count];leaves[count]=old;}
+    private static float edgeGravity(int edge){
+        switch(edge){case LEFT:return -tiltX;case RIGHT:return tiltX;case TOP:return -tiltY;default:return tiltY;}
+    }
+    private static void settle(Leaf l,int edge,float inset){
+        l.rest=true;l.edge=edge;l.restAge=0;l.vx=l.vy=0;
+        l.x=Math.max(inset,Math.min(width-inset,l.x));
+        l.y=Math.max(inset,Math.min(height-inset,l.y));
+        switch(edge){case LEFT:l.x=inset;break;case RIGHT:l.x=width-inset;break;case TOP:l.y=inset;break;default:l.y=height-inset;}
+        if(l.type==4)l.angle=(edge==LEFT||edge==RIGHT?0:90)+(random.nextBoolean()?0:180)+(random.nextFloat()-.5f)*70;
+    }
+    private static void slideResting(Leaf l,float dt,float inset){
+        // Keep contact on the current wall while gravity points into it or along it.
+        // Release naturally when that wall becomes the upper edge.
+        if(edgeGravity(l.edge)<-.08f){l.rest=false;l.vx=tiltX*dp(14);l.vy=tiltY*dp(14);return;}
+        if(l.edge==LEFT||l.edge==RIGHT){
+            l.x=l.edge==LEFT?inset:width-inset;
+            l.y+=tiltY*dp(26)*dt;
+            if(l.y<=inset&&tiltY<0){l.y=inset;l.edge=TOP;}
+            else if(l.y>=height-inset&&tiltY>0){l.y=height-inset;l.edge=BOTTOM;}
+        }else{
+            l.y=l.edge==TOP?inset:height-inset;
+            l.x+=tiltX*dp(26)*dt;
+            if(l.x<=inset&&tiltX<0){l.x=inset;l.edge=LEFT;}
+            else if(l.x>=width-inset&&tiltX>0){l.x=width-inset;l.edge=RIGHT;}
+        }
+        l.x=Math.max(inset,Math.min(width-inset,l.x));
+        l.y=Math.max(inset,Math.min(height-inset,l.y));
+    }
     private static void advance(long now, View host, float offsetX, float offsetY, boolean waterVisible, boolean frostVisible){
         if(lastTick==0){lastTick=now;return;}
         if(now==lastTick)return;
@@ -179,26 +223,32 @@ public final class OriGramLeafEngine {
             if(l.rest){
                 l.restAge+=dt;
                 if(l.restAge>20||!options[1]){remove(i);continue;}
-                l.x+=tiltX*dp(22)*dt;l.y=height-radius*.38f;
-                if(l.x<-radius*2||l.x>width+radius*2)remove(i);
-                continue;
+                slideResting(l,dt,radius*.38f);
+                if(l.rest)continue;
             }
             float sway=(float)Math.sin(elapsed*(1.4f+l.depth)+l.phase)*dp(24)*l.depth;
-            float targetX=breeze+sway+impulseX;
-            float targetY=dp((32+28*l.depth)*(l.type==4?.64f:1f))*Math.max(.35f,tiltY)+impulseY;
+            float gravitySpeed=dp((32+28*l.depth)*(l.type==4?.64f:1f));
+            float targetX=tiltX*gravitySpeed+tiltY*sway+impulseX;
+            float targetY=tiltY*gravitySpeed-tiltX*sway+impulseY;
             l.vx+=(targetX-l.vx)*Math.min(1,dt*1.8f);l.vy+=(targetY-l.vy)*Math.min(1,dt*2);
             l.x+=l.vx*dt;l.y+=l.vy*dt;l.angle+=l.spin*dt;
-            if(options[1]&&l.y>=height-radius*.38f&&l.vy>0){
-                l.rest=true;l.restAge=0;l.y=height-radius*.38f;l.vy=0;if(l.type==4)l.angle=(random.nextBoolean()?90:270)+(random.nextFloat()-.5f)*70;
+            if(options[1]){
+                float inset=radius*.38f;
+                // The inlet is never a resting surface. Require movement toward a
+                // wall as well as a nontrivial outward gravity component.
+                if(l.x<=inset&&l.vx<0&&tiltX<-.08f)settle(l,LEFT,inset);
+                else if(l.x>=width-inset&&l.vx>0&&tiltX>.08f)settle(l,RIGHT,inset);
+                else if(l.y<=inset&&l.vy<0&&tiltY<-.08f)settle(l,TOP,inset);
+                else if(l.y>=height-inset&&l.vy>0&&tiltY>.08f)settle(l,BOTTOM,inset);
             }
-            if(l.x<-radius*2||l.x>width+radius*2||l.y<-dp(140)||l.y>height+radius*2)remove(i);
+            if(!l.rest&&(l.x<-radius*2||l.x>width+radius*2||l.y<-radius*2||l.y>height+radius*2))remove(i);
         }
         // Subtract normal falling/sway so a motionless phone does not constantly rustle.
         float movement=0f;
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];if(l.frozen)continue;
             float naturalY=dp((32+28*l.depth)*(l.type==4?.64f:1f));
-            float extra=l.rest?Math.abs(tiltX)*dp(22):l.floating?(float)Math.hypot(l.vx,l.vy):
+            float extra=l.rest?(l.edge==LEFT||l.edge==RIGHT?Math.abs(tiltY):Math.abs(tiltX))*dp(26):l.floating?(float)Math.hypot(l.vx,l.vy):
                     Math.max(0f,Math.abs(l.vx)-dp(28)) + Math.max(0f,Math.abs(l.vy-naturalY)-dp(16));
             movement+=Math.min(1f,extra/Math.max(1f,dp(100)))*(l.type==4?.45f:1f);
         }
