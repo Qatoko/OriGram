@@ -1,5 +1,7 @@
 {
   "en": {
+    "weather_wipe_area": "Wipe area",
+    "frost_break_area": "Ice breaking area",
     "weather_fog": "Fog",
     "fog_density": "Fog density",
     "fog_speed": "Drift speed",
@@ -132,6 +134,8 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "weather_wipe_area": "Область стирания",
+    "frost_break_area": "Область разбития льда",
     "weather_fog": "Туман",
     "fog_density": "Плотность тумана",
     "fog_speed": "Скорость движения",

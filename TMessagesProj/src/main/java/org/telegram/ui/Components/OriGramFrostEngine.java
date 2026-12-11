@@ -26,6 +26,7 @@ public final class OriGramFrostEngine {
     private static final boolean[] options = {false, true, true};
     private static boolean loaded;
     private static int duration = 90, maximum = 100;
+    private static int wipeArea = 50, breakArea = 50;
     private static int columns, rows, width, height, originX, originY;
     private static final int[] location = new int[2];
     private static float[] ice, hold;
@@ -51,6 +52,8 @@ public final class OriGramFrostEngine {
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
         duration = Math.max(15, Math.min(180, p.getInt("duration", 90)));
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
+        wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
+        breakArea = Math.max(0, Math.min(100, p.getInt("break_area", 50)));
         loaded = true;
     }
     public static boolean enabled() { return getOption(0); }
@@ -63,6 +66,11 @@ public final class OriGramFrostEngine {
         if (i == 0) reset();
         OriGramSnowEngine.invalidateWeatherHosts();
     }
+    public static int getWipeArea() { load(); return wipeArea; }
+    public static int getBreakArea() { load(); return breakArea; }
+    public static void setWipeArea(int v) { load(); wipeArea = Math.max(0, Math.min(100, v)); prefs().edit().putInt("wipe_area", wipeArea).apply(); }
+    public static void setBreakArea(int v) { load(); breakArea = Math.max(0, Math.min(100, v)); prefs().edit().putInt("break_area", breakArea).apply(); }
+    private static float radiusScale(int v) { return v <= 50 ? .4f + .6f * v / 50f : 1f + 2f * (v - 50) / 50f; }
     public static int getDuration() { load(); return duration; }
     public static int getMaximum() { load(); return maximum; }
     public static void setDuration(int seconds) {
@@ -264,13 +272,14 @@ public final class OriGramFrostEngine {
         int steps = Math.max(1, Math.min(160, (int)Math.ceil(Math.sqrt(dx*dx + dy*dy) * 2)));
         for (int i = 0; i <= steps; i++) {
             float t = i / (float)steps;
-            clear(x0 + dx*t, y0 + dy*t, 2.2f, false);
+            clear(x0 + dx*t, y0 + dy*t, 2.2f * radiusScale(wipeArea), false);
         }
     }
     private static void smash(float x, float y) {
-        clear(x, y, 4.4f, true);
+        float scale = radiusScale(breakArea);
+        clear(x, y, 4.4f * scale, true);
         if (cracks.size() >= 6) cracks.remove(0);
-        cracks.add(new Crack(x, y, 5.2f));
+        cracks.add(new Crack(x, y, 5.2f * scale));
     }
     /** Consume the complete stream only when a gesture starts on solid ice.
      * A blocked swipe does not crack ice; a tap does. Non-solid touches pass through. */
@@ -287,7 +296,7 @@ public final class OriGramFrostEngine {
             g.x = x; g.y = y; g.solid = value(x, y) >= SOLID;
             g.blocked = g.solid && getOption(1);
             gestures.put(host, g);
-            if (!g.solid) { clear(x, y, 2.2f, false); changed(); }
+            if (!g.solid) { clear(x, y, 2.2f * radiusScale(wipeArea), false); changed(); }
             return g.blocked;
         }
         if (g == null) return false;

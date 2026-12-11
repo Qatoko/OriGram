@@ -262,7 +262,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(centered(context, text("weather_fog"), 20, true, Theme.key_dialogTextBlack),
                 new LinearLayout.LayoutParams(-1, dp(44)));
         addFogToggle(context, panel, "weather_fog", 0);
-        String[] labels = {"fog_density", "fog_speed", "fog_restore"};
+        String[] labels = {"fog_density", "fog_speed", "fog_restore", "weather_wipe_area"};
         for (int i = 0; i < labels.length; i++) {
             final int kind = i;
             OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(labels[i]),
@@ -406,7 +406,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         OriGramCapsuleSlider maximum = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_maximum"),
                 v -> (v * 5) + "%", v -> OriGramFrostEngine.setMaximum(v * 5), true, true);
         maximum.setState(0, 20, OriGramFrostEngine.getMaximum() / 5);
-        for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{duration, maximum}) {
+        OriGramCapsuleSlider wipeArea = new OriGramCapsuleSlider(context, getResourceProvider(), text("weather_wipe_area"),
+                v -> (v * 5) + "%", v -> OriGramFrostEngine.setWipeArea(v * 5), true, true);
+        wipeArea.setState(0, 20, OriGramFrostEngine.getWipeArea() / 5);
+        OriGramCapsuleSlider breakArea = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_break_area"),
+                v -> (v * 5) + "%", v -> OriGramFrostEngine.setBreakArea(v * 5), true, true);
+        breakArea.setState(0, 20, OriGramFrostEngine.getBreakArea() / 5);
+        for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{duration, maximum, wipeArea, breakArea}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(6);
             panel.addView(slider, lp);

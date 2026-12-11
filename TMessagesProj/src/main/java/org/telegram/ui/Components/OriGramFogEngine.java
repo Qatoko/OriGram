@@ -21,8 +21,8 @@ import java.util.Random;
 public final class OriGramFogEngine {
     private static final String[] KEYS = {"enabled", "touch", "scroll", "media", "banks"};
     private static final boolean[] options = {false, true, true, false, true};
-    private static final String[] VALUE_KEYS = {"density", "speed", "restore"};
-    private static final int[] values = {45, 25, 45};
+    private static final String[] VALUE_KEYS = {"density", "speed", "restore", "wipe_area"};
+    private static final int[] values = {45, 25, 45, 50};
     private static final int TILE = 64, MASK = TILE - 1;
     private static final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static final RectF dst = new RectF();
@@ -139,7 +139,8 @@ public final class OriGramFogEngine {
     }
     private static void clearAt(float sx, float sy) {
         float gx = sx * w / screenW, gy = sy * h / screenH;
-        float radius = AndroidUtilities.dp(64);
+        float scale = values[3] <= 50 ? .4f + .6f * values[3] / 50f : 1f + 2f * (values[3] - 50) / 50f;
+        float radius = AndroidUtilities.dp(64f * scale);
         float rx = Math.max(2f, radius * w / screenW), ry = Math.max(2f, radius * h / screenH);
         int x0 = Math.max(0, (int) (gx - rx)), x1 = Math.min(w - 1, (int) (gx + rx + 1));
         int y0 = Math.max(0, (int) (gy - ry)), y1 = Math.min(h - 1, (int) (gy + ry + 1));

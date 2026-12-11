@@ -384,7 +384,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 OriGramSnowEngine.onDeviceShake(force);
                 agitation = Math.min(1f, agitation + .8f);
                 if (shakeAction == 1 && level > .001f) {
-                    OriGramWeatherAudio.splash(Math.min(1f, level * 2f), .5f);
+                    OriGramWeatherAudio.drainSplash(Math.min(1f, level * 2f), .5f, Math.round(420f + Math.min(24f, force) * 15f));
                     pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
                     level = Math.max(0f, level - Math.min(.15f, .035f + force * .004f));
                 } else if (shakeAction == 2) {
@@ -409,7 +409,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (targetY > -.45f) upsideDown = false;
             if (!upsideDown && targetY < -.82f) {
                 upsideDown = true;
-                if (flipAction == 1 && level > .001f) OriGramWeatherAudio.splash(Math.min(1f, level * 2f), .5f);
+                if (flipAction == 1 && level > .001f) OriGramWeatherAudio.drainSplash(Math.min(1f, level * 2f), .5f, Math.max(250L, Math.round(level / .65f * 1000f)));
                 if (flipAction == 2) setOption(0, !getOption(0));
             }
         }
