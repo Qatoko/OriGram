@@ -5021,7 +5021,7 @@ public class NotificationsController extends BaseController implements Notificat
 
         ArrayList<NotificationHolder> holders = new ArrayList<>();
 
-        boolean useSummaryNotification = Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1 || sortedDialogs.size() > (storyPushMessages.isEmpty() ? 1 : 2);
+        boolean useSummaryNotification = Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1 || sortedDialogs.size() > 1;
         if (useSummaryNotification && Build.VERSION.SDK_INT >= 26) {
             checkOtherNotificationsChannel();
         }
@@ -5489,53 +5489,28 @@ public class NotificationsController extends BaseController implements Notificat
                     if (!DialogObject.isEncryptedDialog(dialogId)) {
                         boolean setPhoto = false;
                         if (preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()) {
-                            if (!waitingForPasscode && !messageObject.isSecretMedia() && (messageObject.type == MessageObject.TYPE_PHOTO || messageObject.isSticker())) {
-                                File attach = getFileLoader().getPathToMessage(messageObject.messageOwner);
-                                File blurredAttach;
-                                if (attach.exists() && messageObject.hasMediaSpoilers()) {
-                                    blurredAttach = new File(attach.getParentFile(), attach.getName() + ".blur.jpg");
-                                    if (!blurredAttach.exists()) {
-                                        try {
-                                            Bitmap bitmap = BitmapFactory.decodeFile(attach.getAbsolutePath());
-
-                                            Bitmap blurBitmap = Utilities.stackBlurBitmapMax(bitmap);
-                                            bitmap.recycle();
-
-                                            Bitmap scaledBitmap = Bitmap.createScaledBitmap(blurBitmap, bitmap.getWidth(), bitmap.getHeight(), true);
-                                            Utilities.stackBlurBitmap(scaledBitmap, 5);
-                                            blurBitmap.recycle();
-
-                                            Canvas canvas = new Canvas(scaledBitmap);
-                                            int sColor = Color.WHITE;
-                                            mediaSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
-                                            mediaSpoilerEffect.setBounds(0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
-                                            mediaSpoilerEffect.draw(canvas);
-
-                                            FileOutputStream fos = new FileOutputStream(blurredAttach);
-                                            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
-                                            fos.close();
-
-                                            scaledBitmap.recycle();
-
-                                            attach = blurredAttach;
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
-                                        }
+                            // Never expose spoiler, expiring or hidden media through the system shade.
+                            if (!waitingForPasscode && !messageObject.isSecretMedia() && !messageObject.hasMediaSpoilers()
+                                    && (messageObject.type == MessageObject.TYPE_PHOTO || messageObject.isSticker() || messageObject.isVideo() && !messageObject.isRoundVideo())) {
+                                boolean videoPreview = messageObject.isVideo();
+                                File attach = videoPreview ? null : getFileLoader().getPathToMessage(messageObject.messageOwner);
+                                if (videoPreview || messageObject.type == MessageObject.TYPE_PHOTO && (attach == null || !attach.isFile())) {
+                                    File thumbnail = oriCachedNotificationThumbnail(messageObject);
+                                    if (thumbnail != null) {
+                                        attach = thumbnail;
                                     }
-                                } else {
-                                    blurredAttach = null;
                                 }
                                 NotificationCompat.MessagingStyle.Message msg = new NotificationCompat.MessagingStyle.Message(message, ((long) messageObject.messageOwner.date) * 1000L, person);
                                 String mimeType = messageObject.isSticker() ? "image/webp" : "image/jpeg";
                                 Uri uri;
-                                if (attach.exists()) {
+                                if (attach != null && attach.isFile()) {
                                     try {
                                         uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", attach);
                                     } catch (Exception e) {
                                         FileLog.e(e);
                                         uri = null;
                                     }
-                                } else if (getFileLoader().isLoadingFile(attach.getName())) {
+                                } else if (!videoPreview && attach != null && getFileLoader().isLoadingFile(attach.getName())) {
                                     Uri.Builder _uri = new Uri.Builder()
                                             .scheme("content")
                                             .authority(NotificationImageProvider.getAuthority())
@@ -5549,19 +5524,18 @@ public class NotificationsController extends BaseController implements Notificat
                                 }
                                 if (uri != null) {
                                     msg.setData(mimeType, uri);
-                                    messagingStyle.addMessage(msg);
                                     Uri uriFinal = uri;
-                                    ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                    try {
+                                        ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                    } catch (Exception e) {
+                                        FileLog.e(e);
+                                        uri = null;
+                                    }
+                                    if (uri != null) {
+                                    messagingStyle.addMessage(msg);
                                     AndroidUtilities.runOnUIThread(() -> {
                                         try {
                                             ApplicationLoader.applicationContext.revokeUriPermission(uriFinal, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
-                                        }
-                                        try {
-                                            if (blurredAttach != null) {
-                                                blurredAttach.delete();
-                                            }
                                         } catch (Exception e) {
                                             FileLog.e(e);
                                         }
@@ -5571,6 +5545,7 @@ public class NotificationsController extends BaseController implements Notificat
                                         messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000, person);
                                     }
                                     setPhoto = true;
+                                    }
                                 }
                             }
                         }
@@ -5862,6 +5837,42 @@ public class NotificationsController extends BaseController implements Notificat
             if (!unsupportedNotificationShortcut() && !ids.isEmpty()) {
                 ShortcutManagerCompat.removeDynamicShortcuts(ApplicationLoader.applicationContext, ids);
             }
+        }
+    }
+
+    // Only reuse existing JPEG thumbnails; never download a video for a notification.
+    private File oriCachedNotificationThumbnail(MessageObject message) {
+        if (message.photoThumbs == null) {
+            return null;
+        }
+        try {
+            File best = null;
+            int bestDistance = Integer.MAX_VALUE;
+            for (TLRPC.PhotoSize size : message.photoThumbs) {
+                if (size == null || size.location == null || size.w <= 0 || size.h <= 0) {
+                    continue;
+                }
+                File file = getFileLoader().getPathToAttach(size, true);
+                if (file == null || !file.isFile()) {
+                    file = getFileLoader().getPathToAttach(size, false);
+                }
+                if (file == null || !file.isFile() || file.length() == 0) {
+                    continue;
+                }
+                String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+                if (!name.endsWith(".jpg") && !name.endsWith(".jpeg")) {
+                    continue;
+                }
+                int distance = Math.abs(Math.max(size.w, size.h) - 320);
+                if (distance < bestDistance) {
+                    best = file;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
         }
     }
 
