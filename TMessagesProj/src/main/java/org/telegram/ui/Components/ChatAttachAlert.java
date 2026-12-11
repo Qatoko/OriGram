@@ -9114,6 +9114,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return Math.max(dp(96), getGalleryFlingDistance(dp(900)));
     }
 
+    private boolean isOriGramLocationMotion() {
+        return isOriGramChatAttachment() && currentAttachLayout == locationLayout
+                && nextAttachLayout == null && locationSearchTop < 0f
+                && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
+                && !isKeyboardUp() && !isKeyboardAnimating();
+    }
+
+    private boolean canAttachmentCollapseByInertia(float velocity, float from, float minimumTop) {
+        return velocity < -dp(100)
+                && getGalleryFlingDistance(velocity) >= Math.max(0f, minimumTop - from)
+                        + getGalleryInertialCollapseReserve();
+    }
+
+    private void finishLocationInertialCollapse() {
+        if (!isOriGramLocationMotion() || isDismissed()) return;
+        closingBelowAttachmentMinimum = true;
+        dismiss();
+        if (!isDismissed()) closingBelowAttachmentMinimum = false;
+    }
+
     private void snapLocationToMinimum(float minimumTop) {
         final float from = sheetMetrics.sheetTop;
         stopMediaHeaderFling();
@@ -9726,6 +9746,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     if (currentAttachLayout == locationLayout && sheetMetrics.sheetTop > minimumTop + .5f
                             && (!up || !isAttachmentPastCollapseThreshold(sheetMetrics, true))) {
+                        if (up && isOriGramLocationMotion() && mediaHeaderVelocity != null) {
+                            mediaHeaderVelocity.addMovement(event);
+                            mediaHeaderVelocity.computeCurrentVelocity(1000);
+                            if (canAttachmentCollapseByInertia(-mediaHeaderVelocity.getYVelocity(),
+                                    sheetMetrics.sheetTop, minimumTop)) {
+                                releaseMediaHeaderDrag();
+                                finishLocationInertialCollapse();
+                                return true;
+                            }
+                        }
                         snapLocationToMinimum(minimumTop);
                         releaseMediaHeaderDrag();
                         return true;
@@ -9753,13 +9783,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
                     final boolean gallery = owner == photoLayout && isOriGramChatAttachment();
                     final boolean automaticGalleryDrag = gallery && galleryBodyDragCandidate && galleryListControlsHeight;
-                    final boolean collapseByInertia = gallery && vy < -dp(100)
-                            && getGalleryFlingDistance(vy) >= Math.max(0f, max - from) + getGalleryInertialCollapseReserve();
+                    final boolean locationMotion = isOriGramLocationMotion();
+                    final boolean collapseByInertia = (gallery || locationMotion)
+                            && canAttachmentCollapseByInertia(vy, from, max);
                     final float restoreTop = oriGramHeaderGestureStartTop;
                     final float projected = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
                     final boolean magnet = gallery && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
-                    if (owner == locationLayout && isOriGramChatAttachment()
+                    if (locationMotion && !collapseByInertia
+                            && projected <= Math.min(max, min + dp(32)) && vy >= -dp(250)
+                            && Math.abs(min - from) > .5f) {
+                        snapLocationToMinimum(min);
+                        releaseMediaHeaderDrag();
+                        return true;
+                    }
+                    if (owner == locationLayout && isOriGramChatAttachment() && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250)
                             && Math.abs(max - from) > .5f) {
                         snapLocationToMinimum(max);
@@ -9774,7 +9812,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float to = collapseByInertia ? max : gallery ? galleryFullscreenLandingTop(projected, sheetMetrics) : projected;
                     if (collapseByInertia && Math.abs(to - from) <= .5f) {
                         releaseMediaHeaderDrag();
-                        finishGalleryInertialCollapse(restoreTop);
+                        if (locationMotion) finishLocationInertialCollapse();
+                        else finishGalleryInertialCollapse(restoreTop);
                         return true;
                     }
                     if (galleryBodyDragCandidate && owner == photoLayout && from <= min + .5f && vy > dp(100)) {
@@ -9795,7 +9834,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                                 @Override public void onAnimationEnd(Animator animation) {
                                     if (mediaHeaderFling != animation || attachmentHeaderDragging) return;
                                     mediaHeaderFling = null;
-                                    finishGalleryInertialCollapse(restoreTop);
+                                    if (locationMotion) finishLocationInertialCollapse();
+                                    else finishGalleryInertialCollapse(restoreTop);
                                 }
                             });
                         } else if (owner == photoLayout && (automaticGalleryDrag || to <= min + .5f)) {
