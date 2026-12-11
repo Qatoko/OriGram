@@ -11,6 +11,11 @@ import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.graphics.drawable.GradientDrawable;
+import org.telegram.ui.ActionBar.INavigationLayout;
+import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
@@ -27,6 +32,8 @@ public final class OriGramWeatherPreview extends View {
     private static final int MAX=48, GRID_W=48, GRID_H=24, RIPPLES=12;
     private final Theme.ResourcesProvider provider;
     private final int effect;
+    private ThemePreviewMessagesCell nativeChat;
+    private final Path messageMask = new Path();
     private final String hint, lightningHint;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path clip = new Path(), shape = new Path();
@@ -62,6 +69,74 @@ public final class OriGramWeatherPreview extends View {
         setContentDescription(title+": "+(effect==STORM?lightningHint:hint));
         java.util.Arrays.fill(ra, 2f);
         if(effect==FOG||effect==FROST) field=Bitmap.createBitmap(GRID_W,GRID_H,Bitmap.Config.ARGB_8888);
+    }
+
+    /** Native chat sample shared with the appearance settings. One weather layer
+     * sits above the cells and reads the real bubble and photo bounds. */
+    public static final class ChatPreview extends FrameLayout {
+        private final FrameLayout scene;
+        private final ThemePreviewMessagesCell chat;
+        private final Theme.ResourcesProvider provider;
+        private final String title, hint, lightningHint;
+        private OriGramWeatherPreview weather;
+        private int kind = -1;
+        private int naturalHeight, naturalWidth;
+        private float fit = 1f;
+
+        public ChatPreview(Context context, INavigationLayout layout, Theme.ResourcesProvider provider,
+                           int effect, String title, String hint, String lightningHint) {
+            super(context);
+            this.provider = provider;
+            this.title = title;
+            this.hint = hint;
+            this.lightningHint = lightningHint;
+            setClipChildren(true);
+            scene = new FrameLayout(context);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Theme.getColor(Theme.key_windowBackgroundGray, provider));
+            bg.setCornerRadius(AndroidUtilities.dp(16));
+            scene.setBackground(bg);
+            scene.setClipToOutline(true);
+            addView(scene, new FrameLayout.LayoutParams(-1, -2));
+            chat = new ThemePreviewMessagesCell(context, layout, ThemePreviewMessagesCell.TYPE_ORIGRAM_WEATHER, 0, provider);
+            chat.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            scene.addView(chat, new FrameLayout.LayoutParams(-1, -2));
+            setEffect(effect);
+        }
+
+        public void setEffect(int effect) {
+            if (kind == effect) return;
+            kind = effect;
+            if (weather != null) scene.removeView(weather);
+            weather = new OriGramWeatherPreview(getContext(), provider, effect, title, hint, lightningHint);
+            weather.nativeChat = chat;
+            scene.addView(weather, new FrameLayout.LayoutParams(-1, -1));
+            requestLayout();
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            if (naturalWidth != width || chat.isLayoutRequested() || naturalHeight <= 0) {
+                chat.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                naturalWidth = width;
+                naturalHeight = Math.max(1, chat.getMeasuredHeight());
+            }
+            int cap = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
+                    ? naturalHeight : Math.max(1, MeasureSpec.getSize(heightSpec));
+            fit = Math.min(1f, cap / (float) naturalHeight);
+            scene.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(naturalHeight, MeasureSpec.EXACTLY));
+            setMeasuredDimension(Math.max(1, Math.round(width * fit)), Math.max(1, Math.round(naturalHeight * fit)));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            scene.layout(0, 0, naturalWidth, naturalHeight);
+            scene.setPivotX(0);
+            scene.setPivotY(0);
+            scene.setScaleX(fit);
+            scene.setScaleY(fit);
+        }
     }
 
     private float density(){return getResources().getDisplayMetrics().density;}
@@ -106,7 +181,9 @@ public final class OriGramWeatherPreview extends View {
         float dt=lastFrame==0?0:Math.min(.05f,(now-lastFrame)/1000f);
         lastFrame=now;elapsed+=dt;
         canvas.save();canvas.scale(density(),density());canvas.clipPath(clip);
-        drawChat(canvas);
+        if (nativeChat == null) drawChat(canvas);
+        int layerSave = canvas.save();
+        if (nativeChat != null) clipNativeMessages(canvas);
         switch(effect){
             case SNOW: drawSnow(canvas,dt);break;
             case RAIN: drawRain(canvas,dt);break;
@@ -115,7 +192,8 @@ public final class OriGramWeatherPreview extends View {
             case LEAVES: drawLeaves(canvas,dt);break;
             case FOG: drawField(canvas,dt,false);break;
         }
-        drawHint(canvas);
+        canvas.restoreToCount(layerSave);
+        if (nativeChat == null) drawHint(canvas);
         canvas.restore();
         int fps=OriGramSnowEngine.getFrameRateMode();
         // One small canvas, no frame callbacks or listeners after collapse/detach.
@@ -125,6 +203,48 @@ public final class OriGramWeatherPreview extends View {
         } else if(fps==0)postInvalidateDelayed(33);
         else if(fps==1)postInvalidateDelayed(16);
         else postInvalidateOnAnimation();
+    }
+
+    private void clipNativeMessages(Canvas canvas) {
+        int engineEffect;
+        boolean overMedia;
+        switch (effect) {
+            case SNOW: engineEffect = OriGramSnowEngine.SNOW; overMedia = OriGramSnowEngine.getOption(7); break;
+            case RAIN: engineEffect = OriGramSnowEngine.RAIN; overMedia = OriGramFloodEngine.getOption(5); break;
+            case STORM: engineEffect = OriGramSnowEngine.STORM; overMedia = OriGramStormEngine.getOption(3); break;
+            case FROST: engineEffect = OriGramSnowEngine.FROST; overMedia = OriGramFrostEngine.getOption(2); break;
+            case LEAVES: engineEffect = OriGramSnowEngine.LEAVES; overMedia = OriGramLeafEngine.getOption(3); break;
+            default: engineEffect = OriGramSnowEngine.FOG; overMedia = OriGramFogEngine.getOption(3); break;
+        }
+        boolean overMessages = effect == SNOW ? OriGramSnowEngine.fallOverMessages() : OriGramSnowEngine.overMessages(engineEffect);
+        for (ChatMessageCell cell : nativeChat.getCells()) {
+            if (cell == null || cell.getMessageObject() == null) continue;
+            boolean photo = cell.getMessageObject().type == org.telegram.messenger.MessageObject.TYPE_PHOTO;
+            float d = density();
+            if (photo && !overMedia) {
+                org.telegram.messenger.ImageReceiver image = cell.getPhotoImage();
+                if (image != null && image.getImageWidth() > 0) {
+                    rect.set((cell.getLeft()+image.getImageX())/d, (cell.getTop()+image.getImageY())/d,
+                            (cell.getLeft()+image.getImageX()+image.getImageWidth())/d,
+                            (cell.getTop()+image.getImageY()+image.getImageHeight())/d);
+                    clipRound(canvas, rect, 9);
+                }
+            } else if (!photo && !overMessages) {
+                rect.set((cell.getLeft()+cell.getBackgroundDrawableLeft())/d,
+                        (cell.getTop()+cell.getBackgroundDrawableTop())/d,
+                        (cell.getLeft()+cell.getBackgroundDrawableRight())/d,
+                        (cell.getTop()+cell.getBackgroundDrawableBottom())/d);
+                clipRound(canvas, rect, 9);
+            }
+        }
+    }
+
+    private void clipRound(Canvas canvas, RectF bounds, float radius) {
+        if (bounds.isEmpty()) return;
+        messageMask.rewind();
+        messageMask.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+        if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(messageMask);
+        else canvas.clipPath(messageMask, android.graphics.Region.Op.DIFFERENCE);
     }
 
     private void drawChat(Canvas c){
@@ -166,10 +286,22 @@ public final class OriGramWeatherPreview extends View {
         float speed=10+OriGramSnowEngine.getFallSpeed()*.14f;
         if(OriGramSnowEngine.capsEnabled()||OriGramSnowEngine.postsEnabled()||OriGramSnowEngine.messagesEnabled()){
             snowBank=Math.min(1,snowBank+dt*.11f);
-            if(OriGramSnowEngine.capsEnabled())rounded(c,12,7,w-12,7+7*snowBank,5,0xffeef7ff);
-            if(OriGramSnowEngine.messagesEnabled()||OriGramSnowEngine.postsEnabled()){
-                rounded(c,17,38,w*.65f,38+6*snowBank,4,0xffeef7ff);
-                rounded(c,w*.34f,76,w-16,76+6*snowBank,4,0xffeef7ff);
+            if (nativeChat != null) {
+                if (OriGramSnowEngine.messagesEnabled()) {
+                    for (ChatMessageCell cell : nativeChat.getCells()) {
+                        if (cell == null || cell.getMessageObject() == null) continue;
+                        float d = density(), left = (cell.getLeft()+cell.getBackgroundDrawableLeft())/d;
+                        float right = (cell.getLeft()+cell.getBackgroundDrawableRight())/d;
+                        float top = (cell.getTop()+cell.getBackgroundDrawableTop())/d;
+                        rounded(c,left+4,top-5*snowBank,right-4,top+1,4,0xffeef7ff);
+                    }
+                }
+            } else {
+                if(OriGramSnowEngine.capsEnabled())rounded(c,12,7,w-12,7+7*snowBank,5,0xffeef7ff);
+                if(OriGramSnowEngine.messagesEnabled()||OriGramSnowEngine.postsEnabled()){
+                    rounded(c,17,38,w*.65f,38+6*snowBank,4,0xffeef7ff);
+                    rounded(c,w*.34f,76,w-16,76+6*snowBank,4,0xffeef7ff);
+                }
             }
         }
         for(int i=0;i<count;i++){

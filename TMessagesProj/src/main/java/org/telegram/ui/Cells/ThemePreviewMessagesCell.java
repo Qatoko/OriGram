@@ -52,6 +52,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     public final static int TYPE_REACTIONS_DOUBLE_TAP = 2;
     public final static int TYPE_PEER_COLOR = 3;
     public final static int TYPE_GROUP_PEER_COLOR = 4;
+    public final static int TYPE_ORIGRAM_WEATHER = 5;
 
     private final Runnable invalidateRunnable = this::invalidate;
 
@@ -124,7 +125,54 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
         MessageObject message1 = null;
         MessageObject message2 = null;
-        if (type == TYPE_PEER_COLOR) {
+        if (type == TYPE_ORIGRAM_WEATHER) {
+            // Same native cells and bundled photo as Telegram's theme preview.
+            // These are synthetic messages; never fetch or send anything.
+            TLRPC.Message message = new TLRPC.TL_message();
+            message.message = LocaleController.getString(R.string.OriGramPreviewQuestion);
+            message.date = incomingDate;
+            message.dialog_id = 1;
+            message.flags = 259;
+            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+            message.id = 1;
+            message.media = new TLRPC.TL_messageMediaEmpty();
+            message.out = false;
+            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+            message2 = new MessageObject(currentAccount, message, true, false);
+            message2.eventId = 1;
+            message2.resetLayout();
+
+            message = new TLRPC.TL_message();
+            message.date = outgoingDate;
+            message.dialog_id = 1;
+            message.flags = 259;
+            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+            message.id = 2;
+            message.media = new TLRPC.TL_messageMediaPhoto();
+            message.media.flags |= 3;
+            message.media.photo = new TLRPC.TL_photo();
+            message.media.photo.file_reference = new byte[0];
+            message.media.photo.id = 1;
+            message.media.photo.date = date;
+            TLRPC.TL_photoSize photoSize = new TLRPC.TL_photoSize();
+            photoSize.size = 0;
+            photoSize.w = 500;
+            photoSize.h = 302;
+            photoSize.type = "s";
+            photoSize.location = new TLRPC.TL_fileLocationUnavailable();
+            message.media.photo.sizes.add(photoSize);
+            message.message = "";
+            message.out = true;
+            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id.user_id = 0;
+            message1 = new MessageObject(currentAccount, message, true, false);
+            message1.useCustomPhoto = true;
+            message1.eventId = 1;
+            message1.resetLayout();
+        } else if (type == TYPE_PEER_COLOR) {
             final boolean isChannel = dialogId < 0;
 
             TLRPC.Message message = new TLRPC.TL_message();
@@ -554,7 +602,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             backgroundDrawable = newDrawable;
             overrideDrawableUpdate.set(0, true);
         }
-        float themeAnimationValue = customAnimation || compactAnimation ? overrideDrawableUpdate.set(1) : parentLayout.getThemeAnimationValue();
+        float themeAnimationValue = customAnimation || compactAnimation ? overrideDrawableUpdate.set(1) : parentLayout != null ? parentLayout.getThemeAnimationValue() : 1f;
         for (int a = 0; a < 2; a++) {
             Drawable drawable = a == 0 ? oldBackgroundDrawable : backgroundDrawable;
             if (drawable == null) {

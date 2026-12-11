@@ -291,8 +291,25 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     /** A local preview is not part of the window-wide weather simulation. */
     public void setOriGramWeatherPreview(@Nullable View view) {
+        if (oriGramWeatherPreview == view) return;
+        if (container != null && oriGramWeatherPreview != null && oriGramWeatherPreview.getParent() == container) {
+            container.removeView(oriGramWeatherPreview);
+        }
         oriGramWeatherPreview = view;
-        if (container != null) container.invalidate();
+        if (container != null) {
+            if (view != null) container.addView(view, new FrameLayout.LayoutParams(-1, -2));
+            container.requestLayout();
+            container.invalidate();
+        }
+    }
+
+    private void syncOriGramPreviewPosition() {
+        if (oriGramWeatherPreview != null && containerView != null) {
+            float translation = containerView.getTranslationY();
+            if (oriGramWeatherPreview.getTranslationY() != translation) {
+                oriGramWeatherPreview.setTranslationY(translation);
+            }
+        }
     }
 
     private boolean previewBounds() {
@@ -404,7 +421,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private float oriGramHandleStartY, oriGramHandleStartOffset;
         private VelocityTracker oriGramHandleVelocity;
         private boolean oriGramBodyCandidate, oriGramBodyConsumed, oriGramOutsideGesture;
-        private boolean oriGramMenuGesture;
+        private boolean oriGramMenuGesture, oriGramPreviewGesture;
         private final int[] oriGramMenuLocation = new int[2];
         private float oriGramBodyStartX, oriGramBodyStartY;
         private View oriGramBodyScrollTarget;
@@ -520,6 +537,24 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     oriGramMenuGesture = false;
                 }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_DOWN) {
+                oriGramPreviewGesture = usesOriGramModalGestures() && !dismissed && isWeatherPreviewTouch(event);
+            }
+            if (oriGramPreviewGesture) {
+                if (oriGramWeatherPreview != null) {
+                    oriGramWeatherPreview.getLocationOnScreen(oriGramMenuLocation);
+                    MotionEvent previewEvent = MotionEvent.obtain(event);
+                    try {
+                        previewEvent.offsetLocation(event.getRawX() - event.getX() - oriGramMenuLocation[0],
+                                event.getRawY() - event.getY() - oriGramMenuLocation[1]);
+                        oriGramWeatherPreview.dispatchTouchEvent(previewEvent);
+                    } finally {
+                        previewEvent.recycle();
+                    }
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) oriGramPreviewGesture = false;
                 return true;
             }
             if (action == MotionEvent.ACTION_DOWN) {
@@ -998,7 +1033,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             int childCount = getChildCount();
             for (int i = 0; i < childCount; i++) {
                 View child = getChildAt(i);
-                if (child.getVisibility() == GONE || child == containerView) {
+                if (child.getVisibility() == GONE || child == containerView || child == oriGramWeatherPreview) {
                     continue;
                 }
                 if (child instanceof ItemOptions.DimView) {
@@ -1012,7 +1047,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
 
         private void measureOriGramSheet(int widthSpec, int availableHeight) {
-            containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight), MeasureSpec.AT_MOST));
+            int reserve = 0;
+            View preview = oriGramWeatherPreview;
+            if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
+                int previewWidth = Math.max(1, MeasureSpec.getSize(widthSpec) - 2 * backgroundPaddingLeft - dp(24));
+                int cap = Math.max(dp(48), Math.min((int) (availableHeight * .42f),
+                        availableHeight - AndroidUtilities.statusBarHeight - dp(210)));
+                preview.measure(MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+                reserve = preview.getMeasuredHeight() + AndroidUtilities.statusBarHeight + dp(12);
+            }
+            containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight - reserve), MeasureSpec.AT_MOST));
         }
 
         @Override
@@ -1068,12 +1113,20 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     smoothContainerViewLayoutUntil = -1;
                 }
                 containerView.layout(l, t, l + containerView.getMeasuredWidth(), t + containerView.getMeasuredHeight());
+                View preview = oriGramWeatherPreview;
+                if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
+                    int pw = preview.getMeasuredWidth(), ph = preview.getMeasuredHeight();
+                    int pl = l + (containerView.getMeasuredWidth() - pw) / 2;
+                    int pb = t + backgroundPaddingTop - dp(8);
+                    preview.layout(pl, pb - ph, pl + pw, pb);
+                    syncOriGramPreviewPosition();
+                }
             }
 
             final int count = getChildCount();
             for (int i = 0; i < count; i++) {
                 final View child = getChildAt(i);
-                if (child.getVisibility() == GONE || child == containerView) {
+                if (child.getVisibility() == GONE || child == containerView || child == oriGramWeatherPreview) {
                     continue;
                 }
                 if (!onCustomLayout(child, left, top, right, bottom - (drawNavigationBar ? getBottomInset() : 0))) {
@@ -1661,6 +1714,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
+                syncOriGramPreviewPosition();
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
                 // Separate dialog windows own the rain and lightning layer.
