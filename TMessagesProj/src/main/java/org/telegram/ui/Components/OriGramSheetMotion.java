@@ -18,6 +18,7 @@ public final class OriGramSheetMotion {
     private OriGramSheetMotion() {}
 
     public static final int HEIGHT_DURATION = 240;
+    public static final int NATIVE_SHEET_CORNER_DP = 24;
 
     public static void drawHandle(Canvas canvas, Paint paint, float center, float top, int color, int alpha) {
         final int half = AndroidUtilities.dp(16);
@@ -36,15 +37,15 @@ public final class OriGramSheetMotion {
         private boolean oldNativeShape;
 
         // sheet_shadow_round.9.png has a fixed 24 dp corner on its body,
-        // outside the nine-patch's shadow padding. Attach sheets use their
-        // own animated corner geometry instead.
+        // outside the nine-patch's shadow padding. Attach sheets use the
+        // same curve with a radius animated towards zero at full height.
         public void drawNativeSheet(Canvas canvas, float left, float top, float right, int surfaceColor) {
-            draw(canvas, left, top, right, AndroidUtilities.dpf2(24f), surfaceColor, 1f, true);
+            draw(canvas, left, top, right, AndroidUtilities.dpf2(NATIVE_SHEET_CORNER_DP), surfaceColor, 1f, true);
         }
 
         public void draw(Canvas canvas, float left, float top, float right,
                          float radius, int surfaceColor, float opacity) {
-            draw(canvas, left, top, right, radius, surfaceColor, opacity, false);
+            draw(canvas, left, top, right, radius, surfaceColor, opacity, true);
         }
 
         private void draw(Canvas canvas, float left, float top, float right,
