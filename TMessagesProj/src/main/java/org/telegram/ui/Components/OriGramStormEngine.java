@@ -52,6 +52,7 @@ public final class OriGramStormEngine {
     }
 
     public static boolean enabled() { return getOption(0); }
+    static float leafWind(long now) { return enabled() ? stormIntensity(now) : 0f; }
     public static boolean getOption(int option) { load(); return options[option]; }
     public static void setOption(int option, boolean enabled) {
         load();

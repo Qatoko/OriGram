@@ -36,6 +36,7 @@ public final class OriGramLeafEngine {
     private static long lastTick;
     private static float elapsed, tiltX, tiltY = 1f, impulseX, impulseY, gust, gustTime, nextGust = 6f;
     private static float spawnCredit;
+    private static final float[] water = new float[6];
     private OriGramLeafEngine() {}
 
     private static SharedPreferences prefs() {
@@ -74,7 +75,7 @@ public final class OriGramLeafEngine {
     static void tilt(float x,float y){if(enabled()&&getOption(4)){tiltX=x;tiltY=y;}}
     static void shake(float force){
         if(!enabled()||!getOption(4))return;
-        for(int i=0;i<count;i++){Leaf l=leaves[i];l.rest=false;l.vy=-dp(60+Math.min(20,force)*6+random.nextFloat()*60);l.vx+=(random.nextFloat()-.5f)*dp(180);}
+        for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.frozen)continue;l.rest=false;l.vy=-dp(60+Math.min(20,force)*6+random.nextFloat()*60);l.vx+=(random.nextFloat()-.5f)*dp(180);}
     }
     static void scroll(float dx,float dy){
         if(!enabled()||!getOption(2))return;
@@ -89,7 +90,7 @@ public final class OriGramLeafEngine {
         float x=event.getRawX()-originX,y=event.getRawY()-originY,r=dp(68);
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float dx=l.x-x,dy=l.y-y,dist=(float)Math.sqrt(dx*dx+dy*dy);
-            if(dist>=r)continue;
+            if(dist>=r || l.frozen)continue;
             float kick=(1-dist/r)*dp(115),safe=Math.max(dp(4),dist);
             l.vx=clamp(l.vx+dx/safe*kick,dp(240));l.vy=clamp(l.vy+dy/safe*kick-dp(20),dp(180));l.rest=false;
         }
@@ -97,7 +98,7 @@ public final class OriGramLeafEngine {
     private static float dp(float v){return AndroidUtilities.dp(v);}
     private static float clamp(float x,float max){return Math.max(-max,Math.min(max,x));}
     private static final class Leaf{
-        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth;int type,color;boolean rest;
+        float x,y,vx,vy,angle,spin,phase,size,age,restAge,depth,floatAge;int type,color;boolean rest,floating,frozen;
     }
     private static int color(int type){
         if(type==4){int[] pink={0xfff0a8c1,0xfff5c2d5,0xffe48daa};return pink[random.nextInt(pink.length)];}
@@ -116,24 +117,60 @@ public final class OriGramLeafEngine {
         l.y=spread?random.nextFloat()*height:-dp(25);l.depth=.55f+random.nextFloat()*.75f;
         l.size=dp(9+random.nextFloat()*15)*l.depth;
         l.vx=0;l.vy=dp(25+random.nextFloat()*25)*l.depth;l.angle=random.nextFloat()*360;
-        l.spin=(random.nextFloat()-.5f)*110;l.phase=random.nextFloat()*6.28f;l.rest=false;l.age=l.restAge=0;
+        l.spin=(random.nextFloat()-.5f)*110;l.phase=random.nextFloat()*6.28f;l.rest=l.floating=l.frozen=false;l.age=l.restAge=l.floatAge=0;
     }
     private static void remove(int i){Leaf old=leaves[i];leaves[i]=leaves[--count];leaves[count]=old;}
-    private static void advance(long now){
+    private static void advance(long now, View host, float offsetX, float offsetY, boolean waterVisible, boolean frostVisible){
         if(lastTick==0){lastTick=now;return;}
         if(now==lastTick)return;
         float dt=Math.min(.05f,Math.max(0,now-lastTick)/1000f);lastTick=now;elapsed+=dt;
         if(elapsed>=nextGust){gust=(random.nextBoolean()?1:-1)*(.5f+random.nextFloat()*.5f);gustTime=2.3f;nextGust=elapsed+7+random.nextFloat()*9;}
         gustTime=Math.max(0,gustTime-dt);
         float wind=values[1]/100f, breeze=(float)Math.sin(elapsed*.37f)*dp(52)*wind+gust*gustTime*dp(38)*wind;
+        breeze += (float)Math.sin(elapsed*.9f)*dp(72)*OriGramStormEngine.leafWind(now)*wind;
         int target=values[0]==0?0:4+values[0]*52/100;
         if(target==0){count=0;spawnCredit=0;return;}
-        int flying=0;for(int i=0;i<count;i++)if(!leaves[i].rest)flying++;
+        int flying=0;for(int i=0;i<count;i++)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen)flying++;
         spawnCredit=Math.min(3f,spawnCredit+dt*(2+values[0]*.15f));
         while(spawnCredit>=1&&flying<target&&count<MAX){spawn(false);spawnCredit--;flying++;}
         for(int i=count-1;i>=0;i--){
             Leaf l=leaves[i];l.age+=dt;
             float radius=l.size*(.55f+values[2]/100f);
+            boolean solid = frostVisible && OriGramFrostEngine.solidAt(host, l.x+originX, l.y+originY);
+            if(l.frozen){
+                if(solid)continue;
+                l.frozen=false;
+            }
+            boolean wet = waterVisible && OriGramFloodEngine.leafSurface(host, l.x+offsetX, l.y+offsetY, water);
+            if(l.floating && !wet){remove(i);continue;}
+            if(wet && (l.floating || water[0]>=-radius*.18f)){
+                if(water[4]>0f){remove(i);continue;} // the free surface is offscreen at 100%
+                if(!l.floating){l.floating=true;l.floatAge=0;l.rest=false;}
+                l.floatAge+=dt;
+                if(solid){l.frozen=true;l.vx=l.vy=0;continue;}
+                float nx=water[1],ny=water[2],tx=ny,ty=-nx;
+                float tangent=l.vx*tx+l.vy*ty;
+                float targetFlow=water[3]+breeze*.38f*tx+impulseX*.2f*tx+impulseY*.2f*ty;
+                tangent+=(targetFlow-tangent)*Math.min(1f,dt*3f);
+                l.vx=tx*tangent;l.vy=ty*tangent;
+                // Project onto the real surface, then advance along its tangent.
+                float correction=water[0]+radius*.12f;
+                l.x-=nx*correction;l.y-=ny*correction;
+                l.x+=l.vx*dt;l.y+=l.vy*dt;
+                // Reproject at the new tangent position to track steep ripples.
+                if(OriGramFloodEngine.leafSurface(host,l.x+offsetX,l.y+offsetY,water)){
+                    correction=water[0]+radius*.12f;l.x-=water[1]*correction;l.y-=water[2]*correction;
+                }
+                float surfaceAngle=(float)Math.toDegrees(Math.atan2(ty,tx))+90f;
+                float desired=surfaceAngle+(float)Math.sin(elapsed*1.7f+l.phase)*18f;
+                float delta=(desired-l.angle)%360f;if(delta>180f)delta-=360f;if(delta<-180f)delta+=360f;
+                l.angle+=delta*Math.min(1f,dt*4f);
+                float lx=l.x+offsetX,ly=l.y+offsetY;
+                if(lx < -radius || lx > host.getWidth()+radius || ly < -radius || ly > host.getHeight()+radius || l.floatAge>35f){remove(i);continue;}
+                // Leave room for newly falling leaves at maximum intensity.
+                if(count>=MAX && l.floatAge>12f){remove(i);}
+                continue;
+            }
             if(l.rest){
                 l.restAge+=dt;
                 if(l.restAge>20||!options[1]){remove(i);continue;}
@@ -152,7 +189,7 @@ public final class OriGramLeafEngine {
             if(l.x<-radius*2||l.x>width+radius*2||l.y<-dp(140)||l.age>55)remove(i);
         }
         impulseX*=Math.max(0,1-dt*4);impulseY*=Math.max(0,1-dt*4);
-        if(flying>target+3){for(int i=count-1;i>=0&&flying>target;i--)if(!leaves[i].rest){remove(i);flying--;}}
+        if(flying>target+3){for(int i=count-1;i>=0&&flying>target;i--)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen){remove(i);flying--;}}
     }
     private static void initShapes(){
         if(shapes[0]!=null)return;
@@ -166,7 +203,7 @@ public final class OriGramLeafEngine {
         p=shapes[5];p.moveTo(0,-1);p.cubicTo(.35f,-.35f,.48f,.37f,0,1);p.cubicTo(-.48f,.37f,-.35f,-.35f,0,-1);p.close();
         for(int i=0;i<6;i++){p=veins[i];p.moveTo(0,i==3?.94f:.98f);p.lineTo(0,i==3?-.43f:-.76f);if(i==4)continue;for(int j=0;j<3;j++){float y=.38f-j*.32f;float x=i==5?.18f:i==3?.55f:.34f;p.moveTo(0,y);p.lineTo(x,y-.23f);p.moveTo(0,y);p.lineTo(-x,y-.23f);}}
     }
-    static void draw(Canvas canvas, View host, float top,float bottom){
+    static void draw(Canvas canvas, View host, float top,float bottom, boolean waterVisible, boolean frostVisible){
         if(!enabled()||host.getWidth()<=0||bottom<=top)return;
         if(options[4])OriGramFloodEngine.ensureLeafSensor(host);
         View root=host.getRootView();root.getLocationOnScreen(location);
@@ -176,14 +213,14 @@ public final class OriGramLeafEngine {
             width=w;height=h;originX=location[0];originY=location[1];count=0;spawnCredit=0;lastTick=0;
             if(values[0]>0)for(int i=0;i<Math.min(12,4+values[0]*52/100);i++)spawn(true);
         } else if(w>=width*.95f&&h>=height*.95f){originX=location[0];originY=location[1];}
-        initShapes();advance(SystemClock.uptimeMillis());
         host.getLocationOnScreen(location);
+        initShapes();advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float scale=l.size*(.55f+values[2]/100f);
-            float flip=l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
+            float flip=l.floating||l.frozen?.85f:l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):235);canvas.drawPath(shapes[l.type],paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235);canvas.drawPath(shapes[l.type],paint);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);canvas.drawPath(veins[l.type],paint);
             canvas.restoreToCount(leafSave);
         }

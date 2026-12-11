@@ -83,6 +83,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         canvas.restoreToCount(save);
     }
     private float angleVelocity, lastPlane, lastTop, touchX, touchY;
+    private float lastWave, lastLeafLevel;
+    private boolean leafDraining;
     private long lastTouch, lastTouchSound;
     private float touchSoundTravel;
     private boolean touchActive, surfaceReady;
@@ -149,6 +151,51 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 || !e.surfaceReady || e.level <= .001f || SystemClock.uptimeMillis() - e.lastFrame > 200L
                 || x < 0f || x > e.lastW || y < e.lastTop || y > e.lastTop + e.lastH) return false;
         return e.projection(x, y - e.lastTop) >= e.lastPlane;
+    }
+
+    // Query the same wavy surface that is drawn, in the current host's
+    // coordinates. Output: signed depth, normal x/y, tangent current, full flag.
+    static boolean leafSurface(View host, float x, float y, float[] out) {
+        OriGramFloodEngine e = INSTANCE;
+        if (!e.stormWaterReady(host)) return false;
+        float localY = y - e.lastTop;
+        float along = x * e.ny - localY * e.nx;
+        float wave = e.waveOffset(along, e.lastWave);
+        out[0] = e.projection(x, localY) - e.lastPlane - wave;
+        out[1] = e.nx;
+        out[2] = e.ny;
+        float step = AndroidUtilities.dpf2(6f);
+        float slope = (e.waveOffset(along + step, e.lastWave) - e.waveOffset(along - step, e.lastWave)) / (2f * step);
+        float flow = slope * AndroidUtilities.dpf2(42f) + e.angleVelocity * AndroidUtilities.dpf2(18f)
+                + (e.targetX * e.ny - e.targetY * e.nx) * AndroidUtilities.dpf2(55f);
+        for (int i = 0; i < e.ringAge.length; i++) {
+            if (e.ringAge[i] >= .85f) continue;
+            float dx = x - e.ringX[i], dy = localY - e.ringY[i];
+            float distance = (float)Math.hypot(dx, dy);
+            float front = e.ringAge[i] * AndroidUtilities.dpf2(95f);
+            float strength = Math.max(0f, 1f - Math.abs(distance - front) / AndroidUtilities.dpf2(32f));
+            flow += (dx * e.ny - dy * e.nx) / Math.max(AndroidUtilities.dpf2(4f), distance)
+                    * strength * e.ringPower[i] * (1f - e.ringAge[i] / .85f) * AndroidUtilities.dpf2(85f);
+        }
+        out[3] = Math.max(-AndroidUtilities.dpf2(160f), Math.min(AndroidUtilities.dpf2(160f), flow));
+        out[4] = e.level >= .999f ? 1f : 0f;
+        out[5] = e.leafDraining ? 1f : 0f;
+        return true;
+    }
+
+    private float waveOffset(float along, float wave) {
+        float offset = wave * ((float)Math.sin(along / AndroidUtilities.dp(43) + time * 3f) * .65f
+                + (float)Math.sin(along / AndroidUtilities.dp(21) - time * 4f) * .35f);
+        for (int j = 0; j < rippleAge.length; j++) {
+            if (rippleAge[j] >= 1.05f) continue;
+            float distance = Math.abs(along - rippleX[j]);
+            float front = rippleAge[j] * AndroidUtilities.dp(135);
+            float relative = (distance - front) / AndroidUtilities.dp(16);
+            float envelope = Math.max(0f, 1f - Math.abs(relative) / 1.7f);
+            offset -= ripplePower[j] * envelope * (float)Math.cos(relative * 2.6f)
+                    * (1f - rippleAge[j] / 1.05f);
+        }
+        return offset;
     }
 
     private boolean stormWaterReady(View host) {
@@ -616,6 +663,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         } else if (options[4] && rainVisible()) {
             level = Math.min(maxPercent / 100f, level + dt * .024f * (rainIntensity / 100f));
         }
+        leafDraining = draining || level < lastLeafLevel - .00001f;
+        lastLeafLevel = level;
         OriGramWeatherAudio.setWaterDepth(level);
         OriGramWeatherAudio.rain(rainVisible() ? rainIntensity / 100f : 0f);
         int percent = getWaterPercent();
@@ -639,6 +688,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         canvas.clipRect(0f, 0f, w, h);
 
         final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
+        lastWave = wave;
         if (getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
             OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
         } else {
@@ -653,17 +703,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             water.rewind(); rim.rewind();
             for (int i = 0; i <= 80; i++) {
                 final float along = -span + span * 2f * i / 80f;
-                float offset = wave * ((float) Math.sin(along / AndroidUtilities.dp(43) + time * 3f) * .65f
-                        + (float) Math.sin(along / AndroidUtilities.dp(21) - time * 4f) * .35f);
-                for (int j = 0; j < rippleAge.length; j++) {
-                    if (rippleAge[j] >= 1.05f) continue;
-                    float distance = Math.abs(along - rippleX[j]);
-                    float front = rippleAge[j] * AndroidUtilities.dp(135);
-                    float relative = (distance - front) / AndroidUtilities.dp(16);
-                    float envelope = Math.max(0f, 1f - Math.abs(relative) / 1.7f);
-                    offset -= ripplePower[j] * envelope * (float) Math.cos(relative * 2.6f)
-                            * (1f - rippleAge[j] / 1.05f);
-                }
+                float offset = waveOffset(along, wave);
                 final float x = nx * (plane + offset) + tx * along;
                 final float y = ny * (plane + offset) + ty * along;
                 if (i == 0) { water.moveTo(x, y); rim.moveTo(x, y); }

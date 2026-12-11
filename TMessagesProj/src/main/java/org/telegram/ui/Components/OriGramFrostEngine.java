@@ -230,6 +230,11 @@ public final class OriGramFrostEngine {
     private static final class Gesture {
         float downX, downY, x, y; boolean blocked, solid, moved;
     }
+    static boolean solidAt(View host, float screenX, float screenY) {
+        if (!enabled() || ice == null || owner == null || owner.get() != host) return false;
+        return value((screenX - originX) * columns / width, (screenY - originY) * rows / height) >= SOLID;
+    }
+
     private static float value(float x, float y) {
         if (x < 0 || y < 0 || x >= columns || y >= rows) return 0f;
         return ice[(int)y * columns + (int)x];
