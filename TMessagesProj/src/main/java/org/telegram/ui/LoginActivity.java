@@ -162,6 +162,9 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Components.AlertsCreator;
@@ -2010,6 +2013,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private int chevronRightFilterColor, chevronRightSelectorColor;
         private CheckBoxCell syncContactsBox;
         private CheckBoxCell testBackendCheckBox;
+        private LinearLayout loginNotice;
+        private TextView loginNoticeText;
+        private TextView loginNoticeMore;
 
         @CountryState
         private int countryState = COUNTRY_STATE_NOT_SET_OR_VALID;
@@ -2498,6 +2504,28 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             });
 
             int bottomMargin = 72;
+            if (activityMode == MODE_LOGIN) {
+                loginNotice = new LinearLayout(context);
+                loginNotice.setOrientation(VERTICAL);
+                loginNotice.setGravity(Gravity.CENTER_HORIZONTAL);
+                loginNotice.setPadding(dp(12), dp(10), dp(12), dp(2));
+                loginNoticeText = new TextView(context);
+                loginNoticeText.setText(OriGramSettingsStrings.ogText("login_sms_notice"));
+                loginNoticeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                loginNoticeText.setGravity(Gravity.CENTER);
+                loginNotice.addView(loginNoticeText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                loginNoticeMore = new TextView(context);
+                loginNoticeMore.setText(OriGramSettingsStrings.ogText("login_sms_more"));
+                loginNoticeMore.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                loginNoticeMore.setGravity(Gravity.CENTER);
+                loginNoticeMore.setMinHeight(dp(44));
+                loginNoticeMore.setFocusable(true);
+                loginNoticeMore.setOnClickListener(v -> showLoginNotice());
+                loginNotice.addView(loginNoticeMore, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                addView(loginNotice, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 4));
+                // Reuse the reserved spacer instead of pushing the form toward the keyboard.
+                bottomMargin = 0;
+            }
             if (newAccount && activityMode == MODE_LOGIN) {
                 syncContactsBox = new CheckBoxCell(context, 2);
                 syncContactsBox.setText(getString("SyncContacts", R.string.SyncContacts), "", syncContacts, false);
@@ -2712,10 +2740,63 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }, ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagFailOnServerErrors);
         }
 
+        private void showLoginNotice() {
+            if (getParentActivity() == null) return;
+            Context context = getParentActivity();
+            BottomSheet sheet = new BottomSheet(context, false, getResourceProvider());
+            LinearLayout panel = new LinearLayout(context);
+            panel.setOrientation(VERTICAL);
+            panel.setGravity(Gravity.CENTER_HORIZONTAL);
+            panel.setPadding(dp(20), dp(10), dp(20), dp(16));
+
+            TextView title = new TextView(context);
+            title.setText(OriGramSettingsStrings.ogText("login_sms_title"));
+            title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+            title.setTypeface(AndroidUtilities.bold());
+            title.setGravity(Gravity.CENTER);
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            panel.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            TextView body = new TextView(context);
+            body.setText(OriGramSettingsStrings.ogText("login_sms_details"));
+            body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            body.setGravity(Gravity.CENTER);
+            body.setLineSpacing(dp(2), 1f);
+            body.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            panel.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 8));
+
+            TextView docs = new TextView(context);
+            docs.setText(OriGramSettingsStrings.ogText("login_sms_docs"));
+            docs.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            docs.setGravity(Gravity.CENTER);
+            docs.setMinHeight(dp(48));
+            docs.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            docs.setFocusable(true);
+            docs.setOnClickListener(v -> {
+                sheet.dismiss();
+                Browser.openUrlInSystemBrowser(context, "https://core.telegram.org/api/auth");
+            });
+            panel.addView(docs, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            ScrollView scroll = new ScrollView(context);
+            scroll.setFillViewport(false);
+            scroll.addView(panel, new ScrollView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            sheet.setCustomView(scroll);
+            sheet.fixNavigationBarKey(Theme.key_dialogBackground);
+            sheet.setOriGramDragHandle(true);
+            sheet.setOriGramCompactHandlePadding(true);
+            sheet.setApplyTopPadding(false);
+            showDialog(sheet);
+        }
+
         @Override
         public void updateColors() {
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText6));
+            if (loginNotice != null) {
+                loginNotice.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundGray)));
+                loginNoticeText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText6));
+                loginNoticeMore.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            }
             subtitleView.setLinkTextColor(Theme.getColor(Theme.key_chat_messageLinkIn));
             for (int i = 0; i < countryButton.getChildCount(); i++) {
                 TextView textView = (TextView) countryButton.getChildAt(i);

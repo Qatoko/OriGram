@@ -1,5 +1,10 @@
 {
   "en": {
+    "login_sms_notice": "Keep your official Telegram app signed in until you sign in to OriGram. SMS codes may be unavailable.",
+    "login_sms_more": "Why is this?",
+    "login_sms_title": "Before signing in",
+    "login_sms_details": "Telegram may restrict SMS and phone-call verification for unofficial apps. A login code may arrive in the Telegram service chat in an existing session instead.\n\nIf you cannot receive a code, sign in to the official Telegram app first. Then sign in to OriGram. You can uninstall the official app after successfully signing in to OriGram.",
+    "login_sms_docs": "Telegram authorization documentation",
     "snow_avatar_decoration": "Avatar decoration",
     "snow_avatar_none": "No decoration",
     "snow_avatar_mounds": "Snow caps",
@@ -185,6 +190,11 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "login_sms_notice": "Не удаляйте официальный Telegram и не выходите из аккаунта до входа в OriGram. Код по SMS может не прийти.",
+    "login_sms_more": "Почему так происходит?",
+    "login_sms_title": "Перед входом",
+    "login_sms_details": "Telegram может ограничивать получение кодов по SMS и звонку для сторонних клиентов. Вместо этого код может прийти в служебный чат Telegram в приложении, где вы уже авторизованы.\n\nЕсли код не приходит, сначала войдите в официальный Telegram, а затем в OriGram. После успешного входа в OriGram официальный клиент можно удалить.",
+    "login_sms_docs": "Документация Telegram об авторизации",
     "snow_avatar_decoration": "Украшение аватарок",
     "snow_avatar_none": "Без украшений",
     "snow_avatar_mounds": "Сугробы",

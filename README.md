@@ -4,6 +4,18 @@ OriGram is an unofficial Telegram client for Android, focused on user experience
 
 The project is currently in development. It is not affiliated with Telegram. The Android application ID is `org.origram.messenger`. Builds before 0.1.20 used `org.slopgram.messenger` and are separate installations.
 
+## Before installing and signing in
+
+> [!IMPORTANT]
+> Keep your existing Telegram app signed in until you have successfully signed in to OriGram. Telegram restricts SMS and phone-call verification for unofficial clients in some cases. A login code may arrive in the Telegram service chat in an existing session instead.
+>
+> If you have no active session and cannot receive a code in OriGram, sign in using the official Telegram app first, then try OriGram again. Once signed in to OriGram, you can uninstall the official app. Keep access to your account recovery methods.
+>
+> [Telegram authorization documentation](https://core.telegram.org/api/auth) · [Official Telegram for Android](https://telegram.org/android)
+
+> [!IMPORTANT]
+> **Перед установкой и входом:** не удаляйте официальный Telegram и не выходите из аккаунта до успешного входа в OriGram. Telegram может ограничивать получение кодов по SMS и звонку для сторонних клиентов. Код может прийти в служебный чат Telegram в другом приложении, где вы уже авторизованы. Если активной сессии нет и код не приходит, сначала войдите в официальный Telegram, затем в OriGram. После успешного входа официальный клиент можно удалить. [Подробнее](https://core.telegram.org/api/auth).
+
 ## Development
 
 The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local in `~/.origram/` and must not be committed. The build log is written to `~/origram-build.log`. Run `python3 origram-tools/create_signing_key.py` once on the build machine to create the permanent OriGram PKCS#12 key (alias `origram`) and local certificate fingerprint. Keep `~/.origram/signing-origram.p12` and `~/.origram/signing-origram.json` private. The old signing files are not modified. Register the new package in the existing Firebase project and save its `google-services.json` to the ignored path `TMessagesProj_AppStandalone/src/afat/google-services.json` before building. The uploader checks the package and the locally pinned certificate before upload.
