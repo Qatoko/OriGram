@@ -18,7 +18,7 @@ import java.util.Random;
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer", "regrow_caps"};
-    private static final boolean[] options = {true, false, true, true, true, false, true, false, false};
+    private static final boolean[] options = {false, false, false, false, false, false, true, false, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
     private static int garlandPalette;
@@ -543,15 +543,15 @@ public final class OriGramSnowEngine {
         if (!p.getBoolean("independent_effects", false)) {
             final boolean wasEnabled = p.getBoolean("enabled", false);
             options[1] = wasEnabled && p.getBoolean("fall", true);
-            options[2] = !p.contains("enabled") && !p.contains("caps") ? true : wasEnabled && p.getBoolean("caps", true);
+            options[2] = wasEnabled && p.getBoolean("caps", true);
             p.edit().putBoolean("fall", options[1]).putBoolean("caps", options[2])
                     .putBoolean("independent_effects", true).apply();
         } else {
             options[1] = p.getBoolean("fall", false);
-            options[2] = p.getBoolean("caps", true);
+            options[2] = p.getBoolean("caps", false);
         }
-        options[3] = p.getBoolean("posts", true);
-        options[4] = p.getBoolean("messages", true);
+        options[3] = p.getBoolean("posts", false);
+        options[4] = p.getBoolean("messages", false);
         options[5] = p.getBoolean("fall_over_messages", false);
         options[6] = p.getBoolean("shake_caps", true);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
@@ -1705,18 +1705,18 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
     public static boolean overMessages(int effect) {
-        if (effect == STORM || effect == FROST || effect == FOG) return true;
+        if (effect == RAIN || effect == STORM || effect == FROST || effect == FOG) return true;
         return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], true);
     }
     public static void setOverMessages(int effect, boolean value) {
-        if (effect == STORM || effect == FROST || effect == FOG) return;
+        if (effect == RAIN || effect == STORM || effect == FROST || effect == FOG) return;
         if (effect == SNOW) setOption(5, value);
         else { prefs().edit().putBoolean("over_messages_" + layerKeys[effect], value).apply(); invalidateWeatherHosts(); }
     }
     public static boolean overMedia(int effect) {
         switch (effect) {
             case SNOW: return getOption(7);
-            case RAIN: return OriGramFloodEngine.getOption(5);
+            case RAIN: return true;
             case STORM: return OriGramStormEngine.getOption(3);
             case FROST: return OriGramFrostEngine.getOption(2);
             case LEAVES: return OriGramLeafEngine.getOption(3);

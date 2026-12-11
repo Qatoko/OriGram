@@ -69,8 +69,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static final String[] EFFECT_LABELS = {"weather_snow", "weather_rain", "weather_storm", "weather_frost", "weather_leaves", "weather_fog"};
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media", "snow_regrow_caps"};
-    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_rubber_duck", "flood_refraction", "weather_over_media"};
-    private static final int[] FLOOD_OPTIONS = {0, 4, 6, 7, 3, 5};
+    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_rubber_duck", "flood_refraction"};
+    private static final int[] FLOOD_OPTIONS = {0, 4, 6, 7, 3};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private static int dp(float value) { return AndroidUtilities.dp(value); }
@@ -1424,9 +1424,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         placeToggle(panel, cells[0]);
         if (rain) {
             section(context, panel, "effects_display");
-            LinearLayout layers = pair(context, panel);
-            addMessageLayerToggle(context, layers, OriGramSnowEngine.RAIN);
-            placeToggle(layers, cells[5]);
             placeToggle(panel, cells[3]);
             placeToggle(panel, cells[4]);
             section(context, panel, "effects_physics");
@@ -1563,7 +1560,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         switch (kind) {
             case 0:
                 for(int i=0;i<SNOW_LABELS.length;i++) if(SNOW_LABELS[i].equals(key)) {
-                    OriGramSnowEngine.setOption(i+1,i==1||i==2||i==3||i==5); return;
+                    OriGramSnowEngine.setOption(i+1,i==5); return;
                 }
                 switch(key) {
                     case "leaf_motion": OriGramSnowEngine.setTiltEnabled(true); break;
@@ -1577,7 +1574,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 } break;
             case 1:
                 for(int i=0;i<FLOOD_LABELS.length;i++) if(FLOOD_LABELS[i].equals(key)) {
-                    int option=FLOOD_OPTIONS[i]; OriGramFloodEngine.setOption(option,option!=0&&option!=5); return;
+                    int option=FLOOD_OPTIONS[i]; OriGramFloodEngine.setOption(option,option!=0&&option!=4); return;
                 }
                 switch(key) {
                     case "flood_intensity": OriGramFloodEngine.setRainIntensity(100); break;

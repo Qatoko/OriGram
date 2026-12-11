@@ -129,9 +129,7 @@ public final class OriGramWeatherAudio {
     public static boolean defaultOption(String key) {
         switch (key) {
             case "weather_audio_underwater":
-            case "weather_audio_duck":
-            case "weather_audio_rain":
-            case "weather_audio_water":
+            case "weather_haptic_water":
             case "weather_audio_thunder":
             case "weather_audio_ice":
             case "weather_audio_leaves":
