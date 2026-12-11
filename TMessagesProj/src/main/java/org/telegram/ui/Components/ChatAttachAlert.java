@@ -4053,6 +4053,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private final int[] oriGramMenuTouchOrigin = new int[2];
     private boolean oriGramClosingChatMenuGesture;
     private boolean oriGramChatInputGesture;
+    private View oriGramComposerTapTarget, oriGramDeferredComposerTarget;
+    private boolean oriGramComposerTapCancelled;
+    private float oriGramComposerTapX, oriGramComposerTapY;
     private float oriGramChatInputDownX, oriGramChatInputDownY;
     private boolean oriGramChatKeyboardMode, oriGramChatKeyboardSeen, oriGramChatKeyboardClosing;
     private long oriGramChatKeyboardStarted;
@@ -4374,6 +4377,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         photoLayout.updateCameraPreviewVisibility();
         containerView.invalidate();
         container.invalidate();
+        runOriGramDeferredComposerTap();
     }
 
     private void clearOriGramMinimizedAttachment() {
@@ -4600,6 +4604,67 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // composer show through below it. A drag past the stop can still close.
         return AndroidUtilities.lerp(m.containerHeight,
                 Math.min(m.containerHeight, Math.max(composerTop, headerBottom)), reveal);
+    }
+
+    private boolean handleOriGramComposerTransition(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            oriGramComposerTapTarget = null;
+            oriGramComposerTapCancelled = false;
+            if (oriGramAttachmentMinimized || oriGramChatKeyboardMode || currentAttachLayout != photoLayout
+                    || !canUseOriGramChatKeyboard() || container == null) return false;
+            container.getLocationOnScreen(oriGramMenuTouchOrigin);
+            final float x = event.getRawX() - oriGramMenuTouchOrigin[0];
+            final float y = event.getRawY() - oriGramMenuTouchOrigin[1];
+            if (!isTouchOutsideSheet(x, y) && !isOriGramBackgroundTouchBelowSheet(y)) return false;
+            final ChatActivityEnterView input = getOriGramChatInput();
+            if (input == null) return false;
+            oriGramComposerTapTarget = input.findOriGramComposerControl(event.getRawX(), event.getRawY());
+            oriGramComposerTapX = event.getRawX();
+            oriGramComposerTapY = event.getRawY();
+            if (oriGramComposerTapTarget != null) clearOriGramHostSwipeDown();
+            return oriGramComposerTapTarget != null;
+        }
+        if (oriGramComposerTapTarget == null) return false;
+        if (event.getPointerCount() != 1 || Math.hypot(event.getRawX() - oriGramComposerTapX,
+                event.getRawY() - oriGramComposerTapY) > ViewConfiguration.get(getContext()).getScaledTouchSlop() * 2f) {
+            oriGramComposerTapCancelled = true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            final View target = oriGramComposerTapTarget;
+            oriGramComposerTapTarget = null;
+            final ChatActivityEnterView input = getOriGramChatInput();
+            if (action == MotionEvent.ACTION_UP && !oriGramComposerTapCancelled && input != null
+                    && input.findOriGramComposerControl(event.getRawX(), event.getRawY()) == target
+                    && canUseOriGramChatKeyboard() && currentAttachLayout == photoLayout) {
+                // A second paperclip tap already points to this exact gallery.
+                // Do not tear it down just to reopen the same single draft.
+                if (target == input.getAttachButton()) return true;
+                if (photoLayout.getSelectedItemsCount() > 0) {
+                    if (canMinimizeOriGramGallery()) {
+                        oriGramDeferredComposerTarget = target;
+                        minimizeOriGramGalleryOnBack();
+                    }
+                } else {
+                    oriGramDeferredComposerTarget = target;
+                    dismiss();
+                    if (!isDismissed()) oriGramDeferredComposerTarget = null;
+                }
+            }
+        }
+        return true;
+    }
+
+    private void runOriGramDeferredComposerTap() {
+        final View target = oriGramDeferredComposerTarget;
+        oriGramDeferredComposerTarget = null;
+        final ChatActivityEnterView input = getOriGramChatInput();
+        if (target == null || input == null) return;
+        input.post(() -> {
+            if (baseFragment == null || !baseFragment.isLastFragment() || getOriGramChatInput() != input
+                    || !input.isAttachedToWindow()) return;
+            input.performOriGramDeferredComposerTap(target);
+        });
     }
 
     private boolean hitsOriGramChatInput(MotionEvent event) {
@@ -4919,6 +4984,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 oriGramClosingChatMenuGesture = false;
             }
+            return true;
+        }
+        if (handleOriGramComposerTransition(event)) {
+            oriGramChatInputGesture = false;
             return true;
         }
         if (oriGramAttachmentMinimized && oriGramMinimizedChip != null) {
@@ -10518,6 +10587,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        oriGramComposerTapTarget = oriGramDeferredComposerTarget = null;
         oriGramRestoringChatDraft = false;
         cancelGalleryListFling();
         clearOriGramMinimizedAttachment();
@@ -11705,6 +11775,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         updateActionBarVisibility(false, false);
         super.dismissInternal();
+        runOriGramDeferredComposerTap();
         if (gramSendDismissalInProgress) {
             gramSendDismissalInProgress = false;
             gramSendExitTranslationY = 0f;

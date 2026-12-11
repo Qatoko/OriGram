@@ -14902,6 +14902,57 @@ public class ChatActivityEnterView extends FrameLayout implements
         return attachButton;
     }
 
+    private boolean hitsOriGramComposerControl(View view, float rawX, float rawY) {
+        if (view == null || !view.isShown() || !view.isEnabled() || view.getWidth() <= 0 || view.getHeight() <= 0) return false;
+        for (View current = view; current != null;) {
+            if (current.getAlpha() < .5f) return false;
+            current = current.getParent() instanceof View ? (View) current.getParent() : null;
+        }
+        final int[] xy = new int[2];
+        view.getLocationOnScreen(xy);
+        return rawX >= xy[0] && rawX < xy[0] + view.getWidth()
+                && rawY >= xy[1] && rawY < xy[1] + view.getHeight();
+    }
+
+    @Nullable
+    View findOriGramComposerControl(float rawX, float rawY) {
+        // Some of these views are reparented into adaptive slots, outside
+        // the enter view's own bounds. Test the actual screen rectangles.
+        final View[] controls = {attachButton, notifyButton, scheduledButton, emojiButton,
+                getSendButton(), botButton, botCommandsMenuButton, giftButton, aiButton,
+                richButton, suggestButton, reactionsButton, expandStickersButton,
+                cancelBotButton, deleteRichDraftButton, messageEditText};
+        for (View control : controls) {
+            if (hitsOriGramComposerControl(control, rawX, rawY)) return control;
+        }
+        return null;
+    }
+
+    void performOriGramDeferredComposerTap(View target) {
+        if (target == null || !target.isAttachedToWindow() || !target.isShown() || !target.isEnabled()) return;
+        if (target == messageEditText) {
+            messageEditText.requestFocus();
+            AndroidUtilities.showKeyboard(messageEditText);
+            return;
+        }
+        if (target != audioVideoButtonContainer && target.isClickable()) {
+            target.performClick();
+            return;
+        }
+        // The microphone/camera uses a native touch handler rather than a
+        // click listener. Replay only a short tap, never a delayed hold.
+        final long now = android.os.SystemClock.uptimeMillis();
+        final float x = target.getWidth() / 2f, y = target.getHeight() / 2f;
+        final MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
+        final MotionEvent up = MotionEvent.obtain(now, now + 1, MotionEvent.ACTION_UP, x, y, 0);
+        try {
+            if (target.dispatchTouchEvent(down)) target.dispatchTouchEvent(up);
+        } finally {
+            down.recycle();
+            up.recycle();
+        }
+    }
+
     public ImageView getSuggestButton() {
         return suggestButton;
     }
