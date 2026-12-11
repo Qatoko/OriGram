@@ -1285,6 +1285,7 @@ public abstract class AttachSheetDialog extends Dialog {
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            OriGramSnowEngine.releaseWeatherOverlay(this);
             Bulletin.removeDelegate(this);
             resetKeyboardState();
             recycleDragVelocity();
@@ -1323,6 +1324,8 @@ public abstract class AttachSheetDialog extends Dialog {
                 backgroundPaint.setColor(0xff000000);
                 canvas.drawRect(0, getMeasuredHeight() - getSafeInsetBottom(), getMeasuredWidth(), getMeasuredHeight(), backgroundPaint);
             }
+            boolean media = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().isVisible();
+            OriGramSnowEngine.drawSheetWeather(canvas, this, !media && weatherOverlayActive());
         }
 
         @Override
@@ -1773,6 +1776,8 @@ public abstract class AttachSheetDialog extends Dialog {
         currentSheetAnimationType = 0;
     }
 
+    protected boolean weatherOverlayActive() { return !isDismissed(); }
+
     public boolean isDismissed() {
         return dismissed;
     }
@@ -1833,6 +1838,7 @@ public abstract class AttachSheetDialog extends Dialog {
         if (dismissed) {
             return false;
         }
+        OriGramFloodEngine.onOverlayTouch(container, ev);
         if (dispatchOriGramBackgroundTouch(ev)) return true;
         trackDragVelocity(ev);
         final boolean handled = super.dispatchTouchEvent(ev);

@@ -1,5 +1,6 @@
 {
   "en": {
+    "weather_in_media": "Show over photos and videos",
     "weather_storm": "Thunderstorm",
     "storm_bolts": "Visible lightning",
     "storm_ambient": "Overcast atmosphere",
@@ -85,6 +86,7 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "weather_in_media": "Поверх фото и видео",
     "weather_storm": "Гроза",
     "storm_bolts": "Видимые молнии",
     "storm_ambient": "Пасмурная атмосфера",

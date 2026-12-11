@@ -22,8 +22,8 @@ import java.util.Random;
 /** One window-space rain and water simulation; no touchable views, bitmaps or per-drop objects. */
 public final class OriGramFloodEngine implements SensorEventListener {
     private static final OriGramFloodEngine INSTANCE = new OriGramFloodEngine();
-    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate"};
-    private static final boolean[] options = {false, true, true, false, true};
+    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate", "media_viewer"};
+    private static final boolean[] options = {false, true, true, false, true, true};
     // Both gestures: 0 = nothing, 1 = drain, 2 = toggle rain.
     private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
     private static final java.util.ArrayList<Runnable> stateListeners = new java.util.ArrayList<>();
@@ -107,7 +107,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static void load() {
         if (loaded) return;
         SharedPreferences p = prefs();
-        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4);
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5);
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
         maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
@@ -219,6 +219,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     public static void pause() { INSTANCE.stop(); }
+
+    public static void onOverlayTouch(View host, MotionEvent event) {
+        if (INSTANCE.waterHost != null && INSTANCE.waterHost.get() == host) INSTANCE.observeTouch(event);
+    }
 
     private void start(View host) {
         if (host.getDisplay() != null) rotation = host.getDisplay().getRotation();

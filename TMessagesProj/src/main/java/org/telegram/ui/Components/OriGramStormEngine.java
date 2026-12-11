@@ -14,8 +14,8 @@ import java.util.Random;
 
 /** Opt-in, bounded, shared storm timeline. No touch interception or independent animation loop. */
 public final class OriGramStormEngine {
-    private static final String[] KEYS = {"enabled", "bolts", "ambient"};
-    private static final boolean[] options = {false, true, true};
+    private static final String[] KEYS = {"enabled", "bolts", "ambient", "media_viewer"};
+    private static final boolean[] options = {false, true, true, true};
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();

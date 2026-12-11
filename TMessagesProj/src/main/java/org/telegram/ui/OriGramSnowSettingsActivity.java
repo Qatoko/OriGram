@@ -37,9 +37,9 @@ import org.telegram.ui.Components.RecyclerListView;
 /** Weather shortcuts in Fun; each effect has its own ordinary modal sheet. */
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
-    private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps"};
-    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction"};
-    private static final int[] FLOOD_OPTIONS = {0, 4, 3};
+    private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_in_media"};
+    private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction", "weather_in_media"};
+    private static final int[] FLOOD_OPTIONS = {0, 4, 3, 5};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private static int dp(float value) { return AndroidUtilities.dp(value); }
@@ -203,7 +203,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         TextView warning = centered(context, text("storm_warning"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
         warning.setPadding(dp(8), dp(4), dp(8), dp(10));
         panel.addView(warning, new LinearLayout.LayoutParams(-1, -2));
-        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient"};
+        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient", "weather_in_media"};
         for (int i = 0; i < keys.length; i++) {
             final int option = i;
             OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(keys[i]));

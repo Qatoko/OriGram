@@ -17,8 +17,8 @@ import java.util.Random;
 
 /** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
-    private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps"};
-    private static final boolean[] options = {false, false, false, false, false, true, false};
+    private static final String[] KEYS = {"enabled", "fall", "caps", "posts", "messages", "fall_over_messages", "shake_caps", "media_viewer"};
+    private static final boolean[] options = {false, false, false, false, false, true, false, true};
     private static boolean loaded;
     private static int intensity = 1;
     private static int gestureStrength = 100, fallSpeed = 100;
@@ -379,6 +379,7 @@ public final class OriGramSnowEngine {
         options[4] = p.getBoolean("messages", false);
         options[5] = p.getBoolean("fall_over_messages", true);
         options[6] = p.getBoolean("shake_caps", false);
+        options[7] = p.getBoolean("media_viewer", true);
         options[0] = options[1] || options[2] || options[3] || options[4];
         intensity = Math.max(0, Math.min(2, p.getInt("intensity", 1)));
         gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 100)));
@@ -676,25 +677,103 @@ public final class OriGramSnowEngine {
         watchers.add(new WeakReference<>(view));
     }
 
+    // The top separate dialog owns rain and lightning; attached sheets
+    // are already covered by the activity canvas. No additional frame clock.
+    private static final ArrayList<WeakReference<View>> weatherSheets = new ArrayList<>();
+
+    private static View topWeatherSheet() {
+        for (int i = weatherSheets.size() - 1; i >= 0; i--) {
+            View view = weatherSheets.get(i).get();
+            if (view == null || !view.isAttachedToWindow() || !view.isShown()
+                    || view.getWindowVisibility() != View.VISIBLE) weatherSheets.remove(i);
+            else return view;
+        }
+        return null;
+    }
+
+    private static void registerWeatherSheet(View host) {
+        for (int i = weatherSheets.size() - 1; i >= 0; i--)
+            if (weatherSheets.get(i).get() == host) return;
+        weatherSheets.add(new WeakReference<>(host));
+        invalidateWeatherHosts();
+    }
+
+    public static void releaseWeatherOverlay(View host) {
+        boolean removed = fallHosts.remove(host) != null;
+        for (int i = weatherSheets.size() - 1; i >= 0; i--) {
+            View view = weatherSheets.get(i).get();
+            if (view == null || view == host) {
+                weatherSheets.remove(i);
+                removed |= view == host;
+            }
+        }
+        OriGramFloodRefraction.clearForHost(host);
+        if (removed) invalidateWeatherHosts();
+    }
+
+    private static boolean canDrawWeather(View host, boolean active, float top, float bottom) {
+        return active && !cameraActive() && !ApplicationLoader.mainInterfacePaused
+                && host.isShown() && host.getWindowVisibility() == View.VISIBLE && bottom > top;
+    }
+
+    private static void stopDrawingHost(View host) {
+        fallHosts.remove(host);
+        OriGramFloodRefraction.clearForHost(host);
+    }
+
+    private static void drawSnowLayer(Canvas canvas, View host, int background, float top, float bottom, boolean maskCapsules) {
+        final int save = canvas.save();
+        canvas.clipRect(0, top, host.getWidth(), bottom);
+        if (maskCapsules) clipBehindCapsules(canvas, host);
+        GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
+        canvas.restoreToCount(save);
+    }
+
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled()) || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
-                || !host.isShown() || host.getWindowVisibility() != View.VISIBLE || bottom <= top) {
-            fallHosts.remove(host);
-            OriGramFloodEngine.pause();
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled())
+                || !canDrawWeather(host, active, top, bottom)) {
+            stopDrawingHost(host);
             return;
         }
         registerFallHost(host);
-        if (fallEnabled()) {
-            final int save = canvas.save();
-            canvas.clipRect(0, top, host.getWidth(), bottom);
-            clipBehindCapsules(canvas, host);
-            // Coordinates stay relative to the window, not the moving panel edge.
-            GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background, host);
-            canvas.restoreToCount(save);
+        if (fallEnabled()) drawSnowLayer(canvas, host, background, top, bottom, true);
+        if (topWeatherSheet() == null) {
+            OriGramFloodEngine.draw(canvas, host, top, bottom);
+            OriGramStormEngine.draw(canvas, host, top, bottom);
+        } else OriGramFloodRefraction.clearForHost(host);
+    }
+
+    public static void drawSheetWeather(Canvas canvas, View host, boolean active) {
+        watch(host);
+        if (!canDrawWeather(host, active, 0, host.getHeight())) {
+            releaseWeatherOverlay(host);
+            return;
         }
-        OriGramFloodEngine.draw(canvas, host, top, bottom);
-        OriGramStormEngine.draw(canvas, host, top, bottom);
+        registerWeatherSheet(host);
+        if (topWeatherSheet() != host || (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled())) {
+            stopDrawingHost(host);
+            return;
+        }
+        registerFallHost(host);
+        OriGramFloodEngine.draw(canvas, host, 0, host.getHeight());
+        OriGramStormEngine.draw(canvas, host, 0, host.getHeight());
+    }
+
+    public static void drawMediaWeather(Canvas canvas, View host, boolean active) {
+        watch(host);
+        final boolean snow = fallEnabled() && getOption(7);
+        final boolean rain = OriGramFloodEngine.enabled() && OriGramFloodEngine.getOption(5);
+        final boolean storm = OriGramStormEngine.enabled() && OriGramStormEngine.getOption(3);
+        if (!canDrawWeather(host, active, 0, host.getHeight()) || (!snow && !rain && !storm)) {
+            stopDrawingHost(host);
+            return;
+        }
+        registerFallHost(host);
+        if (snow) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
+        if (rain) OriGramFloodEngine.draw(canvas, host, 0, host.getHeight());
+        else OriGramFloodRefraction.clearForHost(host);
+        if (storm) OriGramStormEngine.draw(canvas, host, 0, host.getHeight());
     }
 
     public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,

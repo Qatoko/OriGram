@@ -1614,8 +1614,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
-                // Separate dialog windows no longer paint flakes over their sheet.
-                // Attached sheets share the activity snowfall, so mask their moving body.
+                // Separate dialog windows own the rain and lightning layer.
+                // Attached sheets share the activity weather canvas.
                 if (containerView != null) {
                     if (containerView.getVisibility() == View.VISIBLE && attachedFragment != null) {
                         org.telegram.ui.Components.OriGramSnowEngine.registerSheetFallOccluder(containerView,
@@ -1625,6 +1625,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         org.telegram.ui.Components.OriGramSnowEngine.clearFallOccluder(containerView);
                     }
                 }
+                boolean media = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().isVisible();
+                org.telegram.ui.Components.OriGramSnowEngine.drawSheetWeather(canvas, this,
+                        attachedFragment == null && !media && containerView != null && containerView.getVisibility() == View.VISIBLE);
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
+                return super.dispatchTouchEvent(event);
             }
 
             @Override
@@ -1647,6 +1656,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             @Override
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
+                org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
                 Bulletin.removeDelegate(this);
             }
         };

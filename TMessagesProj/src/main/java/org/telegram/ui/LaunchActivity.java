@@ -9584,7 +9584,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
             // Observe touches before the normal dispatch, without consuming or changing them.
-            org.telegram.ui.Components.OriGramFloodEngine.onTouch(event);
+            org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
             return super.dispatchTouchEvent(event);
         }
 

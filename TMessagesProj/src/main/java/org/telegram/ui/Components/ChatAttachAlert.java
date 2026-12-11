@@ -201,6 +201,12 @@ import me.vkryl.android.animator.ReplaceAnimator;
 import me.vkryl.core.BitwiseUtils;
 
 public class ChatAttachAlert extends AttachSheetDialog implements NotificationCenter.NotificationCenterDelegate, BottomSheet.BottomSheetDelegateInterface, FactorAnimator.Target {
+    @Override protected boolean weatherOverlayActive() {
+        return super.weatherOverlayActive() && !oriGramAttachmentMinimized
+                && (photoLayout == null || !photoLayout.cameraOpened)
+                && (passcodeView == null || passcodeView.getVisibility() != View.VISIBLE);
+    }
+
 
     public static final int LAYOUT_TYPE_PHOTO = 1;
     public static final int LAYOUT_TYPE_MUSIC = 3;

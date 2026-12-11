@@ -24124,6 +24124,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
+            org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, ev);
             if (videoPlayerControlVisible && isPlaying) {
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -24232,6 +24233,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
             centerImage.onDetachedFromWindow();
             leftImage.onDetachedFromWindow();
             rightImage.onDetachedFromWindow();
@@ -24299,6 +24301,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     invalidate();
                 }
             }
+            org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, isVisible && !windowViewSkipRender);
         }
     }
 }

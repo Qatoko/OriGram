@@ -25,6 +25,10 @@ final class OriGramFloodRefraction {
         failed = false;
     }
 
+    static void clearForHost(View host) {
+        if (owner != null && owner.get() == host) clear();
+    }
+
     static void clear() {
         View view = owner == null ? null : owner.get();
         owner = null;
