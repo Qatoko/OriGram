@@ -272,6 +272,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 OriGramSnowEngine.onDeviceShake(force);
                 agitation = Math.min(1f, agitation + .8f);
                 if (shakeAction == 1 && level > .001f) {
+                    OriGramWeatherAudio.splash(Math.min(1f, level * 2f), .5f);
                     pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
                     level = Math.max(0f, level - Math.min(.15f, .035f + force * .004f));
                 } else if (shakeAction == 2) {
@@ -295,6 +296,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (targetY > -.45f) upsideDown = false;
             if (!upsideDown && targetY < -.82f) {
                 upsideDown = true;
+                if (flipAction == 1 && level > .001f) OriGramWeatherAudio.splash(Math.min(1f, level * 2f), .5f);
                 if (flipAction == 2) setOption(0, !getOption(0));
             }
         }
@@ -329,7 +331,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
             touchActive = true;
             touchX = x; touchY = y; lastTouch = now;
             float depth = projection(x, y) - lastPlane;
-            if (depth >= 0f) addTouchRing(x, y, 1f);
+            if (depth >= 0f) {
+                addTouchRing(x, y, 1f);
+                OriGramWeatherAudio.tap(x / Math.max(1f, lastW), .65f);
+            }
             if (Math.abs(depth) < AndroidUtilities.dp(28) || depth > 0f && depth < AndroidUtilities.dp(100)) {
                 addRipple(x * ny - y * nx, AndroidUtilities.dp(7f) * Math.max(.25f, 1f - Math.abs(depth) / AndroidUtilities.dp(130)));
             }
@@ -346,6 +351,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                     impactX = touchX + dx * t; impactY = touchY + dy * t;
                 }
                 float speed = distance / Math.max(1f, now - lastTouch);
+                if (depth >= 0f && speed > .6f) OriGramWeatherAudio.tap(x / Math.max(1f, lastW), Math.min(1f, speed / 3f));
                 if (depth >= 0f) addTouchRing(x, y, Math.min(1f, .35f + speed * .4f));
                 float attenuation = Math.max(.18f, 1f - Math.max(0f, depth) / AndroidUtilities.dp(180));
                 addRipple(impactX * ny - impactY * nx,
@@ -468,6 +474,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
     public static void draw(Canvas canvas, View host, float top, float bottom) {
         if (!enabled()) {
+            OriGramWeatherAudio.rain(0f);
             if (OriGramSnowEngine.shakeCapsEnabled()) INSTANCE.start(host);
             else if (INSTANCE.listening) INSTANCE.stop();
             return;
@@ -512,6 +519,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         } else if (options[4] && rainVisible()) {
             level = Math.min(maxPercent / 100f, level + dt * .024f * (rainIntensity / 100f));
         }
+        OriGramWeatherAudio.rain(rainVisible() ? rainIntensity / 100f : 0f);
         int percent = getWaterPercent();
         if (reportedPercent != percent) {
             reportedPercent = percent;

@@ -32,6 +32,7 @@ import org.telegram.ui.Components.OriGramFloodEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
+import org.telegram.ui.Components.OriGramWeatherAudio;
 import org.telegram.ui.Components.RecyclerListView;
 
 /** Weather shortcuts in Fun; each effect has its own ordinary modal sheet. */
@@ -191,6 +192,28 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return button;
     }
 
+    private void addWeatherAudioToggle(Context context, LinearLayout panel, String key) {
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(key));
+        button.setChecked(OriGramWeatherAudio.getOption(key));
+        button.setOnClickListener(v -> {
+            boolean checked = !OriGramWeatherAudio.getOption(key);
+            OriGramWeatherAudio.setOption(key, checked);
+            button.setChecked(checked);
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(6);
+        panel.addView(button, lp);
+    }
+
+    private void addWeatherVolume(Context context, LinearLayout panel) {
+        OriGramCapsuleSlider volume = new OriGramCapsuleSlider(context, getResourceProvider(), text("weather_audio_volume"),
+                v -> (v * 5) + "%", v -> OriGramWeatherAudio.setVolume(v * 5), true, true);
+        volume.setState(0, 20, OriGramWeatherAudio.getVolume() / 5);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        panel.addView(volume, lp);
+    }
+
     private void showStormSheet() {
         if (getParentActivity() == null) return;
         Context context = getParentActivity();
@@ -217,6 +240,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             lp.bottomMargin = dp(6);
             panel.addView(button, lp);
         }
+        addWeatherAudioToggle(context, panel, "weather_audio_thunder");
+        addWeatherVolume(context, panel);
         OriGramCapsuleSlider frequency = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_frequency"),
                 v -> text(v == 0 ? "storm_rare" : v == 1 ? "storm_normal" : "storm_frequent"),
                 OriGramStormEngine::setFrequency, true, true);
@@ -272,6 +297,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             panel.addView(cell, cellParams);
             if (rain) floodCells[i] = cell;
         }
+        if (rain) {
+            addWeatherAudioToggle(context, panel, "weather_audio_rain");
+            addWeatherAudioToggle(context, panel, "weather_audio_water");
+        } else {
+            addWeatherAudioToggle(context, panel, "weather_audio_snow");
+        }
+        addWeatherVolume(context, panel);
         Runnable floodRefresh = null;
         if (rain) {
             OriGramCapsuleSlider intensity = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_intensity"),

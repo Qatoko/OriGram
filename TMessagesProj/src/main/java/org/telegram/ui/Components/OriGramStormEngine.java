@@ -79,6 +79,7 @@ public final class OriGramStormEngine {
 
     static void pause() {
         nextStrike = strikeStart = lastDraw = 0L;
+        OriGramWeatherAudio.cancelThunder();
     }
 
     static boolean needsFrame(long now) {
@@ -99,6 +100,7 @@ public final class OriGramStormEngine {
             ys[i] = ys[0] + length * i / (xs.length - 1);
         }
         branchDirection = random.nextBoolean() ? 1f : -1f;
+        OriGramWeatherAudio.thunder(visibleBolt, xs[xs.length - 1], strength);
     }
 
     static void draw(Canvas canvas, View host, float top, float bottom) {

@@ -147,6 +147,7 @@ public final class OriGramSnowEngine {
             fallHosts.clear();
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
+            OriGramWeatherAudio.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
             return;
@@ -182,6 +183,7 @@ public final class OriGramSnowEngine {
         } else {
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
+            OriGramWeatherAudio.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
         }
@@ -503,6 +505,7 @@ public final class OriGramSnowEngine {
 
     public static void onDeviceShake(float force) {
         if (!shakeCapsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused || capCover < .08f) return;
+        OriGramWeatherAudio.snow(Math.min(1f, capCover * force / 12f));
         coverAtShake = capCover;
         shakeAge = 0f;
         lastCoverFrame = SystemClock.uptimeMillis();
