@@ -120,7 +120,32 @@ public class NotificationsController extends BaseController implements Notificat
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
     private final HashMap<String, Long> oriPendingNotificationPhotos = new HashMap<>();
-    private final Runnable oriRefreshNotificationPhotos = () -> showOrUpdateNotification(false);
+    private final Runnable oriRefreshNotificationPhotos = this::oriRefreshNotificationMedia;
+
+    private void oriRefreshNotificationMedia() {
+        if (pushMessages.isEmpty()) {
+            return;
+        }
+        // A scheduled initial alert will already render the most recent media.
+        if (notificationDelayDeadline != 0 || !delayedPushMessages.isEmpty() && notifyCheck) {
+            return;
+        }
+        oriNotificationTrace("media_refresh");
+        showOrUpdateNotification(false);
+    }
+
+    private void oriNotificationTrace(String stage) {
+        String line = "t=" + SystemClock.elapsedRealtime() + " account=" + currentAccount + " " + stage;
+        android.util.Log.d("OriNotify", line);
+        if (BuildVars.LOGS_ENABLED) {
+            FileLog.d("OriNotify " + line);
+        }
+    }
+
+    private void oriScheduleMediaRefresh() {
+        notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
+        notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
+    }
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
     private final HashSet<Long> openedInBubbleDialogs = new HashSet<>();
@@ -1148,10 +1173,14 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         ArrayList<MessageObject> popupArrayAdd = new ArrayList<>(0);
+        final long oriEnqueuedAt = SystemClock.elapsedRealtime();
         notificationsQueue.postRunnable(() -> {
+            oriNotificationTrace("process source=" + (isFcm ? "push" : "sync") + " count=" + messageObjects.size()
+                    + " queue_ms=" + (SystemClock.elapsedRealtime() - oriEnqueuedAt));
             boolean added = false;
             boolean edited = false;
             boolean storiesUpdated = false;
+            boolean oriHydratedPush = false;
 
             LongSparseArray<Boolean> settingsCache = new LongSparseArray<>();
             SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
@@ -1249,6 +1278,14 @@ public class NotificationsController extends BaseController implements Notificat
                         int idxOld = pushMessages.indexOf(oldMessageObject);
                         if (idxOld >= 0) {
                             pushMessages.set(idxOld, messageObject);
+                            int idxDelayed = delayedPushMessages.indexOf(oldMessageObject);
+                            if (idxDelayed >= 0) {
+                                delayedPushMessages.set(idxDelayed, messageObject);
+                            }
+                            if (!messageObject.isFcmMessage()) {
+                                oriHydratedPush = true;
+                                oriNotificationTrace("push_hydrated type=" + messageObject.type);
+                            }
                             popup = addToPopupMessages(popupArrayAdd, messageObject, dialogId, isChannel, preferences);
                         }
                         if (isFcm && (edited = messageObject.localEdit)) {
@@ -1447,6 +1484,9 @@ public class NotificationsController extends BaseController implements Notificat
             }
             if (storiesUpdated) {
                 updateStoryPushesRunnable();
+            }
+            if (oriHydratedPush && !added && !edited) {
+                oriScheduleMediaRefresh();
             }
             if (countDownLatch != null) {
                 countDownLatch.countDown();
@@ -3414,12 +3454,11 @@ public class NotificationsController extends BaseController implements Notificat
         if (id == NotificationCenter.fileLoaded) {
             String path = (String) args[0];
             notificationsQueue.postRunnable(() -> {
-                if (pendingVoiceLoads.remove(path)) {
-                    showOrUpdateNotification(true);
-                }
-                if (oriPendingNotificationPhotos.remove(path) != null) {
-                    notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
-                    notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
+                boolean voiceReady = pendingVoiceLoads.remove(path);
+                boolean photoReady = oriPendingNotificationPhotos.remove(path) != null;
+                if (voiceReady || photoReady) {
+                    oriNotificationTrace("attachment_ready");
+                    oriScheduleMediaRefresh();
                 }
             });
         } else if (id == NotificationCenter.fileLoadFailed) {
@@ -4228,7 +4267,9 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void showOrUpdateNotification(boolean notifyAboutLast) {
+        oriNotificationTrace("build_start alert=" + notifyAboutLast + " count=" + pushMessages.size());
         if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
+            oriNotificationTrace("build_skipped");
             dismissNotification();
             return;
         }
@@ -4887,6 +4928,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
             showExtraNotifications(mBuilder, detailText, dialog_id, topicId, chatName, vibrationPattern, ledColor, sound, configImportance, isDefault, isInApp, notifyDisabled, chatType);
+            oriNotificationTrace("build_end");
             scheduleNotificationRepeat();
         } catch (Exception e) {
             FileLog.e(e);
@@ -5026,8 +5068,11 @@ public class NotificationsController extends BaseController implements Notificat
                     FileLog.w("show dialog notification with id " + id + " " + dialogId +  " user=" + user + " chat=" + chat);
                 }
                 try {
+                    long oriPostStarted = SystemClock.elapsedRealtime();
                     notificationManager.notify(oriDialogTag(), id, notification.build());
+                    oriNotificationTrace("android_notify_return ms=" + (SystemClock.elapsedRealtime() - oriPostStarted));
                 } catch (SecurityException e) {
+                    oriNotificationTrace("android_notify_security_error");
                     FileLog.e(e);
                     resetNotificationSound(notification, dialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType);
                 }
@@ -5569,16 +5614,19 @@ public class NotificationsController extends BaseController implements Notificat
                                         FileLog.e(e);
                                         uri = null;
                                     }
-                                } else if (!videoPreview && attach != null && getFileLoader().isLoadingFile(attach.getName())) {
-                                    Uri.Builder _uri = new Uri.Builder()
-                                            .scheme("content")
-                                            .authority(NotificationImageProvider.getAuthority())
-                                            .appendPath("msg_media_raw")
-                                            .appendPath(currentAccount + "")
-                                            .appendPath(attach.getName())
-                                            .appendQueryParameter("final_path", attach.getAbsolutePath());
-                                    uri = _uri.build();
                                 } else {
+                                    // Never hand SystemUI a URI whose provider waits for a download.
+                                    // Post text now; enrich the same notification after fileLoaded.
+                                    if (!videoPreview) {
+                                        oriWatchNotificationFile(attach);
+                                    } else if (messageObject.photoThumbs != null) {
+                                        for (TLRPC.PhotoSize size : messageObject.photoThumbs) {
+                                            if (size != null && size.location != null) {
+                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(size, true));
+                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(size, false));
+                                            }
+                                        }
+                                    }
                                     uri = null;
                                 }
                                 if (uri != null) {
@@ -5905,6 +5953,17 @@ public class NotificationsController extends BaseController implements Notificat
                 && !message.isSecretMedia() && !message.hasMediaSpoilers();
     }
 
+    private void oriWatchNotificationFile(File file) {
+        if (file == null || file.isFile() || !getFileLoader().isLoadingFile(file.getName())) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        oriPendingNotificationPhotos.entrySet().removeIf(entry -> now - entry.getValue() > 120_000L);
+        if (oriPendingNotificationPhotos.size() < 64) {
+            oriPendingNotificationPhotos.putIfAbsent(file.getName(), now);
+        }
+    }
+
     private void oriRequestNotificationPhoto(MessageObject message) {
         if (!oriCanCollagePhoto(message) || message.photoThumbs == null || message.getPhoto() == null) {
             return;
@@ -5961,6 +6020,7 @@ public class NotificationsController extends BaseController implements Notificat
                     file = getFileLoader().getPathToMessage(photo.messageOwner);
                 }
                 if (file == null || !file.isFile() || file.length() == 0) {
+                    oriWatchNotificationFile(file);
                     oriRequestNotificationPhoto(photo);
                     file = null;
                 }
