@@ -129,11 +129,12 @@ public final class OriGramSnowEngine {
     // One display-synchronised clock for all visible snowfall surfaces.
     private static final java.util.WeakHashMap<View, Long> fallHosts = new java.util.WeakHashMap<>();
     private static boolean fallFramePosted;
-    private static long nextFallFrameNanos, fallFrameSerial;
+    private static long nextFallFrameNanos, fallFrameSerial, lastWeatherHostAt;
     private static final Choreographer.FrameCallback FALL_FRAME = OriGramSnowEngine::onFallFrame;
 
     private static void registerFallHost(View host) {
-        fallHosts.put(host, SystemClock.uptimeMillis());
+        lastWeatherHostAt = SystemClock.uptimeMillis();
+        fallHosts.put(host, lastWeatherHostAt);
         if (!fallFramePosted) {
             fallFramePosted = true;
             nextFallFrameNanos = 0;
@@ -177,7 +178,7 @@ public final class OriGramSnowEngine {
                 host.invalidate();
             }
         }
-        if (!fallHosts.isEmpty()) {
+        if (!fallHosts.isEmpty() || (lastWeatherHostAt != 0L && now - lastWeatherHostAt < 500L)) {
             fallFramePosted = true;
             Choreographer.getInstance().postFrameCallback(FALL_FRAME);
         } else {

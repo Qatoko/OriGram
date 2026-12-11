@@ -77,9 +77,10 @@ public final class OriGramWeatherAudio {
     private static final class Clip {
         final MediaPlayer player = new MediaPlayer();
         final String key;
+        final String file;
         final float power, pan;
         boolean ready, released;
-        Clip(String key, float power, float pan) { this.key = key; this.power = power; this.pan = clamp(pan); }
+        Clip(String file, String key, float power, float pan) { this.file = file; this.key = key; this.power = power; this.pan = clamp(pan); }
     }
     private static void gain(Clip c, float power) {
         if (c.released) return;
@@ -99,7 +100,7 @@ public final class OriGramWeatherAudio {
         if (missing.contains(file)) return null;
         Clip c = null;
         try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
-            c = new Clip(key, power, pan);
+            c = new Clip(file, key, power, pan);
             final Clip clip = c;
             c.player.setAudioAttributes(attributes);
             c.player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
@@ -136,6 +137,16 @@ public final class OriGramWeatherAudio {
         if (now - lastTap < 120) return;
         lastTap = now;
         play(numbered("water_tap_vibe_crc_", 10), WATER, .25f + clamp(force) * .35f, pan);
+    }
+    public static void drag(float pan, float force) {
+        if (!getOption(WATER)) return;
+        // A continuous gesture may make many visual ripples, but only one
+        // small splash sample may play at a time during a drag.
+        for (Clip c : active) if (c.file.startsWith("water_tap_vibe_crc_")) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastTap < 320L) return;
+        lastTap = now;
+        play(numbered("water_tap_vibe_crc_", 10), WATER, .16f + .24f * clamp(force), pan);
     }
     public static void splash(float force, float pan) {
         if (!getOption(WATER)) return;

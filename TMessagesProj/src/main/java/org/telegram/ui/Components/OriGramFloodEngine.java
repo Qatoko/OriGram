@@ -83,7 +83,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         canvas.restoreToCount(save);
     }
     private float angleVelocity, lastPlane, lastTop, touchX, touchY;
-    private long lastTouch;
+    private long lastTouch, lastTouchSound;
+    private float touchSoundTravel;
     private boolean touchActive, surfaceReady;
     private SensorManager manager;
     private boolean listening, sensorReady, upsideDown, shakeLatched, rainWasVisible;
@@ -330,10 +331,13 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (action == MotionEvent.ACTION_DOWN) {
             touchActive = true;
             touchX = x; touchY = y; lastTouch = now;
+            lastTouchSound = 0L;
+            touchSoundTravel = 0f;
             float depth = projection(x, y) - lastPlane;
             if (depth >= 0f) {
                 addTouchRing(x, y, 1f);
                 OriGramWeatherAudio.tap(x / Math.max(1f, lastW), .65f);
+                lastTouchSound = now;
             }
             if (Math.abs(depth) < AndroidUtilities.dp(28) || depth > 0f && depth < AndroidUtilities.dp(100)) {
                 addRipple(x * ny - y * nx, AndroidUtilities.dp(7f) * Math.max(.25f, 1f - Math.abs(depth) / AndroidUtilities.dp(130)));
@@ -351,7 +355,18 @@ public final class OriGramFloodEngine implements SensorEventListener {
                     impactX = touchX + dx * t; impactY = touchY + dy * t;
                 }
                 float speed = distance / Math.max(1f, now - lastTouch);
-                if (depth >= 0f && speed > .6f) OriGramWeatherAudio.tap(x / Math.max(1f, lastW), Math.min(1f, speed / 3f));
+                if (depth >= 0f) {
+                    touchSoundTravel += distance;
+                    boolean entered = previousDepth < 0f;
+                    if ((lastTouchSound == 0L || now - lastTouchSound >= 320L)
+                            && (entered || touchSoundTravel >= AndroidUtilities.dp(64))) {
+                        OriGramWeatherAudio.drag(x / Math.max(1f, lastW), Math.min(1f, speed / 3f));
+                        touchSoundTravel = 0f;
+                        lastTouchSound = now;
+                    }
+                } else {
+                    touchSoundTravel = 0f;
+                }
                 if (depth >= 0f) addTouchRing(x, y, Math.min(1f, .35f + speed * .4f));
                 float attenuation = Math.max(.18f, 1f - Math.max(0f, depth) / AndroidUtilities.dp(180));
                 addRipple(impactX * ny - impactY * nx,
@@ -493,13 +508,30 @@ public final class OriGramFloodEngine implements SensorEventListener {
             targetX = 0f; targetY = 1f;
         }
         if (w != lastW || h != lastH) {
+            if (lastW > 0f && lastH > 0f) {
+                // Preserve particle positions and waves as the weather moves between windows.
+                float sx = w / lastW, sy = h / lastH;
+                for (int i = 0; i < DROP_COUNT; i++) {
+                    dropX[i] *= sx;
+                    dropY[i] *= sy;
+                }
+                for (int i = 0; i < ringX.length; i++) {
+                    ringX[i] *= sx;
+                    ringY[i] *= sy;
+                }
+                for (int i = 0; i < splashX.length; i++) {
+                    splashX[i] *= sx;
+                    splashY[i] *= sy;
+                }
+                float tangentScale = (float) Math.hypot(ny * sx, nx * sy);
+                for (int i = 0; i < rippleX.length; i++) rippleX[i] *= tangentScale;
+            } else {
+                for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, true);
+            }
             lastW = w; lastH = h;
-            for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, true);
-            java.util.Arrays.fill(rippleAge, 10f);
-            java.util.Arrays.fill(ringAge, 10f);
-            java.util.Arrays.fill(splashAge, 10f);
             touchActive = false;
         }
+        if (waterHost == null || waterHost.get() != host) touchActive = false;
         // Damped angular spring: liquid overshoots, then settles instead of snapping.
         float angle = (float) Math.atan2(ny, nx);
         float target = (float) Math.atan2(targetY, targetX);
@@ -544,7 +576,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
             OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
         } else {
-            OriGramFloodRefraction.clear();
+            OriGramFloodRefraction.clearForHost(host);
         }
 
         if (full) {

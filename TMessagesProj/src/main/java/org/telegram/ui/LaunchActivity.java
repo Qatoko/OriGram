@@ -9592,7 +9592,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         protected void dispatchDraw(@NonNull Canvas canvas) {
             super.dispatchDraw(canvas);
             drawRippleAbove(canvas, this);
-            final boolean media = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
+            final boolean media = PhotoViewer.hasInstance() && PhotoViewer.getInstance().hasWeatherOverlay();
             final boolean locked = passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE;
             // The edge-to-edge root extends under both transparent system bars.
             // System icons and the navigation gesture handle remain above our canvas.
