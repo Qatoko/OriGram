@@ -4177,6 +4177,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 notifyButton = new ImageView(context);
                 notifySilentDrawable = new CrossOutDrawable(context, R.drawable.input_notify_on, Theme.key_glass_defaultIcon, resourcesProvider);
                 notifyButton.setImageDrawable(notifySilentDrawable);
+                if (iosIconVibrantOn) setIosIconLayer(notifyButton, true, iosIconLayerPaint);
                 notifySilentDrawable.setCrossOut(silent, false);
                 notifyButton.setContentDescription(silent ? getString("AccDescrChanSilentOn", R.string.AccDescrChanSilentOn) : getString("AccDescrChanSilentOff", R.string.AccDescrChanSilentOff));
                 ThemeBind.colorFilter(notifyButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
@@ -14991,11 +14992,13 @@ public class ChatActivityEnterView extends FrameLayout implements
             iosIconVibrantOn = true;
             setIosIconLayer(emojiButton, true, iosIconLayerPaint);
             setIosIconLayer(attachButton, true, iosIconLayerPaint);
+            setIosIconLayer(notifyButton, true, iosIconLayerPaint);
             setIosIconLayer(messageEditText, messageEditText != null && messageEditText.length() == 0, iosHintLayerPaint);
         } else if (iosIconVibrantOn) {
             iosIconVibrantOn = false;
             setIosIconLayer(emojiButton, false, null);
             setIosIconLayer(attachButton, false, null);
+            setIosIconLayer(notifyButton, false, null);
             setIosIconLayer(messageEditText, false, null);
         }
     }
