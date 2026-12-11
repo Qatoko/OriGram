@@ -1,0 +1,359 @@
+package org.telegram.ui.Components;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.core.graphics.ColorUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.Theme;
+
+import java.util.HashSet;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+
+/** The shared OriGram discrete capsule, with optional live changes and a secondary marker. */
+public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorable {
+    private final Theme.ResourcesProvider provider;
+    private final String title;
+    private final IntFunction<CharSequence> formatter;
+    private final IntConsumer listener;
+    private final boolean live;
+    private final boolean dialogSurface;
+    private final Track track;
+    private final StepButton previous, next;
+    private final TextView label, value;
+    private int min, max = 1, index, committed;
+    private boolean dragging;
+    private float downX, downY;
+    private float displayed = Float.NaN, target = Float.NaN, marker = -1f, markerTarget = -1f;
+    private ValueAnimator progressAnimator, markerAnimator;
+
+    public OriGramCapsuleSlider(Context context, Theme.ResourcesProvider provider, String title,
+                                IntFunction<CharSequence> formatter, IntConsumer listener,
+                                boolean live, boolean dialogSurface) {
+        super(context);
+        this.provider = provider;
+        this.title = title;
+        this.formatter = formatter;
+        this.listener = listener;
+        this.live = live;
+        this.dialogSurface = dialogSurface;
+        setOrientation(HORIZONTAL);
+        setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        setGravity(Gravity.CENTER_VERTICAL);
+        previous = new StepButton(context, -1);
+        next = new StepButton(context, 1);
+        track = new Track(context);
+        addView(previous, new LinearLayout.LayoutParams(dp(42), dp(54)));
+        addView(track, new LinearLayout.LayoutParams(0, -2, 1f));
+        addView(next, new LinearLayout.LayoutParams(dp(42), dp(54)));
+        LinearLayout labels = new LinearLayout(context);
+        labels.setOrientation(VERTICAL);
+        labels.setGravity(Gravity.CENTER);
+        labels.setPadding(dp(6), dp(4), dp(6), dp(4));
+        labels.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        track.addView(labels, LayoutHelper.createFrame(-1, -2, Gravity.CENTER));
+        label = new TextView(context);
+        label.setGravity(Gravity.CENTER);
+        label.setTextSize(15);
+        label.setTypeface(AndroidUtilities.bold());
+        label.setMaxLines(2);
+        label.setText(title);
+        labels.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        value = new TextView(context);
+        value.setGravity(Gravity.CENTER);
+        value.setTextSize(13);
+        value.setMaxLines(2);
+        labels.addView(value, new LinearLayout.LayoutParams(-1, -2));
+        updateColors();
+    }
+
+    private static int dp(float v) { return AndroidUtilities.dp(v); }
+    private int color(int key) { return Theme.getColor(key, provider); }
+    private int surface() {
+        int base = color(Theme.key_windowBackgroundWhite);
+        int dialog = color(Theme.key_dialogBackground);
+        if (dialogSurface || base == dialog) {
+            return dialogSurface && base != dialog ? base : color(Theme.key_windowBackgroundGray);
+        }
+        return base;
+    }
+    private int accent() { return color(Theme.key_featuredStickers_addButton); }
+    private int clamp(int v) { return Math.max(min, Math.min(max, v)); }
+
+    /** Refresh from the model. Deferred sliders keep their preview while a finger is down. */
+    public void setState(int min, int max, int index) {
+        if (dragging && !live) return;
+        this.min = min;
+        this.max = Math.max(min, max);
+        this.index = committed = clamp(index);
+        render();
+    }
+
+    public void setMarker(float fraction) {
+        float next = fraction < 0f ? -1f : Math.min(1f, fraction);
+        if (next == markerTarget) return;
+        markerTarget = next;
+        if (markerAnimator != null) markerAnimator.cancel();
+        if (marker < 0f || next < 0f || !isAttachedToWindow()) {
+            marker = next;
+            track.invalidate();
+            return;
+        }
+        markerAnimator = ValueAnimator.ofFloat(marker, next);
+        markerAnimator.setDuration(300);
+        markerAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        markerAnimator.addUpdateListener(a -> {
+            marker = (Float) a.getAnimatedValue();
+            track.invalidate();
+        });
+        markerAnimator.start();
+    }
+
+    public boolean isDragging() { return dragging; }
+
+    @Override public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        if (track == null) return;
+        track.setEnabled(enabled);
+        previous.setEnabled(enabled);
+        next.setEnabled(enabled);
+        setAlpha(enabled ? 1f : .45f);
+    }
+
+    private void render() {
+        CharSequence text = formatter.apply(index);
+        if (!android.text.TextUtils.equals(value.getText(), text)) value.setText(text);
+        track.setContentDescription(title + ": " + text);
+        float fraction = max == min ? 0f : (index - min) / (float) (max - min);
+        if (Float.isNaN(displayed) || !isAttachedToWindow()) {
+            if (progressAnimator != null) progressAnimator.cancel();
+            displayed = target = fraction;
+        } else if (target != fraction) {
+            if (progressAnimator != null) progressAnimator.cancel();
+            target = fraction;
+            progressAnimator = ValueAnimator.ofFloat(displayed, fraction);
+            progressAnimator.setDuration(dragging ? 85 : 180);
+            progressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            progressAnimator.addUpdateListener(a -> {
+                displayed = (Float) a.getAnimatedValue();
+                track.invalidate();
+            });
+            progressAnimator.start();
+        }
+        track.invalidate();
+    }
+
+    private void preview(int requested) {
+        int next = clamp(requested);
+        if (index == next) return;
+        index = next;
+        render();
+        if (live) commit();
+    }
+
+    private void commit() {
+        if (index != committed) {
+            committed = index;
+            listener.accept(index);
+        }
+    }
+
+    private void step(int direction) {
+        if (!isEnabled()) return;
+        preview(index + direction);
+        commit();
+        track.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
+    }
+
+    @Override public void updateColors() {
+        int surface = surface(), text = color(Theme.key_windowBackgroundWhiteBlackText);
+        setBackground(Theme.createRoundRectDrawable(dp(16), surface));
+        label.setTextColor(text);
+        value.setTextColor(ColorUtils.blendARGB(text, surface, .10f));
+        previous.updateColors();
+        next.updateColors();
+        track.invalidate();
+    }
+
+    @Override public void addColorKeys(HashSet<Integer> colors) {
+        colors.add(Theme.key_windowBackgroundWhite);
+        colors.add(Theme.key_windowBackgroundGray);
+        colors.add(Theme.key_dialogBackground);
+        colors.add(Theme.key_windowBackgroundWhiteBlackText);
+        colors.add(Theme.key_featuredStickers_addButton);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (progressAnimator != null) progressAnimator.cancel();
+        if (markerAnimator != null) markerAnimator.cancel();
+        progressAnimator = markerAnimator = null;
+        displayed = target = Float.NaN;
+        marker = markerTarget;
+        dragging = false;
+        index = committed;
+        super.onDetachedFromWindow();
+    }
+
+    private final class StepButton extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final int direction;
+        StepButton(Context context, int direction) {
+            super(context);
+            this.direction = direction;
+            setFocusable(true);
+            setClickable(true);
+            setContentDescription(title + (direction < 0 ? ": −" : ": +"));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            setOnClickListener(v -> step(direction));
+        }
+        void updateColors() {
+            paint.setColor(accent());
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(surface());
+            shape.setCornerRadius(dp(16));
+            GradientDrawable mask = new GradientDrawable();
+            mask.setColor(0xffffffff);
+            mask.setCornerRadius(dp(16));
+            setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            float x = getWidth() / 2f, y = getHeight() / 2f;
+            path.rewind();
+            path.moveTo(x - direction * dp(3), y - dp(5));
+            path.lineTo(x + direction * dp(2), y);
+            path.lineTo(x - direction * dp(3), y + dp(5));
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    private final class Track extends FrameLayout {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private final Path clip = new Path();
+        private final int slop;
+        Track(Context context) {
+            super(context);
+            setMinimumHeight(dp(54));
+            setWillNotDraw(false);
+            setClickable(true);
+            setFocusable(true);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            bounds.set(0, 0, getWidth(), getHeight());
+            float radius = dp(16);
+            int surface = surface();
+            paint.setColor(ColorUtils.blendARGB(surface, color(Theme.key_windowBackgroundWhiteBlackText), .055f));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            clip.rewind();
+            clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+            int save = canvas.save();
+            canvas.clipPath(clip);
+            float progress = Float.isNaN(displayed) ? (max == min ? 0f : (index - min) / (float) (max - min)) : displayed;
+            if (progress > 0) {
+                paint.setColor(OriGramSliderStyle.fillColor(surface, accent()));
+                canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
+            }
+            if (marker > 0) {
+                paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
+                float end = getWidth() * marker, thickness = dp(3), cap = Math.min(thickness / 2f, end / 2f);
+                canvas.drawRoundRect(0, getHeight() - thickness, end, getHeight(), cap, cap, paint);
+                canvas.drawRect(0, getHeight() - thickness, Math.max(0, end - cap), getHeight(), paint);
+            }
+            canvas.restoreToCount(save);
+        }
+        private void position(float x) {
+            if (getWidth() > 0) preview(min + Math.round(Math.max(0f, Math.min(1f, x / getWidth())) * (max - min)));
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!isEnabled()) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getX(); downY = event.getY(); dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging && Math.abs(event.getX() - downX) > slop
+                            && Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY)) {
+                        dragging = true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) position(event.getX());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    boolean apply = dragging || Math.abs(event.getY() - downY) <= slop;
+                    if (apply) position(event.getX());
+                    dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    if (apply) {
+                        commit();
+                        performClick();
+                        sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
+                    } else { index = committed; render(); }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    index = committed; render();
+                    return true;
+            }
+            return super.onTouchEvent(event);
+        }
+        @Override public boolean performClick() { super.performClick(); return true; }
+        @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                step(keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                return true;
+            }
+            return super.onKeyDown(keyCode, event);
+        }
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.SeekBar");
+            info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min, max, index));
+            if (index > min) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            if (index < max) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            if (Build.VERSION.SDK_INT >= 24) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+        }
+        @Override public boolean performAccessibilityAction(int action, Bundle args) {
+            if (!isEnabled()) return false;
+            if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
+                step(action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : -1);
+                return true;
+            }
+            if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId() && args != null) {
+                preview(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
+                commit();
+                return true;
+            }
+            return super.performAccessibilityAction(action, args);
+        }
+    }
+}

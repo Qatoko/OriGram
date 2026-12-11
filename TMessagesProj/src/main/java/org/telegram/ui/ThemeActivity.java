@@ -383,11 +383,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     /** A filled, step-based OriGram capsule, matching the recent sessions control. */
     private class AppearanceSlider extends LinearLayout implements Theme.Colorable {
         private final int min, max;
-        private final boolean font;
-        private final boolean brightness;
-        private final String title;
-        private final Slider slider;
-        private final StepButton previous, next;
+        private final boolean font, brightness;
+        private final org.telegram.ui.Components.OriGramCapsuleSlider slider;
         private final Runnable ambientRefresh = new Runnable() {
             @Override public void run() {
                 reload();
@@ -405,18 +402,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             this.brightness = brightness;
             min = font ? 12 : 0;
             max = brightness ? 100 : font ? 30 : 17;
-            title = getString(brightness ? R.string.OriGramAutoThemeBrightnessThreshold : font ? R.string.TextSizeHeader : R.string.BubbleRadius);
-            setOrientation(HORIZONTAL);
-            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            setGravity(Gravity.CENTER_VERTICAL);
-            slider = new Slider(context);
-            previous = new StepButton(context, -1);
-            next = new StepButton(context, 1);
-            addView(previous, new LinearLayout.LayoutParams(dp(42), -1));
-            LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(0, -2, 1f);
-            addView(slider, center);
-            addView(next, new LinearLayout.LayoutParams(dp(42), -1));
-            updateColors();
+            String title = getString(brightness ? R.string.OriGramAutoThemeBrightnessThreshold : font ? R.string.TextSizeHeader : R.string.BubbleRadius);
+            setOrientation(VERTICAL);
+            slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), title,
+                    this::formatValue, this::change, true, true);
+            addView(slider, new LinearLayout.LayoutParams(-1, -2));
+            reload();
+        }
+
+        private CharSequence formatValue(int value) {
+            if (!brightness) return Integer.toString(value);
+            int ambient = Theme.getAutoThemeAmbientPercent();
+            return value + "% · " + getString(R.string.OriGramAutoThemeAmbientNow) + ": " + (ambient < 0 ? "—" : ambient + "%");
         }
 
         int current() {
@@ -436,7 +433,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void reload() {
-            slider.reload();
+            if (slider == null) return;
+            slider.setState(min, max, current());
+            if (brightness) {
+                int ambient = Theme.getAutoThemeAmbientPercent();
+                slider.setMarker(ambient < 0 ? -1f : ambient / 100f);
+            }
         }
 
         @Override protected void onAttachedToWindow() {
@@ -452,296 +454,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             super.onDetachedFromWindow();
         }
 
-        private int surface() {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-            int panelColor = Theme.getColor(Theme.key_dialogBackground, getResourceProvider());
-            if (surface == panelColor) {
-                surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-            }
-            return surface;
-        }
-
-        private int accent() {
-            return Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
-        }
-
-        @Override public void updateColors() {
-            GradientDrawable group = new GradientDrawable();
-            group.setColor(surface());
-            group.setCornerRadius(dp(16));
-            setBackground(group);
-            slider.updateColors();
-            previous.updateColors();
-            next.updateColors();
-        }
-
-        @Override public void addColorKeys(HashSet<Integer> colors) {
-            colors.add(Theme.key_windowBackgroundWhite);
-            colors.add(Theme.key_windowBackgroundGray);
-            colors.add(Theme.key_dialogBackground);
-            colors.add(Theme.key_windowBackgroundWhiteBlackText);
-            colors.add(Theme.key_featuredStickers_addButton);
-        }
-
-        private class StepButton extends View {
-            private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Path chevron = new Path();
-            private final int direction;
-
-            StepButton(Context context, int direction) {
-                super(context);
-                this.direction = direction;
-                setMinimumHeight(dp(54));
-                setFocusable(true);
-                setClickable(true);
-                setContentDescription(title + (direction < 0 ? ": −" : ": +"));
-                arrow.setStyle(Paint.Style.STROKE);
-                arrow.setStrokeCap(Paint.Cap.ROUND);
-                arrow.setStrokeJoin(Paint.Join.ROUND);
-                arrow.setStrokeWidth(dp(2));
-                setOnClickListener(v -> {
-                    change(current() + direction);
-                    slider.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
-                });
-            }
-
-            void updateColors() {
-                arrow.setColor(accent());
-                GradientDrawable shape = new GradientDrawable();
-                shape.setColor(surface());
-                shape.setCornerRadius(dp(16));
-                GradientDrawable mask = new GradientDrawable();
-                mask.setColor(0xFFFFFFFF);
-                mask.setCornerRadius(dp(16));
-                setBackground(new android.graphics.drawable.RippleDrawable(
-                        android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
-                invalidate();
-            }
-
-            @Override protected void onDraw(Canvas canvas) {
-                super.onDraw(canvas);
-                float cx = getWidth() / 2f, cy = getHeight() / 2f;
-                chevron.rewind();
-                chevron.moveTo(cx - direction * dp(3), cy - dp(5));
-                chevron.lineTo(cx + direction * dp(2), cy);
-                chevron.lineTo(cx - direction * dp(3), cy + dp(5));
-                canvas.drawPath(chevron, arrow);
-            }
-        }
-
-        private class Slider extends FrameLayout {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final RectF bounds = new RectF();
-            private final Path clip = new Path();
-            private final TextView label, value;
-            private final int slop;
-            private float downX, downY;
-            private boolean dragging;
-            private float ambientPosition = -1f;
-            private int ambientTarget = -1;
-            private ValueAnimator ambientAnimator;
-
-            Slider(Context context) {
-                super(context);
-                setWillNotDraw(false);
-                setClickable(true);
-                setFocusable(true);
-                setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-                setMinimumHeight(dp(54));
-                slop = ViewConfiguration.get(context).getScaledTouchSlop();
-
-                LinearLayout text = new LinearLayout(context);
-                text.setOrientation(VERTICAL);
-                text.setGravity(Gravity.CENTER);
-                text.setPadding(dp(12), dp(4), dp(12), dp(brightness ? 10 : 4));
-                text.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-                addView(text, LayoutHelper.createFrame(-1, -2, Gravity.CENTER));
-                label = new TextView(context);
-                label.setGravity(Gravity.CENTER);
-                label.setTextSize(15);
-                label.setTypeface(AndroidUtilities.bold());
-                label.setMaxLines(2);
-                label.setText(title);
-                text.addView(label, new LinearLayout.LayoutParams(-1, -2));
-                value = new TextView(context);
-                value.setTextSize(13);
-                value.setGravity(Gravity.CENTER);
-                text.addView(value, new LinearLayout.LayoutParams(-1, -2));
-                reload();
-            }
-
-            void reload() {
-                String displayed = current() + (brightness ? "%" : "");
-                if (brightness) {
-                    int ambient = Theme.getAutoThemeAmbientPercent();
-                    updateAmbientMarker(ambient);
-                    displayed += " · " + getString(R.string.OriGramAutoThemeAmbientNow) + ": " + (ambient < 0 ? "—" : ambient + "%");
-                }
-                if (!TextUtils.equals(value.getText(), displayed)) value.setText(displayed);
-                invalidate();
-            }
-
-            private void updateAmbientMarker(int ambient) {
-                if (ambientTarget == ambient) return;
-                ambientTarget = ambient;
-                if (ambientAnimator != null) {
-                    ambientAnimator.cancel();
-                    ambientAnimator = null;
-                }
-                if (ambient < 0 || ambientPosition < 0 || !isAttachedToWindow()) {
-                    ambientPosition = ambient;
-                    invalidate();
-                    return;
-                }
-                ambientAnimator = ValueAnimator.ofFloat(ambientPosition, ambient);
-                ambientAnimator.setDuration(300);
-                ambientAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                ambientAnimator.addUpdateListener(animation -> {
-                    ambientPosition = (Float) animation.getAnimatedValue();
-                    invalidate();
-                });
-                ambientAnimator.start();
-            }
-
-            @Override protected void onDetachedFromWindow() {
-                if (ambientAnimator != null) {
-                    ambientAnimator.cancel();
-                    ambientAnimator = null;
-                }
-                ambientPosition = ambientTarget = -1;
-                super.onDetachedFromWindow();
-            }
-
-            void updateColors() {
-                int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-                label.setTextColor(color);
-                value.setTextColor(color);
-                invalidate();
-            }
-
-            @Override protected void onDraw(Canvas canvas) {
-                super.onDraw(canvas);
-                float progress = (current() - min) / (float) (max - min);
-                bounds.set(0, 0, getWidth(), getHeight());
-                float radius = dp(16);
-                // The common surface closes the gaps; a slight tint keeps the
-                // rounded track visible even at its minimum value.
-                paint.setColor(ColorUtils.blendARGB(surface(),
-                        Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()), .055f));
-                canvas.drawRoundRect(bounds, radius, radius, paint);
-                if (progress > 0) {
-                    clip.rewind();
-                    clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
-                    canvas.save();
-                    canvas.clipPath(clip);
-                    paint.setColor(OriGramSliderStyle.fillColor(surface(), accent()));
-                    canvas.drawRect(0, 0, getWidth() * progress, getHeight(), paint);
-                    canvas.restore();
-                }
-                if (brightness && getWidth() > dp(16)) {
-                    drawAmbientProgress(canvas);
-                }
-            }
-
-            private void drawAmbientProgress(Canvas canvas) {
-                if (ambientPosition <= 0f) return;
-                // The live indicator shares the fill's exact 0..100% coordinates.
-                // Clip it to the capsule so its starting edge follows the outer shape.
-                final float width = getWidth();
-                final float end = width * Math.max(0f, Math.min(1f, ambientPosition / 100f));
-                final float bottom = getHeight();
-                final float thickness = dp(3);
-                final float top = bottom - thickness;
-                paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                clip.rewind();
-                clip.addRoundRect(bounds, dp(16), dp(16), Path.Direction.CW);
-                canvas.save();
-                canvas.clipPath(clip);
-                if (ambientPosition >= 100f) {
-                    canvas.drawRect(0, top, width, bottom, paint);
-                } else {
-                    final float cap = Math.min(thickness / 2f, end / 2f);
-                    canvas.drawRoundRect(0, top, end, bottom, cap, cap, paint);
-                    // Square the starting end; only the moving end is rounded.
-                    canvas.drawRect(0, top, Math.max(0, end - cap), bottom, paint);
-                }
-                canvas.restore();
-            }
-
-            private void updateTouch(float x) {
-                if (getWidth() > 0) {
-                    change(min + Math.round(Math.max(0f, Math.min(1f, x / getWidth())) * (max - min)));
-                }
-            }
-
-            @Override public boolean onTouchEvent(MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downX = event.getX();
-                        downY = event.getY();
-                        dragging = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        if (!dragging && Math.abs(event.getX() - downX) > slop
-                                && Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY)) {
-                            dragging = true;
-                            getParent().requestDisallowInterceptTouchEvent(true);
-                        }
-                        if (dragging) updateTouch(event.getX());
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (dragging || Math.abs(event.getY() - downY) <= slop) {
-                            updateTouch(event.getX());
-                            performClick();
-                            sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
-                        }
-                        dragging = false;
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                        return true;
-                    case MotionEvent.ACTION_CANCEL:
-                        dragging = false;
-                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                        return true;
-                }
-                return super.onTouchEvent(event);
-            }
-
-            @Override public boolean performClick() {
-                super.performClick();
-                return true;
-            }
-
-            @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    change(current() + (keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
-                    return true;
-                }
-                return super.onKeyDown(keyCode, event);
-            }
-
-            @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(info);
-                info.setClassName("android.widget.SeekBar");
-                info.setContentDescription(title + ": " + current() + (brightness ? "%" : ""));
-                info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
-                        AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min, max, current()));
-                if (current() > min) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
-                if (current() < max) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-                if (Build.VERSION.SDK_INT >= 24) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
-            }
-
-            @Override public boolean performAccessibilityAction(int action, Bundle args) {
-                if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
-                    change(current() + (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : -1));
-                    return true;
-                }
-                if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId() && args != null) {
-                    change(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
-                    return true;
-                }
-                return super.performAccessibilityAction(action, args);
-            }
-        }
+        @Override public void updateColors() { if (slider != null) slider.updateColors(); }
+        @Override public void addColorKeys(HashSet<Integer> colors) { if (slider != null) slider.addColorKeys(colors); }
     }
 
     private class TextSizeCell extends LinearLayout implements Theme.Colorable {
