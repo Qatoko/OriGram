@@ -42,6 +42,42 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private final float[] splashVX = new float[SPLASH_COUNT], splashVY = new float[SPLASH_COUNT];
     private final float[] splashAge = new float[SPLASH_COUNT], splashRadius = new float[SPLASH_COUNT];
     private int rippleIndex, splashIndex, pendingSplash;
+    private static final int TOUCH_RING_COUNT = 16;
+    private final float[] ringX = new float[TOUCH_RING_COUNT], ringY = new float[TOUCH_RING_COUNT];
+    private final float[] ringAge = new float[TOUCH_RING_COUNT], ringPower = new float[TOUCH_RING_COUNT];
+    private int ringIndex;
+
+    private void addTouchRing(float x, float y, float power) {
+        ringX[ringIndex] = x; ringY[ringIndex] = y;
+        ringAge[ringIndex] = 0f; ringPower[ringIndex] = power;
+        ringIndex = (ringIndex + 1) % TOUCH_RING_COUNT;
+    }
+
+    private void drawTouchRings(Canvas canvas, float dt, boolean full) {
+        if (level <= .001f) {
+            java.util.Arrays.fill(ringAge, 10f);
+            return;
+        }
+        final int save = canvas.save();
+        if (!full) canvas.clipPath(water);
+        paint.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < TOUCH_RING_COUNT; i++) {
+            if (ringAge[i] >= .85f) continue;
+            ringAge[i] += dt;
+            final float progress = Math.min(1f, ringAge[i] / .85f);
+            final float fade = 1f - progress;
+            paint.setColor(0xffd0f4ff);
+            paint.setAlpha(Math.round(115f * fade * fade * ringPower[i]));
+            paint.setStrokeWidth(AndroidUtilities.dpf2(1.25f) * (.5f + .5f * fade));
+            final float radius = AndroidUtilities.dpf2(3f + 52f * progress);
+            canvas.drawCircle(ringX[i], ringY[i], radius, paint);
+            if (progress > .18f) {
+                paint.setAlpha(Math.round(65f * fade * fade * ringPower[i]));
+                canvas.drawCircle(ringX[i], ringY[i], radius * .62f, paint);
+            }
+        }
+        canvas.restoreToCount(save);
+    }
     private float angleVelocity, lastPlane, lastTop, touchX, touchY;
     private long lastTouch;
     private boolean touchActive, surfaceReady;
@@ -56,6 +92,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
     private OriGramFloodEngine() {
         java.util.Arrays.fill(rippleAge, 10f);
+        java.util.Arrays.fill(ringAge, 10f);
         java.util.Arrays.fill(splashAge, 10f);
     }
 
@@ -133,7 +170,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             else OriGramFloodRefraction.clear();
         }
         // Switching rain or accumulation off leaves the water volume untouched.
-        if (!enabled()) INSTANCE.stop();
+        if (!enabled() && !OriGramSnowEngine.shakeCapsEnabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
@@ -160,6 +197,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (listening && manager != null) manager.unregisterListener(this);
         listening = sensorReady = false;
         surfaceReady = touchActive = false;
+        java.util.Arrays.fill(ringAge, 10f);
         upsideDown = shakeLatched = rainWasVisible = false;
         pendingSplash = 0;
         angleVelocity = 0f;
@@ -182,6 +220,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (force < 4f) shakeLatched = false;
             if (force > 8.5f && !shakeLatched && now - lastShake > 650) {
                 shakeLatched = true;
+                OriGramSnowEngine.onDeviceShake(force);
                 agitation = Math.min(1f, agitation + .8f);
                 if (shakeAction == 1 && level > .001f) {
                     pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
@@ -241,6 +280,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             touchActive = true;
             touchX = x; touchY = y; lastTouch = now;
             float depth = projection(x, y) - lastPlane;
+            if (depth >= 0f) addTouchRing(x, y, 1f);
             if (Math.abs(depth) < AndroidUtilities.dp(28) || depth > 0f && depth < AndroidUtilities.dp(100)) {
                 addRipple(x * ny - y * nx, AndroidUtilities.dp(7f) * Math.max(.25f, 1f - Math.abs(depth) / AndroidUtilities.dp(130)));
             }
@@ -257,6 +297,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
                     impactX = touchX + dx * t; impactY = touchY + dy * t;
                 }
                 float speed = distance / Math.max(1f, now - lastTouch);
+                if (depth >= 0f) addTouchRing(x, y, Math.min(1f, .35f + speed * .4f));
                 float attenuation = Math.max(.18f, 1f - Math.max(0f, depth) / AndroidUtilities.dp(180));
                 addRipple(impactX * ny - impactY * nx,
                         Math.min(AndroidUtilities.dp(14), AndroidUtilities.dp(4) + speed * 7f) * attenuation);
@@ -377,7 +418,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     public static void draw(Canvas canvas, View host, float top, float bottom) {
-        if (!enabled()) return;
+        if (!enabled()) {
+            if (OriGramSnowEngine.shakeCapsEnabled()) INSTANCE.start(host);
+            else if (INSTANCE.listening) INSTANCE.stop();
+            return;
+        }
         INSTANCE.render(canvas, host, top, bottom);
     }
 
@@ -395,6 +440,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             lastW = w; lastH = h;
             for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, true);
             java.util.Arrays.fill(rippleAge, 10f);
+            java.util.Arrays.fill(ringAge, 10f);
             java.util.Arrays.fill(splashAge, 10f);
             touchActive = false;
         }
@@ -478,6 +524,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
             paint.setColor(0xbb9fe8ff);
             canvas.drawPath(rim, paint);
         }
+        paint.setStyle(Paint.Style.STROKE);
+        drawTouchRings(canvas, dt, full);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(AndroidUtilities.dp(1f));

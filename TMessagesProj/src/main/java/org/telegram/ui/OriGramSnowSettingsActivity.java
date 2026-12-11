@@ -36,7 +36,7 @@ import org.telegram.ui.Components.RecyclerListView;
 /** Weather shortcuts in Fun; each effect has its own ordinary modal sheet. */
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
-    private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages"};
+    private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps"};
     private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_refraction"};
     private static final int[] FLOOD_OPTIONS = {0, 4, 3};
     private static final String[] LEVELS = {"snow_low", "snow_medium", "snow_high"};

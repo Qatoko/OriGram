@@ -1,5 +1,6 @@
 {
   "en": {
+    "snow_shake_caps": "Shake off accumulated snow",
     "snow_title": "New Year mood",
     "snow_fall": "Snowfall",
     "snow_caps": "Snow on interface elements",
@@ -74,6 +75,7 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "snow_shake_caps": "Стряхивать снег",
     "snow_title": "Новогоднее настроение",
     "snow_fall": "Снегопад",
     "snow_caps": "Снег на элементах",
