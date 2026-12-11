@@ -57,7 +57,8 @@
     "flood_title": "Flood",
     "flood_enabled": "Rain and flooding",
     "flood_shake": "Shake to spill water",
-    "flood_flip": "Turn upside down to drain water"
+    "flood_flip": "Turn upside down to drain water",
+    "flood_refraction": "Water refraction (experimental)"
   },
   "ru": {
     "snow_title": "Новогоднее настроение",
@@ -117,7 +118,8 @@
     "flood_title": "Затопление",
     "flood_enabled": "Дождь и затопление",
     "flood_shake": "Вытряхивать воду",
-    "flood_flip": "Сливать воду при перевороте"
+    "flood_flip": "Сливать воду при перевороте",
+    "flood_refraction": "Преломление воды (экспериментально)"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -170,7 +172,8 @@
     "flood_title": "الفيضان",
     "flood_enabled": "المطر والفيضان",
     "flood_shake": "هز الهاتف لتفريغ الماء",
-    "flood_flip": "اقلب الهاتف لتصريف الماء"
+    "flood_flip": "اقلب الهاتف لتصريف الماء",
+    "flood_refraction": "انكسار الماء (تجريبي)"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -223,7 +226,8 @@
     "flood_title": "Überflutung",
     "flood_enabled": "Regen und Überflutung",
     "flood_shake": "Wasser durch Schütteln ausschütten",
-    "flood_flip": "Zum Ablassen umdrehen"
+    "flood_flip": "Zum Ablassen umdrehen",
+    "flood_refraction": "Lichtbrechung im Wasser (experimentell)"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -276,7 +280,8 @@
     "flood_title": "Inundación",
     "flood_enabled": "Lluvia e inundación",
     "flood_shake": "Agitar para derramar agua",
-    "flood_flip": "Voltear para vaciar el agua"
+    "flood_flip": "Voltear para vaciar el agua",
+    "flood_refraction": "Refracción del agua (experimental)"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -329,7 +334,8 @@
     "flood_title": "Allagamento",
     "flood_enabled": "Pioggia e allagamento",
     "flood_shake": "Scuoti per far uscire l’acqua",
-    "flood_flip": "Capovolgi per svuotare l’acqua"
+    "flood_flip": "Capovolgi per svuotare l’acqua",
+    "flood_refraction": "Rifrazione dell’acqua (sperimentale)"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -382,7 +388,8 @@
     "flood_title": "Overstroming",
     "flood_enabled": "Regen en overstroming",
     "flood_shake": "Schud om water te morsen",
-    "flood_flip": "Draai om om water af te voeren"
+    "flood_flip": "Draai om om water af te voeren",
+    "flood_refraction": "Waterbreking (experimenteel)"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -435,7 +442,8 @@
     "flood_title": "Inundação",
     "flood_enabled": "Chuva e inundação",
     "flood_shake": "Agitar para derramar água",
-    "flood_flip": "Virar para escoar a água"
+    "flood_flip": "Virar para escoar a água",
+    "flood_refraction": "Refração da água (experimental)"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -488,7 +496,8 @@
     "flood_title": "침수",
     "flood_enabled": "비와 침수",
     "flood_shake": "흔들어서 물 빼기",
-    "flood_flip": "뒤집어서 물 빼기"
+    "flood_flip": "뒤집어서 물 빼기",
+    "flood_refraction": "물 굴절 (실험적)"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -541,7 +550,8 @@
     "flood_title": "Затоплення",
     "flood_enabled": "Дощ і затоплення",
     "flood_shake": "Витрушувати воду",
-    "flood_flip": "Зливати воду при перевертанні"
+    "flood_flip": "Зливати воду при перевертанні",
+    "flood_refraction": "Заломлення води (експериментально)"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -594,7 +604,8 @@
     "flood_title": "Inondation",
     "flood_enabled": "Pluie et inondation",
     "flood_shake": "Secouer pour évacuer l’eau",
-    "flood_flip": "Retourner pour vider l’eau"
+    "flood_flip": "Retourner pour vider l’eau",
+    "flood_refraction": "Réfraction de l’eau (expérimental)"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -647,7 +658,8 @@
     "flood_title": "Su baskını",
     "flood_enabled": "Yağmur ve su baskını",
     "flood_shake": "Sallayarak suyu dök",
-    "flood_flip": "Ters çevirerek suyu boşalt"
+    "flood_flip": "Ters çevirerek suyu boşalt",
+    "flood_refraction": "Su kırılması (deneysel)"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -700,7 +712,8 @@
     "flood_title": "آب‌گرفتگی",
     "flood_enabled": "باران و آب‌گرفتگی",
     "flood_shake": "تکان دادن برای تخلیه آب",
-    "flood_flip": "وارونه کردن برای تخلیه آب"
+    "flood_flip": "وارونه کردن برای تخلیه آب",
+    "flood_refraction": "شکست نور در آب (آزمایشی)"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -753,7 +766,8 @@
     "flood_title": "הצפה",
     "flood_enabled": "גשם והצפה",
     "flood_shake": "לנער כדי לשפוך מים",
-    "flood_flip": "להפוך כדי לנקז מים"
+    "flood_flip": "להפוך כדי לנקז מים",
+    "flood_refraction": "שבירת אור במים (ניסיוני)"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -806,7 +820,8 @@
     "flood_title": "浸水",
     "flood_enabled": "雨と浸水",
     "flood_shake": "振って水をこぼす",
-    "flood_flip": "逆さにして排水"
+    "flood_flip": "逆さにして排水",
+    "flood_refraction": "水の屈折（実験的）"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -859,7 +874,8 @@
     "flood_title": "积水",
     "flood_enabled": "下雨与积水",
     "flood_shake": "摇晃倒出积水",
-    "flood_flip": "倒置排水"
+    "flood_flip": "倒置排水",
+    "flood_refraction": "水下折射（实验性）"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -912,7 +928,8 @@
     "flood_title": "積水",
     "flood_enabled": "下雨與積水",
     "flood_shake": "搖晃倒出積水",
-    "flood_flip": "倒置排水"
+    "flood_flip": "倒置排水",
+    "flood_refraction": "水下折射（實驗性）"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -965,7 +982,8 @@
     "flood_title": "Zalanie",
     "flood_enabled": "Deszcz i zalanie",
     "flood_shake": "Potrząśnij, aby wylać wodę",
-    "flood_flip": "Odwróć, aby spuścić wodę"
+    "flood_flip": "Odwróć, aby spuścić wodę",
+    "flood_refraction": "Załamanie światła w wodzie (eksperymentalne)"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1018,7 +1036,8 @@
     "flood_title": "Banjir",
     "flood_enabled": "Hujan dan banjir",
     "flood_shake": "Goyang untuk menumpahkan air",
-    "flood_flip": "Balik untuk menguras air"
+    "flood_flip": "Balik untuk menguras air",
+    "flood_refraction": "Pembiasan air (eksperimental)"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1071,7 +1090,8 @@
     "flood_title": "Banjir",
     "flood_enabled": "Hujan dan banjir",
     "flood_shake": "Goncang untuk menumpahkan air",
-    "flood_flip": "Terbalikkan untuk mengalirkan air"
+    "flood_flip": "Terbalikkan untuk mengalirkan air",
+    "flood_refraction": "Pembiasan air (eksperimen)"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -1124,7 +1144,8 @@
     "flood_title": "Ngập nước",
     "flood_enabled": "Mưa và ngập nước",
     "flood_shake": "Lắc để đổ nước",
-    "flood_flip": "Lật ngược để xả nước"
+    "flood_flip": "Lật ngược để xả nước",
+    "flood_refraction": "Khúc xạ nước (thử nghiệm)"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1177,7 +1198,8 @@
     "flood_title": "Tulva",
     "flood_enabled": "Sade ja tulva",
     "flood_shake": "Ravista veden poistamiseksi",
-    "flood_flip": "Käännä ylösalaisin tyhjentääksesi veden"
+    "flood_flip": "Käännä ylösalaisin tyhjentääksesi veden",
+    "flood_refraction": "Veden taittuminen (kokeellinen)"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1230,7 +1252,8 @@
     "flood_title": "Översvämning",
     "flood_enabled": "Regn och översvämning",
     "flood_shake": "Skaka för att hälla ut vatten",
-    "flood_flip": "Vänd upp och ner för att tömma vatten"
+    "flood_flip": "Vänd upp och ner för att tömma vatten",
+    "flood_refraction": "Ljusbrytning i vatten (experimentell)"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1283,7 +1306,8 @@
     "flood_title": "Zaplavení",
     "flood_enabled": "Déšť a zaplavení",
     "flood_shake": "Vytřepat vodu",
-    "flood_flip": "Otočit vzhůru nohama a vypustit vodu"
+    "flood_flip": "Otočit vzhůru nohama a vypustit vodu",
+    "flood_refraction": "Lom světla ve vodě (experimentální)"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1336,7 +1360,8 @@
     "flood_title": "Inundație",
     "flood_enabled": "Ploaie și inundație",
     "flood_shake": "Scutură pentru a vărsa apa",
-    "flood_flip": "Întoarce pentru a scurge apa"
+    "flood_flip": "Întoarce pentru a scurge apa",
+    "flood_refraction": "Refracția apei (experimental)"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1389,7 +1414,8 @@
     "flood_title": "Suv bosishi",
     "flood_enabled": "Yomg‘ir va suv bosishi",
     "flood_shake": "Suvni silkitib to‘kish",
-    "flood_flip": "Ag‘darib suvni to‘kish"
+    "flood_flip": "Ag‘darib suvni to‘kish",
+    "flood_refraction": "Suvda yorug‘lik sinishi (tajribaviy)"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -1442,7 +1468,8 @@
     "flood_title": "Су басу",
     "flood_enabled": "Жаңбыр және су басу",
     "flood_shake": "Суды сілкіп төгу",
-    "flood_flip": "Төңкеріп суды төгу"
+    "flood_flip": "Төңкеріп суды төгу",
+    "flood_refraction": "Судағы жарықтың сынуы (эксперименттік)"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -1495,7 +1522,8 @@
     "flood_title": "Затапленне",
     "flood_enabled": "Дождж і затапленне",
     "flood_shake": "Вытрасваць ваду",
-    "flood_flip": "Зліваць ваду пры пераварочванні"
+    "flood_flip": "Зліваць ваду пры пераварочванні",
+    "flood_refraction": "Праламленне вады (эксперыментальна)"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -1548,7 +1576,8 @@
     "flood_title": "Inundació",
     "flood_enabled": "Pluja i inundació",
     "flood_shake": "Sacseja per vessar aigua",
-    "flood_flip": "Gira per buidar l’aigua"
+    "flood_flip": "Gira per buidar l’aigua",
+    "flood_refraction": "Refracció de l’aigua (experimental)"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -1601,7 +1630,8 @@
     "flood_title": "Poplava",
     "flood_enabled": "Kiša i poplava",
     "flood_shake": "Protresi za izlijevanje vode",
-    "flood_flip": "Okreni za ispuštanje vode"
+    "flood_flip": "Okreni za ispuštanje vode",
+    "flood_refraction": "Lom svjetlosti u vodi (eksperimentalno)"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -1654,7 +1684,8 @@
     "flood_title": "Pagbaha",
     "flood_enabled": "Ulan at pagbaha",
     "flood_shake": "Ialog para matapon ang tubig",
-    "flood_flip": "Baligtarin para maubos ang tubig"
+    "flood_flip": "Baligtarin para maubos ang tubig",
+    "flood_refraction": "Repraksiyon ng tubig (eksperimental)"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -1703,7 +1734,8 @@
     "snow_display_rate": "Kijelző frissítési frekvenciája",
     "snow_posts": "Hó a csatornabejegyzéseken",
     "snow_messages": "Hó a csevegőüzeneteken",
-    "snow_fall_over_messages": "Hópelyhek az üzenetek és bejegyzések fölött"
+    "snow_fall_over_messages": "Hópelyhek az üzenetek és bejegyzések fölött",
+    "flood_refraction": "Fénytörés a vízben (kísérleti)"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -1752,7 +1784,8 @@
     "snow_display_rate": "Ráta athnuachana an scáileáin",
     "snow_posts": "Sneachta ar phoist chainéil",
     "snow_messages": "Sneachta ar theachtaireachtaí comhrá",
-    "snow_fall_over_messages": "Calóga sneachta os cionn teachtaireachtaí agus postálacha"
+    "snow_fall_over_messages": "Calóga sneachta os cionn teachtaireachtaí agus postálacha",
+    "flood_refraction": "Athraonadh uisce (turgnamhach)"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -1801,7 +1834,8 @@
     "snow_display_rate": "Skjermens oppdateringsfrekvens",
     "snow_posts": "Snø på kanalinnlegg",
     "snow_messages": "Snø på chatmeldinger",
-    "snow_fall_over_messages": "Snøfnugg over meldinger og innlegg"
+    "snow_fall_over_messages": "Snøfnugg over meldinger og innlegg",
+    "flood_refraction": "Lysbrytning i vann (eksperimentell)"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -1850,7 +1884,8 @@
     "snow_display_rate": "Освежавање екрана",
     "snow_posts": "Снег на објавама канала",
     "snow_messages": "Снег на порукама у чету",
-    "snow_fall_over_messages": "Пахуље преко порука и објава"
+    "snow_fall_over_messages": "Пахуље преко порука и објава",
+    "flood_refraction": "Преламање светлости у води (експериментално)"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -1899,7 +1934,8 @@
     "snow_display_rate": "Obnovovacia frekvencia displeja",
     "snow_posts": "Sneh na príspevkoch kanálov",
     "snow_messages": "Sneh na správach v chate",
-    "snow_fall_over_messages": "Snehové vločky cez správy a príspevky"
+    "snow_fall_over_messages": "Snehové vločky cez správy a príspevky",
+    "flood_refraction": "Lom svetla vo vode (experimentálne)"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -1948,6 +1984,7 @@
     "snow_display_rate": "திரை புதுப்பிப்பு வீதம்",
     "snow_posts": "சேனல் பதிவுகளில் பனி",
     "snow_messages": "அரட்டை செய்திகளில் பனி",
-    "snow_fall_over_messages": "செய்திகள் மற்றும் பதிவுகளின் மேல் பனித்துளிகள்"
+    "snow_fall_over_messages": "செய்திகள் மற்றும் பதிவுகளின் மேல் பனித்துளிகள்",
+    "flood_refraction": "நீரில் ஒளிவிலகல் (சோதனை)"
   }
 }

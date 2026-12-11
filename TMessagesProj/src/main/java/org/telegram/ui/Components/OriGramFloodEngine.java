@@ -22,8 +22,8 @@ import java.util.Random;
 /** One window-space rain and water simulation; no touchable views, bitmaps or per-drop objects. */
 public final class OriGramFloodEngine implements SensorEventListener {
     private static final OriGramFloodEngine INSTANCE = new OriGramFloodEngine();
-    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain"};
-    private static final boolean[] options = {false, true, true};
+    private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction"};
+    private static final boolean[] options = {false, true, true, false};
     private static boolean loaded;
     private static final int DROP_COUNT = 76;
     private final Random random = new Random();
@@ -62,16 +62,21 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static void load() {
         if (loaded) return;
         SharedPreferences p = prefs();
-        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i != 0);
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2);
         loaded = true;
     }
 
     public static boolean getOption(int i) { load(); return options[i]; }
     public static boolean enabled() { return getOption(0); }
+    public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
     public static void setOption(int i, boolean value) {
         load();
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
+        if (i == 3) {
+            if (value) OriGramFloodRefraction.resetFailure();
+            else OriGramFloodRefraction.clear();
+        }
         if (i == 0 && !value) {
             INSTANCE.stop();
             INSTANCE.level = INSTANCE.agitation = 0f;
@@ -104,6 +109,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     private void stop() {
+        OriGramFloodRefraction.clear();
         if (listening && manager != null) manager.unregisterListener(this);
         listening = sensorReady = false;
         surfaceReady = touchActive = false;
@@ -363,9 +369,15 @@ public final class OriGramFloodEngine implements SensorEventListener {
         canvas.translate(0f, top);
         canvas.clipRect(0f, 0f, w, h);
 
+        final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
+        if (getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
+            OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
+        } else {
+            OriGramFloodRefraction.clear();
+        }
+
         if (level > .001f) {
             water.rewind(); rim.rewind();
-            final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
             for (int i = 0; i <= 80; i++) {
                 final float along = -span + span * 2f * i / 80f;
                 float offset = wave * ((float) Math.sin(along / AndroidUtilities.dp(43) + time * 3f) * .65f
