@@ -486,13 +486,30 @@ public final class OriGramFloodEngine implements SensorEventListener {
             targetX = 0f; targetY = 1f;
         }
         if (w != lastW || h != lastH) {
+            if (lastW > 0f && lastH > 0f) {
+                // Preserve particle positions and waves as the weather moves between windows.
+                float sx = w / lastW, sy = h / lastH;
+                for (int i = 0; i < DROP_COUNT; i++) {
+                    dropX[i] *= sx;
+                    dropY[i] *= sy;
+                }
+                for (int i = 0; i < ringX.length; i++) {
+                    ringX[i] *= sx;
+                    ringY[i] *= sy;
+                }
+                for (int i = 0; i < splashX.length; i++) {
+                    splashX[i] *= sx;
+                    splashY[i] *= sy;
+                }
+                float tangentScale = (float) Math.hypot(ny * sx, nx * sy);
+                for (int i = 0; i < rippleX.length; i++) rippleX[i] *= tangentScale;
+            } else {
+                for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, true);
+            }
             lastW = w; lastH = h;
-            for (int i = 0; i < DROP_COUNT; i++) resetDrop(i, w, h, true);
-            java.util.Arrays.fill(rippleAge, 10f);
-            java.util.Arrays.fill(ringAge, 10f);
-            java.util.Arrays.fill(splashAge, 10f);
             touchActive = false;
         }
+        if (waterHost == null || waterHost.get() != host) touchActive = false;
         // Damped angular spring: liquid overshoots, then settles instead of snapping.
         float angle = (float) Math.atan2(ny, nx);
         float target = (float) Math.atan2(targetY, targetX);
@@ -536,7 +553,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
             OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
         } else {
-            OriGramFloodRefraction.clear();
+            OriGramFloodRefraction.clearForHost(host);
         }
 
         if (full) {

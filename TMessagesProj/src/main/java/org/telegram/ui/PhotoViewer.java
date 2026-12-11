@@ -18993,6 +18993,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return isVisible && placeProvider != null;
     }
 
+    public boolean hasWeatherOverlay() {
+        return weatherOverlayDrawn && canDrawWeatherOverlay();
+    }
+
+    private boolean weatherOverlayDrawn;
+
+    private boolean canDrawWeatherOverlay() {
+        return isVisible && !windowViewSkipRender && windowView != null
+                && windowView.isAttachedToWindow() && windowView.isShown()
+                && windowView.getWindowVisibility() == View.VISIBLE
+                && windowView.getWidth() > 0 && windowView.getHeight() > 0;
+    }
+
     private int getVideoFitHeight() {
         int height = getContainerViewHeight();
         if (containerView != null) {
@@ -24224,6 +24237,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            weatherOverlayDrawn = false;
             centerImage.onAttachedToWindow();
             leftImage.onAttachedToWindow();
             rightImage.onAttachedToWindow();
@@ -24233,7 +24247,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            weatherOverlayDrawn = false;
             org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
+            org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
             centerImage.onDetachedFromWindow();
             leftImage.onDetachedFromWindow();
             rightImage.onDetachedFromWindow();
@@ -24301,7 +24317,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     invalidate();
                 }
             }
-            org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, isVisible && !windowViewSkipRender);
+            final boolean weatherActive = canDrawWeatherOverlay();
+            if (weatherOverlayDrawn != weatherActive) {
+                weatherOverlayDrawn = weatherActive;
+                org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
+            }
+            org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, weatherActive);
         }
     }
 }
