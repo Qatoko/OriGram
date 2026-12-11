@@ -1090,6 +1090,18 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         return getListTopPadding() + getButtonsHideOffset();
     }
 
+    /** The search editor can be translated independently while its header animates. */
+    boolean isSearchFieldResizeRegion(MotionEvent event) {
+        if (!searching || searchItem == null) return false;
+        final View field = searchItem.getSearchField();
+        if (field == null || !field.isShown()) return false;
+        final int[] position = new int[2];
+        field.getLocationOnScreen(position);
+        final float x = event.getRawX() - position[0];
+        final float y = event.getRawY() - position[1];
+        return x >= 0f && x < field.getWidth() && y >= 0f && y < field.getHeight();
+    }
+
     /** Cards and the original narrow map grab strip resize the same sheet as the header. */
     boolean isSheetResizeRegion(float x, float y) {
         if (searching || parentAlert.simpleActionBar.isSearchFieldVisible() || listView == null

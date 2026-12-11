@@ -6550,7 +6550,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             cancelLocationSearchReturn();
             manualLocationTop = -1f;
             locationSearchTop = locationSearchHighestTop = -1f;
-            locationSearchActive = false;
+            locationSearchActive = locationSearchManualResize = false;
         }
         if (tabsFollowAnimator == null && tabsFollowFraction != tabsFollowOf(currentAttachLayout)) {
             animateTabsFollow(currentAttachLayout);
@@ -8286,10 +8286,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final float keyboardTop = m.containerHeight - obstruction - m.headerRowHeight - dp(11);
                 final float lifted = clampManualTop(Math.min(locationSearchTop, keyboardTop), m, true);
                 if (locationSearchActive) {
-                    locationSearchHighestTop = Math.min(locationSearchHighestTop, lifted);
-                    // If the user hides the keyboard while still searching, keep
-                    // the raised panel instead of dropping the results.
-                    m.sheetTop = locationSearchHighestTop;
+                    if (locationSearchManualResize) {
+                        // A deliberate resize owns the height; the opening height
+                        // is only a return target, never a ceiling for this gesture.
+                        m.sheetTop = Math.max(m.insetTop, Math.min(manualLocationTop,
+                                getLocationSearchResizeMaxTop(m)));
+                        locationSearchHighestTop = m.sheetTop;
+                    } else {
+                        locationSearchHighestTop = Math.min(locationSearchHighestTop, lifted);
+                        // Hiding the IME alone must not lower the results.
+                        m.sheetTop = locationSearchHighestTop;
+                    }
                 } else {
                     m.sheetTop = locationSearchReturnTop >= 0f ? Math.min(lifted, locationSearchReturnTop) : lifted;
                     if (locationSearchReturnAnimator == null && !isKeyboardUp() && !isKeyboardAnimating()
@@ -8931,7 +8938,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private ValueAnimator mediaHeaderFling;
     private float locationSearchTop = -1f;
     private float locationSearchHighestTop = -1f;
-    private boolean locationSearchActive;
+    private boolean locationSearchActive, locationSearchManualResize;
     private ValueAnimator locationSearchReturnAnimator;
     private float locationSearchReturnTop = -1f;
 
@@ -8976,6 +8983,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         animator.start();
     }
 
+    private float getLocationSearchResizeMaxTop(AttachSheetMetrics m) {
+        final float max = clampManualTop(Float.MAX_VALUE, m, true);
+        final float obstruction = Math.max(m.insetBottom, getLastKeyboardObstruction());
+        if (obstruction <= m.insetBottom + 1f) return max;
+        return Math.max(m.insetTop, Math.min(max,
+                m.containerHeight - obstruction - m.headerRowHeight - dp(11)));
+    }
+
     void beginLocationSearch() {
         if (currentAttachLayout != locationLayout || locationLayout == null) return;
         finishOriGramChatKeyboard(true);
@@ -8987,14 +9002,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         computeSheetMetrics();
         locationSearchTop = locationSearchHighestTop = sheetMetrics.sheetTop;
         locationSearchActive = true;
+        locationSearchManualResize = false;
         containerView.invalidate();
     }
 
     void endLocationSearch(boolean hadQuery) {
-        locationSearchActive = false;
+        final boolean manuallyResized = locationSearchManualResize;
+        locationSearchActive = locationSearchManualResize = false;
         if (locationSearchTop >= 0f && hadQuery) {
-            // A real search keeps the height reached while the keyboard was up.
-            manualLocationTop = Math.min(locationSearchTop, locationSearchHighestTop);
+            // Preserve a deliberate resize even if it is lower than the opening.
+            manualLocationTop = manuallyResized ? sheetMetrics.sheetTop
+                    : Math.min(locationSearchTop, locationSearchHighestTop);
             locationSearchTop = locationSearchHighestTop = -1f;
             cancelLocationSearchReturn();
         } else if (locationSearchTop >= 0f) {
@@ -9344,11 +9362,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void setAttachmentHeaderTop(float top) {
         if (currentAttachLayout == locationLayout) {
-            manualLocationTop = top;
+            manualLocationTop = locationSearchActive && locationSearchManualResize
+                    ? Math.max(sheetMetrics.insetTop, Math.min(top, getLocationSearchResizeMaxTop(sheetMetrics)))
+                    : top;
             if (locationSearchTop >= 0f) {
-                // Do not overwrite the pre-search height, which is needed
-                // if the search is cancelled without entering anything.
-                locationSearchHighestTop = top;
+                // Keep the pre-search return target separate from the drag.
+                locationSearchHighestTop = manualLocationTop;
             }
         } else {
             final float natural = Math.max(sheetMetrics.insetTop, sheetMetrics.insetTop
@@ -9587,7 +9606,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!fromGallery && withinSheet && event.getY() <= m.headerRowTop + m.headerRowHeight) {
                     galleryReturnStopsAtCompactEdge = false;
                 }
-                attachmentHeaderCandidate = fromGallery || withinSheet && (
+                final boolean onLocationSearchField = currentAttachLayout == locationLayout
+                        && locationSearchActive && locationLayout.isSearchFieldResizeRegion(event);
+                attachmentHeaderCandidate = fromGallery || onLocationSearchField || withinSheet && (
                         event.getY() <= m.headerRowTop + m.headerRowHeight
                         || currentAttachLayout == locationLayout && locationLayout.isSheetResizeRegion(
                                 event.getX() - locationLayout.getX(), event.getY() - locationLayout.getY()));
@@ -9644,6 +9665,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     attachmentHeaderDragging = true;
                     galleryListReachedBoundary = false;
+                    if (currentAttachLayout == locationLayout && locationSearchActive) {
+                        manualLocationTop = sheetMetrics.sheetTop;
+                        locationSearchManualResize = true;
+                    }
                     if (locationSearchReturnAnimator != null) {
                         manualLocationTop = sheetMetrics.sheetTop;
                         locationSearchTop = locationSearchHighestTop = -1f;
@@ -9779,7 +9804,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final AttachAlertLayout owner = currentAttachLayout;
                     final float from = sheetMetrics.sheetTop;
                     final float min = clampManualTop(-Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
-                    final float max = clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
+                    final float max = owner == locationLayout && locationSearchActive
+                            ? getLocationSearchResizeMaxTop(sheetMetrics)
+                            : clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
                     final boolean gallery = owner == photoLayout && isOriGramChatAttachment();
                     final boolean automaticGalleryDrag = gallery && galleryBodyDragCandidate && galleryListControlsHeight;
@@ -9787,7 +9814,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean collapseByInertia = (gallery || locationMotion)
                             && canAttachmentCollapseByInertia(vy, from, max);
                     final float restoreTop = oriGramHeaderGestureStartTop;
-                    final float projected = clampManualTop(from - travel, sheetMetrics, owner == locationLayout);
+                    final float projected = Math.min(max, clampManualTop(from - travel, sheetMetrics, owner == locationLayout));
                     final boolean magnet = gallery && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
                     if (locationMotion && !collapseByInertia
@@ -10494,7 +10521,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         unifiedStatusBarLight = null;
         cancelLocationSearchReturn();
         locationSearchTop = locationSearchHighestTop = -1f;
-        locationSearchActive = false;
+        locationSearchActive = locationSearchManualResize = false;
         oriGramClosingHeaderMenuGesture = false;
         // 1. animators
         if (viewChangeAnimator != null) {
