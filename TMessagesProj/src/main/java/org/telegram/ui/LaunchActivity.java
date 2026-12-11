@@ -9586,6 +9586,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             // Observe touches before the normal dispatch, without consuming or changing them.
             if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
             org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
+            org.telegram.ui.Components.OriGramSnowEngine.onObjectTouch(this, event);
             return super.dispatchTouchEvent(event);
         }
 

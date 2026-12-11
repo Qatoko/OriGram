@@ -20224,8 +20224,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                 canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
                 OriGramSnowEngine.registerFallOccluder(this, this, backgroundRect.left, backgroundRect.top,
                         backgroundRect.right, backgroundRect.bottom, dp(RADIUS), dp(RADIUS), null);
-                OriGramSnowEngine.drawSurfaceCap(canvas, this, backgroundRect.left, backgroundRect.top,
-                        backgroundRect.right, backgroundRect.bottom, dp(RADIUS), backgroundPaint.getAlpha() / 255f);
             } else {
                 OriGramSnowEngine.clearFallOccluder(this);
             }

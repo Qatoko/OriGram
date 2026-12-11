@@ -144,7 +144,7 @@ public final class OriGramSnowEngine {
 
     private static void onFallFrame(long frameTimeNanos) {
         fallFramePosted = false;
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
             fallHosts.clear();
             OriGramFloodEngine.pause();
             OriGramStormEngine.pause();
@@ -161,6 +161,7 @@ public final class OriGramSnowEngine {
         final boolean due = interval == 0 || nextFallFrameNanos == 0
                 || frameTimeNanos + 1000000L >= nextFallFrameNanos;
         final boolean capChanged = due && advanceCapCover(now);
+        if (due) advanceLocalCaps(now);
         if (due) {
             ++fallFrameSerial;
             if (interval == 0) nextFallFrameNanos = 0;
@@ -177,7 +178,7 @@ public final class OriGramSnowEngine {
             if (host == null || !host.isAttachedToWindow() || !host.isShown()
                     || host.getWindowVisibility() != View.VISIBLE || now - entry.getValue() > 500) {
                 it.remove();
-            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled() || capChanged || now - entry.getValue() >= 250L)) {
+            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled() || capChanged || !activeLocalCaps.isEmpty() || now - entry.getValue() >= 250L)) {
                 host.invalidate();
             }
         }
@@ -233,15 +234,17 @@ public final class OriGramSnowEngine {
         }
         final float r = Math.min(cornerRadius, Math.min(width, height) / 2f);
         cap.update(width, r);
+        registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         final int save = canvas.save();
         // A shallow dusting hugs the avatar instead of floating above its rim.
         canvas.translate(left, top + Math.max(0f, dp(1.5f) - top));
         deformCap(canvas, width);
-        paintCap(canvas, cap.base, cap.snow, avatarPaint, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
+        paintCap(canvas, cap.base, cap.snow, avatarPaint, cap.local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
         canvas.restoreToCount(save);
     }
 
     private static final class AvatarCap {
+        final LocalCap local = new LocalCap();
         final Path base = new Path(), snow = new Path();
         final float seed = ++nextCapSeed * 1.618f;
         float width = -1, radius;
@@ -501,13 +504,144 @@ public final class OriGramSnowEngine {
         return getOption(6) && hasSnowCaps();
     }
 
-    // One snow-cover state and bounded analytic particles; no per-element timers.
+    // Each rendered object has its own cover in addition to the global shake/rain state.
+    private static final java.util.WeakHashMap<LocalCap, Boolean> localCaps = new java.util.WeakHashMap<>();
+    private static final ArrayList<LocalCap> activeLocalCaps = new ArrayList<>();
+    private static final int[] localOrigin = new int[2];
+    private static final android.graphics.Rect visibleCapOwner = new android.graphics.Rect();
+    private static final android.graphics.Matrix localInverse = new android.graphics.Matrix();
+    private static final float[] localPoint = new float[2];
+    private static long lastLocalDownTime = -1L;
+
+    private static final class LocalCap {
+        WeakReference<View> owner, invalidator;
+        final android.graphics.RectF hit = new android.graphics.RectF();
+        boolean registered, post;
+        long shedAt = -1L;
+        float startCover = 1f;
+
+        float fraction(long now) {
+            if (shedAt < 0L) return 1f;
+            final float age = Math.max(0L, now - shedAt) / 1000f;
+            if (age < .28f) {
+                final float p = age / .28f;
+                return startCover * (1f - p * (2f - p));
+            }
+            if (age < .75f || !fallEnabled()) return 0f;
+            final float rate = intensity == 0 ? .065f : intensity == 2 ? .18f : .11f;
+            return Math.min(1f, (age - .75f) * rate);
+        }
+    }
+
+    private static void registerLocalCap(LocalCap cap, View owner, View invalidator,
+                                         float left, float top, float right, float bottom, boolean post) {
+        if (owner == null || right <= left || bottom <= top) return;
+        if (cap.owner == null || cap.owner.get() != owner) {
+            cap.owner = new WeakReference<>(owner);
+            cap.shedAt = -1L;
+        }
+        if (cap.invalidator == null || cap.invalidator.get() != invalidator)
+            cap.invalidator = new WeakReference<>(invalidator);
+        cap.hit.set(left, top, right, bottom);
+        cap.registered = true;
+        cap.post = post;
+        localCaps.put(cap, Boolean.TRUE);
+    }
+
+    public static void beginPostCaps(View owner) {
+        for (LocalCap cap : localCaps.keySet()) {
+            if (cap.post && cap.owner != null && cap.owner.get() == owner) cap.registered = false;
+        }
+    }
+
+    private static boolean insideHost(View owner, View host) {
+        for (View v = owner; v != null; ) {
+            if (v == host) return true;
+            android.view.ViewParent p = v.getParent();
+            v = p instanceof View ? (View) p : null;
+        }
+        return false;
+    }
+
+    /** Observe the initial touch without consuming it or replacing native gestures. */
+    public static void onObjectTouch(View host, android.view.MotionEvent event) {
+        if (event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN || !hasSnowCaps()
+                || cameraActive() || ApplicationLoader.mainInterfacePaused
+                || lastLocalDownTime == event.getDownTime()) return;
+        final float rawX = event.getRawX(), rawY = event.getRawY();
+        final long now = SystemClock.uptimeMillis();
+        LocalCap best = null;
+        float bestArea = Float.MAX_VALUE;
+        for (LocalCap cap : localCaps.keySet()) {
+            final View owner = cap.owner == null ? null : cap.owner.get();
+            if (!cap.registered || (cap.post ? !postsEnabled() && !messagesEnabled() : !capsEnabled())
+                    || owner == null || !owner.isAttachedToWindow() || !owner.isShown()
+                    || owner.getWindowVisibility() != View.VISIBLE || !insideHost(owner, host)
+                    || owner.getAlpha() <= .02f || !owner.getLocalVisibleRect(visibleCapOwner)) continue;
+            maskMatrix.reset();
+            for (View v = owner; v != null; ) {
+                maskMatrix.postConcat(v.getMatrix());
+                android.view.ViewParent parent = v.getParent();
+                v = parent instanceof View ? (View) parent : null;
+            }
+            owner.getLocationOnScreen(localOrigin);
+            localPoint[0] = localPoint[1] = 0f;
+            maskMatrix.mapPoints(localPoint);
+            maskMatrix.postTranslate(localOrigin[0] - localPoint[0], localOrigin[1] - localPoint[1]);
+            if (!maskMatrix.invert(localInverse)) continue;
+            localPoint[0] = rawX;
+            localPoint[1] = rawY;
+            localInverse.mapPoints(localPoint);
+            if (!cap.hit.contains(localPoint[0], localPoint[1])
+                    || !visibleCapOwner.contains((int) localPoint[0], (int) localPoint[1])) continue;
+            final float area = cap.hit.width() * cap.hit.height();
+            if (area < bestArea) {
+                best = cap;
+                bestArea = area;
+            }
+        }
+        if (best == null) return;
+        lastLocalDownTime = event.getDownTime();
+        final float cover = best.fraction(now);
+        if (cover * capCover < .08f) return;
+        best.startCover = cover;
+        best.shedAt = now;
+        if (!activeLocalCaps.contains(best)) activeLocalCaps.add(best);
+        OriGramWeatherAudio.snow(Math.min(.65f, cover * capCover * .55f));
+        final View drawHost = best.invalidator == null ? null : best.invalidator.get();
+        if (drawHost != null) drawHost.invalidate();
+        registerFallHost(host);
+        host.invalidate();
+    }
+
+    private static void advanceLocalCaps(long now) {
+        for (int i = activeLocalCaps.size() - 1; i >= 0; i--) {
+            LocalCap cap = activeLocalCaps.get(i);
+            final View owner = cap.owner == null ? null : cap.owner.get();
+            final View drawHost = cap.invalidator == null ? null : cap.invalidator.get();
+            if (owner == null || drawHost == null || !owner.isAttachedToWindow() || !hasSnowCaps()) {
+                activeLocalCaps.remove(i);
+                continue;
+            }
+            if (cap.fraction(now) >= 1f) {
+                cap.shedAt = -1L;
+                activeLocalCaps.remove(i);
+            } else if (!fallEnabled() && now - cap.shedAt >= 750L) {
+                activeLocalCaps.remove(i);
+            }
+            if (drawHost.isShown()) drawHost.invalidate();
+        }
+    }
+
+    // Global cover and bounded analytic particles for shake and rain.
     private static float capCover = 1f, coverAtShake = 1f, shakeAge = 10f;
     private static long lastCoverFrame;
     private static final android.graphics.RectF sheddingBounds = new android.graphics.RectF();
     private static final Paint sheddingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private static void resetCapCover() {
+        for (LocalCap cap : localCaps.keySet()) { cap.shedAt = -1L; cap.registered = false; }
+        activeLocalCaps.clear();
         capCover = coverAtShake = 1f;
         shakeAge = 10f;
         lastCoverFrame = 0L;
@@ -553,9 +687,11 @@ public final class OriGramSnowEngine {
         return changed;
     }
 
-    private static void paintCap(Canvas canvas, Path base, Path snow, Paint paint, float alpha,
+    private static void paintCap(Canvas canvas, Path base, Path snow, Paint paint, LocalCap local, float alpha,
                                  int baseColor, int snowColor, int baseAlpha, int snowAlpha) {
-        final float opacity = Math.min(1f, alpha) * capCover;
+        final long now = SystemClock.uptimeMillis();
+        final float localCover = local.fraction(now);
+        final float opacity = Math.min(1f, alpha) * capCover * localCover;
         if (opacity > .002f) {
             paint.setColor(baseColor);
             paint.setAlpha(Math.round(baseAlpha * opacity));
@@ -564,19 +700,25 @@ public final class OriGramSnowEngine {
             paint.setAlpha(Math.round(snowAlpha * opacity));
             canvas.drawPath(snow, paint);
         }
-        if (shakeAge >= .75f || coverAtShake < .08f || snow.isEmpty()) return;
+        final float localAge = local.shedAt < 0L ? 10f : Math.max(0L, now - local.shedAt) / 1000f;
+        if (localAge < .75f) drawShedParticles(canvas, snow, alpha, localAge, local.startCover * capCover);
+        if (shakeAge < .75f) drawShedParticles(canvas, snow, alpha, shakeAge, coverAtShake * localCover);
+    }
+
+    private static void drawShedParticles(Canvas canvas, Path snow, float alpha, float age, float cover) {
+        if (cover < .08f || snow.isEmpty()) return;
         snow.computeBounds(sheddingBounds, true);
         final float width = sheddingBounds.width();
         if (width <= 0f) return;
         final int count = Math.min(12, Math.max(2, Math.round(width / dp(25))));
         sheddingPaint.setColor(0xfff5faff);
         for (int i = 0; i < count; i++) {
-            final float t = shakeAge - (i % 4) * .035f;
+            final float t = age - (i % 4) * .035f;
             if (t <= 0f || t >= .62f) continue;
             final float x = sheddingBounds.left + width * (i + .5f) / count;
             final float drift = dp((i % 2 == 0 ? -1 : 1) * (12f + i % 4 * 8f)) * t;
             final float y = sheddingBounds.centerY() + dp(-14f * t + 145f * t * t);
-            sheddingPaint.setAlpha(Math.round(225f * Math.min(1f, alpha) * coverAtShake * (1f - t / .62f)));
+            sheddingPaint.setAlpha(Math.round(225f * Math.min(1f, alpha) * cover * (1f - t / .62f)));
             canvas.drawCircle(x + drift, y, dp(.75f + (i % 3) * .37f), sheddingPaint);
         }
     }
@@ -621,14 +763,20 @@ public final class OriGramSnowEngine {
         drawCachedPostCap(canvas, cap, left, top, alpha);
     }
 
+    public static void registerPostCapTouch(View host, long seed, float left, float top, float right, float bottom) {
+        PostCap cap = postCaps.get(seed);
+        if (cap != null) registerLocalCap(cap.local, host, host, left, top, right, bottom, true);
+    }
+
     private static void drawCachedPostCap(Canvas canvas, PostCap cap, float left, float top, float alpha) {
         final int save = canvas.save();
         canvas.translate(left, top);
-        paintCap(canvas, cap.base, cap.snow, postPaint, alpha, 0xffc7dfed, 0xfff5faff, 180, 235);
+        paintCap(canvas, cap.base, cap.snow, postPaint, cap.local, alpha, 0xffc7dfed, 0xfff5faff, 180, 235);
         canvas.restoreToCount(save);
     }
 
     private static final class PostCap {
+        final LocalCap local = new LocalCap();
         final Path base = new Path(), snow = new Path();
         final long seed;
         float width = -1, leftCorner, rightCorner;
@@ -881,7 +1029,7 @@ public final class OriGramSnowEngine {
 
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled())
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && activeLocalCaps.isEmpty() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled())
                 || !canDrawWeather(host, active, top, bottom)) {
             stopDrawingHost(host);
             return;
@@ -935,7 +1083,7 @@ public final class OriGramSnowEngine {
             engine = new OriGramSnowEngine();
             surfaces.put(host, engine);
         }
-        engine.drawCap(canvas, 0, left, top, right, bottom, radius, alpha);
+        engine.drawOwnedCap(canvas, 0, left, top, right, bottom, radius, alpha, host, host);
     }
 
     private static float dp(float value) { return AndroidUtilities.dpf2(value); }
@@ -1039,20 +1187,25 @@ public final class OriGramSnowEngine {
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
-        drawCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha());
+        drawOwnedCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha(), child, parent);
         canvas.restoreToCount(save);
     }
 
     public void drawCap(Canvas canvas, int slot, float left, float top, float right, float bottom, float radius, float alpha) {
+        drawOwnedCap(canvas, slot, left, top, right, bottom, radius, alpha, null, null);
+    }
+
+    public void drawOwnedCap(Canvas canvas, int slot, float left, float top, float right, float bottom, float radius, float alpha, View owner, View invalidator) {
         if (right <= left || bottom <= top || alpha <= 0 || slot < 0 || slot >= caps.length) return;
         Cap cap = caps[slot];
         if (cap == null) cap = caps[slot] = new Cap(slot);
         cap.update(right - left, bottom - top, radius);
+        registerLocalCap(cap.local, owner, invalidator, left, top, right, bottom, false);
         final int save = canvas.save();
         canvas.translate(left, top);
         deformCap(canvas, right - left);
         paint.setStyle(Paint.Style.FILL);
-        paintCap(canvas, cap.base, cap.snow, paint, alpha, 0xffbfdaea, 0xfff5faff, 225, 250);
+        paintCap(canvas, cap.base, cap.snow, paint, cap.local, alpha, 0xffbfdaea, 0xfff5faff, 225, 250);
         canvas.restoreToCount(save);
     }
 
@@ -1092,6 +1245,7 @@ public final class OriGramSnowEngine {
 
     /** Per-surface cache, including the actual moving contour of composer bumps. */
     public static final class ContourCap {
+        private final LocalCap local = new LocalCap();
         private final Path base = new Path(), snow = new Path();
         private final android.graphics.PathMeasure measure = new android.graphics.PathMeasure();
         private final float[] pos = new float[2];
@@ -1106,6 +1260,7 @@ public final class OriGramSnowEngine {
                          float rightRadius, Path contour, long shapeKey, float alpha) {
             if (owner != null) watch(owner);
             if (!capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(13)) return;
+            registerLocalCap(local, owner, owner, body.left, body.top, body.right, body.bottom, false);
             final float w = body.width(), h = body.height();
             final float lr = Math.max(0, Math.min(leftRadius, Math.min(w, h) / 2f));
             final float rr = Math.max(0, Math.min(rightRadius, Math.min(w, h) / 2f));
@@ -1157,12 +1312,13 @@ public final class OriGramSnowEngine {
             final int save = canvas.save();
             canvas.translate(body.left, body.top);
             deformCap(canvas, w);
-            paintCap(canvas, base, snow, paint, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
+            paintCap(canvas, base, snow, paint, local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
             canvas.restoreToCount(save);
         }
     }
 
     private static final class Cap {
+        final LocalCap local = new LocalCap();
         final Path base = new Path(), snow = new Path();
         final float seed;
         float width = -1, height, radius;

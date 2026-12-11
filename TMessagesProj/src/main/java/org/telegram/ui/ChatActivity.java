@@ -5813,6 +5813,7 @@ public class ChatActivity extends BaseFragment implements
             private final float[] oriGramSnowMemberEdge = new float[5];
 
             private void drawOriGramPostSnow(Canvas canvas) {
+                org.telegram.ui.Components.OriGramSnowEngine.beginPostCaps(this);
                 final boolean channelPost = currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup;
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);
                 if (channelPost ? !org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()
@@ -5842,6 +5843,9 @@ public class ChatActivity extends BaseFragment implements
                                 image.getImageX() + (w - diameter) / 2f,
                                 cell.getPaddingTop() + image.getImageY() + (h - diameter) / 2f,
                                 diameter, cell.getAlpha());
+                        org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, roundSeed,
+                                cell.getX() + image.getImageX(), cell.getY() + cell.getPaddingTop() + image.getImageY(),
+                                cell.getX() + image.getImageX() + w, cell.getY() + cell.getPaddingTop() + image.getImageY() + h);
                         canvas.restoreToCount(roundSave);
                         continue;
                     }
@@ -5857,6 +5861,7 @@ public class ChatActivity extends BaseFragment implements
                     float leftRadius = oriGramSnowEdge[3];
                     float rightRadius = oriGramSnowEdge[4];
                     long seed = ((long) message.getId() << 32) ^ message.getDialogId();
+                    float touchBottom = cell.getY() + cell.getHeight();
                     if (group != null) {
                         // Only the top-left member owns the complete outer top edge.
                         if (position == null || (position.flags & MessageObject.POSITION_FLAG_TOP) == 0
@@ -5868,8 +5873,9 @@ public class ChatActivity extends BaseFragment implements
                                     || other.getVisibility() != View.VISIBLE) continue;
                             final ChatMessageCell member = (ChatMessageCell) other;
                             final MessageObject.GroupedMessagePosition p = member.getCurrentPosition();
-                            if (member.getCurrentMessagesGroup() != group || p == null
-                                    || (p.flags & MessageObject.POSITION_FLAG_TOP) == 0) continue;
+                            if (member.getCurrentMessagesGroup() != group || p == null) continue;
+                            touchBottom = Math.max(touchBottom, member.getY() + member.getHeight());
+                            if ((p.flags & MessageObject.POSITION_FLAG_TOP) == 0) continue;
                             if (!member.getOriGramSnowTopEdge(oriGramSnowMemberEdge)) continue;
                             final float memberLeft = member.getX() + oriGramSnowMemberEdge[0];
                             final float memberRight = member.getX() + oriGramSnowMemberEdge[2];
@@ -5894,6 +5900,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
                             left, top, right, leftRadius, rightRadius, cell.getAlpha());
+                    org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, touchBottom);
                     canvas.restoreToCount(capSave);
                 }
                 canvas.restoreToCount(save);
