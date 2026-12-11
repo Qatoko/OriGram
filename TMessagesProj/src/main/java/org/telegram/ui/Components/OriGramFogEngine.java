@@ -115,19 +115,8 @@ public final class OriGramFogEngine {
                    mix(noise[b + (ix & MASK)], noise[b + ((ix + 1) & MASK)], fx), fy);
     }
     private static void ensureSize(View host) {
-        // displaySize excludes system insets on some devices. The weather
-        // canvas is edge-to-edge, so use the full screen coordinate space.
-        int sw = AndroidUtilities.displaySize.x, sh = AndroidUtilities.displaySize.y;
-        if (host.getDisplay() != null) {
-            host.getDisplay().getRealSize(realSize);
-            sw = Math.max(sw, realSize.x);
-            sh = Math.max(sh, realSize.y);
-        }
-        View root = host.getRootView();
-        root.getLocationOnScreen(location);
-        sw = Math.max(sw, root.getWidth() + Math.max(0, location[0]));
-        sh = Math.max(sh, root.getHeight() + Math.max(0, location[1]));
-        if (sw <= 0 || sh <= 0) { sw = host.getWidth(); sh = host.getHeight(); }
+        OriGramSnowEngine.weatherScreenSize(host, realSize);
+        int sw = realSize.x, sh = realSize.y;
         if (sw <= 0 || sh <= 0) return;
         if (bitmap != null && screenW == sw && screenH == sh) return;
         screenW = sw; screenH = sh;

@@ -24,6 +24,7 @@ public final class OriGramLeafEngine {
     private static final Leaf[] leaves = new Leaf[MAX];
     private static int count, width, height, originX, originY;
     private static final int[] location = new int[2];
+    private static final android.graphics.Point screen = new android.graphics.Point();
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path[] shapes = new Path[6];
@@ -206,13 +207,16 @@ public final class OriGramLeafEngine {
     static void draw(Canvas canvas, View host, float top,float bottom, boolean waterVisible, boolean frostVisible){
         if(!enabled()||host.getWidth()<=0||bottom<=top)return;
         if(options[4])OriGramFloodEngine.ensureLeafSensor(host);
-        View root=host.getRootView();root.getLocationOnScreen(location);
-        int w=root.getWidth(),h=root.getHeight();
-        if(w<=0||h<=0)return;
-        if(width==0||(w>h)!=(width>height)||w>width*1.2f||h>height*1.2f||w<width*.8f||h<height*.8f){
-            width=w;height=h;originX=location[0];originY=location[1];count=0;spawnCredit=0;lastTick=0;
+        OriGramSnowEngine.weatherScreenSize(host, screen);
+        int w=screen.x,h=screen.y;
+        if(width==0||height==0){
+            width=w;height=h;originX=originY=0;count=0;spawnCredit=0;lastTick=0;
             if(values[0]>0)for(int i=0;i<Math.min(12,4+values[0]*52/100);i++)spawn(true);
-        } else if(w>=width*.95f&&h>=height*.95f){originX=location[0];originY=location[1];}
+        } else if(w!=width||h!=height){
+            float sx=w/(float)width,sy=h/(float)height;
+            for(int i=0;i<count;i++){Leaf l=leaves[i];l.x*=sx;l.y*=sy;}
+            width=w;height=h;
+        }
         host.getLocationOnScreen(location);
         initShapes();advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);

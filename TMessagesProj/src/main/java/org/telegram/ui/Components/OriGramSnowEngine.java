@@ -181,7 +181,7 @@ public final class OriGramSnowEngine {
                 host.invalidate();
             }
         }
-        if (!fallHosts.isEmpty() || (lastWeatherHostAt != 0L && now - lastWeatherHostAt < 500L)) {
+        if (!fallHosts.isEmpty() || (lastWeatherHostAt != 0L && now - lastWeatherHostAt < 1000L)) {
             fallFramePosted = true;
             Choreographer.getInstance().postFrameCallback(FALL_FRAME);
         } else {
@@ -725,6 +725,15 @@ public final class OriGramSnowEngine {
         if (removed) invalidateWeatherHosts();
     }
 
+    // All full-window weather fields use one screen-space extent, not the
+    // changing measured bounds of a dialog, keyboard or photo transition.
+    static void weatherScreenSize(View host, android.graphics.Point out) {
+        android.view.Display display = host.getDisplay();
+        if (display != null) display.getRealSize(out);
+        else out.set(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);
+        if (out.x <= 0 || out.y <= 0) out.set(Math.max(1, host.getWidth()), Math.max(1, host.getHeight()));
+    }
+
     private static boolean canDrawWeather(View host, boolean active, float top, float bottom) {
         return active && !cameraActive() && !ApplicationLoader.mainInterfacePaused
                 && host.isShown() && host.getWindowVisibility() == View.VISIBLE && bottom > top;
@@ -767,11 +776,11 @@ public final class OriGramSnowEngine {
             releaseWeatherOverlay(host);
             return;
         }
-        registerWeatherSheet(host);
         if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled() && !OriGramFrostEngine.enabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) {
-            stopDrawingHost(host);
+            releaseWeatherOverlay(host);
             return;
         }
+        registerWeatherSheet(host);
         if (topWeatherSheet() != host) {
             registerFallHost(host);
             OriGramFloodEngine.drawRefractionBehind(host);

@@ -18994,10 +18994,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public boolean hasWeatherOverlay() {
-        return weatherOverlayDrawn && canDrawWeatherOverlay();
+        return weatherOverlayDrawn && canDrawWeatherOverlay() && backgroundDrawable.getAlpha() >= 250;
     }
 
-    private boolean weatherOverlayDrawn;
+    private boolean weatherOverlayDrawn, weatherOverlayOpaque;
 
     private boolean canDrawWeatherOverlay() {
         return isVisible && !windowViewSkipRender && windowView != null
@@ -24239,6 +24239,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             weatherOverlayDrawn = false;
+            weatherOverlayOpaque = false;
             centerImage.onAttachedToWindow();
             leftImage.onAttachedToWindow();
             rightImage.onAttachedToWindow();
@@ -24249,6 +24250,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             weatherOverlayDrawn = false;
+            weatherOverlayOpaque = false;
             org.telegram.ui.Components.OriGramSnowEngine.releaseWeatherOverlay(this);
             org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
             centerImage.onDetachedFromWindow();
@@ -24319,11 +24321,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             }
             final boolean weatherActive = canDrawWeatherOverlay();
-            if (weatherOverlayDrawn != weatherActive) {
+            final int weatherAlpha = weatherActive ? backgroundDrawable.getAlpha() : 0;
+            final boolean opaque = weatherActive && weatherAlpha >= 250;
+            if (weatherOverlayDrawn != weatherActive || weatherOverlayOpaque != opaque) {
                 weatherOverlayDrawn = weatherActive;
+                weatherOverlayOpaque = opaque;
                 org.telegram.ui.Components.OriGramSnowEngine.invalidateWeatherHosts();
             }
-            org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, weatherActive);
+            if (weatherAlpha > 0 && weatherAlpha < 250) {
+                int weatherSave = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), weatherAlpha);
+                org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, true);
+                canvas.restoreToCount(weatherSave);
+            } else {
+                org.telegram.ui.Components.OriGramSnowEngine.drawMediaWeather(canvas, this, weatherAlpha > 0);
+            }
         }
     }
 }

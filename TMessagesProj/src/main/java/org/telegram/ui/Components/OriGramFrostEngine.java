@@ -29,6 +29,7 @@ public final class OriGramFrostEngine {
     private static int wipeArea = 50, breakArea = 50;
     private static int columns, rows, width, height, originX, originY;
     private static final int[] location = new int[2];
+    private static final android.graphics.Point screen = new android.graphics.Point();
     private static float[] ice, hold;
     private static int[] pixels;
     private static Bitmap fog;
@@ -108,19 +109,32 @@ public final class OriGramFrostEngine {
         return (n & 0xffff) / 65535f;
     }
     private static void ensureField(View host) {
-        int w = host.getWidth(), h = host.getHeight();
-        host.getLocationOnScreen(location);
-        if (ice != null && (w > h) == (width > height)
-                && w <= width * 1.2f && h <= height * 1.2f) return;
-        width = Math.max(1, w); height = Math.max(1, h);
-        originX = location[0]; originY = location[1];
+        OriGramSnowEngine.weatherScreenSize(host, screen);
+        int w = screen.x, h = screen.y;
+        if (ice != null && w == width && h == height) return;
+        float[] oldIce = ice, oldHold = hold;
+        int oldColumns = columns, oldRows = rows;
+        width = w; height = h;
+        originX = originY = 0;
         columns = 48;
         rows = Math.max(24, Math.min(144, Math.round(columns * height / (float) width)));
         ice = new float[columns * rows];
         hold = new float[ice.length];
         pixels = new int[ice.length];
         fog = Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888);
-        reset();
+        if (oldIce == null) {
+            reset();
+        } else {
+            for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++) {
+                int oldX = Math.min(oldColumns - 1, x * oldColumns / columns);
+                int oldY = Math.min(oldRows - 1, y * oldRows / rows);
+                int oldIndex = oldY * oldColumns + oldX, index = y * columns + x;
+                ice[index] = oldIce[oldIndex];
+                hold[index] = oldHold[oldIndex];
+            }
+            cracks.clear();
+            dirty = true;
+        }
     }
     private static void advance(long now) {
         if (lastTick == 0) { lastTick = now; return; }
@@ -239,7 +253,7 @@ public final class OriGramFrostEngine {
         float downX, downY, x, y; boolean blocked, solid, moved;
     }
     static boolean solidAt(View host, float screenX, float screenY) {
-        if (!enabled() || ice == null || owner == null || owner.get() != host) return false;
+        if (!enabled() || ice == null) return false;
         return value((screenX - originX) * columns / width, (screenY - originY) * rows / height) >= SOLID;
     }
 
