@@ -143,9 +143,10 @@ public final class OriGramSnowEngine {
 
     private static void onFallFrame(long frameTimeNanos) {
         fallFramePosted = false;
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused) {
             fallHosts.clear();
             OriGramFloodEngine.pause();
+            OriGramStormEngine.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
             return;
@@ -171,7 +172,7 @@ public final class OriGramSnowEngine {
             if (host == null || !host.isAttachedToWindow() || !host.isShown()
                     || host.getWindowVisibility() != View.VISIBLE || now - entry.getValue() > 500) {
                 it.remove();
-            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || capChanged || now - entry.getValue() >= 250L)) {
+            } else if (due && (fallEnabled() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || capChanged || now - entry.getValue() >= 250L)) {
                 host.invalidate();
             }
         }
@@ -180,6 +181,7 @@ public final class OriGramSnowEngine {
             Choreographer.getInstance().postFrameCallback(FALL_FRAME);
         } else {
             OriGramFloodEngine.pause();
+            OriGramStormEngine.pause();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
         }
@@ -676,7 +678,7 @@ public final class OriGramSnowEngine {
 
     public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
         watch(host);
-        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled()) || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
+        if ((!fallEnabled() && !OriGramFloodEngine.enabled() && !shakeCapsEnabled() && !OriGramStormEngine.enabled()) || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
                 || !host.isShown() || host.getWindowVisibility() != View.VISIBLE || bottom <= top) {
             fallHosts.remove(host);
             OriGramFloodEngine.pause();
@@ -692,6 +694,7 @@ public final class OriGramSnowEngine {
             canvas.restoreToCount(save);
         }
         OriGramFloodEngine.draw(canvas, host, top, bottom);
+        OriGramStormEngine.draw(canvas, host, top, bottom);
     }
 
     public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,

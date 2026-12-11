@@ -1,5 +1,14 @@
 {
   "en": {
+    "weather_storm": "Thunderstorm",
+    "storm_bolts": "Visible lightning",
+    "storm_ambient": "Overcast atmosphere",
+    "storm_frequency": "Lightning frequency",
+    "storm_brightness": "Flash brightness",
+    "storm_rare": "Rare",
+    "storm_normal": "Normal",
+    "storm_frequent": "Frequent",
+    "storm_warning": "Contains light flashes. Disable if you are sensitive to flashing lights.",
     "flood_intensity": "Rain intensity",
     "snow_shake_caps": "Shake off accumulated snow",
     "snow_title": "New Year mood",
@@ -76,6 +85,15 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "weather_storm": "Гроза",
+    "storm_bolts": "Видимые молнии",
+    "storm_ambient": "Пасмурная атмосфера",
+    "storm_frequency": "Частота молний",
+    "storm_brightness": "Яркость вспышек",
+    "storm_rare": "Редко",
+    "storm_normal": "Обычно",
+    "storm_frequent": "Часто",
+    "storm_warning": "Эффект содержит световые вспышки. Отключите его при чувствительности к ним.",
     "flood_intensity": "Интенсивность дождя",
     "snow_shake_caps": "Стряхивать снег",
     "snow_title": "Новогоднее настроение",

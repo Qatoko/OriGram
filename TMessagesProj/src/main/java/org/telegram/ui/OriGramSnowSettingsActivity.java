@@ -31,6 +31,7 @@ import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramFloodEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramSnowEngine;
+import org.telegram.ui.Components.OriGramStormEngine;
 import org.telegram.ui.Components.RecyclerListView;
 
 /** Weather shortcuts in Fun; each effect has its own ordinary modal sheet. */
@@ -90,10 +91,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 group.addView(row, new LinearLayout.LayoutParams(-1, dp(82)));
                 LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -1, 1f);
                 left.rightMargin = dp(3);
-                row.addView(weatherButton(context, false), left);
+                row.addView(weatherButton(context, 0), left);
+                LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(0, -1, 1f);
+                middle.leftMargin = dp(3);
+                middle.rightMargin = dp(3);
+                row.addView(weatherButton(context, 1), middle);
                 LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1f);
                 right.leftMargin = dp(3);
-                row.addView(weatherButton(context, true), right);
+                row.addView(weatherButton(context, 2), right);
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -112,7 +117,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return view;
     }
 
-    private View weatherButton(Context context, boolean rain) {
+    private View weatherButton(Context context, int kind) {
+        final boolean rain = kind == 1;
+        final boolean storm = kind == 2;
+        final String label = text(storm ? "weather_storm" : rain ? "weather_rain" : "weather_snow");
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
@@ -129,7 +137,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 android.content.res.ColorStateList.valueOf(Theme.multAlpha(ink, .14f)), fill, mask));
         button.setClickable(true);
         button.setFocusable(true);
-        button.setContentDescription(text(rain ? "weather_rain" : "weather_snow"));
+        button.setContentDescription(label);
         View icon = new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path path = new Path();
@@ -142,7 +150,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 path.rewind();
-                if (rain) {
+                if (storm) {
+                    path.moveTo(5, 15); path.cubicTo(0, 15, 1, 7, 6, 8);
+                    path.cubicTo(7, 1, 17, 1, 18, 8);
+                    path.cubicTo(24, 7, 25, 15, 19, 15);
+                    canvas.drawPath(path, paint);
+                    path.rewind();
+                    path.moveTo(13, 12); path.lineTo(9, 18);
+                    path.lineTo(14, 18); path.lineTo(11, 23);
+                    canvas.drawPath(path, paint);
+                } else if (rain) {
                     path.moveTo(5, 15); path.cubicTo(0, 15, 1, 7, 6, 8);
                     path.cubicTo(7, 1, 17, 1, 18, 8);
                     path.cubicTo(24, 7, 25, 15, 19, 15);
@@ -165,13 +182,60 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         };
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         button.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView name = centered(context, text(rain ? "weather_rain" : "weather_snow"), 15, true, Theme.key_windowBackgroundWhiteBlackText);
+        TextView name = centered(context, label, 15, true, Theme.key_windowBackgroundWhiteBlackText);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(5);
         button.addView(name, lp);
-        button.setOnClickListener(v -> showWeatherSheet(rain));
+        button.setOnClickListener(v -> { if (storm) showStormSheet(); else showWeatherSheet(rain); });
         return button;
+    }
+
+    private void showStormSheet() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(16));
+        panel.addView(centered(context, text("weather_storm"), 20, true, Theme.key_dialogTextBlack),
+                new LinearLayout.LayoutParams(-1, dp(44)));
+        TextView warning = centered(context, text("storm_warning"), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
+        warning.setPadding(dp(8), dp(4), dp(8), dp(10));
+        panel.addView(warning, new LinearLayout.LayoutParams(-1, -2));
+        String[] keys = {"weather_storm", "storm_bolts", "storm_ambient"};
+        for (int i = 0; i < keys.length; i++) {
+            final int option = i;
+            OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(keys[i]));
+            button.setChecked(OriGramStormEngine.getOption(option));
+            button.setOnClickListener(v -> {
+                boolean checked = !OriGramStormEngine.getOption(option);
+                OriGramStormEngine.setOption(option, checked);
+                button.setChecked(checked);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(6);
+            panel.addView(button, lp);
+        }
+        OriGramCapsuleSlider frequency = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_frequency"),
+                v -> text(v == 0 ? "storm_rare" : v == 1 ? "storm_normal" : "storm_frequent"),
+                OriGramStormEngine::setFrequency, true, true);
+        frequency.setState(0, 2, OriGramStormEngine.getFrequency());
+        OriGramCapsuleSlider brightness = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_brightness"),
+                v -> (v * 10) + "%", v -> OriGramStormEngine.setBrightness(v * 10), true, true);
+        brightness.setState(0, 10, OriGramStormEngine.getBrightness() / 10);
+        for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{frequency, brightness}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            panel.addView(slider, lp);
+        }
+        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+        builder.setCustomView(scroll);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        showDialog(sheet);
     }
 
     private void showWeatherSheet(boolean rain) {
