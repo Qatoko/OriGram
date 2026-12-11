@@ -37,7 +37,7 @@ public final class OriGramLeafEngine {
         {0xff477d3c,0xff72a64a,0xff4b9959,0xff93ad45,0xff619044}
     };
     private static long lastTick;
-    private static float elapsed, tiltX, tiltY = 1f, impulseX, impulseY, gust, gustTime, nextGust = 6f;
+    private static float elapsed, tiltX, tiltY = 1f, impulseX, impulseY;
     private static float spawnCredit;
     private static final float[] water = new float[6];
     private OriGramLeafEngine() {}
@@ -127,10 +127,8 @@ public final class OriGramLeafEngine {
         if(lastTick==0){lastTick=now;return;}
         if(now==lastTick)return;
         float dt=Math.min(.05f,Math.max(0,now-lastTick)/1000f);lastTick=now;elapsed+=dt;
-        if(elapsed>=nextGust){gust=(random.nextBoolean()?1:-1)*(.5f+random.nextFloat()*.5f);gustTime=2.3f;nextGust=elapsed+7+random.nextFloat()*9;}
-        gustTime=Math.max(0,gustTime-dt);
-        float wind=values[1]/100f, breeze=(float)Math.sin(elapsed*.37f)*dp(52)*wind+gust*gustTime*dp(38)*wind;
-        breeze += (float)Math.sin(elapsed*.9f)*dp(72)*OriGramStormEngine.leafWind(now)*wind;
+        // No synthetic wind: lateral drift follows the device's gravity vector.
+        float breeze=tiltX*dp(75);
         int target=values[0]==0?0:4+values[0]*52/100;
         if(target==0){count=0;spawnCredit=0;return;}
         int flying=0;for(int i=0;i<count;i++)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen)flying++;
@@ -145,9 +143,12 @@ public final class OriGramLeafEngine {
                 l.frozen=false;
             }
             boolean wet = waterVisible && OriGramFloodEngine.leafSurface(host, l.x+offsetX, l.y+offsetY, water);
-            if(l.floating && !wet){remove(i);continue;}
+            if(l.floating && !wet){
+                // A different drawing host may temporarily have no water geometry.
+                if(waterVisible && OriGramFloodEngine.getWaterPercent()>0)continue;
+                l.floating=false;l.floatAge=0;l.rest=false;
+            }
             if(wet && (l.floating || water[0]>=-radius*.18f)){
-                if(water[4]>0f){remove(i);continue;} // the free surface is offscreen at 100%
                 if(!l.floating){l.floating=true;l.floatAge=0;l.rest=false;}
                 l.floatAge+=dt;
                 if(solid){l.frozen=true;l.vx=l.vy=0;continue;}
@@ -168,31 +169,29 @@ public final class OriGramLeafEngine {
                 float desired=surfaceAngle+(float)Math.sin(elapsed*1.7f+l.phase)*18f;
                 float delta=(desired-l.angle)%360f;if(delta>180f)delta-=360f;if(delta<-180f)delta+=360f;
                 l.angle+=delta*Math.min(1f,dt*4f);
-                float lx=l.x+offsetX,ly=l.y+offsetY;
-                if(lx < -radius || lx > host.getWidth()+radius || ly < -radius || ly > host.getHeight()+radius || l.floatAge>35f){remove(i);continue;}
-                // Leave room for newly falling leaves at maximum intensity.
-                if(count>=MAX && l.floatAge>12f){remove(i);}
+                // The simulation is shared in screen space, not in the current panel's bounds.
+                if(l.x < -radius*2 || l.x > width+radius*2 || l.y < -radius*2 || l.y > height+radius*2 || l.floatAge>=35f){remove(i);continue;}
                 continue;
             }
             if(l.rest){
                 l.restAge+=dt;
                 if(l.restAge>20||!options[1]){remove(i);continue;}
-                if(gustTime>1.8f&&wind>.2f&&random.nextFloat()<dt*1.3f){l.rest=false;l.vy=-dp(65);l.vx=breeze*2;}
-                else {l.x+=tiltX*dp(22)*dt;l.y=height-radius*.38f;if(l.x<-radius||l.x>width+radius)remove(i);continue;}
+                l.x+=tiltX*dp(22)*dt;l.y=height-radius*.38f;
+                if(l.x<-radius*2||l.x>width+radius*2)remove(i);
+                continue;
             }
             float sway=(float)Math.sin(elapsed*(1.4f+l.depth)+l.phase)*dp(24)*l.depth;
-            float targetX=breeze+sway+tiltX*dp(35)+impulseX;
+            float targetX=breeze+sway+impulseX;
             float targetY=dp((32+28*l.depth)*(l.type==4?.64f:1f))*Math.max(.35f,tiltY)+impulseY;
             l.vx+=(targetX-l.vx)*Math.min(1,dt*1.8f);l.vy+=(targetY-l.vy)*Math.min(1,dt*2);
             l.x+=l.vx*dt;l.y+=l.vy*dt;l.angle+=l.spin*dt;
-            if(l.y>=height-radius*.38f&&l.vy>0){
-                if(options[1]){l.rest=true;l.restAge=0;l.y=height-radius*.38f;l.vy=0;if(l.type==4)l.angle=(random.nextBoolean()?90:270)+(random.nextFloat()-.5f)*70;}
-                else{remove(i);continue;}
+            if(options[1]&&l.y>=height-radius*.38f&&l.vy>0){
+                l.rest=true;l.restAge=0;l.y=height-radius*.38f;l.vy=0;if(l.type==4)l.angle=(random.nextBoolean()?90:270)+(random.nextFloat()-.5f)*70;
             }
-            if(l.x<-radius*2||l.x>width+radius*2||l.y<-dp(140)||l.age>55)remove(i);
+            if(l.x<-radius*2||l.x>width+radius*2||l.y<-dp(140)||l.y>height+radius*2)remove(i);
         }
         impulseX*=Math.max(0,1-dt*4);impulseY*=Math.max(0,1-dt*4);
-        if(flying>target+3){for(int i=count-1;i>=0&&flying>target;i--)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen){remove(i);flying--;}}
+        // A lower density limits future spawns; already visible leaves finish their flight.
     }
     private static void initShapes(){
         if(shapes[0]!=null)return;
@@ -238,8 +237,9 @@ public final class OriGramLeafEngine {
             Leaf l=leaves[i];float scale=l.size*(.55f+values[2]/100f);
             float flip=l.floating||l.frozen?.85f:l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
-            if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);canvas.drawPath(veins[l.type],paint);}
+            int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):l.floating?Math.min(235,Math.max(0,(int)((35-l.floatAge)*115))):235;
+            paint.setStyle(Paint.Style.FILL);paint.setColor(l.color);paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
+            if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);
         }
         canvas.restoreToCount(save);
