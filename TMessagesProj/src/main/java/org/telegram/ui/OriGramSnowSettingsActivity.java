@@ -188,60 +188,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
+        final int[] icons = {R.drawable.origram_weather_lucide_snowflake, R.drawable.origram_weather_lucide_cloud_rain, R.drawable.origram_weather_lucide_cloud_lightning, R.drawable.origram_weather_lucide_box, R.drawable.origram_weather_lucide_leaf, R.drawable.origram_weather_lucide_cloud_fog};
         View icon = new View(context) {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Path path = new Path();
+            private final android.graphics.drawable.Drawable drawable = context.getDrawable(icons[kind]).mutate();
             @Override protected void onDraw(Canvas canvas) {
-                int save = canvas.save();
-                canvas.scale(getWidth() / 24f, getHeight() / 24f);
-                paint.setColor(((TextView) button.getChildAt(1)).getCurrentTextColor());
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.7f);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setStrokeJoin(Paint.Join.ROUND);
-                path.rewind();
-                if (fog) {
-                    canvas.drawLine(4, 6, 18, 6, paint);
-                    canvas.drawLine(7, 10, 22, 10, paint);
-                    canvas.drawLine(2, 14, 17, 14, paint);
-                    canvas.drawLine(6, 18, 21, 18, paint);
-                } else if (leaves) {
-                    path.moveTo(4, 20); path.cubicTo(5, 6, 12, 3, 21, 3);
-                    path.cubicTo(21, 14, 15, 21, 7, 17); path.moveTo(3, 22); path.lineTo(15, 10);
-                    canvas.drawPath(path, paint);
-                } else if (frost) {
-                    path.moveTo(12, 2); path.lineTo(22, 8); path.lineTo(22, 16); path.lineTo(12, 22); path.lineTo(2, 16); path.lineTo(2, 8); path.close();
-                    path.moveTo(12, 2); path.lineTo(10, 10); path.lineTo(15, 14); path.lineTo(12, 22);
-                    path.moveTo(10, 10); path.lineTo(2, 8); path.moveTo(15, 14); path.lineTo(22, 8);
-                    canvas.drawPath(path, paint);
-                } else if (storm) {
-                    path.moveTo(5, 15); path.cubicTo(0, 15, 1, 7, 6, 8);
-                    path.cubicTo(7, 1, 17, 1, 18, 8);
-                    path.cubicTo(24, 7, 25, 15, 19, 15);
-                    canvas.drawPath(path, paint);
-                    path.rewind();
-                    path.moveTo(13, 12); path.lineTo(9, 18);
-                    path.lineTo(14, 18); path.lineTo(11, 23);
-                    canvas.drawPath(path, paint);
-                } else if (rain) {
-                    path.moveTo(5, 15); path.cubicTo(0, 15, 1, 7, 6, 8);
-                    path.cubicTo(7, 1, 17, 1, 18, 8);
-                    path.cubicTo(24, 7, 25, 15, 19, 15);
-                    canvas.drawPath(path, paint);
-                    canvas.drawLine(8, 17, 7, 20, paint);
-                    canvas.drawLine(13, 17, 12, 21, paint);
-                    canvas.drawLine(18, 17, 17, 20, paint);
-                } else {
-                    for (int i = 0; i < 6; i++) {
-                        canvas.save();
-                        canvas.rotate(i * 60, 12, 12);
-                        canvas.drawLine(12, 12, 12, 2, paint);
-                        canvas.drawLine(12, 6, 9, 3, paint);
-                        canvas.drawLine(12, 6, 15, 3, paint);
-                        canvas.restore();
-                    }
-                }
-                canvas.restoreToCount(save);
+                drawable.setBounds(0, 0, getWidth(), getHeight());
+                drawable.setTint(((TextView) button.getChildAt(1)).getCurrentTextColor());
+                drawable.draw(canvas);
             }
         };
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -400,30 +353,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             title.setEllipsize(TextUtils.TruncateAt.END);
             header.addView(title, titleParams);
             commonButton = new View(context) {
-                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final Path gear = new Path();
+                private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_settings_old).mutate();
                 @Override protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
-                    canvas.save();
-                    canvas.translate(getWidth() / 2f, getHeight() / 2f);
-                    canvas.scale(dp(24) / 24f, dp(24) / 24f);
-                    paint.setColor(getThemedColor(isSelected() ? Theme.key_featuredStickers_buttonText
-                            : Theme.key_windowBackgroundWhiteBlackText));
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(1.7f);
-                    paint.setStrokeJoin(Paint.Join.ROUND);
-                    paint.setStrokeCap(Paint.Cap.ROUND);
-                    gear.rewind();
-                    for (int i = 0; i < 32; i++) {
-                        double angle = i * Math.PI / 16;
-                        float radius = i % 4 == 1 || i % 4 == 2 ? 10f : 7.7f;
-                        float x = radius * (float) Math.cos(angle), y = radius * (float) Math.sin(angle);
-                        if (i == 0) gear.moveTo(x, y); else gear.lineTo(x, y);
-                    }
-                    gear.close();
-                    canvas.drawPath(gear, paint);
-                    canvas.drawCircle(0, 0, 3.2f, paint);
-                    canvas.restore();
+                    int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
+                    drawable.setBounds(left, top, left + size, top + size);
+                    drawable.setTint(getThemedColor(isSelected() ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
+                    drawable.draw(canvas);
                 }
             };
             commonButton.setContentDescription(text("effects_common"));
@@ -433,14 +369,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
             header.addView(commonButton, commonParams);
             resetButton = new View(context) {
-                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_reset).mutate();
                 @Override protected void onDraw(Canvas canvas) {
-                    canvas.save(); canvas.translate(getWidth()/2f, getHeight()/2f); canvas.scale(dp(24)/24f, dp(24)/24f);
-                    paint.setColor(getThemedColor(resetMode ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
-                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
-                    canvas.drawArc(-8,-8,8,8,220,300,false,paint);
-                    canvas.drawLine(-8,-8,-8,-2,paint); canvas.drawLine(-8,-2,-2,-2,paint);
-                    canvas.restore();
+                    super.onDraw(canvas);
+                    int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
+                    drawable.setBounds(left, top, left + size, top + size);
+                    drawable.setTint(getThemedColor(resetMode ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
+                    drawable.draw(canvas);
                 }
             };
             resetButton.setContentDescription(text("effects_reset"));
