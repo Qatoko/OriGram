@@ -268,8 +268,10 @@ public final class OriGramFogEngine {
                 float c = sample(px * 1.5f + driftX * .65f - offsetX, py * 1.1f - driftY * .6f - offsetY + 31f);
                 float cloud = smooth(clamp((a * .42f + b * .37f + c * .21f - .16f) * 1.6f, 0f, 1f));
                 int i = y * w + x;
-                float opacity = density * (0.10f + .72f * cloud + bank * a) * (1f - cleared[i]);
-                pixels[i] = (Math.round(255f * clamp(opacity, 0f, .94f)) << 24) | tint;
+                float lit = OriGramStormEngine.lightAt((x+.5f)*screenW/w, (y+.5f)*screenH/h);
+                float opacity = density * (0.10f + .72f * cloud + bank * a) * (1f - cleared[i]) * (1f+lit*.85f);
+                int color = OriGramStormEngine.litColor(tint, lit*.9f);
+                pixels[i] = (Math.round(255f * clamp(opacity, 0f, .94f)) << 24) | (color & 0x00ffffff);
             }
         }
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h);

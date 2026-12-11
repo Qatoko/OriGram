@@ -24,10 +24,14 @@ public final class OriGramStormEngine {
     private static final float[] xs = new float[19], ys = new float[19];
     private static final float[][] bx = new float[5][6], by = new float[5][6];
     private static final int[] branchSize = new int[5];
-    private static int points, branches, gradientW, gradientH;
+    private static int points, branches, gradientW, gradientH, gradientX, gradientY;
     private static RadialGradient illumination;
     private static final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static float lightX, lightY;
+    private static float currentLight, lightRadius, sourceScreenX, sourceScreenY, sourceEndX, sourceEndY;
+    private static final int[] strikeLocation = new int[2];
+    private static final int[] drawLocation = new int[2];
+    private static final android.graphics.Point screen = new android.graphics.Point();
     private static boolean loaded, visibleBolt;
     private static int frequency = 1, brightness = 40;
     private static long nextStrike, strikeStart, lastDraw;
@@ -111,6 +115,7 @@ public final class OriGramStormEngine {
     static void pause() {
         nextStrike = strikeStart = lastDraw = cycleStart = 0L;
         illumination = null;
+        currentLight = 0f;
         OriGramWeatherAudio.cancelThunder();
         OriGramWeatherHaptics.cancelThunder();
     }
@@ -172,32 +177,57 @@ public final class OriGramStormEngine {
         }
         lightX = visibleBolt ? xs[points / 2] : xs[0];
         lightY = visibleBolt ? clamp(ys[points / 2], 0f, 1f) : .08f;
+        host.getLocationOnScreen(strikeLocation);
+        OriGramSnowEngine.weatherScreenSize(host, screen);
+        sourceScreenX = strikeLocation[0] + lightX * host.getWidth();
+        sourceScreenY = strikeLocation[1] + lightY * host.getHeight();
+        sourceEndX = strikeLocation[0] + xs[points - 1] * host.getWidth();
+        sourceEndY = strikeLocation[1] + ys[points - 1] * host.getHeight();
+        lightRadius = Math.max(1f, Math.max(screen.x, screen.y) * (visibleBolt ? .48f : .75f));
         illumination = null;
         OriGramWeatherAudio.thunder(visibleBolt, xs[points - 1], strength);
     }
 
+    static float flash() { return enabled() ? currentLight : 0f; }
+
+    static float lightAt(float screenX, float screenY) {
+        if (currentLight <= .001f || !enabled()) return 0f;
+        float dx = screenX - sourceScreenX, dy = screenY - sourceScreenY;
+        float falloff = Math.max(0f, 1f - (dx*dx + dy*dy) / (lightRadius*lightRadius));
+        if (visibleBolt && options[1]) {
+            float ex = screenX - sourceEndX, ey = screenY - sourceEndY;
+            float end = Math.max(0f, 1f - (ex*ex + ey*ey)/(lightRadius*lightRadius*.62f));
+            falloff = Math.max(falloff, end*.78f);
+        }
+        return currentLight * (.12f + .88f * falloff * falloff);
+    }
+
+    static int litColor(int color, float light) {
+        float t = clamp(light, 0f, 1f);
+        int r = Math.round(((color >> 16) & 255) * (1f-t) + 225f*t);
+        int g = Math.round(((color >> 8) & 255) * (1f-t) + 242f*t);
+        int b = Math.round((color & 255) * (1f-t) + 255f*t);
+        return (color & 0xff000000) | (r<<16) | (g<<8) | b;
+    }
+
     private static void drawLighting(Canvas canvas, View host, float top, float bottom, float light) {
         int w = host.getWidth(), h = host.getHeight();
-        if (illumination == null || gradientW != w || gradientH != h) {
-            gradientW = w; gradientH = h;
-            illumination = new RadialGradient(lightX * w, lightY * h, Math.max(w, h) * .82f,
+        host.getLocationOnScreen(drawLocation);
+        if (illumination == null || gradientW != w || gradientH != h || gradientX != drawLocation[0] || gradientY != drawLocation[1]) {
+            gradientW = w; gradientH = h; gradientX = drawLocation[0]; gradientY = drawLocation[1];
+            illumination = new RadialGradient(sourceScreenX-gradientX, sourceScreenY-gradientY, lightRadius * 1.4f,
                     new int[]{0xffd9ecff, 0x997bb6ff, 0x003e75bd},
                     new float[]{0f, .40f, 1f}, Shader.TileMode.CLAMP);
         }
-        paint.setColor(0xffadcfff);
-        paint.setAlpha(Math.round(23f * light));
-        canvas.drawRect(0, top, w, bottom, paint);
         lightPaint.setShader(illumination);
-        lightPaint.setAlpha(Math.round(38f * light));
-        canvas.drawRect(0, top, w, bottom, lightPaint);
-        // Additional glint confined to the actual gravity-aligned water mask.
-        lightPaint.setAlpha(Math.round(58f * light));
+        // No white screen overlay: only the liquid receives this reflection.
+        lightPaint.setAlpha(Math.round(140f * light));
         OriGramFloodEngine.drawStormReflection(canvas, host, lightPaint);
         lightPaint.setShader(null);
     }
 
-    static void draw(Canvas canvas, View host, float top, float bottom) {
-        if (!enabled() || bottom <= top || host.getWidth() <= 0 || host.getHeight() <= 0) return;
+    static void prepare(View host, float top, float bottom) {
+        if (!enabled() || bottom <= top || host.getWidth() <= 0 || host.getHeight() <= 0) { currentLight = 0f; return; }
         long now = SystemClock.uptimeMillis();
         if (lastDraw == 0L || now - lastDraw > 1000L) {
             strikeStart = 0L;
@@ -207,23 +237,34 @@ public final class OriGramStormEngine {
         OriGramWeatherAudio.warmThunder();
         float intensity = stormIntensity(now);
         if (brightness > 0 && now >= nextStrike) startStrike(now, host, top, bottom);
+        long age = now - strikeStart;
+        currentLight = brightness > 0 && strikeStart != 0L && age >= 0L && age < DURATION
+                ? (float)Math.pow(Math.sin(Math.PI * age / DURATION), 2) * strength * brightness / 100f : 0f;
+    }
+
+    static void drawBackground(Canvas canvas, View host, float top, float bottom) {
+        if (!enabled() || !options[2]) return;
+        float intensity = stormIntensity(SystemClock.uptimeMillis());
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
         paint.setStyle(Paint.Style.FILL);
-        if (options[2]) {
+        {
             paint.setColor(0xff071932);
-            paint.setAlpha(frequency == DYNAMIC ? Math.round(5f + 32f * intensity) : 22);
+            paint.setAlpha(Math.min(96, (frequency == DYNAMIC ? Math.round(5f + 32f * intensity) : 22) + Math.round(52f * currentLight)));
             canvas.drawRect(0, top, host.getWidth(), bottom, paint);
         }
-        long age = now - strikeStart;
-        if (brightness > 0 && strikeStart != 0L && age >= 0L && age < DURATION) {
-            // A single smooth rise/fade, not a strobe or repeated full-white flash.
-            float t = age / (float) DURATION;
-            float pulse = (float) Math.pow(Math.sin(Math.PI * t), 2);
-            float light = pulse * strength * brightness / 100f;
-            drawLighting(canvas, host, top, bottom, light);
-            if (options[1] && visibleBolt) drawBolt(canvas, host.getWidth(), host.getHeight(), light);
-        }
+        canvas.restoreToCount(save);
+    }
+
+    static void drawReflection(Canvas canvas, View host, float top, float bottom) {
+        if (flash() > .001f) drawLighting(canvas, host, top, bottom, currentLight);
+    }
+
+    static void draw(Canvas canvas, View host, float top, float bottom) {
+        if (flash() <= .001f || !options[1] || !visibleBolt) return;
+        int save = canvas.save();
+        canvas.clipRect(0, top, host.getWidth(), bottom);
+        drawBolt(canvas, host.getWidth(), host.getHeight(), currentLight);
         canvas.restoreToCount(save);
     }
 

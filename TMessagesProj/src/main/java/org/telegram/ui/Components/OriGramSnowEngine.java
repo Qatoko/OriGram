@@ -723,11 +723,12 @@ public final class OriGramSnowEngine {
         }
         final float opacity = Math.min(1f, alpha) * capCover * localCover;
         if (opacity > .002f) {
-            paint.setColor(baseColor);
-            paint.setAlpha(Math.round(baseAlpha * opacity));
+            float flash = OriGramStormEngine.flash();
+            paint.setColor(OriGramStormEngine.litColor(baseColor, flash*.55f));
+            paint.setAlpha(Math.round(Math.min(255f, baseAlpha * (1f+flash*.35f)) * opacity));
             canvas.drawPath(base, paint);
-            paint.setColor(snowColor);
-            paint.setAlpha(Math.round(snowAlpha * opacity));
+            paint.setColor(OriGramStormEngine.litColor(snowColor, flash*.75f));
+            paint.setAlpha(Math.round(Math.min(255f, snowAlpha * (1f+flash*.45f)) * opacity));
             canvas.drawPath(snow, paint);
         }
         final float localAge = local.shedAt < 0L ? 10f : Math.max(0L, now - local.shedAt) / 1000f;
@@ -1109,6 +1110,15 @@ public final class OriGramSnowEngine {
         return false;
     }
 
+    private static void drawStormBackground(Canvas canvas, View host, float top, float bottom, boolean advance) {
+        if (!OriGramStormEngine.enabled()) return;
+        if (advance) OriGramStormEngine.prepare(host, top, bottom);
+        int save = canvas.save();
+        clipContent(canvas, host, STORM);
+        OriGramStormEngine.drawBackground(canvas, host, top, bottom);
+        canvas.restoreToCount(save);
+    }
+
     private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom) {
         drawOtherWeather(canvas, host, top, bottom, null, 0, 0);
     }
@@ -1118,16 +1128,18 @@ public final class OriGramSnowEngine {
         int save = canvas.save();
         clipContent(canvas,host,RAIN);
         OriGramFloodEngine.draw(canvas,host,top,bottom);
+        clipContent(canvas,host,STORM);
+        OriGramStormEngine.drawReflection(canvas,host,top,bottom);
         canvas.restoreToCount(save);
         drawLeafLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding, true);
         drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
         save = canvas.save();
-        clipContent(canvas,host,STORM);
-        OriGramStormEngine.draw(canvas,host,top,bottom);
-        canvas.restoreToCount(save);
-        save = canvas.save();
         clipContent(canvas,host,FROST);
         OriGramFrostEngine.draw(canvas,host,top,bottom);
+        canvas.restoreToCount(save);
+        save = canvas.save();
+        clipContent(canvas,host,STORM);
+        OriGramStormEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
     }
 
@@ -1148,6 +1160,7 @@ public final class OriGramSnowEngine {
             return;
         }
         registerFallHost(host);
+        drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
         if (fallEnabled()) drawSnowLayer(canvas, host, background, top, bottom, true);
         if (topWeatherSheet() == null) {
             drawOtherWeather(canvas, host, top, bottom);
@@ -1180,6 +1193,7 @@ public final class OriGramSnowEngine {
             return;
         }
         registerFallHost(host);
+        drawStormBackground(canvas, host, 0, host.getHeight(), true);
         drawOtherWeather(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
     }
 
@@ -1192,6 +1206,7 @@ public final class OriGramSnowEngine {
             return;
         }
         registerFallHost(host);
+        drawStormBackground(canvas, host, 0, host.getHeight(), true);
         if (fallEnabled()) drawSnowLayer(canvas, host, 0xff000000, 0, host.getHeight(), false);
         drawOtherWeather(canvas, host, 0, host.getHeight());
     }
@@ -1231,6 +1246,8 @@ public final class OriGramSnowEngine {
         drawFall(canvas, width, height, top, background, null);
     }
 
+    private static final int[] snowLightLocation = new int[2];
+
     private void drawFall(Canvas canvas, int width, int height, float top, int background, View weatherHost) {
         if (width <= 0 || height <= top) return;
         if (x == null) {
@@ -1269,6 +1286,8 @@ public final class OriGramSnowEngine {
         final int limit = intensity == 0 ? 30 : intensity == 2 ? 90 : 54;
         final int count = Math.min(limit, Math.max(8, (int) (width * heightRange / (dp(1) * dp(1) * density))));
         final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(background | 0xff000000) > .65;
+        boolean flash = weatherHost != null && OriGramStormEngine.flash() > .001f;
+        if (flash) weatherHost.getLocationOnScreen(snowLightLocation);
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < count; i++) {
             // Small flakes catch more wind; the larger ones have more inertia.
@@ -1300,8 +1319,9 @@ public final class OriGramSnowEngine {
                 }
                 continue;
             }
-            paint.setColor(light ? 0xff8db0ca : 0xfff0f8ff);
-            paint.setAlpha(55 + i * 37 % 100);
+            float lit = flash ? OriGramStormEngine.lightAt(px + snowLightLocation[0], py + snowLightLocation[1]) : 0f;
+            paint.setColor(OriGramStormEngine.litColor(light ? 0xff8db0ca : 0xfff0f8ff, lit));
+            paint.setAlpha(Math.min(255, Math.round(55 + i * 37 % 100 + 125f * lit)));
             canvas.drawCircle(px, py, radius[i], paint);
         }
     }

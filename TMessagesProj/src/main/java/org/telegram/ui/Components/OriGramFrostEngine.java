@@ -32,7 +32,9 @@ public final class OriGramFrostEngine {
     private static final int[] location = new int[2];
     private static final android.graphics.Point screen = new android.graphics.Point();
     private static float[] ice, hold;
-    private static int[] pixels;
+    private static int[] pixels, litPixels;
+    private static long lastLighting;
+    private static boolean litBitmap;
     private static Bitmap fog;
     private static final RectF target = new RectF();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -124,7 +126,8 @@ public final class OriGramFrostEngine {
         rows = Math.max(24, Math.min(144, Math.round(columns * height / (float) width)));
         ice = new float[columns * rows];
         hold = new float[ice.length];
-        pixels = new int[ice.length];
+        pixels = new int[ice.length]; litPixels = new int[ice.length];
+        litBitmap = false; lastLighting = 0L;
         fog = Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888);
         if (oldIce == null) {
             reset();
@@ -174,6 +177,7 @@ public final class OriGramFrostEngine {
         }
         acousticCoverage = total / Math.max(1, ice.length);
         fog.setPixels(pixels, 0, columns, 0, 0, columns, rows);
+        litBitmap = false; lastLighting = 0L;
         for (int y = 1; y < rows - 1; y += 2) {
             for (int x = 1; x < columns - 1; x += 2) {
                 int i = y * columns + x;
@@ -205,6 +209,17 @@ public final class OriGramFrostEngine {
         long now = SystemClock.uptimeMillis();
         advance(now);
         if (dirty) rebuild();
+        float flash = OriGramStormEngine.flash();
+        if (flash > .001f && (lastLighting == 0L || now-lastLighting >= 32L)) {
+            for (int i=0;i<pixels.length;i++) {
+                float lit = OriGramStormEngine.lightAt((i%columns+.5f)*width/columns+originX, (i/columns+.5f)*height/rows+originY);
+                int alpha = Math.min(255, Math.round((pixels[i]>>>24)*(1f+.48f*lit)));
+                litPixels[i] = (alpha<<24) | (OriGramStormEngine.litColor(pixels[i], lit) & 0x00ffffff);
+            }
+            fog.setPixels(litPixels,0,columns,0,0,columns,rows); litBitmap=true; lastLighting=now;
+        } else if (flash <= .001f && litBitmap) {
+            fog.setPixels(pixels,0,columns,0,0,columns,rows); litBitmap=false; lastLighting=0L;
+        }
         host.getLocationOnScreen(location);
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
@@ -214,8 +229,8 @@ public final class OriGramFrostEngine {
         paint.setStyle(Paint.Style.FILL); paint.setColor(0xffffffff);
         canvas.drawBitmap(fog, null, target, paint);
         paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(.075f);
-        paint.setColor(0x6ce8f9ff); canvas.drawPath(crystals, paint);
-        paint.setStrokeWidth(.10f); paint.setColor(0xbde9faff); canvas.drawPath(hardCrystals, paint);
+        paint.setColor(OriGramStormEngine.litColor(0x6ce8f9ff, flash)); paint.setAlpha(Math.round(108f+90f*flash)); canvas.drawPath(crystals, paint);
+        paint.setStrokeWidth(.10f); paint.setColor(OriGramStormEngine.litColor(0xbde9faff, flash)); paint.setAlpha(Math.min(255,Math.round(189f+66f*flash))); canvas.drawPath(hardCrystals, paint);
         for (int i = cracks.size() - 1; i >= 0; i--) {
             Crack crack = cracks.get(i);
             float age = (now - crack.time) / 720f;

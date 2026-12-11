@@ -210,10 +210,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
     private void drawFrozen(Canvas canvas) {
         if (frozenCount == 0) return;
-        paint.setStyle(Paint.Style.FILL); paint.setColor(0xa6a3d8ef);
+        paint.setStyle(Paint.Style.FILL); paint.setColor(OriGramStormEngine.litColor(0xa6a3d8ef, OriGramStormEngine.flash()*.65f));
         canvas.drawPath(frozenMask, paint);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(AndroidUtilities.dpf2(.65f)); paint.setColor(0x9de8f8ff);
+        paint.setStrokeWidth(AndroidUtilities.dpf2(.65f)); paint.setColor(OriGramStormEngine.litColor(0x9de8f8ff, OriGramStormEngine.flash()*.85f));
         canvas.drawPath(frozenDetail, paint);
         paint.setStyle(Paint.Style.FILL);
     }
@@ -389,11 +389,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
         OriGramFloodEngine e = INSTANCE;
         if (!e.stormWaterReady(host)) return;
         int save = canvas.save();
-        if (e.level < 1f) {
-            canvas.translate(0f, e.lastTop);
-            canvas.clipPath(e.water);
-            canvas.translate(0f, -e.lastTop);
-        }
+        canvas.translate(0f, e.lastTop);
+        if (e.level < 1f) canvas.clipPath(e.water);
+        if (e.frozenCount > 0) canvas.clipPath(e.frozenMask, android.graphics.Region.Op.DIFFERENCE);
+        canvas.translate(0f, -e.lastTop);
         canvas.drawRect(0f, e.lastTop, e.lastW, e.lastTop + e.lastH, lightPaint);
         canvas.restoreToCount(save);
     }
@@ -816,7 +815,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
             paint.setColor(0xffcaefff); paint.setAlpha(Math.round(100f * fade));
             canvas.drawCircle(x, y, r * .86f, paint);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xfff2fbff); paint.setAlpha(Math.round(155f * fade));
+            float lit = OriGramStormEngine.lightAt(x + iceLocation[0], y + lastTop + iceLocation[1]);
+            paint.setColor(OriGramStormEngine.litColor(0xfff2fbff, lit)); paint.setAlpha(Math.round(Math.min(255f,155f+100f*lit) * fade));
             canvas.drawCircle(x - r * .34f, y - r * .38f, r * .20f, paint);
         }
     }
@@ -1050,6 +1050,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
             } else if (y > h + dropLength[i] || x < -AndroidUtilities.dp(30) || x > w + AndroidUtilities.dp(30)) {
                 resetDrop(i, w, h, false);
             } else {
+                float lit = OriGramStormEngine.lightAt(x + iceLocation[0], y + top + iceLocation[1]);
+                paint.setColor(OriGramStormEngine.litColor(0x889edaff, lit));
+                paint.setAlpha(Math.min(255, Math.round(136f + 110f*lit)));
                 canvas.drawLine(x, y, x - wind * dropLength[i] / dropSpeed[i], y - dropLength[i], paint);
             }
         }

@@ -358,7 +358,8 @@ public final class OriGramLeafEngine {
             int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):235;
             float fade=Math.min(1f,Math.min(Math.max(0f,(4f-l.bottomAge)/1.8f),Math.max(0f,(22f-l.sinkAge)/3f)));
             alpha = Math.round(alpha * values[3] / 100f * (1f-.47f*l.immersion) * fade);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(wetColor(l));paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
+            float lit=OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(OriGramStormEngine.litColor(wetColor(l),lit*.8f));paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);
         }
