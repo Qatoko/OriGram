@@ -260,6 +260,8 @@ public class MessageObject {
     public boolean resendAsIs;
     public String customReplyName;
     public boolean useCustomPhoto;
+    /** Optional local drawable for synthetic photo preview messages. */
+    public int customPreviewPhotoResId;
     public StringBuilder botButtonsLayout;
     public boolean isRestrictedMessage;
     public long loadedFileSize;

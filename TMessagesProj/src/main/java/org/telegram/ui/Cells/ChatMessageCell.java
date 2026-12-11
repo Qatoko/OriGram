@@ -9744,7 +9744,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         photoImage.setImage(null, null, ImageLocation.getForObject(currentPhotoObjectThumb, photoParentObject), currentPhotoFilterThumb, currentPhotoObjectThumbStripped, 0, null, currentMessageObject, cacheType);
                     } else if (messageObject.type == MessageObject.TYPE_PHOTO) {
                         if (messageObject.useCustomPhoto) {
-                            photoImage.setImageBitmap(getResources().getDrawable(R.drawable.theme_preview_image));
+                            photoImage.setImageBitmap(getResources().getDrawable(messageObject.customPreviewPhotoResId != 0
+                                    ? messageObject.customPreviewPhotoResId : R.drawable.theme_preview_image));
                         } else {
                             if (currentPhotoObject != null) {
                                 boolean photoExist = true;

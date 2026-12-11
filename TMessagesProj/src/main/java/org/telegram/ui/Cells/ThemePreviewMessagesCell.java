@@ -126,7 +126,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message1 = null;
         MessageObject message2 = null;
         if (type == TYPE_ORIGRAM_WEATHER) {
-            // Same native cells and bundled photo as Telegram's theme preview.
+            // Native chat cells with the dedicated bundled OriGram weather photo.
             // These are synthetic messages; never fetch or send anything.
             TLRPC.Message message = new TLRPC.TL_message();
             message.message = LocaleController.getString(R.string.OriGramPreviewQuestion);
@@ -159,8 +159,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.media.photo.date = date;
             TLRPC.TL_photoSize photoSize = new TLRPC.TL_photoSize();
             photoSize.size = 0;
-            photoSize.w = 500;
-            photoSize.h = 302;
+            photoSize.w = 320;
+            photoSize.h = 226;
             photoSize.type = "s";
             photoSize.location = new TLRPC.TL_fileLocationUnavailable();
             message.media.photo.sizes.add(photoSize);
@@ -170,6 +170,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.peer_id.user_id = 0;
             message1 = new MessageObject(currentAccount, message, true, false);
             message1.useCustomPhoto = true;
+            message1.customPreviewPhotoResId = R.drawable.origram_weather_preview;
             message1.eventId = 1;
             message1.resetLayout();
         } else if (type == TYPE_PEER_COLOR) {
