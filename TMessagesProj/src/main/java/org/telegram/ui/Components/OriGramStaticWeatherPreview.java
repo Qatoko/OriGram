@@ -33,25 +33,10 @@ public final class OriGramStaticWeatherPreview {
         if (!OriGramSnowEngine.overMessages(effect) && !messages.isEmpty()) c.clipPath(messages,android.graphics.Region.Op.DIFFERENCE);
         if (!OriGramSnowEngine.overMedia(effect) && !media.isEmpty()) c.clipPath(media,android.graphics.Region.Op.DIFFERENCE);
     }
-    private static void cap(Canvas c,float left,float right,float top) {
-        float width=right-left;
-        if(width<dp(8)) return;
-        color(0xffe6f4ff);
-        path.rewind(); path.moveTo(left,top); 
-        for(int i=1;i<=12;i++) {
-            float x=left+width*i/12f;
-            float y=top-dp(2f+3f*rand(i,7))*(float)Math.sin(Math.PI*i/12f);
-            path.lineTo(x,y);
-        }
-        path.lineTo(right,top+dp(1));path.lineTo(left,top+dp(1));path.close();c.drawPath(path,p);
-    }
-    /** Draw outside the rounded preview's clip, with the snow resting on its actual top edge. */
+    /** The header is the outer top of the combined preview card. */
     public static void drawCardCap(Canvas c, View card) {
         if (!OriGramSnowEngine.capsEnabled() || card.getWidth() <= 0) return;
-        int save = c.save();
-        c.translate(card.getX(), card.getY());
-        cap(c, dp(16), card.getWidth() - dp(16), 0f);
-        c.restoreToCount(save);
+        OriGramSnowEngine.drawFrozenSurfaceCap(c, card.getX(), card.getY(), card.getWidth(), card.getHeight(), dp(16));
     }
 
     public static void draw(Canvas c,View host,ThemePreviewMessagesCell chat) {
@@ -61,7 +46,7 @@ public final class OriGramStaticWeatherPreview {
             if(cell==null||cell.getMessageObject()==null)continue;
             float x=chat.getX()+cell.getX(), y=chat.getY()+cell.getY()+cell.getPaddingTop();
             if(OriGramSnowEngine.messagesEnabled()&&!cell.isPinnedTop()&&cell.getOriGramSnowTopEdge(edge)) {
-                cap(c,x+edge[0],x+edge[2],y+edge[1]);
+                OriGramSnowEngine.drawFrozenMessageCap(c, x+edge[0], y+edge[1], x+edge[2], edge[3], edge[4]);
             }
             if(cell.getMessageObject().type==org.telegram.messenger.MessageObject.TYPE_PHOTO) {
                 org.telegram.messenger.ImageReceiver im=cell.getPhotoImage();
@@ -112,6 +97,10 @@ public final class OriGramStaticWeatherPreview {
             color(0xffffffff);p.setShader(new LinearGradient(0,0,w,0,new int[]{0xbedcf0|(alpha<<24),0x0fbaddef,0xbedcf0|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
             for(int i=0;i<24;i++){float y=rand(i,13)*h,x=i%2==0?0:w,dx=(i%2==0?1:-1)*dp(6+rand(i,14)*22);line(c,x,y,x+dx,y+dp(4),.7f,0xbbe8f8ff);line(c,x+dx*.5f,y+dp(2),x+dx*.8f,y-dp(6),.5f,0x99e8f8ff);}
             }
+        }
+        if(OriGramStormEngine.enabled() && OriGramStormEngine.getOption(4)) {
+            OriGramStormScorch.drawMark(c, w*.38f, h*.86f, dp(54)*OriGramStormEngine.getScorchSize()/100f,
+                    .65f, OriGramStormEngine.getScorchStyle());
         }
         if(OriGramStormEngine.enabled()&&OriGramStormEngine.getBrightness()>0){
             color(0x29071932);c.drawRect(0,0,w,h,p);

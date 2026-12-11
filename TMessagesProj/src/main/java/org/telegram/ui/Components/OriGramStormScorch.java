@@ -14,9 +14,19 @@ final class OriGramStormScorch {
     private static final ArrayList<Mark> marks = new ArrayList<>();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final int[] hostOrigin = new int[2];
-    private static final RadialGradient soot = new RadialGradient(0f, 0f, 1f,
-            new int[]{0xff130f0d, 0xee241c18, 0xb3452c20, 0x665c3521, 0x005c3521},
-            new float[]{0f, .29f, .55f, .79f, 1f}, Shader.TileMode.CLAMP);
+    private static RadialGradient palette(int center, int mid, int outer, int edge) {
+        return new RadialGradient(0f, 0f, 1f,
+                new int[]{0xff000000 | center, 0xee000000 | mid, 0xb3000000 | outer,
+                        0x66000000 | edge, edge}, new float[]{0f,.29f,.55f,.79f,1f}, Shader.TileMode.CLAMP);
+    }
+    private static final RadialGradient[] soot = {
+            palette(0x141414,0x262626,0x45413c,0x625e56),
+            palette(0x130f0d,0x241c18,0x452c20,0x5c3521),
+            palette(0x101521,0x252b3b,0x394b65,0x637b99),
+            palette(0x55514f,0x77716b,0x9c9791,0xc0bcb5),
+            palette(0x070709,0x111016,0x27232c,0x514037)
+    };
+    private static final int[] specks = {0xff211f1e,0xff211914,0xff222b3d,0xff77716b,0xff100e13};
 
     private static final class Mark {
         final float x, y, strength, radius;
@@ -64,25 +74,30 @@ final class OriGramStormScorch {
         for (int i = 0; i < marks.size(); i++) {
             Mark m = marks.get(i);
             float x = m.x - hostOrigin[0], y = m.y - hostOrigin[1];
-            if (x + m.radius < 0 || x - m.radius > host.getWidth()
-                    || y + m.radius < top || y - m.radius > bottom) continue;
+            float radius = m.radius * OriGramStormEngine.getScorchSize() / 100f;
+            if (x + radius < 0 || x - radius > host.getWidth()
+                    || y + radius < top || y - radius > bottom) continue;
             float remaining = Math.max(0f, 1f - (now - m.at) / (float) life);
             float strength = m.strength * remaining;
+            drawMark(canvas, x, y, radius, strength, OriGramStormEngine.getScorchStyle());
+        }
+        canvas.restoreToCount(outer);
+    }
+
+    static void drawMark(Canvas canvas, float x, float y, float radius, float strength, int style) {
             int save = canvas.save();
             canvas.translate(x, y);
-            canvas.scale(m.radius, m.radius);
-            paint.setShader(soot);
+            canvas.scale(radius, radius);
+            paint.setShader(soot[style]);
             paint.setAlpha(Math.round(225f * strength));
             canvas.drawCircle(0f, 0f, 1f, paint);
             paint.setShader(null);
-            paint.setColor(0xff211914);
+            paint.setColor(specks[style]);
             for (int j = 0; j < 13; j++) {
                 float a = j * 2.399963f, d = .12f + (j % 5) * .155f;
                 paint.setAlpha(Math.round(115f * strength * (1f - d)));
                 canvas.drawCircle((float)Math.cos(a)*d, (float)Math.sin(a)*d, .025f+(j%3)*.016f, paint);
             }
             canvas.restoreToCount(save);
-        }
-        canvas.restoreToCount(outer);
     }
 }

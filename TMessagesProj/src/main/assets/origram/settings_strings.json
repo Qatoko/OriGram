@@ -168,7 +168,14 @@
     "snow_type_fireflies": "Fireflies",
     "snow_cap_growth": "Accumulation speed",
     "storm_burn_ui": "Scorch interface",
-    "storm_scorch_duration": "Scorch lifetime"
+    "storm_scorch_duration": "Scorch lifetime",
+    "storm_scorch_size": "Scorch size",
+    "storm_scorch_style": "Scorch shade",
+    "storm_scorch_classic": "Classic",
+    "storm_scorch_warm": "Warm",
+    "storm_scorch_cold": "Cold",
+    "storm_scorch_ash": "Ash",
+    "storm_scorch_oil": "Oily"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать без снегопада",
@@ -339,7 +346,14 @@
     "snow_type_fireflies": "Светлячки",
     "snow_cap_growth": "Скорость накопления",
     "storm_burn_ui": "Обугливание интерфейса",
-    "storm_scorch_duration": "Время заживления пятен"
+    "storm_scorch_duration": "Время заживления пятен",
+    "storm_scorch_size": "Размер пятен",
+    "storm_scorch_style": "Оттенок пятен",
+    "storm_scorch_classic": "Классический",
+    "storm_scorch_warm": "Тёплый",
+    "storm_scorch_cold": "Холодный",
+    "storm_scorch_ash": "Пепельный",
+    "storm_scorch_oil": "Масляный"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",

@@ -1703,6 +1703,35 @@ public final class OriGramSnowEngine {
         }
     }
 
+    private static Cap frozenSurface;
+    private static PostCap frozenMessage;
+    private static final Paint frozenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Static previews share the live contour geometry without registering interactive caps. */
+    public static void drawFrozenSurfaceCap(Canvas canvas, float x, float y, float w, float h, float radius) {
+        if (w <= 0 || h <= 0) return;
+        if (frozenSurface == null) frozenSurface = new Cap(0);
+        frozenSurface.update(w, h, radius);
+        drawFrozenCap(canvas, x, y, frozenSurface.base, frozenSurface.snow);
+    }
+
+    public static void drawFrozenMessageCap(Canvas canvas, float left, float top, float right, float lr, float rr) {
+        if (right <= left) return;
+        if (frozenMessage == null) frozenMessage = new PostCap(731L);
+        frozenMessage.update(right-left, lr, rr, false);
+        drawFrozenCap(canvas, left, top, frozenMessage.base, frozenMessage.snow);
+    }
+
+    private static void drawFrozenCap(Canvas canvas, float x, float y, Path base, Path snow) {
+        int save = canvas.save();
+        canvas.translate(x,y);
+        frozenPaint.setColor(0xffbfdaea);
+        canvas.drawPath(base, frozenPaint);
+        frozenPaint.setColor(0xfff5faff);
+        canvas.drawPath(snow, frozenPaint);
+        canvas.restoreToCount(save);
+    }
+
     private static final class Cap {
         final LocalCap local = new LocalCap();
         final Path base = new Path(), snow = new Path();

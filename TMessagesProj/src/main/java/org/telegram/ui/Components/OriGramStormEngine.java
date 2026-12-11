@@ -33,7 +33,7 @@ public final class OriGramStormEngine {
     private static final int[] drawLocation = new int[2];
     private static final android.graphics.Point screen = new android.graphics.Point();
     private static boolean loaded, visibleBolt;
-    private static int frequency = 1, brightness = 40, scorchDuration = 90;
+    private static int frequency = 1, brightness = 40, scorchDuration = 90, scorchSize = 100, scorchStyle = 0;
     private static long nextStrike, strikeStart, lastDraw;
     private static long cycleStart, cycleDuration;
     private static final int DYNAMIC = 3;
@@ -54,6 +54,8 @@ public final class OriGramStormEngine {
         frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 1)));
         brightness = Math.max(0, Math.min(100, p.getInt("brightness", 40)));
         scorchDuration = Math.max(10, Math.min(300, p.getInt("scorch_duration", 90)));
+        scorchSize = Math.max(50, Math.min(200, p.getInt("scorch_size", 100)));
+        scorchStyle = Math.max(0, Math.min(4, p.getInt("scorch_style", 0)));
         loaded = true;
     }
 
@@ -87,6 +89,24 @@ public final class OriGramStormEngine {
         if (scorchDuration == seconds) return;
         scorchDuration = seconds;
         prefs().edit().putInt("scorch_duration", seconds).apply();
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
+    public static int getScorchSize() { load(); return scorchSize; }
+    public static void setScorchSize(int value) {
+        load();
+        value = Math.max(50, Math.min(200, value));
+        if (scorchSize == value) return;
+        scorchSize = value;
+        prefs().edit().putInt("scorch_size", value).apply();
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
+    public static int getScorchStyle() { load(); return scorchStyle; }
+    public static void setScorchStyle(int value) {
+        load();
+        value = Math.max(0, Math.min(4, value));
+        if (scorchStyle == value) return;
+        scorchStyle = value;
+        prefs().edit().putInt("scorch_style", value).apply();
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     static boolean hasScorches() { return OriGramStormScorch.hasMarks(); }

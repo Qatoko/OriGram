@@ -39,7 +39,9 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private final TextView titleView, valueView;
     private final View arrow, leftArrow;
     private SimpleButtonMenuHost host;
-    private boolean accentForActiveAction, activeAction;
+    private boolean accentForActiveAction;
+    private float accentProgress;
+    private float[] choiceAccents;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
@@ -90,7 +92,9 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path path = new Path();
             @Override protected void onDraw(Canvas canvas) {
-                paint.setColor(Theme.getColor(activeAction ? Theme.key_featuredStickers_buttonText : Theme.key_featuredStickers_addButton, provider));
+                paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(
+                        Theme.getColor(Theme.key_featuredStickers_addButton, provider),
+                        Theme.getColor(Theme.key_featuredStickers_buttonText, provider), accentProgress));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.7f));
                 paint.setStrokeCap(Paint.Cap.ROUND);
@@ -123,23 +127,31 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         refresh();
     }
 
+    /** Optional intensity per choice; ordinary and binary selectors keep their own semantics. */
+    public void setChoiceAccents(float... levels) {
+        choiceAccents = levels.clone();
+        refresh();
+    }
+
     private int surface() {
-        if (activeAction) return Theme.getColor(Theme.key_featuredStickers_addButton, provider);
         int color = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
         if (color == Theme.getColor(Theme.key_dialogBackground, provider)) {
             color = Theme.getColor(Theme.key_windowBackgroundGray, provider);
         }
-        return color;
+        return androidx.core.graphics.ColorUtils.blendARGB(color,
+                Theme.getColor(Theme.key_featuredStickers_addButton, provider), accentProgress);
     }
 
     @Override public void updateColors() {
         setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface(),
-                Theme.getColor(activeAction ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider), 0xff000000));
-        int titleColor = Theme.getColor(activeAction ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText, provider);
+                Theme.getColor(accentProgress >= .5f ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider), 0xff000000));
+        int titleColor = androidx.core.graphics.ColorUtils.blendARGB(
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
+                Theme.getColor(Theme.key_featuredStickers_buttonText, provider), accentProgress);
         titleView.setTextColor(titleColor);
-        valueView.setTextColor(activeAction
-                ? androidx.core.graphics.ColorUtils.blendARGB(titleColor, surface(), .18f)
-                : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider));
+        valueView.setTextColor(androidx.core.graphics.ColorUtils.blendARGB(
+                Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider),
+                androidx.core.graphics.ColorUtils.blendARGB(titleColor, surface(), .18f), accentProgress));
         arrow.invalidate();
         leftArrow.invalidate();
     }
@@ -157,17 +169,18 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     }
 
     public void refresh() {
-        boolean active = false;
+        float nextAccent = 0f;
         StringBuilder value = new StringBuilder();
         for (int i = 0; i < choices.length; i++) {
             if (selected.test(i)) {
-                if (i != 0) active = true;
+                if (choiceAccents != null && i < choiceAccents.length) {
+                    nextAccent = Math.max(nextAccent, Math.max(0f, Math.min(1f, choiceAccents[i])));
+                } else if (accentForActiveAction && i != 0) nextAccent = 1f;
                 if (value.length() > 0) value.append(", ");
                 value.append(choices[i]);
             }
         }
-        boolean newActive = accentForActiveAction && active;
-        if (activeAction != newActive) { activeAction = newActive; updateColors(); }
+        if (accentProgress != nextAccent) { accentProgress = nextAccent; updateColors(); }
         String text = value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
             valueView.setText(text);
