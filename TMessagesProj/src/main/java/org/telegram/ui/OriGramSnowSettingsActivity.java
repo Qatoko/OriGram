@@ -384,6 +384,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private OriGramWeatherPreview.ChatPreview chatPreview;
         private ValueAnimator weatherScreenFade;
         private int current = -1;
+        private int pendingEffect = -1;
         private Runnable rainRefresh;
         private boolean listening, disposed;
         private final Runnable floodListener = () -> {
@@ -416,7 +417,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             commonButton.setContentDescription(text("effects_common"));
             commonButton.setClickable(true);
             commonButton.setFocusable(true);
-            commonButton.setOnClickListener(v -> switchEffect(current == COMMON ? selectedEffect : COMMON));
+            commonButton.setOnClickListener(v -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
             FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
             header.addView(commonButton, commonParams);
             resetButton = new View(context) {
@@ -517,7 +518,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                             break;
                         case MotionEvent.ACTION_UP:
                             int index = target(event.getX());
-                            if (index == current) setPreviewTab(-1);
+                            if (index == current && pendingEffect < 0) setPreviewTab(-1);
                             else switchEffect(index);
                             selecting = vertical = false;
                             getParent().requestDisallowInterceptTouchEvent(false);
@@ -551,7 +552,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             for (int i = 0; i < tabs.length; i++) {
                 final int kind = i;
                 tabs[i] = weatherButton(context, i, () -> {
-                    if (current == kind) {
+                    if (pendingEffect >= 0) {
+                        switchEffect(kind);
+                    } else if (current == kind) {
                         if (resetMode) {
                             resetSetting(kind, primaryKey(kind));
                             rebuildCurrent();
@@ -576,6 +579,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     super.onMeasure(widthSpec, heightSpec);
                 }
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    if (pendingEffect >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
                     if (!resetMode) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
@@ -631,10 +635,17 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             return null;
         }
 
+        private void springIntoPlace(View view, long duration) {
+            view.animate().cancel();
+            view.animate().translationY(0f).alpha(1f).setDuration(duration)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(.9f)).start();
+        }
+
         private void updateHeader() {
-            if (current < 0) return;
+            int target = pendingEffect >= 0 ? pendingEffect : current;
+            if (target < 0) return;
             final String nextTitle = resetMode ? text("effects_reset_hint") :
-                    text(current == COMMON ? "effects_common" : EFFECT_LABELS[current]);
+                    text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]);
             final int nextSize = resetMode ? 15 : 20;
             if (!TextUtils.equals(headerTarget, nextTitle)) {
                 boolean first = headerTarget == null || !headerTitle.isAttachedToWindow();
@@ -644,14 +655,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     headerTitle.setText(nextTitle);
                     headerTitle.setTextSize(nextSize);
                     headerTitle.setAlpha(1f);
+                    headerTitle.setTranslationY(0f);
+                } else if (TextUtils.equals(headerTitle.getText(), nextTitle)) {
+                    headerTitle.setTextSize(nextSize);
+                    springIntoPlace(headerTitle, 260);
                 } else {
-                    headerTitle.animate().alpha(0f).setDuration(90)
+                    headerTitle.animate().translationY(dp(12)).alpha(0f).setDuration(115)
                             .setInterpolator(CubicBezierInterpolator.DEFAULT).withEndAction(() -> {
                                 if (disposed || !TextUtils.equals(headerTarget, nextTitle)) return;
                                 headerTitle.setText(nextTitle);
                                 headerTitle.setTextSize(nextSize);
-                                headerTitle.animate().alpha(1f).setDuration(150)
-                                        .setInterpolator(CubicBezierInterpolator.DEFAULT).start();
+                                headerTitle.setTranslationY(dp(12));
+                                headerTitle.setAlpha(0f);
+                                springIntoPlace(headerTitle, 280);
                             }).start();
                 }
             }
@@ -695,6 +711,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private void rebuildCurrent() {
             if (disposed || current < 0) return;
             int kind=current;
+            pendingEffect = -1;
+            if (scroll.getChildCount() > 0) scroll.getChildAt(0).animate().cancel();
             effectScrollY[kind]=scroll.getScrollY();
             current=-1;
             switchEffect(kind);
@@ -785,7 +803,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private void setPreviewTab(int index) {
-            int next = index == current ? -1 : index;
+            int next = index == (pendingEffect >= 0 ? pendingEffect : current) ? -1 : index;
             if (previewTab == next) return;
             previewTab = next;
             animateTabColors(false);
@@ -798,7 +816,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
             float[] from = tabFill.clone();
             float[] to = new float[tabFill.length];
-            if (current >= 0 && current < COMMON) to[current] = 1f;
+            int target = pendingEffect >= 0 ? pendingEffect : current;
+            if (target >= 0 && target < COMMON) to[target] = 1f;
             if (previewTab >= 0 && previewTab < COMMON) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
             if (immediate) {
                 System.arraycopy(to, 0, tabFill, 0, tabFill.length);
@@ -817,7 +836,45 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         void switchEffect(int kind) {
-            if (disposed || kind == current) return;
+            if (disposed || kind < 0 || kind > COMMON) return;
+            if (pendingEffect == kind) {
+                setPreviewTab(-1);
+                return;
+            }
+            View oldContent = scroll.getChildCount() > 0 ? scroll.getChildAt(0) : null;
+            if (kind == current) {
+                if (pendingEffect >= 0) {
+                    pendingEffect = -1;
+                    previewTab = -1;
+                    if (oldContent != null) springIntoPlace(oldContent, 280);
+                    updateHeader();
+                    animateTabColors(false);
+                }
+                return;
+            }
+            if (current < 0 || oldContent == null || !isAttachedToWindow()) {
+                pendingEffect = -1;
+                replaceEffect(kind, false);
+                return;
+            }
+            boolean alreadyLeaving = pendingEffect >= 0;
+            pendingEffect = kind;
+            previewTab = -1;
+            updateHeader();
+            animateTabColors(false);
+            if (alreadyLeaving) return;
+            oldContent.animate().cancel();
+            oldContent.animate().translationY(dp(26)).alpha(0f).setDuration(115)
+                    .setInterpolator(CubicBezierInterpolator.DEFAULT).withEndAction(() -> {
+                        if (disposed || pendingEffect < 0 || scroll.getChildCount() == 0
+                                || scroll.getChildAt(0) != oldContent) return;
+                        int next = pendingEffect;
+                        pendingEffect = -1;
+                        replaceEffect(next, true);
+                    }).start();
+        }
+
+        private void replaceEffect(int kind, boolean animate) {
             boolean first = current < 0;
             previewTab = -1;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
@@ -850,10 +907,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             refreshTabs();
             updateHeader();
-            animateTabColors(first);
-            if (!first) {
+            if (first || !animate) animateTabColors(first);
+            if (animate) {
+                content.setTranslationY(dp(26));
                 content.setAlpha(0f);
-                content.animate().alpha(1f).setDuration(180).start();
+                springIntoPlace(content, 320);
             }
             final int savedY = effectScrollY[kind];
             if (savedY > 0) {
@@ -912,6 +970,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             setLivePreview(false);
             if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
+            pendingEffect = -1;
+            if (scroll.getChildCount() > 0) scroll.getChildAt(0).animate().cancel();
             headerTitle.animate().cancel();
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
