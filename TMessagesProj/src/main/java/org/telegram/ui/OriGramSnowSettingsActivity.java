@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.Parcelable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -46,11 +47,16 @@ import org.telegram.ui.Components.OriGramStormEngine;
 import org.telegram.ui.Components.OriGramWeatherAudio;
 import org.telegram.ui.Components.OriGramWeatherPreview;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
+import org.telegram.ui.Cells.ChatMessageCell;
 
 /** One weather settings sheet in Fun, with independent tabs for each effect. */
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private EffectsPanel effectsPanel;
+    private Parcelable effectsListState;
+    private boolean effectsBackgroundDetached;
+    private int effectsActionBarVisibility = View.VISIBLE;
     private int selectedEffect;
     private static final int COMMON = 6;
     private final int[] effectScrollY = new int[COMMON + 1];
@@ -91,26 +97,38 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 group.setOrientation(LinearLayout.VERTICAL);
                 group.setPadding(dp(12), dp(12), dp(12), dp(6));
                 group.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-                LinearLayout row = new LinearLayout(context) {
+                // Same heading + passive native chat preview pattern as chat personalization.
+                TextView heading = centered(context, text("effects_title"), 16, true, Theme.key_windowBackgroundWhiteBlackText);
+                group.addView(heading, new LinearLayout.LayoutParams(-1, dp(36)));
+                FrameLayout previewCard = new FrameLayout(context) {
                     @Override protected void dispatchDraw(Canvas canvas) {
                         super.dispatchDraw(canvas);
-                        OriGramSnowEngine.drawSurfaceCap(canvas, this, 0, 0, getWidth(), getHeight(), dp(24), 1f);
+                        OriGramSnowEngine.drawSurfaceCap(canvas, this, 0, 0, getWidth(), getHeight(), dp(16), 1f);
                     }
                 };
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setBackground(Theme.createRoundRectDrawable(dp(24), getThemedColor(Theme.key_windowBackgroundWhite)));
-                row.setPadding(dp(4), dp(4), dp(4), dp(4));
-                row.setClipChildren(false);
-                row.setClipToPadding(false);
-                group.setClipChildren(false);
-                group.setClipToPadding(false);
-                group.addView(row, new LinearLayout.LayoutParams(-1, dp(62)));
-                TextView shortcut = centered(context, text("effects_title"), 16, true, Theme.key_windowBackgroundWhiteBlackText);
-                shortcut.setBackground(effectButtonBackground(false));
-                shortcut.setClickable(true);
-                shortcut.setFocusable(true);
-                shortcut.setOnClickListener(v -> showEffectsSheet());
-                row.addView(shortcut, new LinearLayout.LayoutParams(-1, -1));
+                GradientDrawable background = new GradientDrawable();
+                background.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                background.setCornerRadius(dp(16));
+                previewCard.setBackground(background);
+                previewCard.setClipToOutline(true);
+                ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(context, parentLayout,
+                        ThemePreviewMessagesCell.TYPE_ORIGRAM_WEATHER, 0, getResourceProvider()) {
+                    @Override protected boolean isPassiveAppearancePreview() { return true; }
+                    @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
+                };
+                for (ChatMessageCell cell : preview.getCells()) {
+                    if (cell == null) continue;
+                    cell.setClickable(false);
+                    cell.setLongClickable(false);
+                }
+                preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                previewCard.addView(preview, new FrameLayout.LayoutParams(-1, -2));
+                previewCard.setClickable(true);
+                previewCard.setFocusable(true);
+                previewCard.setContentDescription(text("effects_title"));
+                previewCard.setOnClickListener(v -> showEffectsSheet());
+                heading.setOnClickListener(v -> showEffectsSheet());
+                group.addView(previewCard, new LinearLayout.LayoutParams(-1, -2));
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -242,21 +260,63 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (effectsPanel != null) effectsPanel.refreshTabs();
     }
 
+    private void detachEffectsBackground(EffectsPanel panel) {
+        if (effectsPanel != panel || panel.disposed || panel.sheet.isDismissed()
+                || effectsBackgroundDetached || !(fragmentView instanceof FrameLayout)
+                || listView == null || listView.getParent() != fragmentView) return;
+        FrameLayout root = (FrameLayout) fragmentView;
+        listView.stopScroll();
+        if (listView.getLayoutManager() != null) effectsListState = listView.getLayoutManager().onSaveInstanceState();
+        effectsBackgroundDetached = true;
+        root.removeView(listView);
+        if (simpleActionBar != null) {
+            effectsActionBarVisibility = simpleActionBar.getVisibility();
+            simpleActionBar.setVisibility(View.INVISIBLE);
+        }
+    }
+
+    private void restoreEffectsBackground() {
+        if (!effectsBackgroundDetached) return;
+        effectsBackgroundDetached = false;
+        if (simpleActionBar != null) simpleActionBar.setVisibility(effectsActionBarVisibility);
+        if (fragmentView instanceof FrameLayout && listView != null && listView.getParent() == null) {
+            FrameLayout root = (FrameLayout) fragmentView;
+            root.addView(listView, 0, LayoutHelper.createFrame(-1, -1));
+            if (effectsListState != null && listView.getLayoutManager() != null) {
+                listView.getLayoutManager().onRestoreInstanceState(effectsListState);
+            }
+            listView.requestLayout();
+        }
+        effectsListState = null;
+    }
+
     private void showEffectsSheet() {
-        if (getParentActivity() == null) return;
+        if (getParentActivity() == null || effectsPanel != null) return;
         Context context = getParentActivity();
         EffectsPanel panel = new EffectsPanel(context);
         BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
         builder.setCustomView(panel);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
+        // Keep the native sheet transition, but fade the background all the
+        // way to opaque before unloading the old screen.
+        sheet.setDimBehind(true);
+        sheet.setDimBehindAlpha(255);
+        sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
+            @Override public void onOpenAnimationEnd() {
+                detachEffectsBackground(panel);
+            }
+        });
+        sheet.setOnHideListener(dialog -> restoreEffectsBackground());
         effectsPanel = panel;
         panel.sheet = sheet;
         panel.start();
         if (showDialog(sheet, dialog -> {
+            restoreEffectsBackground();
             panel.dispose();
             if (effectsPanel == panel) effectsPanel = null;
         }) == null) {
+            restoreEffectsBackground();
             panel.dispose();
             if (effectsPanel == panel) effectsPanel = null;
         }
