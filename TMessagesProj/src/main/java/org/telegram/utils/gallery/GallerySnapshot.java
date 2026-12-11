@@ -78,7 +78,7 @@ public final class GallerySnapshot {
     public final Names names;
 
     /** Null when there is no such media. */
-    public final GalleryAlbum allMedia, allPhotos, allVideos, allGifs;
+    public final GalleryAlbum allMedia, allPhotos, allVideos, allGifs, allStillPhotos;
     /**
      * Albums in the order MediaController always listed them: the camera folder first, then All media,
      * All videos is inserted as the old scan did, then folders by their newest photo, then folders with videos only.
@@ -93,7 +93,7 @@ public final class GallerySnapshot {
     private final GalleryItem[] itemsByKey;
 
     private GallerySnapshot(int version, GalleryItem[] photos, GalleryItem[] videos, Map<Integer, String> bucketNames, String cameraFolder, Names names,
-                            GalleryAlbum allMedia, GalleryAlbum allPhotos, GalleryAlbum allVideos, GalleryAlbum allGifs,
+                            GalleryAlbum allMedia, GalleryAlbum allPhotos, GalleryAlbum allVideos, GalleryAlbum allGifs, GalleryAlbum allStillPhotos,
                             List<GalleryAlbum> mediaAlbums, List<GalleryAlbum> photoAlbums, Integer mediaCameraBucketId) {
         this.version = version;
         this.photos = photos;
@@ -105,6 +105,7 @@ public final class GallerySnapshot {
         this.allPhotos = allPhotos;
         this.allVideos = allVideos;
         this.allGifs = allGifs;
+        this.allStillPhotos = allStillPhotos;
         this.mediaAlbums = mediaAlbums;
         this.photoAlbums = photoAlbums;
         this.mediaCameraBucketId = mediaCameraBucketId;
@@ -172,6 +173,7 @@ public final class GallerySnapshot {
             case GalleryAlbum.KIND_ALL_PHOTOS: return allPhotos;
             case GalleryAlbum.KIND_ALL_VIDEOS: return allVideos;
             case GalleryAlbum.KIND_ALL_GIFS: return allGifs;
+            case GalleryAlbum.KIND_ALL_STILL_PHOTOS: return allStillPhotos;
         }
         final List<GalleryAlbum> list = album.kind == GalleryAlbum.KIND_BUCKET_PHOTOS ? photoAlbums : mediaAlbums;
         for (int i = 0, n = list.size(); i < n; i++) {
@@ -301,9 +303,27 @@ public final class GallerySnapshot {
                 allPhotosAlbum = album;
             }
         }
+        final GalleryAlbum allGifsAlbum = allGifs != null ? reuse(previous, allGifs.build(false)) : null;
+        final int stillCount = photos.length - (allGifsAlbum == null ? 0 : allGifsAlbum.size());
+        GalleryAlbum allStillPhotosAlbum = null;
+        if (stillCount > 0) {
+            // Share the existing item array when no GIFs are present; otherwise
+            // copy references only, preserving date order and thumbnail identity.
+            final GalleryItem[] stillItems;
+            if (allGifsAlbum == null) {
+                stillItems = allPhotosAlbum.items;
+            } else {
+                stillItems = new GalleryItem[stillCount];
+                int index = 0;
+                for (GalleryItem item : photos) {
+                    if (!item.isGif()) stillItems[index++] = item;
+                }
+            }
+            allStillPhotosAlbum = reuse(previous, new GalleryAlbum(GalleryAlbum.KIND_ALL_STILL_PHOTOS,
+                    0, names.allPhotos, stillItems[0], stillItems));
+        }
         return new GallerySnapshot(version, photos, videos, bucketNames, cameraFolder, names,
-            allMediaAlbum, allPhotosAlbum, allVideosAlbum,
-            allGifs != null ? reuse(previous, allGifs.build(false)) : null,
+            allMediaAlbum, allPhotosAlbum, allVideosAlbum, allGifsAlbum, allStillPhotosAlbum,
             Collections.unmodifiableList(mediaAlbums), Collections.unmodifiableList(photoAlbums), mediaCamera);
     }
 

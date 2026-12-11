@@ -2349,11 +2349,16 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
 
             });
-            if (gallery != null && gallery.allGifs != null && shouldLoadAllMedia()
+            if (gallery != null && shouldLoadAllMedia()
                     && parentAlert.usesUnifiedMediaSheet(this)) {
-                final int videosIndex = dropDownAlbums.indexOf(gallery.allVideos);
-                final int mediaIndex = dropDownAlbums.indexOf(gallery.allMedia);
-                dropDownAlbums.add(Math.max(videosIndex, mediaIndex) + 1, gallery.allGifs);
+                // Virtual type albums always precede the user's actual folders.
+                dropDownAlbums.remove(gallery.allMedia);
+                dropDownAlbums.remove(gallery.allVideos);
+                int index = 0;
+                if (gallery.allMedia != null) dropDownAlbums.add(index++, gallery.allMedia);
+                if (gallery.allStillPhotos != null) dropDownAlbums.add(index++, gallery.allStillPhotos);
+                if (gallery.allVideos != null) dropDownAlbums.add(index++, gallery.allVideos);
+                if (gallery.allGifs != null) dropDownAlbums.add(index, gallery.allGifs);
             }
         } else {
             dropDownAlbums = new ArrayList<>();

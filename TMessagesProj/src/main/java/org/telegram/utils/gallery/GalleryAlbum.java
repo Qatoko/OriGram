@@ -14,6 +14,8 @@ public final class GalleryAlbum {
     /** Photos only of one folder. */
     public static final int KIND_BUCKET_PHOTOS = 4;
     public static final int KIND_ALL_GIFS = 5;
+    /** Static images only, excluding GIFs; the ordinary photo-only picker is unchanged. */
+    public static final int KIND_ALL_STILL_PHOTOS = 6;
 
     public final int kind;
     /** 0 for the All albums. */
