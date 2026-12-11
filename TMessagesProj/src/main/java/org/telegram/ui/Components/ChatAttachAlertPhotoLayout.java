@@ -414,7 +414,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     /** The gallery the grid shows; a newer one waits in {@link #pendingGallery} while the viewer is open. */
     private GallerySnapshot gallery;
     private final HashMap<String, ImageReceiver> galleryPrefetch = new HashMap<>();
-    private final Runnable galleryPrefetchRunnable = this::prefetchGalleryNeighbors;
+    private boolean galleryPrefetchScheduled;
+    private final Runnable galleryPrefetchRunnable = () -> {
+        galleryPrefetchScheduled = false;
+        prefetchGalleryNeighbors();
+    };
     private int galleryPrefetchDirection = 1;
     private GallerySnapshot pendingGallery;
     private final Runnable pendingGalleryRunnable = this::applyPendingGallery;
@@ -908,12 +912,16 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     // extra cells would change the sheet's first-child geometry and its drag anchors.
     private void scheduleGalleryPrefetch(int dy) {
         if (dy != 0) galleryPrefetchDirection = dy > 0 ? 1 : -1;
-        AndroidUtilities.cancelRunOnUIThread(galleryPrefetchRunnable);
+        // Throttle rather than debounce: a scrolling grid produces a new
+        // delta every frame, and must not postpone prefetch until it stops.
+        if (galleryPrefetchScheduled) return;
+        galleryPrefetchScheduled = true;
         AndroidUtilities.runOnUIThread(galleryPrefetchRunnable, 32);
     }
 
     private void clearGalleryPrefetch() {
         AndroidUtilities.cancelRunOnUIThread(galleryPrefetchRunnable);
+        galleryPrefetchScheduled = false;
         for (ImageReceiver receiver : galleryPrefetch.values()) receiver.clearImage();
         galleryPrefetch.clear();
     }
@@ -930,15 +938,20 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         int last = layoutManager.findLastVisibleItemPosition();
         if (first < 0 || last < first) return;
         int screen = Math.max(itemsPerRow * 2, Math.min(18, last - first + 1));
-        int before = galleryPrefetchDirection < 0 ? screen : Math.max(itemsPerRow, screen / 2);
-        int after = galleryPrefetchDirection > 0 ? screen : Math.max(itemsPerRow, screen / 2);
+        int ahead = Math.min(24, Math.max(itemsPerRow * 3, screen * 2));
+        int behind = Math.min(9, Math.max(itemsPerRow, screen / 2));
+        int before = galleryPrefetchDirection < 0 ? ahead : behind;
+        int after = galleryPrefetchDirection > 0 ? ahead : behind;
         HashMap<String, ImageReceiver> next = new HashMap<>();
         // Queue the scrolling direction first, then the opposite direction.
-        for (int pass = 0; pass < 2; pass++) {
+        // Keep already requested visible previews until they leave the
+        // window; don't cancel a decode just as its real cell appears.
+        for (int pass = 0; pass < 3; pass++) {
+            boolean visible = pass == 2;
             boolean forward = pass == 0 ? galleryPrefetchDirection > 0 : galleryPrefetchDirection < 0;
-            int amount = forward ? after : before;
+            int amount = visible ? last - first + 1 : forward ? after : before;
             for (int offset = 1; offset <= amount; offset++) {
-                int position = forward ? last + offset : first - offset;
+                int position = visible ? first + offset - 1 : forward ? last + offset : first - offset;
                 if (position < 0 || position >= adapter.getItemCount()) continue;
                 if (adapter.hasCameraSpaceRow && position == itemsPerRow) continue;
                 if (adapter.hasCameraSpaceRow && position > itemsPerRow) position--;
@@ -950,6 +963,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 String path = (item.video ? "vthumb://" : "thumb://") + item.id + ":" + item.path;
                 ImageReceiver receiver = galleryPrefetch.remove(path);
                 if (receiver == null) {
+                    if (visible) continue; // Real cells own newly visible requests.
                     receiver = new ImageReceiver();
                     receiver.setFileLoadingPriority(FileLoader.PRIORITY_LOW);
                     receiver.setImage(path, null, null, null, 0);
