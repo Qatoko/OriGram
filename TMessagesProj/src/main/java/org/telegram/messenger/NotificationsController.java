@@ -6100,12 +6100,14 @@ public class NotificationsController extends BaseController implements Notificat
         File output = null;
         try {
             final int count = Math.min(4, photos.size());
+            final int firstVisible = photos.size() - count;
             File[] files = new File[count];
             float[] ratios = new float[count];
-            StringBuilder signature = new StringBuilder("layout2:").append(currentAccount).append(':').append(photos.size());
+            StringBuilder signature = new StringBuilder("layout3:").append(currentAccount).append(':').append(photos.size());
             boolean hasImage = false;
             for (int i = 0; i < count; i++) {
-                MessageObject photo = photos.get(i);
+                // The caller supplies photos in chronological order; keep the latest four.
+                MessageObject photo = photos.get(firstVisible + i);
                 File file = oriCachedNotificationThumbnail(photo);
                 if (file == null) {
                     file = getFileLoader().getPathToMessage(photo.messageOwner);
@@ -6186,7 +6188,7 @@ public class NotificationsController extends BaseController implements Notificat
                             bitmap.recycle();
                         }
                     }
-                    if (i == count - 1 && photos.size() > count) {
+                    if (i == 0 && photos.size() > count) {
                         String extra = "+" + (photos.size() - count);
                         float inset = Math.min(8, Math.min(tile.width(), tile.height()) * .08f);
                         float textSize = Math.max(8, Math.min(30, Math.min(tile.height() * .28f, tile.width() / (extra.length() + 1f))));
