@@ -198,6 +198,7 @@ public class ApplicationLoader extends Application {
         }
         applicationInited = true;
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        org.telegram.messenger.utils.OriGramRichClipboard.warmUp(applicationContext);
 
         try {
             LocaleController.getInstance(); //TODO improve
