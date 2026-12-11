@@ -14,11 +14,15 @@ import java.util.ArrayList;
 import java.lang.ref.WeakReference;
 import java.util.Random;
 
-/** Decorative, opt-in winter effects. UI-thread owned; no overlay views or touch interception. */
+/** Decorative, opt-in winter effects. One shared snowfall simulation; no touch interception. */
 public final class OriGramSnowEngine {
     private static final String[] KEYS = {"enabled", "fall", "caps"};
     private static final boolean[] options = {false, true, true};
     private static boolean loaded;
+    private static int intensity = 1;
+    private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
+    private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
+    private static WeakReference<View> cameraOwner;
     private static final ArrayList<WeakReference<View>> watchers = new ArrayList<>();
 
     private static SharedPreferences prefs() {
@@ -28,6 +32,7 @@ public final class OriGramSnowEngine {
     private static void load() {
         if (loaded) return;
         for (int i = 0; i < KEYS.length; i++) options[i] = prefs().getBoolean(KEYS[i], options[i]);
+        intensity = Math.max(0, Math.min(2, prefs().getInt("intensity", 1)));
         loaded = true;
     }
 
@@ -40,6 +45,32 @@ public final class OriGramSnowEngine {
         load();
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
+        GLOBAL_FALL.pause();
+        invalidateWatchers();
+    }
+
+    public static int getIntensity() { load(); return intensity; }
+    public static void setIntensity(int value) {
+        load();
+        value = Math.max(0, Math.min(2, value));
+        if (intensity == value) return;
+        intensity = value;
+        prefs().edit().putInt("intensity", value).apply();
+        invalidateWatchers();
+    }
+
+    public static void setCameraActive(View owner, boolean active) {
+        if (active) cameraOwner = new WeakReference<>(owner);
+        else if (cameraOwner != null && cameraOwner.get() == owner) cameraOwner = null;
+        invalidateWatchers();
+    }
+
+    private static boolean cameraActive() {
+        View owner = cameraOwner == null ? null : cameraOwner.get();
+        return owner != null && owner.isAttachedToWindow() && owner.isShown();
+    }
+
+    private static void invalidateWatchers() {
         for (int i = watchers.size() - 1; i >= 0; i--) {
             final View view = watchers.get(i).get();
             if (view == null) watchers.remove(i);
@@ -59,12 +90,36 @@ public final class OriGramSnowEngine {
         watchers.add(new WeakReference<>(view));
     }
 
+    public static void drawWindowFall(Canvas canvas, View host, int background, float top, float bottom, boolean active) {
+        watch(host);
+        if (!fallEnabled() || !active || cameraActive() || ApplicationLoader.mainInterfacePaused
+                || !host.isShown() || host.getWindowVisibility() != View.VISIBLE || bottom <= top) return;
+        final int save = canvas.save();
+        canvas.clipRect(0, top, host.getWidth(), bottom);
+        // Coordinates stay relative to the window, not the moving panel edge.
+        GLOBAL_FALL.drawFall(canvas, host.getWidth(), host.getHeight(), 0, background);
+        canvas.restoreToCount(save);
+        host.postInvalidateDelayed(33);
+    }
+
+    public static void drawSurfaceCap(Canvas canvas, View host, float left, float top, float right,
+                                      float bottom, float radius, float alpha) {
+        watch(host);
+        if (!capsEnabled() || cameraActive() || alpha <= 0f) return;
+        OriGramSnowEngine engine = surfaces.get(host);
+        if (engine == null) {
+            engine = new OriGramSnowEngine();
+            surfaces.put(host, engine);
+        }
+        engine.drawCap(canvas, 0, left, top, right, bottom, radius, alpha);
+    }
+
     private static float dp(float value) { return AndroidUtilities.dpf2(value); }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Cap[] caps = new Cap[4];
     private final Random random = new Random();
-    private static final int MAX_FLAKES = 54;
+    private static final int MAX_FLAKES = 90;
     private float[] x, y, speed, radius, phase;
     private long lastFrame;
     private float time;
@@ -92,7 +147,9 @@ public final class OriGramSnowEngine {
         lastFrame = now;
         time += dt;
         final float heightRange = height - top;
-        final int count = Math.min(MAX_FLAKES, Math.max(18, (int) (width * heightRange / (dp(1) * dp(1) * 6500f))));
+        final int density = intensity == 0 ? 10500 : intensity == 2 ? 3900 : 6500;
+        final int limit = intensity == 0 ? 30 : intensity == 2 ? 90 : 54;
+        final int count = Math.min(limit, Math.max(8, (int) (width * heightRange / (dp(1) * dp(1) * density))));
         final boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(background | 0xff000000) > .65;
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < count; i++) {

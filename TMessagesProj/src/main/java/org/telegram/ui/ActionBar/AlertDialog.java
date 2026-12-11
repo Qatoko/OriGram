@@ -718,6 +718,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 }
             }
             super.dispatchDraw(canvas);
+            if (drawBackground) {
+                final int save = canvas.save();
+                canvas.clipRect(backgroundPaddings.left, backgroundPaddings.top,
+                        getWidth() - backgroundPaddings.right, getHeight() - backgroundPaddings.bottom);
+                org.telegram.ui.Components.OriGramSnowEngine.drawWindowFall(canvas, this, backgroundColor,
+                        backgroundPaddings.top, getHeight() - backgroundPaddings.bottom, hasWindowFocus());
+                canvas.restoreToCount(save);
+            }
         }
     }
 

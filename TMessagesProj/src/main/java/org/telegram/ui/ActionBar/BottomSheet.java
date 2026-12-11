@@ -1524,6 +1524,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
+                if (attachedFragment == null && containerView != null && containerView.getVisibility() == View.VISIBLE) {
+                    final int save = canvas.save();
+                    canvas.clipRect(containerView.getX() + backgroundPaddingLeft, containerView.getY() + backgroundPaddingTop,
+                            containerView.getX() + containerView.getWidth() - backgroundPaddingLeft,
+                            containerView.getY() + containerView.getHeight());
+                    org.telegram.ui.Components.OriGramSnowEngine.drawWindowFall(canvas, this, internalBackgroundColor,
+                            Math.max(0, containerView.getY() + backgroundPaddingTop), getHeight(), !dismissed);
+                    canvas.restoreToCount(save);
+                }
             }
 
             @Override
@@ -1733,6 +1742,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 @Override
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
+                    org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, this,
+                            backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
+                            getHeight(), dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), 1f);
                     if (oriGramDragHandle) {
                         topRim.drawNativeSheet(canvas, backgroundPaddingLeft, backgroundPaddingTop,
                                 getWidth() - backgroundPaddingLeft, internalBackgroundColor);

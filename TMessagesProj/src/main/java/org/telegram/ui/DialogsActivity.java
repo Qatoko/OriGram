@@ -1161,17 +1161,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         oriGramSnow.drawOnChild(canvas, this, floatingButton3, 0, dp(24), 2);
                         oriGramSnow.drawOnChild(canvas, this, floatingButtonStories, dp(6), dp(18), 3);
                     }
-                    if (org.telegram.ui.Components.OriGramSnowEngine.fallEnabled() && !isPaused
-                            && !ApplicationLoader.mainInterfacePaused && isShown() && hasWindowFocus()) {
-                        oriGramSnow.drawFall(canvas, getWidth(), getHeight(), headerBottom,
-                                getThemedColor(Theme.key_windowBackgroundWhite));
-                        postInvalidateDelayed(33);
-                    } else {
-                        oriGramSnow.pause();
-                    }
                     canvas.restoreToCount(save);
-                } else {
-                    oriGramSnow.pause();
                 }
             }
             wasDrawn = true;

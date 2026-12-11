@@ -7285,6 +7285,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 4096);
         MediaController.getInstance().setFeedbackView(feedbackView = actionBarLayout.getView(), true);
         ApplicationLoader.mainInterfacePaused = false;
+        if (frameLayout != null) frameLayout.invalidate();
         if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) {
             Theme.checkAutoNightThemeConditions();
         }
@@ -9584,6 +9585,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         protected void dispatchDraw(@NonNull Canvas canvas) {
             super.dispatchDraw(canvas);
             drawRippleAbove(canvas, this);
+            final boolean media = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
+            final boolean locked = passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE;
+            final WindowInsets insets = getRootWindowInsets();
+            final float top = insets == null ? AndroidUtilities.statusBarHeight : insets.getSystemWindowInsetTop();
+            final float bottom = getHeight() - (insets == null ? 0 : insets.getSystemWindowInsetBottom());
+            org.telegram.ui.Components.OriGramSnowEngine.drawWindowFall(canvas, this,
+                    Theme.getColor(Theme.key_windowBackgroundWhite), top, bottom, hasWindowFocus() && !media && !locked);
+        }
+
+        @Override
+        public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            invalidate();
         }
 
         @Override

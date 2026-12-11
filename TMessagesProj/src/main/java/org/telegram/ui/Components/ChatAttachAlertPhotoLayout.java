@@ -3343,6 +3343,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
         }
         cameraOpened = true;
+        OriGramSnowEngine.setCameraActive(this, true);
         if (cameraViewItemDecoration != null) {
             cameraViewItemDecoration.forgetCameraGlassFrame();
         }
@@ -3884,6 +3885,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         cameraView.invalidate();
                     }
                     cameraOpened = false;
+                    OriGramSnowEngine.setCameraActive(ChatAttachAlertPhotoLayout.this, false);
 
                     if (cameraPanel != null) {
                         cameraPanel.setVisibility(View.GONE);
@@ -3923,6 +3925,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
             }
             cameraOpened = false;
+            OriGramSnowEngine.setCameraActive(this, false);
             if (cameraView != null) {
                 cameraView.setFpsLimit(30);
                 cameraView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
