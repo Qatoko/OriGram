@@ -37,7 +37,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private final boolean multiple;
     private final LinearLayout labels;
     private final TextView titleView, valueView;
-    private final View arrow;
+    private final View arrow, leftArrow;
     private SimpleButtonMenuHost host;
     private boolean accentForActiveAction, activeAction;
 
@@ -69,7 +69,24 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         labels.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
         labels.addView(valueView, new LinearLayout.LayoutParams(-1, -2));
         addView(labels, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        arrow = new View(context) {
+        arrow = createArrow(context);
+        leftArrow = createArrow(context);
+        FrameLayout.LayoutParams arrowParams = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        arrowParams.rightMargin = dp(10);
+        addView(arrow, arrowParams);
+        FrameLayout.LayoutParams leftArrowParams = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        leftArrowParams.leftMargin = dp(10);
+        addView(leftArrow, leftArrowParams);
+        labels.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        arrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        leftArrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setOnClickListener(v -> open());
+        updateColors();
+        refresh();
+    }
+
+    private View createArrow(Context context) {
+        return new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path path = new Path();
             @Override protected void onDraw(Canvas canvas) {
@@ -86,14 +103,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
                 canvas.drawPath(path, paint);
             }
         };
-        FrameLayout.LayoutParams arrowParams = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        arrowParams.rightMargin = dp(10);
-        addView(arrow, arrowParams);
-        labels.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        arrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        setOnClickListener(v -> open());
-        updateColors();
-        refresh();
+
     }
 
     /** Optional inline icon; the title and selected value retain their center alignment. */
@@ -131,6 +141,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
                 ? androidx.core.graphics.ColorUtils.blendARGB(titleColor, surface(), .18f)
                 : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider));
         arrow.invalidate();
+        leftArrow.invalidate();
     }
 
     @Override public void addColorKeys(HashSet<Integer> keys) {

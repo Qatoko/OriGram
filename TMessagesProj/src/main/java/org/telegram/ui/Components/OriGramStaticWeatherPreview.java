@@ -45,6 +45,15 @@ public final class OriGramStaticWeatherPreview {
         }
         path.lineTo(right,top+dp(1));path.lineTo(left,top+dp(1));path.close();c.drawPath(path,p);
     }
+    /** Draw outside the rounded preview's clip, with the snow resting on its actual top edge. */
+    public static void drawCardCap(Canvas c, View card) {
+        if (!OriGramSnowEngine.capsEnabled() || card.getWidth() <= 0) return;
+        int save = c.save();
+        c.translate(card.getX(), card.getY());
+        cap(c, dp(16), card.getWidth() - dp(16), 0f);
+        c.restoreToCount(save);
+    }
+
     public static void draw(Canvas c,View host,ThemePreviewMessagesCell chat) {
         float w=host.getWidth(),h=host.getHeight();if(w<=0||h<=0)return;
         messages.rewind();media.rewind();
@@ -65,7 +74,6 @@ public final class OriGramStaticWeatherPreview {
                 if(!rect.isEmpty())messages.addRoundRect(rect,dp(9),dp(9),Path.Direction.CW);
             }
         }
-        if(OriGramSnowEngine.capsEnabled())cap(c,dp(6),w-dp(6),dp(4));
         if(OriGramSnowEngine.fallEnabled()){
             int save=c.save();clip(c,OriGramSnowEngine.SNOW);
             int type=OriGramSnowEngine.getParticleType(), count=Math.min(100,Math.max(8,OriGramSnowEngine.getIntensity()/3));

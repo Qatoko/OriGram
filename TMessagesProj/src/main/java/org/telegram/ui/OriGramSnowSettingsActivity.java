@@ -99,7 +99,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             @Override public int getItemCount() { return 1; }
             @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
             @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                LinearLayout group = new LinearLayout(context);
+                LinearLayout group = new LinearLayout(context) {
+                    @Override protected void dispatchDraw(Canvas canvas) {
+                        super.dispatchDraw(canvas);
+                        if (getChildCount() > 1) {
+                            org.telegram.ui.Components.OriGramStaticWeatherPreview.drawCardCap(canvas, getChildAt(1));
+                        }
+                    }
+                };
                 group.setOrientation(LinearLayout.VERTICAL);
                 group.setPadding(dp(12), dp(12), dp(12), dp(6));
                 group.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
@@ -256,6 +263,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 View row = listView.getChildAt(i);
                 if (row instanceof ViewGroup) {
                     ViewGroup group = (ViewGroup) row;
+                    group.invalidate();
                     for (int j = 0; j < group.getChildCount(); j++) group.getChildAt(j).invalidate();
                 }
             }
