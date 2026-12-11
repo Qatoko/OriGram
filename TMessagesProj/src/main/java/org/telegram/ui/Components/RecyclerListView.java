@@ -685,8 +685,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (!isVisible || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30)) {
-                pressed = false;
+            // Once a drag starts, always deliver its terminal event to the
+            // adapter even if its track becomes hidden or temporarily shrinks.
+            if (!pressed && (!isVisible || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30))) {
                 return false;
             }
             switch (event.getAction()) {
@@ -715,7 +716,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (!pressed) {
+                    if (!pressed || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30)) {
                         return true;
                     }
                     if (Math.abs(event.getY() - startY) > touchSlop) {

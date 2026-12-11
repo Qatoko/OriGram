@@ -9398,6 +9398,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         containerView.invalidate();
     }
 
+    void beginOriGramGalleryFastScroll(ChatAttachAlertPhotoLayout layout) {
+        if (layout != photoLayout || !isFullscreenGalleryOwner()) return;
+        stopMediaHeaderFling();
+        cancelGalleryListFling();
+        releaseMediaHeaderDrag();
+        computeSheetMetrics();
+        if (manualMediaTop < 0f) {
+            // Keep the sheet and the thumb's coordinate space fixed while
+            // the list jumps, including when position zero reappears.
+            manualMediaTop = sheetMetrics.sheetTop;
+            manualGalleryAnchorTop = manualMediaTop;
+            galleryListControlsHeight = true;
+            computeSheetMetrics();
+        }
+    }
+
     private void unlockGalleryAtFullHeight() {
         if (!isFullscreenGalleryOwner() || manualMediaTop < 0f
                 || sheetMetrics.sheetTop > sheetMetrics.insetTop + .5f) return;

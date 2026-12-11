@@ -2601,7 +2601,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             fastScroll.setExternalVisibilityProgress(-1f);
         }
-        if (fastScroll.topOffset != topOffset || fastScroll.bottomOffset != bottomOffset) {
+        // A pressed thumb owns its track until UP/CANCEL. Re-measuring it
+        // during a jump changes the coordinates used by the same gesture.
+        if (!fastScroll.isPressed() && (fastScroll.topOffset != topOffset || fastScroll.bottomOffset != bottomOffset)) {
             fastScroll.topOffset = topOffset;
             fastScroll.bottomOffset = bottomOffset;
             gridView.relayoutFastScroll();
@@ -5556,6 +5558,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         public void onStartFastScroll() {
             super.onStartFastScroll();
             isInFastScroll = true;
+            parentAlert.beginOriGramGalleryFastScroll(ChatAttachAlertPhotoLayout.this);
             showGalleryScrollThumb();
         }
 
@@ -5564,6 +5567,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             super.onFinishFastScroll(listView);
             isInFastScroll = false;
             if (parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)) {
+                updateSheetFastScroll(parentAlert.getSheetMetrics());
                 scheduleGalleryScrollThumbHide();
             }
             if (listView != null) {
@@ -6009,6 +6013,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
             }
             if (entry != null) {
+                if (entry == null) return null;
                 long date = entry.dateTaken;
                 if (Build.VERSION.SDK_INT <= 28) {
                     date /= 1000;
