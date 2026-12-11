@@ -911,7 +911,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     // Prefetch only nearby media bitmaps, not additional RecyclerView children: attaching
     // extra cells would change the sheet's first-child geometry and its drag anchors.
     private void scheduleGalleryPrefetch(int dy) {
-        if (dy != 0) galleryPrefetchDirection = dy > 0 ? 1 : -1;
+        if (dy != 0) {
+            galleryPrefetchDirection = dy > 0 ? 1 : -1;
+            org.telegram.utils.gallery.GalleryThumbnailCache.noteGalleryScroll();
+        }
         // Throttle rather than debounce: a scrolling grid produces a new
         // delta every frame, and must not postpone prefetch until it stops.
         if (galleryPrefetchScheduled) return;

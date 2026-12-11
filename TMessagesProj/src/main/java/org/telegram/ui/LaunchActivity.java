@@ -6947,6 +6947,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        org.telegram.utils.gallery.GalleryThumbnailCache.noteUserInteraction();
         voipLaunchedInBackground = false;
     }
 

@@ -26,7 +26,9 @@
     "gallery_cache_status_disabled": "Caching disabled",
     "gallery_cache_status_clearing": "Clearing cache…",
     "gallery_cache_status_cleared": "Cache cleared",
-    "gallery_cache_status_error": "Could not prepare cache"
+    "gallery_cache_status_error": "Could not prepare cache",
+    "gallery_cache_status_battery": "Paused: low battery",
+    "gallery_cache_status_thermal": "Paused: device overheating"
   },
   "ru": {
     "all_gifs": "Все GIF",
@@ -55,7 +57,9 @@
     "gallery_cache_status_disabled": "Кэширование отключено",
     "gallery_cache_status_clearing": "Очистка кэша…",
     "gallery_cache_status_cleared": "Кэш очищен",
-    "gallery_cache_status_error": "Не удалось подготовить кэш"
+    "gallery_cache_status_error": "Не удалось подготовить кэш",
+    "gallery_cache_status_battery": "Приостановлено: низкий заряд",
+    "gallery_cache_status_thermal": "Приостановлено: перегрев устройства"
   },
   "ar": {
     "all_gifs": "كل ملفات GIF"

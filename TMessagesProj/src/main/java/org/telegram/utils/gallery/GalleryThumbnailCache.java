@@ -42,6 +42,24 @@ public final class GalleryThumbnailCache {
     private static final android.os.Handler retryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final Runnable retry = GalleryThumbnailCache::retryPausedFill;
     private static volatile boolean clearing;
+    private static volatile long lastInteraction, lastGalleryScroll;
+    private static long lastDeviceCheck = -5000;
+    private static String devicePauseReason;
+
+    public static void noteUserInteraction() {
+        lastInteraction = SystemClock.uptimeMillis();
+    }
+
+    public static void noteGalleryScroll() {
+        lastGalleryScroll = SystemClock.uptimeMillis();
+    }
+
+    private static long generationDelay() {
+        final long now = SystemClock.uptimeMillis();
+        if (lastGalleryScroll != 0 && now - lastGalleryScroll < 900) return 100;
+        if (lastInteraction != 0 && now - lastInteraction < 5000) return 40;
+        return 10;
+    }
 
     private GalleryThumbnailCache() {}
 
@@ -55,7 +73,18 @@ public final class GalleryThumbnailCache {
 
     /** -1 disables, zero is unlimited; positive values are MiB. */
     public static int limitMb() {
-        return context().getSharedPreferences("ori_gallery_cache", Context.MODE_PRIVATE).getInt(LIMIT, 0);
+        final android.content.SharedPreferences prefs = context().getSharedPreferences("ori_gallery_cache", Context.MODE_PRIVATE);
+        int limit = prefs.getInt(LIMIT, Integer.MIN_VALUE);
+        if (limit != Integer.MIN_VALUE) return limit;
+        synchronized (GalleryThumbnailCache.class) {
+            limit = prefs.getInt(LIMIT, Integer.MIN_VALUE);
+            if (limit == Integer.MIN_VALUE) {
+                // Older implicit unlimited caches keep their budget on upgrade.
+                limit = existsOnDisk() ? 0 : 1024;
+                prefs.edit().putInt(LIMIT, limit).apply();
+            }
+            return limit;
+        }
     }
 
     public static long sizeBytes() {
@@ -93,7 +122,8 @@ public final class GalleryThumbnailCache {
     }
 
     private static void retryPausedFill() {
-        if (!"gallery_cache_status_power".equals(status) && !"gallery_cache_status_space".equals(status)) return;
+        if (!"gallery_cache_status_power".equals(status) && !"gallery_cache_status_space".equals(status)
+                && !"gallery_cache_status_battery".equals(status) && !"gallery_cache_status_thermal".equals(status)) return;
         if (ApplicationLoader.mainInterfacePaused || limitMb() < 0 || clearing || dirty) return;
         final String reason = pauseReason();
         if (reason == null) scheduleFill();
@@ -278,7 +308,27 @@ public final class GalleryThumbnailCache {
         PowerManager power = (PowerManager) context().getSystemService(Context.POWER_SERVICE);
         if (Build.VERSION.SDK_INT >= 21 && power != null && power.isPowerSaveMode()) return "gallery_cache_status_power";
         if (directory().getUsableSpace() < FREE_RESERVE) return "gallery_cache_status_space";
-        return null;
+        return checkDeviceConditions(power);
+    }
+
+    private static synchronized String checkDeviceConditions(PowerManager power) {
+        final long now = SystemClock.elapsedRealtime();
+        if (now - lastDeviceCheck < 3000) return devicePauseReason;
+        lastDeviceCheck = now;
+        devicePauseReason = null;
+        if (Build.VERSION.SDK_INT >= 29 && power != null
+                && power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE) {
+            devicePauseReason = "gallery_cache_status_thermal";
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            android.os.BatteryManager battery = (android.os.BatteryManager) context().getSystemService(Context.BATTERY_SERVICE);
+            if (battery != null) {
+                final int capacity = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                if (capacity >= 0 && capacity <= 20 && !battery.isCharging()) {
+                    devicePauseReason = "gallery_cache_status_battery";
+                }
+            }
+        }
+        return devicePauseReason;
     }
 
     private static boolean shouldStop(GallerySnapshot current, int limit) {
@@ -398,7 +448,7 @@ public final class GalleryThumbnailCache {
                 if (bitmap != null) bitmap.recycle();
                 temp.delete();
                 // Do not compete with UI decoding or run at full CPU speed.
-                SystemClock.sleep(20);
+                SystemClock.sleep(generationDelay());
             }
         }
         if (shouldStop(current, limit)) return;
