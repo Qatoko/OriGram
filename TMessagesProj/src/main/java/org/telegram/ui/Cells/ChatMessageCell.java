@@ -9176,6 +9176,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             }
                         }
                     }
+                    // The bundled weather preview can be narrower than the display/tablet pane.
+                    if (messageObject.customPreviewPhotoResId == R.drawable.origram_weather_preview) {
+                        photoWidth = Math.max(1, Math.min(photoWidth, getParentWidth() - dp(64)));
+                    }
                     photoHeight = photoWidth + dp(100);
                     if (!useFullWidth) {
                         if (messageObject.type != MessageObject.TYPE_ROUND_VIDEO && checkNeedDrawShareButton(messageObject)) {

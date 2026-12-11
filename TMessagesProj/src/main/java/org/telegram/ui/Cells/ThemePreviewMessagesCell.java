@@ -395,6 +395,35 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
         for (int a = 0; a < cells.length; a++) {
             cells[a] = new ChatMessageCell(context, currentAccount, false, null, resourcesProvider) {
+                private int weatherRowWidth;
+
+                @Override
+                public int getParentWidth() {
+                    return type == TYPE_ORIGRAM_WEATHER && weatherRowWidth > 0
+                            ? weatherRowWidth : super.getParentWidth();
+                }
+
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    if (type == TYPE_ORIGRAM_WEATHER) {
+                        int width = MeasureSpec.getSize(widthMeasureSpec);
+                        if (width > 0 && weatherRowWidth != width) {
+                            weatherRowWidth = width;
+                            MessageObject object = getMessageObject();
+                            if (object != null) {
+                                // Text layout must use the same available width as the native bubble.
+                                if (object.type == MessageObject.TYPE_TEXT) {
+                                    object.preview = true;
+                                    object.parentWidth = width;
+                                    object.resetLayout();
+                                }
+                                forceResetMessageObject();
+                            }
+                        }
+                    }
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                }
+
                 private GestureDetector gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
                     @Override
                     public boolean onDoubleTap(MotionEvent e) {
