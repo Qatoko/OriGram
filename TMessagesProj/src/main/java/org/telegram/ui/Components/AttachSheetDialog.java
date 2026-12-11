@@ -1776,7 +1776,12 @@ public abstract class AttachSheetDialog extends Dialog {
         currentSheetAnimationType = 0;
     }
 
-    protected boolean weatherOverlayActive() { return !isDismissed(); }
+    // Dismissed is set at the start of the exit animation, before the window
+    // is actually gone. Keep its weather layer until the closing view detaches.
+    protected boolean weatherOverlayActive() {
+        return containerView != null && containerView.isAttachedToWindow()
+                && containerView.getVisibility() == View.VISIBLE;
+    }
 
     public boolean isDismissed() {
         return dismissed;

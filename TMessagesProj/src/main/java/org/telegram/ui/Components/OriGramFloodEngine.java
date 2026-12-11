@@ -205,6 +205,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
         return options[0] && (!options[4] || INSTANCE.level + .00001f < maxPercent / 100f);
     }
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
+
+    static void drawRefractionBehind(View host) {
+        if (getOption(3) && INSTANCE.level > .015f) OriGramFloodRefraction.applyBehind(host);
+        else OriGramFloodRefraction.clearForHost(host);
+    }
     public static void setOption(int i, boolean value) {
         load();
         options[i] = value;
@@ -576,7 +581,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
             OriGramFloodRefraction.apply(host, nx, ny, plane, top, time, wave, agitation);
         } else {
-            OriGramFloodRefraction.clearForHost(host);
+            OriGramFloodRefraction.clear();
         }
 
         if (full) {

@@ -105,7 +105,8 @@ final class OriGramWeatherHaptics {
                         new long[]{0L, 24L, 35L, 14L}, 4);
             }
         };
-        handler.postDelayed(pendingThunder, delay);
+        if (delay <= 0L) pendingThunder.run();
+        else handler.postDelayed(pendingThunder, delay);
     }
 
     static void cancelThunder() {

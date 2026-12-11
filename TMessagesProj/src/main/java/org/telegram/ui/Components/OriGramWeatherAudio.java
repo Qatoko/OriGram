@@ -32,7 +32,6 @@ public final class OriGramWeatherAudio {
             .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     private static Clip rain;
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
-    private static Runnable thunder;
     private static float targetRain, rainGain;
     private static long lastRain, lastTap, lastSplash, lastSnow;
     private static boolean tickPosted;
@@ -169,28 +168,21 @@ public final class OriGramWeatherAudio {
         play(numbered("snow_fall_nox_sound_", 6), SNOW, .25f + clamp(force) * .65f, .5f);
     }
     public static void thunder(boolean near, float pan, float strength) {
-        final long delay = near ? 150 + random.nextInt(650) : 1800 + random.nextInt(3700);
-        if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, delay);
+        if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, 0L);
         if (!getOption(THUNDER) || !allowed()) return;
-        cancelThunder();
         final String[] files = near ? NEAR : FAR;
-        final String file = files[random.nextInt(files.length)];
-        thunder = () -> {
-            thunder = null;
-            if (OriGramStormEngine.enabled())
-                play(file, THUNDER, (near ? .85f : .45f) * clamp(strength), pan);
-        };
-        handler.postDelayed(thunder, delay);
-        ensureTick();
+        play(files[random.nextInt(files.length)], THUNDER, (near ? .85f : .45f) * clamp(strength), pan);
     }
     static void cancelThunder() {
-        if (thunder != null) handler.removeCallbacks(thunder);
-        thunder = null;
+        for (int i = active.size() - 1; i >= 0; i--) {
+            Clip clip = active.get(i);
+            if (THUNDER.equals(clip.key)) release(clip);
+        }
     }
     public static void rain(float strength) {
         if (!getOption(RAIN) && rain == null) return;
         lastRain = SystemClock.uptimeMillis();
-        targetRain = getOption(RAIN) ? clamp(strength * .42f) : 0f;
+        targetRain = getOption(RAIN) ? clamp(strength * .85f) : 0f;
         if (targetRain > 0f && allowed() && rain == null && !missing.contains("rain_loop_snoopy20111")) {
             rainGain = 0f;
             rain = create("rain_loop_snoopy20111", RAIN, 1f, .5f, true);
@@ -210,7 +202,7 @@ public final class OriGramWeatherAudio {
                 gain(rain, rainGain);
                 if (targetRain <= 0f && rainGain <= .001f) release(rain);
             }
-            if (rain != null || !active.isEmpty() || thunder != null) ensureTick();
+            if (rain != null || !active.isEmpty()) ensureTick();
         }
     };
     public static void pause() {

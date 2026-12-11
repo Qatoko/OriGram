@@ -9,13 +9,18 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 
-import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 /** Optional hardware refraction of the actual window content, without bitmap readback. */
 final class OriGramFloodRefraction {
-    private static WeakReference<View> owner;
-    private static boolean failed;
-    private static long lastUpdate;
+    // Each separate window needs its own shader; sharing a single RenderEffect
+    // removes the distortion from the activity as soon as a dialog opens.
+    private static final WeakHashMap<View, Boolean> hosts = new WeakHashMap<>();
+    private static final int[] sourcePosition = new int[2], hostPosition = new int[2];
+    private static boolean failed, hasSurface;
+    private static float normalX, normalY, surfacePlane, surfaceTop, phase, waveHeight, motion;
 
     static boolean supported() {
         return Build.VERSION.SDK_INT >= 33;
@@ -26,56 +31,99 @@ final class OriGramFloodRefraction {
     }
 
     static void clearForHost(View host) {
-        if (owner != null && owner.get() == host) clear();
+        hosts.remove(host);
+        if (supported()) Api33.clear(host);
     }
 
     static void clear() {
-        View view = owner == null ? null : owner.get();
-        owner = null;
-        lastUpdate = 0L;
-        if (supported()) {
-            if (view != null) Api33.clear(view);
-            Api33.release();
+        hasSurface = false;
+        hosts.clear();
+        if (supported()) Api33.clearAll();
+    }
+
+    private static boolean valid(View view) {
+        return view != null && view.isAttachedToWindow() && view.isShown()
+                && view.getWindowVisibility() == View.VISIBLE && view.isHardwareAccelerated()
+                && view.getWidth() > 0 && view.getHeight() > 0;
+    }
+
+    // Behind a separate sheet the activity and other visible sheets still
+    // use exactly the same surface, without painting a second water overlay.
+    static void applyBehind(View view) {
+        if (!supported() || failed || !valid(view)) {
+            clearForHost(view);
+            return;
         }
+        hosts.put(view, Boolean.TRUE);
+        if (hasSurface) update(view, SystemClock.uptimeMillis());
     }
 
     static void apply(View view, float nx, float ny, float plane, float top,
                       float time, float wave, float agitation) {
-        if (!supported() || failed || !view.isHardwareAccelerated()
-                || view.getWidth() <= 0 || view.getHeight() <= 0) {
-            clear();
+        if (!supported() || failed || !valid(view)) {
+            clearForHost(view);
             return;
         }
-        View previous = owner == null ? null : owner.get();
-        if (previous != view) {
-            clear();
-            owner = new WeakReference<>(view);
-        }
+        hosts.put(view, Boolean.TRUE);
+        view.getLocationOnScreen(sourcePosition);
+        normalX = nx;
+        normalY = ny;
+        surfacePlane = plane;
+        surfaceTop = top;
+        phase = time;
+        waveHeight = wave;
+        motion = agitation;
+        hasSurface = true;
         long now = SystemClock.uptimeMillis();
-        // Keep the expensive effect update bounded even on 120 Hz displays.
-        if (lastUpdate != 0L && now - lastUpdate < 32L) return;
-        lastUpdate = now;
+        Iterator<Map.Entry<View, Boolean>> it = hosts.entrySet().iterator();
+        while (it.hasNext()) {
+            View host = it.next().getKey();
+            if (!valid(host)) {
+                if (host != null) Api33.clear(host);
+                it.remove();
+            } else {
+                if (!update(host, now)) {
+                    // A shader failure clears all hosts. Do not reuse the iterator.
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean update(View view, long now) {
         try {
-            Api33.apply(view, nx, ny, plane, top, time, wave, agitation);
+            view.getLocationOnScreen(hostPosition);
+            Api33.apply(view, normalX, normalY, surfacePlane, surfaceTop, phase,
+                    waveHeight, motion, hostPosition[0] - sourcePosition[0],
+                    hostPosition[1] - sourcePosition[1], now);
+            return true;
         } catch (RuntimeException | LinkageError e) {
             failed = true;
             clear();
             FileLog.e(e);
+            return false;
         }
     }
 
     @androidx.annotation.RequiresApi(33)
     private static final class Api33 {
-        private static RuntimeShader shader;
+        private static final WeakHashMap<View, State> effects = new WeakHashMap<>();
+        private static final class State {
+            final RuntimeShader shader = new RuntimeShader(SOURCE);
+            long lastUpdate;
+            int width, height;
+            float offsetX, offsetY;
+        }
         private static final String SOURCE =
                 "uniform shader content;\n" +
                 "uniform float2 bounds;\n" +
+                "uniform float2 origin;\n" +
                 "uniform float4 surface;\n" + // gravity normal, plane, top offset
                 "uniform float4 motion;\n" + // time, density, wave height, agitation
                 "half4 main(float2 p) {\n" +
                 "  float2 n = surface.xy;\n" +
                 "  float2 t = float2(n.y, -n.x);\n" +
-                "  float2 q = p - float2(0.0, surface.w);\n" +
+                "  float2 q = p + origin - float2(0.0, surface.w);\n" +
                 "  float s = dot(q, t);\n" +
                 "  float d = dot(q, n) - surface.z;\n" +
                 "  float scale = motion.y;\n" +
@@ -97,21 +145,38 @@ final class OriGramFloodRefraction {
                 "}";
 
         static void apply(View view, float nx, float ny, float plane, float top,
-                          float time, float wave, float agitation) {
-            if (shader == null) shader = new RuntimeShader(SOURCE);
-            shader.setFloatUniform("bounds", (float) view.getWidth(), (float) view.getHeight());
+                          float time, float wave, float agitation, float dx, float dy, long now) {
+            State state = effects.get(view);
+            if (state == null) {
+                state = new State();
+                effects.put(view, state);
+            }
+            int width = view.getWidth(), height = view.getHeight();
+            if (state.lastUpdate != 0L && now - state.lastUpdate < 32L
+                    && state.width == width && state.height == height
+                    && state.offsetX == dx && state.offsetY == dy) return;
+            state.lastUpdate = now;
+            state.width = width;
+            state.height = height;
+            state.offsetX = dx;
+            state.offsetY = dy;
+            RuntimeShader shader = state.shader;
+            shader.setFloatUniform("bounds", (float) width, (float) height);
+            shader.setFloatUniform("origin", dx, dy);
             shader.setFloatUniform("surface", nx, ny, plane, top);
             shader.setFloatUniform("motion", time % 10000f, Math.max(1f, AndroidUtilities.density), wave, agitation);
-            // RenderEffect takes the current uniform values when created.
             view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
         }
 
         static void clear(View view) {
-            view.setRenderEffect(null);
+            if (view != null && effects.remove(view) != null) view.setRenderEffect(null);
         }
 
-        static void release() {
-            shader = null;
+        static void clearAll() {
+            for (View view : effects.keySet()) {
+                if (view != null) view.setRenderEffect(null);
+            }
+            effects.clear();
         }
     }
 }

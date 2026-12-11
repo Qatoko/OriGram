@@ -745,7 +745,7 @@ public final class OriGramSnowEngine {
         if (topWeatherSheet() == null) {
             OriGramFloodEngine.draw(canvas, host, top, bottom);
             OriGramStormEngine.draw(canvas, host, top, bottom);
-        } else OriGramFloodRefraction.clearForHost(host);
+        } else OriGramFloodEngine.drawRefractionBehind(host);
     }
 
     public static void drawSheetWeather(Canvas canvas, View host, boolean active) {
@@ -755,8 +755,13 @@ public final class OriGramSnowEngine {
             return;
         }
         registerWeatherSheet(host);
-        if (topWeatherSheet() != host || (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled())) {
+        if (!OriGramFloodEngine.enabled() && !OriGramStormEngine.enabled()) {
             stopDrawingHost(host);
+            return;
+        }
+        if (topWeatherSheet() != host) {
+            registerFallHost(host);
+            OriGramFloodEngine.drawRefractionBehind(host);
             return;
         }
         registerFallHost(host);
