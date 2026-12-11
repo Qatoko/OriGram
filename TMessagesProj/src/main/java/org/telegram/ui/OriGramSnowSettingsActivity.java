@@ -535,10 +535,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             GradientDrawable stripSurface = new GradientDrawable();
             stripSurface.setCornerRadius(dp(22));
-            stripSurface.setColor(androidx.core.graphics.ColorUtils.blendARGB(
-                    getThemedColor(Theme.key_windowBackgroundWhite),
-                    getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .025f));
+            // Same theme-aware contrast fallback as the Chats editor.
+            int tabSurface = getThemedColor(Theme.key_windowBackgroundWhite);
+            if (tabSurface == getThemedColor(Theme.key_dialogBackground)) {
+                tabSurface = getThemedColor(Theme.key_windowBackgroundGray);
+            }
+            stripSurface.setColor(tabSurface);
             strip.setBackground(stripSurface);
+            strip.setClipToOutline(true);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
             LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(42));
             stripParams.bottomMargin = dp(4);
@@ -898,7 +902,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "storm_scorch_size": case "snow_gesture_strength": case "leaf_size": return R.drawable.origram_weather_lucide_move;
             case "storm_scorch_duration": case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.origram_weather_lucide_timer;
             case "flood_water_level": case "flood_max_level": case "flood_refraction": return R.drawable.origram_weather_lucide_droplets;
-            case "weather_wipe_area": case "frost_break_area": return R.drawable.origram_weather_lucide_eraser;
+            case "frost_break_mode": case "weather_wipe_area": case "frost_break_area": return R.drawable.origram_weather_lucide_eraser;
             case "storm_burn_ui": return R.drawable.origram_weather_lucide_flame;
             case "storm_brightness": case "leaf_opacity": return R.drawable.origram_weather_lucide_sun;
             case "frost_maximum": return R.drawable.origram_weather_lucide_thermometer_snowflake;
@@ -1161,6 +1165,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             panel.addView(slider, lp);
         }
         section(context, panel, "effects_interaction");
+        addSelector(context, panel, "frost_break_mode",
+                new String[]{text("frost_break_tap"), text("frost_break_drag")},
+                OriGramFrostEngine::getBreakMode, OriGramFrostEngine::setBreakMode);
         for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{wipeArea, breakArea}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(6);
@@ -1429,6 +1436,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     case "frost_maximum": OriGramFrostEngine.setMaximum(100); break;
                     case "weather_wipe_area": OriGramFrostEngine.setWipeArea(50); break;
                     case "frost_break_area": OriGramFrostEngine.setBreakArea(50); break;
+                    case "frost_break_mode": OriGramFrostEngine.setBreakMode(0); break;
                 } break;
             case 4:
                 toggles=new String[]{"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion"};
@@ -1463,7 +1471,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             {"leaf_motion","flood_shake_action","snow_particle_type","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","storm_scorch_size","storm_scorch_style","weather_audio_thunder","weather_haptic_thunder"},
-            {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},
+            {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
             {"weather_audio_volume","snow_frame_rate","weather_audio_underwater"}

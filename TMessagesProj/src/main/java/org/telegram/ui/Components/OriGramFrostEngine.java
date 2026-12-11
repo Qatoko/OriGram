@@ -27,7 +27,7 @@ public final class OriGramFrostEngine {
     private static final boolean[] options = {false, true, true};
     private static boolean loaded;
     private static int duration = 90, maximum = 100;
-    private static int wipeArea = 50, breakArea = 50;
+    private static int wipeArea = 50, breakArea = 50, breakMode;
     private static int columns, rows, width, height, originX, originY;
     private static final int[] location = new int[2];
     private static final android.graphics.Point screen = new android.graphics.Point();
@@ -60,6 +60,7 @@ public final class OriGramFrostEngine {
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
         wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
         breakArea = Math.max(0, Math.min(100, p.getInt("break_area", 50)));
+        breakMode = Math.max(0, Math.min(1, p.getInt("break_mode", 0)));
         loaded = true;
     }
     public static boolean enabled() { return getOption(0); }
@@ -74,6 +75,12 @@ public final class OriGramFrostEngine {
     }
     public static int getWipeArea() { load(); return wipeArea; }
     public static int getBreakArea() { load(); return breakArea; }
+    public static int getBreakMode() { load(); return breakMode; }
+    public static void setBreakMode(int mode) {
+        load();
+        breakMode = Math.max(0, Math.min(1, mode));
+        prefs().edit().putInt("break_mode", breakMode).apply();
+    }
     public static void setWipeArea(int v) { load(); wipeArea = Math.max(0, Math.min(100, v)); prefs().edit().putInt("wipe_area", wipeArea).apply(); }
     public static void setBreakArea(int v) { load(); breakArea = Math.max(0, Math.min(100, v)); prefs().edit().putInt("break_area", breakArea).apply(); }
     private static float radiusScale(int v) { return v <= 50 ? .4f + .6f * v / 50f : 1f + 2f * (v - 50) / 50f; }
@@ -332,8 +339,22 @@ public final class OriGramFrostEngine {
         cracks.add(new Crack(x, y, 5.2f * scale));
         OriGramWeatherAudio.iceCrack(Math.min(1f, scale * .55f), x / Math.max(1f, columns));
     }
-    /** Break solid ice immediately at contact; consume the stream only when blocking is enabled.
-     * A swipe breaks once at its initial contact, not continuously. */
+    /** Follow the path through solid ice, breaking only newly encountered frozen areas. */
+    private static void smashAlong(View host, float x0, float y0, float x1, float y1) {
+        float dx = x1 - x0, dy = y1 - y0;
+        float distance = (float)Math.hypot(dx, dy);
+        if (distance < .2f || width <= 0 || height <= 0 || columns <= 0 || rows <= 0) return;
+        int steps = Math.max(1, (int)Math.ceil(distance / Math.max(.45f, radiusScale(breakArea))));
+        for (int i = 1; i <= steps; i++) {
+            float t = i / (float)steps;
+            float x = x0 + dx*t, y = y0 + dy*t;
+            if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
+            float sx = originX + x * width / columns, sy = originY + y * height / rows;
+            if (!OriGramSnowEngine.frostMaskedAt(host, sx, sy) && solidAt(host, sx, sy)) smash(x,y);
+        }
+    }
+
+    /** Break at initial contact in both modes; optionally continue through solid ice on a swipe. */
     public static boolean onTouch(View host, MotionEvent event) {
         if (!OriGramSnowEngine.allowsWeatherHost(host)) return false;
         int action = event.getActionMasked();
@@ -361,8 +382,9 @@ public final class OriGramFrostEngine {
         if (enabled() && ice != null && owner != null && owner.get() == host) {
             float x = (OriGramSnowEngine.weatherTouchX(host, event) - originX) * columns / width;
             float y = (OriGramSnowEngine.weatherTouchY(host, event) - originY) * rows / height;
-            if (action == MotionEvent.ACTION_MOVE && !g.solid && event.getPointerCount() == 1) {
+            if (action == MotionEvent.ACTION_MOVE && (!g.solid || breakMode == 1) && event.getPointerCount() == 1) {
                 float speed = (float)Math.hypot((x-g.x)*width/columns, (y-g.y)*height/rows) * 1000f / Math.max(8L, event.getEventTime()-g.lastTouchTime);
+                if (breakMode == 1) smashAlong(host, g.x, g.y, x, y);
                 float removed = wipe(g.x, g.y, x, y);
                 OriGramWeatherAudio.frostMotion(removed > .005f ? Math.min(1f, speed / Math.max(1, AndroidUtilities.dp(650))) : 0f);
                 g.x = x; g.y = y; g.lastTouchTime = event.getEventTime(); changed();

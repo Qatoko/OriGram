@@ -175,7 +175,10 @@
     "storm_scorch_warm": "Warm",
     "storm_scorch_cold": "Cold",
     "storm_scorch_ash": "Ash",
-    "storm_scorch_oil": "Oily"
+    "storm_scorch_oil": "Oily",
+    "frost_break_mode": "Ice breaking gesture",
+    "frost_break_tap": "Tap only",
+    "frost_break_drag": "Tap and drag"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать без снегопада",
@@ -353,7 +356,10 @@
     "storm_scorch_warm": "Тёплый",
     "storm_scorch_cold": "Холодный",
     "storm_scorch_ash": "Пепельный",
-    "storm_scorch_oil": "Масляный"
+    "storm_scorch_oil": "Масляный",
+    "frost_break_mode": "Разбивание льда",
+    "frost_break_tap": "Только нажатие",
+    "frost_break_drag": "Нажатие и движение"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
