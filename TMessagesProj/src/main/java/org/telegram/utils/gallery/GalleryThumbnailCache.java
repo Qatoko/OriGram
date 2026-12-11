@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 /** App-private, disposable gallery previews. Never changes the source files or the gallery index. */
 public final class GalleryThumbnailCache {
     private static final long MIB = 1024L * 1024L;
-    private static final long FREE_RESERVE = 512 * MIB;
+    private static final long FREE_RESERVE = 2048 * MIB;
     private static final int EDGE = 512;
     private static final String LIMIT = "gallery_thumbnail_cache_limit_mb";
     private static final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(() -> {

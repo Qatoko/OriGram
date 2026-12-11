@@ -144,7 +144,7 @@ public class DataSettingsActivity extends BaseFragment {
         return org.telegram.messenger.OriGramSettingsStrings.formatFileSize(limit * 1024L * 1024L);
     }
 
-    private static final int[] GALLERY_CACHE_LIMITS = {-1, 128, 256, 512, 1024, 2048, 4096, 0};
+    private static final int[] GALLERY_CACHE_LIMITS = {-1, 512, 1024, 2048, 4096, 8192, 16384, 0};
 
     private interface GalleryLimitConfirmation {
         void request(int oldLimit, int newLimit, Runnable apply, Runnable cancel);
@@ -156,6 +156,7 @@ public class DataSettingsActivity extends BaseFragment {
         private final FrameLayout slider;
         private final CacheStepButton minus, plus;
         private final LinearLayout strip, clear;
+        private int[] limits = GALLERY_CACHE_LIMITS;
         private int index;
         private boolean dragging, confirmationPending;
         private final GalleryLimitConfirmation requestLimitConfirmation;
@@ -362,21 +363,21 @@ public class DataSettingsActivity extends BaseFragment {
 
         private void previewPosition(float x) {
             if (slider.getWidth() > 0) {
-                index = Math.max(0, Math.min(GALLERY_CACHE_LIMITS.length - 1,
-                    Math.round(x / slider.getWidth() * (GALLERY_CACHE_LIMITS.length - 1))));
+                index = Math.max(0, Math.min(limits.length - 1,
+                    Math.round(x / slider.getWidth() * (limits.length - 1))));
                 renderLimit();
             }
         }
 
         private void step(int delta) {
             if (confirmationPending) return;
-            index = Math.max(0, Math.min(GALLERY_CACHE_LIMITS.length - 1, index + delta));
+            index = Math.max(0, Math.min(limits.length - 1, index + delta));
             commit();
         }
 
         private void commit() {
             if (confirmationPending) return;
-            final int value = GALLERY_CACHE_LIMITS[index];
+            final int value = limits[index];
             final int old = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
             renderLimit();
             if (old == value) return;
@@ -388,6 +389,7 @@ public class DataSettingsActivity extends BaseFragment {
             if (!mayRemove) {
                 org.telegram.utils.gallery.GalleryThumbnailCache.setLimitMb(value);
                 org.telegram.utils.gallery.GalleryThumbnailCache.prepareFromSettings();
+                reload();
                 return;
             }
             confirmationPending = true;
@@ -407,9 +409,14 @@ public class DataSettingsActivity extends BaseFragment {
         void reload() {
             if (!dragging && !confirmationPending) {
                 int current = org.telegram.utils.gallery.GalleryThumbnailCache.limitMb();
-                index = GALLERY_CACHE_LIMITS.length - 1;
-                for (int i = 0; i < GALLERY_CACHE_LIMITS.length; i++) {
-                    if (GALLERY_CACHE_LIMITS[i] == current) { index = i; break; }
+                // Preserve an existing retired limit until the user chooses
+                // another value. Do not silently increase their disk budget.
+                limits = current == 128 || current == 256
+                    ? new int[]{-1, current, 512, 1024, 2048, 4096, 8192, 16384, 0}
+                    : GALLERY_CACHE_LIMITS;
+                index = limits.length - 1;
+                for (int i = 0; i < limits.length; i++) {
+                    if (limits[i] == current) { index = i; break; }
                 }
                 renderLimit();
             }
@@ -438,8 +445,8 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         private void renderLimit() {
-            animateProgress(index / (float) (GALLERY_CACHE_LIMITS.length - 1));
-            String label = galleryLimitLabel(GALLERY_CACHE_LIMITS[index]);
+            animateProgress(index / (float) (limits.length - 1));
+            String label = galleryLimitLabel(limits[index]);
             limitValue.setText(label);
             slider.setContentDescription(galleryText("gallery_cache_title") + ", " + label);
             strip.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), surface()));
