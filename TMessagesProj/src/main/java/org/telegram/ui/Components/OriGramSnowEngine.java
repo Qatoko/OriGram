@@ -247,10 +247,11 @@ public final class OriGramSnowEngine {
         // Only truly circular peer avatars receive wreaths, not rounded-square media.
         if (cornerRadius >= Math.min(width, height) * .43f)
             drawPineWreath(canvas, host, left, top, Math.min(width, height), alpha, false);
-        if (!capsEnabled() || avatarInsideCapsule(host)) return;
+        if (avatarInsideCapsule(host)) return;
         alpha *= editorScreenAlpha();
         final int decoration = getAvatarDecoration();
-        if (decoration == 0) {
+        // Hats are an independent decoration; only snow mounds require element snow.
+        if (decoration == 0 || (decoration == 1 && !capsEnabled())) {
             AvatarCap previous = avatarCaps.get(receiver);
             if (previous != null) previous.local.registered = false;
             return;
@@ -331,13 +332,14 @@ public final class OriGramSnowEngine {
             return;
         }
         drawPineWreath(canvas, host, left, top, size, 1f, true);
-        if (!capsEnabled() || getAvatarDecoration() == 0) return;
+        final int decoration = getAvatarDecoration();
+        if (decoration == 0 || (decoration == 1 && !capsEnabled())) return;
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
             cap = new AvatarCap();
             avatarCaps.put(receiver, cap);
         }
-        if (getAvatarDecoration() == 2) {
+        if (decoration == 2) {
             int save = canvas.save();
             drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true);
             canvas.restoreToCount(save);
