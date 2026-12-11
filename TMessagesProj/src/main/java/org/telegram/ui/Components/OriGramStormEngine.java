@@ -80,6 +80,7 @@ public final class OriGramStormEngine {
     static void pause() {
         nextStrike = strikeStart = lastDraw = 0L;
         OriGramWeatherAudio.cancelThunder();
+        OriGramWeatherHaptics.cancelThunder();
     }
 
     static boolean needsFrame(long now) {

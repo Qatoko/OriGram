@@ -31,6 +31,7 @@ public final class OriGramWeatherAudio {
     private static final AudioAttributes attributes = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     private static Clip rain;
+    private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
     private static Runnable thunder;
     private static float targetRain, rainGain;
     private static long lastRain, lastTap, lastSplash, lastSnow;
@@ -47,6 +48,7 @@ public final class OriGramWeatherAudio {
     public static void setOption(String key, boolean value) {
         prefs().edit().putBoolean(key, value).apply();
         if (!value) {
+            if (HAPTIC_THUNDER.equals(key)) OriGramWeatherHaptics.cancelThunder();
             if (THUNDER.equals(key)) cancelThunder();
             if (RAIN.equals(key)) targetRain = 0f;
             for (int i = active.size() - 1; i >= 0; i--) {
@@ -132,6 +134,7 @@ public final class OriGramWeatherAudio {
         return prefix + (n < 10 ? "0" : "") + n;
     }
     public static void tap(float pan, float force) {
+        if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.waterTouch(force, false);
         if (!getOption(WATER)) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastTap < 120) return;
@@ -139,6 +142,7 @@ public final class OriGramWeatherAudio {
         play(numbered("water_tap_vibe_crc_", 10), WATER, .25f + clamp(force) * .35f, pan);
     }
     public static void drag(float pan, float force) {
+        if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.waterTouch(force, true);
         if (!getOption(WATER)) return;
         // A continuous gesture may make many visual ripples, but only one
         // small splash sample may play at a time during a drag.
@@ -149,6 +153,7 @@ public final class OriGramWeatherAudio {
         play(numbered("water_tap_vibe_crc_", 10), WATER, .16f + .24f * clamp(force), pan);
     }
     public static void splash(float force, float pan) {
+        if (getOption(HAPTIC_WATER)) OriGramWeatherHaptics.splash(force);
         if (!getOption(WATER)) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastSplash < 450) return;
@@ -156,6 +161,7 @@ public final class OriGramWeatherAudio {
         play(SPLASH[random.nextInt(SPLASH.length)], WATER, .25f + .55f * clamp(force), pan);
     }
     public static void snow(float force) {
+        if (getOption(HAPTIC_SNOW)) OriGramWeatherHaptics.snow(force);
         if (!getOption(SNOW)) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastSnow < 450) return;
@@ -163,6 +169,8 @@ public final class OriGramWeatherAudio {
         play(numbered("snow_fall_nox_sound_", 6), SNOW, .25f + clamp(force) * .65f, .5f);
     }
     public static void thunder(boolean near, float pan, float strength) {
+        final long delay = near ? 150 + random.nextInt(650) : 1800 + random.nextInt(3700);
+        if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, delay);
         if (!getOption(THUNDER) || !allowed()) return;
         cancelThunder();
         final String[] files = near ? NEAR : FAR;
@@ -172,7 +180,7 @@ public final class OriGramWeatherAudio {
             if (OriGramStormEngine.enabled())
                 play(file, THUNDER, (near ? .85f : .45f) * clamp(strength), pan);
         };
-        handler.postDelayed(thunder, near ? 150 + random.nextInt(650) : 1800 + random.nextInt(3700));
+        handler.postDelayed(thunder, delay);
         ensureTick();
     }
     static void cancelThunder() {

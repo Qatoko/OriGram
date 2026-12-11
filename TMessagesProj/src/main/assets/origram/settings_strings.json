@@ -1,5 +1,8 @@
 {
   "en": {
+    "weather_haptic_thunder": "Thunder vibration",
+    "weather_haptic_water": "Water vibration",
+    "weather_haptic_snow": "Falling snow vibration",
     "weather_audio_thunder": "Thunder sound",
     "weather_audio_rain": "Rain sound",
     "weather_audio_water": "Water sounds",
@@ -91,6 +94,9 @@
     "flood_action_toggle_rain": "Toggle rain"
   },
   "ru": {
+    "weather_haptic_thunder": "Вибрация грома",
+    "weather_haptic_water": "Вибрация воды",
+    "weather_haptic_snow": "Вибрация при падении снега",
     "weather_audio_thunder": "Звук грома",
     "weather_audio_rain": "Звук дождя",
     "weather_audio_water": "Звуки воды",
