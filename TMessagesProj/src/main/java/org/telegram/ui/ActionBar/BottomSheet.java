@@ -381,6 +381,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private float oriGramHandleStartY, oriGramHandleStartOffset;
         private VelocityTracker oriGramHandleVelocity;
         private boolean oriGramBodyCandidate, oriGramBodyConsumed, oriGramOutsideGesture;
+        private boolean oriGramMenuGesture;
+        private final int[] oriGramMenuLocation = new int[2];
         private float oriGramBodyStartX, oriGramBodyStartY;
         private View oriGramBodyScrollTarget;
 
@@ -475,6 +477,28 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
             final int action = event.getActionMasked();
+            // The same overlay as the gallery menu may extend outside a modal sheet.
+            // Route the entire gesture to it before outside-dismiss and sheet dragging.
+            if (action == MotionEvent.ACTION_DOWN) {
+                oriGramMenuGesture = usesOriGramModalGestures() && isSimpleMenuShown();
+            }
+            if (oriGramMenuGesture) {
+                if (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
+                    simpleMenuOverlay.getLocationOnScreen(oriGramMenuLocation);
+                    MotionEvent menuEvent = MotionEvent.obtain(event);
+                    try {
+                        menuEvent.offsetLocation(event.getRawX() - event.getX() - oriGramMenuLocation[0],
+                                event.getRawY() - event.getY() - oriGramMenuLocation[1]);
+                        simpleMenuOverlay.dispatchTouchEvent(menuEvent);
+                    } finally {
+                        menuEvent.recycle();
+                    }
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    oriGramMenuGesture = false;
+                }
+                return true;
+            }
             if (action == MotionEvent.ACTION_DOWN) {
                 oriGramBodyCandidate = oriGramBodyConsumed = oriGramOutsideGesture = false;
                 oriGramBodyScrollTarget = null;

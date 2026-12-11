@@ -1,0 +1,208 @@
+package org.telegram.ui.Components;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
+import org.telegram.ui.ActionBar.SimpleButtonMenuHost;
+import org.telegram.ui.ActionBar.Theme;
+
+import java.util.HashSet;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+
+/** A single centered setting that morphs into the same overlay menu as the gallery title.
+ * The anchor remains measured (INVISIBLE while open), so surrounding settings never move.
+ * Multiple selections stay open, single selections fold immediately. */
+public final class OriGramDropdown extends FrameLayout implements Theme.Colorable {
+    private final Theme.ResourcesProvider provider;
+    private final BottomSheet sheet;
+    private final String title;
+    private final String[] choices;
+    private final IntPredicate selected;
+    private final IntConsumer choose;
+    private final boolean multiple;
+    private final LinearLayout labels;
+    private final TextView titleView, valueView;
+    private final View arrow;
+    private SimpleButtonMenuHost host;
+
+    private static int dp(float value) { return AndroidUtilities.dp(value); }
+
+    public OriGramDropdown(Context context, Theme.ResourcesProvider provider, String title, String[] choices,
+                           IntPredicate selected, IntConsumer choose, boolean multiple, BottomSheet sheet) {
+        super(context);
+        this.provider = provider;
+        this.title = title;
+        this.choices = choices.clone();
+        this.selected = selected;
+        this.choose = choose;
+        this.multiple = multiple;
+        this.sheet = sheet;
+
+        setMinimumHeight(dp(54));
+        setClickable(true);
+        setFocusable(true);
+        labels = new LinearLayout(context);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setGravity(Gravity.CENTER);
+        labels.setPadding(dp(36), dp(6), dp(36), dp(6));
+        titleView = label(context, 15, true);
+        titleView.setText(title);
+        valueView = label(context, 13, false);
+        valueView.setSingleLine(true);
+        valueView.setEllipsize(TextUtils.TruncateAt.END);
+        labels.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
+        labels.addView(valueView, new LinearLayout.LayoutParams(-1, -2));
+        addView(labels, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        arrow = new View(context) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path path = new Path();
+            @Override protected void onDraw(Canvas canvas) {
+                paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1.7f));
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                path.rewind();
+                float x = getWidth() / 2f, y = getHeight() / 2f;
+                path.moveTo(x - dp(4), y - dp(2));
+                path.lineTo(x, y + dp(2));
+                path.lineTo(x + dp(4), y - dp(2));
+                canvas.drawPath(path, paint);
+            }
+        };
+        FrameLayout.LayoutParams arrowParams = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        arrowParams.rightMargin = dp(10);
+        addView(arrow, arrowParams);
+        labels.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        arrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setOnClickListener(v -> open());
+        updateColors();
+        refresh();
+    }
+
+    private TextView label(Context context, int size, boolean bold) {
+        TextView text = new TextView(context);
+        text.setGravity(Gravity.CENTER);
+        text.setTextSize(size);
+        if (bold) text.setTypeface(AndroidUtilities.bold());
+        return text;
+    }
+
+    private int surface() {
+        int color = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        if (color == Theme.getColor(Theme.key_dialogBackground, provider)) {
+            color = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        }
+        return color;
+    }
+
+    @Override public void updateColors() {
+        setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface(),
+                Theme.getColor(Theme.key_listSelector, provider), 0xff000000));
+        titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
+        valueView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider));
+        arrow.invalidate();
+    }
+
+    @Override public void addColorKeys(HashSet<Integer> keys) {
+        keys.add(Theme.key_windowBackgroundWhite);
+        keys.add(Theme.key_windowBackgroundGray);
+        keys.add(Theme.key_dialogBackground);
+        keys.add(Theme.key_windowBackgroundWhiteBlackText);
+        keys.add(Theme.key_windowBackgroundWhiteGrayText4);
+        keys.add(Theme.key_featuredStickers_addButton);
+        keys.add(Theme.key_listSelector);
+    }
+
+    public void refresh() {
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < choices.length; i++) {
+            if (selected.test(i)) {
+                if (value.length() > 0) value.append(", ");
+                value.append(choices[i]);
+            }
+        }
+        String text = value.toString();
+        if (!TextUtils.equals(valueView.getText(), text)) {
+            valueView.setText(text);
+            setContentDescription(title + ": " + text);
+        }
+    }
+
+    @Override public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        setAlpha(enabled ? 1f : .45f);
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.setClassName("android.widget.Button");
+    }
+
+    private void updateRows(TextView[] rows) {
+        for (int i = 0; i < rows.length; i++) {
+            boolean checked = selected.test(i);
+            rows[i].setText(checked && multiple ? "\u2713  " + choices[i] : choices[i]);
+            rows[i].setSelected(checked);
+            rows[i].setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_addButton
+                    : Theme.key_actionBarDefaultSubmenuItem, provider));
+        }
+    }
+
+    private void open() {
+        if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0 || sheet.isSimpleMenuShown()) return;
+        SimpleActionBarMenuOverlay overlay = sheet.getSimpleMenuOverlay();
+        if (host == null) {
+            host = new SimpleButtonMenuHost(overlay, sheet.getSimpleMenuGlass(), provider) {
+                @Override public boolean isMenuCentered() { return true; }
+                @Override public boolean isMenuContentFadeByShape() { return true; }
+                @Override public int getMenuAnchorTint() { return surface(); }
+                @Override public View getMenuView() { return labels; }
+                @Override public boolean hasGlassUnderMenu(org.telegram.ui.ActionBar.ActionBarMenuItem item) { return false; }
+                @Override public boolean getMenuItemGlassRect(org.telegram.ui.ActionBar.ActionBarMenuItem item, RectF out) {
+                    out.set(0, 0, OriGramDropdown.this.getWidth(), OriGramDropdown.this.getHeight());
+                    return true;
+                }
+            };
+            host.setButton(this);
+        }
+        ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
+                new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
+        TextView[] rows = new TextView[choices.length];
+        for (int i = 0; i < choices.length; i++) {
+            final int index = i;
+            TextView row = rows[i] = label(getContext(), 15, true);
+            row.setMinHeight(dp(46));
+            row.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
+            row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            row.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(
+                    Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), Theme.RIPPLE_MASK_ALL));
+            row.setFocusable(true);
+            row.setOnClickListener(v -> {
+                if (!overlay.isOpened()) return;
+                choose.accept(index);
+                refresh();
+                updateRows(rows);
+                if (!multiple) overlay.close(true);
+            });
+            popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        updateRows(rows);
+        overlay.open(host, popup);
+    }
+}
