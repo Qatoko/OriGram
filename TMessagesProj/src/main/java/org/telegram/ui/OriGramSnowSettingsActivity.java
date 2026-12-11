@@ -288,6 +288,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         };
         sheet.setCustomView(panel);
         sheet.fixNavigationBarKey(Theme.key_dialogBackground);
+        sheet.setOriGramContentUnderNavigation(true);
+        if (android.os.Build.VERSION.SDK_INT >= 30) sheet.setApplyBottomPadding(false);
         if (anchor != null) sheet.beginOriGramPreviewMorph(anchor, true);
         sheet.setOriGramDragHandle(true);
         sheet.setApplyTopPadding(false);
@@ -488,6 +490,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 strip.addView(tabs[i], params);
             }
             scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
+                @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                    int bottom = sheet == null ? 0 : sheet.getOriGramContentNavigationInset();
+                    if (getPaddingBottom() != bottom) setPadding(0, 0, 0, bottom);
+                    super.onMeasure(widthSpec, heightSpec);
+                }
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (!resetMode) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
@@ -523,6 +530,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 }
             };
             scroll.setFillViewport(false);
+            scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         }

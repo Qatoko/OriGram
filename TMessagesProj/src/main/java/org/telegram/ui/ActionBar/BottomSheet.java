@@ -259,6 +259,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
     private boolean oriGramCompactHandlePadding;
+    private boolean oriGramContentUnderNavigation;
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private BaseFragment oriGramWindowHost;
@@ -1898,6 +1899,25 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     /** Draw under the system gesture inset using the sheet's actual surface, not the host screen. */
     private void syncOriGramNavigationSurface() {
+        if (oriGramContentUnderNavigation) {
+            // The scroll surface itself owns the gesture inset. Do not paint a
+            // separate opaque strip or reduce its measured height.
+            occupyNavigationBarWithoutKeyboard = true;
+            drawNavigationBar = false;
+            drawDoubleNavigationBar = false;
+            doNotOverlayNavigationBar = true;
+            scrollNavBar = false;
+            navBarColorKey = fixedNavBarColorKey = -1;
+            navBarColor = internalBackgroundColor | 0xff000000;
+            overlayDrawNavBarColor = 0;
+            if (container != null) container.invalidate();
+            if (attachedFragment == null && getWindow() != null) {
+                AndroidUtilities.setNavigationBarColor(this, Color.TRANSPARENT, false);
+                if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+                AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(navBarColor) > .721);
+            }
+            return;
+        }
         if (!usesOriGramNavigationSurface()) return;
         drawNavigationBar = true;
         drawDoubleNavigationBar = false;
@@ -2353,6 +2373,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     /** Shared handle and gesture physics are independent of background interaction. */
+    /** Opt-in for scrolling content visible beneath the system gesture indicator. */
+    public void setOriGramContentUnderNavigation(boolean value) {
+        oriGramContentUnderNavigation = value && Build.VERSION.SDK_INT >= 30;
+        if (oriGramContentUnderNavigation) syncOriGramNavigationSurface();
+    }
+
+    public int getOriGramContentNavigationInset() {
+        return oriGramContentUnderNavigation && !keyboardVisible
+                ? Math.max(0, Math.min(getBottomInset(), AndroidUtilities.navigationBarHeight)) : 0;
+    }
+
     public void setOriGramCompactHandlePadding(boolean value) {
         oriGramCompactHandlePadding = value;
     }
