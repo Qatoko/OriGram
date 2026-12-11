@@ -16,6 +16,12 @@ The project is currently in development. It is not affiliated with Telegram. The
 > [!IMPORTANT]
 > **Перед установкой и входом:** не удаляйте официальный Telegram и не выходите из аккаунта до успешного входа в OriGram. Telegram может ограничивать получение кодов по SMS и звонку для сторонних клиентов. Код может прийти в служебный чат Telegram в другом приложении, где вы уже авторизованы. Если активной сессии нет и код не приходит, сначала войдите в официальный Telegram, затем в OriGram. После успешного входа официальный клиент можно удалить. [Подробнее](https://core.telegram.org/api/auth).
 
+### Network availability / Доступность сети
+
+OriGram uses the same Telegram servers and protocol as the official client. If access to Telegram is blocked, throttled or otherwise disrupted, OriGram may also be unavailable or slow. Installing OriGram does not automatically bypass network restrictions.
+
+OriGram использует те же серверы и протокол Telegram, что и официальный клиент. При блокировках, замедлении или перебоях в работе Telegram OriGram также может не работать или работать медленно. Установка OriGram сама по себе не обходит сетевые ограничения.
+
 ## Development
 
 The project uses the existing Android SDK/NDK and Gradle setup. The development build is published by `origram-tools/build_upload.py`; the previous entry point remains available for existing build watchers. Version information is in `ORIGRAM_VERSION`. API credentials and signing files stay local in `~/.origram/` and must not be committed. The build log is written to `~/origram-build.log`. Run `python3 origram-tools/create_signing_key.py` once on the build machine to create the permanent OriGram PKCS#12 key (alias `origram`) and local certificate fingerprint. Keep `~/.origram/signing-origram.p12` and `~/.origram/signing-origram.json` private. The old signing files are not modified. Register the new package in the existing Firebase project and save its `google-services.json` to the ignored path `TMessagesProj_AppStandalone/src/afat/google-services.json` before building. The uploader checks the package and the locally pinned certificate before upload.

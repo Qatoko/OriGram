@@ -2072,6 +2072,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             titleView.setTypeface(AndroidUtilities.bold());
             titleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneNewNumber : R.string.YourNumber));
             titleView.setGravity(Gravity.CENTER);
+            titleView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             titleView.setLineSpacing(dp(2), 1.0f);
             addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 0, 32, 0));
             titleView.setOnClickListener(v -> {
@@ -2100,6 +2101,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             subtitleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneHelp : R.string.StartText));
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             subtitleView.setGravity(Gravity.CENTER);
+            subtitleView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             subtitleView.setLineSpacing(dp(2), 1.0f);
             addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 8, 32, 0));
 
@@ -2113,7 +2115,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 tv.setMaxLines(1);
                 tv.setSingleLine(true);
                 tv.setEllipsize(TextUtils.TruncateAt.END);
-                tv.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_HORIZONTAL);
+                tv.setGravity(Gravity.CENTER);
+                tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 return tv;
             });
 
@@ -2124,11 +2127,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             chevronRight = new ImageView(context);
             chevronRight.setImageResource(R.drawable.msg_inputarrow);
 
-            LinearLayout countryButtonLinearLayout = new LinearLayout(context);
-            countryButtonLinearLayout.setOrientation(HORIZONTAL);
-            countryButtonLinearLayout.setGravity(Gravity.CENTER_VERTICAL);
-            countryButtonLinearLayout.addView(countryButton, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 0, 0));
-            countryButtonLinearLayout.addView(chevronRight, LayoutHelper.createLinearRelatively(24, 24, 0, 0, 0, 14, 0));
+            FrameLayout countryButtonLinearLayout = new FrameLayout(context);
+            // Equal space on both sides keeps the selected country centered on the field,
+            // not just in the space left over by the chevron.
+            countryButtonLinearLayout.addView(countryButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 38, 0, 38, 0));
+            countryButtonLinearLayout.addView(chevronRight, LayoutHelper.createFrame(24, 24,
+                    Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT),
+                    LocaleController.isRTL ? 14 : 0, 0, LocaleController.isRTL ? 0 : 14, 0));
 
             countryOutlineView = new OutlineTextContainerView(context);
             countryOutlineView.setText(getString(R.string.Country));
@@ -2155,6 +2160,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneOutlineView = new OutlineTextContainerView(context);
             phoneOutlineView.addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 16, 8, 16, 8));
             phoneOutlineView.setText(getString(R.string.PhoneNumber));
+            phoneOutlineView.setForceUseCenter(true);
             addView(phoneOutlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 16, 8, 16, 8));
 
             plusTextView = new TextView(context);
@@ -2507,17 +2513,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (activityMode == MODE_LOGIN) {
                 loginNotice = new LinearLayout(context);
                 loginNotice.setOrientation(VERTICAL);
-                loginNotice.setGravity(Gravity.CENTER_HORIZONTAL);
+                loginNotice.setGravity(Gravity.CENTER);
                 loginNotice.setPadding(dp(12), dp(10), dp(12), dp(2));
                 loginNoticeText = new TextView(context);
-                loginNoticeText.setText(OriGramSettingsStrings.ogText("login_sms_notice"));
+                loginNoticeText.setText(OriGramSettingsStrings.ogText("login_sms_notice") + "\n\n" + OriGramSettingsStrings.ogText("login_network_notice"));
                 loginNoticeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
                 loginNoticeText.setGravity(Gravity.CENTER);
+                loginNoticeText.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 loginNotice.addView(loginNoticeText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                 loginNoticeMore = new TextView(context);
                 loginNoticeMore.setText(OriGramSettingsStrings.ogText("login_sms_more"));
                 loginNoticeMore.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                 loginNoticeMore.setGravity(Gravity.CENTER);
+                loginNoticeMore.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 loginNoticeMore.setMinHeight(dp(44));
                 loginNoticeMore.setFocusable(true);
                 loginNoticeMore.setOnClickListener(v -> showLoginNotice());
@@ -2529,7 +2537,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (newAccount && activityMode == MODE_LOGIN) {
                 syncContactsBox = new CheckBoxCell(context, 2);
                 syncContactsBox.setText(getString("SyncContacts", R.string.SyncContacts), "", syncContacts, false);
-                addView(syncContactsBox, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 16, 0, 16 + (LocaleController.isRTL && AndroidUtilities.isSmallScreen() ? 56 : 0), 0));
+                addView(syncContactsBox, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 0, 16, 0));
                 bottomMargin -= 24;
                 syncContactsBox.setOnClickListener(v -> {
                     if (getParentActivity() == null) {
@@ -2551,7 +2559,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (allowTestBackend && activityMode == MODE_LOGIN) {
                 testBackendCheckBox = new CheckBoxCell(context, 2);
                 testBackendCheckBox.setText(getString(R.string.DebugTestBackend), "", testBackend = getConnectionsManager().isTestBackend(), false);
-                addView(testBackendCheckBox, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 16, 0, 16 + (LocaleController.isRTL && AndroidUtilities.isSmallScreen() ? 56 : 0), 0));
+                addView(testBackendCheckBox, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 0, 16, 0));
                 bottomMargin -= 24;
                 testBackendCheckBox.setOnClickListener(v -> {
                     if (getParentActivity() == null) {
@@ -2746,7 +2754,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             BottomSheet sheet = new BottomSheet(context, false, getResourceProvider());
             LinearLayout panel = new LinearLayout(context);
             panel.setOrientation(VERTICAL);
-            panel.setGravity(Gravity.CENTER_HORIZONTAL);
+            panel.setGravity(Gravity.CENTER);
             panel.setPadding(dp(20), dp(10), dp(20), dp(16));
 
             TextView title = new TextView(context);
@@ -2754,13 +2762,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
             title.setTypeface(AndroidUtilities.bold());
             title.setGravity(Gravity.CENTER);
+            title.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
             panel.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             TextView body = new TextView(context);
-            body.setText(OriGramSettingsStrings.ogText("login_sms_details"));
+            body.setText(OriGramSettingsStrings.ogText("login_sms_details") + "\n\n" + OriGramSettingsStrings.ogText("login_network_details"));
             body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             body.setGravity(Gravity.CENTER);
+            body.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             body.setLineSpacing(dp(2), 1f);
             body.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
             panel.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 8));
@@ -2769,6 +2779,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             docs.setText(OriGramSettingsStrings.ogText("login_sms_docs"));
             docs.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             docs.setGravity(Gravity.CENTER);
+            docs.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             docs.setMinHeight(dp(48));
             docs.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
             docs.setFocusable(true);

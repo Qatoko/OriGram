@@ -1,5 +1,7 @@
 {
   "en": {
+    "login_network_notice": "Telegram blocks and slowdowns may affect OriGram too.",
+    "login_network_details": "OriGram connects to the same Telegram servers using the same protocol as the official app. Blocks, throttling and service outages may affect OriGram too. Installing OriGram does not automatically bypass these restrictions.",
     "login_sms_notice": "Keep your official Telegram app signed in until you sign in to OriGram. SMS codes may be unavailable.",
     "login_sms_more": "Why is this?",
     "login_sms_title": "Before signing in",
@@ -190,6 +192,8 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "login_network_notice": "Блокировки и замедление Telegram могут затрагивать и OriGram.",
+    "login_network_details": "OriGram использует те же серверы и протокол Telegram, что и официальный клиент. Блокировки, замедление и перебои могут затрагивать и OriGram. Установка OriGram сама по себе не обходит эти ограничения.",
     "login_sms_notice": "Не удаляйте официальный Telegram и не выходите из аккаунта до входа в OriGram. Код по SMS может не прийти.",
     "login_sms_more": "Почему так происходит?",
     "login_sms_title": "Перед входом",
