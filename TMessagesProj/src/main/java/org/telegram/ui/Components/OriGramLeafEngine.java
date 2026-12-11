@@ -281,6 +281,9 @@ public final class OriGramLeafEngine {
         for(int i=0;i<6;i++){p=veins[i];p.moveTo(0,i==3?.94f:.98f);p.lineTo(0,i==3?-.43f:-.76f);if(i==4)continue;for(int j=0;j<3;j++){float y=.38f-j*.32f;float x=i==5?.18f:i==3?.55f:.34f;p.moveTo(0,y);p.lineTo(x,y-.23f);p.moveTo(0,y);p.lineTo(-x,y-.23f);}}
     }
     static void draw(Canvas canvas, View host, float top,float bottom, boolean waterVisible, boolean frostVisible){
+        draw(canvas,host,top,bottom,waterVisible,frostVisible,true);
+    }
+    static void draw(Canvas canvas, View host, float top,float bottom, boolean waterVisible, boolean frostVisible, boolean advanceSimulation){
         if(!enabled()||host.getWidth()<=0||bottom<=top)return;
         if(options[4])OriGramFloodEngine.ensureLeafSensor(host);
         OriGramSnowEngine.weatherScreenSize(host, screen);
@@ -294,7 +297,8 @@ public final class OriGramLeafEngine {
             width=w;height=h;
         }
         host.getLocationOnScreen(location);
-        initShapes();advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
+        initShapes();
+        if(advanceSimulation)advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float scale=l.size*(.55f+values[2]/100f);

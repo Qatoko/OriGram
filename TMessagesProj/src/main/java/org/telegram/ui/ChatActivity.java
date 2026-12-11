@@ -21533,6 +21533,10 @@ public class ChatActivity extends BaseFragment implements
                 object.parentView = chatListView;
                 object.animatingImageView = null;
                 object.imageReceiver = imageReceiver;
+                // Keep the ordinary chat thumbnail stable beneath a weather-enabled
+                // viewer. The animated copy still follows the native transition.
+                object.keepImageReceiverVisible = view instanceof ChatMessageCell
+                        && PhotoViewer.keepChatThumbnailVisible(messageObject);
                 if (needPreview) {
                     object.thumb = imageReceiver.getBitmapSafe();
                 }

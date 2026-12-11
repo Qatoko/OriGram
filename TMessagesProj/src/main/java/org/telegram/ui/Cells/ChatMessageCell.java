@@ -12794,8 +12794,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         updateSeekBarWaveformWidth(canvas);
         forceNotDrawTime = currentMessagesGroup != null || delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
         photoImage.setPressed((isHighlightedAnimated || isHighlighted) && currentPosition != null ? 2 : 0);
-        photoImage.setVisible(!PhotoViewer.isShowingImage(currentMessageObject) && !SecretMediaViewer.getInstance().isShowingImage(currentMessageObject) && !StoryViewer.isShowingImage(currentMessageObject), false);
-        blurredPhotoImage.setVisible(fitPhotoImage || !PhotoViewer.isShowingImage(currentMessageObject) && !SecretMediaViewer.getInstance().isShowingImage(currentMessageObject) && !StoryViewer.isShowingImage(currentMessageObject), false);
+        final boolean hidePhotoForViewer = PhotoViewer.isHidingChatThumbnail(currentMessageObject)
+                || SecretMediaViewer.getInstance().isShowingImage(currentMessageObject)
+                || StoryViewer.isShowingImage(currentMessageObject);
+        photoImage.setVisible(!hidePhotoForViewer, false);
+        blurredPhotoImage.setVisible(fitPhotoImage || !hidePhotoForViewer, false);
         if (groupMedia != null ? !groupMedia.allVisible() : !photoImage.getVisible()) {
             mediaWasInvisible = true;
             timeWasInvisible = true;

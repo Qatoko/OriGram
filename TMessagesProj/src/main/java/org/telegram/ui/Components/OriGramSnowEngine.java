@@ -1027,10 +1027,8 @@ public final class OriGramSnowEngine {
     private static final float[] fogPanelRadii = new float[8];
     private static final int[] fogPanelOrigin = new int[2], fogHostOrigin = new int[2];
 
-    private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
-                                     View panel, int horizontalPadding, int topPadding) {
-        if (!OriGramFogEngine.enabled()) return;
-        int save = canvas.save();
+    private static boolean clipWeatherPanel(Canvas canvas, View host,
+                                            View panel, int horizontalPadding, int topPadding) {
         if (panel != null) {
             // Keep fog in the activity behind a separate sheet. Only paint the
             // actual sheet surface here, not its transparent full-screen scrim.
@@ -1040,7 +1038,7 @@ public final class OriGramSnowEngine {
             float y = fogPanelOrigin[1] - fogHostOrigin[1];
             float left = x + horizontalPadding, right = x + panel.getWidth() - horizontalPadding;
             float panelTop = y + topPadding, panelBottom = y + panel.getHeight();
-            if (right <= left || panelBottom <= panelTop) { canvas.restoreToCount(save); return; }
+            if (right <= left || panelBottom <= panelTop) return false;
             fogPanelPath.rewind();
             float r = dp(12);
             fogPanelRect.set(left, panelTop, right, panelBottom);
@@ -1048,9 +1046,37 @@ public final class OriGramSnowEngine {
             fogPanelPath.addRoundRect(fogPanelRect, fogPanelRadii, Path.Direction.CW);
             canvas.clipPath(fogPanelPath);
         }
+        return true;
+    }
+
+    private static void drawFogLayer(Canvas canvas, View host, float top, float bottom,
+                                     View panel, int horizontalPadding, int topPadding) {
+        if (!OriGramFogEngine.enabled()) return;
+        int save = canvas.save();
+        if (!clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
+            canvas.restoreToCount(save);
+            return;
+        }
         clipContent(canvas,host,FOG);
         OriGramFogEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
+    }
+
+    private static void drawLeafLayer(Canvas canvas, View host, float top, float bottom,
+                                      View panel, int horizontalPadding, int topPadding, boolean advance) {
+        if (!OriGramLeafEngine.enabled()) return;
+        final int save = canvas.save();
+        if (clipWeatherPanel(canvas, host, panel, horizontalPadding, topPadding)) {
+            clipContent(canvas, host, LEAVES);
+            OriGramLeafEngine.draw(canvas, host, top, bottom,
+                    OriGramFloodEngine.enabled(), OriGramFrostEngine.enabled(), advance);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    public static boolean hasActiveWeatherEffects() {
+        for (int i = 0; i < layerKeys.length; i++) if (effectEnabled(i)) return true;
+        return false;
     }
 
     private static void drawOtherWeather(Canvas canvas, View host, float top, float bottom) {
@@ -1063,10 +1089,7 @@ public final class OriGramSnowEngine {
         clipContent(canvas,host,RAIN);
         OriGramFloodEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
-        save = canvas.save();
-        clipContent(canvas,host,LEAVES);
-        OriGramLeafEngine.draw(canvas,host,top,bottom,OriGramFloodEngine.enabled(),OriGramFrostEngine.enabled());
-        canvas.restoreToCount(save);
+        drawLeafLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding, true);
         drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
         save = canvas.save();
         clipContent(canvas,host,STORM);
@@ -1100,6 +1123,9 @@ public final class OriGramSnowEngine {
             drawOtherWeather(canvas, host, top, bottom);
         } else {
             OriGramFloodEngine.drawRefractionBehind(host);
+            // Keep the original leaf layer alive throughout the window handoff.
+            // The sheet adds the same field only over its own visible surface.
+            drawLeafLayer(canvas, host, top, bottom, null, 0, 0, false);
             drawFogLayer(canvas, host, top, bottom, null, 0, 0);
         }
     }
@@ -1119,6 +1145,7 @@ public final class OriGramSnowEngine {
         if (topWeatherSheet() != host) {
             registerFallHost(host);
             OriGramFloodEngine.drawRefractionBehind(host);
+            drawLeafLayer(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding, false);
             drawFogLayer(canvas, host, 0, host.getHeight(), panel, horizontalPadding, topPadding);
             return;
         }

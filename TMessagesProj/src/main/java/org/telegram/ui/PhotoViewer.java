@@ -17116,6 +17116,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
+    public static boolean keepChatThumbnailVisible(MessageObject object) {
+        return object != null && !object.isSecretMedia() && !object.isRoundVideo()
+                && (object.isPhoto() || object.isVideo())
+                && org.telegram.ui.Components.OriGramSnowEngine.hasActiveWeatherEffects();
+    }
+
+    public static boolean isHidingChatThumbnail(MessageObject object) {
+        if (Instance != null && Instance.isVisible && !Instance.pipAnimationInProgress
+                && Instance.currentPlaceObject != null && Instance.currentPlaceObject.keepImageReceiverVisible
+                && keepChatThumbnailVisible(object) && Instance.currentMessageObject != null
+                && Instance.currentMessageObject.getId() == object.getId()
+                && Instance.currentMessageObject.getDialogId() == object.getDialogId()) {
+            return false;
+        }
+        return isShowingImage(object);
+    }
+
     public static boolean isShowingImage(MessageObject object) {
         boolean result = false;
         if (Instance != null) {
