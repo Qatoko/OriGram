@@ -32,6 +32,8 @@ public final class OriGramWeatherAudio {
     private static final AudioAttributes attributes = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     private static Clip rain;
+    private static final Clip[] warmThunder = new Clip[2];
+    private static final String[] nextThunder = new String[2];
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
     private static final String UNDERWATER = "weather_audio_underwater";
     private static float targetRain, rainGain, targetDepth, audioDepth;
@@ -82,8 +84,8 @@ public final class OriGramWeatherAudio {
         final MediaPlayer player = new MediaPlayer();
         final String key;
         final String file;
-        final float power, pan;
-        boolean ready, released, eqAttempted, eqEnabled;
+        float power, pan;
+        boolean ready, released, eqAttempted, eqEnabled, warming;
         Equalizer equalizer;
         short[] bandCut;
         int eqDepth = -1;
@@ -150,7 +152,8 @@ public final class OriGramWeatherAudio {
     private static void gain(Clip c, float power) {
         if (c.released) return;
         float attenuation = THUNDER.equals(c.key) ? .26f : WATER.equals(c.key) ? .18f : .45f;
-        float g = clamp(power) * getVolume() / 100f * (1f - attenuation * audioDepth);
+        float normalization = OriGramWeatherAudioProfile.gain(c.file);
+        float g = clamp(clamp(power) * normalization * getVolume() / 100f * (1f - attenuation * audioDepth));
         applyUnderwaterFilter(c);
         try {
             c.player.setVolume(g * Math.min(1f, 2f * (1f - c.pan)), g * Math.min(1f, 2f * c.pan));
@@ -160,15 +163,29 @@ public final class OriGramWeatherAudio {
         if (c == null || c.released) return;
         c.released = true;
         active.remove(c);
+        for (int i = 0; i < warmThunder.length; i++) if (warmThunder[i] == c) warmThunder[i] = null;
         if (c == rain) { rain = null; rainGain = 0f; }
         releaseEqualizer(c);
         try { c.player.release(); } catch (RuntimeException ignored) {}
     }
     private static Clip create(String file, String key, float power, float pan, boolean loop) {
+        return create(file, key, power, pan, loop, false);
+    }
+    private static void startPrepared(Clip clip, boolean loop) {
+        if (clip.released) return;
+        if (!allowed() || !getOption(clip.key) || (loop && targetRain <= 0f)) { release(clip); return; }
+        clip.ready = true;
+        if (clip.warming) return;
+        gain(clip, loop ? rainGain : clip.power);
+        try { clip.player.start(); } catch (RuntimeException e) { release(clip); }
+    }
+    private static Clip create(String file, String key, float power, float pan, boolean loop, boolean warming) {
         if (missing.contains(file)) return null;
+        OriGramWeatherAudioProfile.request(file);
         Clip c = null;
         try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
             c = new Clip(file, key, power, pan);
+            c.warming = warming;
             final Clip clip = c;
             c.player.setAudioAttributes(attributes);
             c.player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
@@ -176,9 +193,19 @@ public final class OriGramWeatherAudio {
             c.player.setOnPreparedListener(p -> {
                 if (clip.released) return;
                 if (!allowed() || !getOption(clip.key) || (loop && targetRain <= 0f)) { release(clip); return; }
-                clip.ready = true;
-                gain(clip, loop ? rainGain : clip.power);
-                try { p.start(); } catch (RuntimeException e) { release(clip); }
+                long onset = THUNDER.equals(clip.key) ? OriGramWeatherAudioProfile.onset(clip.file) : 0L;
+                if (onset > 0L) {
+                    try {
+                        p.setOnSeekCompleteListener(player -> {
+                            player.setOnSeekCompleteListener(null);
+                            startPrepared(clip, loop);
+                        });
+                        if (android.os.Build.VERSION.SDK_INT >= 26) p.seekTo(onset, MediaPlayer.SEEK_CLOSEST);
+                        else p.seekTo((int) onset);
+                        return;
+                    } catch (RuntimeException ignored) { p.setOnSeekCompleteListener(null); }
+                }
+                startPrepared(clip, loop);
             });
             c.player.setOnCompletionListener(p -> release(clip));
             c.player.setOnErrorListener((p, what, extra) -> { missing.add(file); release(clip); return true; });
@@ -234,13 +261,67 @@ public final class OriGramWeatherAudio {
         lastSnow = now;
         play(numbered("snow_fall_nox_sound_", 6), SNOW, .25f + clamp(force) * .65f, .5f);
     }
+    // Prepare one near and one distant recording before the next flash,
+    // including the seek past recorded leading silence.
+    static void warmThunder() {
+        if (!getOption(THUNDER) || !allowed()) {
+            for (Clip clip : warmThunder) release(clip);
+            return;
+        }
+        for (int i = 0; i < warmThunder.length; i++) {
+            if (warmThunder[i] != null) continue;
+            String[] files = i == 0 ? NEAR : FAR;
+            String file = nextThunder[i];
+            if (file == null || missing.contains(file)) {
+                file = null;
+                int first = random.nextInt(files.length);
+                for (int j = 0; j < files.length; j++) {
+                    String candidate = files[(first + j) % files.length];
+                    if (!missing.contains(candidate)) { file = candidate; break; }
+                }
+                nextThunder[i] = file;
+            }
+            if (file == null) continue;
+            OriGramWeatherAudioProfile.request(file);
+            if (!OriGramWeatherAudioProfile.ready(file)) continue;
+            warmThunder[i] = create(file, THUNDER, 0f, .5f, false, true);
+            nextThunder[i] = null;
+        }
+        if (warmThunder[0] != null || warmThunder[1] != null) ensureTick();
+    }
     public static void thunder(boolean near, float pan, float strength) {
         if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, 0L);
         if (!getOption(THUNDER) || !allowed()) return;
-        final String[] files = near ? NEAR : FAR;
-        play(files[random.nextInt(files.length)], THUNDER, (near ? .85f : .45f) * clamp(strength), pan);
+        int slot = near ? 0 : 1;
+        Clip clip = warmThunder[slot];
+        float power = (near ? .85f : .45f) * clamp(strength);
+        if (active.size() >= 4) {
+            for (int i = 0; i < active.size(); i++) {
+                if (!THUNDER.equals(active.get(i).key)) { release(active.get(i)); break; }
+            }
+        }
+        if (active.size() >= 4) return;
+        if (clip != null && clip.ready && !clip.released) {
+            warmThunder[slot] = null;
+            clip.warming = false;
+            clip.power = power; clip.pan = clamp(pan);
+            active.add(clip);
+            gain(clip, power);
+            try { clip.player.start(); } catch (RuntimeException e) { release(clip); }
+            ensureTick();
+        } else {
+            // Cold-start fallback if the first strike precedes calibration.
+            String[] files = near ? NEAR : FAR;
+            String file = clip != null ? clip.file : nextThunder[slot];
+            if (file == null) file = files[random.nextInt(files.length)];
+            release(clip);
+            nextThunder[slot] = null;
+            play(file, THUNDER, power, pan);
+        }
+        warmThunder();
     }
     static void cancelThunder() {
+        for (Clip clip : warmThunder) release(clip);
         for (int i = active.size() - 1; i >= 0; i--) {
             Clip clip = active.get(i);
             if (THUNDER.equals(clip.key)) release(clip);
@@ -277,7 +358,7 @@ public final class OriGramWeatherAudio {
                 gain(rain, rainGain);
                 if (targetRain <= 0f && rainGain <= .001f) release(rain);
             }
-            if (rain != null || !active.isEmpty()) ensureTick();
+            if (rain != null || !active.isEmpty() || warmThunder[0] != null || warmThunder[1] != null) ensureTick();
         }
     };
     public static void pause() {

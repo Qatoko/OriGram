@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Point;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -26,6 +27,7 @@ public final class OriGramFogEngine {
     private static final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static final RectF dst = new RectF();
     private static final int[] location = new int[2];
+    private static final Point realSize = new Point();
     private static boolean loaded, dirty = true, touching;
     private static int style, w, h, screenW, screenH;
     private static int[] pixels;
@@ -113,7 +115,18 @@ public final class OriGramFogEngine {
                    mix(noise[b + (ix & MASK)], noise[b + ((ix + 1) & MASK)], fx), fy);
     }
     private static void ensureSize(View host) {
+        // displaySize excludes system insets on some devices. The weather
+        // canvas is edge-to-edge, so use the full screen coordinate space.
         int sw = AndroidUtilities.displaySize.x, sh = AndroidUtilities.displaySize.y;
+        if (host.getDisplay() != null) {
+            host.getDisplay().getRealSize(realSize);
+            sw = Math.max(sw, realSize.x);
+            sh = Math.max(sh, realSize.y);
+        }
+        View root = host.getRootView();
+        root.getLocationOnScreen(location);
+        sw = Math.max(sw, root.getWidth() + Math.max(0, location[0]));
+        sh = Math.max(sh, root.getHeight() + Math.max(0, location[1]));
         if (sw <= 0 || sh <= 0) { sw = host.getWidth(); sh = host.getHeight(); }
         if (sw <= 0 || sh <= 0) return;
         if (bitmap != null && screenW == sw && screenH == sh) return;

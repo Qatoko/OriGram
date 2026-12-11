@@ -204,6 +204,7 @@ public final class OriGramStormEngine {
             nextStrike = now + (frequency == DYNAMIC ? 6000L + random.nextInt(6001) : 2500L + random.nextInt(2001));
         }
         lastDraw = now;
+        OriGramWeatherAudio.warmThunder();
         float intensity = stormIntensity(now);
         if (brightness > 0 && now >= nextStrike) startStrike(now, host, top, bottom);
         int save = canvas.save();
