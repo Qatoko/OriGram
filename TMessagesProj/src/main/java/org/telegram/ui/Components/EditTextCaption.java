@@ -967,6 +967,64 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         return Theme.getColor(key, resourcesProvider);
     }
 
+    private CharSequence restoreKeyboardClipboard(CharSequence text, int newCursorPosition) {
+        // Do not turn normal composing input or password fields into history pastes.
+        if (text == null || newCursorPosition != 1 || getText() == null
+                || android.view.inputmethod.BaseInputConnection.getComposingSpanStart(getText()) >= 0
+                || android.view.inputmethod.BaseInputConnection.getComposingSpanEnd(getText()) >= 0
+                || getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod) {
+            return text;
+        }
+        try {
+            if (text instanceof Spanned) {
+                Spanned spanned = (Spanned) text;
+                for (CharacterStyle span : spanned.getSpans(0, text.length(), CharacterStyle.class)) {
+                    if (!(span instanceof android.text.style.SuggestionSpan)) return text;
+                }
+            }
+            android.text.Spannable restored = org.telegram.messenger.utils.OriGramRichClipboard.restore(getContext(), text);
+            if (restored == null) return text;
+            SpannableStringBuilder pasted = new SpannableStringBuilder(restored);
+            Emoji.replaceEmoji(pasted, getPaint().getFontMetricsInt(), false, null);
+            for (AnimatedEmojiSpan span : pasted.getSpans(0, pasted.length(), AnimatedEmojiSpan.class)) {
+                span.applyFontMetrics(getPaint().getFontMetricsInt(), AnimatedEmojiDrawable.getCacheTypeForEnterView());
+            }
+            int start = Math.max(0, Math.min(getSelectionStart(), getSelectionEnd()));
+            int end = Math.min(getText().length(), Math.max(getSelectionStart(), getSelectionEnd()));
+            if (start <= end && getText().getSpans(start, end, QuoteSpan.QuoteStyleSpan.class).length > 0) {
+                for (QuoteSpan.QuoteStyleSpan quote : pasted.getSpans(0, pasted.length(), QuoteSpan.QuoteStyleSpan.class)) {
+                    pasted.removeSpan(quote);
+                    pasted.removeSpan(quote.span);
+                }
+            } else {
+                QuoteSpan.normalizeQuotes(pasted);
+            }
+            // Normalization must not alter the clipboard text delivered by the IME.
+            return TextUtils.equals(text, pasted) ? pasted : text;
+        } catch (Exception ignored) {
+            return text;
+        }
+    }
+
+    @Override
+    public android.view.inputmethod.InputConnection onCreateInputConnection(EditorInfo editorInfo) {
+        android.view.inputmethod.InputConnection connection = super.onCreateInputConnection(editorInfo);
+        if (connection == null) return null;
+        return new android.view.inputmethod.InputConnectionWrapper(connection, false) {
+            @Override
+            public boolean commitText(CharSequence text, int newCursorPosition) {
+                return super.commitText(restoreKeyboardClipboard(text, newCursorPosition), newCursorPosition);
+            }
+
+            @Override
+            @android.annotation.TargetApi(33)
+            public boolean commitText(CharSequence text, int newCursorPosition,
+                                      android.view.inputmethod.TextAttribute textAttribute) {
+                return super.commitText(restoreKeyboardClipboard(text, newCursorPosition), newCursorPosition, textAttribute);
+            }
+        };
+    }
+
     @Override
     public boolean onTextContextMenuItem(int id) {
         if (id == android.R.id.paste) {
