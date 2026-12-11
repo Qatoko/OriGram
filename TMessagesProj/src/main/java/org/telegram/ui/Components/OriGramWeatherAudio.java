@@ -22,7 +22,7 @@ public final class OriGramWeatherAudio {
     private static final String DIR = "origram/";
     private static final String RAIN = "weather_audio_rain", WATER = "weather_audio_water",
             SNOW = "weather_audio_snow", THUNDER = "weather_audio_thunder",
-            LEAVES = "weather_audio_leaves", ICE = "weather_audio_ice", FOG = "weather_audio_fog";
+            LEAVES = "weather_audio_leaves", ICE = "weather_audio_ice", FOG = "weather_audio_fog", DUCK = "weather_audio_duck";
     private static final String[] NEAR = {"near_breadmanelex", "near_loganzsound", "near_littlerainyseasons"};
     private static final String[] FAR = {"distant_lilmati", "distant_timgormly", "distant_vialgames", "distant_vonz", "distant_csengeri"};
     private static final String[] SPLASH = {"water_splash_qubodup", "water_splash_freqman"};
@@ -61,7 +61,8 @@ public final class OriGramWeatherAudio {
             tapBag = new VariantBag("water_tap_vibe_crc_", 10),
             leafBag = new VariantBag("leaf_touch_klinkenstecker_", 8),
             iceBag = new VariantBag("ice_crack_reflektwave_", 10),
-            snowBag = new VariantBag("snow_fall_nox_sound_", 6);
+            snowBag = new VariantBag("snow_fall_nox_sound_", 6),
+            duckBag = new VariantBag("duck_squeak_", 3);
     private static final ArrayList<Clip> active = new ArrayList<>();
     private static final java.util.HashSet<String> missing = new java.util.HashSet<>();
     private static final AudioAttributes attributes = new AudioAttributes.Builder()
@@ -100,8 +101,8 @@ public final class OriGramWeatherAudio {
     private static boolean eqAttempted, eqEnabled;
     private static short[] bandCut;
     private static int eqDepth = -1;
-    private static final VariantBag[] variantBags = {tapBag, splashBag, iceBag, leafBag, snowBag, nearBag, farBag};
-    private static final String[] variantKeys = {WATER, WATER, ICE, LEAVES, SNOW, THUNDER, THUNDER};
+    private static final VariantBag[] variantBags = {tapBag, splashBag, iceBag, leafBag, snowBag, nearBag, farBag, duckBag};
+    private static final String[] variantKeys = {WATER, WATER, ICE, LEAVES, SNOW, THUNDER, THUNDER, DUCK};
     private static long lastWarmCheck;
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
     private static final String UNDERWATER = "weather_audio_underwater";
@@ -117,7 +118,7 @@ public final class OriGramWeatherAudio {
         if (settings == null) settings = ApplicationLoader.applicationContext.getSharedPreferences("origram_weather_audio", 0);
         return settings;
     }
-    public static boolean getOption(String key) { return prefs().getBoolean(key, UNDERWATER.equals(key)); }
+    public static boolean getOption(String key) { return prefs().getBoolean(key, UNDERWATER.equals(key) || DUCK.equals(key)); }
     public static void setOption(String key, boolean value) {
         prefs().edit().putBoolean(key, value).apply();
         if (!value) {
@@ -279,7 +280,12 @@ public final class OriGramWeatherAudio {
         if (clip.warming) return;
         if (clip.fadeEnd > 0L && SystemClock.uptimeMillis() >= clip.fadeEnd) { release(clip); return; }
         gain(clip, loop ? loopGain(clip) : clip.power);
-        try { clip.player.start(); } catch (RuntimeException e) { release(clip); }
+        try { clip.player.start(); } catch (RuntimeException e) { release(clip); return; }
+        if (DUCK.equals(clip.key) && android.os.Build.VERSION.SDK_INT >= 23) {
+            try {
+                clip.player.setPlaybackParams(clip.player.getPlaybackParams().setPitch(.94f+random.nextFloat()*.12f));
+            } catch (RuntimeException ignored) {}
+        }
     }
     private static Clip create(String file, String key, float power, float pan, boolean loop, boolean warming) {
         if (missing.contains(file)) return null;
@@ -390,6 +396,9 @@ public final class OriGramWeatherAudio {
     public static void leafMotion(float strength) { motion(leafMotion, strength); }
     public static void fogMotion(float strength) { motion(fogMotion, .30f * clamp(strength)); }
     public static void frostMotion(float strength) { motion(frostMotion, .65f * clamp(strength)); }
+    public static void duckSqueak(float pan) {
+        playVariant(duckBag, DUCK, .72f, pan);
+    }
     public static void leafTouch(float force, float pan) {
         if (!getOption(LEAVES) || !allowed()) return;
         playVariant(leafBag, LEAVES, .25f + .5f * clamp(force), pan);
@@ -442,7 +451,8 @@ public final class OriGramWeatherAudio {
         boolean snow = OriGramSnowEngine.capsEnabled() || OriGramSnowEngine.postsEnabled()
                 || OriGramSnowEngine.messagesEnabled();
         boolean[] wanted = {water, water, OriGramFrostEngine.enabled(), OriGramLeafEngine.enabled(),
-                snow, OriGramStormEngine.enabled(), OriGramStormEngine.enabled()};
+                snow, OriGramStormEngine.enabled(), OriGramStormEngine.enabled(),
+                water && OriGramFloodEngine.getOption(7) && OriGramFloodEngine.getWaterPercent() >= 5};
         // Queue the next variant in every enabled family before the rest,
         // so the first interaction is ready as early as possible.
         for (int i = 0; i < variantBags.length; i++) {

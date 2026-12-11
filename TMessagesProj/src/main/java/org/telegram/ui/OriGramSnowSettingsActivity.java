@@ -543,6 +543,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addMessageLayerToggle(context, panel, OriGramSnowEngine.RAIN);
             addWeatherAudioToggle(context, panel, "weather_audio_rain");
             addWeatherAudioToggle(context, panel, "weather_audio_water");
+            addWeatherAudioToggle(context, panel, "weather_audio_duck");
             addWeatherAudioToggle(context, panel, "weather_haptic_water");
             addWeatherAudioToggle(context, panel, "weather_audio_underwater");
         } else {

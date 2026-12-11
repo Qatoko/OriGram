@@ -139,7 +139,8 @@
     "weather_over_media": "Over media",
     "flood_glass_drops": "Drops on glass",
     "leaf_opacity": "Leaf opacity",
-    "flood_rubber_duck": "Rubber duck"
+    "flood_rubber_duck": "Rubber duck",
+    "weather_audio_duck": "Duck sounds"
   },
   "ru": {
     "snow_regrow_caps": "Восстанавливать сугробы без снегопада",
@@ -281,7 +282,8 @@
     "weather_over_media": "Поверх медиа",
     "flood_glass_drops": "Капли на стекле",
     "leaf_opacity": "Непрозрачность листьев",
-    "flood_rubber_duck": "Резиновая уточка"
+    "flood_rubber_duck": "Резиновая уточка",
+    "weather_audio_duck": "Звуки уточки"
   },
   "ar": {
     "section_interface": "الواجهة والمحتوى",
@@ -350,7 +352,8 @@
     "flood_action_drain": "تصريف الماء",
     "flood_action_toggle_rain": "تشغيل / إيقاف المطر",
     "flood_glass_drops": "قطرات على الزجاج",
-    "flood_rubber_duck": "بطة مطاطية"
+    "flood_rubber_duck": "بطة مطاطية",
+    "weather_audio_duck": "أصوات البطة"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -419,7 +422,8 @@
     "flood_action_drain": "Wasser ablassen",
     "flood_action_toggle_rain": "Regen umschalten",
     "flood_glass_drops": "Tropfen auf dem Glas",
-    "flood_rubber_duck": "Gummiente"
+    "flood_rubber_duck": "Gummiente",
+    "weather_audio_duck": "Entengeräusche"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -488,7 +492,8 @@
     "flood_action_drain": "Vaciar el agua",
     "flood_action_toggle_rain": "Activar / desactivar lluvia",
     "flood_glass_drops": "Gotas en el cristal",
-    "flood_rubber_duck": "Patito de goma"
+    "flood_rubber_duck": "Patito de goma",
+    "weather_audio_duck": "Sonidos del patito"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -557,7 +562,8 @@
     "flood_action_drain": "Svuota l’acqua",
     "flood_action_toggle_rain": "Attiva / disattiva pioggia",
     "flood_glass_drops": "Gocce sul vetro",
-    "flood_rubber_duck": "Paperella di gomma"
+    "flood_rubber_duck": "Paperella di gomma",
+    "weather_audio_duck": "Suoni della paperella"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -626,7 +632,8 @@
     "flood_action_drain": "Water afvoeren",
     "flood_action_toggle_rain": "Regen aan / uit",
     "flood_glass_drops": "Druppels op het glas",
-    "flood_rubber_duck": "Rubberen eendje"
+    "flood_rubber_duck": "Rubberen eendje",
+    "weather_audio_duck": "Eendengeluiden"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -695,7 +702,8 @@
     "flood_action_drain": "Drenar água",
     "flood_action_toggle_rain": "Ativar / desativar chuva",
     "flood_glass_drops": "Gotas no vidro",
-    "flood_rubber_duck": "Patinho de borracha"
+    "flood_rubber_duck": "Patinho de borracha",
+    "weather_audio_duck": "Sons do patinho"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -764,7 +772,8 @@
     "flood_action_drain": "물 빼기",
     "flood_action_toggle_rain": "비 켜기 / 끄기",
     "flood_glass_drops": "유리 위 물방울",
-    "flood_rubber_duck": "고무 오리"
+    "flood_rubber_duck": "고무 오리",
+    "weather_audio_duck": "오리 소리"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -833,7 +842,8 @@
     "flood_action_drain": "Зливати воду",
     "flood_action_toggle_rain": "Увімк. / вимк. дощ",
     "flood_glass_drops": "Краплі на склі",
-    "flood_rubber_duck": "Гумова качечка"
+    "flood_rubber_duck": "Гумова качечка",
+    "weather_audio_duck": "Звуки качечки"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -902,7 +912,8 @@
     "flood_action_drain": "Vider l’eau",
     "flood_action_toggle_rain": "Activer / désactiver la pluie",
     "flood_glass_drops": "Gouttes sur la vitre",
-    "flood_rubber_duck": "Canard en caoutchouc"
+    "flood_rubber_duck": "Canard en caoutchouc",
+    "weather_audio_duck": "Sons du canard"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -971,7 +982,8 @@
     "flood_action_drain": "Suyu boşalt",
     "flood_action_toggle_rain": "Yağmuru aç / kapat",
     "flood_glass_drops": "Camdaki damlalar",
-    "flood_rubber_duck": "Lastik ördek"
+    "flood_rubber_duck": "Lastik ördek",
+    "weather_audio_duck": "Ördek sesleri"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1040,7 +1052,8 @@
     "flood_action_drain": "تخلیه آب",
     "flood_action_toggle_rain": "روشن / خاموش کردن باران",
     "flood_glass_drops": "قطره‌های روی شیشه",
-    "flood_rubber_duck": "اردک پلاستیکی"
+    "flood_rubber_duck": "اردک پلاستیکی",
+    "weather_audio_duck": "صدای اردک"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1109,7 +1122,8 @@
     "flood_action_drain": "ניקוז מים",
     "flood_action_toggle_rain": "הפעלת / כיבוי גשם",
     "flood_glass_drops": "טיפות על הזכוכית",
-    "flood_rubber_duck": "ברווז גומי"
+    "flood_rubber_duck": "ברווז גומי",
+    "weather_audio_duck": "צלילי הברווז"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1178,7 +1192,8 @@
     "flood_action_drain": "排水する",
     "flood_action_toggle_rain": "雨の切り替え",
     "flood_glass_drops": "ガラスの水滴",
-    "flood_rubber_duck": "ゴムのアヒル"
+    "flood_rubber_duck": "ゴムのアヒル",
+    "weather_audio_duck": "アヒルの音"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1247,7 +1262,8 @@
     "flood_action_drain": "排水",
     "flood_action_toggle_rain": "切换降雨",
     "flood_glass_drops": "玻璃上的水滴",
-    "flood_rubber_duck": "橡皮小鸭"
+    "flood_rubber_duck": "橡皮小鸭",
+    "weather_audio_duck": "小鸭音效"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1316,7 +1332,8 @@
     "flood_action_drain": "排水",
     "flood_action_toggle_rain": "切換降雨",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "橡皮小鴨"
+    "flood_rubber_duck": "橡皮小鴨",
+    "weather_audio_duck": "小鴨音效"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1385,7 +1402,8 @@
     "flood_action_drain": "Spuść wodę",
     "flood_action_toggle_rain": "Włącz / wyłącz deszcz",
     "flood_glass_drops": "Krople na szybie",
-    "flood_rubber_duck": "Gumowa kaczuszka"
+    "flood_rubber_duck": "Gumowa kaczuszka",
+    "weather_audio_duck": "Dźwięki kaczuszki"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1454,7 +1472,8 @@
     "flood_action_drain": "Kuras air",
     "flood_action_toggle_rain": "Aktifkan / nonaktifkan hujan",
     "flood_glass_drops": "Tetesan pada kaca",
-    "flood_rubber_duck": "Bebek karet"
+    "flood_rubber_duck": "Bebek karet",
+    "weather_audio_duck": "Suara bebek"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1523,7 +1542,8 @@
     "flood_action_drain": "Salurkan air",
     "flood_action_toggle_rain": "Hidupkan / matikan hujan",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Itik getah"
+    "flood_rubber_duck": "Itik getah",
+    "weather_audio_duck": "Bunyi itik"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -1592,7 +1612,8 @@
     "flood_action_drain": "Xả nước",
     "flood_action_toggle_rain": "Bật / tắt mưa",
     "flood_glass_drops": "Giọt nước trên kính",
-    "flood_rubber_duck": "Vịt cao su"
+    "flood_rubber_duck": "Vịt cao su",
+    "weather_audio_duck": "Âm thanh vịt"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -1661,7 +1682,8 @@
     "flood_action_drain": "Tyhjennä vesi",
     "flood_action_toggle_rain": "Sade päälle / pois",
     "flood_glass_drops": "Pisarat lasilla",
-    "flood_rubber_duck": "Kumiankka"
+    "flood_rubber_duck": "Kumiankka",
+    "weather_audio_duck": "Ankan äänet"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -1730,7 +1752,8 @@
     "flood_action_drain": "Töm vatten",
     "flood_action_toggle_rain": "Regn på / av",
     "flood_glass_drops": "Droppar på glaset",
-    "flood_rubber_duck": "Gummianka"
+    "flood_rubber_duck": "Gummianka",
+    "weather_audio_duck": "Ankljud"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -1799,7 +1822,8 @@
     "flood_action_drain": "Vypustit vodu",
     "flood_action_toggle_rain": "Zapnout / vypnout déšť",
     "flood_glass_drops": "Kapky na skle",
-    "flood_rubber_duck": "Gumová kachnička"
+    "flood_rubber_duck": "Gumová kachnička",
+    "weather_audio_duck": "Zvuky kachničky"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -1868,7 +1892,8 @@
     "flood_action_drain": "Scurge apa",
     "flood_action_toggle_rain": "Pornește / oprește ploaia",
     "flood_glass_drops": "Picături pe sticlă",
-    "flood_rubber_duck": "Rățușcă de cauciuc"
+    "flood_rubber_duck": "Rățușcă de cauciuc",
+    "weather_audio_duck": "Sunetele rățuștei"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -1937,7 +1962,8 @@
     "flood_action_drain": "Suvni chiqarish",
     "flood_action_toggle_rain": "Yomg‘irni yoqish / o‘chirish",
     "flood_glass_drops": "Oynadagi tomchilar",
-    "flood_rubber_duck": "Rezina o‘rdakcha"
+    "flood_rubber_duck": "Rezina o‘rdakcha",
+    "weather_audio_duck": "O‘rdakcha tovushlari"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -2006,7 +2032,8 @@
     "flood_action_drain": "Суды ағызу",
     "flood_action_toggle_rain": "Жаңбырды қосу / өшіру",
     "flood_glass_drops": "Әйнектегі тамшылар",
-    "flood_rubber_duck": "Резеңке үйрек"
+    "flood_rubber_duck": "Резеңке үйрек",
+    "weather_audio_duck": "Үйрек дыбыстары"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2075,7 +2102,8 @@
     "flood_action_drain": "Зліваць ваду",
     "flood_action_toggle_rain": "Укл. / выкл. дождж",
     "flood_glass_drops": "Кроплі на шкле",
-    "flood_rubber_duck": "Гумавая качачка"
+    "flood_rubber_duck": "Гумавая качачка",
+    "weather_audio_duck": "Гукі качачкі"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2144,7 +2172,8 @@
     "flood_action_drain": "Buida l’aigua",
     "flood_action_toggle_rain": "Activa / desactiva la pluja",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Aneguet de goma"
+    "flood_rubber_duck": "Aneguet de goma",
+    "weather_audio_duck": "Sons de l'aneguet"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -2213,7 +2242,8 @@
     "flood_action_drain": "Ispusti vodu",
     "flood_action_toggle_rain": "Uključi / isključi kišu",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Gumena patkica"
+    "flood_rubber_duck": "Gumena patkica",
+    "weather_audio_duck": "Zvukovi patkice"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -2282,7 +2312,8 @@
     "flood_action_drain": "Alisin ang tubig",
     "flood_action_toggle_rain": "I-on / i-off ang ulan",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Gomang pato"
+    "flood_rubber_duck": "Gomang pato",
+    "weather_audio_duck": "Tunog ng pato"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -2347,7 +2378,8 @@
     "flood_action_drain": "Víz leeresztése",
     "flood_action_toggle_rain": "Eső be / ki",
     "flood_glass_drops": "Cseppek az üvegen",
-    "flood_rubber_duck": "Gumikacsa"
+    "flood_rubber_duck": "Gumikacsa",
+    "weather_audio_duck": "Kacsahangok"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -2412,7 +2444,8 @@
     "flood_action_drain": "Draenáil uisce",
     "flood_action_toggle_rain": "Báisteach ar / as",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Lacha rubair"
+    "flood_rubber_duck": "Lacha rubair",
+    "weather_audio_duck": "Fuaimeanna na lachan"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -2477,7 +2510,8 @@
     "flood_action_drain": "Tøm vann",
     "flood_action_toggle_rain": "Regn av / på",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Gummiand"
+    "flood_rubber_duck": "Gummiand",
+    "weather_audio_duck": "Andelyder"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -2542,7 +2576,8 @@
     "flood_action_drain": "Испусти воду",
     "flood_action_toggle_rain": "Укључи / искључи кишу",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Гумена паткица"
+    "flood_rubber_duck": "Гумена паткица",
+    "weather_audio_duck": "Звуци паткице"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -2607,7 +2642,8 @@
     "flood_action_drain": "Vypustiť vodu",
     "flood_action_toggle_rain": "Zapnúť / vypnúť dážď",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "Gumová kačička"
+    "flood_rubber_duck": "Gumová kačička",
+    "weather_audio_duck": "Zvuky kačičky"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -2672,6 +2708,7 @@
     "flood_action_drain": "நீரை வெளியேற்று",
     "flood_action_toggle_rain": "மழையை இயக்கு / நிறுத்து",
     "flood_glass_drops": "Drops on glass",
-    "flood_rubber_duck": "ரப்பர் வாத்து"
+    "flood_rubber_duck": "ரப்பர் வாத்து",
+    "weather_audio_duck": "வாத்து ஒலிகள்"
   }
 }

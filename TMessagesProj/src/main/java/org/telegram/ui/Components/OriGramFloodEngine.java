@@ -60,6 +60,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     // One procedural rubber duck. All positions are in the same liquid space.
     private float duckX, duckY, duckVelocity, duckJump, duckJumpV, duckAlpha, duckFacing = 1f, duckAngle;
     private boolean duckPlaced;
+    private float duckPress, duckPressVelocity, duckDrawUnit;
     private final Paint duckPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path duckBody = new Path(), duckWing = new Path(), duckBill = new Path();
     private boolean duckPathsReady;
@@ -86,6 +87,25 @@ public final class OriGramFloodEngine implements SensorEventListener {
         duckBill.close();
     }
 
+    private boolean tapDuck(float x, float y) {
+        if (!options[7] || !duckPlaced || duckAlpha < .25f || duckDrawUnit <= 0f) return false;
+        // Invert the exact translation, rotation and squash used for the last draw.
+        float dx = x - (duckX-nx*duckJump), dy = y - (duckY-ny*duckJump);
+        double angle = Math.toRadians(duckAngle);
+        float c=(float)Math.cos(angle), s=(float)Math.sin(angle);
+        float localX=(dx*c+dy*s)/(duckDrawUnit*duckFacing*(1f+.24f*duckPress));
+        float localY=(-dx*s+dy*c)/(duckDrawUnit*(1f-.30f*duckPress));
+        float bodyX=(localX+1f)/28f, bodyY=(localY+3f)/18f;
+        float headX=(localX-18f)/16f, headY=(localY+24f)/15f;
+        boolean bill=localX>=24f&&localX<=39f&&localY>=-26f&&localY<=-12f;
+        if(bodyX*bodyX+bodyY*bodyY>1f && headX*headX+headY*headY>1f && !bill) return false;
+        duckPress=.85f; duckPressVelocity=-1.8f;
+        duckJumpV=Math.max(duckJumpV,AndroidUtilities.dpf2(105f));
+        addRipple(duckX*ny-duckY*nx,AndroidUtilities.dpf2(3.2f));
+        OriGramWeatherAudio.duckSqueak(x/Math.max(1f,lastW));
+        return true;
+    }
+
     private void kickDuck(float x, float y, float strength) {
         if (!options[7] || !duckPlaced || duckAlpha < .05f) return;
         float dx = duckX - x, dy = duckY - y;
@@ -101,6 +121,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
 
     private void drawDuck(Canvas canvas, float dt, float plane, float wave, float w, float h, boolean full) {
         float unit = Math.min(AndroidUtilities.dpf2(.82f), Math.min(w,h)/90f);
+        duckDrawUnit=unit;
         float margin = 30f*unit;
         boolean eligible = options[7] && level >= (duckPlaced ? .055f : .10f) && !full && level < .94f;
         float tx = ny, ty = -nx;
@@ -145,6 +166,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
         duckAlpha += ((eligible?1f:0f)-duckAlpha)*Math.min(1f,dt*(eligible?3.5f:5f));
         if (duckAlpha < .008f) { if(!eligible){duckPlaced=false;duckVelocity=0f;duckAlpha=0f;} return; }
         if(!duckPlaced)return;
+        duckPressVelocity+=(-duckPress*125f-duckPressVelocity*13f)*dt;
+        duckPress=Math.max(-.25f,Math.min(1f,duckPress+duckPressVelocity*dt));
+        if(Math.abs(duckPress)<.001f&&Math.abs(duckPressVelocity)<.01f){duckPress=0f;duckPressVelocity=0f;}
         duckJumpV-=AndroidUtilities.dpf2(480f)*dt;
         duckJump+=duckJumpV*dt;
         if(duckJump<0f){duckJump=0f;duckJumpV=0f;}
@@ -152,7 +176,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         float light=OriGramStormEngine.lightAt(duckX+iceLocation[0],duckY+lastTop+iceLocation[1]);
         int save=canvas.save();
         canvas.translate(duckX-nx*duckJump,duckY-ny*duckJump);
-        canvas.rotate(duckAngle); canvas.scale(unit*duckFacing,unit);
+        canvas.rotate(duckAngle); canvas.scale(unit*duckFacing*(1f+.24f*duckPress),unit*(1f-.30f*duckPress));
         int alpha=Math.round(255f*duckAlpha);
         duckPaint.setStyle(Paint.Style.FILL);
         duckPaint.setColor(0xff174f68); duckPaint.setAlpha(Math.round(54f*duckAlpha));
@@ -597,7 +621,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 6 && !value) INSTANCE.clearGlass();
-        if (i == 7 && !value) { INSTANCE.duckPlaced=false; INSTANCE.duckAlpha=0f; }
+        if (i == 7 && !value) { INSTANCE.duckPlaced=false; INSTANCE.duckAlpha=0f; INSTANCE.duckPress=INSTANCE.duckPressVelocity=0f; }
         if (i == 3) {
             if (value) OriGramFloodRefraction.resetFailure();
             else OriGramFloodRefraction.clear();
@@ -727,6 +751,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         float x = event.getX(), y = event.getY() - lastTop;
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
+            if(tapDuck(x,y)){touchActive=false;return;}
             kickDuck(x,y,.75f);
             touchActive = true;
             touchX = x; touchY = y; lastTouch = now;

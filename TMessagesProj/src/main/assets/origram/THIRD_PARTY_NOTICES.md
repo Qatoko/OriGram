@@ -43,3 +43,8 @@ Verify each source's license and attribution before public release.
 - water_motion_reflektwave.ogg — ReflektWave, https://freesound.org/s/829298/; looped.
 
 Licenses for these three sources also require verification before distribution.
+
+## Rubber duck — license verification required before distribution
+
+- duck_squeak_01..03.ogg — derived from the three supplied recordings: iamgiorgio, C10_squeeze-toy, https://freesound.org/s/371305/; mari0411, quack, https://freesound.org/s/791152/; gamezger, quack, https://freesound.org/s/398088/.
+- Converted to Ogg Vorbis; verify individual source licenses and attribution before public release.
