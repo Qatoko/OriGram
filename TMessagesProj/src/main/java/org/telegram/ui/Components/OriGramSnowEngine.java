@@ -253,14 +253,16 @@ public final class OriGramSnowEngine {
             avatarCaps.put(receiver, cap);
         }
         final float r = Math.min(cornerRadius, Math.min(width, height) / 2f);
-        cap.update(width, r);
-        registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         final int save = canvas.save();
         if (decoration == 2) {
+            // Hats replace avatar snow entirely, including the interactive snow mound.
+            cap.local.registered = false;
             drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, alpha, false);
             canvas.restoreToCount(save);
             return;
         }
+        cap.update(width, r);
+        registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         // A shallow dusting hugs the avatar instead of floating above its rim.
         canvas.translate(left, top + Math.max(0f, dp(1.5f) - top));
         deformCap(canvas, width);
@@ -274,7 +276,6 @@ public final class OriGramSnowEngine {
         final String key = receiver.getImageKey();
         final int hash = key != null ? key.hashCode() : (int)(cap.seed * 1000f);
         final float direction = (hash & 1) == 0 ? 1f : -1f;
-        final float angle = direction * (5f + ((hash >>> 1) & 7));
         final float target = clamp((getTiltEnabled() ? tiltX * 5f : 0f)
                 + windX / Math.max(1f, dp(45)), 9f);
         final long now = SystemClock.uptimeMillis();
@@ -285,9 +286,9 @@ public final class OriGramSnowEngine {
         final float sway = frozen ? 0f : cap.hatSway;
 
         // Keep the crown within the top of a tightly clipped avatar host.
-        canvas.translate(left, top + Math.max(0f, .20f * w - top));
-        canvas.rotate(angle + sway * .35f, .5f * w, .20f * w);
-        canvas.scale(direction, 1f, .5f * w, .20f * w);
+        canvas.translate(left, top + Math.max(0f, .13f * w - top));
+        // Keep the cuff seated on the avatar; only the loose tip/pom moves.
+        canvas.scale(direction, 1f, .5f * w, 0f);
         final float flash = frozen ? 0f : OriGramStormEngine.flash();
         final int opacity = Math.round(255f * Math.min(1f, alpha));
         avatarPaint.setColor(OriGramStormEngine.litColor(0xff982334, flash*.55f));
@@ -298,23 +299,20 @@ public final class OriGramSnowEngine {
         canvas.drawPath(cap.hatBody, avatarPaint);
         avatarPaint.setColor(OriGramStormEngine.litColor(0xffd5e5ee, flash*.65f));
         avatarPaint.setAlpha(opacity);
-        canvas.drawRoundRect(.17f*w, .135f*w, .77f*w, .275f*w, .069f*w, .069f*w, avatarPaint);
+        canvas.drawPath(cap.hatCuffShadow, avatarPaint);
         avatarPaint.setColor(OriGramStormEngine.litColor(0xfffafcff, flash*.75f));
         avatarPaint.setAlpha(opacity);
-        canvas.drawRoundRect(.18f*w, .13f*w, .76f*w, .25f*w, .06f*w, .06f*w, avatarPaint);
+        canvas.drawPath(cap.hatCuff, avatarPaint);
         final int pom = canvas.save();
-        canvas.rotate(sway * direction, .76f*w, -.045f*w);
+        canvas.rotate(sway * direction, .79f*w, -.015f*w);
         avatarPaint.setColor(OriGramStormEngine.litColor(0xffcbdde8, flash*.65f));
         avatarPaint.setAlpha(opacity);
-        canvas.drawCircle(.83f*w, .045f*w, .085f*w, avatarPaint);
+        canvas.drawCircle(.87f*w, .055f*w, .067f*w, avatarPaint);
         avatarPaint.setColor(OriGramStormEngine.litColor(0xfffafcff, flash*.75f));
         avatarPaint.setAlpha(opacity);
-        canvas.drawCircle(.82f*w, .025f*w, .075f*w, avatarPaint);
+        canvas.drawCircle(.86f*w, .040f*w, .061f*w, avatarPaint);
         canvas.restoreToCount(pom);
-        // Only the accumulated snow sheds or washes away, never the fabric hat.
-        if (frozen) drawFrozenCap(canvas, 0, 0, cap.hatSnow, cap.hatSnow);
-        else paintCap(canvas, cap.hatSnow, cap.hatSnow, avatarPaint, cap.local, alpha,
-                0xffc6dce9, 0xfff6fbff, 180, 245);
+
     }
 
     /** Preview avatars use the same silhouettes, without advancing or registering frozen weather. */
@@ -345,35 +343,47 @@ public final class OriGramSnowEngine {
         final Path base = new Path(), snow = new Path();
         final float seed = ++nextCapSeed * 1.618f;
         float width = -1, radius;
-        final Path hatBody = new Path(), hatShadow = new Path(), hatSnow = new Path();
+        final Path hatBody = new Path(), hatShadow = new Path();
+        final Path hatCuff = new Path(), hatCuffShadow = new Path();
         float hatWidth = -1f, hatSway;
         long hatFrame;
         void updateHat(float w) {
             if (hatWidth == w) return;
             hatWidth = w;
+            // A shallow crown wraps over the top of the circular avatar.
             hatShadow.rewind();
-            hatShadow.moveTo(.20f*w,.19f*w);
-            hatShadow.cubicTo(.22f*w,-.08f*w,.37f*w,-.19f*w,.53f*w,-.15f*w);
-            hatShadow.cubicTo(.69f*w,-.13f*w,.79f*w,-.06f*w,.86f*w,.035f*w);
-            hatShadow.lineTo(.79f*w,.075f*w);
-            hatShadow.cubicTo(.71f*w,-.005f*w,.65f*w,-.02f*w,.61f*w,.045f*w);
-            hatShadow.lineTo(.75f*w,.19f*w);
+            hatShadow.moveTo(.115f*w,.15f*w);
+            hatShadow.cubicTo(.17f*w,-.03f*w,.28f*w,-.145f*w,.49f*w,-.145f*w);
+            hatShadow.cubicTo(.68f*w,-.145f*w,.80f*w,-.065f*w,.88f*w,.035f*w);
+            hatShadow.lineTo(.82f*w,.065f*w);
+            hatShadow.cubicTo(.79f*w,.035f*w,.76f*w,.02f*w,.735f*w,.025f*w);
+            hatShadow.lineTo(.885f*w,.15f*w);
+            hatShadow.quadTo(.50f*w,-.075f*w,.115f*w,.15f*w);
             hatShadow.close();
             hatBody.rewind();
-            hatBody.moveTo(.22f*w,.16f*w);
-            hatBody.cubicTo(.25f*w,-.07f*w,.38f*w,-.16f*w,.53f*w,-.13f*w);
-            hatBody.cubicTo(.65f*w,-.12f*w,.77f*w,-.055f*w,.835f*w,.025f*w);
-            hatBody.lineTo(.79f*w,.045f*w);
-            hatBody.cubicTo(.70f*w,-.035f*w,.61f*w,-.055f*w,.585f*w,.04f*w);
-            hatBody.lineTo(.71f*w,.16f*w);
+            hatBody.moveTo(.135f*w,.125f*w);
+            hatBody.cubicTo(.19f*w,-.025f*w,.30f*w,-.132f*w,.49f*w,-.132f*w);
+            hatBody.cubicTo(.66f*w,-.132f*w,.79f*w,-.06f*w,.86f*w,.028f*w);
+            hatBody.lineTo(.82f*w,.045f*w);
+            hatBody.cubicTo(.77f*w,.005f*w,.725f*w,-.005f*w,.70f*w,.013f*w);
+            hatBody.lineTo(.86f*w,.125f*w);
+            hatBody.quadTo(.50f*w,-.09f*w,.135f*w,.125f*w);
             hatBody.close();
-            hatSnow.rewind();
-            hatSnow.moveTo(.33f*w,-.105f*w);
-            hatSnow.cubicTo(.37f*w,-.16f*w,.40f*w,-.17f*w,.445f*w,-.17f*w);
-            hatSnow.cubicTo(.49f*w,-.195f*w,.55f*w,-.165f*w,.575f*w,-.13f*w);
-            hatSnow.cubicTo(.51f*w,-.145f*w,.47f*w,-.125f*w,.435f*w,-.14f*w);
-            hatSnow.cubicTo(.39f*w,-.135f*w,.36f*w,-.115f*w,.33f*w,-.105f*w);
-            hatSnow.close();
+            // The broad fur cuff follows the upper arc rather than a straight stripe.
+            buildHatCuff(hatCuffShadow, w, .026f);
+            buildHatCuff(hatCuff, w, 0f);
+        }
+
+        private void buildHatCuff(Path path, float w, float shadow) {
+            path.rewind();
+            path.moveTo(.115f*w,.135f*w);
+            path.cubicTo(.23f*w,.015f*w,.36f*w,-.035f*w,.50f*w,-.035f*w);
+            path.cubicTo(.64f*w,-.035f*w,.77f*w,.015f*w,.885f*w,.135f*w);
+            path.quadTo(.92f*w,.18f*w,.865f*w,(.19f+shadow)*w);
+            path.cubicTo(.76f*w,(.095f+shadow)*w,.64f*w,(.045f+shadow)*w,.50f*w,(.045f+shadow)*w);
+            path.cubicTo(.36f*w,(.045f+shadow)*w,.24f*w,(.095f+shadow)*w,.135f*w,(.19f+shadow)*w);
+            path.quadTo(.08f*w,.18f*w,.115f*w,.135f*w);
+            path.close();
         }
         private float edge(float x, float w, float r) {
             final float dx = Math.max(0f, r - Math.min(x, w - x));
@@ -584,7 +594,7 @@ public final class OriGramSnowEngine {
         if (avatarDecoration == value) return;
         avatarDecoration = value;
         prefs().edit().putInt("avatar_decoration", value).apply();
-        if (value == 0) {
+        if (value != 1) {
             for (AvatarCap cap : avatarCaps.values()) cap.local.registered = false;
         }
         invalidateWeatherHosts();
