@@ -2060,29 +2060,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             origramPrepareScrollOnMeasure(parentPage);
             int t = 0;
             int pos = parentPage.layoutManager.findFirstVisibleItemPosition();
-            if (!parentPage.origramRestorePending && !parentPage.origramRestoreLayoutPending
-                    && pos != RecyclerView.NO_POSITION && parentPage.itemTouchhelper.isIdle() && !parentPage.layoutManager.hasPendingScrollPosition() && parentPage.listView.getScrollState() != RecyclerView.SCROLL_STATE_DRAGGING) {
-                RecyclerView.ViewHolder holder = parentPage.listView.findViewHolderForAdapterPosition(pos);
-                if (holder == null) {
-                    // right after notifyDataSetChanged (dialogs loaded) adapter positions are unknown until the next layout;
-                    // without the row the offset was not kept, the growing top padding (folder tabs appearing) left
-                    // the list under the tabs and the header half collapsed at cold start
-                    holder = parentPage.listView.findViewHolderForLayoutPosition(pos);
-                }
-                if (holder != null) {
-                    int top = holder.itemView.getTop();
-                    if (parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && parentPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
-                        pos = Math.max(1, pos);
-                    }
-                    ignoreLayout = true;
-                    parentPage.layoutManager.scrollToPositionWithOffset(pos, (int) (top - lastListPadding + scrollAdditionalOffset + parentPage.pageAdditionalOffset));
-                    ignoreLayout = false;
-                }
-            } else if (pos == RecyclerView.NO_POSITION && firstLayout
-                    && !parentPage.origramRestorePending && !parentPage.origramRestoreLayoutPending) {
-                parentPage.layoutManager.scrollToPositionWithOffset(parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0,
-                        (int) scrollYOffset);
-            }
 
             ignoreLayout = true;
             t = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
@@ -2110,6 +2087,36 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             t -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
             additionalPadding -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
 
+            // A stable viewport does not need a new pending layout-manager
+            // anchor on every measure. Never re-anchor a drag or its fling.
+            ignoreLayout = false;
+            if (!parentPage.origramRestorePending && !parentPage.origramRestoreLayoutPending
+                    && pos != RecyclerView.NO_POSITION && parentPage.itemTouchhelper.isIdle() && !parentPage.layoutManager.hasPendingScrollPosition() && parentPage.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE
+                    && (t != lastListPadding || scrollAdditionalOffset != 0 || parentPage.pageAdditionalOffset != 0)) {
+                RecyclerView.ViewHolder holder = parentPage.listView.findViewHolderForAdapterPosition(pos);
+                if (holder == null) {
+                    // right after notifyDataSetChanged (dialogs loaded) adapter positions are unknown until the next layout;
+                    // without the row the offset was not kept, the growing top padding (folder tabs appearing) left
+                    // the list under the tabs and the header half collapsed at cold start
+                    holder = parentPage.listView.findViewHolderForLayoutPosition(pos);
+                }
+                if (holder != null) {
+                    int top = holder.itemView.getTop();
+                    if (parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && parentPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
+                        pos = Math.max(1, pos);
+                    }
+                    ignoreLayout = true;
+                    parentPage.layoutManager.scrollToPositionWithOffset(pos, (int) (top - lastListPadding + scrollAdditionalOffset + parentPage.pageAdditionalOffset));
+                    ignoreLayout = false;
+                }
+            } else if (pos == RecyclerView.NO_POSITION && firstLayout
+                    && getScrollState() == RecyclerView.SCROLL_STATE_IDLE
+                    && !parentPage.origramRestorePending && !parentPage.origramRestoreLayoutPending) {
+                parentPage.layoutManager.scrollToPositionWithOffset(parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0,
+                        (int) scrollYOffset);
+            }
+
+            ignoreLayout = true;
             final int b = calculateListViewPaddingBottom();
             if (t != topPadding || b != getPaddingBottom()) {
                 setTopGlowOffset(t);
@@ -2128,6 +2135,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             ignoreLayout = false;
 
             if (firstLayout && !parentPage.origramRestorePending && !parentPage.origramRestoreLayoutPending
+                    && getScrollState() == RecyclerView.SCROLL_STATE_IDLE
                     && getMessagesController().dialogsLoaded) {
                 if (parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()) {
                     ignoreLayout = true;
@@ -2159,7 +2167,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     && progressToActionMode == 0 && storiesOverscroll == 0
                     && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
                     && getScrollState() == RecyclerView.SCROLL_STATE_IDLE
-                    && !parentPage.origramRestorePending
+                    && !parentPage.origramRestorePending && !parentPage.origramRestoreLayoutPending
+                    && !origramSwitchingFolders()
                     && (parentPage.dialogsType != DIALOGS_TYPE_DEFAULT || !hasHiddenArchive()
                         || parentPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN)) {
                 int first = parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() ? 1 : 0;
@@ -4163,7 +4172,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     boolean isDragging = viewPage.listView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING;
                     if (isDragging != lastDragging) {
                         lastDragging = isDragging;
-                        if (!isDragging) {
+                        if (!isDragging && !origramIndependentHeader()) {
                             if (checkAutoscrollToStories(viewPage)) {
                                 return 0;
                             }
@@ -4184,6 +4193,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     final boolean hasStories = DialogsActivity.this.hasStories && communityId == 0 && !(actionBar != null && actionBar.isActionModeShowed());
                     int pTop = viewPage.listView.getPaddingTop();
                     int realTopPadding = pTop;
+                    final boolean sharedHeader = origramIndependentHeader();
                     if (hasStories && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
                         pTop -= dp(DialogStoriesCell.HEIGHT_IN_DP);
                     }
@@ -4198,25 +4208,29 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             }
                         }
                         if (!isDragging) {
-                            View view = viewPage.layoutManager.findViewByPosition(currentPosition);
-                            if (view != null && currentPosition < 10) {
-                                int viewsH = 0;
-                                for (int i = hasHiddenArchive ? 1 : 0; i < currentPosition; i++) {
-                                    viewsH += viewPage.dialogsAdapter.getItemHeight(i);
-                                }
-                                int canScrollDy = -(view.getTop() - pTop) + viewsH;
-                                if (!rightSlidingDialogContainer.hasFragment() && !(actionBar != null && actionBar.isActionModeShowed())) {
-                                    canScrollDy -= dp(SEARCH_FIELD_HEIGHT);
-                                }
-                                if (hasStories && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
-                                    canScrollDy += dp(DialogStoriesCell.HEIGHT_IN_DP);
-                                }
-                                if ((viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened && !(actionBar != null && actionBar.isActionModeShowed())) {
-                                    canScrollDy += dp(SEARCH_FIELD_HEIGHT);
-                                }
-                                int positiveDy = Math.abs(dy);
-                                if (canScrollDy < positiveDy) {
-                                    measuredDy = -canScrollDy;
+                            // The shared header follows actual list travel. Do not
+                            // stop a folder's fling at the old hidden-search inset.
+                            if (!sharedHeader || hasHiddenArchive) {
+                                View view = viewPage.layoutManager.findViewByPosition(currentPosition);
+                                if (view != null && currentPosition < 10) {
+                                    int viewsH = 0;
+                                    for (int i = hasHiddenArchive ? 1 : 0; i < currentPosition; i++) {
+                                        viewsH += viewPage.dialogsAdapter.getItemHeight(i);
+                                    }
+                                    int canScrollDy = -(view.getTop() - (sharedHeader ? realTopPadding : pTop)) + viewsH;
+                                    if (!sharedHeader && !rightSlidingDialogContainer.hasFragment() && !(actionBar != null && actionBar.isActionModeShowed())) {
+                                        canScrollDy -= dp(SEARCH_FIELD_HEIGHT);
+                                    }
+                                    if (!sharedHeader && hasStories && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
+                                        canScrollDy += dp(DialogStoriesCell.HEIGHT_IN_DP);
+                                    }
+                                    if (!sharedHeader && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened && !(actionBar != null && actionBar.isActionModeShowed())) {
+                                        canScrollDy += dp(SEARCH_FIELD_HEIGHT);
+                                    }
+                                    int positiveDy = Math.abs(dy);
+                                    if (canScrollDy < positiveDy) {
+                                        measuredDy = -Math.max(0, canScrollDy);
+                                    }
                                 }
                             }
                         } else if (currentPosition == 0 && hasHiddenArchive) {
@@ -6965,6 +6979,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (page != null) {
             page.origramRestorePending = false;
             page.origramRestoreLayoutPending = false;
+            page.origramRestoreTarget = RecyclerView.NO_POSITION;
+            page.origramRestoreDeadline = 0;
+            page.origramRestoreLoadPosted = false;
             invalidateScrollY = true;
         }
     }
@@ -6986,7 +7003,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             boolean valid = anchor instanceof DialogCell
                     && ((DialogCell) anchor).getDialogId() == page.origramRestoreTargetId;
             page.origramRestoreLayoutPending = false;
-            if (!valid && page.origramRestoreRetries++ < 6) {
+            page.origramRestoreTarget = RecyclerView.NO_POSITION;
+            if (!valid && !page.origramHasUserScroll && page.origramRestoreRetries++ < 6) {
                 page.origramRestorePending = true;
                 page.listView.post(() -> {
                     if (page.origramRestorePending && origramIsVisibleScrollPage(page)) {
@@ -7003,7 +7021,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void origramTryRestoreScroll(ViewPage page) {
         if (!page.origramRestorePending && !page.origramRestoreLayoutPending || page.getVisibility() != View.VISIBLE
-                || page.dialogsAdapter == null
+                || page.origramHasUserScroll || page.dialogsAdapter == null
                 || !TextUtils.equals(page.origramScrollKey, origramFolderScrollKey(page))
                 || searching || searchIsShowed || page.listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
             return;
