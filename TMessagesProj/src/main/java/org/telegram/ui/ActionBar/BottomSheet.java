@@ -258,6 +258,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private boolean applyTopPadding = true;
     private boolean oriGramDragHandle;
+    private boolean oriGramCompactHandlePadding;
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private BaseFragment oriGramWindowHost;
@@ -2033,7 +2034,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             };
             containerView.setBackgroundDrawable(shadowDrawable);
             containerView.setPadding(backgroundPaddingLeft,
-                    (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1 + (oriGramDragHandle ? dp(16) : 0),
+                    (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1 + (oriGramDragHandle ? dp(oriGramCompactHandlePadding ? 12 : 16) : 0),
                     backgroundPaddingLeft, (applyBottomPadding ? dp(8) : 0));
         }
         containerView.setVisibility(View.INVISIBLE);
@@ -2352,6 +2353,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     /** Shared handle and gesture physics are independent of background interaction. */
+    public void setOriGramCompactHandlePadding(boolean value) {
+        oriGramCompactHandlePadding = value;
+    }
+
     public void setOriGramDragHandle(boolean value) {
         oriGramDragHandle = value;
         if (value && Color.alpha(internalBackgroundColor) != 255) {

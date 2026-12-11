@@ -337,6 +337,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         sheet.fixNavigationBarKey(Theme.key_dialogBackground);
         if (anchor != null) sheet.beginOriGramPreviewMorph(anchor, true);
         sheet.setOriGramDragHandle(true);
+        sheet.setApplyTopPadding(false);
+        sheet.setOriGramCompactHandlePadding(true);
         // Keep the native sheet transition, but fade the background all the
         // way to opaque before unloading the old screen.
         sheet.setDimBehind(true);
