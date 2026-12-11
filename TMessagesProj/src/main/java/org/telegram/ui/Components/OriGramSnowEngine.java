@@ -49,8 +49,10 @@ public final class OriGramSnowEngine {
 
     public static void registerFallOccluder(Object key, View owner, float left, float top,
                                             float right, float bottom, float lr, float rr, Path contour) {
-        // Among controls, only the chat input capsule occludes snowfall.
-        if (!(owner instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer)) {
+        // Only the two explicitly registered bottom capsules occlude snowfall.
+        // Individual buttons, folder tabs and avatars retain the original layering.
+        if (!(owner instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer)
+                && !(owner instanceof org.telegram.ui.MainTabsLayout)) {
             clearFallOccluder(key);
             return;
         }

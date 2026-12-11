@@ -334,9 +334,13 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         super.dispatchDraw(canvas);
         org.telegram.ui.Components.OriGramSnowEngine.watch(this);
         final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN - .334f);
+        // Use the glass pill's exact outline, including its current padding and size.
+        final Path snowMask = getBackground() instanceof BlurredBackgroundDrawable
+                ? ((BlurredBackgroundDrawable) getBackground()).getPath() : null;
         org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(this, this,
                 inset, inset, getWidth() - inset, getHeight() - inset,
-                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), null);
+                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f),
+                snowMask != null && !snowMask.isEmpty() ? snowMask : null);
         if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
             oriGramSnow.drawCap(canvas, 0, inset, inset, getWidth() - inset, getHeight() - inset,
                     dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f);
