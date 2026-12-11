@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -41,10 +42,11 @@ import javax.crypto.spec.GCMParameterSpec;
  * Plain copies occupy a slot but only their digest is retained.
  */
 public final class OriGramRichClipboard {
-    private static final int MAX_ENTRIES = 20;
-    private static final int MAX_CHARS = 262144;
-    private static final int MAX_ENTRY_CHARS = 131072;
-    private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
+    // Estimated heap budget: UTF-16 content plus map/entry/string overhead.
+    private static final int MAX_HISTORY_BYTES = 1024 * 1024;
+    private static final int ENTRY_OVERHEAD_BYTES = 256;
+    private static final int MAX_ENTRY_CHARS = (MAX_HISTORY_BYTES - ENTRY_OVERHEAD_BYTES) / 2 - 44;
+    private static final int MAX_FILE_BYTES = 4 * 1024 * 1024;
     private static final int IV_BYTES = 12;
     private static final String KEY_ALIAS = "origram_rich_clipboard_v1";
     private static final String FILE_NAME = "rich_clipboard_v1.enc";
@@ -53,6 +55,8 @@ public final class OriGramRichClipboard {
             "<(?:b|strong|i|em|u|s|strike|del|a|spoiler|code|pre|blockquote|animated-emoji)(?:\\s|>)",
             Pattern.CASE_INSENSITIVE);
     private static final LinkedHashMap<String, Entry> history = new LinkedHashMap<>();
+    // Exact text index: keyboard input remains O(1) even with thousands of short copies.
+    private static final HashMap<String, Entry> richByPlain = new HashMap<>();
     private static final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "OriGramRichClipboard");
         thread.setPriority(Thread.MIN_PRIORITY);
@@ -83,7 +87,7 @@ public final class OriGramRichClipboard {
         }
 
         int size() {
-            return digest.length() + (plain == null ? 0 : plain.length() + html.length());
+            return ENTRY_OVERHEAD_BYTES + 2 * (digest.length() + (plain == null ? 0 : plain.length() + html.length()));
         }
     }
 
@@ -112,6 +116,7 @@ public final class OriGramRichClipboard {
             synchronized (LOCK) {
                 put(history, entry);
                 boolean evicted = trim(history);
+                rebuildIndexLocked();
                 if (!loaded && evicted) pendingEvicted = true;
                 dirty = true;
                 scheduleSaveLocked();
@@ -131,32 +136,35 @@ public final class OriGramRichClipboard {
     }
 
     private static boolean trim(LinkedHashMap<String, Entry> entries) {
-        int chars = 0;
-        for (Entry entry : entries.values()) chars += entry.size();
+        long bytes = 0;
+        for (Entry entry : entries.values()) bytes += entry.size();
         boolean evicted = false;
-        while (entries.size() > MAX_ENTRIES || chars > MAX_CHARS) {
+        while (bytes > MAX_HISTORY_BYTES) {
             String key = entries.keySet().iterator().next();
-            chars -= entries.remove(key).size();
+            bytes -= entries.remove(key).size();
             evicted = true;
         }
         return evicted;
     }
 
+    private static void rebuildIndexLocked() {
+        richByPlain.clear();
+        for (Entry entry : history.values()) {
+            if (entry.plain != null) richByPlain.put(entry.plain, entry);
+        }
+    }
+
     /**
      * Only inspect the Android clipboard after an exact history hit. Ordinary input
-     * does not cause clipboard reads, HTML parsing, disk I/O or string allocation.
+     * does not cause clipboard reads, HTML parsing or disk I/O.
      */
     public static Spannable restore(Context context, CharSequence text) {
         if (text == null || text.length() == 0 || text.length() > MAX_ENTRY_CHARS) return null;
         if (text.length() == 1 && text.charAt(0) < 128) return null;
-        Entry match = null;
+        Entry match;
         synchronized (LOCK) {
-            for (Entry entry : history.values()) {
-                if (entry.plain != null && TextUtils.equals(entry.plain, text)) {
-                    match = entry;
-                    break;
-                }
-            }
+            if (richByPlain.isEmpty()) return null;
+            match = richByPlain.get(text instanceof String ? text : text.toString());
         }
         if (match == null) return null;
 
@@ -240,7 +248,8 @@ public final class OriGramRichClipboard {
                     cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, encrypted, 0, IV_BYTES));
                     JSONArray array = new JSONArray(new String(
                             cipher.doFinal(encrypted, IV_BYTES, encrypted.length - IV_BYTES), StandardCharsets.UTF_8));
-                    if (array.length() > MAX_ENTRIES) throw new IllegalStateException();
+                    // Sanity bound derived from the minimum per-entry cost, not a user-facing count limit.
+                    if (array.length() > MAX_HISTORY_BYTES / ENTRY_OVERHEAD_BYTES) throw new IllegalStateException();
                     for (int i = 0; i < array.length(); i++) {
                         JSONObject object = array.getJSONObject(i);
                         String digest = object.getString("d");
@@ -268,6 +277,7 @@ public final class OriGramRichClipboard {
                 history.clear();
                 history.putAll(stored);
             }
+            rebuildIndexLocked();
             loaded = true;
             diskEnabled = available;
             scheduleSaveLocked();
