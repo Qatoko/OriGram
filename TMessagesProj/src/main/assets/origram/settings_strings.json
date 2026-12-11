@@ -32,7 +32,7 @@
     "leaf_size": "Leaf size",
     "leaf_accumulate": "Accumulate leaves",
     "leaf_interact": "Touch and scrolling",
-    "leaf_motion": "Tilt and shaking",
+    "leaf_motion": "Tilt",
     "weather_frost": "Frost",
     "frost_hint": "Wipe away fog with your finger. Tap thick ice to crack it before using the interface.",
     "frost_break": "Break ice before interacting",
@@ -117,7 +117,7 @@
     "snow_display_rate": "Display refresh rate",
     "snow_posts": "On channel posts",
     "snow_messages": "On chat messages",
-    "snow_fall_over_messages": "Over messages and posts",
+    "snow_fall_over_messages": "Over messages",
     "flood_title": "Flood",
     "flood_enabled": "Rain and flooding",
     "flood_shake": "Shake to spill water",
@@ -196,7 +196,7 @@
     "leaf_size": "Размер листьев",
     "leaf_accumulate": "Накопление листьев",
     "leaf_interact": "Касания и прокрутка",
-    "leaf_motion": "Наклон и встряхивание",
+    "leaf_motion": "Наклон",
     "weather_frost": "Мороз",
     "frost_hint": "Стирайте запотевание пальцем. Толстый лёд сначала разбивается нажатием, затем можно взаимодействовать с интерфейсом.",
     "frost_break": "Разбивать лёд перед нажатием",
@@ -281,7 +281,7 @@
     "snow_display_rate": "Частота экрана",
     "snow_posts": "На постах",
     "snow_messages": "На сообщениях",
-    "snow_fall_over_messages": "Поверх сообщений и постов",
+    "snow_fall_over_messages": "Поверх сообщений",
     "flood_title": "Затопление",
     "flood_enabled": "Дождь и затопление",
     "flood_shake": "Вытряхивать воду",
@@ -374,7 +374,7 @@
     "snow_display_rate": "معدل تحديث الشاشة",
     "snow_posts": "الثلج على منشورات القنوات",
     "snow_messages": "الثلج على رسائل المحادثات",
-    "snow_fall_over_messages": "رقاقات الثلج فوق الرسائل والمنشورات",
+    "snow_fall_over_messages": "فوق الرسائل",
     "flood_title": "الفيضان",
     "flood_enabled": "المطر والفيضان",
     "flood_shake": "هز الهاتف لتفريغ الماء",
@@ -416,7 +416,8 @@
     "weather_audio_duck": "أصوات البطة",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "الإمالة"
   },
   "de": {
     "section_interface": "Oberfläche & Inhalte",
@@ -465,7 +466,7 @@
     "snow_display_rate": "Bildschirmfrequenz",
     "snow_posts": "Schnee auf Kanalbeiträgen",
     "snow_messages": "Schnee auf Chatnachrichten",
-    "snow_fall_over_messages": "Schneeflocken über Nachrichten und Beiträgen",
+    "snow_fall_over_messages": "Über Nachrichten",
     "flood_title": "Überflutung",
     "flood_enabled": "Regen und Überflutung",
     "flood_shake": "Wasser durch Schütteln ausschütten",
@@ -507,7 +508,8 @@
     "weather_audio_duck": "Entengeräusche",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Neigung"
   },
   "es": {
     "section_interface": "Interfaz y contenido",
@@ -556,7 +558,7 @@
     "snow_display_rate": "Frecuencia de pantalla",
     "snow_posts": "Nieve en publicaciones de canales",
     "snow_messages": "Nieve en mensajes de chat",
-    "snow_fall_over_messages": "Copos de nieve sobre mensajes y publicaciones",
+    "snow_fall_over_messages": "Sobre mensajes",
     "flood_title": "Inundación",
     "flood_enabled": "Lluvia e inundación",
     "flood_shake": "Agitar para derramar agua",
@@ -598,7 +600,8 @@
     "weather_audio_duck": "Sonidos del patito",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Inclinación"
   },
   "it": {
     "section_interface": "Interfaccia e contenuti",
@@ -647,7 +650,7 @@
     "snow_display_rate": "Frequenza dello schermo",
     "snow_posts": "Neve sui post dei canali",
     "snow_messages": "Neve sui messaggi delle chat",
-    "snow_fall_over_messages": "Fiocchi di neve sopra messaggi e post",
+    "snow_fall_over_messages": "Sopra i messaggi",
     "flood_title": "Allagamento",
     "flood_enabled": "Pioggia e allagamento",
     "flood_shake": "Scuoti per far uscire l’acqua",
@@ -689,7 +692,8 @@
     "weather_audio_duck": "Suoni della paperella",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Inclinazione"
   },
   "nl": {
     "section_interface": "Interface & inhoud",
@@ -738,7 +742,7 @@
     "snow_display_rate": "Verversingssnelheid scherm",
     "snow_posts": "Sneeuw op kanaalberichten",
     "snow_messages": "Sneeuw op chatberichten",
-    "snow_fall_over_messages": "Sneeuwvlokken over berichten en posts",
+    "snow_fall_over_messages": "Over berichten",
     "flood_title": "Overstroming",
     "flood_enabled": "Regen en overstroming",
     "flood_shake": "Schud om water te morsen",
@@ -780,7 +784,8 @@
     "weather_audio_duck": "Eendengeluiden",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Kantelen"
   },
   "pt": {
     "section_interface": "Interface e conteúdo",
@@ -829,7 +834,7 @@
     "snow_display_rate": "Taxa de atualização da tela",
     "snow_posts": "Neve nas publicações de canais",
     "snow_messages": "Neve nas mensagens de chat",
-    "snow_fall_over_messages": "Flocos de neve sobre mensagens e publicações",
+    "snow_fall_over_messages": "Sobre mensagens",
     "flood_title": "Inundação",
     "flood_enabled": "Chuva e inundação",
     "flood_shake": "Agitar para derramar água",
@@ -871,7 +876,8 @@
     "weather_audio_duck": "Sons do patinho",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Inclinação"
   },
   "ko": {
     "section_interface": "인터페이스 및 콘텐츠",
@@ -920,7 +926,7 @@
     "snow_display_rate": "화면 주사율",
     "snow_posts": "채널 게시물에 눈",
     "snow_messages": "채팅 메시지에 눈",
-    "snow_fall_over_messages": "메시지와 게시물 위에 눈송이",
+    "snow_fall_over_messages": "메시지 위",
     "flood_title": "침수",
     "flood_enabled": "비와 침수",
     "flood_shake": "흔들어서 물 빼기",
@@ -962,7 +968,8 @@
     "weather_audio_duck": "오리 소리",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "기울기"
   },
   "uk": {
     "section_interface": "Інтерфейс і вміст",
@@ -1011,7 +1018,7 @@
     "snow_display_rate": "Частота екрана",
     "snow_posts": "Сніг на дописах каналів",
     "snow_messages": "Сніг на повідомленнях у чатах",
-    "snow_fall_over_messages": "Сніжинки поверх повідомлень і дописів",
+    "snow_fall_over_messages": "Поверх повідомлень",
     "flood_title": "Затоплення",
     "flood_enabled": "Дощ і затоплення",
     "flood_shake": "Витрушувати воду",
@@ -1053,7 +1060,8 @@
     "weather_audio_duck": "Звуки качечки",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Нахил"
   },
   "fr": {
     "section_interface": "Interface et contenu",
@@ -1102,7 +1110,7 @@
     "snow_display_rate": "Fréquence de l’écran",
     "snow_posts": "Neige sur les publications des chaînes",
     "snow_messages": "Neige sur les messages de chat",
-    "snow_fall_over_messages": "Flocons sur les messages et publications",
+    "snow_fall_over_messages": "Sur les messages",
     "flood_title": "Inondation",
     "flood_enabled": "Pluie et inondation",
     "flood_shake": "Secouer pour évacuer l’eau",
@@ -1144,7 +1152,8 @@
     "weather_audio_duck": "Sons du canard",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Inclinaison"
   },
   "tr": {
     "section_interface": "Arayüz ve içerik",
@@ -1193,7 +1202,7 @@
     "snow_display_rate": "Ekran yenileme hızı",
     "snow_posts": "Kanal gönderilerinde kar",
     "snow_messages": "Sohbet mesajlarında kar",
-    "snow_fall_over_messages": "Mesaj ve gönderilerin üzerinde kar taneleri",
+    "snow_fall_over_messages": "Mesajların üzerinde",
     "flood_title": "Su baskını",
     "flood_enabled": "Yağmur ve su baskını",
     "flood_shake": "Sallayarak suyu dök",
@@ -1235,7 +1244,8 @@
     "weather_audio_duck": "Ördek sesleri",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Eğim"
   },
   "fa": {
     "section_interface": "رابط و محتوا",
@@ -1284,7 +1294,7 @@
     "snow_display_rate": "نرخ نوسازی صفحه",
     "snow_posts": "برف روی پست‌های کانال",
     "snow_messages": "برف روی پیام‌های گفتگو",
-    "snow_fall_over_messages": "دانه‌های برف روی پیام‌ها و پست‌ها",
+    "snow_fall_over_messages": "روی پیام‌ها",
     "flood_title": "آب‌گرفتگی",
     "flood_enabled": "باران و آب‌گرفتگی",
     "flood_shake": "تکان دادن برای تخلیه آب",
@@ -1326,7 +1336,8 @@
     "weather_audio_duck": "صدای اردک",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "کج کردن"
   },
   "he": {
     "section_interface": "ממשק ותוכן",
@@ -1375,7 +1386,7 @@
     "snow_display_rate": "קצב רענון המסך",
     "snow_posts": "שלג על פוסטים בערוצים",
     "snow_messages": "שלג על הודעות בצ׳אטים",
-    "snow_fall_over_messages": "פתיתי שלג מעל הודעות ופוסטים",
+    "snow_fall_over_messages": "מעל הודעות",
     "flood_title": "הצפה",
     "flood_enabled": "גשם והצפה",
     "flood_shake": "לנער כדי לשפוך מים",
@@ -1417,7 +1428,8 @@
     "weather_audio_duck": "צלילי הברווז",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "הטיה"
   },
   "ja": {
     "section_interface": "インターフェースとコンテンツ",
@@ -1466,7 +1478,7 @@
     "snow_display_rate": "画面のリフレッシュレート",
     "snow_posts": "チャンネル投稿に雪",
     "snow_messages": "チャットメッセージに雪",
-    "snow_fall_over_messages": "メッセージと投稿の上に雪が降る",
+    "snow_fall_over_messages": "メッセージの上",
     "flood_title": "浸水",
     "flood_enabled": "雨と浸水",
     "flood_shake": "振って水をこぼす",
@@ -1508,7 +1520,8 @@
     "weather_audio_duck": "アヒルの音",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "傾き"
   },
   "zh": {
     "section_interface": "界面与内容",
@@ -1557,7 +1570,7 @@
     "snow_display_rate": "屏幕刷新率",
     "snow_posts": "频道帖子积雪",
     "snow_messages": "聊天消息积雪",
-    "snow_fall_over_messages": "雪花覆盖消息和帖子",
+    "snow_fall_over_messages": "覆盖消息",
     "flood_title": "积水",
     "flood_enabled": "下雨与积水",
     "flood_shake": "摇晃倒出积水",
@@ -1599,7 +1612,8 @@
     "weather_audio_duck": "小鸭音效",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "倾斜"
   },
   "zh_tw": {
     "section_interface": "介面與內容",
@@ -1648,7 +1662,7 @@
     "snow_display_rate": "螢幕更新率",
     "snow_posts": "頻道貼文積雪",
     "snow_messages": "聊天訊息積雪",
-    "snow_fall_over_messages": "雪花覆蓋訊息和貼文",
+    "snow_fall_over_messages": "覆蓋訊息",
     "flood_title": "積水",
     "flood_enabled": "下雨與積水",
     "flood_shake": "搖晃倒出積水",
@@ -1690,7 +1704,8 @@
     "weather_audio_duck": "小鴨音效",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "傾斜"
   },
   "pl": {
     "section_interface": "Interfejs i treści",
@@ -1739,7 +1754,7 @@
     "snow_display_rate": "Częstotliwość ekranu",
     "snow_posts": "Śnieg na postach kanałów",
     "snow_messages": "Śnieg na wiadomościach czatu",
-    "snow_fall_over_messages": "Płatki śniegu na wiadomościach i postach",
+    "snow_fall_over_messages": "Nad wiadomościami",
     "flood_title": "Zalanie",
     "flood_enabled": "Deszcz i zalanie",
     "flood_shake": "Potrząśnij, aby wylać wodę",
@@ -1781,7 +1796,8 @@
     "weather_audio_duck": "Dźwięki kaczuszki",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Przechylenie"
   },
   "id": {
     "section_interface": "Antarmuka & konten",
@@ -1830,7 +1846,7 @@
     "snow_display_rate": "Laju penyegaran layar",
     "snow_posts": "Salju pada postingan kanal",
     "snow_messages": "Salju pada pesan obrolan",
-    "snow_fall_over_messages": "Keping salju di atas pesan dan postingan",
+    "snow_fall_over_messages": "Di atas pesan",
     "flood_title": "Banjir",
     "flood_enabled": "Hujan dan banjir",
     "flood_shake": "Goyang untuk menumpahkan air",
@@ -1872,7 +1888,8 @@
     "weather_audio_duck": "Suara bebek",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Kemiringan"
   },
   "ms": {
     "section_interface": "Antara muka & kandungan",
@@ -1921,7 +1938,7 @@
     "snow_display_rate": "Kadar segar semula skrin",
     "snow_posts": "Salji pada siaran saluran",
     "snow_messages": "Salji pada mesej sembang",
-    "snow_fall_over_messages": "Emping salji di atas mesej dan siaran",
+    "snow_fall_over_messages": "Di atas mesej",
     "flood_title": "Banjir",
     "flood_enabled": "Hujan dan banjir",
     "flood_shake": "Goncang untuk menumpahkan air",
@@ -1963,7 +1980,8 @@
     "weather_audio_duck": "Bunyi itik",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Kecondongan"
   },
   "vi": {
     "section_interface": "Giao diện và nội dung",
@@ -2012,7 +2030,7 @@
     "snow_display_rate": "Tần số quét màn hình",
     "snow_posts": "Tuyết trên bài đăng kênh",
     "snow_messages": "Tuyết trên tin nhắn trò chuyện",
-    "snow_fall_over_messages": "Bông tuyết phủ lên tin nhắn và bài đăng",
+    "snow_fall_over_messages": "Phủ lên tin nhắn",
     "flood_title": "Ngập nước",
     "flood_enabled": "Mưa và ngập nước",
     "flood_shake": "Lắc để đổ nước",
@@ -2054,7 +2072,8 @@
     "weather_audio_duck": "Âm thanh vịt",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Nghiêng"
   },
   "fi": {
     "section_interface": "Käyttöliittymä ja sisältö",
@@ -2103,7 +2122,7 @@
     "snow_display_rate": "Näytön virkistystaajuus",
     "snow_posts": "Lunta kanavajulkaisuissa",
     "snow_messages": "Lunta keskusteluviesteissä",
-    "snow_fall_over_messages": "Lumihiutaleet viestien ja julkaisujen päällä",
+    "snow_fall_over_messages": "Viestien päällä",
     "flood_title": "Tulva",
     "flood_enabled": "Sade ja tulva",
     "flood_shake": "Ravista veden poistamiseksi",
@@ -2145,7 +2164,8 @@
     "weather_audio_duck": "Ankan äänet",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Kallistus"
   },
   "sv": {
     "section_interface": "Gränssnitt och innehåll",
@@ -2194,7 +2214,7 @@
     "snow_display_rate": "Skärmens uppdateringsfrekvens",
     "snow_posts": "Snö på kanalinlägg",
     "snow_messages": "Snö på chattmeddelanden",
-    "snow_fall_over_messages": "Snöflingor över meddelanden och inlägg",
+    "snow_fall_over_messages": "Över meddelanden",
     "flood_title": "Översvämning",
     "flood_enabled": "Regn och översvämning",
     "flood_shake": "Skaka för att hälla ut vatten",
@@ -2236,7 +2256,8 @@
     "weather_audio_duck": "Ankljud",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Lutning"
   },
   "cs": {
     "section_interface": "Rozhraní a obsah",
@@ -2285,7 +2306,7 @@
     "snow_display_rate": "Obnovovací frekvence displeje",
     "snow_posts": "Sníh na příspěvcích kanálů",
     "snow_messages": "Sníh na zprávách v chatu",
-    "snow_fall_over_messages": "Sněhové vločky přes zprávy a příspěvky",
+    "snow_fall_over_messages": "Přes zprávy",
     "flood_title": "Zaplavení",
     "flood_enabled": "Déšť a zaplavení",
     "flood_shake": "Vytřepat vodu",
@@ -2327,7 +2348,8 @@
     "weather_audio_duck": "Zvuky kachničky",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Naklonění"
   },
   "ro": {
     "section_interface": "Interfață și conținut",
@@ -2376,7 +2398,7 @@
     "snow_display_rate": "Rata de reîmprospătare a ecranului",
     "snow_posts": "Zăpadă pe postările canalelor",
     "snow_messages": "Zăpadă pe mesajele din chat",
-    "snow_fall_over_messages": "Fulgi de zăpadă peste mesaje și postări",
+    "snow_fall_over_messages": "Peste mesaje",
     "flood_title": "Inundație",
     "flood_enabled": "Ploaie și inundație",
     "flood_shake": "Scutură pentru a vărsa apa",
@@ -2418,7 +2440,8 @@
     "weather_audio_duck": "Sunetele rățuștei",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Înclinare"
   },
   "uz": {
     "section_interface": "Interfeys va kontent",
@@ -2467,7 +2490,7 @@
     "snow_display_rate": "Ekran yangilanish tezligi",
     "snow_posts": "Kanal postlarida qor",
     "snow_messages": "Chat xabarlarida qor",
-    "snow_fall_over_messages": "Xabarlar va postlar ustida qor parchalari",
+    "snow_fall_over_messages": "Xabarlar ustida",
     "flood_title": "Suv bosishi",
     "flood_enabled": "Yomg‘ir va suv bosishi",
     "flood_shake": "Suvni silkitib to‘kish",
@@ -2509,7 +2532,8 @@
     "weather_audio_duck": "O‘rdakcha tovushlari",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Qiyalik"
   },
   "kk": {
     "section_interface": "Интерфейс және мазмұн",
@@ -2558,7 +2582,7 @@
     "snow_display_rate": "Экран жиілігі",
     "snow_posts": "Арна жазбаларындағы қар",
     "snow_messages": "Чат хабарламаларындағы қар",
-    "snow_fall_over_messages": "Хабарламалар мен жазбалардың үстінде қар ұшқындары",
+    "snow_fall_over_messages": "Хабарлардың үстінде",
     "flood_title": "Су басу",
     "flood_enabled": "Жаңбыр және су басу",
     "flood_shake": "Суды сілкіп төгу",
@@ -2600,7 +2624,8 @@
     "weather_audio_duck": "Үйрек дыбыстары",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Еңкейту"
   },
   "be": {
     "section_interface": "Інтэрфейс і змесціва",
@@ -2649,7 +2674,7 @@
     "snow_display_rate": "Частата экрана",
     "snow_posts": "Снег на допісах каналаў",
     "snow_messages": "Снег на паведамленнях у чатах",
-    "snow_fall_over_messages": "Сняжынкі паверх паведамленняў і допісаў",
+    "snow_fall_over_messages": "Паверх паведамленняў",
     "flood_title": "Затапленне",
     "flood_enabled": "Дождж і затапленне",
     "flood_shake": "Вытрасваць ваду",
@@ -2691,7 +2716,8 @@
     "weather_audio_duck": "Гукі качачкі",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Нахіл"
   },
   "ca": {
     "section_interface": "Interfície i contingut",
@@ -2740,7 +2766,7 @@
     "snow_display_rate": "Freqüència de la pantalla",
     "snow_posts": "Neu a les publicacions dels canals",
     "snow_messages": "Neu als missatges dels xats",
-    "snow_fall_over_messages": "Flocs de neu sobre missatges i publicacions",
+    "snow_fall_over_messages": "Sobre els missatges",
     "flood_title": "Inundació",
     "flood_enabled": "Pluja i inundació",
     "flood_shake": "Sacseja per vessar aigua",
@@ -2782,7 +2808,8 @@
     "weather_audio_duck": "Sons de l'aneguet",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Inclinació"
   },
   "hr": {
     "section_interface": "Sučelje i sadržaj",
@@ -2831,7 +2858,7 @@
     "snow_display_rate": "Brzina osvježavanja zaslona",
     "snow_posts": "Snijeg na objavama kanala",
     "snow_messages": "Snijeg na porukama u chatu",
-    "snow_fall_over_messages": "Pahulje preko poruka i objava",
+    "snow_fall_over_messages": "Preko poruka",
     "flood_title": "Poplava",
     "flood_enabled": "Kiša i poplava",
     "flood_shake": "Protresi za izlijevanje vode",
@@ -2873,7 +2900,8 @@
     "weather_audio_duck": "Zvukovi patkice",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Nagib"
   },
   "fil": {
     "section_interface": "Interface at nilalaman",
@@ -2922,7 +2950,7 @@
     "snow_display_rate": "Refresh rate ng screen",
     "snow_posts": "Niyebe sa mga post ng channel",
     "snow_messages": "Niyebe sa mga mensahe sa chat",
-    "snow_fall_over_messages": "Mga snowflake sa ibabaw ng mensahe at post",
+    "snow_fall_over_messages": "Sa ibabaw ng mga mensahe",
     "flood_title": "Pagbaha",
     "flood_enabled": "Ulan at pagbaha",
     "flood_shake": "Ialog para matapon ang tubig",
@@ -2964,7 +2992,8 @@
     "weather_audio_duck": "Tunog ng pato",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Pagkiling"
   },
   "hu": {
     "section_interface": "Felület és tartalom",
@@ -3013,7 +3042,7 @@
     "snow_display_rate": "Kijelző frissítési frekvenciája",
     "snow_posts": "Hó a csatornabejegyzéseken",
     "snow_messages": "Hó a csevegőüzeneteken",
-    "snow_fall_over_messages": "Hópelyhek az üzenetek és bejegyzések fölött",
+    "snow_fall_over_messages": "Az üzenetek fölött",
     "flood_refraction": "Fénytörés a vízben",
     "weather_effects": "Időjárási effektek",
     "effects_title": "Effektek",
@@ -3051,7 +3080,8 @@
     "weather_audio_duck": "Kacsahangok",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Döntés"
   },
   "ga": {
     "section_interface": "Comhéadan agus ábhar",
@@ -3100,7 +3130,7 @@
     "snow_display_rate": "Ráta athnuachana an scáileáin",
     "snow_posts": "Sneachta ar phoist chainéil",
     "snow_messages": "Sneachta ar theachtaireachtaí comhrá",
-    "snow_fall_over_messages": "Calóga sneachta os cionn teachtaireachtaí agus postálacha",
+    "snow_fall_over_messages": "Os cionn teachtaireachtaí",
     "flood_refraction": "Athraonadh uisce",
     "weather_effects": "Maisíochtaí aimsire",
     "effects_title": "Maisíochtaí",
@@ -3138,7 +3168,8 @@
     "weather_audio_duck": "Fuaimeanna na lachan",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Claonadh"
   },
   "nb": {
     "section_interface": "Grensesnitt og innhold",
@@ -3187,7 +3218,7 @@
     "snow_display_rate": "Skjermens oppdateringsfrekvens",
     "snow_posts": "Snø på kanalinnlegg",
     "snow_messages": "Snø på chatmeldinger",
-    "snow_fall_over_messages": "Snøfnugg over meldinger og innlegg",
+    "snow_fall_over_messages": "Over meldinger",
     "flood_refraction": "Lysbrytning i vann",
     "weather_effects": "Væreffekter",
     "effects_title": "Effekter",
@@ -3225,7 +3256,8 @@
     "weather_audio_duck": "Andelyder",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Vipping"
   },
   "sr": {
     "section_interface": "Интерфејс и садржај",
@@ -3274,7 +3306,7 @@
     "snow_display_rate": "Освежавање екрана",
     "snow_posts": "Снег на објавама канала",
     "snow_messages": "Снег на порукама у чету",
-    "snow_fall_over_messages": "Пахуље преко порука и објава",
+    "snow_fall_over_messages": "Преко порука",
     "flood_refraction": "Преламање светлости у води",
     "weather_effects": "Временски ефекти",
     "effects_title": "Ефекти",
@@ -3312,7 +3344,8 @@
     "weather_audio_duck": "Звуци паткице",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Нагиб"
   },
   "sk": {
     "section_interface": "Rozhranie a obsah",
@@ -3361,7 +3394,7 @@
     "snow_display_rate": "Obnovovacia frekvencia displeja",
     "snow_posts": "Sneh na príspevkoch kanálov",
     "snow_messages": "Sneh na správach v chate",
-    "snow_fall_over_messages": "Snehové vločky cez správy a príspevky",
+    "snow_fall_over_messages": "Nad správami",
     "flood_refraction": "Lom svetla vo vode",
     "weather_effects": "Efekty počasia",
     "effects_title": "Efekty",
@@ -3399,7 +3432,8 @@
     "weather_audio_duck": "Zvuky kačičky",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "Naklonenie"
   },
   "ta": {
     "section_interface": "இடைமுகம் மற்றும் உள்ளடக்கம்",
@@ -3448,7 +3482,7 @@
     "snow_display_rate": "திரை புதுப்பிப்பு வீதம்",
     "snow_posts": "சேனல் பதிவுகளில் பனி",
     "snow_messages": "அரட்டை செய்திகளில் பனி",
-    "snow_fall_over_messages": "செய்திகள் மற்றும் பதிவுகளின் மேல் பனித்துளிகள்",
+    "snow_fall_over_messages": "செய்திகளின் மேல்",
     "flood_refraction": "நீரில் ஒளிவிலகல்",
     "weather_effects": "வானிலை விளைவுகள்",
     "effects_title": "விளைவுகள்",
@@ -3486,6 +3520,7 @@
     "weather_audio_duck": "வாத்து ஒலிகள்",
     "fog_shake_time": "Fog-free time after shaking",
     "weather_haptic_fog": "Fog clearing vibration",
-    "snow_action_toggle": "Toggle snowfall"
+    "snow_action_toggle": "Toggle snowfall",
+    "leaf_motion": "சாய்வு"
   }
 }

@@ -845,6 +845,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(button, lp);
     }
 
+    private void addTiltToggle(Context context, LinearLayout panel, boolean rain) {
+        OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text("leaf_motion"));
+        button.setTag("leaf_motion");
+        button.setChecked(rain ? OriGramFloodEngine.getTiltEnabled() : OriGramSnowEngine.getTiltEnabled());
+        button.setOnClickListener(v -> {
+            boolean checked = !(rain ? OriGramFloodEngine.getTiltEnabled() : OriGramSnowEngine.getTiltEnabled());
+            if (rain) OriGramFloodEngine.setTiltEnabled(checked);
+            else OriGramSnowEngine.setTiltEnabled(checked);
+            button.setChecked(checked);
+        });
+        placeToggle(panel, button);
+    }
+
     private void addMessageLayerToggle(Context context, LinearLayout panel, int effect) {
         OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text("snow_fall_over_messages"));
         button.setTag("snow_fall_over_messages");
@@ -968,6 +981,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             panel.addView(slider, lp);
         }
         addLeafToggle(context, panel, "leaf_accumulate", 1);
+        View accumulation = panel.getChildAt(panel.getChildCount() - 1);
+        LinearLayout.LayoutParams accumulationParams = (LinearLayout.LayoutParams) accumulation.getLayoutParams();
+        accumulationParams.topMargin = dp(6);
+        accumulation.setLayoutParams(accumulationParams);
         section(context, panel, "effects_interaction");
         addLeafToggle(context, panel, "leaf_motion", 4);
         section(context, panel, "effects_feedback");
@@ -1135,6 +1152,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 panel.addView(slider, lp);
             }
             section(context, panel, "effects_interaction");
+            addTiltToggle(context, panel, true);
             OriGramDropdown shake = addSelector(context, panel, "flood_shake_action",
                     new String[]{text("flood_action_none"), text("flood_action_spill"), text("flood_action_toggle_rain")},
                     OriGramFloodEngine::getShakeAction, OriGramFloodEngine::setShakeAction);
@@ -1184,6 +1202,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 panel.addView(slider, lp);
             }
             section(context, panel, "effects_interaction");
+            addTiltToggle(context, panel, false);
             addSelector(context, panel, "flood_shake_action",
                     new String[]{text("flood_action_none"), text("snow_shake_caps"), text("snow_action_toggle")},
                     OriGramSnowEngine::getShakeAction, OriGramSnowEngine::setShakeAction);
@@ -1228,6 +1247,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     OriGramSnowEngine.setOption(i+1,i==4||i==6); return;
                 }
                 switch(key) {
+                    case "leaf_motion": OriGramSnowEngine.setTiltEnabled(true); break;
                     case "flood_shake_action": OriGramSnowEngine.setShakeAction(0); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(100); break;
@@ -1241,6 +1261,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     case "flood_intensity": OriGramFloodEngine.setRainIntensity(100); break;
                     case "flood_max_level": OriGramFloodEngine.setMaxPercent(100); break;
                     case "flood_water_level": OriGramFloodEngine.setWaterPercent(0); break;
+                    case "leaf_motion": OriGramFloodEngine.setTiltEnabled(true); break;
                     case "flood_shake_action": OriGramFloodEngine.setShakeAction(1); break;
                     case "flood_flip_action": OriGramFloodEngine.setFlipAction(1); break;
                 } break;
@@ -1289,8 +1310,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"flood_shake_action","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
-            {"flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
+            {"leaf_motion","flood_shake_action","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","storm_ambient","weather_over_media","storm_frequency","storm_brightness","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},

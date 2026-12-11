@@ -21,6 +21,8 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, true, false, true, false};
     private static boolean loaded;
     private static int intensity = 100, shakeAction;
+    private static boolean tiltEnabled = true;
+    private static float tiltX, tiltY = 1f;
     private static int gestureStrength = 100, fallSpeed = 100;
     private static int frameRateMode = 1; // 0: 30, 1: 60, 2: display
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
@@ -402,6 +404,7 @@ public final class OriGramSnowEngine {
         options[5] = p.getBoolean("fall_over_messages", true);
         options[6] = p.getBoolean("shake_caps", false);
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
+        tiltEnabled = p.getBoolean("tilt_enabled", true);
         options[7] = p.getBoolean("media_viewer", true);
         options[8] = p.getBoolean("regrow_caps", false);
         options[0] = options[1] || options[2] || options[3] || options[4];
@@ -522,6 +525,16 @@ public final class OriGramSnowEngine {
         return capsEnabled() || postsEnabled() || messagesEnabled();
     }
 
+    public static boolean getTiltEnabled() { load(); return tiltEnabled; }
+    public static void setTiltEnabled(boolean enabled) {
+        load(); tiltEnabled = enabled;
+        prefs().edit().putBoolean("tilt_enabled", enabled).apply();
+        if (!enabled) resetTilt();
+        invalidateWeatherHosts();
+    }
+    static boolean needsTiltSensor() { return fallEnabled() && getTiltEnabled(); }
+    static void tilt(float x, float y) { if (needsTiltSensor()) { tiltX = x; tiltY = y; } }
+    static void resetTilt() { tiltX = 0f; tiltY = 1f; }
     public static int getShakeAction() { load(); return shakeAction; }
     public static void setShakeAction(int action) {
         load(); shakeAction = Math.max(0, Math.min(2, action));
@@ -1396,9 +1409,11 @@ public final class OriGramSnowEngine {
             final float response = .65f + (i % 7) * .075f;
             final float oldX = x[i] * width + (float) Math.sin((time - dt) * .65f + phase[i]) * dp(9);
             final float oldY = top + y[i] * heightRange;
-            x[i] += moveX * response / width;
-            // Gravity is always downward, even during upward parallax.
-            y[i] += (speed[i] * (fallSpeed / 100f) * dt + moveY * response) / heightRange;
+            final float fall = speed[i] * (fallSpeed / 100f) * dt;
+            final float gx = getTiltEnabled() ? tiltX : 0f;
+            final float gy = getTiltEnabled() ? tiltY : 1f;
+            x[i] += (fall * gx + moveX * response) / width;
+            y[i] += (fall * gy + moveY * response) / heightRange;
             if (x[i] > 1.04f) x[i] = -.04f;
             else if (x[i] < -.04f) x[i] = 1.04f;
             if (y[i] > 1.04f) {

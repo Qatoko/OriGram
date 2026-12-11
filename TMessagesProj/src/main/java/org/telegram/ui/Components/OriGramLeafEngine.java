@@ -79,7 +79,7 @@ public final class OriGramLeafEngine {
     static void pause(){lastTick=0;impulseX=impulseY=0;tiltX=0;tiltY=1;OriGramWeatherAudio.leafMotion(0f);}
     static void tilt(float x,float y){if(enabled()&&getOption(4)){tiltX=x;tiltY=y;}}
     static void shake(float force){
-        if(!enabled()||!getOption(4))return;
+        if(!enabled())return;
         if(count>0) OriGramWeatherAudio.leafShake(Math.min(1f, force / 20f));
         for(int i=0;i<count;i++){Leaf l=leaves[i];if(l.frozen)continue;l.rest=false;float kick=dp(60+Math.min(20,force)*6+random.nextFloat()*60);
             float side=(random.nextFloat()-.5f)*dp(180);
@@ -339,7 +339,7 @@ public final class OriGramLeafEngine {
     }
     static void draw(Canvas canvas, View host, float top,float bottom, boolean waterVisible, boolean frostVisible, boolean advanceSimulation){
         if(!enabled()||host.getWidth()<=0||bottom<=top)return;
-        if(options[4])OriGramFloodEngine.ensureLeafSensor(host);
+        OriGramFloodEngine.ensureLeafSensor(host);
         OriGramSnowEngine.weatherScreenSize(host, screen);
         int w=screen.x,h=screen.y;
         if(width==0||height==0){

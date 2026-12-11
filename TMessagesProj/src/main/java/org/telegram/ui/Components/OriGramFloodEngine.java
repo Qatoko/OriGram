@@ -26,6 +26,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static final boolean[] options = {false, true, true, false, true, true, true, true};
     // Both gestures: 0 = nothing, 1 = drain, 2 = toggle rain.
     private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
+    private static boolean tiltEnabled = true;
+    private float physicalY = 1f;
     private static final java.util.ArrayList<Runnable> stateListeners = new java.util.ArrayList<>();
     private static boolean loaded;
     private static final int BASE_DROP_COUNT = 76;
@@ -397,6 +399,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i == 1 || i == 2 || i == 4 || i == 5 || i == 6 || i == 7);
         options[6] = true;
+        tiltEnabled = p.getBoolean("tilt_enabled", true);
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
         maxPercent = Math.max(0, Math.min(100, p.getInt("max_percent", 100)));
@@ -409,6 +412,13 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static boolean enabled() {
         load();
         return options[0] || INSTANCE.totalVolume() > .001f || shakeAction == 2 || flipAction == 2;
+    }
+    public static boolean getTiltEnabled() { load(); return tiltEnabled; }
+    public static void setTiltEnabled(boolean enabled) {
+        load(); tiltEnabled = enabled;
+        prefs().edit().putBoolean("tilt_enabled", enabled).apply();
+        if (!enabled) { INSTANCE.targetX = 0f; INSTANCE.targetY = 1f; INSTANCE.glassGravity = 1f; }
+        OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getShakeAction() { load(); return shakeAction; }
     public static int getFlipAction() { load(); return flipAction; }
@@ -640,7 +650,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             else OriGramFloodRefraction.clear();
         }
         // Switching rain or accumulation off leaves the water volume untouched.
-        if (!enabled() && !OriGramSnowEngine.shakeCapsEnabled() && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) INSTANCE.stop();
+        if (!enabled() && !(OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
@@ -689,7 +699,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         lastFrame = lastSensorTime = 0L;
         waterFrameSerial=Long.MIN_VALUE;
         targetX = 0f;
-        targetY = 1f;
+        targetY = physicalY = 1f;
+        OriGramSnowEngine.resetTilt();
     }
 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
@@ -726,15 +737,18 @@ public final class OriGramFloodEngine implements SensorEventListener {
             case Surface.ROTATION_270: gx = ay; gy = ax; break;
         }
         final float magnitude = (float) Math.sqrt(gx * gx + gy * gy);
-        glassGravity = Math.max(0f, Math.min(1f, (magnitude - .8f) / 8f));
+        glassGravity = tiltEnabled ? Math.max(0f, Math.min(1f, (magnitude - .8f) / 8f)) : 1f;
         // Flat on a table: retain the previous direction rather than amplify sensor noise.
         if (magnitude > 2.2f) {
-            targetX = gx / magnitude;
-            targetY = gy / magnitude;
-            OriGramLeafEngine.tilt(targetX, targetY);
-            OriGramFogEngine.tilt(targetX, targetY);
-            if (targetY > -.45f) upsideDown = false;
-            if (!upsideDown && targetY < -.82f) {
+            final float sensorX = gx / magnitude, sensorY = gy / magnitude;
+            physicalY = sensorY;
+            targetX = tiltEnabled ? sensorX : 0f;
+            targetY = tiltEnabled ? sensorY : 1f;
+            OriGramSnowEngine.tilt(sensorX, sensorY);
+            OriGramLeafEngine.tilt(sensorX, sensorY);
+            OriGramFogEngine.tilt(sensorX, sensorY);
+            if (physicalY > -.45f) upsideDown = false;
+            if (!upsideDown && physicalY < -.82f) {
                 upsideDown = true;
                 if (flipAction == 1 && level > .001f) OriGramWeatherAudio.drainSplash(Math.min(1f, level * 2f), .5f, Math.max(250L, Math.round(level / .65f * 1000f)));
                 if (flipAction == 2) setOption(0, !getOption(0));
@@ -1014,7 +1028,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             OriGramWeatherAudio.setWaterDepth(0f);
             OriGramWeatherAudio.waterMotion(0f);
             OriGramWeatherAudio.rain(0f);
-            if (OriGramSnowEngine.shakeCapsEnabled() || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled()) INSTANCE.start(host);
+            if ((OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) || OriGramLeafEngine.enabled() || OriGramFogEngine.enabled()) INSTANCE.start(host);
             else if (INSTANCE.listening) INSTANCE.stop();
             return;
         }
@@ -1075,7 +1089,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         nx = (float) Math.cos(angle); ny = (float) Math.sin(angle);
         agitation = Math.max(0f, agitation - dt * .52f);
-        boolean draining = flipAction == 1 && targetY < -.72f && sensorReady && now - lastSensorTime < 500;
+        boolean draining = flipAction == 1 && physicalY < -.72f && sensorReady && now - lastSensorTime < 500;
         if (draining) {
             level = Math.max(0f, level - dt * .65f);
         } else if (options[4] && rainVisible()) {
