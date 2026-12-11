@@ -602,6 +602,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static void draw(Canvas canvas, View host, float top, float bottom) {
         if (!enabled()) {
             OriGramWeatherAudio.setWaterDepth(0f);
+            OriGramWeatherAudio.waterMotion(0f);
             OriGramWeatherAudio.rain(0f);
             if (OriGramSnowEngine.shakeCapsEnabled() || OriGramLeafEngine.enabled()) INSTANCE.start(host);
             else if (INSTANCE.listening) INSTANCE.stop();
@@ -667,6 +668,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
         leafDraining = draining || level < lastLeafLevel - .00001f;
         lastLeafLevel = level;
         OriGramWeatherAudio.setWaterDepth(level);
+        // Follow the damped liquid spring and actual agitation, not raw accelerometer readings.
+        float motion = Math.max(0f, Math.abs(angleVelocity) / 3.8f - .035f) + agitation * .55f;
+        if (draining && level > 0f) motion = Math.max(motion, .65f);
+        OriGramWeatherAudio.waterMotion(Math.min(1f, motion) * Math.min(1f, level * 4f));
         OriGramWeatherAudio.rain(rainVisible() ? rainIntensity / 100f : 0f);
         int percent = getWaterPercent();
         if (reportedPercent != percent) {

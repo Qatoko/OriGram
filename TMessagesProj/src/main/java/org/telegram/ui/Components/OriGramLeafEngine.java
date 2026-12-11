@@ -74,7 +74,7 @@ public final class OriGramLeafEngine {
         for(int i=0;i<count;i++)leaves[i].color=color(leaves[i].type);OriGramSnowEngine.invalidateWeatherHosts();}
     public static int getValue(int i){load();return values[i];}
     public static void setValue(int i,int v){load();values[i]=Math.max(0,Math.min(100,v));prefs().edit().putInt(VALUE_KEYS[i],values[i]).apply();OriGramSnowEngine.invalidateWeatherHosts();}
-    static void pause(){lastTick=0;impulseX=impulseY=0;tiltX=0;tiltY=1;}
+    static void pause(){lastTick=0;impulseX=impulseY=0;tiltX=0;tiltY=1;OriGramWeatherAudio.leafMotion(0f);}
     static void tilt(float x,float y){if(enabled()&&getOption(4)){tiltX=x;tiltY=y;}}
     static void shake(float force){
         if(!enabled()||!getOption(4))return;
@@ -91,12 +91,15 @@ public final class OriGramLeafEngine {
         int action=event.getActionMasked();
         if(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_MOVE)return;
         float x=event.getRawX()-originX,y=event.getRawY()-originY,r=dp(68);
+        float touched=0f;
         for(int i=0;i<count;i++){
             Leaf l=leaves[i];float dx=l.x-x,dy=l.y-y,dist=(float)Math.sqrt(dx*dx+dy*dy);
             if(dist>=r || l.frozen)continue;
+            touched+=(1-dist/r)*(l.type==4?.45f:1f);
             float kick=(1-dist/r)*dp(115),safe=Math.max(dp(4),dist);
             l.vx=clamp(l.vx+dx/safe*kick,dp(240));l.vy=clamp(l.vy+dy/safe*kick-dp(20),dp(180));l.rest=false;
         }
+        if(touched>.08f) OriGramWeatherAudio.leafTouch(Math.min(1f,touched/3f),x/Math.max(1f,width));
     }
     private static float dp(float v){return AndroidUtilities.dp(v);}
     private static float clamp(float x,float max){return Math.max(-max,Math.min(max,x));}
@@ -130,7 +133,7 @@ public final class OriGramLeafEngine {
         // No synthetic wind: lateral drift follows the device's gravity vector.
         float breeze=tiltX*dp(75);
         int target=values[0]==0?0:4+values[0]*52/100;
-        if(target==0){count=0;spawnCredit=0;return;}
+        if(target==0){count=0;spawnCredit=0;OriGramWeatherAudio.leafMotion(0f);return;}
         int flying=0;for(int i=0;i<count;i++)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen)flying++;
         spawnCredit=Math.min(3f,spawnCredit+dt*(2+values[0]*.15f));
         while(spawnCredit>=1&&flying<target&&count<MAX){spawn(false);spawnCredit--;flying++;}
@@ -190,6 +193,16 @@ public final class OriGramLeafEngine {
             }
             if(l.x<-radius*2||l.x>width+radius*2||l.y<-dp(140)||l.y>height+radius*2)remove(i);
         }
+        // Subtract normal falling/sway so a motionless phone does not constantly rustle.
+        float movement=0f;
+        for(int i=0;i<count;i++){
+            Leaf l=leaves[i];if(l.frozen)continue;
+            float naturalY=dp((32+28*l.depth)*(l.type==4?.64f:1f));
+            float extra=l.rest?Math.abs(tiltX)*dp(22):l.floating?(float)Math.hypot(l.vx,l.vy):
+                    Math.max(0f,Math.abs(l.vx)-dp(28)) + Math.max(0f,Math.abs(l.vy-naturalY)-dp(16));
+            movement+=Math.min(1f,extra/Math.max(1f,dp(100)))*(l.type==4?.45f:1f);
+        }
+        OriGramWeatherAudio.leafMotion(Math.min(1f,movement/Math.max(4f,count*.38f)));
         impulseX*=Math.max(0,1-dt*4);impulseY*=Math.max(0,1-dt*4);
         // A lower density limits future spawns; already visible leaves finish their flight.
     }

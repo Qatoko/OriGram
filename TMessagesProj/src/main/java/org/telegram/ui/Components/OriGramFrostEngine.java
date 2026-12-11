@@ -294,6 +294,7 @@ public final class OriGramFrostEngine {
         clear(x, y, 4.4f * scale, true);
         if (cracks.size() >= 6) cracks.remove(0);
         cracks.add(new Crack(x, y, 5.2f * scale));
+        OriGramWeatherAudio.iceCrack(Math.min(1f, scale * .55f), x / Math.max(1f, columns));
     }
     /** Consume the complete stream only when a gesture starts on solid ice.
      * A blocked swipe does not crack ice; a tap does. Non-solid touches pass through. */

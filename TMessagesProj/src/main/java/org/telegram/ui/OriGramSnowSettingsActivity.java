@@ -368,6 +368,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addMessageLayerToggle(context, panel, OriGramSnowEngine.LEAVES);
         addLeafToggle(context, panel, "weather_over_media", 3);
         addLeafToggle(context, panel, "leaf_motion", 4);
+        addWeatherAudioToggle(context, panel, "weather_audio_leaves");
+        addWeatherVolume(context, panel);
         ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
         scroll.setFillViewport(false);
         scroll.addView(panel);
@@ -416,6 +418,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             panel.addView(button, lp);
         }
         addMessageLayerToggle(context, panel, OriGramSnowEngine.FROST);
+        addWeatherAudioToggle(context, panel, "weather_audio_ice");
+        addWeatherVolume(context, panel);
         OriGramCapsuleSlider duration = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_duration"),
                 v -> (v * 15) + " s", v -> OriGramFrostEngine.setDuration(v * 15), true, true);
         duration.setState(1, 12, OriGramFrostEngine.getDuration() / 15);
