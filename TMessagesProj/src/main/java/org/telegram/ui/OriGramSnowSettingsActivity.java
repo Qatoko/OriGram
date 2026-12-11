@@ -44,7 +44,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private EffectsPanel effectsPanel;
     private int selectedEffect;
-    private final int[] effectScrollY = new int[6];
+    private static final int COMMON = 6;
+    private final int[] effectScrollY = new int[COMMON + 1];
     private static final String[] EFFECT_LABELS = {"weather_snow", "weather_rain", "weather_storm", "weather_frost", "weather_leaves", "weather_fog"};
     private static final String[] SNOW_LABELS = {"snow_fall", "snow_caps", "snow_posts", "snow_messages", "snow_fall_over_messages", "snow_shake_caps", "weather_over_media", "snow_regrow_caps"};
     private static final String[] FLOOD_LABELS = {"flood_rain_enabled", "flood_accumulate", "flood_glass_drops", "flood_rubber_duck", "flood_refraction", "weather_over_media"};
@@ -255,6 +256,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
         private final ScrollView scroll;
+        private final View commonButton;
         private int current = -1;
         private Runnable rainRefresh;
         private boolean listening, disposed;
@@ -268,8 +270,47 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             super(context);
             setOrientation(VERTICAL);
             setPadding(dp(12), dp(10), dp(12), 0);
-            addView(centered(context, text("effects_title"), 20, true, Theme.key_dialogTextBlack),
-                    new LinearLayout.LayoutParams(-1, dp(44)));
+            FrameLayout header = new FrameLayout(context);
+            TextView title = centered(context, text("effects_title"), 20, true, Theme.key_dialogTextBlack);
+            FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(-1, -1);
+            titleParams.leftMargin = titleParams.rightMargin = dp(44);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            header.addView(title, titleParams);
+            commonButton = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final Path gear = new Path();
+                @Override protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    canvas.save();
+                    canvas.translate(getWidth() / 2f, getHeight() / 2f);
+                    canvas.scale(dp(24) / 24f, dp(24) / 24f);
+                    paint.setColor(getThemedColor(isSelected() ? Theme.key_featuredStickers_buttonText
+                            : Theme.key_windowBackgroundWhiteBlackText));
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.7f);
+                    paint.setStrokeJoin(Paint.Join.ROUND);
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    gear.rewind();
+                    for (int i = 0; i < 32; i++) {
+                        double angle = i * Math.PI / 16;
+                        float radius = i % 4 == 1 || i % 4 == 2 ? 10f : 7.7f;
+                        float x = radius * (float) Math.cos(angle), y = radius * (float) Math.sin(angle);
+                        if (i == 0) gear.moveTo(x, y); else gear.lineTo(x, y);
+                    }
+                    gear.close();
+                    canvas.drawPath(gear, paint);
+                    canvas.drawCircle(0, 0, 3.2f, paint);
+                    canvas.restore();
+                }
+            };
+            commonButton.setContentDescription(text("effects_common"));
+            commonButton.setClickable(true);
+            commonButton.setFocusable(true);
+            commonButton.setOnClickListener(v -> switchEffect(current == COMMON ? selectedEffect : COMMON));
+            FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            header.addView(commonButton, commonParams);
+            addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
             LinearLayout strip = new LinearLayout(context);
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -298,6 +339,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         void refreshTabs() {
             if (disposed) return;
+            boolean commonSelected = current == COMMON;
+            if (commonButton.getBackground() == null || commonButton.isSelected() != commonSelected) {
+                commonButton.setSelected(commonSelected);
+                commonButton.setBackground(effectButtonBackground(commonSelected));
+                commonButton.invalidate();
+            }
             for (int i = 0; i < tabs.length; i++) {
                 LinearLayout tab = tabs[i];
                 boolean selected = current == i;
@@ -319,7 +366,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         void switchEffect(int kind) {
             if (disposed || kind == current) return;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
-            current = selectedEffect = kind;
+            current = kind;
+            if (kind != COMMON) selectedEffect = kind;
             rainRefresh = null;
             scroll.scrollTo(0, 0);
             scroll.removeAllViews();
@@ -334,6 +382,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 case 3: buildFrostPanel(getContext(), content); break;
                 case 4: buildLeafPanel(getContext(), content); break;
                 case 5: buildFogPanel(getContext(), content); break;
+                case COMMON: buildCommonPanel(getContext(), content); break;
             }
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             refreshTabs();
@@ -402,6 +451,20 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         panel.addView(volume, lp);
     }
 
+    private void buildCommonPanel(Context context, LinearLayout panel) {
+        panel.addView(centered(context, text("effects_common"), 16, true, Theme.key_dialogTextBlack),
+                new LinearLayout.LayoutParams(-1, dp(36)));
+        addWeatherVolume(context, panel);
+        OriGramCapsuleSlider fps = new OriGramCapsuleSlider(context, getResourceProvider(), text("snow_frame_rate"),
+                v -> v == 0 ? "30 FPS" : v == 1 ? "60 FPS" : text("snow_display_rate"),
+                OriGramSnowEngine::setFrameRateMode, true, true);
+        fps.setState(0, 2, OriGramSnowEngine.getFrameRateMode());
+        LinearLayout.LayoutParams fpsParams = new LinearLayout.LayoutParams(-1, -2);
+        fpsParams.setMargins(0, dp(6), 0, dp(8));
+        panel.addView(fps, fpsParams);
+        addWeatherAudioToggle(context, panel, "weather_audio_underwater");
+    }
+
     private void buildFogPanel(Context context, LinearLayout panel) {
         addFogToggle(context, panel, "weather_fog", 0);
         String[] labels = {"fog_density", "fog_speed", "fog_restore", "weather_wipe_area"};
@@ -427,7 +490,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addFogToggle(context, panel, "weather_over_media", 3);
         addFogToggle(context, panel, "fog_banks", 4);
         addWeatherAudioToggle(context, panel, "weather_audio_fog");
-        addWeatherVolume(context, panel);
     }
 
     private void addFogToggle(Context context, LinearLayout panel, String label, int option) {
@@ -486,7 +548,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addLeafToggle(context, panel, "weather_over_media", 3);
         addLeafToggle(context, panel, "leaf_motion", 4);
         addWeatherAudioToggle(context, panel, "weather_audio_leaves");
-        addWeatherVolume(context, panel);
     }
 
     private void addLeafToggle(Context context, LinearLayout panel, String label, int option) {
@@ -523,7 +584,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
         addMessageLayerToggle(context, panel, OriGramSnowEngine.FROST);
         addWeatherAudioToggle(context, panel, "weather_audio_ice");
-        addWeatherVolume(context, panel);
         OriGramCapsuleSlider duration = new OriGramCapsuleSlider(context, getResourceProvider(), text("frost_duration"),
                 v -> (v * 15) + " s", v -> OriGramFrostEngine.setDuration(v * 15), true, true);
         duration.setState(1, 12, OriGramFrostEngine.getDuration() / 15);
@@ -570,8 +630,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addMessageLayerToggle(context, panel, OriGramSnowEngine.STORM);
         addWeatherAudioToggle(context, panel, "weather_audio_thunder");
         addWeatherAudioToggle(context, panel, "weather_haptic_thunder");
-        addWeatherAudioToggle(context, panel, "weather_audio_underwater");
-        addWeatherVolume(context, panel);
         OriGramCapsuleSlider frequency = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_frequency"),
                 v -> text(v == 0 ? "storm_rare" : v == 1 ? "storm_normal" : v == 2 ? "storm_frequent" : "storm_dynamic"),
                 OriGramStormEngine::setFrequency, true, true);
@@ -587,7 +645,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private Runnable buildWeatherPanel(Context context, LinearLayout panel, boolean rain) {
-        OriGramCapsuleSlider[] sliders = new OriGramCapsuleSlider[4];
+        OriGramCapsuleSlider[] sliders = new OriGramCapsuleSlider[3];
         String[] labels = rain ? FLOOD_LABELS : SNOW_LABELS;
         OriGramToggleButton[] floodCells = rain ? new OriGramToggleButton[labels.length] : null;
         for (int i = 0; i < labels.length; i++) {
@@ -619,12 +677,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addWeatherAudioToggle(context, panel, "weather_audio_water");
             addWeatherAudioToggle(context, panel, "weather_audio_duck");
             addWeatherAudioToggle(context, panel, "weather_haptic_water");
-            addWeatherAudioToggle(context, panel, "weather_audio_underwater");
         } else {
             addWeatherAudioToggle(context, panel, "weather_audio_snow");
             addWeatherAudioToggle(context, panel, "weather_haptic_snow");
         }
-        addWeatherVolume(context, panel);
         Runnable floodRefresh = null;
         if (rain) {
             OriGramCapsuleSlider intensity = new OriGramCapsuleSlider(context, getResourceProvider(), text("flood_intensity"),
@@ -657,15 +713,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             };
             floodRefresh.run();
         } else {
-            String[] keys = {"snow_intensity", "snow_gesture_strength", "snow_fall_speed", "snow_frame_rate"};
+            String[] keys = {"snow_intensity", "snow_gesture_strength", "snow_fall_speed"};
             for (int i = 0; i < keys.length; i++) {
                 final int kind = i;
                 OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(keys[i]),
                         v -> snowValue(kind, v), v -> setSnowValue(kind, v), true, true);
-                int max = i == 0 || i == 3 ? 2 : i == 1 ? 50 : 39;
+                int max = i == 0 ? 2 : i == 1 ? 50 : 39;
                 int value = i == 0 ? OriGramSnowEngine.getIntensity()
                         : i == 1 ? OriGramSnowEngine.getGestureStrength() / 10
-                        : i == 2 ? (OriGramSnowEngine.getFallSpeed() - 25) / 25 : OriGramSnowEngine.getFrameRateMode();
+                        : (OriGramSnowEngine.getFallSpeed() - 25) / 25;
                 slider.setState(0, max, value);
                 slider.setEnabled(OriGramSnowEngine.fallEnabled());
                 sliders[i] = slider;
@@ -679,7 +735,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static String snowValue(int kind, int value) {
         if (kind == 0) return text(LEVELS[value]);
-        if (kind == 3) return value == 0 ? "30 FPS" : value == 1 ? "60 FPS" : text("snow_display_rate");
         return (kind == 1 ? value * 10 : 25 + value * 25) + "%";
     }
 
@@ -687,6 +742,5 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (kind == 0) OriGramSnowEngine.setIntensity(value);
         else if (kind == 1) OriGramSnowEngine.setGestureStrength(value * 10);
         else if (kind == 2) OriGramSnowEngine.setFallSpeed(25 + value * 25);
-        else OriGramSnowEngine.setFrameRateMode(value);
     }
 }
