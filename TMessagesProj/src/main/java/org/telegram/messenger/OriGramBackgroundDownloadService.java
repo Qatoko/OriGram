@@ -137,10 +137,15 @@ public final class OriGramBackgroundDownloadService extends Service {
                 renewWakeLock(now);
             }
             int percent = knownTotal && total > 0 ? (int) Math.min(100, loaded * 100.0 / total) : 0;
-            String detail = LocaleController.formatString(R.string.OriGramBackgroundDownloadProgress,
-                    downloads.size(), AndroidUtilities.formatFileSize(loaded),
-                    knownTotal && total > 0 ? AndroidUtilities.formatFileSize(total) : "—",
-                    AndroidUtilities.formatFileSize((long) speed));
+            String loadedText = OriGramSettingsStrings.formatFileSize(loaded);
+            String totalText = knownTotal && total > 0 ? OriGramSettingsStrings.formatFileSize(total) : "—";
+            String speedText = OriGramSettingsStrings.formatFileSize((long) speed);
+            String detail = LocaleController.nullable(LocaleController.formatString(R.string.OriGramBackgroundDownloadProgress,
+                    downloads.size(), loadedText, totalText, speedText));
+            if (detail == null) {
+                detail = downloads.size() + " · " + loadedText + " / " + totalText + " · " + speedText
+                        + ("ru".equals(OriGramSettingsStrings.language()) ? "/с" : "/s");
+            }
             try {
                 NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                 if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(detail, percent, !knownTotal || total <= 0));
@@ -167,6 +172,17 @@ public final class OriGramBackgroundDownloadService extends Service {
         }
     }
 
+    // A foreground service must always have readable text, even if a language pack fails.
+    private static String notificationTitle() {
+        String title = LocaleController.nullable(LocaleController.getString(R.string.OriGramBackgroundDownloads));
+        return title != null ? title : "ru".equals(OriGramSettingsStrings.language()) ? "Фоновые загрузки" : "Background downloads";
+    }
+
+    private static String pauseLabel() {
+        String label = LocaleController.nullable(LocaleController.getString(R.string.OriGramBackgroundDownloadPause));
+        return label != null ? label : "ru".equals(OriGramSettingsStrings.language()) ? "Приостановить" : "Pause";
+    }
+
     private Notification buildNotification(String detail, int percent, boolean indeterminate) {
         Intent open = new Intent(this, LaunchActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -177,7 +193,7 @@ public final class OriGramBackgroundDownloadService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(LocaleController.getString(R.string.OriGramBackgroundDownloads))
+                .setContentTitle(notificationTitle())
                 .setContentText(detail)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(detail))
                 .setContentIntent(openIntent)
@@ -188,7 +204,7 @@ public final class OriGramBackgroundDownloadService extends Service {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setProgress(100, percent, indeterminate)
                 .addAction(android.R.drawable.ic_media_pause,
-                        LocaleController.getString(R.string.OriGramBackgroundDownloadPause), pauseIntent)
+                        pauseLabel(), pauseIntent)
                 .build();
     }
 
@@ -206,7 +222,7 @@ public final class OriGramBackgroundDownloadService extends Service {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                 NotificationChannel channel = new NotificationChannel(CHANNEL,
-                        LocaleController.getString(R.string.OriGramBackgroundDownloads), NotificationManager.IMPORTANCE_LOW);
+                        notificationTitle(), NotificationManager.IMPORTANCE_LOW);
                 channel.setShowBadge(false);
                 if (manager != null) manager.createNotificationChannel(channel);
             }
