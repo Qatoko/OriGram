@@ -552,7 +552,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         AndroidUtilities.runOnUIThread(updateWithSavingScrollRunnable);
     }
 
-    private final Runnable updateWithSavingScrollRunnable = () -> {
+    private final Runnable updateWithSavingScrollRunnable = this::updateWithSavingScrollInternal;
+
+    private void updateWithSavingScrollInternal() {
         boolean atTop = !listView.canScrollVertically(-1);
         int position = -1, top = -1;
         for (int i = 0; i < listView.getChildCount(); ++i) {
@@ -577,7 +579,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 listView.layoutManager.scrollToPositionWithOffset(savedPosition, savedTop - listView.getPaddingTop());
 //            });
         }
-    };
+    }
 
     private void onItemClick(UItem item, View view, int position, float x, float y) {
         if (item != null && item.id == LOAD_MORE_SEARCH_PROFILE) {
