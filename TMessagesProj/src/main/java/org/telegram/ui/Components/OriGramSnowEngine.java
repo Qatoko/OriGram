@@ -890,6 +890,26 @@ public final class OriGramSnowEngine {
         drawPineWreath(canvas, host, left + (w - size) / 2f, top + (h - size) / 2f, size, alpha, false, false);
     }
 
+    /** Shared circular control decoration, including canvas-drawn chat controls. */
+    public static void drawRoundControlDecoration(Canvas canvas, View host, float left, float top,
+                                                  float size, float alpha, boolean live) {
+        if (host == null || size < dp(20) || alpha <= .01f) return;
+        final boolean below = decorationsBelowSnow();
+        if (below) drawPineWreath(canvas, host, left, top, size, alpha, !live, false);
+        if (live) {
+            drawSurfaceCap(canvas, host, left, top, left + size, top + size, size / 2f, alpha);
+        } else {
+            drawFrozenSurfaceCap(canvas, left, top, size, size, size / 2f);
+        }
+        if (!below) drawPineWreath(canvas, host, left, top, size, alpha, !live, false);
+    }
+
+    /** A recycled message cell must not retain an invisible button's snow hit target. */
+    public static void clearRoundControlCap(View host) {
+        OriGramSnowEngine engine = surfaces.get(host);
+        if (engine != null && engine.caps[0] != null) engine.caps[0].local.registered = false;
+    }
+
     private static float wreathRadius(float size) {
         return Math.max(dp(4), size / 2f);
     }

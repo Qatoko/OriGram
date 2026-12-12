@@ -70,6 +70,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     private final int type;
     private org.telegram.messenger.ImageReceiver[] weatherAvatars;
     private boolean weatherAvatarsLive;
+    private android.graphics.Paint weatherButtonPaint;
+    private Drawable weatherPageDownIcon;
+    private Theme.ResourcesProvider weatherButtonProvider;
 
     public BaseFragment fragment;
 
@@ -128,6 +131,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message1 = null;
         MessageObject message2 = null;
         if (type == TYPE_ORIGRAM_WEATHER) {
+            weatherButtonProvider = resourcesProvider;
+            weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            weatherPageDownIcon = ContextCompat.getDrawable(context, R.drawable.pagedown);
+            if (weatherPageDownIcon != null) weatherPageDownIcon = weatherPageDownIcon.mutate();
             weatherAvatars = new org.telegram.messenger.ImageReceiver[2];
             TLRPC.TL_user ghost = new TLRPC.TL_user();
             ghost.id = 0;
@@ -400,6 +407,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 private int weatherRowWidth;
 
                 @Override
+                protected boolean isOriGramSharePreview(MessageObject messageObject) {
+                    return (oriGramAppearance || type == TYPE_ORIGRAM_WEATHER)
+                            && messageObject != null && messageObject.isOutOwner();
+                }
+
+                @Override
                 public int getParentWidth() {
                     return type == TYPE_ORIGRAM_WEATHER && weatherRowWidth > 0
                             ? weatherRowWidth : super.getParentWidth();
@@ -584,6 +597,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         invalidate();
     }
 
+    public boolean usesFrozenWeatherDecorations() {
+        return weatherAvatars != null && !weatherAvatarsLive;
+    }
+
     @Override protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
         if (weatherAvatars == null) return;
@@ -599,6 +616,27 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             org.telegram.ui.Components.OriGramSnowEngine.drawPreviewAvatarDecoration(canvas, avatar,
                     this, x, y, size, weatherAvatarsLive);
         }
+        drawWeatherPageDownButton(canvas);
+    }
+
+    /** A separate circular control in the existing avatar gutter: no new row or height. */
+    private void drawWeatherPageDownButton(Canvas canvas) {
+        ChatMessageCell outgoing = cells[1];
+        if (outgoing == null || outgoing.getHeight() == 0 || weatherPageDownIcon == null) return;
+        final float size = AndroidUtilities.dp(32);
+        final float x = getWidth() - size - AndroidUtilities.dp(4);
+        final float y = outgoing.getY() + outgoing.getHeight() - 2 * size - AndroidUtilities.dp(16);
+        if (y < outgoing.getY()) return;
+        weatherButtonPaint.setColor(Theme.getColor(Theme.key_chat_serviceBackground, weatherButtonProvider));
+        canvas.drawCircle(x + size / 2f, y + size / 2f, size / 2f, weatherButtonPaint);
+        weatherPageDownIcon.setTint(Theme.getColor(Theme.key_chat_serviceText, weatherButtonProvider));
+        final int icon = AndroidUtilities.dp(24);
+        final int iconX = Math.round(x + (size - icon) / 2f);
+        final int iconY = Math.round(y + (size - icon) / 2f);
+        weatherPageDownIcon.setBounds(iconX, iconY, iconX + icon, iconY + icon);
+        weatherPageDownIcon.draw(canvas);
+        org.telegram.ui.Components.OriGramSnowEngine.drawRoundControlDecoration(
+                canvas, this, x, y, size, 1f, weatherAvatarsLive);
     }
 
     public ChatMessageCell[] getCells() {

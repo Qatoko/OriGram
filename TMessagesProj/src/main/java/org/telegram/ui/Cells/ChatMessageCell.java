@@ -15916,7 +15916,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 return false;
             }
         }
-        return messageObject.needDrawShareButton();
+        return isOriGramSharePreview(messageObject) || messageObject.needDrawShareButton();
+    }
+
+    /** Synthetic OriGram previews can show a native share control without a real forwardable peer. */
+    protected boolean isOriGramSharePreview(MessageObject messageObject) {
+        return false;
     }
 
     public boolean isInsideBackground(float x, float y) {
@@ -19045,11 +19050,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawSideButton(Canvas canvas, boolean fromQuickShare) {
+        // Only the actual share button is a festive circular target, not go-to,
+        // comments, or sponsored actions. Clear stale bounds when it is hidden.
+        if (drawSideButton != 1 || hideSideButtonByQuickShare || fromQuickShare) {
+            org.telegram.ui.Components.OriGramSnowEngine.clearRoundControlCap(this);
+        }
         if (hideSideButtonByQuickShare && !fromQuickShare || drawSideButton == 0) {
             return;
         }
 
         if (currentPosition != null && currentMessagesGroup != null && currentMessagesGroup.isDocuments && !currentPosition.last) {
+            org.telegram.ui.Components.OriGramSnowEngine.clearRoundControlCap(this);
             return;
         }
         if (currentMessageObject.isOutOwner()) {
@@ -19129,6 +19140,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             rect.set(sideStartX, sideStartY, sideStartX + dp(32), sideStartY + dp(drawSideButton2 == SIDE_BUTTON_SPONSORED_MORE ? 64 : 32));
             if (rect.right >= getMeasuredWidth()) {
                 sideButtonVisible = false;
+                org.telegram.ui.Components.OriGramSnowEngine.clearRoundControlCap(this);
                 return;
             }
 
@@ -19211,6 +19223,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             if (restoreToSponosoredAlpha != -1) {
                 canvas.restoreToCount(restoreToSponosoredAlpha);
+            }
+            if (drawSideButton == 1 && !fromQuickShare && !hideSideButtonByQuickShare) {
+                final boolean live = !(getParent() instanceof ThemePreviewMessagesCell)
+                        || !((ThemePreviewMessagesCell) getParent()).usesFrozenWeatherDecorations();
+                org.telegram.ui.Components.OriGramSnowEngine.drawRoundControlDecoration(
+                        canvas, this, sideStartX, sideStartY, dp(32), 1f, live);
             }
         }
     }
