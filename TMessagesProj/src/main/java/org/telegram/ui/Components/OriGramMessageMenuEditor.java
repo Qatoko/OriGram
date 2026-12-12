@@ -226,6 +226,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private int sectionGeneration;
     private LinearLayout tabSurface;
     private final TextView heading;
+    private final FrameLayout editorHost;
+    private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
+    private final OriGramPreviewEditor.ResetButton reset;
     private final ImageView gestureButton;
     private static final int MARKER_WIDTH = 48;
     private boolean gestureMode;
@@ -460,11 +463,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         heading.setTypeface(AndroidUtilities.bold());
         heading.setGravity(Gravity.CENTER);
         header.addView(heading, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 48, 0, 48, 0));
-        ImageView reset = new ImageView(context);
-        reset.setImageResource(R.drawable.msg_reset);
-        reset.setColorFilter(color(Theme.key_dialogTextBlack));
-        reset.setScaleType(ImageView.ScaleType.CENTER);
-        reset.setContentDescription(LocaleController.getString(R.string.Reset));
+        reset = new OriGramPreviewEditor.ResetButton(context, provider);
         reset.setOnClickListener(v -> showResetOptions());
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT));
         gestureButton = new ImageView(context);
@@ -524,7 +523,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         additionsScroll.addView(additions, new ScrollView.LayoutParams(-1, -2));
         panel.addView(additionsScroll, new LinearLayout.LayoutParams(-1, -2));
         rebuildAdditions();
-        setContentView(root);
+        editorHost = new FrameLayout(context);
+        editorHost.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(editorHost);
     }
 
     private void settlePanel(float vx, float vy, boolean allowDismiss) {
@@ -541,6 +542,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     @Override protected void onStop() {
+        resetMenuOverlay.dispose();
         sectionGeneration++;
         sectionChanging = false;
         sectionTarget = posts;
@@ -673,14 +675,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void showResetOptions() {
-        new AlertDialog.Builder(getContext(), provider)
-                .setTitle(LocaleController.getString(R.string.Reset))
-                .setItems(new CharSequence[]{
-                        OriGramSettingsStrings.ogText("effects_reset_tab"),
-                        OriGramSettingsStrings.ogText("effects_reset_all")
-                }, (dialog, which) -> resetMenu(which == 1))
-                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                .show();
+        if (sectionChanging) return;
+        resetMenuOverlay.show(editorHost, reset, provider,
+                new String[]{"effects_reset_tab", "effects_reset_all"}, action -> resetMenu(action == 1));
     }
 
     private void resetMenu(boolean all) {
@@ -721,6 +718,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     @Override public void onBackPressed() {
+        if (resetMenuOverlay.isOpen()) { resetMenuOverlay.close(true); return; }
         if (gestureMode && selectedGesture >= 0) {
             selectedGesture = -1;
             updateHeader();
