@@ -1204,7 +1204,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         OriGramCapsuleSlider volume = new OriGramCapsuleSlider(context, getResourceProvider(), text("weather_audio_volume"),
                 v -> (v * 5) + "%", v -> OriGramWeatherAudio.setVolume(v * 5), true, true);
         volume.setTag("weather_audio_volume");
-        volume.setState(0, 20, OriGramWeatherAudio.getVolume() / 5);
+        volume.setState(0, 40, OriGramWeatherAudio.getVolume() / 5);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         panel.addView(volume, lp);
     }
@@ -1681,7 +1681,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramSnowEngine.setOverMedia(effects[kind],false); return;
             }
         }
-        if ("weather_audio_volume".equals(key)) { OriGramWeatherAudio.setVolume(50); return; }
+        if ("weather_audio_volume".equals(key)) { OriGramWeatherAudio.setVolume(100); return; }
         if (key.startsWith("weather_audio_") || key.startsWith("weather_haptic_")) {
             OriGramWeatherAudio.setOption(key, OriGramWeatherAudio.defaultOption(key)); return;
         }

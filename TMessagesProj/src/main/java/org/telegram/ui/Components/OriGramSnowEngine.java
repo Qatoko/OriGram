@@ -1013,16 +1013,14 @@ public final class OriGramSnowEngine {
         drawGarland(canvas, host, left, top, right, 1f, 0f, false, preview, false, null, 0f, 0f, null);
     }
 
-    /** Bottom sheets have a shorter string with lowered outer ends. */
+    /** Bottom sheets use a level string across their upper edge. */
     public static void drawSheetGarland(Canvas canvas, View host, float left, float top, float right,
                                         float alpha, float centerGap) {
         final float span = right - left;
         final float inset = Math.min(dp(12), span * .04f);
-        final float mid = (left + right) * .5f;
-        final float half = Math.max(1f, span * .5f - inset - dp(12));
         drawGarland(canvas, host, left + inset, top, right - inset, alpha, centerGap, false,
-                false, false, x -> -dp(8) * (float) Math.pow(Math.min(1f, Math.abs(x - mid) / half), 6),
-                0f, 0f, null, garlandCapsulesEnabled(), false, false);
+                false, false, null,
+                0f, 0f, null, garlandCapsulesEnabled(), false, true);
         if (pineCapsulesEnabled()) {
             drawGarland(canvas, host, left, top, right, alpha, centerGap, false,
                     false, false, null, 0f, 0f, null, false, true, false);

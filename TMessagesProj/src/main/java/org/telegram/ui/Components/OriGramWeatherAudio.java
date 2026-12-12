@@ -167,20 +167,32 @@ public final class OriGramWeatherAudio {
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getVolume() {
-        if (volume < 0) volume = Math.max(0, Math.min(100, prefs().getInt("volume", 50)));
+        if (volume < 0) volume = Math.max(0, Math.min(200, prefs().getInt("volume", 100)));
         return volume;
     }
     public static void setVolume(int value) {
-        volume = Math.max(0, Math.min(100, value));
+        volume = Math.max(0, Math.min(200, value));
         prefs().edit().putInt("volume", volume).apply();
         if (rain != null) gain(rain, rainGain);
         for (MotionLayer layer : motionLayers) if (layer.clip != null) gain(layer.clip, layer.gain);
         for (Clip c : active) gain(c, c.power);
         updateShortVoices(SystemClock.uptimeMillis());
     }
+    public static boolean isMuted() { return prefs().getBoolean("muted", false); }
+    public static void setMuted(boolean muted) {
+        if (isMuted() == muted) return;
+        prefs().edit().putBoolean("muted", muted).apply();
+        if (muted) {
+            pause();
+        } else {
+            lastWarmCheck = 0L;
+            warmActiveEffects(SystemClock.uptimeMillis());
+        }
+        OriGramSnowEngine.invalidateWeatherHosts();
+    }
     private static float clamp(float x) { return Math.max(0f, Math.min(1f, x)); }
     private static boolean allowed() {
-        if (ApplicationLoader.mainInterfacePaused || getVolume() == 0) return false;
+        if (ApplicationLoader.mainInterfacePaused || isMuted() || getVolume() == 0) return false;
         MediaController media = MediaController.getInstance();
         if (media.isRecordingAudio()) return false;
         AudioManager manager = (AudioManager) ApplicationLoader.applicationContext.getSystemService(Context.AUDIO_SERVICE);

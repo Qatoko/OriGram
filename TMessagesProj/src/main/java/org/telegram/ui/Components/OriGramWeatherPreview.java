@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 
@@ -22,6 +23,7 @@ public final class OriGramWeatherPreview {
         private final NativeScene scene;
         private final ThemePreviewMessagesCell chat;
         private final Theme.ResourcesProvider provider;
+        private final View soundButton;
         private int naturalHeight, naturalWidth;
         private float fit = 1f;
         private boolean live;
@@ -43,6 +45,21 @@ public final class OriGramWeatherPreview {
             chat.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             scene.addView(chat, new FrameLayout.LayoutParams(-1, -2));
             scene.setContentDescription(title);
+            soundButton = new View(context);
+            int size = AndroidUtilities.dp(org.telegram.ui.Components.chat.buttons.ChatActivityBlurredRoundButton.BUTTON_SIZE);
+            FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.RIGHT);
+            buttonParams.topMargin = buttonParams.rightMargin = AndroidUtilities.dp(4);
+            scene.addView(soundButton, buttonParams);
+            soundButton.setContentDescription(org.telegram.messenger.OriGramSettingsStrings.ogText("weather_audio_volume"));
+            soundButton.setFocusable(true);
+            soundButton.setOnClickListener(v -> {
+                OriGramWeatherAudio.setMuted(!OriGramWeatherAudio.isMuted());
+                soundButton.setSelected(!OriGramWeatherAudio.isMuted());
+                chat.invalidate();
+                scene.invalidate();
+            });
+            soundButton.setEnabled(false);
+            soundButton.setSelected(!OriGramWeatherAudio.isMuted());
         }
 
         // Every enabled effect is shown together, independently of the chosen settings tab.
@@ -51,6 +68,8 @@ public final class OriGramWeatherPreview {
         /** Switch destinations only when the sheet has completed its open transition. */
         public void setLive(boolean enabled, View panel) {
             live = enabled;
+            soundButton.setEnabled(enabled);
+            soundButton.setSelected(!OriGramWeatherAudio.isMuted());
             chat.setWeatherAvatarsLive(enabled);
             livePanel = enabled ? panel : null;
             scene.syncLiveRouting();
@@ -145,7 +164,22 @@ public final class OriGramWeatherPreview {
                 OriGramSnowEngine.drawSettingsPreview(canvas, this, Theme.getColor(Theme.key_windowBackgroundGray, provider));
             }
 
-            @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
+            private boolean soundGesture;
+            @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    soundGesture = live && event.getX() >= soundButton.getLeft()
+                            && event.getX() < soundButton.getRight()
+                            && event.getY() >= soundButton.getTop()
+                            && event.getY() < soundButton.getBottom();
+                    if (soundGesture && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                boolean intercept = !soundGesture;
+                if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    soundGesture = false;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return intercept;
+            }
 
             @Override public boolean onTouchEvent(MotionEvent event) {
                 if (!live) return true;

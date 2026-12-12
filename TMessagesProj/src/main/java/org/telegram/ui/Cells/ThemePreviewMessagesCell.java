@@ -71,7 +71,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     private org.telegram.messenger.ImageReceiver[] weatherAvatars;
     private boolean weatherAvatarsLive;
     private android.graphics.Paint weatherButtonPaint;
-    private Drawable weatherPageDownIcon;
+    private Drawable weatherSoundIcon, weatherMutedIcon;
     private Theme.ResourcesProvider weatherButtonProvider;
 
     public BaseFragment fragment;
@@ -133,8 +133,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         if (type == TYPE_ORIGRAM_WEATHER) {
             weatherButtonProvider = resourcesProvider;
             weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            weatherPageDownIcon = ContextCompat.getDrawable(context, R.drawable.pagedown);
-            if (weatherPageDownIcon != null) weatherPageDownIcon = weatherPageDownIcon.mutate();
+            weatherSoundIcon = ContextCompat.getDrawable(context, R.drawable.origram_weather_lucide_volume_2);
+            weatherMutedIcon = ContextCompat.getDrawable(context, R.drawable.origram_weather_lucide_volume_x);
+            if (weatherSoundIcon != null) weatherSoundIcon = weatherSoundIcon.mutate();
+            if (weatherMutedIcon != null) weatherMutedIcon = weatherMutedIcon.mutate();
             weatherAvatars = new org.telegram.messenger.ImageReceiver[2];
             TLRPC.TL_user ghost = new TLRPC.TL_user();
             ghost.id = 0;
@@ -610,28 +612,24 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             org.telegram.ui.Components.OriGramSnowEngine.drawPreviewAvatarDecoration(canvas, avatar,
                     this, x, y, size, weatherAvatarsLive);
         }
-        drawWeatherPageDownButton(canvas);
+        drawWeatherSoundButton(canvas);
     }
 
-    /** A separate circular control in the existing avatar gutter: no new row or height. */
-    private void drawWeatherPageDownButton(Canvas canvas) {
-        ChatMessageCell outgoing = cells[1];
-        if (outgoing == null || outgoing.getHeight() == 0 || weatherPageDownIcon == null) return;
-        // Match ChatActivityBlurredRoundButton: 44dp visible circle, glass icon
-        // tint and CENTER (intrinsic drawable size), with the native 2dp top padding.
+    /** Weather-only sound control in the upper-right of the sample chat. */
+    private void drawWeatherSoundButton(Canvas canvas) {
+        Drawable icon = org.telegram.ui.Components.OriGramWeatherAudio.isMuted() ? weatherMutedIcon : weatherSoundIcon;
+        if (icon == null) return;
         final float size = AndroidUtilities.dp(org.telegram.ui.Components.chat.buttons.ChatActivityBlurredRoundButton.BUTTON_SIZE);
         final float x = getWidth() - size - AndroidUtilities.dp(4);
-        final float y = outgoing.getY() + outgoing.getHeight() - AndroidUtilities.dp(32 + 4 + 10) - size;
-        if (y < outgoing.getY()) return;
+        final float y = AndroidUtilities.dp(4);
         weatherButtonPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelBackground, weatherButtonProvider));
         canvas.drawCircle(x + size / 2f, y + size / 2f, size / 2f, weatherButtonPaint);
-        weatherPageDownIcon.setTint(Theme.getColor(Theme.key_glass_defaultIcon, weatherButtonProvider));
-        final int iconWidth = Math.max(1, weatherPageDownIcon.getIntrinsicWidth());
-        final int iconHeight = Math.max(1, weatherPageDownIcon.getIntrinsicHeight());
-        final int iconX = Math.round(x + (size - iconWidth) / 2f);
-        final int iconY = Math.round(y + (size - iconHeight) / 2f + AndroidUtilities.dp(1));
-        weatherPageDownIcon.setBounds(iconX, iconY, iconX + iconWidth, iconY + iconHeight);
-        weatherPageDownIcon.draw(canvas);
+        icon.setTint(Theme.getColor(Theme.key_glass_defaultIcon, weatherButtonProvider));
+        final int iconSize = AndroidUtilities.dp(24);
+        final int iconX = Math.round(x + (size - iconSize) / 2f);
+        final int iconY = Math.round(y + (size - iconSize) / 2f);
+        icon.setBounds(iconX, iconY, iconX + iconSize, iconY + iconSize);
+        icon.draw(canvas);
         org.telegram.ui.Components.OriGramSnowEngine.drawRoundControlDecoration(
                 canvas, this, x, y, size, 1f, weatherAvatarsLive);
     }
