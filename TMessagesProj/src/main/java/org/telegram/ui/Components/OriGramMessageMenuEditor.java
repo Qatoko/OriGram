@@ -42,6 +42,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static final String PREFS = "origram_message_menu";
     private static final String ORDER = "order";
     private static final String HIDDEN = "hidden";
+    private static final String POST_PREFS = "origram_post_menu";
 
     private static final class Entry {
         final String key;
@@ -72,48 +73,76 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("delete", R.string.Delete, R.drawable.msg_delete, ChatActivity.OPTION_DELETE)
     };
 
-    private static SharedPreferences prefs() {
-        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    private static final Entry[] POST_ENTRIES = createPostEntries();
+
+    private static Entry[] createPostEntries() {
+        ArrayList<Entry> entries = new ArrayList<>();
+        for (Entry e : ENTRIES) {
+            if (!e.key.equals("thread") && !e.key.equals("topic")) {
+                if (e.key.equals("pin")) {
+                    entries.add(new Entry("poll_stats", R.string.PollV2MenuViewStats, R.drawable.msg_stats, ChatActivity.OPTION_VIEW_STATISTICS));
+                    entries.add(new Entry("unvote", R.string.Unvote, R.drawable.msg_unvote, ChatActivity.OPTION_UNVOTE));
+                    entries.add(new Entry("stop_poll", R.string.StopPoll, R.drawable.msg_pollstop, ChatActivity.OPTION_STOP_POLL_OR_QUIZ));
+                }
+                if (e.key.equals("report")) {
+                    entries.add(new Entry("fact_check", R.string.AddFactCheck, R.drawable.menu_factcheck, ChatActivity.OPTION_FACT_CHECK));
+                }
+                entries.add(e);
+            }
+        }
+        return entries.toArray(new Entry[0]);
     }
 
-    private static Entry entry(String key) {
-        for (Entry e : ENTRIES) if (e.key.equals(key)) return e;
+    private static Entry[] entries(boolean posts) {
+        return posts ? POST_ENTRIES : ENTRIES;
+    }
+
+    private static SharedPreferences prefs(boolean posts) {
+        return ApplicationLoader.applicationContext.getSharedPreferences(posts ? POST_PREFS : PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static Entry entry(String key, boolean posts) {
+        for (Entry e : entries(posts)) if (e.key.equals(key)) return e;
         return null;
     }
 
-    private static Entry entry(int option) {
-        for (Entry e : ENTRIES) for (int id : e.options) if (id == option) return e;
+    private static Entry entry(int option, boolean posts) {
+        for (Entry e : entries(posts)) for (int id : e.options) if (id == option) return e;
         return null;
     }
 
-    private static ArrayList<Entry> visible(SharedPreferences preferences) {
+    private static ArrayList<Entry> visible(SharedPreferences preferences, boolean posts) {
         Set<String> hidden = preferences.getStringSet(HIDDEN, Collections.emptySet());
         ArrayList<Entry> result = new ArrayList<>();
         for (String key : preferences.getString(ORDER, "").split(",")) {
-            Entry e = entry(key);
+            Entry e = entry(key, posts);
             if (e != null && !hidden.contains(e.key) && !result.contains(e)) result.add(e);
         }
         // Unknown/new actions remain available after an update.
-        for (Entry e : ENTRIES) if (!hidden.contains(e.key) && !result.contains(e)) result.add(e);
+        for (Entry e : entries(posts)) if (!hidden.contains(e.key) && !result.contains(e)) result.add(e);
         return result;
     }
 
     /** Reorder aligned native lists without changing the original availability checks or callbacks. */
     public static void apply(ArrayList<Integer> icons, ArrayList<CharSequence> labels, ArrayList<Integer> options) {
+        apply(icons, labels, options, false);
+    }
+
+    public static void apply(ArrayList<Integer> icons, ArrayList<CharSequence> labels, ArrayList<Integer> options, boolean posts) {
         if (options.size() != icons.size() || options.size() != labels.size() || options.isEmpty()) return;
-        SharedPreferences preferences = prefs();
+        SharedPreferences preferences = prefs(posts);
         if (!preferences.contains(ORDER) && !preferences.contains(HIDDEN)) return;
-        ArrayList<Entry> order = visible(preferences);
+        ArrayList<Entry> order = visible(preferences, posts);
         ArrayList<Integer> slots = new ArrayList<>();
-        for (int i = 0; i < options.size(); i++) if (entry(options.get(i)) != null) slots.add(i);
+        for (int i = 0; i < options.size(); i++) if (entry(options.get(i), posts) != null) slots.add(i);
         ArrayList<Integer> sorted = new ArrayList<>();
-        for (Entry e : order) for (int i : slots) if (entry(options.get(i)) == e) sorted.add(i);
+        for (Entry e : order) for (int i : slots) if (entry(options.get(i), posts) == e) sorted.add(i);
         ArrayList<Integer> newIcons = new ArrayList<>(), newOptions = new ArrayList<>();
         ArrayList<CharSequence> newLabels = new ArrayList<>();
         int next = 0;
         for (int i = 0; i < options.size(); i++) {
             int source = i;
-            if (entry(options.get(i)) != null) {
+            if (entry(options.get(i), posts) != null) {
                 if (next >= sorted.size()) continue;
                 source = sorted.get(next++);
             }
@@ -135,6 +164,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final RecyclerView preview;
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
+    private final TextView[] tabs = new TextView[2];
+    private boolean posts;
     private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
 
     private int color(int key) { return Theme.getColor(key, provider); }
@@ -148,8 +179,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         super(context);
         this.provider = provider;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        active.addAll(visible(prefs()));
-        if (active.isEmpty()) Collections.addAll(active, ENTRIES);
+        loadActive();
 
         root = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -157,7 +187,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     int h = MeasureSpec.getSize(heightSpec);
                     additions.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY),
                             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                    additionsScroll.getLayoutParams().height = Math.min(additions.getMeasuredHeight(), Math.max(dp(48), h / 3 - dp(80)));
+                    additionsScroll.getLayoutParams().height = Math.min(additions.getMeasuredHeight(), Math.max(dp(48), h / 3 - dp(128)));
                 }
                 super.onMeasure(widthSpec, heightSpec);
             }
@@ -187,7 +217,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             @Override public boolean isLongPressDragEnabled() { return true; }
             @Override public boolean onMove(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
                 int a = from.getAdapterPosition(), b = to.getAdapterPosition();
-                if (a == RecyclerView.NO_POSITION || b == RecyclerView.NO_POSITION) return false;
+                if (a == RecyclerView.NO_POSITION || b == RecyclerView.NO_POSITION || a >= active.size() || b >= active.size()) return false;
                 active.add(b, active.remove(a));
                 adapter.notifyItemMoved(a, b);
                 save();
@@ -253,6 +283,25 @@ public final class OriGramMessageMenuEditor extends Dialog {
         done.setOnClickListener(v -> dismiss());
         header.addView(done, LayoutHelper.createFrame(48, 48, Gravity.RIGHT));
 
+        LinearLayout tabStrip = new LinearLayout(context);
+        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
+        tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
+        tabStrip.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+        for (int i = 0; i < tabs.length; i++) {
+            final boolean postTab = i == 1;
+            TextView tab = text(postTab ? tr("Посты", "Posts") : tr("Сообщения", "Messages"), 15, color(Theme.key_dialogTextBlack));
+            tab.setGravity(Gravity.CENTER);
+            tab.setSingleLine(true);
+            tab.setTypeface(AndroidUtilities.bold());
+            tab.setOnClickListener(v -> selectSection(postTab));
+            tabs[i] = tab;
+            tabStrip.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
+        tabParams.bottomMargin = dp(6);
+        panel.addView(tabStrip, tabParams);
+        updateTabs();
+
         additionsScroll = new ScrollView(context);
         additionsScroll.setVerticalScrollBarEnabled(false);
         additions = new LinearLayout(context);
@@ -288,20 +337,54 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return view;
     }
 
+    private void loadActive() {
+        active.clear();
+        active.addAll(visible(prefs(posts), posts));
+        if (active.isEmpty()) Collections.addAll(active, entries(posts));
+    }
+
+    private void updateTabs() {
+        for (int i = 0; i < tabs.length; i++) {
+            boolean selected = (i == 1) == posts;
+            tabs[i].setSelected(selected);
+            tabs[i].setTextColor(color(selected ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundWhiteGrayText));
+            tabs[i].setBackground(selected ? rounded(color(Theme.key_windowBackgroundGray), 18) : null);
+        }
+    }
+
+    private void selectSection(boolean postTab) {
+        if (posts == postTab) return;
+        drag.attachToRecyclerView(null);
+        posts = postTab;
+        loadActive();
+        adapter.notifyDataSetChanged();
+        preview.scrollToPosition(0);
+        drag.attachToRecyclerView(preview);
+        updateTabs();
+        rebuildAdditions();
+        additionsScroll.scrollTo(0, 0);
+        OriGramPreviewEditor.enter(preview);
+    }
+
     private void showResetOptions() {
-        // There is only one supported menu at the moment; do not offer duplicate reset scopes.
         new AlertDialog.Builder(getContext(), provider)
                 .setTitle(LocaleController.getString(R.string.Reset))
-                .setMessage(tr("Вернуть стандартный порядок и все пункты меню сообщений?", "Restore the default message menu order and all actions?"))
-                .setPositiveButton(LocaleController.getString(R.string.Reset), (dialog, which) -> resetMenu())
+                .setItems(new CharSequence[]{
+                        OriGramSettingsStrings.ogText("effects_reset_tab"),
+                        OriGramSettingsStrings.ogText("effects_reset_all")
+                }, (dialog, which) -> resetMenu(which == 1))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .show();
     }
 
-    private void resetMenu() {
-        prefs().edit().remove(ORDER).remove(HIDDEN).apply();
-        active.clear();
-        Collections.addAll(active, ENTRIES);
+    private void resetMenu(boolean all) {
+        if (all) {
+            prefs(false).edit().remove(ORDER).remove(HIDDEN).apply();
+            prefs(true).edit().remove(ORDER).remove(HIDDEN).apply();
+        } else {
+            prefs(posts).edit().remove(ORDER).remove(HIDDEN).apply();
+        }
+        loadActive();
         adapter.notifyDataSetChanged();
         rebuildAdditions();
     }
@@ -310,13 +393,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<String> order = new ArrayList<>();
         Set<String> hidden = new HashSet<>();
         for (Entry e : active) order.add(e.key);
-        for (Entry e : ENTRIES) if (!active.contains(e)) hidden.add(e.key);
-        prefs().edit().putString(ORDER, android.text.TextUtils.join(",", order)).putStringSet(HIDDEN, hidden).apply();
+        for (Entry e : entries(posts)) if (!active.contains(e)) hidden.add(e.key);
+        prefs(posts).edit().putString(ORDER, android.text.TextUtils.join(",", order)).putStringSet(HIDDEN, hidden).apply();
     }
 
     private void rebuildAdditions() {
         additions.removeAllViews();
-        for (Entry e : ENTRIES) {
+        for (Entry e : entries(posts)) {
             if (active.contains(e)) continue;
             LinearLayout row = new LinearLayout(getContext());
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -381,7 +464,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             item.setOnLongClickListener(v -> { drag.startDrag(holder); return true; });
             remove.setOnClickListener(v -> {
                 int pos = holder.getAdapterPosition();
-                if (pos == RecyclerView.NO_POSITION || active.size() <= 1) return;
+                if (pos == RecyclerView.NO_POSITION || pos >= active.size() || active.size() <= 1) return;
                 active.remove(pos);
                 save();
                 notifyItemRemoved(pos);
