@@ -29,6 +29,8 @@ public final class OriGramFogEngine {
     private static final int[] location = new int[2];
     private static final Point realSize = new Point();
     private static boolean loaded, dirty = true, touching;
+    // The undisturbed field is exactly zero; only touches create local wakes.
+    private static boolean fieldDisturbed;
     private static int style, w, h, screenW, screenH;
     private static int[] pixels;
     private static float[] cleared, nextField, flowX, flowY, noise;
@@ -111,6 +113,7 @@ public final class OriGramFogEngine {
             Arrays.fill(flowX, 0f); Arrays.fill(flowY, 0f);
         }
         impulseX = impulseY = 0f;
+        fieldDisturbed = false;
     }
     static void pause() {
         lastFrame = 0; touching = false; offsetX = offsetY = 0;
@@ -179,9 +182,11 @@ public final class OriGramFogEngine {
         pixels = new int[w * h]; cleared = new float[w * h];
         nextField = new float[w * h]; flowX = new float[w * h]; flowY = new float[w * h];
         initNoise();
+        fieldDisturbed = false;
         dirty = true; touching = false; lastFrame = 0;
     }
     private static float clearAt(float sx, float sy, float dragX, float dragY, float power) {
+        fieldDisturbed = true;
         float removed = 0f;
         float gx = sx * w / screenW, gy = sy * h / screenH;
         float scale = values[3] <= 50 ? .4f + .6f * values[3] / 50f : 1f + 2f * (values[3] - 50) / 50f;
@@ -262,6 +267,7 @@ public final class OriGramFogEngine {
         float decay = (float)Math.exp(-dt * 2.4f);
         float restore = dt * (.08f + values[2] * .008f);
         float spread = Math.min(.16f, dt * 1.4f);
+        if (fieldDisturbed) {
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             int i = y*w+x;
             float sx = x - (flowX[i] + impulseX) * dt;
@@ -274,6 +280,7 @@ public final class OriGramFogEngine {
             flowX[i] *= decay; flowY[i] *= decay;
         }
         float[] swap = cleared; cleared = nextField; nextField = swap;
+        }
         driftX = (driftX - impulseX * dt * .7f) % (TILE * 20);
         driftY = (driftY - impulseY * dt * .7f) % (TILE * 20);
         impulseX *= decay; impulseY *= decay;
@@ -291,6 +298,7 @@ public final class OriGramFogEngine {
         float density = values[0] / 100f * visibility(now);
         float bank = options[4] ? Math.max(0f, (float) Math.sin(time * .27f) - .65f) * .55f : 0f;
         int tint = style == 1 ? 0xb9d7ed : style == 2 ? 0xead8c2 : 0xd8dce1;
+        final boolean flashing = OriGramStormEngine.flash() > .001f;
         for (int y = 0; y < h; y++) {
             float py = y * 48f / w;
             for (int x = 0; x < w; x++) {
@@ -300,9 +308,9 @@ public final class OriGramFogEngine {
                 float c = sample(px * 1.5f + driftX * .65f - offsetX, py * 1.1f - driftY * .6f - offsetY + 31f);
                 float cloud = smooth(clamp((a * .42f + b * .37f + c * .21f - .16f) * 1.6f, 0f, 1f));
                 int i = y * w + x;
-                float lit = OriGramStormEngine.lightAt((x+.5f)*screenW/w, (y+.5f)*screenH/h);
+                float lit = flashing ? OriGramStormEngine.lightAt((x+.5f)*screenW/w, (y+.5f)*screenH/h) : 0f;
                 float opacity = density * (0.10f + .72f * cloud + bank * a) * (1f - cleared[i]) * (1f+lit*.85f);
-                int color = OriGramStormEngine.litColor(tint, lit*.9f);
+                int color = flashing ? OriGramStormEngine.litColor(tint, lit*.9f) : tint;
                 pixels[i] = (Math.round(255f * clamp(opacity, 0f, .94f)) << 24) | (color & 0x00ffffff);
             }
         }

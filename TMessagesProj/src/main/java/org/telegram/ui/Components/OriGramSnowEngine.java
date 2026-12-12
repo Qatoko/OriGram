@@ -190,6 +190,11 @@ public final class OriGramSnowEngine {
                 nextFallFrameNanos += interval;
             }
         }
+        // All windows share one animation clock and one decision per frame.
+        final boolean animate = due && (fallVisible() || OriGramFloodEngine.enabled()
+                || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now)
+                || OriGramLeafEngine.enabled() || OriGramFogEngine.visible()
+                || capChanged || !activeLocalCaps.isEmpty());
         final java.util.Iterator<java.util.Map.Entry<View, Long>> it = fallHosts.entrySet().iterator();
         while (it.hasNext()) {
             final java.util.Map.Entry<View, Long> entry = it.next();
@@ -197,7 +202,7 @@ public final class OriGramSnowEngine {
             if (host == null || !host.isAttachedToWindow() || !host.isShown()
                     || host.getWindowVisibility() != View.VISIBLE || now - entry.getValue() > 500) {
                 it.remove();
-            } else if (due && (fallVisible() || OriGramFloodEngine.enabled() || OriGramStormEngine.needsFrame(now) || OriGramFrostEngine.needsFrame(now) || OriGramLeafEngine.enabled() || OriGramFogEngine.visible() || capChanged || !activeLocalCaps.isEmpty() || now - entry.getValue() >= 250L)) {
+            } else if (due && (animate || now - entry.getValue() >= 250L)) {
                 host.invalidate();
             }
         }
@@ -2089,23 +2094,29 @@ public final class OriGramSnowEngine {
         OriGramFloodEngine.draw(canvas,host,top,bottom);
         canvas.restoreToCount(save);
         // Each effect has independent clipping, including the storm's lighting.
-        save = canvas.save();
-        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-        clipContent(canvas,host,STORM);
-        OriGramStormEngine.drawReflection(canvas,host,top,bottom);
-        canvas.restoreToCount(save);
+        final boolean storm = OriGramStormEngine.enabled() || OriGramStormEngine.hasScorches();
+        if (storm) {
+            save = canvas.save();
+            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
+            clipContent(canvas,host,STORM);
+            OriGramStormEngine.drawReflection(canvas,host,top,bottom);
+            canvas.restoreToCount(save);
+        }
         drawLeafLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding, true);
         drawFogLayer(canvas, host, top, bottom, fogPanel, horizontalPadding, topPadding);
-        save = canvas.save();
-        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-        clipContent(canvas,host,FROST);
-        OriGramFrostEngine.draw(canvas,host,top,bottom);
-        canvas.restoreToCount(save);
-        save = canvas.save();
-        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
-        clipContent(canvas,host,STORM);
-        OriGramStormEngine.draw(canvas,host,top,bottom);
-        canvas.restoreToCount(save);
+        if (OriGramFrostEngine.enabled()) {
+            save = canvas.save();
+            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
+            OriGramFrostEngine.draw(canvas,host,top,bottom);
+            canvas.restoreToCount(save);
+        }
+        if (storm) {
+            save = canvas.save();
+            clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
+            clipContent(canvas,host,STORM);
+            OriGramStormEngine.draw(canvas,host,top,bottom);
+            canvas.restoreToCount(save);
+        }
     }
 
     private static void drawSnowLayer(Canvas canvas, View host, int background, float top, float bottom, boolean maskCapsules) {

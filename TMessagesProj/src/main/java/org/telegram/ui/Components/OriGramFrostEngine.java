@@ -42,7 +42,7 @@ public final class OriGramFrostEngine {
     private static long lastTick;
     private static float elapsed, acousticCoverage;
     static float acousticCoverage() { return enabled() ? acousticCoverage : 0f; }
-    private static boolean dirty = true;
+    private static boolean dirty = true, settled;
     private static WeakReference<View> owner;
     private static final WeakHashMap<View, Gesture> gestures = new WeakHashMap<>();
     private static final ArrayList<Crack> cracks = new ArrayList<>();
@@ -151,10 +151,12 @@ public final class OriGramFrostEngine {
 
     static void pause() { lastTick = 0; owner = null; cracks.clear(); }
     static boolean needsFrame(long now) {
-        return enabled() && (dirty || !cracks.isEmpty() || lastTick == 0 || now - lastTick >= 100);
+        return enabled() && (dirty || !cracks.isEmpty()
+                || (!settled && (lastTick == 0 || now - lastTick >= 100)));
     }
     private static void changed() {
         dirty = true;
+        settled = false;
         View view = owner == null ? null : owner.get();
         if (view != null) view.invalidate();
         OriGramSnowEngine.invalidateWeatherHosts();
@@ -191,6 +193,7 @@ public final class OriGramFrostEngine {
             }
             cracks.clear();
             dirty = true;
+            settled = false;
         }
     }
     private static void advance(long now) {
@@ -199,21 +202,25 @@ public final class OriGramFrostEngine {
         float dt = Math.min(.25f, (now - lastTick) / 1000f);
         lastTick = now;
         elapsed += dt;
+        if (settled) return;
         float cap = maximum / 100f;
-        boolean updated = false;
+        boolean updated = false, pending = false;
         for (int y = 0; y < rows; y++) {
             for (int x = 0; x < columns; x++) {
                 int i = y * columns + x;
                 float edge = Math.min(Math.min(x / (float)(columns - 1), 1f - x / (float)(columns - 1)),
                         Math.min(y / (float)(rows - 1), 1f - y / (float)(rows - 1))) * 2f;
                 float delay = duration * (.38f * edge + .035f * noise(i + 13));
-                if (hold[i] > 0) { hold[i] -= dt; continue; }
-                if (elapsed < delay || ice[i] >= cap) continue;
+                if (hold[i] > 0) { hold[i] -= dt; pending = true; continue; }
+                if (ice[i] >= cap) continue;
+                if (elapsed < delay) { pending = true; continue; }
                 float rate = (1.65f - .42f * edge) / duration;
                 ice[i] = Math.min(cap, ice[i] + dt * rate);
+                pending |= ice[i] < cap;
                 updated = true;
             }
         }
+        settled = !pending;
         dirty |= updated;
     }
     private static void rebuild() {
@@ -255,7 +262,7 @@ public final class OriGramFrostEngine {
     static void draw(Canvas canvas, View host, float top, float bottom) {
         if (!enabled() || host.getWidth() <= 0 || host.getHeight() <= 0 || bottom <= top) return;
         ensureField(host);
-        owner = new WeakReference<>(host);
+        if (owner == null || owner.get() != host) owner = new WeakReference<>(host);
         long now = SystemClock.uptimeMillis();
         advance(now);
         if (dirty) rebuild();
