@@ -381,7 +381,7 @@ public class ProfileMusicView extends View {
         }
         if (!OriGramSnowEngine.decorationsBelowSnow())
             OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
-        OriGramSnowEngine.drawCapsuleDecor(canvas, this, rect.left, rect.top - dp(3), rect.right, rect.bottom,
+        OriGramSnowEngine.drawCapsuleDecor(canvas, this, rect.left, rect.top, rect.right, rect.bottom,
                 rect.height() / 2f, alpha, true, null, null, false);
         if (OriGramSnowEngine.decorationsBelowSnow())
             OriGramSnowEngine.drawSurfaceCap(canvas, this, rect.left, rect.top, rect.right, rect.bottom, rect.height() / 2f, alpha);
