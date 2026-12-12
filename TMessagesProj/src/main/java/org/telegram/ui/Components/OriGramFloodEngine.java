@@ -248,6 +248,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private boolean listening, sensorReady, upsideDown, shakeLatched, rainWasVisible;
     private int reportedPercent = -1;
     private float ax, ay, az;
+    // Keep fast device acceleration separate from the slow gravity estimate.
+    private float sloshX, sloshY, shakeEnergy;
+    private long sensorSampleNanos;
     private float nx = 0f, ny = 1f, targetX = 0f, targetY = 1f;
     private float level, time, agitation, lastW, lastH;
     private float totalVolume() { return Math.min(1f, level); }
@@ -577,6 +580,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         upsideDown = shakeLatched = rainWasVisible = false;
         pendingSplash = 0;
         angleVelocity = 0f;
+        sloshX = sloshY = shakeEnergy = 0f;
+        sensorSampleNanos = 0L;
         lastFrame = lastSensorTime = 0L;
         waterFrameSerial=Long.MIN_VALUE;
         planeCached = surfacePathCached = false;
@@ -591,11 +596,29 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (!listening || event.values.length < 3) return;
         final float x = event.values[0], y = event.values[1], z = event.values[2];
         final long now = SystemClock.uptimeMillis();
+        if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) return;
+        float sensorDt = sensorSampleNanos == 0L ? .02f
+                : Math.max(.001f, Math.min(.10f, (event.timestamp - sensorSampleNanos) * 1e-9f));
+        sensorSampleNanos = event.timestamp;
         if (!sensorReady) {
             ax = x; ay = y; az = z; sensorReady = true;
         } else {
             final float dx = x - ax, dy = y - ay, dz = z - az;
             final float force = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            // Continuous sloshing must not be gated by the discrete shake
+            // action's latch/cooldown (which only controls draining/toggling).
+            float sx = -dx, sy = dy;
+            switch (rotation) {
+                case Surface.ROTATION_90: sx = -dy; sy = -dx; break;
+                case Surface.ROTATION_180: sx = dx; sy = -dy; break;
+                case Surface.ROTATION_270: sx = dy; sy = dx; break;
+            }
+            float blend = 1f - (float)Math.exp(-sensorDt * 22f);
+            sloshX += (Math.max(-18f, Math.min(18f, sx)) - sloshX) * blend;
+            sloshY += (Math.max(-18f, Math.min(18f, sy)) - sloshY) * blend;
+            float energy = Math.max(0f, Math.min(1f, (force - .75f) / 8f));
+            float energyBlend = 1f - (float)Math.exp(-sensorDt * (energy > shakeEnergy ? 16f : 5f));
+            shakeEnergy += (energy - shakeEnergy) * energyBlend;
             if (force < 4f) shakeLatched = false;
             if (force > 8.5f && !shakeLatched && now - lastShake > 650) {
                 shakeLatched = true;
@@ -610,7 +633,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
                 }
                 lastShake = now;
             }
-            ax += dx * .12f; ay += dy * .12f; az += dz * .12f;
+            float gravityBlend = 1f - (float)Math.exp(-sensorDt * 6.4f);
+            ax += dx * gravityBlend; ay += dy * gravityBlend; az += dz * gravityBlend;
         }
         float gx = -ax, gy = ay;
         switch (rotation) {
@@ -946,6 +970,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
         boolean advance=waterFrameSerial!=serial || lastFrame==0L;
         float dt = !advance || lastFrame==0L ? 0f : Math.min(.05f,Math.max(0L,now-lastFrame)/1000f);
         if(advance){lastFrame=now;waterFrameSerial=serial;}
+        final boolean freshSensor = sensorReady && now - lastSensorTime < 180L;
+        if (!freshSensor && dt > 0f) {
+            float decay = (float)Math.exp(-dt * 9f);
+            sloshX *= decay; sloshY *= decay; shakeEnergy *= decay;
+        }
         if (lastSensorTime != 0 && now - lastSensorTime > 1000) {
             targetX = 0f; targetY = 1f; glassGravity = 1f;
         }
@@ -985,13 +1014,20 @@ public final class OriGramFloodEngine implements SensorEventListener {
         float step = dt / steps;
         for (int i = 0; i < steps; i++) {
             float delta = (float) Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
-            angleVelocity += (delta * 42f - angleVelocity * 6.2f) * step;
+            // Acceleration along the water surface drives the spring even
+            // while filtered gravity stays vertical during a phone shake.
+            float tangent = -(float)Math.sin(angle) * sloshX + (float)Math.cos(angle) * sloshY;
+            float impulse = tiltEnabled ? Math.max(-65f, Math.min(65f, tangent * 5.5f)) : 0f;
+            angleVelocity += (delta * 42f - angleVelocity * 6.2f + impulse) * step;
             angleVelocity = Math.max(-8f, Math.min(8f, angleVelocity));
             angle += angleVelocity * step;
         }
         nx = (float) Math.cos(angle); ny = (float) Math.sin(angle);
         }
         agitation = Math.max(0f, agitation - dt * .52f);
+        if (dt > 0f && shakeEnergy > agitation) {
+            agitation += (shakeEnergy - agitation) * (1f - (float)Math.exp(-dt * 14f));
+        }
         boolean exiting = drainStarted != 0L;
         float exitProgress = exiting ? Math.min(1f, (now - drainStarted) / (float) DRAIN_MS) : 0f;
         float rainOpacity = exiting ? Math.max(0f, 1f - (now - drainStarted) / (float) RAIN_FADE_MS) : 1f;
@@ -1010,6 +1046,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         OriGramWeatherAudio.setWaterDepth(level);
         // Follow the damped liquid spring and actual agitation, not raw accelerometer readings.
         float motion = Math.max(0f, Math.abs(angleVelocity) / 3.8f - .035f) + agitation * .55f;
+        motion = Math.max(motion, shakeEnergy * .65f);
         if (draining && level > 0f) motion = Math.max(motion, .65f);
         OriGramWeatherAudio.rain(rainVisible() || exiting && activeDropCount > 0 ? rainIntensity / 100f * rainOpacity : 0f);
         OriGramWeatherAudio.waterMotion((float)Math.pow(Math.min(1f,motion),.78f) * Math.min(1f,level*4f));
@@ -1018,7 +1055,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             reportedPercent = percent;
             notifyState();
         }
-        time += dt;
+        time += dt * (1f + agitation * 1.15f);
         // Frost is a separate glass overlay; liquid volume never turns into ice.
         final boolean full = level >= 1f;
         final float plane = full ? Math.min(0f, nx * w) + Math.min(0f, ny * h) - AndroidUtilities.dp(80)
@@ -1040,7 +1077,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         canvas.translate(-hostOrigin[0],-hostOrigin[1]);
         canvas.clipRect(0f,0f,w,h);
 
-        final float wave = AndroidUtilities.dp(1.7f + agitation * 9f + Math.min(8f, Math.abs(angleVelocity) * 2.4f));
+        final float wave = AndroidUtilities.dp(1.7f + agitation * 15f + Math.min(12f, Math.abs(angleVelocity) * 3f));
         lastWave = wave;
         if(advance)updateGlass(dt,w,h,plane,wave,draining);
         if (OriGramSnowEngine.allowRainRefraction() && getOption(3) && level > .015f && canvas.isHardwareAccelerated()) {
