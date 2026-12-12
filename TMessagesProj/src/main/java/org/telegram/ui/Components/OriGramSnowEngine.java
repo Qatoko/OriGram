@@ -1018,13 +1018,14 @@ public final class OriGramSnowEngine {
                                         float alpha, float centerGap) {
         final float span = right - left;
         final float inset = Math.min(dp(12), span * .04f);
-        drawGarland(canvas, host, left + inset, top, right - inset, alpha, centerGap, false,
-                false, false, null,
-                0f, 0f, null, garlandCapsulesEnabled(), false, true);
         if (pineCapsulesEnabled()) {
             drawGarland(canvas, host, left, top, right, alpha, centerGap, false,
                     false, false, null, 0f, 0f, null, false, true, false);
         }
+        // Keep the straight string and its bulbs above the foliage.
+        drawGarland(canvas, host, left + inset, top, right - inset, alpha, centerGap, false,
+                false, false, null,
+                0f, 0f, null, garlandCapsulesEnabled(), false, true);
     }
 
     /** Optional height above the baseline for a morphing composer contour. */
