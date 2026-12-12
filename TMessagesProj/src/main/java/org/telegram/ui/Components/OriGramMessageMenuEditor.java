@@ -28,6 +28,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 
@@ -252,12 +253,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         reset.setColorFilter(color(Theme.key_dialogTextBlack));
         reset.setScaleType(ImageView.ScaleType.CENTER);
         reset.setContentDescription(LocaleController.getString(R.string.Reset));
-        reset.setOnClickListener(v -> {
-            prefs().edit().remove(ORDER).remove(HIDDEN).apply();
-            active.clear(); Collections.addAll(active, ENTRIES);
-            adapter.notifyDataSetChanged();
-            rebuildAdditions();
-        });
+        reset.setOnClickListener(v -> showResetOptions());
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT));
         TextView done = text("✓", 24, color(Theme.key_windowBackgroundWhiteBlueText));
         done.setGravity(Gravity.CENTER);
@@ -298,6 +294,24 @@ public final class OriGramMessageMenuEditor extends Dialog {
         view.setText(text); view.setTextSize(size); view.setTextColor(color);
         view.setGravity(Gravity.CENTER_VERTICAL);
         return view;
+    }
+
+    private void showResetOptions() {
+        // There is only one supported menu at the moment; do not offer duplicate reset scopes.
+        new AlertDialog.Builder(getContext(), provider)
+                .setTitle(LocaleController.getString(R.string.Reset))
+                .setMessage(tr("Вернуть стандартный порядок и все пункты меню сообщений?", "Restore the default message menu order and all actions?"))
+                .setPositiveButton(LocaleController.getString(R.string.Reset), (dialog, which) -> resetMenu())
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void resetMenu() {
+        prefs().edit().remove(ORDER).remove(HIDDEN).apply();
+        active.clear();
+        Collections.addAll(active, ENTRIES);
+        adapter.notifyDataSetChanged();
+        rebuildAdditions();
     }
 
     private void save() {
