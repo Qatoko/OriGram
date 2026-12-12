@@ -1346,7 +1346,31 @@ public final class OriGramMessageMenuEditor extends Dialog {
             row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
             InlineGesture doubleGesture = new InlineGesture(parent.getContext(), GESTURE_DOUBLE_TAP);
             row.addView(doubleGesture, new LinearLayout.LayoutParams(0, dp(48)));
-            TextView grip = text("⋮⋮", 20, color(Theme.key_dialogTextGray2));
+            TextView grip = new TextView(parent.getContext()) {
+                private final Paint dots = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    if (!"⋮⋮".contentEquals(getText())) {
+                        super.onDraw(canvas);
+                        return;
+                    }
+                    // Scale the whole 2x3 grip, rather than wrapping two glyphs as its width changes.
+                    float scale = Math.min(1f, getWidth() / (float) dp(26));
+                    dots.setColor(getCurrentTextColor());
+                    int save = canvas.save();
+                    canvas.translate(getWidth() / 2f, getHeight() / 2f);
+                    canvas.scale(scale, scale);
+                    for (int x = 0; x < 2; x++) {
+                        for (int y = -1; y <= 1; y++) {
+                            canvas.drawCircle((x - .5f) * dp(5), y * dp(5), dp(1), dots);
+                        }
+                    }
+                    canvas.restoreToCount(save);
+                }
+            };
+            grip.setText("⋮⋮");
+            grip.setTextSize(20);
+            grip.setTextColor(color(Theme.key_dialogTextGray2));
+            grip.setSingleLine(true);
             grip.setGravity(Gravity.CENTER);
             grip.setContentDescription(tr("Переместить", "Reorder"));
             row.addView(grip, new LinearLayout.LayoutParams(dp(26), dp(48)));
