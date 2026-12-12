@@ -711,7 +711,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.updateInsets();
         editor.editorBackground.setAlpha(0);
         root.addView(editor, listIndex + 1, LayoutHelper.createFrame(-1, -1));
-        simpleActionBar.setTitleAnimated(getString(R.string.OriGramChatAppearance), true, 220);
+        if (menuItem != null) menuItem.setVisibility(View.GONE);
+        editor.updateHeaderVisibility();
         editor.animateOpen(startY);
         // Fade the old screen into the editor's solid background before detaching its views.
         editor.backgroundAnimator = ValueAnimator.ofInt(0, 255);
@@ -775,7 +776,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         };
         if (!animated || !root.isAttachedToWindow()) {
             restoreList.run();
-            if (simpleActionBar != null) simpleActionBar.setTitle(getPersonalizationTitle());
+            if (simpleActionBar != null) {
+                simpleActionBar.setVisibility(View.VISIBLE);
+                simpleActionBar.setTitle(getPersonalizationTitle());
+            }
+            if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
             finish.run();
             return;
         }
@@ -795,7 +800,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (chatAppearanceEditor != editor || editor.getParent() != root) return;
             listView.setAlpha(1f);
             if (simpleActionBar != null) {
-                simpleActionBar.setTitleAnimated(getPersonalizationTitle(), false, 220);
+                simpleActionBar.setTitle(getPersonalizationTitle());
+                simpleActionBar.setVisibility(View.VISIBLE);
+                if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
             }
             // Phase two: crossfade into the already measured destination.
             Runnable fade = () -> {
@@ -924,7 +931,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final ScrollView settingsScroll;
         final LinearLayout tabs;
         final LinearLayout[] pages = new LinearLayout[4];
-        final TextView[] tabLabels = new TextView[4];
+        final ImageView[] tabLabels = new ImageView[4];
+        final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
+        final TextView panelTitle;
+        final ImageView resetButton, wallpaperSearchButton;
         final ArrayList<TextView> auxiliaryButtons = new ArrayList<>();
         final FrameLayout editorContent;
         final FrameLayout wallpaperHost;
@@ -1081,7 +1091,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
-            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.CENTER, 12, 8, 12, 8));
+            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 8, 12, 8));
 
             panel = new LinearLayout(context);
             panel.setOrientation(VERTICAL);
@@ -1147,10 +1157,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             });
             panel.addView(handle, LayoutHelper.createLinear(-1, 24));
+            FrameLayout panelHeader = new FrameLayout(context);
+            panelTitle = new TextView(context);
+            panelTitle.setText(getString(tabTitles[0]));
+            panelTitle.setTextSize(20);
+            panelTitle.setTypeface(AndroidUtilities.bold());
+            panelTitle.setGravity(Gravity.CENTER);
+            panelTitle.setSingleLine(true);
+            panelTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            panelHeader.addView(panelTitle, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 52, 0, 52, 0));
+            resetButton = panelIcon(context, R.drawable.msg_reset, getString(R.string.Reset));
+            resetButton.setOnClickListener(v -> showChatAppearanceReset());
+            panelHeader.addView(resetButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            wallpaperSearchButton = panelIcon(context, R.drawable.outline_header_search, getString(R.string.Search));
+            wallpaperSearchButton.setVisibility(GONE);
+            wallpaperSearchButton.setOnClickListener(v -> {
+                if (selectedTab != 1 || closing || simpleActionBar == null) return;
+                simpleActionBar.setVisibility(View.VISIBLE);
+                if (!simpleActionBar.openSearchField(true, true)) updateHeaderVisibility();
+            });
+            panelHeader.addView(wallpaperSearchButton, LayoutHelper.createFrame(48, 48, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+            panel.addView(panelHeader, LayoutHelper.createLinear(-1, 48, 12, 0, 12, 0));
 
             tabs = new LinearLayout(context) {
                 final Paint separator = new Paint(Paint.ANTI_ALIAS_FLAG);
-                final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
                 final PanelHeightDrag heightDrag = new PanelHeightDrag();
                 float downX, downY;
@@ -1227,49 +1257,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
 
                 @Override protected void dispatchDraw(Canvas canvas) {
-                    final int active = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
-                    final int normal = getTabSurface();
-                    for (int i = 0; i < getChildCount(); i++) {
-                        if (tabFill[i] <= 0f) continue;
-                        View child = getChildAt(i);
-                        fillPaint.setColor(ColorUtils.blendARGB(normal, active, tabFill[i]));
-                        final float inset = dp(2);
-                        final float radius = Math.max(0, child.getHeight() / 2f - inset);
-                        canvas.drawRoundRect(child.getLeft() + inset, child.getTop() + inset,
-                                child.getRight() - inset, child.getBottom() - inset, radius, radius, fillPaint);
-                    }
                     super.dispatchDraw(canvas);
-                    separator.setColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+                    separator.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                    separator.setAlpha(42);
                     for (int i = 1; i < getChildCount(); i++) {
-                        float alpha = 1f - Math.max(tabFill[i], tabFill[i - 1]) / OriGramSliderStyle.FILL_ACCENT_FRACTION;
-                        if (alpha <= 0f) continue;
-                        separator.setAlpha(Math.round(70 * alpha));
                         float x = getChildAt(i).getLeft();
-                        canvas.drawRect(x - dp(0.5f), dp(8), x + dp(0.5f), getHeight() - dp(8), separator);
+                        canvas.drawRoundRect(x - dp(.5f), getHeight() / 2f - dp(10),
+                                x + dp(.5f), getHeight() / 2f + dp(10), dp(1), dp(1), separator);
                     }
                 }
             };
             tabs.setOrientation(HORIZONTAL);
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);
-            int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers,
-                    R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
+            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile};
             for (int i = 0; i < tabLabels.length; i++) {
                 final int index = i;
-                TextView label = new TextView(context);
-                label.setText(getString(tabTitles[i]));
-                label.setTextSize(13);
-                label.setTypeface(AndroidUtilities.bold());
-                label.setGravity(Gravity.CENTER);
-                label.setSingleLine(true);
-                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                label.setFocusable(true);
+                ImageView label = panelIcon(context, tabIcons[i], getString(tabTitles[i]));
                 label.setOnClickListener(v -> selectEditorTab(index));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
                 tabs.addView(label, lp);
                 tabLabels[i] = label;
             }
-            panel.addView(tabs, LayoutHelper.createLinear(-1, 36, 20, 0, 20, 6));
+            panel.addView(tabs, LayoutHelper.createLinear(-1, 42, 12, 0, 12, 6));
             editorContent = new FrameLayout(context);
             panel.addView(editorContent, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -1332,6 +1342,46 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateEditorColors();
         }
 
+        private ImageView panelIcon(Context context, int icon, String description) {
+            ImageView view = new ImageView(context);
+            view.setImageResource(icon);
+            view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            view.setPadding(dp(9), dp(9), dp(9), dp(9));
+            view.setContentDescription(description);
+            view.setFocusable(true);
+            return view;
+        }
+
+        void updateHeaderVisibility() {
+            if (closing || simpleActionBar == null) return;
+            simpleActionBar.setVisibility(simpleActionBar.isSearchFieldVisible() ? View.VISIBLE : View.INVISIBLE);
+            updateInsets();
+        }
+
+        private void showChatAppearanceReset() {
+            if (getParentActivity() == null || closing) return;
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+            builder.setTitle(getString(R.string.Reset));
+            builder.setMessage(getString(R.string.OriGramChatTabAppearance));
+            builder.setNegativeButton(getString(R.string.Cancel), null);
+            builder.setPositiveButton(getString(R.string.Reset), (dialog, which) -> {
+                setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
+                setBubbleRadius(17, true);
+                if (SharedConfig.oriGramShowSeconds) {
+                    SharedConfig.toggleOriGramShowSeconds();
+                    for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                        if (UserConfig.getInstance(account).isClientActivated()) {
+                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                        }
+                    }
+                }
+                updateEditorColors();
+                refreshChatAppearancePreview();
+                requestLayout();
+            });
+            showDialog(builder.create());
+        }
+
         private void selectEditorTab(int index) {
             if (selectedTab == index) return;
             int previous = selectedTab;
@@ -1344,6 +1394,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperHost.setVisibility(index == 1 ? VISIBLE : GONE);
             colorsHost.setVisibility(index == 2 ? VISIBLE : GONE);
             if (chatWallpaperSearch != null) chatWallpaperSearch.setVisibility(index == 1 ? VISIBLE : GONE);
+            wallpaperSearchButton.setVisibility(index == 1 ? VISIBLE : GONE);
+            panelTitle.animate().cancel();
+            panelTitle.setText(getString(tabTitles[index]));
+            panelTitle.setAlpha(0f);
+            panelTitle.setTranslationY(dp(5));
+            panelTitle.animate().alpha(1f).translationY(0f).setDuration(220)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            updateHeaderVisibility();
             pages[previous].setVisibility(GONE);
             pages[index].setVisibility(VISIBLE);
             settingsScroll.scrollTo(0, 0);
@@ -1438,9 +1496,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void applyTabColorFrame() {
             final int normalText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-            final int activeText = Theme.getColor(Theme.key_featuredStickers_buttonText, getResourceProvider());
+            final int activeText = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
             for (int i = 0; i < tabLabels.length; i++) {
-                tabLabels[i].setTextColor(ColorUtils.blendARGB(normalText, activeText, tabFill[i]));
+                tabLabels[i].setColorFilter(ColorUtils.blendARGB(normalText, activeText, tabFill[i]));
             }
             tabs.invalidate();
         }
@@ -1465,10 +1523,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void updateTabSelectionColors() {
             GradientDrawable capsule = new GradientDrawable();
             capsule.setColor(getTabSurface());
-            capsule.setCornerRadius(dp(18));
+            capsule.setCornerRadius(dp(22));
             tabs.setBackground(capsule);
             for (int i = 0; i < tabLabels.length; i++) {
-                TextView label = tabLabels[i];
+                ImageView label = tabLabels[i];
                 label.setSelected(i == selectedTab);
                 // The animated fill is the sole visual selection state, including taps.
                 // A native ripple over it would briefly mask the color interpolation.
@@ -1479,6 +1537,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void updateTabColors() {
             updateTabSelectionColors();
+            int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+            panelTitle.setTextColor(iconColor);
+            resetButton.setColorFilter(iconColor);
+            wallpaperSearchButton.setColorFilter(iconColor);
             int normal = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
             if (normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
                 normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
@@ -1515,6 +1577,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         void updateInsets() {
             int top = listView == null ? 0 : listView.getPaddingTop();
+            if (simpleActionBar != null && !simpleActionBar.isSearchFieldVisible()) {
+                top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
+            }
             setPadding(0, top, 0, 0);
             panel.setPadding(0, 0, 0, Math.max(dp(8), getBottomInset()));
         }
@@ -1522,7 +1587,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
-            minimumPanelHeight = dp(24 + 36 + 6) + panel.getPaddingBottom();
+            minimumPanelHeight = dp(24 + 48 + 42 + 6) + panel.getPaddingBottom();
             // Reserve the actual full preview height, including its vertical margins.
             // A large text size or a narrow screen can change that height.
             int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
@@ -2052,9 +2117,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                         @Override public void onSearchExpand() {
                             if (chatAppearanceEditor != null && chatAppearanceEditor.wallpaperBrowser != null) chatAppearanceEditor.wallpaperBrowser.setEmbeddedSearching(true);
+                            if (chatAppearanceEditor != null) chatAppearanceEditor.updateHeaderVisibility();
                         }
                         @Override public void onSearchCollapse() {
                             if (chatAppearanceEditor != null && chatAppearanceEditor.wallpaperBrowser != null) chatAppearanceEditor.wallpaperBrowser.setEmbeddedSearching(false);
+                            if (chatAppearanceEditor != null) chatAppearanceEditor.updateHeaderVisibility();
                         }
                         @Override public void onTextChanged(android.widget.EditText editText) {
                             if (chatAppearanceEditor != null && chatAppearanceEditor.wallpaperBrowser != null) chatAppearanceEditor.wallpaperBrowser.searchEmbedded(editText.getText().toString());

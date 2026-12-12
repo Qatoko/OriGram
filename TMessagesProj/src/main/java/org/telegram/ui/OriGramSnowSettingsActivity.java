@@ -495,7 +495,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             commonButton.setClickable(true);
             commonButton.setFocusable(true);
             commonButton.setOnClickListener(v -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
-            FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             header.addView(commonButton, commonParams);
             resetButton = new View(context) {
                 private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_reset).mutate();
@@ -512,7 +512,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             resetButton.setClickable(true);
             updateResetBackground();
             resetButton.setOnClickListener(v -> { if (resetMode) setResetMode(false); else showResetMenu(); });
-            header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+            header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
             LinearLayout strip = new LinearLayout(context) {
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
