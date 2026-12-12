@@ -2287,8 +2287,18 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             String html = null;
             try { html = rich.getSelectionHtml(selectionStart, selectionEnd); } catch (Exception e) { FileLog.e(e); }
             if (html == null || html.length() == 0) return false;
-            AndroidUtilities.addToClipboard(plain, html);
-            return true;
+            try {
+                final int from = Math.min(selectionStart, selectionEnd);
+                final int to = Math.max(selectionStart, selectionEnd);
+                final org.telegram.tgnet.tl.TL_iv.RichMessage payload =
+                        from <= 0 && to >= rich.joinedText.length() && rich.richMessage != null
+                        ? rich.richMessage : org.telegram.ui.iv.RichEditorListView.richFromClipboardHtml(html);
+                if (org.telegram.messenger.utils.OriGramArticleClipboard.copy(
+                        selectedView.getMessageObject().currentAccount, plain, payload, html)) return true;
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            return AndroidUtilities.addToClipboard(plain, html);
         }
 
         @Override

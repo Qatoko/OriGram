@@ -52,7 +52,7 @@ public final class OriGramRichClipboard {
     private static final String FILE_NAME = "rich_clipboard_v1.enc";
     private static final Object LOCK = new Object();
     private static final Pattern RICH_TAG = Pattern.compile(
-            "<(?:b|strong|i|em|u|s|strike|del|a|spoiler|code|pre|blockquote|animated-emoji)(?:\\s|>)",
+            "<(?:b|strong|i|em|u|s|strike|del|a|spoiler|code|pre|blockquote|animated-emoji|h[1-6]|ol|ul|li|table|details|sup|sub|mark)(?:\\s|>)",
             Pattern.CASE_INSENSITIVE);
     private static final LinkedHashMap<String, Entry> history = new LinkedHashMap<>();
     // Exact text index: keyboard input remains O(1) even with thousands of short copies.

@@ -35536,10 +35536,9 @@ public class ChatActivity extends BaseFragment implements
                     CharSequence plain = selectedObject.richLayout != null && !TextUtils.isEmpty(selectedObject.richLayout.joinedText)
                         ? selectedObject.richLayout.joinedText
                         : getMessageContent(selectedObject, 0, false);
-                    if (!TextUtils.isEmpty(html)) {
-                        AndroidUtilities.addToClipboard(plain, html);
-                    } else {
-                        AndroidUtilities.addToClipboard(plain);
+                    if (!org.telegram.messenger.utils.OriGramArticleClipboard.copy(currentAccount, plain, copyRichMessage, html)) {
+                        if (!TextUtils.isEmpty(html)) AndroidUtilities.addToClipboard(plain, html);
+                        else AndroidUtilities.addToClipboard(plain);
                     }
                 } else if (selectedObject.richLayout != null && !TextUtils.isEmpty(selectedObject.richLayout.joinedText)) {
                     AndroidUtilities.addToClipboard(selectedObject.richLayout.joinedText);

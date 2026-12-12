@@ -30,7 +30,12 @@ public final class OriGramArticleClipboard {
     }
 
     public static boolean copy(int account, CharSequence plain, TL_iv.RichMessage rich) {
-        if (TextUtils.isEmpty(plain) || plain.length() > MAX_BYTES / 4) return false;
+        return copy(account, plain, rich, null);
+    }
+
+    /** Keep the editor's structural HTML as the portable fallback, and the original TL blocks privately. */
+    public static boolean copy(int account, CharSequence plain, TL_iv.RichMessage rich, String structuralHtml) {
+        if (rich == null || rich.blocks == null || rich.blocks.isEmpty() || TextUtils.isEmpty(plain) || plain.length() > MAX_BYTES / 4) return false;
         SerializedData out = null;
         try {
             if (rich.getObjectSize() > MAX_BYTES) return false;
@@ -38,7 +43,7 @@ public final class OriGramArticleClipboard {
             rich.serializeToStream(out);
             byte[] data = out.toByteArray();
             if (data.length > MAX_BYTES) return false;
-            String html = plain instanceof Spanned ? CustomHtml.toHtml((Spanned) plain)
+            String html = !TextUtils.isEmpty(structuralHtml) ? structuralHtml : plain instanceof Spanned ? CustomHtml.toHtml((Spanned) plain)
                     : android.text.Html.escapeHtml(plain);
             long userId = UserConfig.getInstance(account).getClientUserId();
             if (userId == 0) return false;

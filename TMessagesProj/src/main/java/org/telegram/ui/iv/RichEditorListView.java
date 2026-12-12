@@ -831,6 +831,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private int matchingDetailsEnd(int headerIdx) {
+        return matchingDetailsEnd(rows, headerIdx);
+    }
+
+    private static int matchingDetailsEnd(List<BlockRow> rows, int headerIdx) {
         int depth = 1;
         for (int i = headerIdx + 1; i < rows.size(); i++) {
             final BlockRow r = rows.get(i);
@@ -3478,6 +3482,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         @Override public void onLanguageClick(BlockRow row, View button) { RichEditorListView.this.onLanguageClick(row, button); }
         @Override public boolean onSelectAll(BlockRow row) { return tryEscalateSelectAll(); }
         @Override public boolean onPaste(BlockRow row, RichEditText editText) { return onCellPaste(row, editText); }
+        @Override public boolean onArticlePaste(BlockRow row, RichEditText editText, CharSequence text) { return pasteNativeAtCell(row, editText, text); }
         @Override public int getListPaddingTop(BlockRow row) {
             final int index = rows.indexOf(row);
             return index > 0 && rows.get(index - 1).level > 0 ? dp(2) : dp(8);
@@ -6173,10 +6178,22 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private ArrayList<TL_iv.PageBlock> flattenRange(int from, int to, boolean insideDetails) {
-        return flattenRange(from, to, insideDetails, 0);
+        return flattenRange(rows, quoteAuthors, from, to, insideDetails, 0);
     }
 
-    private ArrayList<TL_iv.PageBlock> flattenRange(int from, int to, boolean insideDetails, int quoteDepth) {
+    /** Convert the app's selected rich HTML to native blocks without creating a view. */
+    public static TL_iv.RichMessage richFromClipboardHtml(String html) {
+        if (TextUtils.isEmpty(html)) return null;
+        final HashMap<Long, TL_iv.RichText> authors = new HashMap<>();
+        final List<BlockRow> copied = RichHtml.parse(html, authors);
+        if (copied == null || copied.isEmpty()) return null;
+        final TL_iv.RichMessage rich = new TL_iv.RichMessage();
+        rich.blocks = flattenRange(copied, authors, 0, copied.size(), true, 0);
+        return rich.blocks.isEmpty() ? null : rich;
+    }
+
+    private static ArrayList<TL_iv.PageBlock> flattenRange(List<BlockRow> rows, Map<Long, TL_iv.RichText> quoteAuthors,
+                                                           int from, int to, boolean insideDetails, int quoteDepth) {
         ArrayList<TL_iv.PageBlock> out = new ArrayList<>();
         int i = from;
         while (i < to) {
@@ -6193,8 +6210,8 @@ public class RichEditorListView extends UniversalRecyclerView {
                     if (re.quoteIds.size() > quoteDepth && re.quoteIds.get(quoteDepth) == qid) end++;
                     else break;
                 }
-                final ArrayList<TL_iv.PageBlock> inner = flattenRange(i, end, true, quoteDepth + 1);
-                final TL_iv.PageBlock quote = buildQuoteBlock(inner, qid);
+                final ArrayList<TL_iv.PageBlock> inner = flattenRange(rows, quoteAuthors, i, end, true, quoteDepth + 1);
+                final TL_iv.PageBlock quote = buildQuoteBlock(inner, qid, quoteAuthors);
                 if (quote != null) out.add(quote);
                 i = end;
                 continue;
@@ -6202,8 +6219,8 @@ public class RichEditorListView extends UniversalRecyclerView {
             if (isDetailsHeader(r)) {
                 final TL_iv.pageBlockDetails details = (TL_iv.pageBlockDetails) r.block;
                 if (details.title == null) details.title = new TL_iv.textEmpty();
-                final int end = matchingDetailsEnd(i);
-                details.blocks = flattenRange(i + 1, Math.min(end, to), true, quoteDepth);
+                final int end = matchingDetailsEnd(rows, i);
+                details.blocks = flattenRange(rows, quoteAuthors, i + 1, Math.min(end, to), true, quoteDepth);
                 out.add(details);
                 i = end + 1;
                 continue;
@@ -6213,7 +6230,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 i++;
             } else {
                 int[] end = new int[] { i };
-                TL_iv.PageBlock list = buildListBlock(i, r.level, r.num > 0, end, to, quoteDepth);
+                TL_iv.PageBlock list = buildListBlock(rows, i, r.level, r.num > 0, end, to, quoteDepth);
                 if (list != null) out.add(list);
                 i = end[0];
                 if (i <= 0) i = to;
@@ -6226,9 +6243,9 @@ public class RichEditorListView extends UniversalRecyclerView {
         return out;
     }
 
-    private TL_iv.PageBlock buildQuoteBlock(ArrayList<TL_iv.PageBlock> inner, long qid) {
+    private static TL_iv.PageBlock buildQuoteBlock(ArrayList<TL_iv.PageBlock> inner, long qid, Map<Long, TL_iv.RichText> quoteAuthors) {
         if (inner == null || inner.isEmpty()) return null;
-        final TL_iv.RichText author = quoteAuthor(qid);
+        final TL_iv.RichText author = quoteAuthor(quoteAuthors, qid);
         if (inner.size() == 1 && inner.get(0) instanceof TL_iv.pageBlockParagraph) {
             final TL_iv.pageBlockBlockquote bq = new TL_iv.pageBlockBlockquote();
             bq.text = inner.get(0).text != null ? inner.get(0).text : new TL_iv.textEmpty();
@@ -6241,12 +6258,12 @@ public class RichEditorListView extends UniversalRecyclerView {
         return bb;
     }
 
-    private TL_iv.RichText quoteAuthor(long qid) {
+    private static TL_iv.RichText quoteAuthor(Map<Long, TL_iv.RichText> quoteAuthors, long qid) {
         final TL_iv.RichText author = quoteAuthors.get(qid);
         return author != null ? author : new TL_iv.textEmpty();
     }
 
-    private void emitLeafBlock(BlockRow r, ArrayList<TL_iv.PageBlock> out) {
+    private static void emitLeafBlock(BlockRow r, ArrayList<TL_iv.PageBlock> out) {
         if (r.block instanceof TL_iv.pageBlockDivider) {
             out.add(r.block);
         } else if (r.block instanceof TL_iv.pageBlockPhoto) {
@@ -6339,7 +6356,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
     }
 
-    private TL_iv.PageBlock buildListBlock(int from, int targetLevel, boolean ordered, int[] endIdx, int limit, int quoteDepth) {
+    private static TL_iv.PageBlock buildListBlock(List<BlockRow> rows, int from, int targetLevel, boolean ordered, int[] endIdx, int limit, int quoteDepth) {
         TL_iv.pageBlockOrderedList orderedList = ordered ? new TL_iv.pageBlockOrderedList() : null;
         TL_iv.pageBlockList unorderedList = ordered ? null : new TL_iv.pageBlockList();
         int counter = 1;
@@ -6375,7 +6392,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 final int subLevel = rj.level;
                 final boolean subOrdered = rj.num > 0;
                 final int[] subEnd = new int[] { j };
-                final TL_iv.PageBlock sub = buildListBlock(j, subLevel, subOrdered, subEnd, limit, quoteDepth);
+                final TL_iv.PageBlock sub = buildListBlock(rows, j, subLevel, subOrdered, subEnd, limit, quoteDepth);
                 if (sub != null) childBlocks.add(sub);
                 if (subEnd[0] <= j) break;
                 j = subEnd[0];
@@ -7171,15 +7188,15 @@ public class RichEditorListView extends UniversalRecyclerView {
     private void writeSelectionToClipboard(CharSequence plain) {
         String html = buildSelectionHtml();
         try {
-            ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null) return;
-            ClipData clip = html != null
-                ? ClipData.newHtmlText("label", plain, html)
-                : ClipData.newPlainText("label", plain);
-            cm.setPrimaryClip(clip);
+            final SelectionEdit selection = beginSelectionEdit();
+            final TL_iv.RichMessage rich = selection != null ? selection.extractRichMessage() : richFromClipboardHtml(html);
+            if (org.telegram.messenger.utils.OriGramArticleClipboard.copy(currentAccount, plain, rich, html)) return;
         } catch (Exception e) {
             FileLog.e(e);
         }
+        // Even when a native payload cannot be made, use the common encrypted history.
+        if (html != null) AndroidUtilities.addToClipboard(plain, html);
+        else AndroidUtilities.addToClipboard(plain);
     }
 
     private String buildSelectionHtml() {
@@ -7201,7 +7218,46 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
     }
 
+    private List<BlockRow> nativeClipboardRows(CharSequence keyboardText, Map<Long, TL_iv.RichText> authors) {
+        final TL_iv.RichMessage rich = org.telegram.messenger.utils.OriGramArticleClipboard.read(getContext(), currentAccount, keyboardText);
+        if (rich == null) return null;
+        final TL_iv.RichMessage previous = loadedRichMessage;
+        try {
+            final ArrayList<BlockRow> copied = new ArrayList<>();
+            flattenBlocks(copied, rich.blocks, authors);
+            loadedRichMessage = rich;
+            return resolvePastedMedia(copied);
+        } finally {
+            loadedRichMessage = previous;
+        }
+    }
+
+    private boolean pasteNativeAtCell(BlockRow row, RichEditText et, CharSequence keyboardText) {
+        if (row == null || et == null) return false;
+        final int index = rows.indexOf(row);
+        if (index < 0 || et.getSelectionStart() < 0 || et.getSelectionEnd() < 0) return false;
+        try {
+            final HashMap<Long, TL_iv.RichText> authors = new HashMap<>();
+            final List<BlockRow> copied = nativeClipboardRows(keyboardText, authors);
+            if (copied == null || copied.isEmpty()) return false;
+            final boolean ok = spliceBlocksInto(index, index, et.getSelectionStart(), et.getSelectionEnd(), copied);
+            if (ok) quoteAuthors.putAll(authors);
+            return ok;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
     private void pasteAtHelperSelection() {
+        try {
+            final HashMap<Long, TL_iv.RichText> authors = new HashMap<>();
+            final List<BlockRow> copied = nativeClipboardRows(null, authors);
+            if (copied != null && !copied.isEmpty() && pasteBlocksAtSelection(copied)) {
+                quoteAuthors.putAll(authors);
+                return;
+            }
+        } catch (Exception e) { FileLog.e(e); }
         ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm == null || !cm.hasPrimaryClip()) return;
         ClipData clip = cm.getPrimaryClip();
@@ -7245,6 +7301,7 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private boolean onCellPaste(BlockRow row, RichEditText et) {
         if (row == null || et == null) return false;
+        if (pasteNativeAtCell(row, et, null)) return true;
         ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm == null || !cm.hasPrimaryClip()) return false;
         ClipData clip = cm.getPrimaryClip();
@@ -7259,7 +7316,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         final HashMap<Long, TL_iv.RichText> authors = new HashMap<>();
         try { blocks = resolvePastedMedia(RichHtml.parse(html, authors)); } catch (Exception e) { FileLog.e(e); return false; }
         if (blocks == null || blocks.isEmpty()) return false;
-        if (blocks.size() == 1 && isPlainParagraphRow(blocks.get(0))) return false;
+        // A single paragraph may still contain bold, links or other inline formatting.
         int idx = rows.indexOf(row);
         if (idx < 0) return false;
         int s = Math.max(0, Math.min(et.getSelectionStart(), et.getSelectionEnd()));

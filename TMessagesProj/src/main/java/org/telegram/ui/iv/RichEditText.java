@@ -45,6 +45,7 @@ public class RichEditText extends EditTextCaption implements Theme.Colorable {
         default void onLockedInsert(RichEditText editText, CharSequence text) {}
         default boolean onSelectAll(RichEditText editText) { return false; }
         default boolean onPaste(RichEditText editText) { return false; }
+        default boolean onArticlePaste(RichEditText editText, CharSequence text) { return false; }
     }
 
     public interface InlineButtonClickListener {
@@ -673,6 +674,11 @@ public class RichEditText extends EditTextCaption implements Theme.Colorable {
         getText().replace(start, end, "\n");
         insertingNewline = false;
         setSelection(start + 1);
+    }
+
+    @Override
+    protected boolean onArticleClipboardPaste(CharSequence text) {
+        return listener != null && listener.onArticlePaste(this, text);
     }
 
     @Override
