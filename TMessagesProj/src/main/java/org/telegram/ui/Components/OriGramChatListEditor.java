@@ -125,7 +125,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         preview.setAdapter(adapter);
         preview.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
         preview.setClipToOutline(true);
-        previewArea.addView(preview, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 8, 12, 8));
+        previewArea.addView(preview, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 6, 12, 8));
         preview.getLayoutParams().height = previewHeight();
         manager.scrollToPositionWithOffset(CENTER, 0);
         preview.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -274,11 +274,11 @@ public final class OriGramChatListEditor extends LinearLayout {
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int height = Math.max(0, MeasureSpec.getSize(heightSpec) - getPaddingTop());
         int panelChrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6) + panel.getPaddingBottom();
-        int reserve = Math.min(previewHeight() + dp(24), Math.max(0, height - panelChrome - dp(44)));
+        int reserve = Math.min(previewHeight() + dp(14), Math.max(0, height - panelChrome - dp(44)));
         int maxBody = Math.max(0, height - panelChrome - reserve);
-        // Fill the space below the preview, leaving a 16 dp visible gap.
+        // Match the weather editor: 6 dp above the preview and 8 dp below.
         controlsScroll.getLayoutParams().height = maxBody;
-        preview.getLayoutParams().height = Math.min(previewHeight(), Math.max(0, reserve - dp(16)));
+        preview.getLayoutParams().height = Math.min(previewHeight(), Math.max(0, reserve - dp(14)));
         super.onMeasure(widthSpec, heightSpec);
     }
 

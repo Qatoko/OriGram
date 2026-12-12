@@ -340,7 +340,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
-                int chrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 4 + 8);
+                int chrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 8);
                 // Five complete action rows on ordinary portrait screens; keep the preview usable
                 // on smaller windows rather than deriving the cap from a third of the screen.
                 int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
@@ -363,7 +363,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         LinearLayout upper = new LinearLayout(context);
         upper.setOrientation(LinearLayout.VERTICAL);
-        upper.setPadding(dp(4), dp(12), dp(4), dp(12));
+        upper.setPadding(dp(4), dp(6), dp(4), dp(8));
         root.addView(upper, new LinearLayout.LayoutParams(-1, 0, 1));
 
         preview = new RecyclerView(context) {
@@ -533,7 +533,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         panel = new OriGramPreviewEditor.Panel(context, this::dismissPanelFromDrag, () -> closingFromDrag);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);
-        panel.setPadding(dp(12), dp(4), dp(12), dp(8));
+        panel.setPadding(dp(12), 0, dp(12), dp(8));
         GradientDrawable surface = rounded(color(Theme.key_dialogBackground), OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         float radius = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});

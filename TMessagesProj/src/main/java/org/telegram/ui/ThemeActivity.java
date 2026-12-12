@@ -1097,7 +1097,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
-            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 8, 12, 8));
+            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 6, 12, 8));
 
             panel = new OriGramPreviewEditor.Panel(context, () -> closeChatAppearance(true),
                     () -> closing);
@@ -1637,7 +1637,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // A large text size or a narrow screen can change that height.
             int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
                     - getPaddingLeft() - getPaddingRight() - dp(24));
-            int previewSpace = preview.getNaturalHeight(previewWidth) + dp(24);
+            int previewSpace = preview.getNaturalHeight(previewWidth) + dp(14);
             availablePanelHeight = Math.max(minimumPanelHeight, height - previewSpace);
             // Start immediately below the preview with a small gap; never size to the tab.
             int panelSpace = availablePanelHeight;
