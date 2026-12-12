@@ -223,6 +223,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int chatAppearancePreviewRow;
     private int showSecondsRow;
     private ChatAppearanceEditor chatAppearanceEditor;
+    private org.telegram.ui.Components.OriGramChatListEditor chatListEditor;
+    private boolean chatListEditorClosing;
     private Parcelable chatAppearanceListState;
     private int settingsRow;
     private int directShareRow;
@@ -599,6 +601,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void refreshChatAppearancePreview() {
+        refreshChatListPreview();
         if (chatAppearanceEditor != null) {
             refreshChatPreviewCell(chatAppearanceEditor.preview);
             chatAppearanceEditor.fontSize.reload();
@@ -690,8 +693,78 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return settingsTitleOverride != null ? settingsTitleOverride : getString(R.string.ChatSettings);
     }
 
+    private void refreshChatListPreview() {
+        if (listView == null || chatListRow < 0 || currentType != THEME_TYPE_BASIC) return;
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatListRow);
+        if (holder != null && holder.itemView instanceof org.telegram.ui.Components.OriGramChatListEditor.PassivePreview) {
+            ((org.telegram.ui.Components.OriGramChatListEditor.PassivePreview) holder.itemView).refresh();
+        }
+    }
+
+    private int chatListPreviewY(FrameLayout root) {
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatListRow);
+        if (holder == null || !holder.itemView.isAttachedToWindow()) return -1;
+        int[] source = new int[2], parent = new int[2];
+        holder.itemView.getLocationOnScreen(source);
+        root.getLocationOnScreen(parent);
+        return source[1] - parent[1];
+    }
+
+    private void updateChatListEditorInsets() {
+        if (chatListEditor == null) return;
+        int top = listView == null ? 0 : listView.getPaddingTop();
+        if (simpleActionBar != null) top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
+        chatListEditor.updateInsets(top, getBottomInset());
+    }
+
+    private void openChatListEditor() {
+        if (chatListEditor != null || chatAppearanceEditor != null || getParentActivity() == null
+                || !(fragmentView instanceof FrameLayout) || listView == null || listView.getParent() != fragmentView) return;
+        FrameLayout root = (FrameLayout) fragmentView;
+        int startY = chatListPreviewY(root);
+        listView.stopScroll();
+        chatListEditorClosing = false;
+        chatListEditor = new org.telegram.ui.Components.OriGramChatListEditor(root.getContext(), currentAccount,
+                getResourceProvider(), () -> closeChatListEditor(true));
+        root.addView(chatListEditor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
+        if (simpleActionBar != null) simpleActionBar.setVisibility(View.INVISIBLE);
+        if (menuItem != null) menuItem.setVisibility(View.GONE);
+        updateChatListEditorInsets();
+        chatListEditor.animateOpen(startY);
+        listView.setVisibility(View.INVISIBLE);
+    }
+
+    private void closeChatListEditor(boolean animated) {
+        org.telegram.ui.Components.OriGramChatListEditor editor = chatListEditor;
+        if (editor == null || (chatListEditorClosing && animated)) return;
+        chatListEditorClosing = true;
+        if (!(editor.getParent() instanceof FrameLayout)) {
+            chatListEditor = null;
+            chatListEditorClosing = false;
+            return;
+        }
+        FrameLayout root = (FrameLayout) editor.getParent();
+        listView.setVisibility(View.VISIBLE);
+        refreshChatListPreview();
+        refreshChatAppearancePreview();
+        Runnable finish = () -> {
+            if (chatListEditor != editor) return;
+            editor.animate().cancel();
+            root.removeView(editor);
+            chatListEditor = null;
+            chatListEditorClosing = false;
+            if (simpleActionBar != null) {
+                simpleActionBar.setVisibility(View.VISIBLE);
+                simpleActionBar.setTitle(getPersonalizationTitle());
+            }
+            if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
+        };
+        if (animated && root.isAttachedToWindow()) editor.animateClose(chatListPreviewY(root), finish);
+        else finish.run();
+    }
+
     private void toggleChatAppearance() {
-        if (getParentActivity() == null || chatAppearanceEditor != null
+        if (getParentActivity() == null || chatAppearanceEditor != null || chatListEditor != null
                 || !(fragmentView instanceof FrameLayout) || listView == null
                 || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
@@ -904,6 +977,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (chatListEditor != null) {
+            if (invoked) closeChatListEditor(true);
+            return false;
+        }
         if (chatAppearanceEditor != null) {
             if (invoked) {
                 if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
@@ -917,13 +994,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
-        return chatAppearanceEditor == null && super.isSwipeBackEnabled(event);
+        return chatAppearanceEditor == null && chatListEditor == null && super.isSwipeBackEnabled(event);
     }
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         super.onInsets(left, top, right, bottom);
         if (chatAppearanceEditor != null) chatAppearanceEditor.updateInsets();
+        updateChatListEditorInsets();
     }
 
     private class ChatAppearanceEditor extends LinearLayout {
@@ -2008,6 +2086,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             newThemeInfoRow = rowCount++;
 
             // The chat-list editor owns its layout and swipe controls.
+            chatListHeaderRow = rowCount++;
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
 
@@ -2192,6 +2271,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void onFragmentDestroy() {
+        closeChatListEditor(false);
         closeChatAppearance(false);
         super.onFragmentDestroy();
         stopLocationUpdate();
@@ -2480,10 +2560,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == chatAppearanceHeaderRow || position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
-            } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
-                if (getParentActivity() != null) {
-                    showDialog(org.telegram.ui.Components.OriGramChatListEditor.create(getParentActivity(), currentAccount, getResourceProvider()));
-                }
+            } else if ((position == chatListRow || position == chatListHeaderRow) && currentType == THEME_TYPE_BASIC) {
+                openChatListEditor();
             } else if (position == headerColorAccentRow || position == headerColorGlassRow) {
                 SharedSettings.headerDoneButtonStyle.set(position == headerColorAccentRow
                         ? SimpleActionBarDoneButton.Style.ACCENT : SimpleActionBarDoneButton.Style.GLASS);
@@ -3871,6 +3949,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_CHAT_APPEARANCE_HEADER = 23;
         private final static int TYPE_CHAT_APPEARANCE_PREVIEW = 24;
         private final static int TYPE_THEME_EDITOR_BUTTON = 25;
+        private final static int TYPE_ORIGRAM_CHAT_LIST_HEADER = 26;
+        private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
 
         private Context mContext;
         private boolean first = true;
@@ -3890,7 +3970,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return type == 0 || type == TYPE_TEXT_SETTING || type == TYPE_THEME_TYPE || type == TYPE_TEXT_CHECK ||
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR || type == TYPE_HEADER_RADIO ||
-                    type == TYPE_CHAT_APPEARANCE_HEADER || type == TYPE_CHAT_APPEARANCE_PREVIEW;
+                    type == TYPE_CHAT_APPEARANCE_HEADER || type == TYPE_CHAT_APPEARANCE_PREVIEW ||
+                    type == TYPE_ORIGRAM_CHAT_LIST_HEADER || type == TYPE_ORIGRAM_CHAT_LIST_PREVIEW;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -3985,6 +4066,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_TEXT_CHECK:
                     view = new TextCheckCell(mContext);
+                    break;
+                case TYPE_ORIGRAM_CHAT_LIST_HEADER: {
+                    PersonalizationHeaderCell header = new PersonalizationHeaderCell(mContext);
+                    header.setText(getString(R.string.ChatList));
+                    header.getTextView().setGravity(Gravity.CENTER);
+                    view = header;
+                    break;
+                }
+                case TYPE_ORIGRAM_CHAT_LIST_PREVIEW:
+                    view = new org.telegram.ui.Components.OriGramChatListEditor.PassivePreview(mContext, currentAccount, getResourceProvider());
                     break;
                 case TYPE_CHAT_APPEARANCE_HEADER:
                     view = new ChatAppearanceHeaderCell(mContext);
@@ -4229,6 +4320,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_BUBBLE_RADIUS:
                     ((BubbleRadiusCell) holder.itemView).reload();
+                    break;
+                case TYPE_ORIGRAM_CHAT_LIST_HEADER:
+                    break;
+                case TYPE_ORIGRAM_CHAT_LIST_PREVIEW:
+                    ((org.telegram.ui.Components.OriGramChatListEditor.PassivePreview) holder.itemView).refresh();
                     break;
                 case TYPE_CHAT_APPEARANCE_HEADER:
                     break;
@@ -4555,6 +4651,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_SHADOW;
             } else if (position == nightDisabledRow || position == nightScheduledRow || position == nightAutomaticRow || position == nightSystemDefaultRow) {
                 return TYPE_THEME_TYPE;
+            } else if (currentType == THEME_TYPE_BASIC && position == chatListHeaderRow) {
+                return TYPE_ORIGRAM_CHAT_LIST_HEADER;
             } else if (position == scheduleHeaderRow || position == automaticHeaderRow || position == preferedHeaderRow ||
                     position == settingsRow || position == themeHeaderRow || position == textSizeHeaderRow ||
                     position == chatListHeaderRow || position == bubbleRadiusHeaderRow || position == swipeGestureHeaderRow ||
@@ -4579,7 +4677,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == textSizeRow) {
                 return TYPE_TEXT_SIZE;
             } else if (position == chatListRow) {
-                return currentType == THEME_TYPE_BASIC ? TYPE_TEXT_SETTING : TYPE_CHAT_LIST;
+                return currentType == THEME_TYPE_BASIC ? TYPE_ORIGRAM_CHAT_LIST_PREVIEW : TYPE_CHAT_LIST;
             } else if (position == nightThemeRow || position == browserRow) {
                 return TYPE_NIGHT_THEME;
             } else if (position == themeListRow) {
