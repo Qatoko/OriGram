@@ -1,5 +1,6 @@
 {
   "en": {
+    "garland_density": "Light density",
     "decor_avatars": "Avatars",
     "garland_wrap": "Lights on capsules",
     "pine_wrap": "Evergreen on capsules",
@@ -218,6 +219,7 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "garland_density": "Плотность огней",
     "decor_avatars": "Аватарки",
     "garland_wrap": "Гирлянды на капсулах",
     "pine_wrap": "Хвоя на капсулах",
@@ -436,6 +438,7 @@
     "frost_break_drag": "Нажатие и движение"
   },
   "ar": {
+    "garland_density": "كثافة الأضواء",
     "decor_avatars": "الصور الشخصية",
     "pine_enabled": "زينة الصنوبر",
     "pine_placement": "الموضع",
@@ -551,6 +554,7 @@
     "storm_scorch_duration": "مدة بقاء آثار الحرق"
   },
   "de": {
+    "garland_density": "Lichterdichte",
     "decor_avatars": "Avatare",
     "garland_wrap": "Lichter an Kapseln",
     "pine_wrap": "Tannenzweige an Kapseln",
@@ -676,6 +680,7 @@
     "storm_scorch_duration": "Dauer der Brandflecken"
   },
   "es": {
+    "garland_density": "Densidad de luces",
     "decor_avatars": "Avatares",
     "garland_wrap": "Luces en cápsulas",
     "pine_wrap": "Pino en cápsulas",
@@ -801,6 +806,7 @@
     "storm_scorch_duration": "Duración de las marcas de quemadura"
   },
   "it": {
+    "garland_density": "Densità luci",
     "decor_avatars": "Avatar",
     "pine_enabled": "Decorazioni di abete",
     "pine_placement": "Posizione",
@@ -916,6 +922,7 @@
     "storm_scorch_duration": "Durata delle bruciature"
   },
   "nl": {
+    "garland_density": "Lichtdichtheid",
     "decor_avatars": "Avatars",
     "pine_enabled": "Dennentakken",
     "pine_placement": "Plaatsing",
@@ -1031,6 +1038,7 @@
     "storm_scorch_duration": "Duur van schroeiplekken"
   },
   "pt": {
+    "garland_density": "Densidade de luzes",
     "decor_avatars": "Avatares",
     "pine_enabled": "Decoração de pinheiro",
     "pine_placement": "Localização",
@@ -1146,6 +1154,7 @@
     "storm_scorch_duration": "Duração das marcas de queimadura"
   },
   "ko": {
+    "garland_density": "전구 밀도",
     "decor_avatars": "프로필 사진",
     "pine_enabled": "침엽수 장식",
     "pine_placement": "위치",
@@ -1261,6 +1270,7 @@
     "storm_scorch_duration": "그을음 지속 시간"
   },
   "uk": {
+    "garland_density": "Щільність вогників",
     "decor_avatars": "Аватарки",
     "garland_wrap": "Гірлянди на капсулах",
     "pine_wrap": "Хвоя на капсулах",
@@ -1386,6 +1396,7 @@
     "storm_scorch_duration": "Час зникнення плям"
   },
   "fr": {
+    "garland_density": "Densité des lumières",
     "decor_avatars": "Avatars",
     "garland_wrap": "Lumières sur les capsules",
     "pine_wrap": "Sapin sur les capsules",
@@ -1511,6 +1522,7 @@
     "storm_scorch_duration": "Durée des traces de brûlure"
   },
   "tr": {
+    "garland_density": "Işık yoğunluğu",
     "decor_avatars": "Avatarlar",
     "pine_enabled": "Çam süsleri",
     "pine_placement": "Konum",
@@ -1626,6 +1638,7 @@
     "storm_scorch_duration": "Yanık izi süresi"
   },
   "fa": {
+    "garland_density": "تراکم چراغ‌ها",
     "decor_avatars": "تصاویر نمایه",
     "pine_enabled": "تزئینات کاج",
     "pine_placement": "موقعیت",
@@ -1741,6 +1754,7 @@
     "storm_scorch_duration": "مدت ماندگاری آثار سوختگی"
   },
   "he": {
+    "garland_density": "צפיפות אורות",
     "decor_avatars": "תמונות פרופיל",
     "pine_enabled": "קישוטי ענפים ירוקים",
     "pine_placement": "מיקום",
@@ -1856,6 +1870,7 @@
     "storm_scorch_duration": "משך סימני החריכה"
   },
   "ja": {
+    "garland_density": "ライトの密度",
     "decor_avatars": "アバター",
     "pine_enabled": "針葉樹の装飾",
     "pine_placement": "配置",
@@ -1971,6 +1986,7 @@
     "storm_scorch_duration": "焦げ跡の持続時間"
   },
   "zh": {
+    "garland_density": "灯光密度",
     "decor_avatars": "头像",
     "pine_enabled": "松枝装饰",
     "pine_placement": "位置",
@@ -2086,6 +2102,7 @@
     "storm_scorch_duration": "焦痕持续时间"
   },
   "zh_tw": {
+    "garland_density": "燈光密度",
     "decor_avatars": "頭像",
     "pine_enabled": "松枝裝飾",
     "pine_placement": "位置",
@@ -2201,6 +2218,7 @@
     "storm_scorch_duration": "焦痕持續時間"
   },
   "pl": {
+    "garland_density": "Gęstość lampek",
     "decor_avatars": "Awatary",
     "pine_enabled": "Dekoracje iglaste",
     "pine_placement": "Położenie",
@@ -2316,6 +2334,7 @@
     "storm_scorch_duration": "Czas utrzymywania się przypaleń"
   },
   "id": {
+    "garland_density": "Kepadatan lampu",
     "decor_avatars": "Avatar",
     "pine_enabled": "Dekorasi pinus",
     "pine_placement": "Penempatan",
@@ -2431,6 +2450,7 @@
     "storm_scorch_duration": "Durasi bekas hangus"
   },
   "ms": {
+    "garland_density": "Ketumpatan lampu",
     "decor_avatars": "Avatar",
     "pine_enabled": "Hiasan pain",
     "pine_placement": "Kedudukan",
@@ -2546,6 +2566,7 @@
     "storm_scorch_duration": "Tempoh kesan hangus"
   },
   "vi": {
+    "garland_density": "Mật độ đèn",
     "decor_avatars": "Ảnh đại diện",
     "pine_enabled": "Trang trí cành thông",
     "pine_placement": "Vị trí",
@@ -2661,6 +2682,7 @@
     "storm_scorch_duration": "Thời gian tồn tại vết cháy"
   },
   "fi": {
+    "garland_density": "Valojen tiheys",
     "decor_avatars": "Profiilikuvat",
     "pine_enabled": "Havukoristeet",
     "pine_placement": "Sijainti",
@@ -2776,6 +2798,7 @@
     "storm_scorch_duration": "Palojälkien kesto"
   },
   "sv": {
+    "garland_density": "Ljustäthet",
     "decor_avatars": "Profilbilder",
     "pine_enabled": "Grankvistar",
     "pine_placement": "Placering",
@@ -2891,6 +2914,7 @@
     "storm_scorch_duration": "Brännmärkenas varaktighet"
   },
   "cs": {
+    "garland_density": "Hustota světel",
     "decor_avatars": "Avatary",
     "pine_enabled": "Jehličnaté ozdoby",
     "pine_placement": "Umístění",
@@ -3006,6 +3030,7 @@
     "storm_scorch_duration": "Doba trvání ožehnutí"
   },
   "ro": {
+    "garland_density": "Densitatea luminilor",
     "decor_avatars": "Avatare",
     "pine_enabled": "Decorațiuni de brad",
     "pine_placement": "Amplasare",
@@ -3121,6 +3146,7 @@
     "storm_scorch_duration": "Durata urmelor de arsură"
   },
   "uz": {
+    "garland_density": "Chiroqlar zichligi",
     "decor_avatars": "Avatarlar",
     "pine_enabled": "Qarag‘ay bezaklari",
     "pine_placement": "Joylashuv",
@@ -3236,6 +3262,7 @@
     "storm_scorch_duration": "Kuyish izlarining davomiyligi"
   },
   "kk": {
+    "garland_density": "Шамдар тығыздығы",
     "decor_avatars": "Аватарлар",
     "pine_enabled": "Қылқан жапырақ",
     "pine_placement": "Орналасуы",
@@ -3351,6 +3378,7 @@
     "storm_scorch_duration": "Күйік іздерінің сақталу уақыты"
   },
   "be": {
+    "garland_density": "Шчыльнасць агеньчыкаў",
     "decor_avatars": "Аватаркі",
     "pine_enabled": "Ігліца",
     "pine_placement": "Размяшчэнне",
@@ -3466,6 +3494,7 @@
     "storm_scorch_duration": "Час знікнення плям"
   },
   "ca": {
+    "garland_density": "Densitat de llums",
     "decor_avatars": "Avatars",
     "pine_enabled": "Decoració de pi",
     "pine_placement": "Ubicació",
@@ -3580,6 +3609,7 @@
     "storm_scorch_duration": "Durada de les marques de cremada"
   },
   "hr": {
+    "garland_density": "Gustoća lampica",
     "decor_avatars": "Avatari",
     "pine_enabled": "Crnogorični ukrasi",
     "pine_placement": "Položaj",
@@ -3694,6 +3724,7 @@
     "storm_scorch_duration": "Trajanje tragova paljenja"
   },
   "fil": {
+    "garland_density": "Dami ng ilaw",
     "decor_avatars": "Mga avatar",
     "pine_enabled": "Dekorasyong pine",
     "pine_placement": "Lokasyon",
@@ -3808,6 +3839,7 @@
     "storm_scorch_duration": "Tagal ng mga bakas ng sunog"
   },
   "hu": {
+    "garland_density": "Fények sűrűsége",
     "decor_avatars": "Avatarok",
     "pine_enabled": "Fenyődíszek",
     "pine_placement": "Elhelyezés",
@@ -3918,6 +3950,7 @@
     "storm_scorch_duration": "Égésnyomok időtartama"
   },
   "ga": {
+    "garland_density": "Dlús soilse",
     "decor_avatars": "Avatár",
     "pine_enabled": "Maisiúcháin síorghlasa",
     "pine_placement": "Suíomh",
@@ -4028,6 +4061,7 @@
     "storm_scorch_duration": "Fad na marcanna dóite"
   },
   "nb": {
+    "garland_density": "Lystetthet",
     "decor_avatars": "Profilbilder",
     "pine_enabled": "Grankvister",
     "pine_placement": "Plassering",
@@ -4138,6 +4172,7 @@
     "storm_scorch_duration": "Varighet på svimerker"
   },
   "sr": {
+    "garland_density": "Густина лампица",
     "decor_avatars": "Аватари",
     "pine_enabled": "Четинарски украси",
     "pine_placement": "Положај",
@@ -4248,6 +4283,7 @@
     "storm_scorch_duration": "Трајање трагова паљења"
   },
   "sk": {
+    "garland_density": "Hustota svetiel",
     "decor_avatars": "Avatary",
     "pine_enabled": "Ihličnaté ozdoby",
     "pine_placement": "Umiestnenie",
@@ -4358,6 +4394,7 @@
     "storm_scorch_duration": "Trvanie stôp opálenia"
   },
   "ta": {
+    "garland_density": "விளக்குகளின் அடர்த்தி",
     "decor_avatars": "சுயவிவரப் படங்கள்",
     "pine_enabled": "பசுமை அலங்காரம்",
     "pine_placement": "இடம்",
