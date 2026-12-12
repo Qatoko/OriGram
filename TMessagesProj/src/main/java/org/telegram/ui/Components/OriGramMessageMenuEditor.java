@@ -292,7 +292,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private ValueAnimator tabAnimator, headerAnimator, gestureSelectionAnimator;
     private float tabProgress, headerProgress;
     private int renderedGestureSlot = -1;
-    private int section = MESSAGES, sectionTarget = MESSAGES;
+    private int section = MESSAGES, sectionTarget = MESSAGES, previewTab = -1;
     private boolean sectionChanging, modeChanging;
     private int modeGeneration;
     private int sectionGeneration;
@@ -562,7 +562,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
                 () -> color(Theme.key_windowBackgroundGray));
         tabSurface = tabStrip;
-        tabStrip.setTabGestures(i -> tabStrip.select(i < 0 ? sectionTarget : i, true), this::selectSection);
+        tabStrip.setTabGestures(this::setPreviewTab, this::selectSection);
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
         tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
@@ -620,6 +620,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         sectionGeneration++;
         sectionChanging = false;
         sectionTarget = section;
+        previewTab = -1;
         if (tabAnimator != null) tabAnimator.cancel();
         if (headerAnimator != null) headerAnimator.cancel();
         if (gestureSelectionAnimator != null) gestureSelectionAnimator.cancel();
@@ -684,10 +685,19 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (active.isEmpty()) Collections.addAll(active, currentEntries());
     }
 
+    private void setPreviewTab(int index) {
+        int next = modeChanging || index == sectionTarget ? -1 : index;
+        if (previewTab == next) return;
+        previewTab = next;
+        updateTabs();
+    }
+
     private void updateTabs() {
-        tabSurface.select(sectionTarget, true);
+        final int visualTarget = previewTab >= 0 ? previewTab : sectionTarget;
+        tabSurface.select(visualTarget, true);
         for (int i = 0; i < tabs.length; i++) tabs[i].setSelected(i == sectionTarget);
-        float from = tabProgress, to = sectionTarget;
+        if (tabAnimator != null) tabAnimator.cancel();
+        float from = tabProgress, to = visualTarget;
         if (!tabSurface.isLaidOut() || from == to) {
             tabProgress = to;
             drawTabSelection();
@@ -715,7 +725,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void selectSection(int target) {
-        if (modeChanging || sectionTarget == target) return;
+        if (target < 0 || target >= tabs.length) return;
+        previewTab = -1;
+        if (modeChanging || sectionTarget == target) {
+            updateTabs();
+            return;
+        }
         sectionTarget = target;
         int generation = ++sectionGeneration;
         updateTabs();
