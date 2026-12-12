@@ -55,7 +55,7 @@ import java.util.Objects;
 
 
 @SuppressLint("ViewConstructor")
-public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
+public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLayout implements ChatAttachAlert.SharedListHeight, Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
     private final RecyclerListView listView;
     private final FillLastLinearLayoutManager layoutManager;
     private final HashMap<ListItemID, Object> selectedContacts = new HashMap<>();
@@ -780,11 +780,13 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         return parentAlert.getSafeInsetTop() + dp(8) + Math.max(0, dp(22) - margin - dp(12));
     }
 
-    boolean isHeightLocked() {
+    @Override
+    public boolean isHeightLocked() {
         return heightLocked;
     }
 
-    boolean hasManualHeight() {
+    @Override
+    public boolean hasManualHeight() {
         return lockedItemTop >= 0 && !searching;
     }
 
@@ -792,7 +794,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         return headerSearchItem;
     }
 
-    void toggleHeightMode() {
+    @Override
+    public void toggleHeightMode() {
         if (searching) return;
         if (heightLocked) {
             heightLocked = false;
@@ -804,7 +807,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         parentAlert.getSheetContainer().invalidate();
     }
 
-    void beginHeaderResize(float top) {
+    @Override
+    public void beginHeaderResize(float top) {
         listView.stopScroll();
         automaticRestorePending = false;
         if (lockedItemTop < 0) {
@@ -814,7 +818,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         resizeHeader(top);
     }
 
-    void resizeHeader(float top) {
+    @Override
+    public void resizeHeader(float top) {
         final AttachSheetMetrics m = parentAlert.getSheetMetrics();
         final int edge = Math.round(Math.max(m.insetTop,
                 Math.min(top, Math.max(m.insetTop, m.containerHeight - dp(8)))));
@@ -825,7 +830,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         parentAlert.updateLayout(this, false, 0);
     }
 
-    void finishHeaderResize() {
+    @Override
+    public void finishHeaderResize() {
         if (!heightLocked) restoreAutomaticHeight();
     }
 
