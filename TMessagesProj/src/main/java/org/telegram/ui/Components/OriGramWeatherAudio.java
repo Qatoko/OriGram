@@ -165,7 +165,7 @@ public final class OriGramWeatherAudio {
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getVolume() {
-        if (volume < 0) volume = Math.max(0, Math.min(100, prefs().getInt("volume", 40)));
+        if (volume < 0) volume = Math.max(0, Math.min(100, prefs().getInt("volume", 50)));
         return volume;
     }
     public static void setVolume(int value) {

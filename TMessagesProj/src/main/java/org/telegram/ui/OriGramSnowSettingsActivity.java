@@ -1140,8 +1140,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                         dropdown.setAccentForActiveAction(true);
                     } else if ("storm_frequency".equals(key)) {
                         dropdown.setChoiceAccents(.08f, .35f, .68f, 1f);
-                    } else if ("snow_frame_rate".equals(key)) {
-                        dropdown.setChoiceAccents(.08f, .55f, 1f);
                     }
                 }
                 return;
@@ -1252,8 +1250,21 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private void buildCommonPanel(Context context, LinearLayout panel) {
         section(context, panel, "performance");
-        addSelector(context, panel, "snow_frame_rate", new String[]{"30 FPS", "60 FPS", text("snow_display_rate")},
-                OriGramSnowEngine::getFrameRateMode, OriGramSnowEngine::setFrameRateMode);
+        final int[] frameModes = OriGramSnowEngine.getAvailableFrameRateModes(context);
+        String[] frameLabels = new String[frameModes.length];
+        float[] frameAccents = new float[frameModes.length];
+        for (int i = 0; i < frameModes.length; i++) {
+            int mode = frameModes[i];
+            frameLabels[i] = mode == 2 ? text("snow_display_rate")
+                    : (mode == 0 ? 30 : mode == 1 ? 60 : mode) + " FPS";
+            frameAccents[i] = .08f + .92f * i / Math.max(1, frameModes.length - 1);
+        }
+        OriGramDropdown frameRate = addSelector(context, panel, "snow_frame_rate", frameLabels, () -> {
+            int selected = OriGramSnowEngine.getFrameRateMode();
+            for (int i = 0; i < frameModes.length; i++) if (frameModes[i] == selected) return i;
+            return frameModes.length - 1;
+        }, i -> OriGramSnowEngine.setFrameRateMode(frameModes[i]));
+        frameRate.setChoiceAccents(frameAccents);
         section(context, panel, "sounds");
         addWeatherVolume(context, panel);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
@@ -1699,7 +1710,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramSnowEngine.setOverMedia(effects[kind],false); return;
             }
         }
-        if ("weather_audio_volume".equals(key)) { OriGramWeatherAudio.setVolume(40); return; }
+        if ("weather_audio_volume".equals(key)) { OriGramWeatherAudio.setVolume(50); return; }
         if (key.startsWith("weather_audio_") || key.startsWith("weather_haptic_")) {
             OriGramWeatherAudio.setOption(key, OriGramWeatherAudio.defaultOption(key)); return;
         }
@@ -1779,12 +1790,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("garland_palette".equals(key)) OriGramSnowEngine.setGarlandPalette(0);
                 if("pine_enabled".equals(key)) OriGramSnowEngine.setPineEnabled(false);
                 if("pine_palette".equals(key)) OriGramSnowEngine.setPinePalette(0);
-                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.DECOR_ALL);
+                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.FESTIVE_ALL);
                 if("garland_density".equals(key)) OriGramSnowEngine.setGarlandDensity(100);
                 if("pine_density".equals(key)) OriGramSnowEngine.setPineDensity(130);
                 if("pine_wrap".equals(key)) OriGramSnowEngine.setPineWrap(0);
                 if("garland_wrap".equals(key)) OriGramSnowEngine.setGarlandWrap(0);
-                if("garland_placement".equals(key)) OriGramSnowEngine.setGarlandPlacement(OriGramSnowEngine.DECOR_ALL);
+                if("garland_placement".equals(key)) OriGramSnowEngine.setGarlandPlacement(OriGramSnowEngine.FESTIVE_ALL);
                 break;
         }
     }

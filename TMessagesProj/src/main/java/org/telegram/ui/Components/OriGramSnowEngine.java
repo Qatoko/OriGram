@@ -39,7 +39,7 @@ public final class OriGramSnowEngine {
     private static boolean tiltEnabled = true;
     private static float tiltX, tiltY = 1f;
     private static int gestureStrength = 200, fallSpeed = 200;
-    private static int frameRateMode = 1; // 0: 30, 1: 60, 2: display
+    private static int frameRateMode = 1; // legacy IDs 0: 30, 1: 60, 2: display; new fixed modes use their FPS
     private static final OriGramSnowEngine GLOBAL_FALL = new OriGramSnowEngine();
     private static final java.util.WeakHashMap<View, OriGramSnowEngine> surfaces = new java.util.WeakHashMap<>();
     private static WeakReference<View> cameraOwner;
@@ -179,7 +179,8 @@ public final class OriGramSnowEngine {
         final long now = SystemClock.uptimeMillis();
         if (!settingsPreviewActive()) OriGramWeatherMediaFilter.update(now);
         OriGramWeatherAudio.warmActiveEffects(now);
-        final long interval = frameRateMode == 0 ? 33333333L : frameRateMode == 1 ? 16666667L : 0L;
+        final int fps = frameRateFps(frameRateMode);
+        final long interval = fps == 0 ? 0L : Math.round(1000000000.0 / fps);
         final boolean due = interval == 0 || nextFallFrameNanos == 0
                 || frameTimeNanos + 1000000L >= nextFallFrameNanos;
         final boolean capChanged = due && advanceCapCover(now);
@@ -609,7 +610,7 @@ public final class OriGramSnowEngine {
         options[3] = options[4] = messageCaps;
         gestureStrength = Math.max(0, Math.min(500, p.getInt("gesture_strength", 200)));
         fallSpeed = Math.max(25, Math.min(1000, p.getInt("fall_speed", 200)));
-        frameRateMode = Math.max(0, Math.min(2, p.getInt("frame_rate_mode", 1)));
+        frameRateMode = normalizeFrameRateMode(p.getInt("frame_rate_mode", 1), getMaxDisplayRefreshRate(ApplicationLoader.applicationContext));
         loaded = true;
     }
 
@@ -653,7 +654,8 @@ public final class OriGramSnowEngine {
     }
 
     private static int readDecorTargets(SharedPreferences p, String key) {
-        if (p.contains(key + "_targets")) return normalizeFestiveTargets(p.getInt(key + "_targets", DECOR_ALL));
+        if (p.contains(key + "_targets")) return normalizeFestiveTargets(p.getInt(key + "_targets", FESTIVE_ALL));
+        if (!p.contains(key + "_placement")) return FESTIVE_ALL;
         int previous = p.getInt(key + "_placement", 0);
         return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_AVATARS | DECOR_ROUND : DECOR_ALL;
     }
@@ -1276,10 +1278,71 @@ public final class OriGramSnowEngine {
         invalidateWatchers();
     }
 
+    /** Display capabilities, not the current adaptive refresh rate. Never request a display mode. */
+    public static int getMaxDisplayRefreshRate(android.content.Context context) {
+        try {
+            android.hardware.display.DisplayManager manager = (android.hardware.display.DisplayManager)
+                    context.getSystemService(android.content.Context.DISPLAY_SERVICE);
+            android.view.Display display = null;
+            if (android.os.Build.VERSION.SDK_INT >= 30 && context instanceof android.app.Activity) {
+                display = context.getDisplay();
+            }
+            if (display == null && manager != null) display = manager.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            if (display == null) return 60;
+            float max = display.getRefreshRate();
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                    max = Math.max(max, mode.getRefreshRate());
+                }
+            }
+            if (max > 0f && !Float.isInfinite(max)) return Math.max(1, Math.round(max));
+        } catch (RuntimeException ignored) {}
+        return 60;
+    }
+
+    private static int frameRateFps(int mode) {
+        return mode == 0 ? 30 : mode == 1 ? 60 : mode == 2 ? 0 : mode;
+    }
+
+    private static int fixedFrameRateMode(int fps) {
+        return fps == 30 ? 0 : fps == 60 ? 1 : fps;
+    }
+
+    public static int[] getAvailableFrameRateModes(android.content.Context context) {
+        return availableFrameRateModes(getMaxDisplayRefreshRate(context));
+    }
+
+    private static int[] availableFrameRateModes(int max) {
+        java.util.ArrayList<Integer> modes = new java.util.ArrayList<>();
+        for (int fps : new int[]{30, 45, 60, 90, 120}) {
+            if (fps <= max) modes.add(fixedFrameRateMode(fps));
+        }
+        // Keep the actual upper limit available on unusual 50/75/100 Hz panels too.
+        if (max <= 120 && max >= 30 && !modes.contains(fixedFrameRateMode(max))) {
+            modes.add(fixedFrameRateMode(max));
+        }
+        if (modes.isEmpty()) modes.add(0);
+        if (max > 120) modes.add(2);
+        int[] result = new int[modes.size()];
+        for (int i = 0; i < result.length; i++) result[i] = modes.get(i);
+        return result;
+    }
+
+    private static int normalizeFrameRateMode(int mode, int max) {
+        int[] modes = availableFrameRateModes(max);
+        int best = modes[0];
+        int target = mode == 2 ? max : frameRateFps(mode);
+        for (int candidate : modes) {
+            if (candidate == mode) return mode;
+            if (candidate != 2 && frameRateFps(candidate) <= target) best = candidate;
+        }
+        return best;
+    }
+
     public static int getFrameRateMode() { load(); return frameRateMode; }
     public static void setFrameRateMode(int value) {
         load();
-        value = Math.max(0, Math.min(2, value));
+        value = normalizeFrameRateMode(value, getMaxDisplayRefreshRate(ApplicationLoader.applicationContext));
         if (frameRateMode == value) return;
         frameRateMode = value;
         nextFallFrameNanos = 0;
@@ -1371,10 +1434,35 @@ public final class OriGramSnowEngine {
         float rm = round ? width * .18f : Math.max(dp(2), rr + dp(.75f));
         // The renderer already insets its endpoints; only add the excess corner inset.
         float inset = Math.min(dp(12), width * .2f);
-        left += Math.max(0f, lm - inset);
-        right -= Math.max(0f, rm - inset);
-        drawGarland(canvas, host, left, top, right, alpha, 0f, false, frozen, frozen,
-                contour, 0f, 0f, null, lights, pine, true);
+        if (pine) {
+            drawGarland(canvas, host, left + Math.max(0f, lm - inset), top,
+                    right - Math.max(0f, rm - inset), alpha, 0f, false, frozen, frozen,
+                    contour, 0f, 0f, null, false, true, true);
+        }
+        if (lights) {
+            // Content lights stay on the upper edge only. Do not follow the side/tail
+            // of a bubble or use the capsule perimeter setting.
+            float lightLeft = left, lightRight = right;
+            GarlandContour lightContour = null;
+            if (round) {
+                float halfSpan = (float) Math.sqrt(Math.max(0f, 2f * radius * dp(3) - dp(3) * dp(3)));
+                lightLeft = origin + radius - halfSpan;
+                lightRight = origin + radius + halfSpan;
+                lightContour = x -> {
+                    float dx = x - origin - radius;
+                    return radius - (float) Math.sqrt(Math.max(0f, radius * radius - dx * dx));
+                };
+            } else {
+                lightLeft += Math.max(0f, lm + dp(3) - inset);
+                lightRight -= Math.max(0f, rm + dp(3) - inset);
+            }
+            if (lightRight - lightLeft < dp(12)) {
+                lightLeft = origin + width * .25f;
+                lightRight = origin + width * .75f;
+            }
+            drawGarland(canvas, host, lightLeft, top, lightRight, alpha, 0f, false, frozen, frozen,
+                    lightContour, 0f, 0f, null, true, false, true);
+        }
     }
 
     public static boolean postsEnabled() { return getOption(3); }
