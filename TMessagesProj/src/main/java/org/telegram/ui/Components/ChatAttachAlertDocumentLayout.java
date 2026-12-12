@@ -1301,6 +1301,17 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
+        if (usesOriGramDocumentSheet() && parentAlert.isReturningToSharedAttachment(this)) {
+            returnStopsAtFullscreen = false;
+            selectedFiles.clear();
+            selectedMessages.clear();
+            selectedFilesOrder.clear();
+            listAdapter.notifyDataSetChanged();
+            updateSearchButton();
+            updateEmptyView();
+            requestLayout();
+            return;
+        }
         lockedItemTop = resizeAnchorPadding = -1;
         heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
         openingHeightPending = usesOriGramDocumentSheet();
