@@ -8360,8 +8360,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else if (layout instanceof ChatAttachAlertContactsLayout) {
                 // Contacts have a real header-sized spacer. Do not count the old
                 // Telegram half-band again on top of the shared header.
-                m.restTop[i] = Math.max(m.insetTop, Math.min(
-                        getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight),
+                final boolean manualContacts = ((ChatAttachAlertContactsLayout) layout).hasManualHeight();
+                final float maximumTop = manualContacts
+                        ? Math.max(m.insetTop, m.containerHeight - dp(8))
+                        : getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
+                m.restTop[i] = Math.max(m.insetTop, Math.min(maximumTop,
                         m.insetTop + m.itemTop[i] - dp(11)));
             }
         }
@@ -8803,7 +8806,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setTitleColor(textColor);
         simpleActionBar.setItemsColor(textColor, false);
         simpleActionBar.setItemsBackgroundColor(getThemedColor(forceDarkTheme ? Theme.key_voipgroup_actionBarItemsSelector : Theme.key_dialogButtonSelector), false);
-        simpleActionBar.setOpaqueButtonColor(getThemedColor(Theme.key_dialogBackground));
         if (oriGramGalleryHeaderCount != null) oriGramGalleryHeaderCount.setTextColor(textColor);
         simpleActionBar.updateColors();
     }
@@ -8917,8 +8919,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean gallery = isFullscreenGalleryOwner() && !oriGramChatKeyboardMode;
         final boolean location = isOriGramChatAttachment() && currentAttachLayout == locationLayout
                 && locationLayout != null && nextAttachLayout == null && !oriGramChatKeyboardMode;
-        final boolean beyondMinimum = (gallery || location) && isAttachmentPastCollapseThreshold(m, location);
         final boolean contacts = currentAttachLayout instanceof ChatAttachAlertContactsLayout && nextAttachLayout == null && !oriGramChatKeyboardMode;
+        final boolean beyondMinimum = (gallery || location || contacts) && isAttachmentPastCollapseThreshold(m, location);
         final boolean locked = (gallery && manualMediaTop >= 0f && !galleryListControlsHeight
                 || contacts && ((ChatAttachAlertContactsLayout) currentAttachLayout).isHeightLocked())
                 && m.sheetTop > m.insetTop + dp(1);
@@ -8934,7 +8936,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramHandleAccentStarted = now;
         }
         final int color = ColorUtils.blendARGB(getThemedColor(Theme.key_sheet_scrollUp),
-                getThemedColor(Theme.key_chat_attachCheckBoxBackground), gallery || location ? accent : 0f);
+                getThemedColor(Theme.key_chat_attachCheckBoxBackground), gallery || location || contacts ? accent : 0f);
         if (accentT < 1f || accentTarget != accent) containerView.postInvalidateOnAnimation();
         final float t = Math.min(1f, (now - oriGramHandleWaveStarted) / 180f);
         final float wave = AndroidUtilities.lerp(oriGramHandleWaveFrom, oriGramHandleWaveTo,
@@ -9164,6 +9166,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean isManualChatAttachment() {
         return isOriGramChatAttachment() && nextAttachLayout == null && currentAttachLayout != null
                 && (currentAttachLayout == locationLayout ? manualLocationTop >= 0f
+                        : currentAttachLayout instanceof ChatAttachAlertContactsLayout
+                        ? ((ChatAttachAlertContactsLayout) currentAttachLayout).hasManualHeight()
                         : usesUnifiedMediaSheet(currentAttachLayout) && manualMediaTop >= 0f);
     }
 
@@ -9194,9 +9198,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean isOriGramCompactAttachment(AttachSheetMetrics m) {
-        if (!isOriGramChatAttachment() || nextAttachLayout != null
-                || !(usesUnifiedMediaSheet(currentAttachLayout) || currentAttachLayout == locationLayout)
-                || (currentAttachLayout == locationLayout ? manualLocationTop < 0 : manualMediaTop < 0)) return false;
+        if (!isManualChatAttachment()) return false;
         // The bottom controls no longer reserve a minimum height. They pass
         // under the header and are clipped when their area overlaps it.
         final float headerBottom = m.headerRowTop + m.headerRowHeight;
@@ -9381,8 +9383,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
         if (isOriGramChatAttachment()) {
             float maximumTop = getOriGramHeaderDockTop(m);
-            if (location || currentAttachLayout == photoLayout) {
-                // Both pickers keep usable content at their compact stop and
+            if (location || currentAttachLayout == photoLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout) {
+                // All three pickers keep usable content at their compact stop and
                 // extend to the bottom of the window, independently of the composer.
                 maximumTop = getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
             }
@@ -9787,12 +9789,57 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return onAttachmentHeaderGesture(event, cancelGrid, true);
     }
 
+    private void finishContactsHeaderResize(ChatAttachAlertContactsLayout contacts, boolean released) {
+        computeSheetMetrics();
+        final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+        final float from = sheetMetrics.sheetTop;
+        if (released && isAttachmentPastCollapseThreshold(sheetMetrics, false)) {
+            closingBelowAttachmentMinimum = true;
+            dismiss();
+            if (isDismissed()) return;
+            closingBelowAttachmentMinimum = false;
+        }
+        if (from <= minimumTop + .5f) {
+            contacts.finishHeaderResize();
+            return;
+        }
+        // A small excursion past the minimum is elastic, just like the other
+        // attachment pickers. Keep the current mode until the return settles.
+        stopMediaHeaderFling();
+        final ValueAnimator animator = ValueAnimator.ofFloat(from, minimumTop);
+        mediaHeaderFling = animator;
+        animator.setDuration(180);
+        animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        animator.addUpdateListener(animation -> {
+            if (mediaHeaderFling != animator || currentAttachLayout != contacts || nextAttachLayout != null) return;
+            contacts.resizeHeader((Float) animation.getAnimatedValue());
+            computeSheetMetrics();
+            containerView.invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (mediaHeaderFling != animator) return;
+                mediaHeaderFling = null;
+                if (currentAttachLayout == contacts && nextAttachLayout == null && !isDismissed()) {
+                    contacts.resizeHeader(minimumTop);
+                    contacts.finishHeaderResize();
+                    computeSheetMetrics();
+                    containerView.invalidate();
+                }
+            }
+        });
+        animator.start();
+    }
+
     /** Buttons keep taps; only a vertical drag past touch slop takes over the whole header. */
     private boolean onContactsHeaderGesture(MotionEvent event, java.util.function.Consumer<MotionEvent> cancelChild) {
         final ChatAttachAlertContactsLayout contacts = (ChatAttachAlertContactsLayout) currentAttachLayout;
         if (nextAttachLayout != null || simpleActionBar == null || simpleActionBar.isSearchFieldVisible()
                 || oriGramChatKeyboardMode || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
-            if (attachmentHeaderDragging) contacts.finishHeaderResize();
+            if (attachmentHeaderDragging) {
+                contacts.resizeHeader(clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
+                contacts.finishHeaderResize();
+            }
             releaseMediaHeaderDrag();
             oriGramLastHeaderTap = 0L;
             return false;
@@ -9825,6 +9872,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     cancelChild.accept(cancel);
                     cancel.recycle();
+                    stopMediaHeaderFling();
                     finishOpenAnimationNow();
                     contacts.beginHeaderResize(sheetMetrics.sheetTop);
                 }
@@ -9835,8 +9883,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return true;
             case MotionEvent.ACTION_UP:
                 if (attachmentHeaderDragging) {
-                    contacts.finishHeaderResize();
                     releaseMediaHeaderDrag();
+                    finishContactsHeaderResize(contacts, true);
                     return true;
                 }
                 boolean tap = oriGramEmptyHeaderTap && isEmptyGalleryHeader(event.getX(), event.getY())
@@ -9864,9 +9912,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return false;
             case MotionEvent.ACTION_CANCEL:
                 final boolean wasDragging = attachmentHeaderDragging;
-                if (wasDragging) contacts.finishHeaderResize();
                 oriGramLastHeaderTap = 0L;
                 releaseMediaHeaderDrag();
+                if (wasDragging) finishContactsHeaderResize(contacts, false);
                 return wasDragging;
             default:
                 return false;
@@ -10261,13 +10309,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final HeaderSpec spec = owner.getHeaderSpec();
         final boolean locationCapsules = owner instanceof ChatAttachAlertLocationLayout;
         simpleActionBar.setFlatSheetHeader(locationCapsules || owner instanceof ChatAttachAlertContactsLayout || usesUnifiedMediaSheet(owner));
-        // A map can be bright or busy at any height. Its title and controls
-        // need their own readable themed surfaces even before fullscreen.
+        // A map shares the same flat-to-glass header morph as the gallery.
+        // The title needs a capsule even without a clickable title menu.
         simpleActionBar.setPersistentTitleBackground(locationCapsules || owner instanceof ChatAttachAlertContactsLayout);
-        simpleActionBar.setOpaqueButtonBackgrounds(locationCapsules);
-        if (locationCapsules) {
-            simpleActionBar.setOpaqueButtonColor(getThemedColor(Theme.key_dialogBackground));
-        }
+        simpleActionBar.setOpaqueButtonBackgrounds(false);
         // the gallery and its preview share the list's place and both have a band: it stays, only its title changes
         final boolean ownerChanged = owner != appliedSpecOwner && !(appliedSpecOwner != null && sharesListPosition(owner, appliedSpecOwner));
         if (header.getAlpha() == 0 && halfShown > 0 && (spec.halfTitle == null || ownerChanged || !owner.usesSimpleHeader())) {
@@ -10400,7 +10445,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : appliedSpecOwner instanceof ChatAttachAlertContactsLayout ? m.pin : 0f;
-        simpleActionBar.setFlatSheetGlassProgress(appliedSpecOwner instanceof ChatAttachAlertLocationLayout ? 1f : full);
+        final float glass = appliedSpecOwner instanceof ChatAttachAlertLocationLayout
+                ? smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP))
+                : full;
+        simpleActionBar.setFlatSheetGlassProgress(glass);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
         if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
             syncGalleryPin(full);

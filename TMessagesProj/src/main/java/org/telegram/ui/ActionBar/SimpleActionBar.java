@@ -666,7 +666,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 titlePillRect.right = right / weight;
                 glassTitle.setBounds((int) titlePillRect.left - p, (int) titlePillRect.top - p, (int) titlePillRect.right + p, (int) titlePillRect.bottom + p);
                 glassTitle.setAlpha(getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)));
-                if (persistentTitleBackground) {
+                if (persistentTitleBackground && (!flatSheetHeader || opaqueButtonBackgrounds)) {
                     drawOpaqueButton(canvas, titlePillRect, getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)) / 255f, titleSnowCap, isTitleInOverlay());
                 } else {
                     glassTitle.draw(canvas);

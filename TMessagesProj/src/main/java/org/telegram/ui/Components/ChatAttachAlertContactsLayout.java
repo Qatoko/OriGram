@@ -743,6 +743,10 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         return heightLocked;
     }
 
+    boolean hasManualHeight() {
+        return lockedItemTop >= 0 && !searching;
+    }
+
     ActionBarMenuItem getHeaderSearchItem() {
         return headerSearchItem;
     }
@@ -772,7 +776,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     void resizeHeader(float top) {
         final AttachSheetMetrics m = parentAlert.getSheetMetrics();
         final int edge = Math.round(Math.max(m.insetTop,
-                Math.min(top, parentAlert.getContactsMinimumTop(m.containerHeight))));
+                Math.min(top, Math.max(m.insetTop, m.containerHeight - dp(8)))));
         final int itemTop = edge - m.insetTop + dp(22);
         if (lockedItemTop == itemTop) return;
         lockedItemTop = itemTop;
