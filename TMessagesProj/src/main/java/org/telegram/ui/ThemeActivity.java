@@ -1066,72 +1066,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
-        /** Shared downward dismissal gesture for the handle and the tab row. */
-        private final class PanelHeightDrag {
-            private float lastY;
-            private int dragHeight;
-            private VelocityTracker velocity;
-
-            void begin(MotionEvent event) {
-                panel.animate().cancel();
-                panel.setTranslationY(0f);
-                panel.setAlpha(1f);
-                lastY = event.getRawY();
-                dragHeight = 0;
-                release();
-                velocity = VelocityTracker.obtain();
-                track(event);
-            }
-
-            private void track(MotionEvent event) {
-                if (velocity == null) return;
-                MotionEvent raw = MotionEvent.obtain(event);
-                raw.offsetLocation(event.getRawX() - event.getX(), event.getRawY() - event.getY());
-                velocity.addMovement(raw);
-                raw.recycle();
-            }
-
-            void move(MotionEvent event) {
-                track(event);
-                dragHeight = Math.max(0, dragHeight + Math.round(event.getRawY() - lastY));
-                lastY = event.getRawY();
-                panel.setTranslationY(dragHeight);
-            }
-
-            void finish(MotionEvent event) {
-                move(event);
-                float vx = 0f, vy = 0f;
-                if (velocity != null) {
-                    velocity.computeCurrentVelocity(1000);
-                    vx = velocity.getXVelocity();
-                    vy = velocity.getYVelocity();
-                }
-                boolean dismiss = OriGramSheetMotion.shouldDismiss(panel.getTranslationY(), vx, vy,
-                        OriGramSheetMotion.dismissThreshold(panel.getHeight()));
-                release();
-                if (dismiss) {
-                    closeChatAppearance(true);
-                } else {
-                    panel.animate().translationY(0f)
-                            .setDuration(OriGramSheetMotion.settleDuration(panel.getTranslationY(), vy))
-                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-                }
-            }
-
-            void release() {
-                if (velocity != null) {
-                    velocity.recycle();
-                    velocity = null;
-                }
-            }
-
-            void cancel() {
-                release();
-                if (!closing) panel.animate().translationY(0f).setDuration(180)
-                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-            }
-        }
-
         ChatAppearanceEditor(Context context) {
             super(context);
             setOrientation(VERTICAL);
@@ -1165,98 +1099,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 8, 12, 8));
 
-            panel = new LinearLayout(context) {
-                private final int slop = ViewConfiguration.get(context).getScaledTouchSlop();
-                private float startX, startY, startOffset;
-                private boolean candidate, dragging;
-                private View scrollTarget;
-                private VelocityTracker tracker;
-
-                private void track(MotionEvent event) {
-                    if (tracker == null) return;
-                    MotionEvent raw = MotionEvent.obtain(event);
-                    raw.offsetLocation(event.getRawX() - event.getX(), event.getRawY() - event.getY());
-                    tracker.addMovement(raw);
-                    raw.recycle();
-                }
-
-                private void clearGesture() {
-                    candidate = dragging = false;
-                    scrollTarget = null;
-                    if (tracker != null) {
-                        tracker.recycle();
-                        tracker = null;
-                    }
-                }
-
-                private void settle(float velocity) {
-                    animate().translationY(0f)
-                            .setDuration(OriGramSheetMotion.settleDuration(getTranslationY(), velocity))
-                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-                }
-
-                @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                    int action = event.getActionMasked();
-                    if (closing) {
-                        clearGesture();
-                        return true;
-                    }
-                    if (action == MotionEvent.ACTION_DOWN) {
-                        clearGesture();
-                        startX = event.getRawX();
-                        startY = event.getRawY();
-                        // The header and tab strip retain their existing height and tab gestures.
-                        scrollTarget = OriGramSheetMotion.scrollTargetAt(editorContent, startX, startY);
-                        candidate = scrollTarget != null && pendingTab < 0;
-                    } else if (candidate && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
-                        float dx = event.getRawX() - startX;
-                        float dy = event.getRawY() - startY;
-                        int decision = OriGramSheetMotion.bodyDragDecision(scrollTarget, dx, dy, slop);
-                        if (decision == OriGramSheetMotion.BODY_CONTENT) {
-                            candidate = false;
-                        } else if (decision == OriGramSheetMotion.BODY_REBASE) {
-                            startX = event.getRawX();
-                            startY = event.getRawY();
-                        } else if (decision == OriGramSheetMotion.BODY_SHEET) {
-                            MotionEvent cancel = MotionEvent.obtain(event);
-                            cancel.setAction(MotionEvent.ACTION_CANCEL);
-                            super.dispatchTouchEvent(cancel);
-                            cancel.recycle();
-                            animate().cancel();
-                            startOffset = Math.max(0f, getTranslationY());
-                            candidate = false;
-                            dragging = true;
-                            tracker = VelocityTracker.obtain();
-                        }
-                    }
-                    if (dragging) {
-                        track(event);
-                        if (action == MotionEvent.ACTION_MOVE) {
-                            setTranslationY(Math.max(0f, startOffset + event.getRawY() - startY));
-                        } else if (action == MotionEvent.ACTION_UP) {
-                            tracker.computeCurrentVelocity(1000);
-                            float vx = tracker.getXVelocity(), vy = tracker.getYVelocity();
-                            boolean dismiss = OriGramSheetMotion.shouldDismiss(getTranslationY(), vx, vy,
-                                    OriGramSheetMotion.dismissThreshold(getHeight()));
-                            clearGesture();
-                            if (dismiss) closeChatAppearance(true);
-                            else settle(vy);
-                        } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
-                            clearGesture();
-                            settle(0f);
-                        }
-                        return true;
-                    }
-                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
-                            || action == MotionEvent.ACTION_POINTER_DOWN) clearGesture();
-                    return super.dispatchTouchEvent(event);
-                }
-
-                @Override protected void onDetachedFromWindow() {
-                    clearGesture();
-                    super.onDetachedFromWindow();
-                }
-            };
+            panel = new OriGramPreviewEditor.Panel(context, () -> closeChatAppearance(true),
+                    () -> closing);
             panel.setOrientation(VERTICAL);
             panel.setClickable(true);
             float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
@@ -1273,34 +1117,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             };
             handle.setContentDescription(getString(R.string.Close));
-            handle.setOnTouchListener(new View.OnTouchListener() {
-                final PanelHeightDrag drag = new PanelHeightDrag();
-
-                @Override public boolean onTouch(View v, MotionEvent event) {
-                    if (closing) {
-                        drag.release();
-                        return true;
-                    }
-                    switch (event.getActionMasked()) {
-                        case MotionEvent.ACTION_DOWN:
-                            drag.begin(event);
-                            v.getParent().requestDisallowInterceptTouchEvent(true);
-                            break;
-                        case MotionEvent.ACTION_MOVE:
-                            drag.move(event);
-                            break;
-                        case MotionEvent.ACTION_UP:
-                            drag.finish(event);
-                            v.getParent().requestDisallowInterceptTouchEvent(false);
-                            break;
-                        case MotionEvent.ACTION_CANCEL:
-                            drag.cancel();
-                            v.getParent().requestDisallowInterceptTouchEvent(false);
-                            break;
-                    }
-                    return true;
-                }
-            });
+            handle.setClickable(true);
+            handle.setOnClickListener(v -> {});
             handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             handle.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override
@@ -1345,82 +1163,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panel.addView(panelHeader, LayoutHelper.createLinear(-1, 48, 12, 0, 12, 0));
 
             tabs = new OriGramPreviewEditor.TabStrip(context,
-                    () -> Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider())) {
-                final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-                final PanelHeightDrag heightDrag = new PanelHeightDrag();
-                float downX, downY;
-                // 0: tap candidate; 1: horizontal tab selection; 2: vertical dismiss.
-                int gesture;
-
-                private int target(float x) {
-                    for (int i = 0; i < getChildCount(); i++) {
-                        if (x < getChildAt(i).getRight()) return i;
-                    }
-                    return Math.max(0, getChildCount() - 1);
-                }
-
-                @Override public boolean onInterceptTouchEvent(MotionEvent event) {
-                    switch (event.getActionMasked()) {
-                        case MotionEvent.ACTION_DOWN:
-                            downX = event.getRawX();
-                            downY = event.getRawY();
-                            gesture = 0;
-                            setPreviewTab(-1);
-                            heightDrag.begin(event);
-                            break;
-                        case MotionEvent.ACTION_MOVE:
-                            float dx = event.getRawX() - downX;
-                            float dy = event.getRawY() - downY;
-                            if (Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop) {
-                                gesture = Math.abs(dx) > Math.abs(dy) ? 1 : 2;
-                                getParent().requestDisallowInterceptTouchEvent(true);
-                                if (gesture == 1) {
-                                    heightDrag.release();
-                                    setPreviewTab(target(event.getX()));
-                                } else {
-                                    heightDrag.move(event);
-                                }
-                                return true;
-                            }
-                            break;
-                        case MotionEvent.ACTION_UP:
-                        case MotionEvent.ACTION_CANCEL:
-                            heightDrag.cancel();
-                            setPreviewTab(-1);
-                            gesture = 0;
-                            break;
-                    }
-                    return super.onInterceptTouchEvent(event);
-                }
-
-                @Override public boolean onTouchEvent(MotionEvent event) {
-                    if (gesture == 0) return super.onTouchEvent(event);
-                    switch (event.getActionMasked()) {
-                        case MotionEvent.ACTION_MOVE:
-                            if (gesture == 1) setPreviewTab(target(event.getX()));
-                            else heightDrag.move(event);
-                            break;
-                        case MotionEvent.ACTION_UP:
-                            if (gesture == 1) {
-                                final int index = target(event.getX());
-                                selectEditorTab(index);
-                            } else {
-                                heightDrag.finish(event);
-                            }
-                            gesture = 0;
-                            getParent().requestDisallowInterceptTouchEvent(false);
-                            break;
-                        case MotionEvent.ACTION_CANCEL:
-                            heightDrag.cancel();
-                            gesture = 0;
-                            setPreviewTab(-1);
-                            getParent().requestDisallowInterceptTouchEvent(false);
-                            break;
-                    }
-                    return true;
-                }
-
-            };
+                    () -> Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+            tabs.setTabGestures(this::setPreviewTab, this::selectEditorTab);
             tabs.setOrientation(HORIZONTAL);
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);

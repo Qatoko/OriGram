@@ -70,6 +70,73 @@ public final class OriGramPreviewEditor {
         private ValueAnimator animator;
         private float position, opacity;
         private int target = -2;
+        private java.util.function.IntConsumer preview, commit;
+        private float downX, downY;
+        private boolean selecting, vertical;
+
+        public void setTabGestures(java.util.function.IntConsumer preview, java.util.function.IntConsumer commit) {
+            this.preview = preview;
+            this.commit = commit;
+        }
+
+        private int indexAt(float x) {
+            for (int i = 0; i < getChildCount() - 1; i++) {
+                if (x < (getChildAt(i).getRight() + getChildAt(i + 1).getLeft()) * .5f) return i;
+            }
+            return getChildCount() - 1;
+        }
+
+        private boolean detectTabGesture(android.view.MotionEvent e) {
+            if (vertical) return false;
+            float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) <= android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) return false;
+            if (Math.abs(dx) <= Math.abs(dy)) { vertical = true; return false; }
+            selecting = true;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            preview.accept(indexAt(e.getX()));
+            return true;
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            if (preview == null || commit == null) return super.onInterceptTouchEvent(e);
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX(); downY = e.getRawY();
+                    selecting = vertical = false;
+                    preview.accept(-1);
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (detectTabGesture(e)) return true;
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    selecting = vertical = false;
+                    preview.accept(-1);
+                    break;
+            }
+            return super.onInterceptTouchEvent(e);
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (preview == null || commit == null) return super.onTouchEvent(e);
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (selecting || detectTabGesture(e)) preview.accept(indexAt(e.getX()));
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if (selecting) commit.accept(indexAt(e.getX()));
+                    preview.accept(-1);
+                    break;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                case android.view.MotionEvent.ACTION_POINTER_DOWN:
+                    preview.accept(-1);
+                    break;
+            }
+            selecting = vertical = false;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            return true;
+        }
         public TabStrip(android.content.Context context, java.util.function.IntSupplier tint) {
             super(context);
             this.tint = tint;
@@ -118,6 +185,112 @@ public final class OriGramPreviewEditor {
             if (animator != null) animator.cancel();
             if (target >= 0) position = target;
             opacity = target >= 0 ? 1f : 0f;
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** Fixed-height standalone preview sheet. Only drag down when the inner
+     * scrolling surface has reached its top. */
+    public static final class Panel extends android.widget.LinearLayout {
+        private final Runnable dismiss;
+        private final java.util.function.BooleanSupplier blocked;
+        private final int slop;
+        private boolean tracking, dragging;
+        private float x, y, lastY, offset;
+        private View scrollTarget;
+        private android.view.VelocityTracker velocity;
+
+        public Panel(android.content.Context context, Runnable dismiss, java.util.function.BooleanSupplier blocked) {
+            super(context);
+            this.dismiss = dismiss;
+            this.blocked = blocked;
+            slop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+            setOrientation(VERTICAL);
+            setClickable(true);
+        }
+
+        private void clearGesture() {
+            tracking = dragging = false;
+            scrollTarget = null;
+            if (velocity != null) { velocity.recycle(); velocity = null; }
+        }
+
+        private void track(android.view.MotionEvent event) {
+            if (velocity == null) return;
+            android.view.MotionEvent raw = android.view.MotionEvent.obtain(event);
+            raw.offsetLocation(event.getRawX() - event.getX(), event.getRawY() - event.getY());
+            velocity.addMovement(raw);
+            raw.recycle();
+        }
+
+        private void settle(float vy) {
+            animate().cancel();
+            animate().translationY(0f)
+                    .setDuration(OriGramSheetMotion.settleDuration(getTranslationY(), vy))
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            int type = event.getActionMasked();
+            if (blocked.getAsBoolean()) { clearGesture(); return true; }
+            float rawX = event.getRawX(), rawY = event.getRawY();
+            if (type == android.view.MotionEvent.ACTION_DOWN) {
+                clearGesture();
+                tracking = true;
+                x = rawX; y = lastY = rawY;
+                scrollTarget = OriGramSheetMotion.scrollTargetAt(this, x, y);
+                velocity = android.view.VelocityTracker.obtain();
+                track(event);
+                return super.dispatchTouchEvent(event);
+            }
+            if (!tracking) return super.dispatchTouchEvent(event);
+            track(event);
+            if (type == android.view.MotionEvent.ACTION_MOVE) {
+                if (!dragging) {
+                    int decision = OriGramSheetMotion.bodyDragDecision(scrollTarget, rawX - x, rawY - y, slop);
+                    if (decision == OriGramSheetMotion.BODY_REBASE) { x = rawX; y = rawY; }
+                    else if (decision == OriGramSheetMotion.BODY_CONTENT) {
+                        if (Math.abs(rawX - x) > slop && Math.abs(rawX - x) >= Math.abs(rawY - y)) {
+                            clearGesture();
+                            return super.dispatchTouchEvent(event);
+                        }
+                        x = rawX; y = rawY;
+                    } else if (decision == OriGramSheetMotion.BODY_SHEET) {
+                        dragging = true;
+                        animate().cancel();
+                        offset = Math.max(0f, getTranslationY());
+                        android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
+                        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        y = lastY;
+                    }
+                }
+                lastY = rawY;
+                if (dragging) {
+                    setTranslationY(Math.max(0f, offset + rawY - y));
+                    return true;
+                }
+            } else if (type == android.view.MotionEvent.ACTION_UP || type == android.view.MotionEvent.ACTION_CANCEL
+                    || type == android.view.MotionEvent.ACTION_POINTER_DOWN) {
+                boolean moved = dragging;
+                float vx = 0f, vy = 0f;
+                if (velocity != null && type == android.view.MotionEvent.ACTION_UP) {
+                    velocity.computeCurrentVelocity(1000);
+                    vx = velocity.getXVelocity(); vy = velocity.getYVelocity();
+                }
+                clearGesture();
+                if (moved && type == android.view.MotionEvent.ACTION_UP && OriGramSheetMotion.shouldDismiss(
+                        getTranslationY(), vx, vy, OriGramSheetMotion.dismissThreshold(getHeight()))) {
+                    dismiss.run();
+                } else if (moved || getTranslationY() > 0f) settle(vy);
+                if (moved) return true;
+            }
+            return super.dispatchTouchEvent(event);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            clearGesture();
             super.onDetachedFromWindow();
         }
     }

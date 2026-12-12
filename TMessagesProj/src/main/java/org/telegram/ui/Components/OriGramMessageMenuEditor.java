@@ -325,11 +325,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         loadActive();
 
         root = new LinearLayout(context) {
-            private final int slop = ViewConfiguration.get(context).getScaledTouchSlop();
-            private VelocityTracker velocity;
-            private View scrollTarget;
-            private boolean tracking, dragging;
-            private float downX, downY, lastY, initialOffset;
             private final Paint systemBarPaint = new Paint();
 
             @Override protected void dispatchDraw(Canvas canvas) {
@@ -351,93 +346,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 super.onMeasure(widthSpec, heightSpec);
             }
 
-            private void clearGesture() {
-                tracking = dragging = false;
-                scrollTarget = null;
-                if (velocity != null) {
-                    velocity.recycle();
-                    velocity = null;
-                }
-            }
-
-            @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                if (closingFromDrag) return true;
-                int action = event.getActionMasked();
-                float x = event.getRawX(), y = event.getRawY();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    clearGesture();
-                    int[] location = new int[2];
-                    panel.getLocationOnScreen(location);
-                    tracking = x >= location[0] && x < location[0] + panel.getWidth()
-                            && y >= location[1] && y < location[1] + panel.getHeight();
-                    if (tracking) {
-                        panel.animate().cancel();
-                        downX = x;
-                        downY = lastY = y;
-                        initialOffset = panel.getTranslationY();
-                        scrollTarget = OriGramSheetMotion.scrollTargetAt(panel, x, y);
-                        velocity = VelocityTracker.obtain();
-                        velocity.addMovement(event);
-                    }
-                    return super.dispatchTouchEvent(event);
-                }
-                if (!tracking) return super.dispatchTouchEvent(event);
-                if (velocity != null) velocity.addMovement(event);
-                if (action == MotionEvent.ACTION_POINTER_DOWN) {
-                    boolean wasDragging = dragging;
-                    settlePanel(0f, 0f, false);
-                    clearGesture();
-                    return wasDragging || super.dispatchTouchEvent(event);
-                }
-                if (action == MotionEvent.ACTION_MOVE) {
-                    if (!dragging) {
-                        int decision = OriGramSheetMotion.bodyDragDecision(scrollTarget, x - downX, y - downY, slop);
-                        if (decision == OriGramSheetMotion.BODY_REBASE) {
-                            // The list consumes this movement until it reaches its top edge.
-                            downX = x;
-                            downY = y;
-                        } else if (decision == OriGramSheetMotion.BODY_CONTENT) {
-                            // A later reversal can still start a downward sheet drag.
-                            downX = x;
-                            downY = y;
-                        } else if (decision == OriGramSheetMotion.BODY_SHEET) {
-                            dragging = true;
-                            initialOffset = panel.getTranslationY();
-                            MotionEvent cancel = MotionEvent.obtain(event);
-                            cancel.setAction(MotionEvent.ACTION_CANCEL);
-                            super.dispatchTouchEvent(cancel);
-                            cancel.recycle();
-                            downY = lastY;
-                        }
-                    }
-                    lastY = y;
-                    if (dragging) {
-                        panel.setTranslationY(Math.max(0, initialOffset + y - downY));
-                        return true;
-                    }
-                    return super.dispatchTouchEvent(event);
-                }
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    boolean wasDragging = dragging;
-                    if (wasDragging || panel.getTranslationY() > 0) {
-                        float vx = 0, vy = 0;
-                        if (velocity != null && action == MotionEvent.ACTION_UP) {
-                            velocity.computeCurrentVelocity(1000);
-                            vx = velocity.getXVelocity();
-                            vy = velocity.getYVelocity();
-                        }
-                        settlePanel(vx, vy, action == MotionEvent.ACTION_UP && wasDragging);
-                    }
-                    clearGesture();
-                    if (wasDragging) return true;
-                }
-                return super.dispatchTouchEvent(event);
-            }
-
-            @Override protected void onDetachedFromWindow() {
-                clearGesture();
-                super.onDetachedFromWindow();
-            }
         };
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(color(Theme.key_windowBackgroundGray));
@@ -613,7 +521,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         });
         drag.attachToRecyclerView(preview);
 
-        panel = new LinearLayout(context);
+        panel = new OriGramPreviewEditor.Panel(context, this::dismissPanelFromDrag, () -> closingFromDrag);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);
         panel.setPadding(dp(12), dp(4), dp(12), dp(8));
@@ -654,6 +562,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
                 () -> color(Theme.key_windowBackgroundGray));
         tabSurface = tabStrip;
+        tabStrip.setTabGestures(i -> tabStrip.select(i < 0 ? sectionTarget : i, true), this::selectSection);
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
         tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
@@ -695,17 +604,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
         setContentView(editorHost);
     }
 
-    private void settlePanel(float vx, float vy, boolean allowDismiss) {
-        float offset = panel.getTranslationY();
+    private void dismissPanelFromDrag() {
+        closingFromDrag = true;
         panel.animate().cancel();
-        boolean close = allowDismiss && OriGramSheetMotion.shouldDismiss(offset, vx, vy,
-                OriGramSheetMotion.dismissThreshold(panel.getHeight()));
-        float target = close ? panel.getHeight() : 0f;
-        closingFromDrag = close;
-        panel.animate().translationY(target)
-                .setDuration(OriGramSheetMotion.settleDuration(Math.abs(target - offset), vy))
-                .setInterpolator(CubicBezierInterpolator.DEFAULT)
-                .withEndAction(close ? () -> dismiss() : null).start();
+        panel.animate().translationY(panel.getHeight())
+                .setDuration(OriGramSheetMotion.settleDuration(panel.getHeight() - panel.getTranslationY(), 0f))
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                .withEndAction(this::dismiss).start();
     }
 
     @Override protected void onStop() {

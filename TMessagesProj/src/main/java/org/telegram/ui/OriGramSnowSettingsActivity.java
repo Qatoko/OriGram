@@ -446,86 +446,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
-                    () -> getThemedColor(Theme.key_windowBackgroundGray)) {
-                final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-                float downX, downY;
-                boolean selecting, vertical;
-                private int target(float x) {
-                    for (int i = 0; i < getChildCount(); i++) {
-                        View child = getChildAt(i);
-                        if (x < (i + 1 == getChildCount() ? getWidth()
-                                : (child.getRight() + getChildAt(i + 1).getLeft()) * .5f)) return i;
-                    }
-                    return getChildCount() - 1;
-                }
-
-                @Override public boolean onInterceptTouchEvent(MotionEvent event) {
-                    switch (event.getActionMasked()) {
-                        case MotionEvent.ACTION_DOWN:
-                            downX = event.getRawX();
-                            downY = event.getRawY();
-                            selecting = vertical = false;
-                            setPreviewTab(-1);
-                            break;
-                        case MotionEvent.ACTION_MOVE:
-                            if (vertical) break;
-                            float dx = event.getRawX() - downX;
-                            float dy = event.getRawY() - downY;
-                            if (Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop) {
-                                if (Math.abs(dx) > Math.abs(dy)) {
-                                    selecting = true;
-                                    getParent().requestDisallowInterceptTouchEvent(true);
-                                    setPreviewTab(target(event.getX()));
-                                    return true;
-                                }
-                                vertical = true;
-                            }
-                            break;
-                        case MotionEvent.ACTION_UP:
-                        case MotionEvent.ACTION_CANCEL:
-                            selecting = vertical = false;
-                            setPreviewTab(-1);
-                            break;
-                    }
-                    return super.onInterceptTouchEvent(event);
-                }
-
-                @Override public boolean onTouchEvent(MotionEvent event) {
-                    if (!selecting) {
-                        // A drag may also begin in the small gap between buttons.
-                        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) return true;
-                        if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !vertical) {
-                            float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
-                            if (Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop) {
-                                if (Math.abs(dx) > Math.abs(dy)) {
-                                    selecting = true;
-                                    getParent().requestDisallowInterceptTouchEvent(true);
-                                } else vertical = true;
-                            }
-                        }
-                        if (!selecting) return true;
-                    }
-                    switch (event.getActionMasked()) {
-                        case MotionEvent.ACTION_MOVE:
-                            setPreviewTab(target(event.getX()));
-                            break;
-                        case MotionEvent.ACTION_UP:
-                            int index = target(event.getX());
-                            if (index == current && pendingEffect < 0) setPreviewTab(-1);
-                            else switchEffect(index);
-                            selecting = vertical = false;
-                            getParent().requestDisallowInterceptTouchEvent(false);
-                            break;
-                        case MotionEvent.ACTION_CANCEL:
-                        case MotionEvent.ACTION_POINTER_DOWN:
-                            selecting = vertical = false;
-                            setPreviewTab(-1);
-                            getParent().requestDisallowInterceptTouchEvent(false);
-                            break;
-                    }
-                    return true;
-                }
-            };
+                    () -> getThemedColor(Theme.key_windowBackgroundGray));
+            strip.setTabGestures(this::setPreviewTab, this::switchEffect);
             tabStrip = strip;
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);

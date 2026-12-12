@@ -138,7 +138,7 @@ public final class OriGramChatListEditor extends LinearLayout {
             }
         });
 
-        panel = new LinearLayout(context);
+        panel = new OriGramPreviewEditor.Panel(context, close, () -> false);
         panel.setOrientation(VERTICAL);
         panel.setClickable(true);
         GradientDrawable surface = new GradientDrawable();
@@ -155,28 +155,8 @@ public final class OriGramChatListEditor extends LinearLayout {
             }
         };
         handle.setContentDescription(LocaleController.getString(R.string.Close));
-        handle.setOnTouchListener(new View.OnTouchListener() {
-            float downY;
-            @Override public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downY = event.getRawY();
-                        panel.animate().cancel();
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        panel.setTranslationY(Math.max(0, event.getRawY() - downY));
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (panel.getTranslationY() > dp(54)) close.run();
-                        else panel.animate().translationY(0).setDuration(220).start();
-                        return true;
-                    case MotionEvent.ACTION_CANCEL:
-                        panel.animate().translationY(0).setDuration(220).start();
-                        return true;
-                }
-                return true;
-            }
-        });
+        handle.setClickable(true);
+        handle.setOnClickListener(v -> {});
         panel.addView(handle, new LayoutParams(-1, dp(24)));
         FrameLayout header = new FrameLayout(context);
         title = new TextView(context);
@@ -193,6 +173,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         OriGramPreviewEditor.TabStrip tabs = new OriGramPreviewEditor.TabStrip(context,
                 () -> color(Theme.key_windowBackgroundGray));
         tabStrip = tabs;
+        tabs.setTabGestures(i -> tabs.select(i < 0 ? (pendingTab >= 0 ? pendingTab : selected) : i, true), this::select);
         tabs.setOrientation(HORIZONTAL);
         tabs.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
