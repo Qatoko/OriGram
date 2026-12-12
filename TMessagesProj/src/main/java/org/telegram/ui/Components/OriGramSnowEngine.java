@@ -854,7 +854,7 @@ public final class OriGramSnowEngine {
 
     private static void drawPineStrip(Canvas canvas, float left, float top, float right,
                                       float centerGap, boolean compact, GarlandContour contour,
-                                      float alpha, boolean frozen) {
+                                      float alpha, boolean frozen, boolean edgeAligned) {
         float scale = (compact ? .65f : 1f);
         float margin = Math.min(dp(compact ? 16 : 12), (right - left) * .2f);
         float start = left + margin, end = right - margin, mid = (left + right) * .5f;
@@ -867,7 +867,7 @@ public final class OriGramSnowEngine {
             float edge = garlandEdge(x, top, contour);
             float slope = contour == null ? 0f : (garlandEdge(x + dp(1), top, contour)
                     - garlandEdge(x - dp(1), top, contour)) / dp(2);
-            float y = edge + dp(2.1f + 2.2f * (float) Math.pow(Math.abs(2f * t - 1f), 5));
+            float y = edge + (edgeAligned ? 0f : dp(2.1f + 2.2f * (float) Math.pow(Math.abs(2f * t - 1f), 5)));
             float angle = (float) Math.atan(slope) + (pineRandom(i + 17) - .5f) * .75f;
             if ((i & 1) == 1) angle += (float) Math.PI;
             pineSprig(pineStrip, x, y, angle, dp(7.5f + 3f * pineRandom(i + 4)) * scale,
@@ -890,8 +890,8 @@ public final class OriGramSnowEngine {
         drawPineWreath(canvas, host, left + (w - size) / 2f, top + (h - size) / 2f, size, alpha, false, false);
     }
 
-    private static float wreathRadius(float size, float scale, boolean avatar) {
-        return Math.max(dp(4), size / 2f - (avatar ? 0f : Math.min(dp(3f) * scale, size * .12f)));
+    private static float wreathRadius(float size) {
+        return Math.max(dp(4), size / 2f);
     }
 
     /** Thin evergreen ring: keep the needles at the rim, not across the portrait. */
@@ -907,9 +907,8 @@ public final class OriGramSnowEngine {
         if (opacity <= .002f) return;
         final float cx = left + size / 2f, cy = top + size / 2f;
         final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
-        // Avatars wear the wreath on their actual silhouette. Ordinary round controls
-        // retain their inset because their own containers can be tightly clipped.
-        final float radius = wreathRadius(size, scale, avatar);
+        // Both avatars and round controls wear decorations on the actual silhouette.
+        final float radius = wreathRadius(size);
         if (pine) {
         final int cacheKey = Math.round(size) * 2 + (avatar ? 1 : 0);
         PineShape shape = wreathCache.get(cacheKey);
@@ -917,7 +916,7 @@ public final class OriGramSnowEngine {
             shape = new PineShape();
             float cachedSize = cacheKey / 2;
             float cs = Math.min(1.25f, Math.max(.60f, cachedSize / dp(42)));
-            float cr = wreathRadius(cachedSize, cs, avatar);
+            float cr = wreathRadius(cachedSize);
             int count = Math.max(12, Math.min(180, Math.round((float) (2 * Math.PI * cr / dp(4.4f)) * pineDensity / 100f)));
             for (int i = 0; i < count; i++) {
                 float angle = (float) (i * 2 * Math.PI / count);
@@ -1164,13 +1163,16 @@ public final class OriGramSnowEngine {
         final float scale = compact ? .65f : 1f;
         final long now = SystemClock.uptimeMillis();
         double seconds = frozen ? 2.4 : now / 1000.0;
-        boolean wrapPine = !content && pine && pineAround && bottom > top + dp(8);
-        boolean wrapLights = !content && lights && garlandAround && bottom > top + dp(8);
+        // Known capsule/button bounds use the real rim even in top-only mode.
+        // Sheets and message strips keep their independent placement.
+        boolean edgeAligned = !content && bottom > top + dp(8);
+        boolean wrapPine = edgeAligned && pine && pineAround;
+        boolean wrapLights = edgeAligned && lights && garlandAround;
         float perimeter = wrapPine || wrapLights ? prepareDecorPerimeter(left, top, right, bottom, radius, outline) : 0f;
         if (pine) {
             if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen,
                     outline == null || outline.isEmpty() ? new PerimeterKey(left,top,right,bottom,radius,scale) : null);
-            else drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen);
+            else drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen, edgeAligned);
         }
         if (!lights) return;
         if (wrapLights) {
@@ -1186,7 +1188,7 @@ public final class OriGramSnowEngine {
                 connected = false;
                 continue;
             }
-            float y = garlandEdge(x, top, contour) + (content ? dp(1.2f) : garlandY(t, count)) * scale;
+            float y = garlandEdge(x, top, contour) + (edgeAligned ? 0f : content ? dp(1.2f) : garlandY(t, count)) * scale;
             if (connected) garlandWire.lineTo(x, y);
             else garlandWire.moveTo(x, y);
             connected = true;
@@ -1205,7 +1207,7 @@ public final class OriGramSnowEngine {
             float t = i / (float) (count - 1);
             float x = start + t * width;
             if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(4)) continue;
-            float y = garlandEdge(x, top, contour) + ((content ? dp(1.2f) : garlandY(t, count)) + dp(2.3f)) * scale;
+            float y = garlandEdge(x, top, contour) + (edgeAligned ? 0f : (content ? dp(1.2f) : garlandY(t, count)) + dp(2.3f)) * scale;
             int bulbSave = canvas.save();
             canvas.scale(scale, scale, x, y);
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
