@@ -122,16 +122,22 @@ public final class OriGramWeatherPreview {
                     float cellX = chat.getX() + cell.getX();
                     float cellY = chat.getY() + cell.getY();
                     float contentY = cellY + cell.getPaddingTop();
-                    if (OriGramSnowEngine.messagesEnabled() && !cell.isPinnedTop()
+                    if ((OriGramSnowEngine.messagesEnabled() || OriGramSnowEngine.contentDecorEnabled(false) || OriGramSnowEngine.contentDecorEnabled(true)) && !cell.isPinnedTop()
                             && cell.getOriGramSnowTopEdge(snowEdge)) {
                         float left = cellX + snowEdge[0];
                         float right = cellX + snowEdge[2];
                         float top = contentY + snowEdge[1];
                         float bottom = cellY + cell.getHeight();
                         long seed = Long.MIN_VALUE + cell.getMessageObject().getId();
-                        OriGramSnowEngine.drawPostCap(canvas, this, seed, left, top, right,
-                                snowEdge[3], snowEdge[4], cell.getAlpha());
-                        OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, bottom);
+                        if (OriGramSnowEngine.messagesEnabled()) {
+                            OriGramSnowEngine.drawPostCap(canvas, this, seed, left, top, right,
+                                    snowEdge[3], snowEdge[4], cell.getAlpha());
+                            OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, bottom);
+                        }
+                        // Preview posts-only placement too, without drawing duplicate ornaments.
+                        boolean postOnly = !OriGramSnowEngine.contentDecorEnabled(false);
+                        OriGramSnowEngine.drawContentDecor(canvas, this, left, top, right,
+                                snowEdge[3], snowEdge[4], cell.getAlpha(), postOnly, false, false);
                     }
                     OriGramStaticWeatherPreview.appendCellMasks(chat, cell, messages, media);
                 }

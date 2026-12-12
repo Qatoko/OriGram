@@ -5833,8 +5833,10 @@ public class ChatActivity extends BaseFragment implements
                         ? ((ChatMessageCell) scrimView).getCurrentMessagesGroup() : null;
                 final boolean channelPost = currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup;
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);
-                if (channelPost ? !org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()
-                        : !org.telegram.ui.Components.OriGramSnowEngine.messagesEnabled()) return;
+                final boolean snow = channelPost ? org.telegram.ui.Components.OriGramSnowEngine.postsEnabled()
+                        : org.telegram.ui.Components.OriGramSnowEngine.messagesEnabled();
+                final boolean festive = org.telegram.ui.Components.OriGramSnowEngine.contentDecorEnabled(channelPost);
+                if (!snow && !festive) return;
                 final int count = getChildCount();
                 final int save = canvas.save();
                 canvas.clipRect(0, 0, getWidth(), getHeight());
@@ -5859,13 +5861,18 @@ public class ChatActivity extends BaseFragment implements
                         canvas.translate(cell.getLeft(), cell.getTop());
                         canvas.concat(cell.getMatrix());
                         final long roundSeed = ((long) message.getId() << 32) ^ message.getDialogId();
-                        org.telegram.ui.Components.OriGramSnowEngine.drawRoundVideoCap(canvas, roundSeed,
-                                image.getImageX() + (w - diameter) / 2f,
-                                cell.getPaddingTop() + image.getImageY() + (h - diameter) / 2f,
-                                diameter, cell.getAlpha());
-                        org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, roundSeed,
-                                cell.getX() + image.getImageX(), cell.getY() + cell.getPaddingTop() + image.getImageY(),
-                                cell.getX() + image.getImageX() + w, cell.getY() + cell.getPaddingTop() + image.getImageY() + h);
+                        float roundLeft = image.getImageX() + (w - diameter) / 2f;
+                        float roundTop = cell.getPaddingTop() + image.getImageY() + (h - diameter) / 2f;
+                        if (snow) {
+                            org.telegram.ui.Components.OriGramSnowEngine.drawRoundVideoCap(canvas, roundSeed,
+                                    roundLeft, roundTop, diameter, cell.getAlpha());
+                            org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, roundSeed,
+                                    cell.getX() + image.getImageX(), cell.getY() + cell.getPaddingTop() + image.getImageY(),
+                                    cell.getX() + image.getImageX() + w, cell.getY() + cell.getPaddingTop() + image.getImageY() + h);
+                        }
+                        if (festive) org.telegram.ui.Components.OriGramSnowEngine.drawContentDecor(canvas, this,
+                                roundLeft, roundTop, roundLeft + diameter, diameter / 2f, diameter / 2f,
+                                cell.getAlpha(), channelPost, true, false);
                         canvas.restoreToCount(roundSave);
                         continue;
                     }
@@ -5918,9 +5925,13 @@ public class ChatActivity extends BaseFragment implements
                         canvas.scale(cell.getScaleX(), cell.getScaleY(),
                                 cell.getX() + cell.getPivotX(), cell.getY() + cell.getPivotY());
                     }
-                    org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
-                            left, top, right, leftRadius, rightRadius, cell.getAlpha());
-                    org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, touchBottom);
+                    if (snow) {
+                        org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
+                                left, top, right, leftRadius, rightRadius, cell.getAlpha());
+                        org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, touchBottom);
+                    }
+                    if (festive) org.telegram.ui.Components.OriGramSnowEngine.drawContentDecor(canvas, this,
+                            left, top, right, leftRadius, rightRadius, cell.getAlpha(), channelPost, false, false);
                     canvas.restoreToCount(capSave);
                 }
                 canvas.restoreToCount(save);

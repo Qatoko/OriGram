@@ -73,8 +73,11 @@ public final class OriGramStaticWeatherPreview {
         for(ChatMessageCell cell:chat.getCells()) {
             if(cell==null||cell.getMessageObject()==null)continue;
             float x=chat.getX()+cell.getX(), y=chat.getY()+cell.getY()+cell.getPaddingTop();
-            if(OriGramSnowEngine.messagesEnabled()&&!cell.isPinnedTop()&&cell.getOriGramSnowTopEdge(edge)) {
-                OriGramSnowEngine.drawFrozenMessageCap(c, x+edge[0], y+edge[1], x+edge[2], edge[3], edge[4]);
+            if((OriGramSnowEngine.messagesEnabled() || OriGramSnowEngine.contentDecorEnabled(false)
+                    || OriGramSnowEngine.contentDecorEnabled(true)) && !cell.isPinnedTop() && cell.getOriGramSnowTopEdge(edge)) {
+                if (OriGramSnowEngine.messagesEnabled()) OriGramSnowEngine.drawFrozenMessageCap(c, x+edge[0], y+edge[1], x+edge[2], edge[3], edge[4]);
+                OriGramSnowEngine.drawContentDecor(c, host, x+edge[0], y+edge[1], x+edge[2],
+                        edge[3], edge[4], cell.getAlpha(), !OriGramSnowEngine.contentDecorEnabled(false), false, true);
             }
             appendCellMasks(chat, cell, messages, media);
         }
