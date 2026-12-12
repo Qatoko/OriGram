@@ -1093,6 +1093,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private static int weatherControlIcon(String key) {
+        if (key.contains("_target_")) return R.drawable.origram_weather_lucide_shapes;
         if (key.startsWith("weather_haptic_")) return R.drawable.origram_weather_lucide_vibrate;
         if (key.startsWith("weather_audio_")) return R.drawable.origram_weather_lucide_volume_2;
         switch (key) {
@@ -1123,7 +1124,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "garland_palette": return R.drawable.origram_weather_lucide_palette;
             case "pine_enabled": return R.drawable.origram_weather_lucide_leaf;
             case "pine_placement": case "garland_placement": return R.drawable.origram_weather_lucide_shapes;
-            case "pine_density": return R.drawable.origram_weather_lucide_gauge;
+            case "garland_density": case "pine_density": return R.drawable.origram_weather_lucide_gauge;
             case "pine_wrap": case "garland_wrap": return R.drawable.origram_weather_lucide_shapes;
             case "decor_snow_layer": case "decor_hat_layer": return R.drawable.origram_weather_lucide_layers;
             default: return 0;
@@ -1294,8 +1295,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             OriGramSnowEngine.setPineEnabled(!OriGramSnowEngine.pineEnabled());
             pine.setChecked(OriGramSnowEngine.pineEnabled());
         });
-        addDecorTargets(context, lightsColumn, true, twoColumns);
-        addDecorTargets(context, pineColumn, false, twoColumns);
+        addDecorTargets(context, lightsColumn, "garland", OriGramSnowEngine::getGarlandPlacement, OriGramSnowEngine::setGarlandPlacement);
+        addDecorTargets(context, pineColumn, "pine", OriGramSnowEngine::getPinePlacement, OriGramSnowEngine::setPinePlacement);
         OriGramDropdown garlandWrap = addSelector(context, lightsColumn, "garland_wrap",
                 new String[]{text("decor_top"), text("decor_around")}, OriGramSnowEngine::getGarlandWrap, OriGramSnowEngine::setGarlandWrap);
         OriGramDropdown pineWrap = addSelector(context, pineColumn, "pine_wrap",
@@ -1304,9 +1305,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 text("garland_warm"), text("garland_accent"), text("garland_multicolor"),
                 text("garland_cold"), text("garland_pastel"), text("garland_christmas")},
                 OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
-        OriGramCapsuleSlider density = addPineSlider(context, pineColumn, "pine_density",
-                OriGramSnowEngine::getPineDensity, OriGramSnowEngine::setPineDensity);
+        OriGramCapsuleSlider lightsDensity = addDecorDensity(context, lightsColumn, "garland_density",
+                OriGramSnowEngine::getGarlandDensity, OriGramSnowEngine::setGarlandDensity, 5, 40);
+        OriGramCapsuleSlider density = addDecorDensity(context, pineColumn, "pine_density",
+                OriGramSnowEngine::getPineDensity, OriGramSnowEngine::setPineDensity, 20, 34);
         if (twoColumns) {
+            lightsDensity.setCompact(true);
             garlandWrap.setCompact(true);
             pineWrap.setCompact(true);
             palette.setCompact(true);
@@ -1319,28 +1323,31 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramSnowEngine::getDecorHatLayer, OriGramSnowEngine::setDecorHatLayer);
     }
 
-    private void addDecorTargets(Context context, LinearLayout column, boolean garland, boolean compact) {
-        java.util.function.IntSupplier get = garland ? OriGramSnowEngine::getGarlandPlacement : OriGramSnowEngine::getPinePlacement;
-        java.util.function.IntConsumer set = garland ? OriGramSnowEngine::setGarlandPlacement : OriGramSnowEngine::setPinePlacement;
-        int[] bits = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES};
-        OriGramDropdown selector = new OriGramDropdown(context, getResourceProvider(), text("pine_placement"),
-                new String[]{text("decor_avatars"), text("pine_round"), text("pine_capsules")},
-                index -> (get.getAsInt() & bits[index]) != 0,
-                index -> set.accept(get.getAsInt() ^ bits[index]), true, effectsPanel.sheet);
-        selector.setTag(garland ? "garland_placement" : "pine_placement");
-        selector.setCompact(compact);
-        selector.setMultipleSummary(count -> count == bits.length ? text("pine_everywhere") : count + "/" + bits.length);
-        column.addView(selector, new LinearLayout.LayoutParams(-1, -2));
+    private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules"};
+    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES};
+
+    private void addDecorTargets(Context context, LinearLayout column, String prefix,
+                                 java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
+        for (int i = 0; i < DECOR_TARGET_BITS.length; i++) {
+            final int bit = DECOR_TARGET_BITS[i];
+            OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), text(DECOR_TARGET_LABELS[i]));
+            button.setTag(prefix + "_target_" + i);
+            button.setChecked((get.getAsInt() & bit) != 0);
+            button.setOnClickListener(v -> {
+                set.accept(get.getAsInt() ^ bit);
+                button.setChecked((get.getAsInt() & bit) != 0);
+            });
+            placeToggle(column, button);
+        }
     }
 
-    private OriGramCapsuleSlider addPineSlider(Context context, LinearLayout panel, String key,
-                               java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
+    private OriGramCapsuleSlider addDecorDensity(Context context, LinearLayout panel, String key,
+                               java.util.function.IntSupplier get, java.util.function.IntConsumer set, int min, int max) {
         OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(key),
                 v -> (v * 5) + "%", v -> set.accept(v * 5), true, true);
         slider.setTag(key);
-        slider.setState(20, 34, get.getAsInt() / 5);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        panel.addView(slider, lp);
+        slider.setState(min, max, get.getAsInt() / 5);
+        panel.addView(slider, new LinearLayout.LayoutParams(-1, -2));
         return slider;
     }
 
@@ -1577,6 +1584,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             LinearLayout accumulation = pair(context, panel);
             placeToggle(accumulation, cells[1]);
             placeToggle(accumulation, cells[2]);
+            addDecorTargets(context, panel, "snow", OriGramSnowEngine::getSnowTargets, OriGramSnowEngine::setSnowTargets);
             placeToggle(panel, cells[7]);
             addSelector(context, panel, "snow_avatar_decoration",
                     new String[]{text("snow_avatar_none"), text("snow_avatar_mounds"), text("snow_avatar_hats")},
@@ -1687,6 +1695,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private static void resetSetting(int kind, String key) {
+        for (int i = 0; i < DECOR_TARGET_BITS.length; i++) {
+            int bit = DECOR_TARGET_BITS[i];
+            if (kind == 0 && key.equals("snow_target_" + i)) {
+                OriGramSnowEngine.setSnowTargets(OriGramSnowEngine.getSnowTargets() | bit); return;
+            }
+            if (kind == COMMON && key.equals("garland_target_" + i)) {
+                OriGramSnowEngine.setGarlandPlacement(OriGramSnowEngine.getGarlandPlacement() | bit); return;
+            }
+            if (kind == COMMON && key.equals("pine_target_" + i)) {
+                OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.getPinePlacement() | bit); return;
+            }
+        }
+        if (kind == 0 && "snow_targets".equals(key)) { OriGramSnowEngine.setSnowTargets(OriGramSnowEngine.DECOR_ALL); return; }
         if (key == null) return;
         if (kind >= 0 && kind < COMMON) {
             int[] effects={OriGramSnowEngine.SNOW,OriGramSnowEngine.RAIN,OriGramSnowEngine.STORM,OriGramSnowEngine.FROST,OriGramSnowEngine.LEAVES,OriGramSnowEngine.FOG};
@@ -1777,6 +1798,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("garland_palette".equals(key)) OriGramSnowEngine.setGarlandPalette(0);
                 if("pine_enabled".equals(key)) OriGramSnowEngine.setPineEnabled(false);
                 if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.DECOR_ALL);
+                if("garland_density".equals(key)) OriGramSnowEngine.setGarlandDensity(100);
                 if("pine_density".equals(key)) OriGramSnowEngine.setPineDensity(130);
                 if("pine_wrap".equals(key)) OriGramSnowEngine.setPineWrap(0);
                 if("garland_wrap".equals(key)) OriGramSnowEngine.setGarlandWrap(0);
@@ -1789,13 +1811,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_particle_type","snow_avatar_decoration","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_avatar_decoration","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","storm_scorch_size","storm_scorch_style","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","weather_over_media","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},
             {"weather_leaves","leaf_accumulate","leaf_interact","weather_over_media","leaf_motion","leaf_types","leaf_palette","leaf_density","leaf_size","leaf_opacity","weather_audio_leaves","weather_haptic_leaves"},
             {"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks","fog_density","fog_speed","fog_restore","weather_wipe_area","fog_style","fog_shake_time","weather_audio_fog","weather_haptic_fog"},
-            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_placement","pine_enabled","pine_placement","pine_density","pine_wrap","garland_wrap","decor_snow_layer","decor_hat_layer"}
+            {"weather_audio_volume","snow_frame_rate","weather_audio_underwater","garland_enabled","garland_palette","garland_density","garland_placement","pine_enabled","pine_placement","pine_density","pine_wrap","garland_wrap","decor_snow_layer","decor_hat_layer"}
         };
         if (kind < 0 || kind >= keys.length) return;
         if (kind == 0) for(String key:SNOW_LABELS) resetSetting(kind,key);
