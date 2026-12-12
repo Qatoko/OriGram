@@ -160,8 +160,6 @@ public final class OriGramSettingsStrings {
     }
 
     private static String lookup(String key, String language, JSONObject translations) {
-        String personalityValue = OriGramPersonality.clientText(key, language);
-        if (personalityValue != null) return personalityValue;
         JSONObject localized = translations.optJSONObject(language);
         JSONObject english = translations.optJSONObject("en");
         String value = localized == null ? "" : localized.optString(key, "");
@@ -176,6 +174,8 @@ public final class OriGramSettingsStrings {
         if (key == null) return null;
         JSONObject translations = dictionary();
         String language = language(info, locale, translations);
+        String personalityValue = OriGramPersonality.isRussian(info, locale) ? OriGramPersonality.clientText(key, language) : null;
+        if (personalityValue != null) return personalityValue;
         String value = lookup(key, language, translations);
         if ("update_fallback".equals(key) && value != null) {
             String sky = lookup("icon_sky", language, translations);
@@ -185,7 +185,9 @@ public final class OriGramSettingsStrings {
     }
 
     public static String ogText(String key, Object... args) {
-        String value = lookup(key, language(), dictionary());
+        String language = language();
+        String value = OriGramPersonality.isRussian() ? OriGramPersonality.clientText(key, language) : null;
+        if (value == null) value = lookup(key, language, dictionary());
         if (value == null) value = key;
         if (args.length == 0) return value;
         try {
