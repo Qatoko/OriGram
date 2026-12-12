@@ -8405,7 +8405,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.sheetTop = Math.max(m.insetTop, base - m.openOvershoot);
             m.round = 1f;
             final float full = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
-                    / dp(GALLERY_FULLSCREEN_TRANSITION_DP));
+                    / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
             if (header != null && appliedSpecOwner == currentAttachLayout) {
                 syncGalleryPin(full);
                 m.pin = header.getAlpha();
@@ -8468,7 +8468,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.put(oriGramChatKeyboardProgress);
         if (hasSharedAttachmentHandle()) {
             // Square the corners as the header meets the status bar; restore them on the way down.
-            m.round = Math.min(m.round, Math.max(0f, Math.min(1f, (m.sheetTop - m.insetTop) / dp(12f))));
+            m.round = Math.min(m.round, Math.max(0f, Math.min(1f, (m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP))));
         }
         m.backgroundColor = usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode
                 ? sheetBackgroundColor | 0xff000000 : sheetBackgroundColor;
@@ -8810,6 +8810,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         simpleActionBar.setTitleColor(textColor);
         simpleActionBar.setItemsColor(textColor, false);
         simpleActionBar.setItemsBackgroundColor(getThemedColor(forceDarkTheme ? Theme.key_voipgroup_actionBarItemsSelector : Theme.key_dialogButtonSelector), false);
+        simpleActionBar.setOpaqueButtonColor(getThemedColor(Theme.key_dialogBackground));
         if (oriGramGalleryHeaderCount != null) oriGramGalleryHeaderCount.setTextColor(textColor);
         simpleActionBar.updateColors();
     }
@@ -8997,15 +8998,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return t * t * (3f - 2f * t);
     }
 
-    private static final int GALLERY_FULLSCREEN_TRANSITION_DP = 96;
+    // Match the location sheet's short edge transition. Intermediate heights
+    // should remain freely adjustable almost all the way to the status bar.
+    private static final int ATTACHMENT_FULLSCREEN_TRANSITION_DP = 12;
 
     float galleryFullscreenProgress(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
-        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(GALLERY_FULLSCREEN_TRANSITION_DP));
+        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
     }
 
     private float getGalleryCompactTransitionTop(AttachSheetMetrics m) {
-        return clampManualTop(m.insetTop + dp(GALLERY_FULLSCREEN_TRANSITION_DP), m, false);
+        return clampManualTop(m.insetTop + dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP), m, false);
     }
 
     // Only the morph itself is a non-resting region; every other height remains free.
@@ -9019,7 +9022,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float gallerySystemBarProgress(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
-        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(12));
+        return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
     }
 
     private boolean galleryFullscreenBottomPadding, galleryFullscreenBottomControls;
@@ -9235,7 +9238,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean galleryMinimumSnapBack;
     private float galleryPendingLandingTop = -1f;
     private boolean galleryPendingLandingAutomatic;
-    private static final int GALLERY_COMPACT_RETURN_OVERSHOOT_DP = 12;
+    private static final int GALLERY_COMPACT_RETURN_OVERSHOOT_DP = 4;
 
     // A draft may preserve any ordinary height, but never a frame inside
     // the fullscreen morph or the elastic return past its compact edge.
@@ -10274,8 +10277,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachAlertLayout owner = nextAttachLayout != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         final HeaderSpec spec = owner.getHeaderSpec();
-        simpleActionBar.setFlatSheetHeader(owner instanceof ChatAttachAlertLocationLayout || owner instanceof ChatAttachAlertContactsLayout || usesUnifiedMediaSheet(owner));
-        simpleActionBar.setPersistentTitleBackground(false);
+        final boolean locationCapsules = owner instanceof ChatAttachAlertLocationLayout;
+        simpleActionBar.setFlatSheetHeader(locationCapsules || owner instanceof ChatAttachAlertContactsLayout || usesUnifiedMediaSheet(owner));
+        // A map can be bright or busy at any height. Its title and controls
+        // need their own readable themed surfaces even before fullscreen.
+        simpleActionBar.setPersistentTitleBackground(locationCapsules || owner instanceof ChatAttachAlertContactsLayout);
+        simpleActionBar.setOpaqueButtonBackgrounds(locationCapsules);
+        if (locationCapsules) {
+            simpleActionBar.setOpaqueButtonColor(getThemedColor(Theme.key_dialogBackground));
+        }
         // the gallery and its preview share the list's place and both have a band: it stays, only its title changes
         final boolean ownerChanged = owner != appliedSpecOwner && !(appliedSpecOwner != null && sharesListPosition(owner, appliedSpecOwner));
         if (header.getAlpha() == 0 && halfShown > 0 && (spec.halfTitle == null || ownerChanged || !owner.usesSimpleHeader())) {
@@ -10408,7 +10418,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : appliedSpecOwner instanceof ChatAttachAlertContactsLayout ? m.pin : 0f;
-        simpleActionBar.setFlatSheetGlassProgress(full);
+        simpleActionBar.setFlatSheetGlassProgress(appliedSpecOwner instanceof ChatAttachAlertLocationLayout ? 1f : full);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
         if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
             syncGalleryPin(full);
