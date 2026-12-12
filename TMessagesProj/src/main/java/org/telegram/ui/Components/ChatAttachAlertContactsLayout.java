@@ -66,6 +66,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     private final EmptyTextProgressView emptyView;
     private final ActionBarMenuItem headerSearchItem;
     private boolean searching;
+    private int lockedItemTop = -1;
 
     private PhonebookShareAlertDelegate delegate;
 
@@ -359,6 +360,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                     @Override
                     public void onSearchExpand() {
                         searching = true;
+                        requestLayout();
                         parentAlert.makeFocusable(headerSearchItem.getSearchField(), true);
                     }
 
@@ -366,6 +368,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                     public void onSearchCollapse() {
                         searching = false;
                         updateContactSearch("");
+                        requestLayout();
                     }
 
                     @Override
@@ -390,7 +393,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView = new RecyclerListView(context, resourcesProvider) {
             @Override
             protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= parentAlert.getSheetMetrics().itemTop[0] + AndroidUtilities.dp(30) + (!parentAlert.inBubbleMode ? parentAlert.getSafeInsetTop() : 0);
+                AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                return y >= m.headerRowTop + m.headerRowHeight - ChatAttachAlertContactsLayout.this.getY();
             }
         };
         setBlur3Capture(listView);
@@ -730,8 +734,35 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView.smoothScrollToPosition(0);
     }
 
+    boolean isHeightLocked() {
+        return lockedItemTop >= 0;
+    }
+
+    ActionBarMenuItem getHeaderSearchItem() {
+        return headerSearchItem;
+    }
+
+    void toggleHeightMode() {
+        if (searching) return;
+        listView.stopScroll();
+        if (isHeightLocked()) {
+            lockedItemTop = -1;
+        } else {
+            int top = getCurrentItemTop();
+            if (top == Integer.MAX_VALUE) return;
+            lockedItemTop = top;
+            RecyclerView.ViewHolder first = listView.findViewHolderForAdapterPosition(0);
+            if (first != null) {
+                layoutManager.scrollToPositionWithOffset(0, 0);
+            }
+        }
+        requestLayout();
+        parentAlert.updateLayout(this, false, 0);
+    }
+
     @Override
     public int getCurrentItemTop() {
+        if (isHeightLocked() && !searching) return lockedItemTop;
         if (listView.getChildCount() <= 0) {
             return Integer.MAX_VALUE;
         }
@@ -773,6 +804,10 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             parentAlert.setAllowNestedScroll(true);
         }
         padding += parentAlert.getSafeInsetTop();
+        if (isHeightLocked() && !searching) {
+            padding = Math.max(parentAlert.getSafeInsetTop(), lockedItemTop + parentAlert.getSafeInsetTop() - dp(4));
+            parentAlert.setAllowNestedScroll(false);
+        }
         listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
     }
 
@@ -816,6 +851,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
+        lockedItemTop = -1;
         layoutManager.scrollToPositionWithOffset(0, 0);
     }
 
