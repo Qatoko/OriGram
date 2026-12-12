@@ -432,6 +432,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final float[] tabFill = new float[EFFECT_LABELS.length];
         private final GradientDrawable[] tabBackgrounds = new GradientDrawable[EFFECT_LABELS.length];
         private ValueAnimator tabColorAnimator;
+        private float commonFill;
         private int previewTab = -1;
         private final ScrollView scroll;
         private final View commonButton, resetButton;
@@ -467,11 +468,22 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             header.addView(title, titleParams);
             commonButton = new View(context) {
                 private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_settings_old).mutate();
+                private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void drawableStateChanged() {
+                    super.drawableStateChanged();
+                    invalidate();
+                }
                 @Override protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
+                    int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+                    selectionPaint.setColor(accent);
+                    selectionPaint.setAlpha(Math.round(255f * Math.max(commonFill, isPressed() ? .18f : 0f)));
+                    canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, dp(18), selectionPaint);
                     int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
                     drawable.setBounds(left, top, left + size, top + size);
-                    drawable.setTint(getThemedColor(isSelected() ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
+                    drawable.setTint(androidx.core.graphics.ColorUtils.blendARGB(
+                            getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
+                            getThemedColor(Theme.key_featuredStickers_buttonText), commonFill));
                     drawable.draw(canvas);
                 }
             };
@@ -799,11 +811,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (disposed) return;
             syncPrimaryButton();
             boolean commonSelected = current == COMMON;
-            if (commonButton.getBackground() == null || commonButton.isSelected() != commonSelected) {
-                commonButton.setSelected(commonSelected);
-                commonButton.setBackground(effectButtonBackground(commonSelected));
-                commonButton.invalidate();
-            }
+            commonButton.setSelected(commonSelected);
             boolean changed = false;
             for (int i = 0; i < tabs.length; i++) {
                 LinearLayout tab = tabs[i];
@@ -844,6 +852,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private int accentTransparent(int color) { return color & 0x00ffffff; }
 
         private void applyTabColorFrame() {
+            commonButton.invalidate();
             int surface = getThemedColor(Theme.key_windowBackgroundWhite);
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
             int normal = accentTransparent(getThemedColor(Theme.key_featuredStickers_addButton));
@@ -877,12 +886,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 tabColorAnimator = null;
             }
             float[] from = tabFill.clone();
+            final float commonFrom = commonFill;
             float[] to = new float[tabFill.length];
             int target = pendingEffect >= 0 ? pendingEffect : current;
             if (target >= 0 && target < COMMON) to[target] = 1f;
+            final float commonTo = target == COMMON ? 1f : 0f;
             if (previewTab >= 0 && previewTab < COMMON) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
             if (immediate) {
                 System.arraycopy(to, 0, tabFill, 0, tabFill.length);
+                commonFill = commonTo;
                 applyTabColorFrame();
                 return;
             }
@@ -892,6 +904,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             tabColorAnimator.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
                 for (int i = 0; i < tabFill.length; i++) tabFill[i] = from[i] + (to[i] - from[i]) * t;
+                commonFill = commonFrom + (commonTo - commonFrom) * t;
                 applyTabColorFrame();
             });
             tabColorAnimator.start();
@@ -959,6 +972,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 case 5: buildFogPanel(getContext(), content); break;
                 case COMMON: buildCommonPanel(getContext(), content); break;
             }
+            applyWeatherControlSpacing(content);
             applyWeatherControlIcons(content);
             if (chatPreview == null) {
                 chatPreview = new OriGramWeatherPreview.ChatPreview(getContext(), parentLayout, getResourceProvider(),
@@ -1046,15 +1060,36 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    // Compact, centered section captions without separators or additional capsules.
+    private static final Object WEATHER_SECTION = new Object();
+
+    // A single spacing rule for every weather control, regardless of type or order.
+    private void applyWeatherControlSpacing(LinearLayout panel) {
+        boolean horizontal = panel.getOrientation() == LinearLayout.HORIZONTAL;
+        boolean previousSection = false;
+        for (int index = 0; index < panel.getChildCount(); index++) {
+            View child = panel.getChildAt(index);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+            boolean section = child.getTag() == WEATHER_SECTION;
+            lp.topMargin = horizontal ? 0 : dp(index == 0 ? (section ? 2 : 0) : section ? 14 : previousSection ? 7 : 6);
+            lp.bottomMargin = 0;
+            lp.leftMargin = horizontal && index > 0 ? dp(6) : 0;
+            lp.rightMargin = 0;
+            child.setLayoutParams(lp);
+            // Only recurse into the plain layout used for paired controls, not widget internals.
+            if (child.getClass() == LinearLayout.class) applyWeatherControlSpacing((LinearLayout) child);
+            previousSection = section;
+        }
+    }
+
     private void section(Context context, LinearLayout panel, String key) {
         TextView heading = centered(context, text(key), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
+        heading.setTag(WEATHER_SECTION);
+        heading.setTextColor(androidx.core.graphics.ColorUtils.blendARGB(
+                getThemedColor(Theme.key_windowBackgroundWhiteGrayText4),
+                getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .30f));
         heading.setPadding(dp(6), 0, dp(6), 0);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(panel.getChildCount() == 0 ? 2 : 9);
-        lp.bottomMargin = dp(5);
-        panel.addView(heading, lp);
+        panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private static int weatherControlIcon(String key) {
@@ -1145,8 +1180,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams lp = horizontal
                 ? new LinearLayout.LayoutParams(0, -1, 1f)
                 : new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(6);
-        if (horizontal && panel.getChildCount() > 0) lp.leftMargin = dp(6);
         // Long localized labels wrap naturally rather than being clipped in the grid.
         button.setMaxLines(Integer.MAX_VALUE);
         panel.addView(button, lp);
@@ -1213,7 +1246,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         volume.setTag("weather_audio_volume");
         volume.setState(0, 20, OriGramWeatherAudio.getVolume() / 5);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(6);
         panel.addView(volume, lp);
     }
 
@@ -1223,7 +1255,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 i -> get.getAsInt() == i, set, false, effectsPanel.sheet);
         selector.setTag(label);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(6), 0, dp(6));
         panel.addView(selector, lp);
         return selector;
     }
@@ -1283,7 +1314,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         slider.setTag(key);
         slider.setState(20, 34, get.getAsInt() / 5);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(6);
         panel.addView(slider, lp);
     }
 
@@ -1303,14 +1333,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             slider.setTag(labels[i]);
             slider.setState(0, 20, OriGramFogEngine.getValue(kind) / 5);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
         OriGramCapsuleSlider shake = new OriGramCapsuleSlider(context, getResourceProvider(), text("fog_shake_time"),
                 v -> v + " s", OriGramFogEngine::setShakeSeconds, true, true);
         shake.setTag("fog_shake_time"); shake.setState(1, 30, OriGramFogEngine.getShakeSeconds());
         LinearLayout.LayoutParams shakeParams = new LinearLayout.LayoutParams(-1, -2);
-        shakeParams.topMargin = dp(6); panel.addView(shake, shakeParams);
+        panel.addView(shake, shakeParams);
         section(context, panel, "effects_feedback");
         LinearLayout feedback = pair(context, panel);
         addWeatherAudioToggle(context, feedback, "weather_audio_fog");
@@ -1338,7 +1367,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramLeafEngine::hasType, OriGramLeafEngine::toggleType, true, effectsPanel.sheet);
         leafTypes.setTag("leaf_types");
         LinearLayout.LayoutParams typesParams = new LinearLayout.LayoutParams(-1, -2);
-        typesParams.bottomMargin = dp(6);
         panel.addView(leafTypes, typesParams);
         addSelector(context, panel, "leaf_palette",
                 new String[]{text("leaf_autumn"), text("leaf_spring"), text("leaf_summer"), text("leaf_mixed")},
@@ -1353,7 +1381,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             slider.setTag(labels[i]);
             slider.setState(0, 20, OriGramLeafEngine.getValue(kind) / 5);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
         addLeafToggle(context, panel, "leaf_accumulate", 1);
@@ -1419,7 +1446,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         breakArea.setState(0, 20, OriGramFrostEngine.getBreakArea() / 5);
         for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{duration, maximum}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
         section(context, panel, "effects_interaction");
@@ -1428,7 +1454,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramFrostEngine::getBreakMode, OriGramFrostEngine::setBreakMode);
         for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{wipeArea, breakArea}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
         section(context, panel, "effects_feedback");
@@ -1462,14 +1487,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         scorchSize.setTag("storm_scorch_size");
         scorchSize.setState(5, 20, OriGramStormEngine.getScorchSize() / 10);
         LinearLayout.LayoutParams sizeParams = new LinearLayout.LayoutParams(-1, -2);
-        sizeParams.topMargin = dp(6);
         panel.addView(scorchSize, sizeParams);
         OriGramCapsuleSlider scorchDuration = new OriGramCapsuleSlider(context, getResourceProvider(), text("storm_scorch_duration"),
                 n -> (n * 10) + " s", n -> OriGramStormEngine.setScorchDuration(n * 10), true, true);
         scorchDuration.setTag("storm_scorch_duration");
         scorchDuration.setState(1, 30, OriGramStormEngine.getScorchDuration() / 10);
         LinearLayout.LayoutParams scorchParams = new LinearLayout.LayoutParams(-1, -2);
-        scorchParams.topMargin = dp(6);
         panel.addView(scorchDuration, scorchParams);
         addSelector(context, panel, "storm_scorch_style",
                 new String[]{text("storm_scorch_classic"), text("storm_scorch_warm"), text("storm_scorch_cold"),
@@ -1484,7 +1507,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         brightness.setTag("storm_brightness");
         brightness.setState(0, 10, OriGramStormEngine.getBrightness() / 10);
         LinearLayout.LayoutParams brightnessParams = new LinearLayout.LayoutParams(-1, -2);
-        brightnessParams.topMargin = dp(6);
         panel.addView(brightness, brightnessParams);
         section(context, panel, "effects_feedback");
         LinearLayout feedback = pair(context, panel);
@@ -1537,7 +1559,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             growth.setTag("snow_cap_growth");
             growth.setState(1, 100, OriGramSnowEngine.getCapGrowthSpeed());
             LinearLayout.LayoutParams growthParams = new LinearLayout.LayoutParams(-1, -2);
-            growthParams.topMargin = dp(6);
             panel.addView(growth, growthParams);
             section(context, panel, "effects_display");
             LinearLayout layers = pair(context, panel);
@@ -1559,7 +1580,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             intensity.setTag("flood_intensity"); max.setTag("flood_max_level"); water.setTag("flood_water_level");
             for (OriGramCapsuleSlider slider : new OriGramCapsuleSlider[]{intensity, max, water}) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.topMargin = dp(6);
                 panel.addView(slider, lp);
             }
             section(context, panel, "effects_interaction");
@@ -1595,7 +1615,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             snowIntensity[0].setTag("snow_intensity");
             snowIntensity[0].setState(1, 30, OriGramSnowEngine.getIntensity() / 10);
             LinearLayout.LayoutParams intensityParams = new LinearLayout.LayoutParams(-1, -2);
-            intensityParams.topMargin = dp(6);
             panel.addView(snowIntensity[0], intensityParams);
             String[] keys = {"snow_gesture_strength", "snow_fall_speed"};
             for (int i = 0; i < keys.length; i++) {
@@ -1609,7 +1628,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 slider.setState(0, max, value);
                 sliders[i] = slider;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.topMargin = dp(6);
                 panel.addView(slider, lp);
             }
             section(context, panel, "effects_interaction");
