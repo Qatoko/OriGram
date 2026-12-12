@@ -14,6 +14,7 @@ import java.util.HashSet;
 public class OriGramToggleButton extends TextView implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
     private boolean checked;
+    private boolean mutedAccent;
     private android.animation.ValueAnimator colorAnimator;
     private android.graphics.drawable.GradientDrawable animatedSurface;
     private float indicatorProgress;
@@ -80,8 +81,7 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
             return;
         }
         final int targetSurface = surface(checked);
-        final int targetText = Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
-                : Theme.key_windowBackgroundWhiteBlackText, provider);
+        final int targetText = textColor(checked);
         final float targetIndicator = checked ? 1f : 0f;
         animatedSurface = new android.graphics.drawable.GradientDrawable();
         animatedSurface.setCornerRadius(AndroidUtilities.dp(16));
@@ -111,21 +111,37 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
 
     public boolean isChecked() { return checked; }
 
+    /** Settings may use the same accent fill as a fully filled capsule slider. */
+    public void setMutedAccent(boolean muted) {
+        if (mutedAccent == muted) return;
+        mutedAccent = muted;
+        if (colorAnimator != null) colorAnimator.cancel();
+        indicatorProgress = checked ? 1f : 0f;
+        updateColors();
+    }
+
+    private int textColor(boolean state) {
+        return Theme.getColor(state && !mutedAccent ? Theme.key_featuredStickers_buttonText
+                : Theme.key_windowBackgroundWhiteBlackText, provider);
+    }
+
     private int surface(boolean state) {
-        int normal = Theme.getColor(state ? Theme.key_featuredStickers_addButton
-                : Theme.key_windowBackgroundWhite, provider);
-        if (!state && normal == Theme.getColor(Theme.key_dialogBackground, provider)) {
-            normal = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        if (base == Theme.getColor(Theme.key_dialogBackground, provider)) {
+            base = Theme.getColor(Theme.key_windowBackgroundGray, provider);
         }
-        return normal;
+        if (!state) return base;
+        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
+        return mutedAccent ? OriGramSliderStyle.fillColor(base, accent) : accent;
     }
 
     @Override public void updateColors() {
         int normal = surface(checked);
-        int pressed = Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
-                : Theme.key_listSelector, provider);
-        setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
-                : Theme.key_windowBackgroundWhiteBlackText, provider));
+        int pressed = checked && mutedAccent
+                ? androidx.core.graphics.ColorUtils.blendARGB(normal, surface(false), .14f)
+                : Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
+                        : Theme.key_listSelector, provider);
+        setTextColor(textColor(checked));
         setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), normal, pressed, 0xFF000000));
         setSelected(checked);
         invalidate();

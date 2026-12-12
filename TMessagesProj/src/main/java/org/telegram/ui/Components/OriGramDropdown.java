@@ -40,6 +40,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private final View arrow, leftArrow;
     private SimpleButtonMenuHost host;
     private boolean accentForActiveAction;
+    private boolean mutedAccent;
     private float accentProgress;
     private float[] choiceAccents;
 
@@ -94,7 +95,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
             @Override protected void onDraw(Canvas canvas) {
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(
                         Theme.getColor(Theme.key_featuredStickers_addButton, provider),
-                        Theme.getColor(Theme.key_featuredStickers_buttonText, provider), accentProgress));
+                        Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.7f));
                 paint.setStrokeCap(Paint.Cap.ROUND);
@@ -133,21 +134,36 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         refresh();
     }
 
-    private int surface() {
+    public void setMutedAccent(boolean muted) {
+        if (mutedAccent == muted) return;
+        mutedAccent = muted;
+        updateColors();
+    }
+
+    private int baseSurface() {
         int color = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
         if (color == Theme.getColor(Theme.key_dialogBackground, provider)) {
             color = Theme.getColor(Theme.key_windowBackgroundGray, provider);
         }
-        return androidx.core.graphics.ColorUtils.blendARGB(color,
-                Theme.getColor(Theme.key_featuredStickers_addButton, provider), accentProgress);
+        return color;
+    }
+
+    private int surface() {
+        int base = baseSurface();
+        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
+        int target = mutedAccent ? OriGramSliderStyle.fillColor(base, accent) : accent;
+        return androidx.core.graphics.ColorUtils.blendARGB(base, target, accentProgress);
     }
 
     @Override public void updateColors() {
-        setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface(),
-                Theme.getColor(accentProgress >= .5f ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider), 0xff000000));
+        int normal = surface();
+        int pressed = mutedAccent && accentProgress > 0f
+                ? androidx.core.graphics.ColorUtils.blendARGB(normal, baseSurface(), .14f)
+                : Theme.getColor(accentProgress >= .5f ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider);
+        setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xff000000));
         int titleColor = androidx.core.graphics.ColorUtils.blendARGB(
                 Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
-                Theme.getColor(Theme.key_featuredStickers_buttonText, provider), accentProgress);
+                Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress);
         titleView.setTextColor(titleColor);
         valueView.setTextColor(androidx.core.graphics.ColorUtils.blendARGB(
                 Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider),

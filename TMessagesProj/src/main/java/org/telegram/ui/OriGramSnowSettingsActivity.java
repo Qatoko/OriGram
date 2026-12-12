@@ -985,11 +985,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    // Keep visual grouping, but let the controls explain themselves.
+    // Compact, centered section captions without separators or additional capsules.
     private void section(Context context, LinearLayout panel, String key) {
-        View space = new View(context);
-        space.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        panel.addView(space, new LinearLayout.LayoutParams(-1, dp(7)));
+        TextView heading = centered(context, text(key), 13, false, Theme.key_windowBackgroundWhiteGrayText4);
+        heading.setPadding(dp(6), 0, dp(6), 0);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(panel.getChildCount() == 0 ? 2 : 9);
+        lp.bottomMargin = dp(5);
+        panel.addView(heading, lp);
     }
 
     private static int weatherControlIcon(String key) {
@@ -1031,6 +1035,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void applyWeatherControlIcons(View view) {
+        // Only weather controls opt in; the tab strip and other app settings retain their style.
+        if (view instanceof OriGramToggleButton) ((OriGramToggleButton) view).setMutedAccent(true);
+        if (view instanceof OriGramDropdown) ((OriGramDropdown) view).setMutedAccent(true);
         if (view.getTag() instanceof String) {
             int icon = weatherControlIcon((String) view.getTag());
             if (icon != 0) {
@@ -1161,11 +1168,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void buildCommonPanel(Context context, LinearLayout panel) {
-        addWeatherVolume(context, panel);
+        section(context, panel, "performance");
         addSelector(context, panel, "snow_frame_rate", new String[]{"30 FPS", "60 FPS", text("snow_display_rate")},
                 OriGramSnowEngine::getFrameRateMode, OriGramSnowEngine::setFrameRateMode);
+        section(context, panel, "sounds");
+        addWeatherVolume(context, panel);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
-        section(context, panel, "effects_display");
+        section(context, panel, "garland_enabled");
         OriGramToggleButton garland = new OriGramToggleButton(context, getResourceProvider(), text("garland_enabled"));
         garland.setTag("garland_enabled");
         garland.setChecked(OriGramSnowEngine.garlandEnabled());
@@ -1180,7 +1189,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
         addSelector(context, panel, "garland_wrap", new String[]{text("decor_top"), text("decor_around")},
                 OriGramSnowEngine::getGarlandWrap, OriGramSnowEngine::setGarlandWrap);
-        section(context, panel, "effects_display");
+        section(context, panel, "pine_enabled");
         OriGramToggleButton pine = new OriGramToggleButton(context, getResourceProvider(), text("pine_enabled"));
         pine.setTag("pine_enabled");
         pine.setChecked(OriGramSnowEngine.pineEnabled());
@@ -1217,10 +1226,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addFogToggle(context, panel, "weather_fog", 0);
         section(context, panel, "effects_display");
         addWeatherLayerToggles(context, panel, OriGramSnowEngine.FOG);
+        addSelector(context, panel, "fog_style", new String[]{text("fog_neutral"), text("fog_cold"), text("fog_warm")},
+                OriGramFogEngine::getStyle, OriGramFogEngine::setStyle);
         section(context, panel, "effects_physics");
         String[] labels = {"fog_density", "fog_speed", "fog_restore", "weather_wipe_area"};
         for (int i = 0; i < labels.length; i++) {
             final int kind = i;
+            if (i == 3) section(context, panel, "effects_interaction");
             OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(labels[i]),
                     v -> (v * 5) + "%", v -> OriGramFogEngine.setValue(kind, v * 5), true, true);
             slider.setTag(labels[i]);
@@ -1229,10 +1241,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             lp.topMargin = dp(6);
             panel.addView(slider, lp);
         }
-        section(context, panel, "effects_display");
-        addSelector(context, panel, "fog_style", new String[]{text("fog_neutral"), text("fog_cold"), text("fog_warm")},
-                OriGramFogEngine::getStyle, OriGramFogEngine::setStyle);
-        section(context, panel, "effects_interaction");
         OriGramCapsuleSlider shake = new OriGramCapsuleSlider(context, getResourceProvider(), text("fog_shake_time"),
                 v -> v + " s", OriGramFogEngine::setShakeSeconds, true, true);
         shake.setTag("fog_shake_time"); shake.setState(1, 30, OriGramFogEngine.getShakeSeconds());
