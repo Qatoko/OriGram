@@ -54,12 +54,16 @@ public final class OriGramWeatherPreview {
             soundButton.setFocusable(true);
             soundButton.setOnClickListener(v -> {
                 OriGramWeatherAudio.setMuted(!OriGramWeatherAudio.isMuted());
-                soundButton.setSelected(!OriGramWeatherAudio.isMuted());
-                chat.invalidate();
-                scene.invalidate();
+                refreshSoundButton();
             });
             soundButton.setEnabled(false);
             soundButton.setSelected(!OriGramWeatherAudio.isMuted());
+        }
+
+        public void refreshSoundButton() {
+            soundButton.setSelected(!OriGramWeatherAudio.isMuted());
+            chat.invalidate();
+            scene.invalidate();
         }
 
         // Every enabled effect is shown together, independently of the chosen settings tab.
