@@ -66,6 +66,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     private final EmptyTextProgressView emptyView;
     private final ActionBarMenuItem headerSearchItem;
     private boolean searching;
+    private boolean returnStopsAtFullscreen;
     // Temporary manual geometry also exists during an automatic-mode header drag.
     private int lockedItemTop = -1;
     private boolean heightLocked;
@@ -397,6 +398,19 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
         listView = new RecyclerListView(context, resourcesProvider) {
             @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    parentAlert.computeSheetMetrics();
+                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
+                    returnStopsAtFullscreen = parentAlert.isOriGramChatAttachment()
+                            && !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
+                            && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override
             protected boolean allowSelectChildAtPosition(float x, float y) {
                 AttachSheetMetrics m = parentAlert.getSheetMetrics();
                 return y >= m.headerRowTop + m.headerRowHeight - ChatAttachAlertContactsLayout.this.getY();
@@ -409,6 +423,19 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView.setSections();
         listView.setClipToPadding(false);
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(getContext(), LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(9), listView) {
+            @Override
+            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
+                    final View first = findViewByPosition(0);
+                    if (first != null) {
+                        final int excess = first.getTop() - fullscreenFirstRowTop();
+                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                    }
+                }
+                return consumed;
+            }
+
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
                 LinearSmoothScroller linearSmoothScroller = new LinearSmoothScroller(recyclerView.getContext()) {
@@ -484,6 +511,13 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             }
         });
         listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && !searching && !hasManualHeight()) {
+                    parentAlert.onOriGramAttachmentListIdle(ChatAttachAlertContactsLayout.this, recyclerView);
+                }
+            }
+
             @Override
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                 parentAlert.updateLayout(ChatAttachAlertContactsLayout.this, true, dy);
@@ -739,6 +773,13 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView.smoothScrollToPosition(0);
     }
 
+    private int fullscreenFirstRowTop() {
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
+        final int margin = lp == null ? 0 : lp.topMargin;
+        // The inverse of getCurrentItemTop and the shared contacts edge calculation.
+        return parentAlert.getSafeInsetTop() + dp(8) + Math.max(0, dp(22) - margin - dp(12));
+    }
+
     boolean isHeightLocked() {
         return heightLocked;
     }
@@ -903,7 +944,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         lockedItemTop = -1;
-        heightLocked = automaticRestorePending = false;
+        heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
         openingHeightPending = true;
         resizeAnchorPadding = -1;
         layoutManager.scrollToPositionWithOffset(0, 0);

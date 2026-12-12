@@ -150,6 +150,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     private boolean checkPermission = true;
 
     private boolean searching;
+    private boolean returnStopsAtFullscreen;
     private boolean searchWas;
     private boolean searchInProgress;
 
@@ -467,6 +468,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    parentAlert.computeSheetMetrics();
+                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
+                    returnStopsAtFullscreen = parentAlert.isOriGramChatAttachment()
+                            && !searching && !parentAlert.hasManualLocationHeight()
+                            && m.sheetTop <= m.insetTop + dp(1)
+                            && (first == null || first.itemView.getTop() < nonClipSize - 1);
+                }
                 // the map is under the list: above the cards the touches are its own, but for a strip along the top of
                 // the sheet that pulls it, see MAP_GRAB_HEIGHT
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && ev.getY() < cardsTop && mapViewClip != null && mapViewClip.getVisibility() == VISIBLE) {
@@ -494,6 +504,20 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         listView.setVerticalScrollBarEnabled(false);
         listView.setSections();
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, 0, listView) {
+            @Override
+            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching
+                        && !parentAlert.hasManualLocationHeight()) {
+                    final View first = findViewByPosition(0);
+                    if (first != null) {
+                        final int excess = first.getTop() - nonClipSize;
+                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                    }
+                }
+                return consumed;
+            }
+
             @Override
             protected void calculateExtraLayoutSpace(@NonNull RecyclerView.State state, @NonNull int[] extraLayoutSpace) {
                 super.calculateExtraLayoutSpace(state, extraLayoutSpace);
@@ -529,7 +553,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 if (!scrolling && forceUpdate != null) {
                     forceUpdate = null;
                 }
-                // The location sheet may rest at any height, including just below its upper stop.
+                if (!scrolling && !searching && !parentAlert.hasManualLocationHeight()) {
+                    parentAlert.onOriGramAttachmentListIdle(ChatAttachAlertLocationLayout.this, recyclerView);
+                }
             }
 
             @Override
@@ -1977,6 +2003,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
+        returnStopsAtFullscreen = false;
         setHeaderTitle(LocaleController.getString(R.string.ChatLocation));
         if (mapView.getView().getParent() == null) {
             mapViewClip.addView(mapView.getView(), 0, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, Math.max(1, getMapContentHeight() - mapSurfaceCut), Gravity.TOP | Gravity.LEFT));
