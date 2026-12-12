@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Components;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -93,7 +95,7 @@ import java.util.Iterator;
 import java.util.Locale;
 import java.util.StringTokenizer;
 
-public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLayout {
+public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLayout implements ChatAttachAlert.SharedListHeight {
 
     public interface DocumentSelectActivityDelegate {
         void didSelectFiles(ArrayList<String> files, String caption, ArrayList<TLRPC.MessageEntity> captionEntities, ArrayList<MessageObject> fmessages, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars);
@@ -153,6 +155,9 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private boolean allowMusic;
 
     private boolean searching;
+    private final boolean sharedSheet;
+    private boolean returnStopsAtFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
+    private int lockedItemTop = -1, resizeAnchorPadding = -1;
     private int preSearchPosition = RecyclerView.NO_POSITION, preSearchOffset;
 
     private boolean sortByName;
@@ -201,6 +206,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     public ChatAttachAlertDocumentLayout(ChatAttachAlert alert, Context context, int type, Theme.ResourcesProvider resourcesProvider) {
         super(alert, context, resourcesProvider);
+        sharedSheet = type == TYPE_DEFAULT && parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach;
         listAdapter = new ListAdapter(context);
         allowMusic = type == TYPE_MUSIC;
         isSoundPicker = type == TYPE_RINGTONE;
@@ -246,7 +252,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public void onSearchCollapse() {
                 searching = false;
-                sortItem.setVisibility(View.VISIBLE);
+                sortItem.setVisibility(headerOwned ? View.VISIBLE : View.GONE);
                 if (listView.getAdapter() != listAdapter) {
                     listView.setAdapter(listAdapter);
                     // the sheet comes back to where it was before the search (the half state, mostly), if that item is there
@@ -255,6 +261,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     }
                 }
                 preSearchPosition = RecyclerView.NO_POSITION;
+                if (usesOriGramDocumentSheet()) requestLayout();
                 listAdapter.notifyDataSetChanged();
                 searchAdapter.search(null, true);
             }
@@ -302,6 +309,25 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         emptyView.setOnTouchListener((v, event) -> true);
 
         backgroundListView = new RecyclerListView(context, resourcesProvider) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                if (sharedSheet && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    parentAlert.computeSheetMetrics();
+                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
+                    returnStopsAtFullscreen = !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
+                            && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override
+            protected boolean allowSelectChildAtPosition(float x, float y) {
+                if (!sharedSheet) return super.allowSelectChildAtPosition(x, y);
+                final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                return y >= m.headerRowTop + m.headerRowHeight - ChatAttachAlertDocumentLayout.this.getY();
+            }
+
             Paint paint = new Paint();
             @Override
             protected void dispatchDraw(Canvas canvas) {
@@ -359,14 +385,27 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         occupyNavigationBar = true;
         listView.setSectionsType(RecyclerListView.SECTIONS_TYPE_DATE);
         listView.setVerticalScrollBarEnabled(false);
-        listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(56) + parentAlert.getSafeInsetTop(), listView) {
+        listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, sharedSheet ? dp(9) : AndroidUtilities.dp(56) + parentAlert.getSafeInsetTop(), listView) {
+            @Override
+            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                if (sharedSheet && dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
+                    final View first = findViewByPosition(0);
+                    if (first != null) {
+                        final int excess = first.getTop() - fullscreenFirstRowTop();
+                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                    }
+                }
+                return consumed;
+            }
+
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
                 LinearSmoothScroller linearSmoothScroller = new LinearSmoothScroller(recyclerView.getContext()) {
                     @Override
                     public int calculateDyToMakeVisible(View view, int snapPreference) {
                         int dy = super.calculateDyToMakeVisible(view, snapPreference);
-                        dy -= (listView.getPaddingTop() - parentAlert.getSafeInsetTop() - AndroidUtilities.dp(56));
+                        dy -= (listView.getPaddingTop() - parentAlert.getSafeInsetTop() - dp(sharedSheet ? 8 : 56));
                         return dy;
                     }
 
@@ -404,7 +443,9 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                if (sharedSheet && newState == RecyclerView.SCROLL_STATE_IDLE && !searching && !hasManualHeight()) {
+                    parentAlert.onOriGramAttachmentListIdle(ChatAttachAlertDocumentLayout.this, recyclerView);
+                } else if (!sharedSheet && newState == RecyclerView.SCROLL_STATE_IDLE) {
                     int offset = parentAlert.getSheetHeaderOffset();
                     int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
                     int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
@@ -716,6 +757,144 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         }
     }
 
+    boolean usesOriGramDocumentSheet() {
+        return sharedSheet && !isSoundPicker;
+    }
+
+    boolean hasSharedFolderBack() {
+        return usesOriGramDocumentSheet() && listAdapter != null && !listAdapter.history.isEmpty();
+    }
+
+    ActionBarMenuItem getHeaderSortItem() {
+        return sortItem;
+    }
+
+    @Override
+    public ChatAttachAlert.HeaderSpec getHeaderSpec() {
+        final ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
+        if (usesOriGramDocumentSheet()) spec.halfTitle = spec.title;
+        return spec;
+    }
+
+    private int fullscreenFirstRowTop() {
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
+        final int margin = lp == null ? 0 : lp.topMargin;
+        // The inverse of getCurrentItemTop and the shared contacts edge calculation.
+        return parentAlert.getSafeInsetTop() + dp(8) + Math.max(0, dp(22) - margin - dp(12));
+    }
+
+    @Override
+    public boolean isHeightLocked() {
+        return sharedSheet && heightLocked;
+    }
+
+    @Override
+    public boolean hasManualHeight() {
+        return sharedSheet && lockedItemTop >= 0 && !searching;
+    }
+
+    ActionBarMenuItem getHeaderSearchItem() {
+        return searchItem;
+    }
+
+    @Override
+    public void toggleHeightMode() {
+        if (!sharedSheet || searching) return;
+        if (heightLocked) {
+            heightLocked = false;
+            restoreAutomaticHeight();
+        } else {
+            beginHeaderResize(parentAlert.getSheetMetrics().sheetTop);
+            heightLocked = true;
+        }
+        parentAlert.getSheetContainer().invalidate();
+    }
+
+    @Override
+    public void beginHeaderResize(float top) {
+        if (!sharedSheet) return;
+        listView.stopScroll();
+        automaticRestorePending = false;
+        if (lockedItemTop < 0) {
+            // Remember the visible edge, not the much larger automatic padding.
+            resizeAnchorPadding = Math.round(top) + dp(18);
+        }
+        resizeHeader(top);
+    }
+
+    @Override
+    public void resizeHeader(float top) {
+        final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+        final int edge = Math.round(Math.max(m.insetTop,
+                Math.min(top, Math.max(m.insetTop, m.containerHeight - dp(8)))));
+        final int itemTop = edge - m.insetTop + dp(22);
+        if (lockedItemTop == itemTop) return;
+        lockedItemTop = itemTop;
+        requestLayout();
+        parentAlert.updateLayout(this, false, 0);
+    }
+
+    @Override
+    public void finishHeaderResize() {
+        if (!heightLocked) restoreAutomaticHeight();
+    }
+
+    private void restoreAutomaticHeight() {
+        if (lockedItemTop < 0) return;
+        listView.stopScroll();
+        // Keep the edge until the native RecyclerView anchor is laid out.
+        automaticRestorePending = true;
+        requestLayout();
+    }
+
+    private int getSharedCurrentItemTop() {
+        if (searching) return dp(22);
+        if (lockedItemTop >= 0) return lockedItemTop;
+        if (listView.getChildCount() <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        View child = listView.getChildAt(0);
+        RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findContainingViewHolder(child);
+        int top = (int) child.getY() - parentAlert.getSafeInsetTop() - AndroidUtilities.dp(8);
+        int newOffset = top > 0 && holder != null && holder.getAdapterPosition() == 0 ? top : 0;
+        return newOffset + AndroidUtilities.dp(12);
+    }
+
+    private void measureSharedList(int availableHeight) {
+        final int inset = parentAlert.getSafeInsetTop();
+        final int oldPadding = listView.getPaddingTop();
+        final int minimumPadding = parentAlert.getContactsMinimumTop(availableHeight) + dp(18);
+        final boolean keyboard = parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > dp(20);
+        final boolean manual = lockedItemTop >= 0 && !automaticRestorePending && !searching;
+        final int manualPadding = Math.min(minimumPadding, Math.max(inset + dp(18), lockedItemTop + inset - dp(4)));
+        final int padding = searching || keyboard ? inset + dp(18) : manual ? manualPadding : minimumPadding;
+        final View first = listView.getChildCount() == 0 ? null : listView.getChildAt(0);
+        final int firstPosition = first == null ? RecyclerView.NO_POSITION : listView.getChildAdapterPosition(first);
+        final int anchorPadding = resizeAnchorPadding >= 0 ? resizeAnchorPadding : oldPadding;
+        final int firstOffset = first == null ? 0 : first.getTop() - anchorPadding;
+        listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
+        parentAlert.setAllowNestedScroll(!keyboard && !searching && !manual);
+        if (searching || keyboard) return;
+        if (openingHeightPending) {
+            openingHeightPending = false;
+            final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
+            layoutManager.scrollToPositionWithOffset(0, Math.min(0, opening + dp(18) - padding));
+        } else if (automaticRestorePending) {
+            // A partial automatic sheet must return ownership to row zero.
+            // At full height a scrolled-away first row can stay in place.
+            if (manualPadding > inset + dp(19) || firstPosition <= 0) {
+                layoutManager.scrollToPositionWithOffset(0, manualPadding - padding);
+            } else if (firstPosition != RecyclerView.NO_POSITION) {
+                layoutManager.scrollToPositionWithOffset(firstPosition, first.getTop() - padding);
+            }
+        } else if (manual && (oldPadding != padding || resizeAnchorPadding >= 0)
+                && firstPosition != RecyclerView.NO_POSITION) {
+            layoutManager.scrollToPositionWithOffset(firstPosition, firstPosition == 0
+                    && resizeAnchorPadding >= 0 && anchorPadding > inset + dp(19) ? 0 : firstOffset);
+        }
+        resizeAnchorPadding = -1;
+    }
+
     @Override
     public int needsActionBar() {
         return 1;
@@ -723,6 +902,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public int getCurrentItemTop() {
+        if (usesOriGramDocumentSheet()) return getSharedCurrentItemTop();
         if (listView.getChildCount() <= 0) {
             return Integer.MAX_VALUE;
         }
@@ -749,7 +929,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public int getFirstOffset() {
-        return getListTopPadding() + AndroidUtilities.dp(5);
+        return getListTopPadding() + dp(usesOriGramDocumentSheet() ? 4 : 5);
     }
 
     private int lastAvailableHeight;
@@ -777,9 +957,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     public void onPreMeasure(int availableWidth, int availableHeight) {
         lastAvailableHeight = availableHeight;
         final boolean compact = parentAlert.simpleActionBar.isSearchFieldVisible() || parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20);
-        parentAlert.setAllowNestedScroll(!compact);
-        final int padding = getListPaddingTop(availableHeight, compact);
-        listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
+        if (usesOriGramDocumentSheet()) {
+            measureSharedList(availableHeight);
+        } else {
+            parentAlert.setAllowNestedScroll(!compact);
+            final int padding = getListPaddingTop(availableHeight, compact);
+            listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
+        }
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) filtersView.getLayoutParams();
         // under the header, which is under the status bar as the list's padding
         layoutParams.topMargin = parentAlert.getHeaderRowHeight() + parentAlert.getSafeInsetTop();
@@ -1117,6 +1301,9 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
+        lockedItemTop = resizeAnchorPadding = -1;
+        heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
+        openingHeightPending = usesOriGramDocumentSheet();
         selectedFiles.clear();
         selectedMessages.clear();
         searchAdapter.currentSearchFilters.clear();
@@ -1178,7 +1365,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     private int getTopForScroll() {
         View child = listView.getChildAt(0);
-        RecyclerView.ViewHolder holder = listView.findContainingViewHolder(child);
+        RecyclerView.ViewHolder holder = child == null ? null : listView.findContainingViewHolder(child);
         int top = -listView.getPaddingTop();
         if (holder != null && holder.getAdapterPosition() == 0) {
             top += child.getTop();
@@ -1216,6 +1403,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        if (usesOriGramDocumentSheet() && automaticRestorePending && !searching) {
+            automaticRestorePending = false;
+            lockedItemTop = -1;
+            parentAlert.updateLayout(this, false, 0);
+        }
         updateEmptyViewPosition();
     }
 
