@@ -510,6 +510,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         onFragmentCreate();
         onResume();
         listView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        // Keep the final row fully scrollable above the embedded editor's lower edge.
+        listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(),
+                listView.getPaddingRight(), dp(12));
+        listView.setClipToPadding(true);
         searchEmptyView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         return content;
     }

@@ -297,7 +297,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         } else {
             TLRPC.Message message = new TLRPC.TL_message();
             if (oriGramAppearance) {
-                message.message = LocaleController.getString(R.string.OriGramPreviewQuestion);
+                message.message = LocaleController.getString(R.string.OriGramPreviewQuestion).replace("👀", "").trim();
             } else if (type == 0) {
                 message.message = LocaleController.getString(R.string.FontSizePreviewReply);
             } else {

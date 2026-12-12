@@ -1181,6 +1181,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             panel.addView(tabs, LayoutHelper.createLinear(-1, OriGramPreviewEditor.TAB_HEIGHT, 12, 0, 12, 6));
             editorContent = new FrameLayout(context);
+            editorContent.setClipChildren(true);
+            editorContent.setClipToPadding(true);
             panel.addView(editorContent, new LinearLayout.LayoutParams(-1, 0, 1f));
 
             settingsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
@@ -1608,14 +1610,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int bottom = getBottomInset();
             androidx.core.view.WindowInsetsCompat insets =
                     androidx.core.view.ViewCompat.getRootWindowInsets(this);
+            if (insets == null && getContext() != null && getParentActivity() != null) {
+                insets = androidx.core.view.ViewCompat.getRootWindowInsets(
+                        getParentActivity().getWindow().getDecorView());
+            }
             if (insets != null) {
-                bottom = Math.max(bottom, insets.getInsets(
+                bottom = Math.max(bottom, insets.getInsetsIgnoringVisibility(
                         androidx.core.view.WindowInsetsCompat.Type.navigationBars()
                                 | androidx.core.view.WindowInsetsCompat.Type.displayCutout()).bottom);
+                bottom = Math.max(bottom, insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.mandatorySystemGestures()).bottom);
             }
             // The embedded wallpaper grid does not own the window insets. Keep its
             // entire viewport above the navigation bar, plus the normal sheet gap.
-            int padding = Math.max(0, bottom) + dp(8);
+            int padding = Math.max(0, bottom) + dp(12);
             if (panel.getPaddingBottom() != padding) panel.setPadding(0, 0, 0, padding);
             panel.setClipToPadding(true);
         }
