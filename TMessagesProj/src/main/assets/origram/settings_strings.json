@@ -226,7 +226,10 @@
     "pine_gold": "Golden",
     "pine_pink": "Pink",
     "pine_purple": "Purple",
-    "decor_nowhere": "Nowhere"
+    "decor_nowhere": "Nowhere",
+    "background_downloads": "Background downloads",
+    "background_download_pause": "Pause",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
     "login_phone_prompt": "Выберите страну и введите номер телефона",
@@ -455,7 +458,10 @@
     "pine_gold": "Золотая",
     "pine_pink": "Розовая",
     "pine_purple": "Фиолетовая",
-    "decor_nowhere": "Нигде"
+    "decor_nowhere": "Нигде",
+    "background_downloads": "Фоновые загрузки",
+    "background_download_pause": "Приостановить",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
   "ar": {
     "login_phone_prompt": "اختر بلدك وأدخل رقم هاتفك",
@@ -581,7 +587,10 @@
     "pine_gold": "ذهبي",
     "pine_pink": "وردي",
     "pine_purple": "أرجواني",
-    "decor_nowhere": "لا مكان"
+    "decor_nowhere": "لا مكان",
+    "background_downloads": "التنزيلات في الخلفية",
+    "background_download_pause": "إيقاف مؤقت",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث"
   },
   "de": {
     "login_phone_prompt": "Wähle dein Land und gib deine Telefonnummer ein",
@@ -717,7 +726,10 @@
     "pine_gold": "Gold",
     "pine_pink": "Rosa",
     "pine_purple": "Violett",
-    "decor_nowhere": "Nirgends"
+    "decor_nowhere": "Nirgends",
+    "background_downloads": "Hintergrunddownloads",
+    "background_download_pause": "Pausieren",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "es": {
     "login_phone_prompt": "Elige tu país e introduce tu número de teléfono",
@@ -853,7 +865,10 @@
     "pine_gold": "Dorada",
     "pine_pink": "Rosa",
     "pine_purple": "Violeta",
-    "decor_nowhere": "En ninguna parte"
+    "decor_nowhere": "En ninguna parte",
+    "background_downloads": "Descargas en segundo plano",
+    "background_download_pause": "Pausar",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "it": {
     "login_phone_prompt": "Scegli il tuo paese e inserisci il tuo numero di telefono",
@@ -979,7 +994,10 @@
     "pine_gold": "Dorato",
     "pine_pink": "Rosa",
     "pine_purple": "Viola",
-    "decor_nowhere": "Nessun posto"
+    "decor_nowhere": "Nessun posto",
+    "background_downloads": "Download in background",
+    "background_download_pause": "Metti in pausa",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "nl": {
     "login_phone_prompt": "Kies je land en voer je telefoonnummer in",
@@ -1105,7 +1123,10 @@
     "pine_gold": "Goud",
     "pine_pink": "Roze",
     "pine_purple": "Paars",
-    "decor_nowhere": "Nergens"
+    "decor_nowhere": "Nergens",
+    "background_downloads": "Downloads op de achtergrond",
+    "background_download_pause": "Pauzeren",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "pt": {
     "login_phone_prompt": "Escolha o seu país e introduza o seu número de telefone",
@@ -1231,7 +1252,10 @@
     "pine_gold": "Dourado",
     "pine_pink": "Rosa",
     "pine_purple": "Roxo",
-    "decor_nowhere": "Em nenhum lugar"
+    "decor_nowhere": "Em nenhum lugar",
+    "background_downloads": "Downloads em segundo plano",
+    "background_download_pause": "Pausar",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ko": {
     "login_phone_prompt": "국가를 선택하고 전화번호를 입력하세요",
@@ -1357,7 +1381,10 @@
     "pine_gold": "금색",
     "pine_pink": "분홍색",
     "pine_purple": "보라색",
-    "decor_nowhere": "없음"
+    "decor_nowhere": "없음",
+    "background_downloads": "백그라운드 다운로드",
+    "background_download_pause": "일시정지",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/초"
   },
   "uk": {
     "login_phone_prompt": "Виберіть країну та введіть номер телефону",
@@ -1493,7 +1520,10 @@
     "pine_gold": "Золота",
     "pine_pink": "Рожева",
     "pine_purple": "Фіолетова",
-    "decor_nowhere": "Ніде"
+    "decor_nowhere": "Ніде",
+    "background_downloads": "Фонові завантаження",
+    "background_download_pause": "Призупинити",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
   "fr": {
     "login_phone_prompt": "Choisissez votre pays et saisissez votre numéro de téléphone",
@@ -1629,7 +1659,10 @@
     "pine_gold": "Dorée",
     "pine_pink": "Rose",
     "pine_purple": "Violette",
-    "decor_nowhere": "Nulle part"
+    "decor_nowhere": "Nulle part",
+    "background_downloads": "Téléchargements en arrière-plan",
+    "background_download_pause": "Mettre en pause",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "tr": {
     "login_phone_prompt": "Ülkenizi seçin ve telefon numaranızı girin",
@@ -1755,7 +1788,10 @@
     "pine_gold": "Altın",
     "pine_pink": "Pembe",
     "pine_purple": "Mor",
-    "decor_nowhere": "Hiçbir yerde"
+    "decor_nowhere": "Hiçbir yerde",
+    "background_downloads": "Arka plan indirmeleri",
+    "background_download_pause": "Duraklat",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/sn"
   },
   "fa": {
     "login_phone_prompt": "کشور خود را انتخاب کنید و شماره تلفن خود را وارد کنید",
@@ -1881,7 +1917,10 @@
     "pine_gold": "طلایی",
     "pine_pink": "صورتی",
     "pine_purple": "بنفش",
-    "decor_nowhere": "هیچ‌جا"
+    "decor_nowhere": "هیچ‌جا",
+    "background_downloads": "دانلودهای پس‌زمینه",
+    "background_download_pause": "توقف موقت",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث"
   },
   "he": {
     "login_phone_prompt": "בחרו את המדינה שלכם והזינו את מספר הטלפון",
@@ -2007,7 +2046,10 @@
     "pine_gold": "זהוב",
     "pine_pink": "ורוד",
     "pine_purple": "סגול",
-    "decor_nowhere": "בשום מקום"
+    "decor_nowhere": "בשום מקום",
+    "background_downloads": "הורדות ברקע",
+    "background_download_pause": "השהיה",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ש׳"
   },
   "ja": {
     "login_phone_prompt": "国を選択し、電話番号を入力してください",
@@ -2133,7 +2175,10 @@
     "pine_gold": "ゴールド",
     "pine_pink": "ピンク",
     "pine_purple": "紫",
-    "decor_nowhere": "なし"
+    "decor_nowhere": "なし",
+    "background_downloads": "バックグラウンドダウンロード",
+    "background_download_pause": "一時停止",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒"
   },
   "zh": {
     "login_phone_prompt": "请选择国家或地区并输入手机号码",
@@ -2259,7 +2304,10 @@
     "pine_gold": "金色",
     "pine_pink": "粉色",
     "pine_purple": "紫色",
-    "decor_nowhere": "无"
+    "decor_nowhere": "无",
+    "background_downloads": "后台下载",
+    "background_download_pause": "暂停",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒"
   },
   "zh_tw": {
     "login_phone_prompt": "請選擇國家或地區並輸入手機號碼",
@@ -2385,7 +2433,10 @@
     "pine_gold": "金色",
     "pine_pink": "粉色",
     "pine_purple": "紫色",
-    "decor_nowhere": "無"
+    "decor_nowhere": "無",
+    "background_downloads": "背景下載",
+    "background_download_pause": "暫停",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒"
   },
   "pl": {
     "login_phone_prompt": "Wybierz kraj i wpisz numer telefonu",
@@ -2511,7 +2562,10 @@
     "pine_gold": "Złoty",
     "pine_pink": "Różowy",
     "pine_purple": "Fioletowy",
-    "decor_nowhere": "Nigdzie"
+    "decor_nowhere": "Nigdzie",
+    "background_downloads": "Pobieranie w tle",
+    "background_download_pause": "Wstrzymaj",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "id": {
     "login_phone_prompt": "Pilih negara Anda dan masukkan nomor telepon",
@@ -2637,7 +2691,10 @@
     "pine_gold": "Emas",
     "pine_pink": "Merah muda",
     "pine_purple": "Ungu",
-    "decor_nowhere": "Tidak di mana pun"
+    "decor_nowhere": "Tidak di mana pun",
+    "background_downloads": "Unduhan latar belakang",
+    "background_download_pause": "Jeda",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/dtk"
   },
   "ms": {
     "login_phone_prompt": "Pilih negara anda dan masukkan nombor telefon",
@@ -2763,7 +2820,10 @@
     "pine_gold": "Emas",
     "pine_pink": "Merah jambu",
     "pine_purple": "Ungu",
-    "decor_nowhere": "Tiada"
+    "decor_nowhere": "Tiada",
+    "background_downloads": "Muat turun latar belakang",
+    "background_download_pause": "Jeda",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "vi": {
     "login_phone_prompt": "Chọn quốc gia và nhập số điện thoại của bạn",
@@ -2889,7 +2949,10 @@
     "pine_gold": "Vàng kim",
     "pine_pink": "Hồng",
     "pine_purple": "Tím",
-    "decor_nowhere": "Không đâu"
+    "decor_nowhere": "Không đâu",
+    "background_downloads": "Tải xuống trong nền",
+    "background_download_pause": "Tạm dừng",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/giây"
   },
   "fi": {
     "login_phone_prompt": "Valitse maasi ja syötä puhelinnumerosi",
@@ -3015,7 +3078,10 @@
     "pine_gold": "Kultainen",
     "pine_pink": "Pinkki",
     "pine_purple": "Violetti",
-    "decor_nowhere": "Ei missään"
+    "decor_nowhere": "Ei missään",
+    "background_downloads": "Taustalataukset",
+    "background_download_pause": "Keskeytä",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "sv": {
     "login_phone_prompt": "Välj ditt land och ange ditt telefonnummer",
@@ -3141,7 +3207,10 @@
     "pine_gold": "Gyllene",
     "pine_pink": "Rosa",
     "pine_purple": "Lila",
-    "decor_nowhere": "Ingenstans"
+    "decor_nowhere": "Ingenstans",
+    "background_downloads": "Bakgrundsnedladdningar",
+    "background_download_pause": "Pausa",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "cs": {
     "login_phone_prompt": "Vyberte zemi a zadejte telefonní číslo",
@@ -3267,7 +3336,10 @@
     "pine_gold": "Zlatá",
     "pine_pink": "Růžová",
     "pine_purple": "Fialová",
-    "decor_nowhere": "Nikde"
+    "decor_nowhere": "Nikde",
+    "background_downloads": "Stahování na pozadí",
+    "background_download_pause": "Pozastavit",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ro": {
     "login_phone_prompt": "Alegeți țara și introduceți numărul de telefon",
@@ -3393,7 +3465,10 @@
     "pine_gold": "Aurie",
     "pine_pink": "Roz",
     "pine_purple": "Violetă",
-    "decor_nowhere": "Nicăieri"
+    "decor_nowhere": "Nicăieri",
+    "background_downloads": "Descărcări în fundal",
+    "background_download_pause": "Pauză",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "uz": {
     "login_phone_prompt": "Mamlakatingizni tanlang va telefon raqamingizni kiriting",
@@ -3519,7 +3594,10 @@
     "pine_gold": "Oltin",
     "pine_pink": "Pushti",
     "pine_purple": "Binafsha",
-    "decor_nowhere": "Hech qayerda"
+    "decor_nowhere": "Hech qayerda",
+    "background_downloads": "Fondagi yuklamalar",
+    "background_download_pause": "Pauza",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "kk": {
     "login_phone_prompt": "Еліңізді таңдап, телефон нөміріңізді енгізіңіз",
@@ -3645,7 +3723,10 @@
     "pine_gold": "Алтын",
     "pine_pink": "Қызғылт",
     "pine_purple": "Күлгін",
-    "decor_nowhere": "Еш жерде"
+    "decor_nowhere": "Еш жерде",
+    "background_downloads": "Фондық жүктеулер",
+    "background_download_pause": "Кідірту",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
   "be": {
     "login_phone_prompt": "Выберыце краіну і ўвядзіце нумар тэлефона",
@@ -3771,7 +3852,10 @@
     "pine_gold": "Залатая",
     "pine_pink": "Ружовая",
     "pine_purple": "Фіялетавая",
-    "decor_nowhere": "Нідзе"
+    "decor_nowhere": "Нідзе",
+    "background_downloads": "Фонавыя спампоўкі",
+    "background_download_pause": "Прыпыніць",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
   "ca": {
     "login_phone_prompt": "Tria el país i introdueix el número de telèfon",
@@ -3896,7 +3980,10 @@
     "pine_gold": "Daurada",
     "pine_pink": "Rosa",
     "pine_purple": "Violeta",
-    "decor_nowhere": "Enlloc"
+    "decor_nowhere": "Enlloc",
+    "background_downloads": "Baixades en segon pla",
+    "background_download_pause": "Posa en pausa",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "hr": {
     "login_phone_prompt": "Odaberite državu i unesite broj telefona",
@@ -4021,7 +4108,10 @@
     "pine_gold": "Zlatna",
     "pine_pink": "Ružičasta",
     "pine_purple": "Ljubičasta",
-    "decor_nowhere": "Nigdje"
+    "decor_nowhere": "Nigdje",
+    "background_downloads": "Preuzimanja u pozadini",
+    "background_download_pause": "Pauziraj",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "fil": {
     "login_phone_prompt": "Piliin ang iyong bansa at ilagay ang numero ng telepono",
@@ -4146,7 +4236,10 @@
     "pine_gold": "Ginto",
     "pine_pink": "Rosas",
     "pine_purple": "Lila",
-    "decor_nowhere": "Wala"
+    "decor_nowhere": "Wala",
+    "background_downloads": "Mga download sa background",
+    "background_download_pause": "I-pause",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "hu": {
     "login_phone_prompt": "Válaszd ki az országodat, és add meg a telefonszámodat",
@@ -4267,7 +4360,10 @@
     "pine_gold": "Arany",
     "pine_pink": "Rózsaszín",
     "pine_purple": "Lila",
-    "decor_nowhere": "Sehol"
+    "decor_nowhere": "Sehol",
+    "background_downloads": "Háttérletöltések",
+    "background_download_pause": "Szüneteltetés",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/mp"
   },
   "ga": {
     "login_phone_prompt": "Roghnaigh do thír agus cuir isteach d’uimhir theileafóin",
@@ -4388,7 +4484,10 @@
     "pine_gold": "Órga",
     "pine_pink": "Bándearg",
     "pine_purple": "Corcra",
-    "decor_nowhere": "Níl áit ar bith"
+    "decor_nowhere": "Níl áit ar bith",
+    "background_downloads": "Íoslódálacha sa chúlra",
+    "background_download_pause": "Cuir ar sos",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "nb": {
     "login_phone_prompt": "Velg land og skriv inn telefonnummeret ditt",
@@ -4509,7 +4608,10 @@
     "pine_gold": "Gyllen",
     "pine_pink": "Rosa",
     "pine_purple": "Lilla",
-    "decor_nowhere": "Ingen steder"
+    "decor_nowhere": "Ingen steder",
+    "background_downloads": "Bakgrunnsnedlastinger",
+    "background_download_pause": "Sett på pause",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "sr": {
     "login_phone_prompt": "Изаберите земљу и унесите број телефона",
@@ -4630,7 +4732,10 @@
     "pine_gold": "Златна",
     "pine_pink": "Ружичаста",
     "pine_purple": "Љубичаста",
-    "decor_nowhere": "Нигде"
+    "decor_nowhere": "Нигде",
+    "background_downloads": "Преузимања у позадини",
+    "background_download_pause": "Паузирај",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
   "sk": {
     "login_phone_prompt": "Vyberte krajinu a zadajte telefónne číslo",
@@ -4751,7 +4856,10 @@
     "pine_gold": "Zlatá",
     "pine_pink": "Ružová",
     "pine_purple": "Fialová",
-    "decor_nowhere": "Nikde"
+    "decor_nowhere": "Nikde",
+    "background_downloads": "Sťahovanie na pozadí",
+    "background_download_pause": "Pozastaviť",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ta": {
     "login_phone_prompt": "உங்கள் நாட்டைத் தேர்ந்தெடுத்து தொலைபேசி எண்ணை உள்ளிடவும்",
@@ -4873,6 +4981,9 @@
     "pine_gold": "தங்க நிறம்",
     "pine_pink": "இளஞ்சிவப்பு",
     "pine_purple": "ஊதா",
-    "decor_nowhere": "எங்கும் இல்லை"
+    "decor_nowhere": "எங்கும் இல்லை",
+    "background_downloads": "பின்னணிப் பதிவிறக்கங்கள்",
+    "background_download_pause": "இடைநிறுத்து",
+    "background_download_progress": "%1$d · %2$s / %3$s · %4$s/வி"
   }
 }
