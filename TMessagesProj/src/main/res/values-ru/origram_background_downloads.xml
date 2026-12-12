@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramBackgroundDownloads">Загрузки в фоне</string>
+    <string name="OriGramBackgroundDownloadInfo">Продолжать ручные загрузки после сворачивания приложения. Во время скачивания в шторке отображается прогресс. Может увеличить расход батареи.</string>
+    <string name="OriGramBackgroundDownloadPause">Приостановить</string>
+    <string name="OriGramBackgroundDownloadProgress">Файлов: %1$d · %2$s / %3$s · %4$s/с</string>
+</resources>

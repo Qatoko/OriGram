@@ -625,6 +625,10 @@
             android:foregroundServiceType="dataSync"
         />
         <service
+            android:name=".OriGramBackgroundDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".VideoEncodingService"
             android:enabled="true"
             android:exported="true"

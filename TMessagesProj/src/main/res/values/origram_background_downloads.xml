@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramBackgroundDownloads">Background downloads</string>
+    <string name="OriGramBackgroundDownloadInfo">Keep manually requested downloads running when the app is minimized. Show progress in notifications while downloading. May increase battery usage.</string>
+    <string name="OriGramBackgroundDownloadPause">Pause</string>
+    <string name="OriGramBackgroundDownloadProgress">Files: %1$d · %2$s / %3$s · %4$s/s</string>
+</resources>
