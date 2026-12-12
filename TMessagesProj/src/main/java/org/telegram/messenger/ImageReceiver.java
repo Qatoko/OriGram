@@ -232,6 +232,27 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     public void setSuppressOriGramAvatarSnow(boolean suppress) {
         suppressOriGramAvatarSnow = suppress;
     }
+
+    /** Draw the photo without its festive overlay when the caller uses a photo-only clip. */
+    public boolean drawWithoutOriGramAvatarDecoration(Canvas canvas) {
+        boolean previous = suppressOriGramAvatarSnow;
+        suppressOriGramAvatarSnow = true;
+        try {
+            return draw(canvas);
+        } finally {
+            suppressOriGramAvatarSnow = previous;
+        }
+    }
+
+    public void drawOriGramAvatarDecoration(Canvas canvas) {
+        if (isVisible && !suppressOriGramAvatarSnow
+                && (staticThumbDrawable instanceof AvatarDrawable
+                    || currentImageLocation != null && currentImageLocation.photoPeer != null
+                    || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
+            org.telegram.ui.Components.OriGramSnowEngine.drawAvatarCap(canvas, this, parentView,
+                    imageX, imageY, imageW, imageH, roundRadius[0], overrideAlpha);
+        }
+    }
     private Runnable parentRunnable;
 
     private int param;
@@ -2113,12 +2134,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.restore();
         }
-        if (result && isVisible && backgroundThreadDrawHolder == null && !suppressOriGramAvatarSnow
-                && (staticThumbDrawable instanceof AvatarDrawable
-                    || currentImageLocation != null && currentImageLocation.photoPeer != null
-                    || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
-            org.telegram.ui.Components.OriGramSnowEngine.drawAvatarCap(canvas, this, parentView,
-                    imageX, imageY, imageW, imageH, roundRadius[0], overrideAlpha);
+        if (result && backgroundThreadDrawHolder == null) {
+            drawOriGramAvatarDecoration(canvas);
         }
         if (result && isVisible && decorators != null) {
             for (int i = 0; i < decorators.size(); i++) {
