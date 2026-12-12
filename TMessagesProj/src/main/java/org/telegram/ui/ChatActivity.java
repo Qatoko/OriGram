@@ -33121,6 +33121,15 @@ public class ChatActivity extends BaseFragment implements
                 icons.add(R.drawable.msg_calendar2);
             }
 
+            // Only ordinary message menus; channel posts and special-purpose menus retain native behavior.
+            if (!suggestEdit && optionsView == null && chatMode == MODE_DEFAULT
+                    && selectedObject != null && selectedObject.getId() > 0
+                    && !selectedObject.isSponsored() && !selectedObject.isEphemeral()
+                    && !ChatObject.isChannelAndNotMegaGroup(currentChat)
+                    && !showWelcomeMessageRevertOption(selectedObject)) {
+                org.telegram.ui.Components.OriGramMessageMenuEditor.apply(icons, items, options);
+            }
+
             if (options.isEmpty() && optionsView == null) {
                 return false;
             }
