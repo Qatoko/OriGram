@@ -130,9 +130,8 @@ public final class OriGramWeatherAudio {
         switch (key) {
             case "weather_audio_underwater":
             case "weather_haptic_water":
-            case "weather_audio_thunder":
-            case "weather_audio_ice":
-            case "weather_audio_leaves":
+            case "weather_haptic_leaves":
+            case "weather_haptic_fog":
             case "weather_haptic_snow":
             case "weather_haptic_thunder":
             case "weather_haptic_ice":

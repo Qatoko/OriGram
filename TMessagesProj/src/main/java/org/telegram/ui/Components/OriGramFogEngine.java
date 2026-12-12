@@ -22,7 +22,7 @@ public final class OriGramFogEngine {
     private static final String[] KEYS = {"enabled", "touch", "scroll", "media", "banks"};
     private static final boolean[] options = {false, true, true, false, true};
     private static final String[] VALUE_KEYS = {"density", "speed", "restore", "wipe_area"};
-    private static final int[] values = {45, 25, 45, 50};
+    private static final int[] values = {50, 50, 50, 50};
     private static final int TILE = 64, MASK = TILE - 1;
     private static final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static final RectF dst = new RectF();

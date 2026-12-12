@@ -1550,7 +1550,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (key == null) return;
         if ("snow_fall_over_messages".equals(key) && kind != 0 && kind != COMMON) {
             int[] effects={0,OriGramSnowEngine.RAIN,OriGramSnowEngine.STORM,OriGramSnowEngine.FROST,OriGramSnowEngine.LEAVES,OriGramSnowEngine.FOG};
-            OriGramSnowEngine.setOverMessages(effects[kind],true); return;
+            OriGramSnowEngine.setOverMessages(effects[kind],kind != 4); return;
         }
         if ("weather_audio_volume".equals(key)) { OriGramWeatherAudio.setVolume(40); return; }
         if (key.startsWith("weather_audio_") || key.startsWith("weather_haptic_")) {
@@ -1587,18 +1587,18 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case 2:
                 toggles=new String[]{"weather_storm","storm_bolts","","weather_over_media"};
                 for(int i=0;i<toggles.length;i++) if(toggles[i].equals(key)) { OriGramStormEngine.setOption(i,i!=0); return; }
-                if("storm_burn_ui".equals(key)) OriGramStormEngine.setOption(4,false);
+                if("storm_burn_ui".equals(key)) OriGramStormEngine.setOption(4,true);
                 if("storm_scorch_duration".equals(key)) OriGramStormEngine.setScorchDuration(90);
                 if("storm_scorch_size".equals(key)) OriGramStormEngine.setScorchSize(100);
                 if("storm_scorch_style".equals(key)) OriGramStormEngine.setScorchStyle(0);
-                if("storm_frequency".equals(key)) OriGramStormEngine.setFrequency(1);
-                if("storm_brightness".equals(key)) OriGramStormEngine.setBrightness(40);
+                if("storm_frequency".equals(key)) OriGramStormEngine.setFrequency(3);
+                if("storm_brightness".equals(key)) OriGramStormEngine.setBrightness(100);
                 break;
             case 3:
                 toggles=new String[]{"weather_frost","frost_break","weather_over_media"};
                 for(int i=0;i<toggles.length;i++) if(toggles[i].equals(key)) { OriGramFrostEngine.setOption(i,i!=0); return; }
                 switch(key) {
-                    case "frost_duration": OriGramFrostEngine.setDuration(90); break;
+                    case "frost_duration": OriGramFrostEngine.setDuration(120); break;
                     case "frost_maximum": OriGramFrostEngine.setMaximum(100); break;
                     case "weather_wipe_area": OriGramFrostEngine.setWipeArea(50); break;
                     case "frost_break_area": OriGramFrostEngine.setBreakArea(50); break;
@@ -1609,19 +1609,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 for(int i=0;i<toggles.length;i++) if(toggles[i].equals(key)) { OriGramLeafEngine.setOption(i,i!=0&&i!=3); return; }
                 switch(key) {
                     case "leaf_types":
-                        for(int i=0;i<3;i++) if(!OriGramLeafEngine.hasType(i)) OriGramLeafEngine.toggleType(i);
-                        for(int i=3;i<6;i++) if(OriGramLeafEngine.hasType(i)) OriGramLeafEngine.toggleType(i);
+                        if(!OriGramLeafEngine.hasType(0)) OriGramLeafEngine.toggleType(0);
+                        for(int i=1;i<6;i++) if(OriGramLeafEngine.hasType(i)) OriGramLeafEngine.toggleType(i);
                         break;
-                    case "leaf_palette": OriGramLeafEngine.setPalette(0); break;
-                    case "leaf_density": OriGramLeafEngine.setValue(0,45); break;
-                    case "leaf_size": OriGramLeafEngine.setValue(2,50); break;
-                    case "leaf_opacity": OriGramLeafEngine.setValue(3,100); break;
+                    case "leaf_palette": OriGramLeafEngine.setPalette(3); break;
+                    case "leaf_density": OriGramLeafEngine.setValue(0,50); break;
+                    case "leaf_size": OriGramLeafEngine.setValue(2,30); break;
+                    case "leaf_opacity": OriGramLeafEngine.setValue(3,60); break;
                 } break;
             case 5:
                 toggles=new String[]{"weather_fog","fog_touch","fog_scroll","weather_over_media","fog_banks"};
                 for(int i=0;i<toggles.length;i++) if(toggles[i].equals(key)) { OriGramFogEngine.setOption(i,i!=0&&i!=3); return; }
                 String[] values={"fog_density","fog_speed","fog_restore","weather_wipe_area"};
-                int[] defaults={45,25,45,50};
+                int[] defaults={50,50,50,50};
                 for(int i=0;i<values.length;i++) if(values[i].equals(key)) { OriGramFogEngine.setValue(i,defaults[i]); return; }
                 if("fog_style".equals(key)) OriGramFogEngine.setStyle(0);
                 if("fog_shake_time".equals(key)) OriGramFogEngine.setShakeSeconds(5);

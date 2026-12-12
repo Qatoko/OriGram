@@ -17,9 +17,9 @@ public final class OriGramLeafEngine {
     private static final String[] KEYS = {"enabled", "accumulate", "touch", "media", "motion"};
     private static final boolean[] options = {false, true, true, false, true};
     private static final String[] VALUE_KEYS = {"density", "wind", "size", "opacity"};
-    private static final int[] values = {45, 30, 50, 100};
+    private static final int[] values = {50, 30, 30, 60};
     private static boolean loaded;
-    private static int types = 7, palette;
+    private static int types = 1, palette = 3;
     private static final int MAX = 96;
     private static final Leaf[] leaves = new Leaf[MAX];
     private static int count, width, height, originX, originY;
@@ -52,8 +52,8 @@ public final class OriGramLeafEngine {
         for (int i=0;i<options.length;i++) options[i]=p.getBoolean(KEYS[i],options[i]);
         for (int i=0;i<values.length;i++) values[i]=Math.max(0,Math.min(100,p.getInt(VALUE_KEYS[i],values[i])));
         options[2] = true;
-        types=p.getInt("types",7)&63; if(types==0)types=1;
-        palette=Math.max(0,Math.min(3,p.getInt("palette",0)));
+        types=p.getInt("types",1)&63; if(types==0)types=1;
+        palette=Math.max(0,Math.min(3,p.getInt("palette",3)));
         loaded=true;
     }
     public static boolean enabled(){return getOption(0);}

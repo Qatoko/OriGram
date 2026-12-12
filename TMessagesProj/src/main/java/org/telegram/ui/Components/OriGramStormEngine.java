@@ -17,7 +17,7 @@ import java.util.Random;
 /** Opt-in, bounded, shared storm timeline. No touch interception or independent animation loop. */
 public final class OriGramStormEngine {
     private static final String[] KEYS = {"enabled", "bolts", "ambient", "media_viewer", "burn_ui"};
-    private static final boolean[] options = {false, true, true, true, false};
+    private static final boolean[] options = {false, true, true, true, true};
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path(), branchPath = new Path();
@@ -36,7 +36,7 @@ public final class OriGramStormEngine {
     private static final int[] drawLocation = new int[2];
     private static final android.graphics.Point screen = new android.graphics.Point();
     private static boolean loaded, visibleBolt;
-    private static int frequency = 1, brightness = 40, scorchDuration = 90, scorchSize = 100, scorchStyle = 0;
+    private static int frequency = 3, brightness = 100, scorchDuration = 90, scorchSize = 100, scorchStyle = 0;
     private static long nextStrike, strikeStart, lastDraw;
     private static long cycleStart, cycleDuration;
     private static final int DYNAMIC = 3;
@@ -55,8 +55,8 @@ public final class OriGramStormEngine {
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
         options[1] = options[3] = true;
         options[2] = false; // Retired ambient tint; keep the saved option indices stable.
-        frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 1)));
-        brightness = Math.max(0, Math.min(100, p.getInt("brightness", 40)));
+        frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 3)));
+        brightness = Math.max(0, Math.min(100, p.getInt("brightness", 100)));
         scorchDuration = Math.max(10, Math.min(300, p.getInt("scorch_duration", 90)));
         scorchSize = Math.max(50, Math.min(200, p.getInt("scorch_size", 100)));
         scorchStyle = Math.max(0, Math.min(4, p.getInt("scorch_style", 0)));

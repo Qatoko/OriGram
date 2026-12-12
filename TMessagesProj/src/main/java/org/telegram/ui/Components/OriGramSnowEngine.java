@@ -1706,7 +1706,7 @@ public final class OriGramSnowEngine {
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
     public static boolean overMessages(int effect) {
         if (effect == RAIN || effect == STORM || effect == FROST || effect == FOG) return true;
-        return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], true);
+        return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], effect != LEAVES);
     }
     public static void setOverMessages(int effect, boolean value) {
         if (effect == RAIN || effect == STORM || effect == FROST || effect == FOG) return;

@@ -26,7 +26,7 @@ public final class OriGramFrostEngine {
     private static final String[] KEYS = {"enabled", "break_ice", "media"};
     private static final boolean[] options = {false, true, true};
     private static boolean loaded;
-    private static int duration = 90, maximum = 100;
+    private static int duration = 120, maximum = 100;
     private static int wipeArea = 50, breakArea = 50, breakMode;
     private static int columns, rows, width, height, originX, originY;
     private static final int[] location = new int[2];
@@ -56,7 +56,7 @@ public final class OriGramFrostEngine {
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
         options[1] = options[2] = true;
-        duration = Math.max(15, Math.min(180, p.getInt("duration", 90)));
+        duration = Math.max(15, Math.min(180, p.getInt("duration", 120)));
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
         wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
         breakArea = Math.max(0, Math.min(100, p.getInt("break_area", 50)));
