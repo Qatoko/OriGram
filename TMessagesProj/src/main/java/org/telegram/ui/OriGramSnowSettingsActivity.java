@@ -49,6 +49,7 @@ import org.telegram.ui.Components.OriGramFrostEngine;
 import org.telegram.ui.Components.OriGramLeafEngine;
 import org.telegram.ui.Components.OriGramFogEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
+import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
 import org.telegram.ui.Components.OriGramWeatherAudio;
@@ -445,7 +446,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final ScrollView scroll;
         private final View commonButton, resetButton;
         private final TextView headerTitle;
-        private String headerTarget;
+        private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         private boolean resetMode;
         private View resetTarget;
         private float resetDownX, resetDownY;
@@ -521,15 +522,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
                 @Override protected void dispatchDraw(Canvas canvas) {
-                    int color = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-                    dividerPaint.setColor(color);
-                    for (int i = 0; i + 1 < tabs.length; i++) {
-                        if (tabs[i] == null || tabs[i + 1] == null) continue;
-                        dividerPaint.setAlpha(42);
-                        float x = (tabs[i].getRight() + tabs[i + 1].getLeft()) * .5f;
-                        canvas.drawRoundRect(x - dp(.5f), getHeight() / 2f - dp(10),
-                                x + dp(.5f), getHeight() / 2f + dp(10), dp(1), dp(1), dividerPaint);
-                    }
+                    OriGramPreviewEditor.drawTabDividers(canvas, this, dividerPaint,
+                            getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
                     super.dispatchDraw(canvas);
                 }
 
@@ -611,7 +605,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             };
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            stripSurface.setCornerRadius(dp(22));
+            stripSurface.setCornerRadius(dp(OriGramPreviewEditor.TAB_RADIUS));
             // Same theme-aware contrast fallback as the Chats editor.
             int tabSurface = getThemedColor(Theme.key_windowBackgroundWhite);
             if (tabSurface == getThemedColor(Theme.key_dialogBackground)) {
@@ -621,7 +615,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             strip.setBackground(stripSurface);
             strip.setClipToOutline(true);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
-            LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(42));
+            LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
             stripParams.bottomMargin = dp(4);
             addView(strip, stripParams);
             for (int i = 0; i < tabs.length; i++) {
@@ -707,42 +701,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             return null;
         }
 
-        private void springIntoPlace(View view, long duration) {
-            view.animate().cancel();
-            view.animate().translationY(0f).alpha(1f).setDuration(duration)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator(.9f)).start();
-        }
-
         private void updateHeader() {
             int target = pendingEffect >= 0 ? pendingEffect : current;
             if (target < 0) return;
-            final String nextTitle = resetMode ? text("effects_reset_hint") :
-                    text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]);
-            final int nextSize = resetMode ? 15 : 20;
-            if (!TextUtils.equals(headerTarget, nextTitle)) {
-                boolean first = headerTarget == null || !headerTitle.isAttachedToWindow();
-                headerTarget = nextTitle;
-                headerTitle.animate().cancel();
-                if (first) {
-                    headerTitle.setText(nextTitle);
-                    headerTitle.setTextSize(nextSize);
-                    headerTitle.setAlpha(1f);
-                    headerTitle.setTranslationY(0f);
-                } else if (TextUtils.equals(headerTitle.getText(), nextTitle)) {
-                    headerTitle.setTextSize(nextSize);
-                    springIntoPlace(headerTitle, 260);
-                } else {
-                    headerTitle.animate().translationY(dp(12)).alpha(0f).setDuration(115)
-                            .setInterpolator(CubicBezierInterpolator.DEFAULT).withEndAction(() -> {
-                                if (disposed || !TextUtils.equals(headerTarget, nextTitle)) return;
-                                headerTitle.setText(nextTitle);
-                                headerTitle.setTextSize(nextSize);
-                                headerTitle.setTranslationY(dp(12));
-                                headerTitle.setAlpha(0f);
-                                springIntoPlace(headerTitle, 280);
-                            }).start();
-                }
-            }
+            titleMotion.show(headerTitle, resetMode ? text("effects_reset_hint") :
+                    text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]), resetMode ? 15 : 20);
             resetButton.invalidate();
         }
 
@@ -901,10 +864,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 applyTabColorFrame();
                 return;
             }
-            tabColorAnimator = ValueAnimator.ofFloat(0f, 1f);
-            tabColorAnimator.setDuration(240);
-            tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            tabColorAnimator.addUpdateListener(animation -> {
+            tabColorAnimator = OriGramPreviewEditor.selectionAnimator(null, animation -> {
                 float t = (Float) animation.getAnimatedValue();
                 for (int i = 0; i < effectFill.length; i++) {
                     effectFill[i] = effectFrom[i] + (effectTo[i] - effectFrom[i]) * t;
@@ -927,7 +887,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (pendingEffect >= 0) {
                     pendingEffect = -1;
                     previewTab = -1;
-                    if (oldContent != null) springIntoPlace(oldContent, 280);
+                    if (oldContent != null) OriGramPreviewEditor.spring(oldContent, 280);
                     updateHeader();
                     animateTabColors(false);
                 }
@@ -944,15 +904,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             updateHeader();
             animateTabColors(false);
             if (alreadyLeaving) return;
-            oldContent.animate().cancel();
-            oldContent.animate().translationY(dp(26)).alpha(0f).setDuration(115)
-                    .setInterpolator(CubicBezierInterpolator.DEFAULT).withEndAction(() -> {
+            OriGramPreviewEditor.leave(oldContent, 26, () -> {
                         if (disposed || pendingEffect < 0 || scroll.getChildCount() == 0
                                 || scroll.getChildAt(0) != oldContent) return;
                         int next = pendingEffect;
                         pendingEffect = -1;
                         replaceEffect(next, true);
-                    }).start();
+                    });
         }
 
         private void replaceEffect(int kind, boolean animate) {
@@ -992,9 +950,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             updateHeader();
             if (first || !animate) animateTabColors(first);
             if (animate) {
-                content.setTranslationY(dp(26));
-                content.setAlpha(0f);
-                springIntoPlace(content, 320);
+                OriGramPreviewEditor.enter(content);
             }
             final int savedY = effectScrollY[kind];
             if (savedY > 0) {
@@ -1057,7 +1013,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             disposed = true;
             pendingEffect = -1;
             if (scroll.getChildCount() > 0) scroll.getChildAt(0).animate().cancel();
-            headerTitle.animate().cancel();
+            titleMotion.cancel(headerTitle);
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);

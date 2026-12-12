@@ -113,6 +113,7 @@ import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
+import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
@@ -735,6 +736,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
         editor.stopPanelFling();
+        editor.cancelTabTransition();
         editor.destroyWallpaperBrowser();
         editor.destroyNameColorEditor();
         editor.destroyQuickReactionEditor();
@@ -905,6 +907,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (chatAppearanceEditor != null) {
             if (invoked) {
                 if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
+                else if (chatAppearanceEditor.resetMode) chatAppearanceEditor.setResetMode(false);
                 else closeChatAppearance(true);
             }
             return false;
@@ -940,7 +943,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final FrameLayout wallpaperHost;
         WallpapersListActivity wallpaperBrowser;
         int selectedTab;
+        int pendingTab = -1;
         int previewTab = -1;
+        final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
+        boolean resetMode;
+        final int[] savedScrollY = new int[4];
         ValueAnimator panelFling, tabColorAnimator;
         final float[] tabFill = new float[]{1f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
@@ -995,6 +1002,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override protected void onDetachedFromWindow() {
             stopPanelFling();
+            cancelTabTransition();
             if (tabColorAnimator != null) {
                 tabColorAnimator.cancel();
                 tabColorAnimator = null;
@@ -1003,7 +1011,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setPreviewTab(int index) {
-            final int next = index == selectedTab ? -1 : index;
+            final int next = index == (pendingTab >= 0 ? pendingTab : selectedTab) ? -1 : index;
             if (previewTab != next) {
                 previewTab = next;
                 animateTabColors();
@@ -1096,7 +1104,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panel = new LinearLayout(context);
             panel.setOrientation(VERTICAL);
             panel.setClickable(true);
-            float corner = dp(24);
+            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
             panelBackground.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
             panel.setBackground(panelBackground);
             addView(panel, new LinearLayout.LayoutParams(-1, -2));
@@ -1105,10 +1113,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override
                 protected void onDraw(Canvas canvas) {
-                    paint.setColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
-                    paint.setAlpha(96);
-                    float cx = getWidth() / 2f;
-                    canvas.drawRoundRect(cx - dp(16), dp(5), cx + dp(16), dp(9), dp(2), dp(2), paint);
+                    OriGramSheetMotion.drawHandle(canvas, paint, getWidth() / 2f, dp(5),
+                            Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()), 96);
                 }
             };
             handle.setContentDescription(getString(R.string.Close));
@@ -1238,8 +1244,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         case MotionEvent.ACTION_UP:
                             if (gesture == 1) {
                                 final int index = target(event.getX());
-                                if (index == selectedTab) setPreviewTab(-1);
-                                else selectEditorTab(index);
+                                selectEditorTab(index);
                             } else {
                                 heightDrag.finish(event);
                             }
@@ -1258,32 +1263,67 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
                 @Override protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
-                    separator.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                    separator.setAlpha(42);
-                    for (int i = 1; i < getChildCount(); i++) {
-                        float x = getChildAt(i).getLeft();
-                        canvas.drawRoundRect(x - dp(.5f), getHeight() / 2f - dp(10),
-                                x + dp(.5f), getHeight() / 2f + dp(10), dp(1), dp(1), separator);
-                    }
+                    OriGramPreviewEditor.drawTabDividers(canvas, this, separator,
+                            Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
                 }
             };
             tabs.setOrientation(HORIZONTAL);
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);
+            tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
             int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile};
             for (int i = 0; i < tabLabels.length; i++) {
                 final int index = i;
                 ImageView label = panelIcon(context, tabIcons[i], getString(tabTitles[i]));
                 label.setOnClickListener(v -> selectEditorTab(index));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (i > 0) lp.leftMargin = dp(2);
                 tabs.addView(label, lp);
                 tabLabels[i] = label;
             }
-            panel.addView(tabs, LayoutHelper.createLinear(-1, 42, 12, 0, 12, 6));
+            panel.addView(tabs, LayoutHelper.createLinear(-1, OriGramPreviewEditor.TAB_HEIGHT, 12, 0, 12, 6));
             editorContent = new FrameLayout(context);
             panel.addView(editorContent, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-            settingsScroll = new ScrollView(context) {
+            settingsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
+                float resetX, resetY;
+                boolean resetMoved;
+                int resetTarget = -1;
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
+                    if (!resetMode || selectedTab != 0) return super.dispatchTouchEvent(event);
+                    switch (event.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            resetX = event.getRawX();
+                            resetY = event.getRawY();
+                            resetMoved = false;
+                            resetTarget = findResetControl(resetX, resetY);
+                            break;
+                        case MotionEvent.ACTION_MOVE:
+                            if (Math.hypot(event.getRawX() - resetX, event.getRawY() - resetY)
+                                    > ViewConfiguration.get(getContext()).getScaledTouchSlop()) resetMoved = true;
+                            break;
+                        case MotionEvent.ACTION_UP:
+                            if (!resetMoved && resetTarget >= 0 && resetTarget == findResetControl(event.getRawX(), event.getRawY())) {
+                                int target = resetTarget;
+                                resetTarget = -1;
+                                MotionEvent cancel = MotionEvent.obtain(event);
+                                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                                super.onTouchEvent(cancel);
+                                cancel.recycle();
+                                resetChatControl(target);
+                                return true;
+                            }
+                            resetTarget = -1;
+                            break;
+                        case MotionEvent.ACTION_CANCEL:
+                        case MotionEvent.ACTION_POINTER_DOWN:
+                            resetTarget = -1;
+                            break;
+                    }
+                    super.onTouchEvent(event);
+                    return true;
+                }
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     int available = MeasureSpec.getSize(heightMeasureSpec);
@@ -1358,35 +1398,120 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateInsets();
         }
 
-        private void showChatAppearanceReset() {
-            if (getParentActivity() == null || closing) return;
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            builder.setTitle(getString(R.string.Reset));
-            builder.setMessage(getString(R.string.OriGramChatTabAppearance));
-            builder.setNegativeButton(getString(R.string.Cancel), null);
-            builder.setPositiveButton(getString(R.string.Reset), (dialog, which) -> {
-                setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
-                setBubbleRadius(17, true);
-                if (SharedConfig.oriGramShowSeconds) {
-                    SharedConfig.toggleOriGramShowSeconds();
-                    for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
-                        if (UserConfig.getInstance(account).isClientActivated()) {
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
-                        }
+        private String resetText(String key) {
+            return org.telegram.messenger.OriGramSettingsStrings.ogText(key);
+        }
+
+        private void updatePanelTitle() {
+            int target = pendingTab >= 0 ? pendingTab : selectedTab;
+            titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
+                    : getString(tabTitles[target]), resetMode ? 15 : 20);
+            resetButton.setColorFilter(Theme.getColor(resetMode ? Theme.key_featuredStickers_addButton
+                    : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+        }
+
+        private void setResetMode(boolean value) {
+            resetMode = value && selectedTab == 0 && pendingTab < 0;
+            updatePanelTitle();
+        }
+
+        private int findResetControl(float x, float y) {
+            View[] controls = {fontSize, bubbleRadius, seconds};
+            int[] xy = new int[2];
+            for (int i = 0; i < controls.length; i++) {
+                View control = controls[i];
+                if (!control.isShown()) continue;
+                control.getLocationOnScreen(xy);
+                if (x >= xy[0] && x < xy[0] + control.getWidth()
+                        && y >= xy[1] && y < xy[1] + control.getHeight()) return i;
+            }
+            return -1;
+        }
+
+        private void resetChatControl(int which) {
+            if (which == -1 || which == 0) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
+            if (which == -1 || which == 1) setBubbleRadius(17, true);
+            if ((which == -1 || which == 2) && SharedConfig.oriGramShowSeconds) {
+                SharedConfig.toggleOriGramShowSeconds();
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    if (UserConfig.getInstance(account).isClientActivated()) {
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
                     }
                 }
-                updateEditorColors();
-                refreshChatAppearancePreview();
-                requestLayout();
-            });
+            }
+            updateEditorColors();
+            refreshChatAppearancePreview();
+            requestLayout();
+        }
+
+        private void showChatAppearanceReset() {
+            if (getParentActivity() == null || closing || pendingTab >= 0 || selectedTab != 0) return;
+            if (resetMode) {
+                setResetMode(false);
+                return;
+            }
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+            builder.setTitle(getString(R.string.Reset));
+            builder.setItems(new CharSequence[]{resetText("effects_reset_all"), resetText("effects_reset_one")},
+                    (dialog, which) -> {
+                        if (which == 0) resetChatControl(-1);
+                        else if (which == 1) setResetMode(true);
+                    });
+            builder.setNegativeButton(getString(R.string.Cancel), null);
             showDialog(builder.create());
         }
 
+        private View tabHost(int index) {
+            return index == 1 ? wallpaperHost : index == 2 ? colorsHost : settingsScroll;
+        }
+
+        private void cancelTabTransition() {
+            pendingTab = -1;
+            titleMotion.cancel(panelTitle);
+            for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
+                host.animate().cancel();
+                host.setAlpha(1f);
+                host.setTranslationY(0f);
+            }
+        }
+
         private void selectEditorTab(int index) {
-            if (selectedTab == index) return;
-            int previous = selectedTab;
-            selectedTab = index;
+            if (closing || index < 0 || index >= pages.length) return;
             previewTab = -1;
+            if (index == selectedTab) {
+                if (pendingTab >= 0) {
+                    pendingTab = -1;
+                    OriGramPreviewEditor.spring(tabHost(selectedTab), 280);
+                }
+                updatePanelTitle();
+                animateTabColors();
+                return;
+            }
+            if (pendingTab == index) return;
+            boolean alreadyLeaving = pendingTab >= 0;
+            resetMode = false;
+            pendingTab = index;
+            updatePanelTitle();
+            animateTabColors();
+            if (alreadyLeaving) return;
+            View old = tabHost(selectedTab);
+            if (!isAttachedToWindow()) {
+                pendingTab = -1;
+                replaceEditorTab(index, false);
+                return;
+            }
+            OriGramPreviewEditor.leave(old, 26, () -> {
+                if (closing || pendingTab < 0 || !isAttachedToWindow()) return;
+                int next = pendingTab;
+                pendingTab = -1;
+                replaceEditorTab(next, true);
+            });
+        }
+
+        private void replaceEditorTab(int index, boolean animate) {
+            int previous = selectedTab;
+            savedScrollY[previous] = settingsScroll.getScrollY();
+            selectedTab = index;
             if (previous == 1 && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             if (index == 1) ensureWallpaperBrowser();
             if (index == 2) ensureNameColorEditor();
@@ -1395,27 +1520,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             colorsHost.setVisibility(index == 2 ? VISIBLE : GONE);
             if (chatWallpaperSearch != null) chatWallpaperSearch.setVisibility(index == 1 ? VISIBLE : GONE);
             wallpaperSearchButton.setVisibility(index == 1 ? VISIBLE : GONE);
-            panelTitle.animate().cancel();
-            panelTitle.setText(getString(tabTitles[index]));
-            panelTitle.setAlpha(0f);
-            panelTitle.setTranslationY(dp(5));
-            panelTitle.animate().alpha(1f).translationY(0f).setDuration(220)
-                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            resetButton.setVisibility(index == 0 ? VISIBLE : INVISIBLE);
+            updatePanelTitle();
             updateHeaderVisibility();
             pages[previous].setVisibility(GONE);
             pages[index].setVisibility(VISIBLE);
-            settingsScroll.scrollTo(0, 0);
-            // Fade the actual incoming host (including the embedded colors and wallpapers).
-            View incoming = index == 1 ? wallpaperHost : index == 2 ? colorsHost : settingsScroll;
+            View incoming = tabHost(index);
             for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
                 host.animate().cancel();
-                host.setAlpha(host == incoming ? 0f : 1f);
+                host.setAlpha(1f);
+                host.setTranslationY(0f);
             }
-            incoming.animate().alpha(1f).setDuration(180).start();
+            if (animate) OriGramPreviewEditor.enter(incoming);
             updateTabColors();
             animateTabColors();
             if (index == 3 && quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
             requestLayout();
+            if (index == 0 || index == 3) settingsScroll.post(() -> {
+                if (!closing && selectedTab == index && pendingTab < 0) settingsScroll.scrollTo(0, savedScrollY[index]);
+            });
         }
 
         private TextView auxiliaryButton(Context context, String title, Runnable action) {
@@ -1504,15 +1627,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void animateTabColors() {
-            if (tabColorAnimator != null) tabColorAnimator.cancel();
             final float[] from = tabFill.clone();
             final float[] to = new float[tabFill.length];
-            to[selectedTab] = 1f;
+            to[pendingTab >= 0 ? pendingTab : selectedTab] = 1f;
             if (previewTab >= 0) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
-            tabColorAnimator = ValueAnimator.ofFloat(0f, 1f);
-            tabColorAnimator.setDuration(240);
-            tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            tabColorAnimator.addUpdateListener(animation -> {
+            tabColorAnimator = OriGramPreviewEditor.selectionAnimator(tabColorAnimator, animation -> {
                 float t = (Float) animation.getAnimatedValue();
                 for (int i = 0; i < tabFill.length; i++) tabFill[i] = from[i] + (to[i] - from[i]) * t;
                 applyTabColorFrame();
@@ -1521,10 +1640,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void updateTabSelectionColors() {
-            GradientDrawable capsule = new GradientDrawable();
-            capsule.setColor(getTabSurface());
-            capsule.setCornerRadius(dp(22));
-            tabs.setBackground(capsule);
+            tabs.setBackground(OriGramPreviewEditor.tabSurface(getTabSurface()));
             for (int i = 0; i < tabLabels.length; i++) {
                 ImageView label = tabLabels[i];
                 label.setSelected(i == selectedTab);
@@ -1539,7 +1655,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateTabSelectionColors();
             int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
             panelTitle.setTextColor(iconColor);
-            resetButton.setColorFilter(iconColor);
+            updatePanelTitle();
             wallpaperSearchButton.setColorFilter(iconColor);
             int normal = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
             if (normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
