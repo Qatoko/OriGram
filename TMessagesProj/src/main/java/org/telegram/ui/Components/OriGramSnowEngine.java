@@ -22,7 +22,8 @@ public final class OriGramSnowEngine {
     private static boolean loaded;
     private static boolean garlandEnabled;
     public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = 7;
-    private static int garlandPalette, garlandPlacement;
+    private static int garlandPalette, garlandPlacement, garlandDensity = 100;
+    private static int snowTargets = DECOR_ALL;
     private static boolean pineEnabled;
     private static int pinePlacement, pineDensity = 100;
     private static boolean decorOverSnow, decorOverHat, garlandAround, pineAround;
@@ -250,14 +251,14 @@ public final class OriGramSnowEngine {
         final boolean round = isRoundDecorTarget(width, height, cornerRadius);
         final boolean inside = avatarInsideCapsule(host);
         final int decoration = getAvatarDecoration();
-        final boolean wreathAfter = !inside && (decoration == 2 ? decorOverHat : decoration == 1 && capsEnabled() && decorOverSnow);
+        final boolean wreathAfter = !inside && (decoration == 2 ? decorOverHat : decoration == 1 && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow);
         final float wreathAlpha = alpha;
         if (round && !wreathAfter)
             drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
         if (inside) return;
         alpha *= editorScreenAlpha();
         // Hats are an independent decoration; only snow mounds require element snow.
-        if (decoration == 0 || (decoration == 1 && !capsEnabled())) {
+        if (decoration == 0 || (decoration == 1 && !snowTargetEnabled(DECOR_AVATARS))) {
             AvatarCap previous = avatarCaps.get(receiver);
             if (previous != null) previous.local.registered = false;
             return;
@@ -278,6 +279,7 @@ public final class OriGramSnowEngine {
             return;
         }
         cap.update(width, r);
+        cap.local.target = DECOR_AVATARS;
         registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         // A shallow dusting hugs the avatar instead of floating above its rim.
         canvas.translate(left, top + Math.max(0f, dp(1.5f) - top));
@@ -311,24 +313,24 @@ public final class OriGramSnowEngine {
         canvas.scale(direction, 1f, .5f * w, 0f);
         final float flash = frozen ? 0f : OriGramStormEngine.flash();
         final int opacity = Math.round(255f * Math.min(1f, alpha));
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xff982334, flash*.55f));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xff783d46, flash*.55f));
         avatarPaint.setAlpha(opacity);
         canvas.drawPath(cap.hatShadow, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffdb3747, flash*.55f));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffad5660, flash*.55f));
         avatarPaint.setAlpha(opacity);
         canvas.drawPath(cap.hatBody, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffd5e5ee, flash*.65f));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffc7c9c7, flash*.65f));
         avatarPaint.setAlpha(opacity);
         canvas.drawPath(cap.hatCuffShadow, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xfffafcff, flash*.75f));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffe6e3dd, flash*.75f));
         avatarPaint.setAlpha(opacity);
         canvas.drawPath(cap.hatCuff, avatarPaint);
         final int pom = canvas.save();
         canvas.rotate(sway * direction, .79f*w, -.015f*w);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffcbdde8, flash*.65f));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffc3c6c3, flash*.65f));
         avatarPaint.setAlpha(opacity);
         canvas.drawCircle(.87f*w, .055f*w, .067f*w, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xfffafcff, flash*.75f));
+        avatarPaint.setColor(OriGramStormEngine.litColor(0xffe6e3dd, flash*.75f));
         avatarPaint.setAlpha(opacity);
         canvas.drawCircle(.86f*w, .040f*w, .061f*w, avatarPaint);
         canvas.restoreToCount(pom);
@@ -343,9 +345,9 @@ public final class OriGramSnowEngine {
             return;
         }
         final int decoration = getAvatarDecoration();
-        final boolean wreathAfter = decoration == 2 ? decorOverHat : decoration == 1 && capsEnabled() && decorOverSnow;
+        final boolean wreathAfter = decoration == 2 ? decorOverHat : decoration == 1 && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
         if (!wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true, true);
-        if (decoration == 0 || (decoration == 1 && !capsEnabled())) return;
+        if (decoration == 0 || (decoration == 1 && !snowTargetEnabled(DECOR_AVATARS))) return;
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
             cap = new AvatarCap();
@@ -559,6 +561,8 @@ public final class OriGramSnowEngine {
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPlacement = readDecorTargets(p, "garland");
+        garlandDensity = Math.max(25, Math.min(200, p.getInt("garland_density", 100)));
+        snowTargets = p.getInt("snow_targets", DECOR_ALL) & DECOR_ALL;
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = readDecorTargets(p, "pine");
@@ -649,6 +653,19 @@ public final class OriGramSnowEngine {
         garlandEnabled = enabled;
         prefs().edit().putBoolean("garland_enabled", enabled).apply();
         invalidateWatchers();
+    }
+
+    public static int getGarlandDensity() { load(); return garlandDensity; }
+    public static void setGarlandDensity(int density) {
+        load();
+        int value = Math.max(25, Math.min(200, density));
+        if (garlandDensity == value) return;
+        garlandDensity = value;
+        prefs().edit().putInt("garland_density", value).apply();
+        invalidateWatchers();
+    }
+    private static int lightCount(float base, int min, int max) {
+        return Math.max(min, Math.min(max, Math.round(base * garlandDensity / 100f)));
     }
 
     public static int getGarlandPalette() { load(); return garlandPalette; }
@@ -878,7 +895,7 @@ public final class OriGramSnowEngine {
                 garlandPaint.setAlpha(Math.round(180 * opacity));
                 canvas.drawCircle(cx, cy, radius, garlandPaint);
             }
-            int count = Math.max(5, Math.min(36, Math.round((float) (2 * Math.PI * radius / dp(11)))));
+            int count = lightCount((float) (2 * Math.PI * radius / dp(11)), 2, 72);
             int accent = garlandPalette == 1
                     ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
             long now = SystemClock.uptimeMillis();
@@ -984,7 +1001,7 @@ public final class OriGramSnowEngine {
         garlandPaint.setAlpha(Math.round(180 * alpha));
         canvas.drawPath(decorPerimeter, garlandPaint);
         garlandPaint.setStyle(Paint.Style.FILL);
-        int count = Math.max(4, Math.min(64, Math.round(length / dp(22))));
+        int count = lightCount(length / dp(22), 2, 128);
         int accent = garlandPalette == 1
                 ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
         for (int i = 0; i < count; i++) {
@@ -1021,7 +1038,7 @@ public final class OriGramSnowEngine {
                 || (!preview && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())
                 || right - left < dp(compact ? 65 : 48)) return;
         float start = left + dp(compact ? 20 : 12), end = right - dp(compact ? 20 : 12), width = end - start;
-        int count = Math.max(3, Math.min(24, Math.round(width / dp(compact ? 19 : 22)) + 1));
+        int count = lightCount(width / dp(compact ? 19 : 22) + 1, 2, 48);
         float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : decorationAlpha(host));
         if (opacity <= .002f) return;
         final float mid = (left + right) * .5f;
@@ -1209,7 +1226,23 @@ public final class OriGramSnowEngine {
     private static boolean recoveringGlobalCaps() {
         return (initialCapGrowth || canRegrowCaps()) && hasSnowCaps() && capCover < 1f;
     }
-    public static boolean capsEnabled() { return getOption(2); }
+    public static boolean capsEnabled() { return getOption(2) && snowTargets != 0; }
+    public static int getSnowTargets() { load(); return snowTargets; }
+    public static void setSnowTargets(int value) {
+        load();
+        boolean oldCaps = hasSnowCaps();
+        snowTargets = value & DECOR_ALL;
+        prefs().edit().putInt("snow_targets", snowTargets).apply();
+        if (!hasSnowCaps()) resetCapCover();
+        else if (!oldCaps) { capCover = 0f; initialCapGrowth = true; lastCoverFrame = 0L; }
+        invalidateWatchers();
+    }
+    private static boolean snowTargetEnabled(int target) {
+        return capsEnabled() && (snowTargets & target) != 0;
+    }
+    private static int snowSurfaceTarget(float width, float height, float radius) {
+        return isRoundDecorTarget(width, height, radius) ? DECOR_ROUND : DECOR_CAPSULES;
+    }
     public static boolean postsEnabled() { return getOption(3); }
     public static boolean messagesEnabled() { return getOption(4); }
     public static boolean fallOverMessages() { return getOption(5); }
@@ -1250,6 +1283,7 @@ public final class OriGramSnowEngine {
         WeakReference<View> owner, invalidator;
         final android.graphics.RectF hit = new android.graphics.RectF();
         boolean registered, post;
+        int target = DECOR_CAPSULES;
         long shedAt = -1L;
         float startCover = 1f;
 
@@ -1307,7 +1341,7 @@ public final class OriGramSnowEngine {
         float bestArea = Float.MAX_VALUE;
         for (LocalCap cap : localCaps.keySet()) {
             final View owner = cap.owner == null ? null : cap.owner.get();
-            if (!allowsCapOwner(owner) || !cap.registered || (cap.post ? !postsEnabled() && !messagesEnabled() : !capsEnabled())
+            if (!allowsCapOwner(owner) || !cap.registered || (cap.post ? !postsEnabled() && !messagesEnabled() : !snowTargetEnabled(cap.target))
                     || owner == null || !owner.isAttachedToWindow() || !owner.isShown()
                     || owner.getWindowVisibility() != View.VISIBLE || !insideHost(owner, host)
                     || owner.getAlpha() <= .02f || !owner.getLocalVisibleRect(visibleCapOwner)) continue;
@@ -1342,7 +1376,7 @@ public final class OriGramSnowEngine {
     public static void shedSurfaceCap(View host) {
         if (host == null || !allowsCapOwner(host) || !capsEnabled() || cameraActive() || ApplicationLoader.mainInterfacePaused) return;
         OriGramSnowEngine engine = surfaces.get(host);
-        if (engine == null || engine.caps[0] == null) return;
+        if (engine == null || engine.caps[0] == null || !snowTargetEnabled(engine.caps[0].local.target)) return;
         shedLocalCap(engine.caps[0].local, host, SystemClock.uptimeMillis());
     }
 
@@ -2316,6 +2350,8 @@ public final class OriGramSnowEngine {
         if (!allowsCapOwner(owner) || right <= left || bottom <= top || alpha <= 0 || slot < 0 || slot >= caps.length) return;
         Cap cap = caps[slot];
         if (cap == null) cap = caps[slot] = new Cap(slot);
+        cap.local.target = snowSurfaceTarget(right - left, bottom - top, radius);
+        if (!snowTargetEnabled(cap.local.target)) { cap.local.registered = false; return; }
         cap.update(right - left, bottom - top, radius);
         registerLocalCap(cap.local, owner, invalidator, left, top, right, bottom, false);
         final int save = canvas.save();
@@ -2386,6 +2422,8 @@ public final class OriGramSnowEngine {
                          float rightRadius, Path contour, long shapeKey, float alpha) {
             if (owner != null) watch(owner);
             if (!allowsCapOwner(owner) || !capsEnabled() || cameraActive() || alpha <= .01f || body.width() < dp(16) || body.height() < dp(13)) return;
+            local.target = snowSurfaceTarget(body.width(), body.height(), Math.min(leftRadius, rightRadius));
+            if (!snowTargetEnabled(local.target)) { local.registered = false; return; }
             registerLocalCap(local, owner, owner, body.left, body.top, body.right, body.bottom, false);
             final float w = body.width(), h = body.height();
             final float lr = Math.max(0, Math.min(leftRadius, Math.min(w, h) / 2f));
@@ -2449,7 +2487,7 @@ public final class OriGramSnowEngine {
 
     /** Static previews share the live contour geometry without registering interactive caps. */
     public static void drawFrozenSurfaceCap(Canvas canvas, float x, float y, float w, float h, float radius) {
-        if (w <= 0 || h <= 0) return;
+        if (w <= 0 || h <= 0 || !snowTargetEnabled(snowSurfaceTarget(w, h, radius))) return;
         if (frozenSurface == null) frozenSurface = new Cap(0);
         frozenSurface.update(w, h, radius);
         drawFrozenCap(canvas, x, y, frozenSurface.base, frozenSurface.snow);
