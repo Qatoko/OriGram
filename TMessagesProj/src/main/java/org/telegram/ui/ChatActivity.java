@@ -5822,6 +5822,126 @@ public class ChatActivity extends BaseFragment implements
             private final float[] oriGramSnowEdge = new float[5];
             private final float[] oriGramSnowMemberEdge = new float[5];
 
+            // Only static, decoded sticker pixels are sampled; the bitmap cache does not
+            // keep the image loader's bitmaps alive. Empty entries also cache a rejected edge.
+            private final java.util.WeakHashMap<Bitmap, float[]> oriGramStickerEdges = new java.util.WeakHashMap<>();
+            private final float[] oriGramOpaqueStickerEdge = {0f, 0f, 1f};
+            private final float[] oriGramNoStickerEdge = new float[0];
+
+            private float[] findOriGramStickerEdge(Bitmap bitmap) {
+                if (bitmap == null || bitmap.isRecycled()) return oriGramNoStickerEdge;
+                if (!bitmap.hasAlpha()) return oriGramOpaqueStickerEdge;
+                float[] cached = oriGramStickerEdges.get(bitmap);
+                if (cached != null) return cached;
+                float[] result = oriGramNoStickerEdge;
+                Bitmap sample = null;
+                try {
+                    final int size = 64;
+                    sample = Bitmap.createScaledBitmap(bitmap, size, size, false);
+                    final int[] pixels = new int[size * size];
+                    sample.getPixels(pixels, 0, size, 0, 0, size, size);
+                    final int[] tops = new int[size];
+                    int first = size, last = -1, highest = size, lowest = -1;
+                    for (int x = 0; x < size; x++) {
+                        tops[x] = size;
+                        for (int y = 0; y < size; y++) {
+                            if ((pixels[y * size + x] >>> 24) < 192) continue;
+                            lowest = Math.max(lowest, y);
+                            // Do not mistake thin outlines, isolated pixels or shadows for a roof.
+                            if (tops[x] == size && y + 2 < size
+                                    && (pixels[(y + 1) * size + x] >>> 24) >= 192
+                                    && (pixels[(y + 2) * size + x] >>> 24) >= 192) {
+                                tops[x] = y;
+                                first = Math.min(first, x);
+                                last = Math.max(last, x);
+                                highest = Math.min(highest, y);
+                            }
+                        }
+                    }
+                    if (last >= first && lowest >= highest) {
+                        final int minSpan = Math.max(16, (int) Math.ceil((last - first + 1) * .40f));
+                        final int roofLimit = highest + Math.max(2, (lowest - highest) / 4);
+                        int bestStart = 0, bestLength = 0, bestY = size;
+                        for (int x = first; x <= last; x++) {
+                            int minY = size, maxY = -1;
+                            for (int end = x; end <= last; end++) {
+                                final int y = tops[end];
+                                if (y > roofLimit) break;
+                                minY = Math.min(minY, y);
+                                maxY = Math.max(maxY, y);
+                                if (maxY - minY > 1) break;
+                                int length = end - x + 1;
+                                if (length >= minSpan && (length > bestLength || length == bestLength && maxY < bestY)) {
+                                    bestStart = x;
+                                    bestLength = length;
+                                    bestY = maxY;
+                                }
+                            }
+                        }
+                        if (bestLength > 0) {
+                            result = new float[] {bestStart / (float) size, bestY / (float) size,
+                                    (bestStart + bestLength) / (float) size};
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                    // Unsupported/hardware bitmap or an unavailable decode: fail closed.
+                } finally {
+                    if (sample != null && sample != bitmap && !sample.isRecycled()) sample.recycle();
+                }
+                oriGramStickerEdges.put(bitmap, result);
+                return result;
+            }
+
+            private void drawOriGramStickerDecor(Canvas canvas, ChatMessageCell cell, MessageObject message,
+                                                boolean snow, boolean festive, boolean channelPost) {
+                final org.telegram.messenger.ImageReceiver image = cell.getPhotoImage();
+                if (!image.getVisible() || !image.hasImageLoaded() || image.getCurrentAlpha() < .99f
+                        || image.getOrientation() != 0 || image.getInvert() != 0) return;
+                final android.graphics.drawable.Drawable drawable = image.getDrawable();
+                if (drawable == null) return;
+                final boolean animated = message.isAnimatedSticker() || message.isVideoSticker()
+                        || image.getAnimation() != null || image.getLottieAnimation() != null;
+                final float[] edge;
+                if (animated) {
+                    // Never inspect animation frames, even once. A thumbnail cannot prove that
+                    // the animation is opaque for its entire duration.
+                    if ((drawable != image.getAnimation() && drawable != image.getLottieAnimation())
+                            || drawable.getOpacity() != android.graphics.PixelFormat.OPAQUE) return;
+                    edge = oriGramOpaqueStickerEdge;
+                } else {
+                    if (!(drawable instanceof BitmapDrawable)) return;
+                    edge = findOriGramStickerEdge(((BitmapDrawable) drawable).getBitmap());
+                }
+                if (edge.length == 0) return;
+                final RectF region = image.getDrawRegion();
+                if (region == null || region.isEmpty()) return;
+                // The alpha mask is in decoded-image coordinates, not the receiver's
+                // potentially letterboxed bounds. Reject cropped or stale draw regions.
+                if (region.left < image.getImageX() - dp(1) || region.top < image.getImageY() - dp(1)
+                        || region.right > image.getImageX2() + dp(1) || region.bottom > image.getImageY2() + dp(1)) return;
+                final float left = region.left + edge[0] * region.width();
+                final float top = cell.getPaddingTop() + region.top + edge[1] * region.height();
+                final float right = region.left + edge[2] * region.width();
+                if (right - left < dp(24)) return;
+                final float alpha = cell.getAlpha() * image.getAlpha();
+                if (alpha <= .01f) return;
+                final long seed = ((long) message.getId() << 32) ^ message.getDialogId();
+                final int stickerSave = canvas.save();
+                canvas.translate(cell.getLeft(), cell.getTop());
+                canvas.concat(cell.getMatrix());
+                if (snow) {
+                    org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
+                            left, top, right, 0f, 0f, alpha);
+                    org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, seed,
+                            cell.getX() + region.left, cell.getY() + cell.getPaddingTop() + region.top,
+                            cell.getX() + region.right, cell.getY() + cell.getPaddingTop() + region.bottom);
+                }
+                if (festive) org.telegram.ui.Components.OriGramSnowEngine.drawContentDecor(canvas, this,
+                        left, top, right, 0f, 0f, alpha, channelPost, false, false);
+                canvas.restoreToCount(stickerSave);
+            }
+
+
             private void drawOriGramPostSnow(Canvas canvas) {
                 drawOriGramPostSnow(canvas, false);
             }
@@ -5850,7 +5970,11 @@ public class ChatActivity extends BaseFragment implements
                             || selectedGroup != null && cell.getCurrentMessagesGroup() == selectedGroup;
                     if (selectedLayer != selected) continue;
                     final MessageObject message = cell.getMessageObject();
-                    if (message == null || message.deleted || message.isSticker() || message.isAnimatedSticker()) continue;
+                    if (message == null || message.deleted) continue;
+                    if (message.isSticker() || message.isAnimatedSticker()) {
+                        drawOriGramStickerDecor(canvas, cell, message, snow, festive, channelPost);
+                        continue;
+                    }
                     if (message.isRoundVideo()) {
                         final org.telegram.messenger.ImageReceiver image = cell.getPhotoImage();
                         if (!image.getVisible()) continue;
