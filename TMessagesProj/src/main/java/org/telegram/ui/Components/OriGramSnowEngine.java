@@ -21,6 +21,7 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, false, true, false, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
+    public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = 7;
     private static int garlandPalette, garlandPlacement;
     private static boolean pineEnabled;
     private static int pinePlacement, pineDensity = 100;
@@ -252,7 +253,7 @@ public final class OriGramSnowEngine {
         final boolean wreathAfter = !inside && (decoration == 2 ? decorOverHat : decoration == 1 && capsEnabled() && decorOverSnow);
         final float wreathAlpha = alpha;
         if (round && !wreathAfter)
-            drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false);
+            drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
         if (inside) return;
         alpha *= editorScreenAlpha();
         // Hats are an independent decoration; only snow mounds require element snow.
@@ -273,7 +274,7 @@ public final class OriGramSnowEngine {
             cap.local.registered = false;
             drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, alpha, false);
             canvas.restoreToCount(save);
-            if (round && wreathAfter) drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false);
+            if (round && wreathAfter) drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
             return;
         }
         cap.update(width, r);
@@ -283,7 +284,7 @@ public final class OriGramSnowEngine {
         deformCap(canvas, width);
         paintCap(canvas, cap.base, cap.snow, avatarPaint, cap.local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
         canvas.restoreToCount(save);
-        if (round && wreathAfter) drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false);
+        if (round && wreathAfter) drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
     }
 
     private static void drawFestiveAvatarHat(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
@@ -343,7 +344,7 @@ public final class OriGramSnowEngine {
         }
         final int decoration = getAvatarDecoration();
         final boolean wreathAfter = decoration == 2 ? decorOverHat : decoration == 1 && capsEnabled() && decorOverSnow;
-        if (!wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true);
+        if (!wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true, true);
         if (decoration == 0 || (decoration == 1 && !capsEnabled())) return;
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
@@ -352,13 +353,13 @@ public final class OriGramSnowEngine {
         }
         if (decoration == 2) {
             int save = canvas.save();
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true);
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true, true);
             canvas.restoreToCount(save);
         } else {
             cap.update(size, size / 2f);
             drawFrozenCap(canvas, left, top, cap.base, cap.snow);
         }
-        if (wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true);
+        if (wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true, true);
     }
 
     private static final class AvatarCap {
@@ -557,10 +558,10 @@ public final class OriGramSnowEngine {
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
-        garlandPlacement = Math.max(0, Math.min(2, p.getInt("garland_placement", 0)));
+        garlandPlacement = readDecorTargets(p, "garland");
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
-        pinePlacement = Math.max(0, Math.min(2, p.getInt("pine_placement", 0)));
+        pinePlacement = readDecorTargets(p, "pine");
         pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         decorOverSnow = p.getBoolean("decor_over_snow", false);
         decorOverHat = p.getBoolean("decor_over_hat", false);
@@ -621,16 +622,24 @@ public final class OriGramSnowEngine {
         invalidateWatchers();
     }
 
+    // Legacy 0/1/2 = everywhere/capsules/circles (including avatars).
+    private static int readDecorTargets(SharedPreferences p, String key) {
+        if (p.contains(key + "_targets")) return p.getInt(key + "_targets", DECOR_ALL) & DECOR_ALL;
+        int previous = p.getInt(key + "_placement", 0);
+        return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_AVATARS | DECOR_ROUND : DECOR_ALL;
+    }
+
     public static boolean garlandEnabled() { load(); return garlandEnabled; }
-    public static boolean garlandCapsulesEnabled() { return garlandEnabled() && garlandPlacement != 2; }
-    public static boolean garlandCirclesEnabled() { return garlandEnabled() && garlandPlacement != 1; }
+    public static boolean garlandCapsulesEnabled() { return garlandEnabled() && (garlandPlacement & DECOR_CAPSULES) != 0; }
+    public static boolean garlandCirclesEnabled() { return garlandEnabled() && (garlandPlacement & DECOR_ROUND) != 0; }
+    public static boolean garlandAvatarsEnabled() { return garlandEnabled() && (garlandPlacement & DECOR_AVATARS) != 0; }
     public static int getGarlandPlacement() { load(); return garlandPlacement; }
     public static void setGarlandPlacement(int value) {
         load();
-        value = Math.max(0, Math.min(2, value));
+        value &= DECOR_ALL;
         if (garlandPlacement == value) return;
         garlandPlacement = value;
-        prefs().edit().putInt("garland_placement", value).apply();
+        prefs().edit().putInt("garland_targets", value).apply();
         invalidateWatchers();
     }
 
@@ -672,8 +681,9 @@ public final class OriGramSnowEngine {
     }
 
     public static boolean pineEnabled() { load(); return pineEnabled; }
-    public static boolean pineCapsulesEnabled() { return pineEnabled() && pinePlacement != 2; }
-    public static boolean pineWreathsEnabled() { return pineEnabled() && pinePlacement != 1; }
+    public static boolean pineCapsulesEnabled() { return pineEnabled() && (pinePlacement & DECOR_CAPSULES) != 0; }
+    public static boolean pineWreathsEnabled() { return pineEnabled() && (pinePlacement & DECOR_ROUND) != 0; }
+    public static boolean pineAvatarsEnabled() { return pineEnabled() && (pinePlacement & DECOR_AVATARS) != 0; }
     public static void setPineEnabled(boolean value) {
         load();
         pineEnabled = value;
@@ -683,8 +693,8 @@ public final class OriGramSnowEngine {
     public static int getPinePlacement() { load(); return pinePlacement; }
     public static void setPinePlacement(int value) {
         load();
-        pinePlacement = Math.max(0, Math.min(2, value));
-        prefs().edit().putInt("pine_placement", pinePlacement).apply();
+        pinePlacement = value & DECOR_ALL;
+        prefs().edit().putInt("pine_targets", pinePlacement).apply();
         invalidateWatchers();
     }
     public static int getPineDensity() { load(); return pineDensity; }
@@ -817,13 +827,15 @@ public final class OriGramSnowEngine {
         float w = right - left, h = bottom - top;
         if (!isRoundDecorTarget(w, h, radius)) return;
         float size = Math.min(w, h);
-        drawPineWreath(canvas, host, left + (w - size) / 2f, top + (h - size) / 2f, size, alpha, false);
+        drawPineWreath(canvas, host, left + (w - size) / 2f, top + (h - size) / 2f, size, alpha, false, false);
     }
 
     /** Thin evergreen ring: keep the needles at the rim, not across the portrait. */
     private static void drawPineWreath(Canvas canvas, View host, float left, float top,
-                                       float size, float alpha, boolean frozen) {
-        if ((!pineWreathsEnabled() && !garlandCirclesEnabled()) || size < dp(20) || alpha <= .01f || host == null
+                                       float size, float alpha, boolean frozen, boolean avatar) {
+        final boolean pine = avatar ? pineAvatarsEnabled() : pineWreathsEnabled();
+        final boolean lights = avatar ? garlandAvatarsEnabled() : garlandCirclesEnabled();
+        if ((!pine && !lights) || size < dp(20) || alpha <= .01f || host == null
                 || cameraActive() || ApplicationLoader.mainInterfacePaused
                 || (!frozen && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())) return;
         watch(host);
@@ -834,7 +846,7 @@ public final class OriGramSnowEngine {
         // Reserve room for the needles and the light halo inside small clipped hosts.
         final float rimInset = Math.min(dp(3f) * scale, size * .12f);
         final float radius = Math.max(dp(4), size / 2f - rimInset);
-        if (pineWreathsEnabled()) {
+        if (pine) {
         final int cacheKey = Math.round(size);
         PineShape shape = wreathCache.get(cacheKey);
         if (shape == null) {
@@ -857,9 +869,9 @@ public final class OriGramSnowEngine {
         paintPine(canvas, shape, opacity, Math.min(1.15f, scale), frozen);
         canvas.restoreToCount(save);
         }
-        if (garlandCirclesEnabled()) {
+        if (lights) {
             // A standalone ring has a subtle wire; with needles it is hidden among the branches.
-            if (!pineWreathsEnabled()) {
+            if (!pine) {
                 garlandPaint.setStyle(Paint.Style.STROKE);
                 garlandPaint.setStrokeWidth(dp(.65f) * Math.min(1f, scale));
                 garlandPaint.setColor(0xff50634e);
