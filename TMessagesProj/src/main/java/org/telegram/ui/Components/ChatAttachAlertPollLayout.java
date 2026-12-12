@@ -195,8 +195,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     private int lockedItemTop = -1, resizeAnchorPadding = -1;
     private boolean heightLocked, openingHeightPending, automaticRestorePending, returnStopsAtFullscreen;
 
+    /** Polls, quizzes and checklists share the chat attachment sheet. */
     boolean usesOriGramPollSheet() {
-        return !todo && parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach;
+        return parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach;
     }
 
     int fullscreenItemTop() {
