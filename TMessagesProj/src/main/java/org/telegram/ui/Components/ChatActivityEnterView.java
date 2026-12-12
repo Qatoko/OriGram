@@ -8129,8 +8129,14 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         @Override
+        protected boolean onArticleClipboardPaste(CharSequence text) {
+            return pasteArticleAttachments(text);
+        }
+
+        @Override
         public boolean onTextContextMenuItem(int id) {
             if (id == android.R.id.paste) {
+                if (pasteArticleAttachments(null)) return true;
                 isPaste = true;
 
                 ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
@@ -8338,7 +8344,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public boolean onTextContextMenuItem(int id) {
-                if (id == android.R.id.paste && handleRichHtmlPaste()) {
+                if (id == android.R.id.paste && (pasteArticleAttachments(null) || handleRichHtmlPaste())) {
                     return true;
                 }
                 return super.onTextContextMenuItem(id);
@@ -15474,6 +15480,26 @@ public class ChatActivityEnterView extends FrameLayout implements
         parentFragment.presentFragment(editor);
     }
 
+    private boolean pasteArticleAttachments(CharSequence keyboardText) {
+        if (messageEditText == null || parentFragment == null || parentFragment.isSecretChat()
+                || editingMessageObject != null || isEditingBusinessLink() || richDraftActive
+                || !MessagesController.getInstance(currentAccount).richEditorAvailable()) return false;
+        TL_iv.RichMessage rich = org.telegram.messenger.utils.OriGramArticleClipboard.read(getContext(), currentAccount, keyboardText);
+        if (rich == null) return false;
+        final CharSequence field = messageEditText.getText();
+        if (field == null) return false;
+        int a = messageEditText.getSelectionStart(), b = messageEditText.getSelectionEnd();
+        if (a < 0 || b < 0) a = b = field.length();
+        int start = Math.min(field.length(), Math.min(a, b));
+        int end = Math.min(field.length(), Math.max(a, b));
+        if (start > 0) rich.blocks.addAll(0, RichMessageConvert.blocksFromCharSequence(field.subSequence(0, start)));
+        if (end < field.length()) rich.blocks.addAll(RichMessageConvert.blocksFromCharSequence(field.subSequence(end, field.length())));
+        // Same native draft as the article editor; never send anything on paste.
+        saveRichDraft(rich);
+        messageEditText.setText("");
+        return true;
+    }
+
     private boolean handleRichHtmlPaste() {
         if (messageEditText == null) return false;
         try {
@@ -15484,7 +15510,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return false;
             }
             final String html = clip.getItemAt(0).getHtmlText();
-            if (TextUtils.isEmpty(html)) return false;
+            if (TextUtils.isEmpty(html) || html.startsWith("<origram-article>")) return false;
             final java.util.HashMap<Long, TL_iv.RichText> authors = new java.util.HashMap<>();
             final List<BlockRow> rows = RichHtml.parse(html, authors);
             if (rows == null || rows.isEmpty()) return false;

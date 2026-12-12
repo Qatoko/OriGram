@@ -3792,12 +3792,29 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             anchorOffset = -1;
         }
 
+        public interface ArticleCopyHandler {
+            boolean copy(ArticleTextSelectionHelper helper, CharSequence plain);
+        }
+
+        public ArticleCopyHandler articleCopyHandler;
+
+        @Override
+        protected boolean onCopyOverride() {
+            if (articleCopyHandler == null) return false;
+            CharSequence plain = getSelectedText();
+            return plain != null && articleCopyHandler.copy(this, plain);
+        }
+
         @Override
         protected CharSequence getSelectedText() {
+            return getSelectedTextForPositions(startViewPosition, endViewPosition);
+        }
+
+        public CharSequence getSelectedTextForPositions(int firstPosition, int lastPosition) {
             SpannableStringBuilder result = new SpannableStringBuilder();
             int previousPosition = -1;
             int previousRow = -1;
-            for (int i = startViewPosition; i <= endViewPosition; i++) {
+            for (int i = Math.max(startViewPosition, firstPosition); i <= Math.min(endViewPosition, lastPosition); i++) {
                 int first = i == startViewPosition ? startViewChildPosition : 0;
                 int last = i == endViewPosition ? endViewChildPosition : childCountByPosition.get(i) - 1;
                 for (int k = first; k <= last; k++) {

@@ -967,6 +967,18 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         return Theme.getColor(key, resourcesProvider);
     }
 
+    protected boolean onArticleClipboardPaste(CharSequence text) {
+        return false;
+    }
+
+    private boolean tryArticleKeyboardPaste(CharSequence text, int newCursorPosition) {
+        return text != null && text.length() > 1 && newCursorPosition == 1 && getText() != null
+                && android.view.inputmethod.BaseInputConnection.getComposingSpanStart(getText()) < 0
+                && android.view.inputmethod.BaseInputConnection.getComposingSpanEnd(getText()) < 0
+                && !(getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod)
+                && onArticleClipboardPaste(text);
+    }
+
     private CharSequence restoreKeyboardClipboard(CharSequence text, int newCursorPosition) {
         // Do not turn normal composing input or password fields into history pastes.
         if (text == null || newCursorPosition != 1 || getText() == null
@@ -1013,6 +1025,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         return new android.view.inputmethod.InputConnectionWrapper(connection, false) {
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
+                if (tryArticleKeyboardPaste(text, newCursorPosition)) return true;
                 return super.commitText(restoreKeyboardClipboard(text, newCursorPosition), newCursorPosition);
             }
 
@@ -1020,6 +1033,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             @android.annotation.TargetApi(33)
             public boolean commitText(CharSequence text, int newCursorPosition,
                                       android.view.inputmethod.TextAttribute textAttribute) {
+                if (tryArticleKeyboardPaste(text, newCursorPosition)) return true;
                 return super.commitText(restoreKeyboardClipboard(text, newCursorPosition), newCursorPosition, textAttribute);
             }
         };

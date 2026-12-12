@@ -5118,6 +5118,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         }
 
         textSelectionHelper = new TextSelectionHelper.ArticleTextSelectionHelper();
+        textSelectionHelper.articleCopyHandler = this::copyArticleWithAttachments;
         textSelectionHelper.setParentView(pages[0].listView);
         if (MessagesController.getInstance(currentAccount).getTranslateController().isContextTranslateEnabled()) {
             textSelectionHelper.setOnTranslate((text, fromLang, toLang, onAlertDismiss) -> {
@@ -6514,6 +6515,82 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
     @Override
     public WebpageAdapter getAdapter() {
         return pages[0].adapter;
+    }
+
+    private boolean copyArticleWithAttachments(TextSelectionHelper.ArticleTextSelectionHelper selection, CharSequence plain) {
+        try {
+            WebpageAdapter adapter = pages[0].adapter;
+            if (adapter == null || adapter.currentPage == null || adapter.currentPage.cached_page == null
+                    || adapter.currentPage.cached_page.web) return false;
+            int first = selection.getStartCell(), last = selection.getEndCell();
+            if (first < 0 || last <= first + 1 || last >= adapter.localBlocks.size()) return false;
+            TL_iv.RichMessage rich = new TL_iv.RichMessage();
+            rich.rtl = adapter.isRtl;
+            boolean hasAttachments = false;
+            for (int position = first; position <= last; position++) {
+                TL_iv.PageBlock block = getLastNonListPageBlock(adapter.getItem(position));
+                // The handles select text; only media entirely between them is included.
+                if (position > first && position < last && block != null) {
+                    TL_iv.RichMessage media = new TL_iv.RichMessage();
+                    if (collectClipboardMedia(adapter, block, media)) {
+                        rich.blocks.add(block);
+                        rich.photos.addAll(media.photos);
+                        rich.documents.addAll(media.documents);
+                        hasAttachments = true;
+                        continue;
+                    }
+                    // Preserve native rich structure for complete text blocks too.
+                    if (block instanceof TL_iv.pageBlockParagraph || block instanceof TL_iv.pageBlockTitle
+                            || block instanceof TL_iv.pageBlockHeader || block instanceof TL_iv.pageBlockSubheader
+                            || block instanceof TL_iv.pageBlockSubtitle || isHeadingBlock(block)
+                            || block instanceof TL_iv.pageBlockTable || block instanceof TL_iv.pageBlockMath
+                            || block instanceof TL_iv.pageBlockPreformatted || block instanceof TL_iv.pageBlockBlockquote
+                            || block instanceof TL_iv.pageBlockPullquote) {
+                        rich.blocks.add(block);
+                        continue;
+                    }
+                }
+                CharSequence fragment = selection.getSelectedTextForPositions(position, position);
+                if (!TextUtils.isEmpty(fragment)) {
+                    rich.blocks.addAll(org.telegram.messenger.utils.OriGramArticleClipboard.textBlocks(fragment));
+                }
+            }
+            return hasAttachments && org.telegram.messenger.utils.OriGramArticleClipboard.copy(currentAccount, plain, rich);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    private boolean collectClipboardMedia(WebpageAdapter adapter, TL_iv.PageBlock block, TL_iv.RichMessage target) {
+        if (block instanceof TL_iv.pageBlockCover) {
+            // Covers are viewer wrappers, not native media blocks.
+            return false;
+        }
+        if (block instanceof TL_iv.pageBlockPhoto) {
+            TLRPC.Photo photo = adapter.getPhotoWithId(((TL_iv.pageBlockPhoto) block).photo_id);
+            if (!(photo instanceof TLRPC.TL_photo)) return false;
+            target.photos.add(photo);
+            return true;
+        }
+        long documentId = 0;
+        if (block instanceof TL_iv.pageBlockVideo) documentId = ((TL_iv.pageBlockVideo) block).video_id;
+        else if (block instanceof TL_iv.pageBlockAudio) documentId = ((TL_iv.pageBlockAudio) block).audio_id;
+        else if (block instanceof TL_iv.pageBlockDocument) documentId = ((TL_iv.pageBlockDocument) block).document_id;
+        if (documentId != 0) {
+            TLRPC.Document document = adapter.getDocumentWithId(documentId);
+            if (!(document instanceof TLRPC.TL_document)) return false;
+            target.documents.add(document);
+            return true;
+        }
+        ArrayList<TL_iv.PageBlock> items = null;
+        if (block instanceof TL_iv.pageBlockCollage) items = ((TL_iv.pageBlockCollage) block).items;
+        else if (block instanceof TL_iv.pageBlockSlideshow) items = ((TL_iv.pageBlockSlideshow) block).items;
+        if (items == null || items.isEmpty()) return false;
+        for (TL_iv.PageBlock item : items) {
+            if (!collectClipboardMedia(adapter, item, target)) return false;
+        }
+        return true;
     }
 
     public class WebpageAdapter extends RecyclerListView.SelectionAdapter {
