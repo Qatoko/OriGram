@@ -2,6 +2,7 @@
   "en": {
     "garland_density": "Light density",
     "decor_avatars": "Avatars",
+    "decor_content": "Messages and posts",
     "garland_wrap": "Lights on capsules",
     "pine_wrap": "Branches on capsules",
     "decor_top": "Top only",
@@ -229,6 +230,7 @@
   "ru": {
     "garland_density": "Плотность огней",
     "decor_avatars": "Аватарки",
+    "decor_content": "Сообщения и посты",
     "garland_wrap": "Гирлянды на капсулах",
     "pine_wrap": "Веточки на капсулах",
     "decor_top": "Только сверху",
@@ -456,6 +458,7 @@
   "ar": {
     "garland_density": "كثافة الأضواء",
     "decor_avatars": "الصور الشخصية",
+    "decor_content": "الرسائل والمنشورات",
     "pine_enabled": "أغصان للزينة",
     "pine_placement": "الموضع",
     "pine_everywhere": "في كل مكان",
@@ -580,6 +583,7 @@
   "de": {
     "garland_density": "Lichterdichte",
     "decor_avatars": "Avatare",
+    "decor_content": "Nachrichten und Beiträge",
     "garland_wrap": "Lichter an Kapseln",
     "pine_wrap": "Tannenzweige an Kapseln",
     "decor_top": "Nur oben",
@@ -714,6 +718,7 @@
   "es": {
     "garland_density": "Densidad de luces",
     "decor_avatars": "Avatares",
+    "decor_content": "Mensajes y publicaciones",
     "garland_wrap": "Luces en cápsulas",
     "pine_wrap": "Pino en cápsulas",
     "decor_top": "Solo arriba",
@@ -848,6 +853,7 @@
   "it": {
     "garland_density": "Densità luci",
     "decor_avatars": "Avatar",
+    "decor_content": "Messaggi e post",
     "pine_enabled": "Rami decorativi",
     "pine_placement": "Posizione",
     "pine_everywhere": "Ovunque",
@@ -972,6 +978,7 @@
   "nl": {
     "garland_density": "Lichtdichtheid",
     "decor_avatars": "Avatars",
+    "decor_content": "Berichten en posts",
     "pine_enabled": "Decoratieve takken",
     "pine_placement": "Plaatsing",
     "pine_everywhere": "Overal",
@@ -1096,6 +1103,7 @@
   "pt": {
     "garland_density": "Densidade de luzes",
     "decor_avatars": "Avatares",
+    "decor_content": "Mensagens e publicações",
     "pine_enabled": "Ramos decorativos",
     "pine_placement": "Localização",
     "pine_everywhere": "Em todo lugar",
@@ -1220,6 +1228,7 @@
   "ko": {
     "garland_density": "전구 밀도",
     "decor_avatars": "프로필 사진",
+    "decor_content": "메시지 및 게시물",
     "pine_enabled": "장식용 가지",
     "pine_placement": "위치",
     "pine_everywhere": "모든 곳",
@@ -1344,6 +1353,7 @@
   "uk": {
     "garland_density": "Щільність вогників",
     "decor_avatars": "Аватарки",
+    "decor_content": "Повідомлення та дописи",
     "garland_wrap": "Гірлянди на капсулах",
     "pine_wrap": "Хвоя на капсулах",
     "decor_top": "Лише зверху",
@@ -1478,6 +1488,7 @@
   "fr": {
     "garland_density": "Densité des lumières",
     "decor_avatars": "Avatars",
+    "decor_content": "Messages et publications",
     "garland_wrap": "Lumières sur les capsules",
     "pine_wrap": "Sapin sur les capsules",
     "decor_top": "En haut seulement",
@@ -1612,6 +1623,7 @@
   "tr": {
     "garland_density": "Işık yoğunluğu",
     "decor_avatars": "Avatarlar",
+    "decor_content": "Mesajlar ve gönderiler",
     "pine_enabled": "Dekoratif dallar",
     "pine_placement": "Konum",
     "pine_everywhere": "Her yerde",
@@ -1736,6 +1748,7 @@
   "fa": {
     "garland_density": "تراکم چراغ‌ها",
     "decor_avatars": "تصاویر نمایه",
+    "decor_content": "پیام‌ها و پست‌ها",
     "pine_enabled": "شاخه‌های تزئینی",
     "pine_placement": "موقعیت",
     "pine_everywhere": "همه جا",
@@ -1860,6 +1873,7 @@
   "he": {
     "garland_density": "צפיפות אורות",
     "decor_avatars": "תמונות פרופיל",
+    "decor_content": "הודעות ופוסטים",
     "pine_enabled": "ענפים לקישוט",
     "pine_placement": "מיקום",
     "pine_everywhere": "בכל מקום",
@@ -1984,6 +1998,7 @@
   "ja": {
     "garland_density": "ライトの密度",
     "decor_avatars": "アバター",
+    "decor_content": "メッセージと投稿",
     "pine_enabled": "装飾用の枝",
     "pine_placement": "配置",
     "pine_everywhere": "すべて",
@@ -2108,6 +2123,7 @@
   "zh": {
     "garland_density": "灯光密度",
     "decor_avatars": "头像",
+    "decor_content": "消息和帖子",
     "pine_enabled": "装饰枝条",
     "pine_placement": "位置",
     "pine_everywhere": "所有位置",
@@ -2232,6 +2248,7 @@
   "zh_tw": {
     "garland_density": "燈光密度",
     "decor_avatars": "頭像",
+    "decor_content": "訊息和貼文",
     "pine_enabled": "裝飾枝條",
     "pine_placement": "位置",
     "pine_everywhere": "所有位置",
@@ -2356,6 +2373,7 @@
   "pl": {
     "garland_density": "Gęstość lampek",
     "decor_avatars": "Awatary",
+    "decor_content": "Wiadomości i posty",
     "pine_enabled": "Gałązki dekoracyjne",
     "pine_placement": "Położenie",
     "pine_everywhere": "Wszędzie",
@@ -2480,6 +2498,7 @@
   "id": {
     "garland_density": "Kepadatan lampu",
     "decor_avatars": "Avatar",
+    "decor_content": "Pesan dan kiriman",
     "pine_enabled": "Ranting dekoratif",
     "pine_placement": "Penempatan",
     "pine_everywhere": "Di mana saja",
@@ -2604,6 +2623,7 @@
   "ms": {
     "garland_density": "Ketumpatan lampu",
     "decor_avatars": "Avatar",
+    "decor_content": "Mesej dan siaran",
     "pine_enabled": "Ranting hiasan",
     "pine_placement": "Kedudukan",
     "pine_everywhere": "Di mana-mana",
@@ -2728,6 +2748,7 @@
   "vi": {
     "garland_density": "Mật độ đèn",
     "decor_avatars": "Ảnh đại diện",
+    "decor_content": "Tin nhắn và bài đăng",
     "pine_enabled": "Cành trang trí",
     "pine_placement": "Vị trí",
     "pine_everywhere": "Mọi nơi",
@@ -2852,6 +2873,7 @@
   "fi": {
     "garland_density": "Valojen tiheys",
     "decor_avatars": "Profiilikuvat",
+    "decor_content": "Viestit ja julkaisut",
     "pine_enabled": "Koristeoksat",
     "pine_placement": "Sijainti",
     "pine_everywhere": "Kaikkialla",
@@ -2976,6 +2998,7 @@
   "sv": {
     "garland_density": "Ljustäthet",
     "decor_avatars": "Profilbilder",
+    "decor_content": "Meddelanden och inlägg",
     "pine_enabled": "Dekorativa kvistar",
     "pine_placement": "Placering",
     "pine_everywhere": "Överallt",
@@ -3100,6 +3123,7 @@
   "cs": {
     "garland_density": "Hustota světel",
     "decor_avatars": "Avatary",
+    "decor_content": "Zprávy a příspěvky",
     "pine_enabled": "Dekorativní větvičky",
     "pine_placement": "Umístění",
     "pine_everywhere": "Všude",
@@ -3224,6 +3248,7 @@
   "ro": {
     "garland_density": "Densitatea luminilor",
     "decor_avatars": "Avatare",
+    "decor_content": "Mesaje și postări",
     "pine_enabled": "Crenguțe decorative",
     "pine_placement": "Amplasare",
     "pine_everywhere": "Peste tot",
@@ -3348,6 +3373,7 @@
   "uz": {
     "garland_density": "Chiroqlar zichligi",
     "decor_avatars": "Avatarlar",
+    "decor_content": "Xabarlar va postlar",
     "pine_enabled": "Bezak novdalari",
     "pine_placement": "Joylashuv",
     "pine_everywhere": "Hamma joyda",
@@ -3472,6 +3498,7 @@
   "kk": {
     "garland_density": "Шамдар тығыздығы",
     "decor_avatars": "Аватарлар",
+    "decor_content": "Хабарламалар мен жазбалар",
     "pine_enabled": "Сәндік бұтақтар",
     "pine_placement": "Орналасуы",
     "pine_everywhere": "Барлық жерде",
@@ -3596,6 +3623,7 @@
   "be": {
     "garland_density": "Шчыльнасць агеньчыкаў",
     "decor_avatars": "Аватаркі",
+    "decor_content": "Паведамленні і допісы",
     "pine_enabled": "Галінкі",
     "pine_placement": "Размяшчэнне",
     "pine_everywhere": "Усюды",
@@ -3720,6 +3748,7 @@
   "ca": {
     "garland_density": "Densitat de llums",
     "decor_avatars": "Avatars",
+    "decor_content": "Missatges i publicacions",
     "pine_enabled": "Branques decoratives",
     "pine_placement": "Ubicació",
     "pine_everywhere": "A tot arreu",
@@ -3843,6 +3872,7 @@
   "hr": {
     "garland_density": "Gustoća lampica",
     "decor_avatars": "Avatari",
+    "decor_content": "Poruke i objave",
     "pine_enabled": "Ukrasne grančice",
     "pine_placement": "Položaj",
     "pine_everywhere": "Posvuda",
@@ -3966,6 +3996,7 @@
   "fil": {
     "garland_density": "Dami ng ilaw",
     "decor_avatars": "Mga avatar",
+    "decor_content": "Mga mensahe at post",
     "pine_enabled": "Dekorasyong sanga",
     "pine_placement": "Lokasyon",
     "pine_everywhere": "Kahit saan",
@@ -4089,6 +4120,7 @@
   "hu": {
     "garland_density": "Fények sűrűsége",
     "decor_avatars": "Avatarok",
+    "decor_content": "Üzenetek és bejegyzések",
     "pine_enabled": "Díszágak",
     "pine_placement": "Elhelyezés",
     "pine_everywhere": "Mindenhol",
@@ -4208,6 +4240,7 @@
   "ga": {
     "garland_density": "Dlús soilse",
     "decor_avatars": "Avatár",
+    "decor_content": "Teachtaireachtaí agus postálacha",
     "pine_enabled": "Craobhóga maisiúla",
     "pine_placement": "Suíomh",
     "pine_everywhere": "Gach áit",
@@ -4327,6 +4360,7 @@
   "nb": {
     "garland_density": "Lystetthet",
     "decor_avatars": "Profilbilder",
+    "decor_content": "Meldinger og innlegg",
     "pine_enabled": "Dekorative kvister",
     "pine_placement": "Plassering",
     "pine_everywhere": "Overalt",
@@ -4446,6 +4480,7 @@
   "sr": {
     "garland_density": "Густина лампица",
     "decor_avatars": "Аватари",
+    "decor_content": "Поруке и објаве",
     "pine_enabled": "Украсне гранчице",
     "pine_placement": "Положај",
     "pine_everywhere": "Свуда",
@@ -4565,6 +4600,7 @@
   "sk": {
     "garland_density": "Hustota svetiel",
     "decor_avatars": "Avatary",
+    "decor_content": "Správy a príspevky",
     "pine_enabled": "Dekoratívne vetvičky",
     "pine_placement": "Umiestnenie",
     "pine_everywhere": "Všade",
@@ -4684,6 +4720,7 @@
   "ta": {
     "garland_density": "விளக்குகளின் அடர்த்தி",
     "decor_avatars": "சுயவிவரப் படங்கள்",
+    "decor_content": "செய்திகள் மற்றும் பதிவுகள்",
     "pine_enabled": "அலங்காரக் கிளைகள்",
     "pine_placement": "இடம்",
     "pine_everywhere": "எல்லா இடங்களிலும்",

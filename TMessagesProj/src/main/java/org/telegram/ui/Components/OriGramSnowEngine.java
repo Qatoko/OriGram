@@ -22,7 +22,8 @@ public final class OriGramSnowEngine {
     private static boolean loaded;
     private static boolean garlandEnabled;
     public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = 7;
-    public static final int DECOR_MESSAGES = 8, DECOR_POSTS = 16, FESTIVE_ALL = DECOR_ALL | DECOR_MESSAGES | DECOR_POSTS;
+    public static final int DECOR_MESSAGES = 8, DECOR_POSTS = 16, DECOR_CONTENT = DECOR_MESSAGES | DECOR_POSTS,
+            FESTIVE_ALL = DECOR_ALL | DECOR_CONTENT;
     private static int garlandPalette, garlandPlacement, garlandDensity = 100;
     private static int snowTargets = DECOR_ALL;
     private static boolean pineEnabled;
@@ -645,8 +646,14 @@ public final class OriGramSnowEngine {
     }
 
     // Legacy 0/1/2 = everywhere/capsules/circles (including avatars).
+    private static int normalizeFestiveTargets(int value) {
+        value &= FESTIVE_ALL;
+        if ((value & DECOR_CONTENT) != 0) value |= DECOR_CONTENT;
+        return value;
+    }
+
     private static int readDecorTargets(SharedPreferences p, String key) {
-        if (p.contains(key + "_targets")) return p.getInt(key + "_targets", DECOR_ALL) & FESTIVE_ALL;
+        if (p.contains(key + "_targets")) return normalizeFestiveTargets(p.getInt(key + "_targets", DECOR_ALL));
         int previous = p.getInt(key + "_placement", 0);
         return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_AVATARS | DECOR_ROUND : DECOR_ALL;
     }
@@ -658,7 +665,7 @@ public final class OriGramSnowEngine {
     public static int getGarlandPlacement() { load(); return garlandPlacement; }
     public static void setGarlandPlacement(int value) {
         load();
-        value &= FESTIVE_ALL;
+        value = normalizeFestiveTargets(value);
         if (garlandPlacement == value) return;
         garlandPlacement = value;
         prefs().edit().putInt("garland_targets", value).apply();
@@ -728,7 +735,7 @@ public final class OriGramSnowEngine {
     public static int getPinePlacement() { load(); return pinePlacement; }
     public static void setPinePlacement(int value) {
         load();
-        pinePlacement = value & FESTIVE_ALL;
+        pinePlacement = normalizeFestiveTargets(value);
         prefs().edit().putInt("pine_targets", pinePlacement).apply();
         invalidateWatchers();
     }

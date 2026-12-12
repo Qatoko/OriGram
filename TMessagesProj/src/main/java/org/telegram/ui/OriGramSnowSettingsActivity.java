@@ -1368,8 +1368,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules", "snow_messages", "snow_posts"};
-    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES, OriGramSnowEngine.DECOR_MESSAGES, OriGramSnowEngine.DECOR_POSTS};
+    private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules", "decor_content"};
+    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES, OriGramSnowEngine.DECOR_CONTENT};
 
     private OriGramDropdown addDecorTargets(Context context, LinearLayout column, String key,
                                   java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
