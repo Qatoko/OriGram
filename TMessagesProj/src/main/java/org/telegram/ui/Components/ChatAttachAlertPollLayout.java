@@ -98,7 +98,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, SizeNotifierFrameLayout.SizeNotifierFrameLayoutDelegate, NotificationCenter.NotificationCenterDelegate {
+public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout implements ChatAttachAlert.SharedListHeight, Theme.Colorable, SizeNotifierFrameLayout.SizeNotifierFrameLayoutDelegate, NotificationCenter.NotificationCenterDelegate {
 
     private final boolean todo;
 
@@ -192,6 +192,82 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     private int rowCount;
 
     private int topPadding;
+    private int lockedItemTop = -1, resizeAnchorPadding = -1;
+    private boolean heightLocked, openingHeightPending, automaticRestorePending, returnStopsAtFullscreen;
+
+    boolean usesOriGramPollSheet() {
+        return !todo && parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach;
+    }
+
+    int fullscreenItemTop() {
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
+        return dp(22) - (lp == null ? 0 : lp.topMargin);
+    }
+
+    private int fullscreenFirstRowTop() {
+        return parentAlert.getSafeInsetTop() + parentAlert.getHeaderRowHeight() + dp(11);
+    }
+
+    @Override public boolean isHeightLocked() {
+        return heightLocked;
+    }
+
+    @Override public boolean hasManualHeight() {
+        return lockedItemTop >= 0;
+    }
+
+    @Override public void toggleHeightMode() {
+        if (heightLocked) {
+            heightLocked = false;
+            restoreAutomaticHeight();
+        } else {
+            beginHeaderResize(parentAlert.getSheetMetrics().sheetTop);
+            heightLocked = true;
+        }
+        parentAlert.getSheetContainer().invalidate();
+    }
+
+    @Override public void beginHeaderResize(float top) {
+        listView.stopScroll();
+        automaticRestorePending = false;
+        if (lockedItemTop < 0) {
+            resizeAnchorPadding = Math.round(top) + parentAlert.getHeaderRowHeight() + dp(11);
+        }
+        resizeHeader(top);
+    }
+
+    @Override public void resizeHeader(float top) {
+        final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+        final int edge = Math.round(Math.max(m.insetTop,
+                Math.min(top, Math.max(m.insetTop, m.containerHeight - dp(8)))));
+        final int itemTop = edge - m.insetTop + fullscreenItemTop();
+        if (lockedItemTop == itemTop) return;
+        lockedItemTop = itemTop;
+        requestLayout();
+        parentAlert.updateLayout(this, false, 0);
+    }
+
+    @Override public void finishHeaderResize() {
+        if (!heightLocked) restoreAutomaticHeight();
+    }
+
+    private void restoreAutomaticHeight() {
+        if (lockedItemTop < 0) return;
+        listView.stopScroll();
+        automaticRestorePending = true;
+        requestLayout();
+    }
+
+    private void releaseHeightForInput() {
+        if (!usesOriGramPollSheet()) return;
+        returnStopsAtFullscreen = false;
+        heightLocked = false;
+        restoreAutomaticHeight();
+    }
+
+    boolean confirmHeaderDismiss() {
+        return discardPrompt == null && checkDiscard();
+    }
 
     public static final int MAX_QUESTION_LENGTH = 255;
     public static final int MAX_ANSWER_LENGTH = 100;
@@ -306,6 +382,26 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
         listView = new RecyclerListView(context) {
             @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                if (usesOriGramPollSheet() && event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    parentAlert.computeSheetMetrics();
+                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(1);
+                    returnStopsAtFullscreen = !hasManualHeight() && !parentAlert.isKeyboardVisible()
+                            && !emojiViewVisible && m.sheetTop <= m.insetTop + dp(1)
+                            && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override
+            protected boolean allowSelectChildAtPosition(float x, float y) {
+                if (!usesOriGramPollSheet()) return super.allowSelectChildAtPosition(x, y);
+                final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                return y >= m.headerRowTop + m.headerRowHeight - ChatAttachAlertPollLayout.this.getY();
+            }
+
+            @Override
             protected void requestChildOnScreen(@NonNull View child, View focused) {
                 if (!(child instanceof PollEditTextCell)) {
                     return;
@@ -341,6 +437,19 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         listView.setVerticalScrollBarEnabled(false);
         listView.setSections(true);
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(53 + 12) + parentAlert.getSafeInsetTop(), listView) {
+            @Override
+            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                if (usesOriGramPollSheet() && dy < 0 && consumed < 0 && returnStopsAtFullscreen
+                        && !hasManualHeight() && !parentAlert.isKeyboardVisible() && !emojiViewVisible) {
+                    final View first = findViewByPosition(1);
+                    if (first != null) {
+                        final int excess = first.getTop() - fullscreenFirstRowTop();
+                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
+                    }
+                }
+                return consumed;
+            }
 
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
@@ -352,7 +461,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                             dy += dp(160);
                         }
                         if (!smoothScrollToOption) {
-                            dy -= (topPadding - parentAlert.getSafeInsetTop() - AndroidUtilities.dp(7));
+                            dy -= usesOriGramPollSheet() ? 0 : (topPadding - parentAlert.getSafeInsetTop() - AndroidUtilities.dp(7));
                         }
 
                         if (smoothScrollToOption && dy == 0) {
@@ -378,7 +487,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             @Override
             protected int[] getChildRectangleOnScreenScrollAmount(View child, Rect rect) {
                 int[] out = new int[2];
-                final int parentTop = 0;
+                final int parentTop = usesOriGramPollSheet() ? fullscreenFirstRowTop() : 0;
                 final int parentBottom = getHeight() - getPaddingBottom();
                 final int childTop = child.getTop() + rect.top - child.getScrollY();
                 final int childBottom = childTop + rect.height();
@@ -659,6 +768,11 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    if (usesOriGramPollSheet()) {
+                        if (!hasManualHeight() && !parentAlert.isKeyboardVisible() && !emojiViewVisible) {
+                            parentAlert.onOriGramAttachmentListIdle(ChatAttachAlertPollLayout.this, recyclerView);
+                        }
+                    } else {
                     int offset = parentAlert.getSheetHeaderOffset();
                     int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
                     int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
@@ -672,6 +786,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                         }
                     }
 
+                    }
                     if (showMediaHintIndexAfterSmoothScroll >= 0) {
                         showMediaHint(showMediaHintIndexAfterSmoothScroll);
                         showMediaHintIndexAfterSmoothScroll = -1;
@@ -958,6 +1073,13 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public int getCurrentItemTop() {
+        if (usesOriGramPollSheet()) {
+            if (lockedItemTop >= 0) return lockedItemTop;
+            if (listView.getChildCount() == 0) return Integer.MAX_VALUE;
+            final View first = layoutManager.findViewByPosition(1);
+            return fullscreenItemTop() + (first == null ? 0
+                    : Math.max(0, first.getTop() - fullscreenFirstRowTop()));
+        }
         if (listView.getChildCount() <= 1) {
             return Integer.MAX_VALUE;
         }
@@ -1029,6 +1151,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
+        if (usesOriGramPollSheet()) {
+            measureSharedPoll(availableHeight);
+            return;
+        }
         int padding;
         // the keyboard (or the emoji panel) does not change the padding: it pins the sheet (see ChatAttachAlert#updateKeyboardPin)
         if (isEmojiSearchOpened) {
@@ -1055,6 +1181,62 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             listAdapter.notifyItemChanged(paddingRow);
         }
         ignoreLayout = false;
+    }
+
+    private void measureSharedPoll(int availableHeight) {
+        final int inset = parentAlert.getSafeInsetTop();
+        final int full = fullscreenFirstRowTop();
+        final int minimumPadding = Math.max(full, parentAlert.getContactsMinimumTop(availableHeight)
+                + parentAlert.getHeaderRowHeight() + dp(11));
+        final int oldPadding = listView.getPaddingTop();
+        final boolean manual = lockedItemTop >= 0 && !automaticRestorePending;
+        final int manualPadding = Math.min(minimumPadding, Math.max(full,
+                full + lockedItemTop - fullscreenItemTop()));
+        final int padding = manual ? manualPadding : minimumPadding;
+        View first = layoutManager.findViewByPosition(1);
+        if (first == null) {
+            for (int i = 0; i < listView.getChildCount(); i++) {
+                final View child = listView.getChildAt(i);
+                if (listView.getChildAdapterPosition(child) > 0) {
+                    first = child;
+                    break;
+                }
+            }
+        }
+        final int position = first == null ? RecyclerView.NO_POSITION : listView.getChildAdapterPosition(first);
+        final int anchorPadding = resizeAnchorPadding >= 0 ? resizeAnchorPadding : oldPadding;
+        final int firstOffset = first == null ? 0 : first.getTop() - anchorPadding;
+        ignoreLayout = true;
+        topPadding = padding;
+        listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
+        ignoreLayout = false;
+        parentAlert.setAllowNestedScroll(allowNesterScroll && !manual && !parentAlert.isKeyboardVisible()
+                && !emojiViewVisible && !isEmojiSearchOpened);
+        if (openingHeightPending) {
+            openingHeightPending = false;
+            final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
+            layoutManager.scrollToPositionWithOffset(1, Math.min(0, opening - inset + full - padding));
+        } else if (automaticRestorePending) {
+            if (manualPadding > full + dp(1) || position == 1) {
+                layoutManager.scrollToPositionWithOffset(1, manualPadding - padding);
+            } else if (position != RecyclerView.NO_POSITION) {
+                layoutManager.scrollToPositionWithOffset(position, first.getTop() - padding);
+            }
+        } else if (manual && (oldPadding != padding || resizeAnchorPadding >= 0) && position != RecyclerView.NO_POSITION) {
+            layoutManager.scrollToPositionWithOffset(position, position == 1 && resizeAnchorPadding >= 0
+                    && anchorPadding > full + dp(1) ? 0 : firstOffset);
+        }
+        resizeAnchorPadding = -1;
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (usesOriGramPollSheet() && automaticRestorePending) {
+            automaticRestorePending = false;
+            lockedItemTop = -1;
+            parentAlert.updateLayout(this, false, 0);
+        }
     }
 
     @Override
@@ -1189,7 +1371,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             allowNesterScroll = true;
         }
         // a field's keyboard or emoji panel holds the sheet where it is (see onPreMeasure)
-        parentAlert.setAllowNestedScroll(allowNesterScroll && !parentAlert.isKeyboardVisible() && !emojiViewVisible);
+        parentAlert.setAllowNestedScroll(allowNesterScroll && !hasManualHeight() && !parentAlert.isKeyboardVisible() && !emojiViewVisible);
         doneItemEnabled = enabled;
         parentAlert.updateDoneItemEnabled();
     }
@@ -1315,6 +1497,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             setHeaderTitle(getString(R.string.NewPoll));
         }
         parentAlert.updateDoneItemEnabled();
+        lockedItemTop = resizeAnchorPadding = -1;
+        heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
+        openingHeightPending = usesOriGramPollSheet();
         layoutManager.scrollToPositionWithOffset(0, 0);
     }
 
@@ -1595,6 +1780,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             return;
         }
         if (show == 1) {
+            releaseHeightForInput();
             boolean emojiWasVisible = emojiView != null && emojiView.getVisibility() == View.VISIBLE;
             createEmojiView();
 
@@ -2270,6 +2456,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     PollEditTextCell cell = new PollEditTextCell(mContext, false, isPremium ? PollEditTextCell.TYPE_EMOJI : PollEditTextCell.TYPE_DEFAULT, null, resourcesProvider) {
                         @Override
                         protected void onFieldTouchUp(EditTextBoldCursor editText) {
+                            releaseHeightForInput();
                             parentAlert.makeFocusable(editText, true);
                         }
 
@@ -2384,6 +2571,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     PollEditTextCell cell = new PollEditTextCell(mContext, false, isPremium ? PollEditTextCell.TYPE_EMOJI : PollEditTextCell.TYPE_DEFAULT, null) {
                         @Override
                         protected void onFieldTouchUp(EditTextBoldCursor editText) {
+                            releaseHeightForInput();
                             parentAlert.makeFocusable(editText, true);
                         }
 
@@ -2467,7 +2655,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     view = new View(mContext) {
                         @Override
                         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), topPadding);
+                            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), usesOriGramPollSheet() ? 0 : topPadding);
                         }
                     };
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
@@ -2519,6 +2707,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
                         @Override
                         protected void onFieldTouchUp(EditTextBoldCursor editText) {
+                            releaseHeightForInput();
                             parentAlert.makeFocusable(editText, true);
                         }
 
@@ -3330,6 +3519,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void onKeyboardTransitionStart(boolean visible) {
         super.onKeyboardTransitionStart(visible);
+        if (visible) releaseHeightForInput();
         if (!visible && suggestEmojiPanel != null && !emojiViewVisible) {
             // the suggestions belong to the typing (the poll's emoji panel in place of the keyboard keeps them)
             suggestEmojiPanel.forceClose();
