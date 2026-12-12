@@ -303,10 +303,13 @@ public final class OriGramSnowEngine {
         final float target = clamp((getTiltEnabled() ? tiltX * 5f : 0f)
                 + windX / Math.max(1f, dp(45)), 9f);
         final long now = SystemClock.uptimeMillis();
-        final long elapsed = cap.hatFrame == 0L ? 100L : Math.min(100L, Math.max(0L, now - cap.hatFrame));
-        cap.hatFrame = now;
-        cap.hatSway += (target - cap.hatSway) * (1f - (float)Math.exp(-elapsed / 95f));
-        if (!frozen && Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
+        if (!frozen) {
+            final long elapsed = cap.hatFrame == 0L ? 100L : Math.min(100L, Math.max(0L, now - cap.hatFrame));
+            cap.hatFrame = now;
+            if (elapsed > 0L && target != cap.hatSway)
+                cap.hatSway += (target - cap.hatSway) * (1f - (float)Math.exp(-elapsed / 95f));
+            if (Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
+        }
         final float sway = frozen ? 0f : cap.hatSway;
 
         // Anchor the cuff to the avatar's actual upper arc. Profile avatars can
@@ -764,6 +767,7 @@ public final class OriGramSnowEngine {
         pineDensity = Math.max(100, Math.min(170, value));
         prefs().edit().putInt("pine_density", pineDensity).apply();
         wreathCache.evictAll();
+        perimeterPineCache.evictAll();
         invalidateWatchers();
     }
 
@@ -942,9 +946,9 @@ public final class OriGramSnowEngine {
             long now = SystemClock.uptimeMillis();
             double seconds = frozen ? 2.4 : now / 1000.0;
             garlandPaint.setStyle(Paint.Style.FILL);
+            final float[] positions = ringBulbs(count);
             for (int i = 0; i < count; i++) {
-                double angle = i * Math.PI * 2 / count - Math.PI / 2;
-                float x = cx + (float) Math.cos(angle) * radius, y = cy + (float) Math.sin(angle) * radius;
+                float x = cx + positions[2*i] * radius, y = cy + positions[2*i+1] * radius;
                 float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
                 int color = garlandColor(i, accent);
                 garlandPaint.setColor(color);
@@ -963,6 +967,19 @@ public final class OriGramSnowEngine {
 
     private static final Paint garlandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path garlandWire = new Path();
+    private static final float[][] ringBulbPositions = new float[73][];
+    private static float[] ringBulbs(int count) {
+        float[] p = ringBulbPositions[count];
+        if (p == null) {
+            p = new float[count*2];
+            for (int i=0;i<count;i++) {
+                double angle=i*Math.PI*2/count-Math.PI/2;
+                p[2*i]=(float)Math.cos(angle); p[2*i+1]=(float)Math.sin(angle);
+            }
+            ringBulbPositions[count]=p;
+        }
+        return p;
+    }
 
     private static float garlandY(float t, int count) {
         return dp(1.2f + 2.2f * (float) Math.pow(Math.abs(2f * t - 1f), 5)
@@ -1006,6 +1023,34 @@ public final class OriGramSnowEngine {
     private static final android.graphics.PathMeasure decorMeasure = new android.graphics.PathMeasure();
     private static final float[] decorPoint = new float[2], decorTangent = new float[2];
     private static final PineShape perimeterPine = new PineShape();
+    // Bounded exact-geometry cache for ordinary rounded capsules. Custom
+    // animated outlines deliberately bypass it rather than retaining stale paths.
+    private static final class PerimeterKey {
+        final float left, top, right, bottom, radius, scale, density;
+        final int amount;
+        PerimeterKey(float left, float top, float right, float bottom, float radius, float scale) {
+            this.left=left; this.top=top; this.right=right; this.bottom=bottom;
+            this.radius=radius; this.scale=scale;
+            density=dp(1f); amount=pineDensity;
+        }
+        @Override public boolean equals(Object obj) {
+            if (!(obj instanceof PerimeterKey)) return false;
+            PerimeterKey k=(PerimeterKey)obj;
+            return Float.compare(left,k.left)==0 && Float.compare(top,k.top)==0
+                    && Float.compare(right,k.right)==0 && Float.compare(bottom,k.bottom)==0
+                    && Float.compare(radius,k.radius)==0 && Float.compare(scale,k.scale)==0
+                    && Float.compare(density,k.density)==0 && amount==k.amount;
+        }
+        @Override public int hashCode() {
+            int h=Float.floatToIntBits(left);
+            h=31*h+Float.floatToIntBits(top); h=31*h+Float.floatToIntBits(right);
+            h=31*h+Float.floatToIntBits(bottom); h=31*h+Float.floatToIntBits(radius);
+            h=31*h+Float.floatToIntBits(scale); h=31*h+Float.floatToIntBits(density);
+            return 31*h+amount;
+        }
+    }
+    private static final android.util.LruCache<PerimeterKey, PineShape> perimeterPineCache =
+            new android.util.LruCache<>(24);
 
     private static float prepareDecorPerimeter(float left, float top, float right, float bottom,
                                                float radius, Path outline) {
@@ -1020,18 +1065,24 @@ public final class OriGramSnowEngine {
         return decorMeasure.getLength();
     }
 
-    private static void drawPerimeterPine(Canvas canvas, float length, float scale, float alpha, boolean frozen) {
+    private static void drawPerimeterPine(Canvas canvas, float length, float scale, float alpha,
+                                          boolean frozen, PerimeterKey key) {
         if (length <= 0f) return;
-        perimeterPine.clear();
-        int count = Math.max(8, Math.min(300, Math.round(length / dp(5.5f) * pineDensity / 100f)));
-        for (int i = 0; i < count; i++) {
-            if (!decorMeasure.getPosTan(length * i / count, decorPoint, decorTangent)) continue;
-            float angle = (float) Math.atan2(decorTangent[1], decorTangent[0]) + (pineRandom(i + 17) - .5f) * .75f;
-            if ((i & 1) != 0) angle += (float) Math.PI;
-            pineSprig(perimeterPine, decorPoint[0], decorPoint[1], angle,
-                    dp(7.5f + 3f * pineRandom(i + 4)) * scale, dp(3f + 1.1f * pineRandom(i + 71)) * scale, i);
+        PineShape shape = key == null ? null : perimeterPineCache.get(key);
+        if (shape == null) {
+            shape = key == null ? perimeterPine : new PineShape();
+            shape.clear();
+            int count = Math.max(8, Math.min(300, Math.round(length / dp(5.5f) * pineDensity / 100f)));
+            for (int i = 0; i < count; i++) {
+                if (!decorMeasure.getPosTan(length * i / count, decorPoint, decorTangent)) continue;
+                float angle = (float) Math.atan2(decorTangent[1], decorTangent[0]) + (pineRandom(i + 17) - .5f) * .75f;
+                if ((i & 1) != 0) angle += (float) Math.PI;
+                pineSprig(shape, decorPoint[0], decorPoint[1], angle,
+                        dp(7.5f + 3f * pineRandom(i + 4)) * scale, dp(3f + 1.1f * pineRandom(i + 71)) * scale, i);
+            }
+            if (key != null) perimeterPineCache.put(key,shape);
         }
-        paintPine(canvas, perimeterPine, alpha, scale, frozen);
+        paintPine(canvas, shape, alpha, scale, frozen);
     }
 
     private static void drawPerimeterLights(Canvas canvas, float length, float scale, float alpha, double seconds) {
@@ -1090,7 +1141,8 @@ public final class OriGramSnowEngine {
         boolean wrapLights = garlandCapsulesEnabled() && garlandAround && bottom > top + dp(8);
         float perimeter = wrapPine || wrapLights ? prepareDecorPerimeter(left, top, right, bottom, radius, outline) : 0f;
         if (pineCapsulesEnabled()) {
-            if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen);
+            if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen,
+                    outline == null || outline.isEmpty() ? new PerimeterKey(left,top,right,bottom,radius,scale) : null);
             else drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen);
         }
         if (!garlandCapsulesEnabled()) return;

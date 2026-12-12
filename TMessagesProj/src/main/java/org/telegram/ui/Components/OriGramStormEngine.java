@@ -27,8 +27,13 @@ public final class OriGramStormEngine {
     private static final float[] xs = new float[19], ys = new float[19];
     private static final float[][] bx = new float[5][6], by = new float[5][6];
     private static final int[] branchSize = new int[5];
-    private static int points, branches, gradientW, gradientH, gradientX, gradientY;
-    private static RadialGradient illumination;
+    private static int points, branches;
+    // The light source is fixed for a strike. Cache by window origin, not size,
+    // so alternating activity/dialog/media draws reuse the same gradients.
+    private static final android.util.LruCache<Long, RadialGradient> illuminationCache =
+            new android.util.LruCache<>(8);
+    private static final int[] LIGHT_COLORS = {0xffd9ecff, 0x997bb6ff, 0x003e75bd};
+    private static final float[] LIGHT_STOPS = {0f, .40f, 1f};
     private static final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static float lightX, lightY;
     private static float currentLight, lightRadius, sourceScreenX, sourceScreenY, sourceEndX, sourceEndY;
@@ -151,7 +156,7 @@ public final class OriGramStormEngine {
 
     static void pause() {
         nextStrike = strikeStart = lastDraw = cycleStart = 0L;
-        illumination = null;
+        illuminationCache.evictAll();
         currentLight = 0f;
         OriGramWeatherAudio.cancelThunder();
         OriGramWeatherHaptics.cancelThunder();
@@ -221,7 +226,7 @@ public final class OriGramStormEngine {
         sourceEndX = strikeLocation[0] + xs[points - 1] * host.getWidth();
         sourceEndY = strikeLocation[1] + ys[points - 1] * host.getHeight();
         lightRadius = Math.max(1f, Math.max(screen.x, screen.y) * (visibleBolt ? .48f : .75f) * (1f + .35f * brightnessBoost()));
-        illumination = null;
+        illuminationCache.evictAll();
         if (visibleBolt && options[4]) {
             OriGramStormScorch.hit(host, xs[points - 1] * host.getWidth(), ys[points - 1] * host.getHeight(), strength * brightness / 100f);
         }
@@ -248,6 +253,7 @@ public final class OriGramStormEngine {
     }
 
     static int litColor(int color, float light) {
+        if (light <= 0f) return color;
         float t = clamp(light, 0f, 1f);
         int r = Math.round(((color >> 16) & 255) * (1f-t) + 225f*t);
         int g = Math.round(((color >> 8) & 255) * (1f-t) + 242f*t);
@@ -256,13 +262,14 @@ public final class OriGramStormEngine {
     }
 
     private static void drawLighting(Canvas canvas, View host, float top, float bottom, float light) {
-        int w = host.getWidth(), h = host.getHeight();
+        int w = host.getWidth();
         OriGramSnowEngine.weatherLocation(host, drawLocation);
-        if (illumination == null || gradientW != w || gradientH != h || gradientX != drawLocation[0] || gradientY != drawLocation[1]) {
-            gradientW = w; gradientH = h; gradientX = drawLocation[0]; gradientY = drawLocation[1];
-            illumination = new RadialGradient(sourceScreenX-gradientX, sourceScreenY-gradientY, lightRadius * 1.4f,
-                    new int[]{0xffd9ecff, 0x997bb6ff, 0x003e75bd},
-                    new float[]{0f, .40f, 1f}, Shader.TileMode.CLAMP);
+        long key = ((long)drawLocation[0] << 32) | (drawLocation[1] & 0xffffffffL);
+        RadialGradient illumination = illuminationCache.get(key);
+        if (illumination == null) {
+            illumination = new RadialGradient(sourceScreenX-drawLocation[0], sourceScreenY-drawLocation[1],
+                    lightRadius * 1.4f, LIGHT_COLORS, LIGHT_STOPS, Shader.TileMode.CLAMP);
+            illuminationCache.put(key, illumination);
         }
         lightPaint.setShader(illumination);
         // At high brightness, add a localized blue-white diffuse glow, not a full-screen strobe.
