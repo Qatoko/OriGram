@@ -14,6 +14,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
+import android.view.VelocityTracker;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -203,6 +205,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final ArrayList<Entry> active = new ArrayList<>();
     private final LinearLayout root, panel, additions;
     private final ScrollView additionsScroll;
+    private int maxBodyHeight = Integer.MAX_VALUE;
+    private boolean closingFromDrag;
     private final RecyclerView preview;
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
@@ -232,14 +236,109 @@ public final class OriGramMessageMenuEditor extends Dialog {
         loadActive();
 
         root = new LinearLayout(context) {
+            private final int slop = ViewConfiguration.get(context).getScaledTouchSlop();
+            private VelocityTracker velocity;
+            private View scrollTarget;
+            private boolean tracking, dragging;
+            private float downX, downY, lastY, initialOffset;
+
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                if (additionsScroll != null && panel != null) {
-                    int h = MeasureSpec.getSize(heightSpec);
-                    additions.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                    additionsScroll.getLayoutParams().height = Math.min(additions.getMeasuredHeight(), Math.max(dp(48), (gestureMode ? h / 2 : h / 3) - dp(128)));
-                }
+                int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
+                int chrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 4 + 8);
+                // Five complete action rows on ordinary portrait screens; keep the preview usable
+                // on smaller windows rather than deriving the cap from a third of the screen.
+                int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
+                int limit = Math.max(0, available - chrome - reserve);
+                maxBodyHeight = Math.min(limit, dp(gestureMode ? 288 : 5 * 48));
                 super.onMeasure(widthSpec, heightSpec);
+            }
+
+            private void clearGesture() {
+                tracking = dragging = false;
+                scrollTarget = null;
+                if (velocity != null) {
+                    velocity.recycle();
+                    velocity = null;
+                }
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (closingFromDrag) return true;
+                int action = event.getActionMasked();
+                float x = event.getRawX(), y = event.getRawY();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    clearGesture();
+                    int[] location = new int[2];
+                    panel.getLocationOnScreen(location);
+                    tracking = x >= location[0] && x < location[0] + panel.getWidth()
+                            && y >= location[1] && y < location[1] + panel.getHeight();
+                    if (tracking) {
+                        panel.animate().cancel();
+                        downX = x;
+                        downY = lastY = y;
+                        initialOffset = panel.getTranslationY();
+                        scrollTarget = OriGramSheetMotion.scrollTargetAt(panel, x, y);
+                        velocity = VelocityTracker.obtain();
+                        velocity.addMovement(event);
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+                if (!tracking) return super.dispatchTouchEvent(event);
+                if (velocity != null) velocity.addMovement(event);
+                if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                    boolean wasDragging = dragging;
+                    settlePanel(0f, 0f, false);
+                    clearGesture();
+                    return wasDragging || super.dispatchTouchEvent(event);
+                }
+                if (action == MotionEvent.ACTION_MOVE) {
+                    if (!dragging) {
+                        int decision = OriGramSheetMotion.bodyDragDecision(scrollTarget, x - downX, y - downY, slop);
+                        if (decision == OriGramSheetMotion.BODY_REBASE) {
+                            // The list consumes this movement until it reaches its top edge.
+                            downX = x;
+                            downY = y;
+                        } else if (decision == OriGramSheetMotion.BODY_CONTENT) {
+                            // A later reversal can still start a downward sheet drag.
+                            downX = x;
+                            downY = y;
+                        } else if (decision == OriGramSheetMotion.BODY_SHEET) {
+                            dragging = true;
+                            initialOffset = panel.getTranslationY();
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                            downY = lastY;
+                        }
+                    }
+                    lastY = y;
+                    if (dragging) {
+                        panel.setTranslationY(Math.max(0, initialOffset + y - downY));
+                        return true;
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    boolean wasDragging = dragging;
+                    if (wasDragging || panel.getTranslationY() > 0) {
+                        float vx = 0, vy = 0;
+                        if (velocity != null && action == MotionEvent.ACTION_UP) {
+                            velocity.computeCurrentVelocity(1000);
+                            vx = velocity.getXVelocity();
+                            vy = velocity.getYVelocity();
+                        }
+                        settlePanel(vx, vy, action == MotionEvent.ACTION_UP && wasDragging);
+                    }
+                    clearGesture();
+                    if (wasDragging) return true;
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                clearGesture();
+                super.onDetachedFromWindow();
             }
         };
         root.setOrientation(LinearLayout.VERTICAL);
@@ -311,40 +410,24 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setClickable(true);
         panel.setPadding(dp(12), dp(4), dp(12), dp(8));
-        GradientDrawable surface = rounded(color(Theme.key_dialogBackground), 20);
-        float radius = dp(20);
+        GradientDrawable surface = rounded(color(Theme.key_dialogBackground), OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+        float radius = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
         panel.setBackground(surface);
         root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
-        View handle = new View(context);
-        FrameLayout handleArea = new FrameLayout(context);
-        handle.setBackground(rounded(color(Theme.key_dialogTextGray2), 3));
-        handleArea.addView(handle, LayoutHelper.createFrame(32, 4, Gravity.CENTER));
-        panel.addView(handleArea, new LinearLayout.LayoutParams(-1, dp(20)));
-        handleArea.setContentDescription(LocaleController.getString(R.string.Close));
-        handleArea.setOnTouchListener(new View.OnTouchListener() {
-            float downY;
-            @Override public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downY = e.getRawY();
-                        panel.animate().cancel();
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        panel.setTranslationY(Math.max(0, e.getRawY() - downY));
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (panel.getTranslationY() > dp(54)) dismiss();
-                        else panel.animate().translationY(0).setDuration(220).start();
-                        return true;
-                    case MotionEvent.ACTION_CANCEL:
-                        panel.animate().translationY(0).setDuration(220).start();
-                        return true;
-                }
-                return true;
+        View handle = new View(context) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                OriGramSheetMotion.drawHandle(canvas, paint, getWidth() / 2f, dp(5),
+                        color(Theme.key_dialogTextGray2), 96);
             }
-        });
+        };
+        handle.setContentDescription(LocaleController.getString(R.string.Close));
+        handle.setClickable(true);
+        handle.setOnClickListener(v -> {});
+        panel.addView(handle, new LinearLayout.LayoutParams(-1, dp(24)));
 
         FrameLayout header = new FrameLayout(context);
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -386,14 +469,36 @@ public final class OriGramMessageMenuEditor extends Dialog {
         panel.addView(tabStrip, tabParams);
         updateTabs();
 
-        additionsScroll = new ScrollView(context);
+        additionsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int limit = maxBodyHeight;
+                if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
+                    limit = Math.min(limit, MeasureSpec.getSize(heightSpec));
+                }
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
         additionsScroll.setVerticalScrollBarEnabled(false);
+        additionsScroll.setFillViewport(false);
         additions = new LinearLayout(context);
         additions.setOrientation(LinearLayout.VERTICAL);
         additionsScroll.addView(additions, new ScrollView.LayoutParams(-1, -2));
         panel.addView(additionsScroll, new LinearLayout.LayoutParams(-1, -2));
         rebuildAdditions();
         setContentView(root);
+    }
+
+    private void settlePanel(float vx, float vy, boolean allowDismiss) {
+        float offset = panel.getTranslationY();
+        panel.animate().cancel();
+        boolean close = allowDismiss && OriGramSheetMotion.shouldDismiss(offset, vx, vy,
+                OriGramSheetMotion.dismissThreshold(panel.getHeight()));
+        float target = close ? panel.getHeight() : 0f;
+        closingFromDrag = close;
+        panel.animate().translationY(target)
+                .setDuration(OriGramSheetMotion.settleDuration(Math.abs(target - offset), vy))
+                .setInterpolator(CubicBezierInterpolator.DEFAULT)
+                .withEndAction(close ? () -> dismiss() : null).start();
     }
 
     @Override protected void onStart() {
