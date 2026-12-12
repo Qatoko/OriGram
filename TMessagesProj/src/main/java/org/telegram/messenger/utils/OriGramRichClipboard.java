@@ -183,7 +183,7 @@ public final class OriGramRichClipboard {
         if (html == null || html.length() > MAX_ENTRY_CHARS || !RICH_TAG.matcher(html).find()) return null;
 
         try {
-            Spannable parsed = CopyUtilities.fromHTML(html);
+            Spannable parsed = CopyUtilities.fromHTML(html, text);
             if (parsed == null || parsed.length() < text.length()) return null;
             // Android's HTML parser can append paragraph line breaks and decode
             // repeated spaces as NBSP. Keep the keyboard's exact original text.

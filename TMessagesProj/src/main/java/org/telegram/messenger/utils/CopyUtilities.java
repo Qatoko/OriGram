@@ -38,6 +38,11 @@ public class CopyUtilities {
     private final static int TYPE_INLINE_CODE = 4;
 
     public static Spannable fromHTML(String html) {
+        return fromHTML(html, null);
+    }
+
+    public static Spannable fromHTML(String html, CharSequence originalText) {
+        if (html == null) return null;
         Spanned spanned;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -53,6 +58,12 @@ public class CopyUtilities {
             return null;
         }
 
+        // The article serializer preserves every whitespace character as a
+        // non-collapsing HTML character. Recover the exact plain text before
+        // converting spans to entities so their UTF-16 offsets stay unchanged.
+        if (originalText != null && html.startsWith("<origram-article>")) {
+            spanned = restoreArticleWhitespace(spanned, originalText);
+        }
         Object[] spans = spanned.getSpans(0, spanned.length(), Object.class);
         ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>(spans.length);
         ArrayList<ParsedSpan> codes = new ArrayList<>();
@@ -128,11 +139,29 @@ public class CopyUtilities {
 //                false
 //            );
         }
-        for (int i = 0; i < quotes.size(); ++i) {
-            ParsedSpan span = quotes.get(i);
+        // Quote insertion can add paragraph separators. Process from the end
+        // so later offsets are not invalidated by an earlier quote.
+        final Spanned quoteSource = spanned;
+        quotes.sort((a, b) -> Integer.compare(quoteSource.getSpanStart(b), quoteSource.getSpanStart(a)));
+        for (ParsedSpan span : quotes) {
             QuoteSpan.putQuoteToEditable(spannable, spanned.getSpanStart(span), spanned.getSpanEnd(span), span.type == TYPE_COLLAPSE);
         }
         return spannable;
+    }
+
+    private static Spanned restoreArticleWhitespace(Spanned parsed, CharSequence original) {
+        if (parsed.length() < original.length()) return parsed;
+        for (int i = 0; i < original.length(); i++) {
+            char a = parsed.charAt(i);
+            char b = original.charAt(i);
+            if (a != b && !(a == '\u00a0' && b == ' ') && !(a == '\u2007' && b == '\t')) return parsed;
+        }
+        for (int i = original.length(); i < parsed.length(); i++) {
+            if (parsed.charAt(i) != '\n') return parsed;
+        }
+        SpannableStringBuilder exact = new SpannableStringBuilder(original.toString());
+        TextUtils.copySpansFrom(parsed, 0, original.length(), Object.class, exact, 0);
+        return exact;
     }
 
     private static TLRPC.MessageEntity setEntityStartEnd(TLRPC.MessageEntity entity, int spanStart, int spanEnd) {

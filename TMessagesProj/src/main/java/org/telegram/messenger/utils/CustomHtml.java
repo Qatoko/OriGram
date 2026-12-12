@@ -44,7 +44,7 @@ public class CustomHtml {
     }
 
     private static String articleToHtml(Spanned text) {
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder("<origram-article>");
         boolean quoteOpen = false;
         String openCodeLanguage = null;
         int end = text.length();
@@ -93,13 +93,13 @@ public class CustomHtml {
                 }
             }
             if (url != null) out.append("<a href=\"").append(TextUtils.htmlEncode(url)).append("\">");
-            toHTML_6_wrapAnimatedEmoji(out, text, i, next);
+            toHTML_6_wrapAnimatedEmoji(out, text, i, next, true);
             if (url != null) out.append("</a>");
             textStyleSpanEnd(run, out);
         }
         if (openCodeLanguage != null) out.append("</pre>");
         if (quoteOpen) out.append("</blockquote>");
-        return out.toString();
+        return out.append("</origram-article>").toString();
     }
 
     private static void toHTML_0_wrapQuote(StringBuilder out, Spanned text, int start, int end) {
@@ -313,6 +313,10 @@ public class CustomHtml {
     }
 
     private static void toHTML_6_wrapAnimatedEmoji(StringBuilder out, Spanned text, int start, int end) {
+        toHTML_6_wrapAnimatedEmoji(out, text, start, end, false);
+    }
+
+    private static void toHTML_6_wrapAnimatedEmoji(StringBuilder out, Spanned text, int start, int end, boolean exactWhitespace) {
         int next;
         for (int i = start; i < end; i = next) {
             next = text.nextSpanTransition(i, end, AnimatedEmojiSpan.class);
@@ -330,7 +334,7 @@ public class CustomHtml {
                 }
             }
 
-            toHTML_7_withinStyle(out, text, i, next);
+            toHTML_7_withinStyle(out, text, i, next, exactWhitespace);
 
             if (spans != null) {
                 for (int j = 0; j < spans.length; ++j) {
@@ -343,12 +347,18 @@ public class CustomHtml {
         }
     }
 
-    private static void toHTML_7_withinStyle(StringBuilder out, CharSequence text, int start, int end) {
+    private static void toHTML_7_withinStyle(StringBuilder out, CharSequence text, int start, int end, boolean exactWhitespace) {
         for (int i = start; i < end; i++) {
             char c = text.charAt(i);
 
             if (c == '\n') {
                 out.append("<br>");
+            } else if (exactWhitespace && c == ' ') {
+                out.append("&nbsp;");
+            } else if (exactWhitespace && c == '\t') {
+                // A figure space survives Android Html's whitespace collapsing.
+                // The plain clipboard text is used to restore the original tab.
+                out.append("&#8199;");
             } else if (c == '<') {
                 out.append("&lt;");
             } else if (c == '>') {
@@ -360,7 +370,7 @@ public class CustomHtml {
                     char d = text.charAt(i + 1);
                     if (d >= 0xDC00 && d <= 0xDFFF) {
                         i++;
-                        int codepoint = 0x010000 | (int) c - 0xD800 << 10 | (int) d - 0xDC00;
+                        int codepoint = Character.toCodePoint(c, d);
                         out.append("&#").append(codepoint).append(";");
                     }
                 }

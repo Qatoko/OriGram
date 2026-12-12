@@ -1033,7 +1033,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             if (clipData != null && clipData.getItemCount() == 1 && clipData.getDescription().hasMimeType("text/html")) {
                 try {
                     String html = clipData.getItemAt(0).getHtmlText();
-                    SpannableStringBuilder pasted = new SpannableStringBuilder(CopyUtilities.fromHTML(html));
+                    SpannableStringBuilder pasted = new SpannableStringBuilder(CopyUtilities.fromHTML(html, clipData.getItemAt(0).getText()));
                     Emoji.replaceEmoji(pasted, getPaint().getFontMetricsInt(), false, null);
                     AnimatedEmojiSpan[] spans = pasted.getSpans(0, pasted.length(), AnimatedEmojiSpan.class);
                     if (spans != null) {
