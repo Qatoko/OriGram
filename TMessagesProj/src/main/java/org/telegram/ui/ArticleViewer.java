@@ -122,6 +122,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BotGuardHelper;
 import org.telegram.messenger.ChatObject;
 import org.telegram.utils.code.highlight.CodeHighlighting;
+import org.telegram.messenger.utils.CustomHtml;
 import org.telegram.utils.code.highlight.PrismaTokenStyles;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.Emoji;
@@ -2988,6 +2989,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                         }
                     }
                 }
+                // Retain semantic formatting separately from the article's paint spans.
+                addArticleCopyStyle(spannableStringBuilder, startLength, spannableStringBuilder.length(), flags, false, 0);
                 if (extraSpace && a != count - 1) {
                     spannableStringBuilder.append(" ");
                     spannableStringBuilder.setSpan(new TextSelectionHelper.IgnoreCopySpannable(), spannableStringBuilder.length() - 1, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -3080,6 +3083,19 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return spannableStringBuilder;
         }
         return "not supported " + richText;
+    }
+
+    private static void addArticleCopyStyle(SpannableStringBuilder text, int start, int end,
+                                            int articleFlags, boolean quote, int blockFlags) {
+        int flags = blockFlags;
+        if ((articleFlags & TEXT_FLAG_MEDIUM) != 0) flags |= TextStyleSpan.FLAG_STYLE_BOLD;
+        if ((articleFlags & TEXT_FLAG_ITALIC) != 0) flags |= TextStyleSpan.FLAG_STYLE_ITALIC;
+        if ((articleFlags & TEXT_FLAG_UNDERLINE) != 0) flags |= TextStyleSpan.FLAG_STYLE_UNDERLINE;
+        if ((articleFlags & TEXT_FLAG_STRIKE) != 0) flags |= TextStyleSpan.FLAG_STYLE_STRIKE;
+        if ((articleFlags & TEXT_FLAG_MONO) != 0) flags |= TextStyleSpan.FLAG_STYLE_MONO;
+        if (end > start && (flags != 0 || quote)) {
+            text.setSpan(new CustomHtml.ArticleStyle(flags, quote), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
     }
 
     public static CharSequence getPlainText(TL_iv.RichText richText) {
@@ -3546,6 +3562,30 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             }
         } else {
             paint = getTextPaint(parent, richText, richText, parentBlock);
+        }
+        // A whole paragraph can be styled without a TextPaintSpan (e.g. a single
+        // bold node). Also preserve block semantics that are expressible in chats.
+        if (richText != null && plainText == null) {
+            int flags = getTextFlags(getLastRichText(richText));
+            int blockFlags = 0;
+            if (parentBlock instanceof TL_iv.pageBlockTitle || parentBlock instanceof TL_iv.pageBlockHeader
+                    || parentBlock instanceof TL_iv.pageBlockSubtitle || parentBlock instanceof TL_iv.pageBlockSubheader
+                    || isHeadingBlock(parentBlock)) {
+                blockFlags |= TextStyleSpan.FLAG_STYLE_BOLD;
+            }
+            if (parentBlock instanceof TL_iv.pageBlockPreformatted) {
+                blockFlags |= TextStyleSpan.FLAG_STYLE_MONO;
+            }
+            boolean quote = parentBlock instanceof TL_iv.pageBlockBlockquote
+                    && ((TL_iv.pageBlockBlockquote) parentBlock).text == richText
+                    || parentBlock instanceof TL_iv.pageBlockPullquote
+                    && ((TL_iv.pageBlockPullquote) parentBlock).text == richText;
+            if ((flags & (TEXT_FLAG_MEDIUM | TEXT_FLAG_ITALIC | TEXT_FLAG_UNDERLINE | TEXT_FLAG_STRIKE | TEXT_FLAG_MONO)) != 0
+                    || blockFlags != 0 || quote) {
+                SpannableStringBuilder copyText = new SpannableStringBuilder(text);
+                addArticleCopyStyle(copyText, 0, copyText.length(), flags, quote, blockFlags);
+                text = copyText;
+            }
         }
         text = Emoji.replaceEmoji(text, paint.getFontMetricsInt(), false, null, DynamicDrawableSpan.ALIGN_CENTER);
         StaticLayout result;

@@ -7,6 +7,7 @@ import org.telegram.utils.code.highlight.CodeHighlighting;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.TextStyleSpan;
+import org.telegram.ui.Components.TextPaintUrlSpan;
 import org.telegram.ui.Components.URLSpanMono;
 import org.telegram.ui.Components.URLSpanReplacement;
 
@@ -14,9 +15,72 @@ public class CustomHtml {
 
     private CustomHtml() { }
 
+    /** Copy-only metadata for Instant View. It must not change article rendering. */
+    public static final class ArticleStyle {
+        public final int flags;
+        public final boolean quote;
+
+        public ArticleStyle(int flags, boolean quote) {
+            this.flags = flags;
+            this.quote = quote;
+        }
+    }
+
     public static String toHtml(Spanned text) {
+        if (text.getSpans(0, text.length(), ArticleStyle.class).length != 0
+                || text.getSpans(0, text.length(), TextPaintUrlSpan.class).length != 0) {
+            return articleToHtml(text);
+        }
         StringBuilder out = new StringBuilder();
         toHTML_0_wrapQuote(out, text, 0, text.length());
+        return out.toString();
+    }
+
+    private static String articleToHtml(Spanned text) {
+        StringBuilder out = new StringBuilder();
+        boolean quoteOpen = false;
+        int end = text.length();
+        for (int i = 0, next; i < end; i = next) {
+            next = text.nextSpanTransition(i, end, ArticleStyle.class);
+            next = text.nextSpanTransition(i, next, TextPaintUrlSpan.class);
+            next = text.nextSpanTransition(i, next, TextStyleSpan.class);
+            next = text.nextSpanTransition(i, next, AnimatedEmojiSpan.class);
+            TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+            boolean quote = false;
+            for (ArticleStyle span : text.getSpans(i, next, ArticleStyle.class)) {
+                run.flags |= span.flags;
+                quote |= span.quote;
+            }
+            for (TextStyleSpan span : text.getSpans(i, next, TextStyleSpan.class)) {
+                if (span.getTextStyleRun() != null) {
+                    run.flags |= span.getTextStyleRun().flags;
+                }
+            }
+            if (quoteOpen != quote) {
+                out.append(quote ? "<blockquote>" : "</blockquote>");
+                quoteOpen = quote;
+            }
+            // Use the existing clipboard parser's explicit pre tag for monospaced text.
+            boolean mono = (run.flags & TextStyleSpan.FLAG_STYLE_MONO) != 0;
+            run.flags &= ~(TextStyleSpan.FLAG_STYLE_MONO | TextStyleSpan.FLAG_STYLE_URL);
+            if (mono) out.append("<pre>");
+            textStyleSpanBegin(run, out);
+            String url = null;
+            int linkLength = Integer.MAX_VALUE;
+            for (TextPaintUrlSpan span : text.getSpans(i, next, TextPaintUrlSpan.class)) {
+                int length = text.getSpanEnd(span) - text.getSpanStart(span);
+                if (!TextUtils.isEmpty(span.getUrl()) && length < linkLength) {
+                    url = span.getUrl();
+                    linkLength = length;
+                }
+            }
+            if (url != null) out.append("<a href=\"").append(TextUtils.htmlEncode(url)).append("\">");
+            toHTML_6_wrapAnimatedEmoji(out, text, i, next);
+            if (url != null) out.append("</a>");
+            textStyleSpanEnd(run, out);
+            if (mono) out.append("</pre>");
+        }
+        if (quoteOpen) out.append("</blockquote>");
         return out.toString();
     }
 
