@@ -243,6 +243,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return view;
     }
 
+    private android.graphics.drawable.Drawable effectButtonBackground(boolean selected) {
+        int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+        int ink = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        int color = selected ? getThemedColor(Theme.key_featuredStickers_addButton)
+                : androidx.core.graphics.ColorUtils.blendARGB(surface, ink, .025f);
+        int pressed = selected ? getThemedColor(Theme.key_featuredStickers_addButtonPressed)
+                : getThemedColor(Theme.key_listSelector);
+        return Theme.createSimpleSelectorRoundRectDrawable(dp(16), color, pressed, 0xff000000);
+    }
+
     private boolean effectEnabled(int kind) {
         switch (kind) {
             case 0: return OriGramSnowEngine.getOption(1);
