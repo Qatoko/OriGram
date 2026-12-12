@@ -297,11 +297,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         lp.topMargin = dp(3);
         button.addView(name, lp);
         name.setVisibility(View.GONE);
-        View activeDot = new View(context);
-        activeDot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(5), dp(5));
-        dotParams.topMargin = dp(3);
-        button.addView(activeDot, dotParams);
         button.setOnClickListener(v -> onClick.run());
         return button;
     }
@@ -429,10 +424,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private final class EffectsPanel extends LinearLayout implements Theme.Colorable {
         private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
-        private final float[] tabFill = new float[EFFECT_LABELS.length];
         private final float[] effectFill = new float[EFFECT_LABELS.length];
         private final GradientDrawable stripSurface = new GradientDrawable();
-        private final GradientDrawable[] tabBackgrounds = new GradientDrawable[EFFECT_LABELS.length];
         private ValueAnimator tabColorAnimator;
         private float commonFill;
         private int previewTab = -1;
@@ -470,7 +463,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             header.addView(title, titleParams);
             commonButton = new View(context) {
                 private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_settings_old).mutate();
-                private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void drawableStateChanged() {
                     super.drawableStateChanged();
                     invalidate();
@@ -478,14 +470,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 @Override protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
                     int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-                    selectionPaint.setColor(accent);
-                    selectionPaint.setAlpha(Math.round(255f * Math.max(commonFill, isPressed() ? .18f : 0f)));
-                    canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, dp(18), selectionPaint);
                     int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
                     drawable.setBounds(left, top, left + size, top + size);
                     drawable.setTint(androidx.core.graphics.ColorUtils.blendARGB(
                             getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
-                            getThemedColor(Theme.key_featuredStickers_buttonText), commonFill));
+                            accent, Math.max(commonFill, isPressed() ? .35f : 0f)));
                     drawable.draw(canvas);
                 }
             };
@@ -523,8 +512,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     dividerPaint.setColor(color);
                     for (int i = 0; i + 1 < tabs.length; i++) {
                         if (tabs[i] == null || tabs[i + 1] == null) continue;
-                        float opacity = 1f - Math.max(tabFill[i], tabFill[i + 1]);
-                        dividerPaint.setAlpha(Math.round(42f * opacity));
+                        dividerPaint.setAlpha(42);
                         float x = (tabs[i].getRight() + tabs[i + 1].getLeft()) * .5f;
                         canvas.drawRoundRect(x - dp(.5f), getHeight() / 2f - dp(10),
                                 x + dp(.5f), getHeight() / 2f + dp(10), dp(1), dp(1), dividerPaint);
@@ -639,9 +627,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                         }
                     } else switchEffect(kind);
                 });
-                tabBackgrounds[i] = new GradientDrawable();
-                tabBackgrounds[i].setCornerRadius(dp(20));
-                tabs[i].setBackground(tabBackgrounds[i]);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
                 if (i > 0) params.leftMargin = dp(2);
                 strip.addView(tabs[i], params);
@@ -847,10 +832,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 LinearLayout tab = tabs[i];
                 boolean selected = current == i;
                 boolean active = effectEnabled(i);
-                View dot = tab.getChildAt(2);
-                if (dot.getBackground() != null && tab.isSelected() == selected && activeStates[i] == active) continue;
+                if (tab.isSelected() == selected && activeStates[i] == active) continue;
                 changed = true;
-                boolean animate = dot.getBackground() != null && activeStates[i] != active;
+                boolean animate = isAttachedToWindow() && activeStates[i] != active;
                 activityChanged |= activeStates[i] != active;
                 activeStates[i] = active;
                 tab.setSelected(selected);
@@ -859,23 +843,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     tab.setScaleX(.92f); tab.setScaleY(.92f);
                     tab.animate().scaleX(1f).scaleY(1f).setDuration(220)
                             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-                    dot.animate().cancel();
-                    if (active) {
-                        dot.setVisibility(View.VISIBLE);
-                        dot.setAlpha(0f); dot.setScaleX(.5f); dot.setScaleY(.5f);
-                        dot.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
-                    } else {
-                        final int index = i;
-                        dot.animate().alpha(0f).scaleX(.5f).scaleY(.5f).setDuration(150)
-                                .withEndAction(() -> { if (!activeStates[index]) dot.setVisibility(View.INVISIBLE); }).start();
-                    }
-                } else {
-                    dot.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
-                    dot.setAlpha(active ? 1f : 0f);
-                    dot.setScaleX(1f); dot.setScaleY(1f);
                 }
-                if (dot.getBackground() == null) dot.setBackground(new GradientDrawable());
-                ((GradientDrawable) dot.getBackground()).setCornerRadius(dp(3));
             }
             if (activityChanged && isAttachedToWindow()) animateTabColors(false);
             else if (changed) {
@@ -886,28 +854,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         private void applyTabColorFrame() {
             commonButton.invalidate();
-            int surface = tabSurfaceColor();
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
-            int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
-            int neutralSelected = androidx.core.graphics.ColorUtils.blendARGB(surface, normalText, .15f);
             for (int i = 0; i < tabs.length; i++) {
-                float fill = tabFill[i], enabled = effectFill[i];
-                int selectedSurface = androidx.core.graphics.ColorUtils.blendARGB(neutralSelected, accent, enabled);
-                tabBackgrounds[i].setColor(androidx.core.graphics.ColorUtils.blendARGB(
-                        selectedSurface & 0x00ffffff, selectedSurface, fill));
-                int idleInk = androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, enabled);
-                int selectedInk = androidx.core.graphics.ColorUtils.blendARGB(normalText, activeText, enabled);
                 ((TextView) tabs[i].getChildAt(1)).setTextColor(
-                        androidx.core.graphics.ColorUtils.blendARGB(idleInk, selectedInk, fill));
+                        androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, effectFill[i]));
                 tabs[i].getChildAt(0).invalidate();
-                View dot = tabs[i].getChildAt(2);
-                if (dot.getBackground() instanceof GradientDrawable) {
-                    ((GradientDrawable) dot.getBackground()).setColor(
-                            androidx.core.graphics.ColorUtils.blendARGB(accent, activeText, fill * enabled));
-                }
             }
-            if (tabs[0].getParent() instanceof View) ((View) tabs[0].getParent()).invalidate();
         }
 
         private void setPreviewTab(int index) {
@@ -922,18 +875,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 tabColorAnimator.cancel();
                 tabColorAnimator = null;
             }
-            float[] from = tabFill.clone();
             float[] effectFrom = effectFill.clone();
             float[] effectTo = new float[effectFill.length];
             for (int i = 0; i < effectTo.length; i++) effectTo[i] = activeStates[i] ? 1f : 0f;
             final float commonFrom = commonFill;
-            float[] to = new float[tabFill.length];
             int target = pendingEffect >= 0 ? pendingEffect : current;
-            if (target >= 0 && target < COMMON) to[target] = 1f;
             final float commonTo = target == COMMON ? 1f : 0f;
-            if (previewTab >= 0 && previewTab < COMMON) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
             if (immediate) {
-                System.arraycopy(to, 0, tabFill, 0, tabFill.length);
                 System.arraycopy(effectTo, 0, effectFill, 0, effectFill.length);
                 commonFill = commonTo;
                 applyTabColorFrame();
@@ -944,8 +892,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             tabColorAnimator.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
-                for (int i = 0; i < tabFill.length; i++) {
-                    tabFill[i] = from[i] + (to[i] - from[i]) * t;
+                for (int i = 0; i < effectFill.length; i++) {
                     effectFill[i] = effectFrom[i] + (effectTo[i] - effectFrom[i]) * t;
                 }
                 commonFill = commonFrom + (commonTo - commonFrom) * t;
