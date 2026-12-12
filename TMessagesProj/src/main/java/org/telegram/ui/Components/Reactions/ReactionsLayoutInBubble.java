@@ -747,6 +747,13 @@ public class ReactionsLayoutInBubble {
     public class ReactionLayoutButton extends ReactionButton {
         public ReactionLayoutButton(ReactionButton reuseFrom, TLRPC.ReactionCount reactionCount, boolean isSmall, boolean isTag) {
             super(reuseFrom, currentAccount, parentView, reactionCount, isSmall, isTag, resourcesProvider);
+            // The non-static layout button owns the surrounding message context.
+            // Use a bundled emoji if the preview reaction is absent from the catalog.
+            if (messageObject != null && messageObject.eventId == 1
+                    && "🎉".equals(visibleReaction.emojicon)
+                    && MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon) == null) {
+                imageReceiver.setImageBitmap(Emoji.getEmojiDrawable(visibleReaction.emojicon));
+            }
         }
 
         @Override
@@ -939,10 +946,6 @@ public class ReactionsLayoutInBubble {
                         //imageReceiver.setImage(ImageLocation.getForDocument(r.static_icon), "40_40", svgThumb, "webp", r, 1);
                         SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(r.static_icon, Theme.key_windowBackgroundGray, 1.0f);
                         imageReceiver.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", svgThumb, "webp", r, 1);
-                    } else if (messageObject != null && messageObject.eventId == 1 && "🎉".equals(visibleReaction.emojicon)) {
-                        // Party popper may be missing from the server's reaction catalog.
-                        // Render the bundled emoji for this synthetic preview only.
-                        imageReceiver.setImageBitmap(Emoji.getEmojiDrawable(visibleReaction.emojicon));
                     }
                 } else if (visibleReaction.documentId != 0) {
                     animatedEmojiDrawable = new AnimatedEmojiDrawable(getCacheType(), currentAccount, visibleReaction.documentId);
