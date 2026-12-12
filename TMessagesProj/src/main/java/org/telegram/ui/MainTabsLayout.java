@@ -52,6 +52,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     public MainTabsLayout(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        setClipToPadding(false);
+        setClipToOutline(false);
     }
 
     private static final float[] PASS_TEXT_SIZES_DP = {12f, 12f, 10f};
@@ -344,7 +346,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
         org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, this,
                 inset, inset, getWidth() - inset, getHeight() - inset,
-                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, false, null, null, false);
+                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, false, null, snowMask, false);
         }
         if (org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()) {
             oriGramSnow.drawOwnedCap(canvas, 0, inset, inset, getWidth() - inset, getHeight() - inset,
@@ -353,7 +355,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
         org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, this,
                 inset, inset, getWidth() - inset, getHeight() - inset,
-                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, false, null, null, false);
+                dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f), 1f, false, null, snowMask, false);
         }
     }
 
