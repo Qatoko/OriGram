@@ -156,7 +156,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     int h = MeasureSpec.getSize(heightSpec);
                     additions.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY),
                             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                    additionsScroll.getLayoutParams().height = Math.min(additions.getMeasuredHeight(), Math.max(dp(48), h / 3 - dp(58)));
+                    additionsScroll.getLayoutParams().height = Math.min(additions.getMeasuredHeight(), Math.max(dp(48), h / 3 - dp(80)));
                 }
                 super.onMeasure(widthSpec, heightSpec);
             }
@@ -184,7 +184,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         preview.setOverScrollMode(View.OVER_SCROLL_NEVER);
         preview.setBackground(rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 12));
         preview.setClipToOutline(true);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        int menuWidth = Math.max(dp(180), Math.min(dp(360), context.getResources().getDisplayMetrics().widthPixels - dp(32)));
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, -2);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         upper.addView(preview, previewParams);
         adapter = new PreviewAdapter();
@@ -192,7 +193,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
             @Override public boolean isLongPressDragEnabled() { return true; }
             @Override public boolean onMove(RecyclerView recycler, RecyclerView.ViewHolder from, RecyclerView.ViewHolder to) {
-                int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
+                int a = from.getAdapterPosition(), b = to.getAdapterPosition();
                 if (a == RecyclerView.NO_POSITION || b == RecyclerView.NO_POSITION) return false;
                 active.add(b, active.remove(a));
                 adapter.notifyItemMoved(a, b);
@@ -212,11 +213,33 @@ public final class OriGramMessageMenuEditor extends Dialog {
         panel.setBackground(surface);
         root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         View handle = new View(context);
+        FrameLayout handleArea = new FrameLayout(context);
         handle.setBackground(rounded(color(Theme.key_dialogTextGray2), 3));
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(32), dp(4));
-        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-        handleParams.topMargin = dp(4);
-        panel.addView(handle, handleParams);
+        handleArea.addView(handle, LayoutHelper.createFrame(32, 4, Gravity.CENTER));
+        panel.addView(handleArea, new LinearLayout.LayoutParams(-1, dp(20)));
+        handleArea.setContentDescription(LocaleController.getString(R.string.Close));
+        handleArea.setOnTouchListener(new View.OnTouchListener() {
+            float downY;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY = e.getRawY();
+                        panel.animate().cancel();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        panel.setTranslationY(Math.max(0, e.getRawY() - downY));
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (panel.getTranslationY() > dp(54)) dismiss();
+                        else panel.animate().translationY(0).setDuration(220).start();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        panel.animate().translationY(0).setDuration(220).start();
+                        return true;
+                }
+                return true;
+            }
+        });
 
         FrameLayout header = new FrameLayout(context);
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -303,6 +326,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 active.add(e);
                 save();
                 adapter.notifyItemInserted(active.size() - 1);
+                if (active.size() == 2) adapter.notifyItemChanged(0);
                 rebuildAdditions();
             };
             row.setOnClickListener(add);
@@ -350,7 +374,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             });
             item.setOnLongClickListener(v -> { drag.startDrag(holder); return true; });
             remove.setOnClickListener(v -> {
-                int pos = holder.getBindingAdapterPosition();
+                int pos = holder.getAdapterPosition();
                 if (pos == RecyclerView.NO_POSITION || active.size() <= 1) return;
                 active.remove(pos);
                 save();
