@@ -6315,7 +6315,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
+        // An explicit hardware layer is a texture limited to the photo's bounds.
+        // Keep normal GPU rendering, but let the hat and rim draw beyond that texture.
+        avatarImage.setLayerType(View.LAYER_TYPE_NONE, null);
         avatarImage.setClipToOutline(false);
+        avatarContainer2.setClipToPadding(false);
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);
         avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());

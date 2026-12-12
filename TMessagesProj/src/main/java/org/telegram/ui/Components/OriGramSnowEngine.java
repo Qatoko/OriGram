@@ -879,6 +879,10 @@ public final class OriGramSnowEngine {
         drawPineWreath(canvas, host, left + (w - size) / 2f, top + (h - size) / 2f, size, alpha, false, false);
     }
 
+    private static float wreathRadius(float size, float scale, boolean avatar) {
+        return Math.max(dp(4), size / 2f - (avatar ? 0f : Math.min(dp(3f) * scale, size * .12f)));
+    }
+
     /** Thin evergreen ring: keep the needles at the rim, not across the portrait. */
     private static void drawPineWreath(Canvas canvas, View host, float left, float top,
                                        float size, float alpha, boolean frozen, boolean avatar) {
@@ -892,17 +896,17 @@ public final class OriGramSnowEngine {
         if (opacity <= .002f) return;
         final float cx = left + size / 2f, cy = top + size / 2f;
         final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
-        // Reserve room for the needles and the light halo inside small clipped hosts.
-        final float rimInset = Math.min(dp(3f) * scale, size * .12f);
-        final float radius = Math.max(dp(4), size / 2f - rimInset);
+        // Avatars wear the wreath on their actual silhouette. Ordinary round controls
+        // retain their inset because their own containers can be tightly clipped.
+        final float radius = wreathRadius(size, scale, avatar);
         if (pine) {
-        final int cacheKey = Math.round(size);
+        final int cacheKey = Math.round(size) * 2 + (avatar ? 1 : 0);
         PineShape shape = wreathCache.get(cacheKey);
         if (shape == null) {
             shape = new PineShape();
-            float cachedSize = cacheKey;
+            float cachedSize = cacheKey / 2;
             float cs = Math.min(1.25f, Math.max(.60f, cachedSize / dp(42)));
-            float cr = Math.max(dp(4), cachedSize / 2f - Math.min(dp(3f) * cs, cachedSize * .12f));
+            float cr = wreathRadius(cachedSize, cs, avatar);
             int count = Math.max(12, Math.min(180, Math.round((float) (2 * Math.PI * cr / dp(4.4f)) * pineDensity / 100f)));
             for (int i = 0; i < count; i++) {
                 float angle = (float) (i * 2 * Math.PI / count);

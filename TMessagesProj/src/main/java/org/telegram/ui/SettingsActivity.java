@@ -528,7 +528,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 return false;
             }
         };
+        // The circular photo remains clipped by ImageReceiver, not by its parent views.
+        avatarGooey.setClipChildren(false);
+        avatarGooey.setClipToPadding(false);
         avatarContainer = new FrameLayout(context);
+        avatarContainer.setClipChildren(false);
+        avatarContainer.setClipToPadding(false);
         avatarContainer.setPivotX(0);
         avatarContainer.setPivotY(0);
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(90, 90, Gravity.TOP | Gravity.LEFT));
@@ -537,6 +542,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         avatarDrawable = new AvatarDrawable();
         avatarView = new BackupImageView(context);
+        avatarView.setClipToOutline(false);
         avatarView.setRoundRadius(dp(90));
         avatarContainer.addView(avatarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -1262,7 +1268,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             removeAllViews();
             avatars.clear();
             for (int i = 0; i < accounts.size(); i++) {
-                BackupImageView avatar = new BackupImageView(getContext());
+                BackupImageView avatar = new BackupImageView(getContext()) {
+                    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                        // Extra recording space is decorative, not a wider tap target.
+                        if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                                && Math.abs(event.getX() - getWidth() / 2f) > dp(45)) return false;
+                        return super.dispatchTouchEvent(event);
+                    }
+                };
                 avatar.setRoundRadius(dp(45));
                 avatar.setSize(dp(90), dp(90));
                 avatar.setClipToOutline(false);
@@ -1276,9 +1289,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 });
                 avatar.setOnLongClickListener(v -> beginReorder(avatar));
                 avatars.add(avatar);
-                // The hat extends above the image by about 13% of its diameter.
-                // Keep it inside the child's recording bounds even at fractional scale.
-                addView(avatar, LayoutHelper.createFrame(90, 120, Gravity.CENTER));
+                // Reserve recording space for both the hat and the outer wreath.
+                // The actual photo remains 90 dp and centered in this view.
+                addView(avatar, LayoutHelper.createFrame(106, 120, Gravity.CENTER));
             }
             addAccountButton = null;
             if (accounts.size() < UserConfig.MAX_ACCOUNT_COUNT) {
