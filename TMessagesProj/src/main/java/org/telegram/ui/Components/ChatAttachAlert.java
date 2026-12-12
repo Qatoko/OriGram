@@ -7406,7 +7406,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (contactsLayout == null) {
             layouts[2] = contactsLayout = new ChatAttachAlertContactsLayout(this, getContext(), resourcesProvider);
-            contactsLayout.setupBlurredSearchField(iBlur3FactoryLiquidGlass);
             contactsLayout.setDelegate(new ChatAttachAlertContactsLayout.PhonebookShareAlertDelegate() {
                 @Override
                 public void didSelectContact(TLRPC.User user, boolean notify, int scheduleDate, long effectId, boolean invertMedia, long payStars) {
@@ -10159,7 +10158,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachAlertLayout owner = nextAttachLayout != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         final HeaderSpec spec = owner.getHeaderSpec();
-        simpleActionBar.setFlatSheetHeader(owner instanceof ChatAttachAlertLocationLayout || usesUnifiedMediaSheet(owner));
+        simpleActionBar.setFlatSheetHeader(owner instanceof ChatAttachAlertLocationLayout || owner instanceof ChatAttachAlertContactsLayout || usesUnifiedMediaSheet(owner));
         simpleActionBar.setPersistentTitleBackground(false);
         // the gallery and its preview share the list's place and both have a band: it stays, only its title changes
         final boolean ownerChanged = owner != appliedSpecOwner && !(appliedSpecOwner != null && sharesListPosition(owner, appliedSpecOwner));
@@ -10292,7 +10291,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (simpleActionBar == null) {
             return;
         }
-        final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : 0f;
+        final float full = appliedSpecOwner == photoLayout ? galleryFullscreenProgress(m) : appliedSpecOwner instanceof ChatAttachAlertContactsLayout ? m.pin : 0f;
         simpleActionBar.setFlatSheetGlassProgress(full);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
         if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
@@ -10301,7 +10300,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
             final boolean locationHeader = appliedSpecOwner == locationLayout && locationLayout != null;
-            final float backAlpha = appliedHeaderCamera ? 1f : locationHeader ? simpleActionBar.getSearchFactor()
+            final float backAlpha = appliedHeaderCamera ? 1f : locationHeader || appliedSpecOwner instanceof ChatAttachAlertContactsLayout ? simpleActionBar.getSearchFactor()
                     : usesUnifiedMediaSheet(appliedSpecOwner) ? 0f : m.pin;
             if (back.getAlpha() != backAlpha) {
                 back.setAlpha(backAlpha);

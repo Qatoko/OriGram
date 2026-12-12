@@ -16,12 +16,12 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.net.Uri;
 import android.provider.ContactsContract;
-import android.text.Editable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.EditText;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
@@ -39,15 +39,13 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.support.LongSparseIntArray;
-import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
-import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
-import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,16 +53,9 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Objects;
 
-import me.vkryl.android.animator.BoolAnimator;
-import me.vkryl.android.animator.FactorAnimator;
 
 @SuppressLint("ViewConstructor")
-public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
-    private static final int ANIMATOR_ID_FADE_VISIBLE = 0;
-
-    private final BoolAnimator animatorFadeVisible = new BoolAnimator(ANIMATOR_ID_FADE_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
-
-    private final FrameLayout frameLayout;
+public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
     private final RecyclerListView listView;
     private final FillLastLinearLayoutManager layoutManager;
     private final HashMap<ListItemID, Object> selectedContacts = new HashMap<>();
@@ -73,8 +64,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     private final ShareAdapter listAdapter;
     private final ShareSearchAdapter searchAdapter;
     private final EmptyTextProgressView emptyView;
-    private final ChatAttachAlert.LayoutTopFadeView fadeView;
-    private final ChatAttachAlert.AttachSearchField searchField;
+    private final ActionBarMenuItem headerSearchItem;
+    private boolean searching;
 
     private PhonebookShareAlertDelegate delegate;
 
@@ -362,41 +353,34 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
         searchAdapter = new ShareSearchAdapter(context);
 
-        frameLayout = new FrameLayout(context);
-        searchField = new ChatAttachAlert.AttachSearchField(context, parentAlert, resourcesProvider);
-        fadeView = new ChatAttachAlert.LayoutTopFadeView(context, parentAlert, searchField::getBottom);
-        searchField.setPadding(dp(4), dp(4), dp(4), dp(4));
-        searchField.editText.setHint(LocaleController.getString(R.string.SearchFriends));
-        searchField.editText.addTextChangedListener(new TextWatcherImpl() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                String text = s.toString();
-                if (!text.isEmpty()) {
-                    if (emptyView != null) {
-                        emptyView.setText(LocaleController.getString(R.string.NoResult));
+        headerSearchItem = parentAlert.getHeaderMenu().addItem(19001, R.drawable.outline_header_search)
+                .setIsSearchField(true)
+                .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                    @Override
+                    public void onSearchExpand() {
+                        searching = true;
+                        parentAlert.makeFocusable(headerSearchItem.getSearchField(), true);
                     }
-                } else {
-                    if (listView.getAdapter() != listAdapter) {
-                        int top = getCurrentTop();
-                        emptyView.setText(LocaleController.getString(R.string.NoContacts));
-                        emptyView.showTextView();
-                        listView.setAdapter(listAdapter);
-                        listAdapter.notifyDataSetChanged();
-                        if (top > 0) {
-                            layoutManager.scrollToPositionWithOffset(0, -top);
+
+                    @Override
+                    public void onSearchCollapse() {
+                        searching = false;
+                        updateContactSearch("");
+                    }
+
+                    @Override
+                    public void onTextChanged(EditText editText) {
+                        if (searching) {
+                            updateContactSearch(editText.getText().toString());
                         }
                     }
-                }
-                if (searchAdapter != null) {
-                    searchAdapter.search(text);
-                }
-            }
-        });
-        frameLayout.addView(fadeView, LayoutHelper.createFrameMatchParent());
-
-        MarginLayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.LEFT, 7, 8, 7, 4);
-        lp.topMargin += parentAlert.getSafeInsetTop();
-        frameLayout.addView(searchField, lp);
+                });
+        headerSearchItem.setVisibility(GONE);
+        headerSearchItem.setSearchFieldHint(LocaleController.getString(R.string.SearchFriends));
+        headerSearchItem.setContentDescription(LocaleController.getString(R.string.Search));
+        ThemeBind.textColor(headerSearchItem.getSearchField(), Theme.key_dialogTextBlack, resourcesProvider);
+        ThemeBind.cursorColor(headerSearchItem.getSearchField(), Theme.key_dialogTextBlack, resourcesProvider);
+        ThemeBind.hintTextColor(headerSearchItem.getSearchField(), Theme.key_chat_messagePanelHint, resourcesProvider);
 
         emptyView = new EmptyTextProgressView(context, null, resourcesProvider);
         emptyView.showTextView();
@@ -514,10 +498,6 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             return false;
         });
 
-        lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 60, Gravity.LEFT | Gravity.TOP);
-        lp.height += parentAlert.getSafeInsetTop();
-        addView(frameLayout, lp);
-
         NotificationCenter.getInstance(parentAlert.currentAccount).addWeakObserver(this, NotificationCenter.contactsDidLoad);
         updateEmptyView();
     }
@@ -543,10 +523,39 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         parentAlert.updateCountButton(checked ? 1 : 2);
     }
 
-    public void setupBlurredSearchField(BlurredBackgroundDrawableViewFactory factory) {
-        if (searchField != null) {
-            searchField.setupBlurredBackground(factory.create(searchField, BlurredBackgroundProviderImpl.attachMenuSearch(resourcesProvider)));
+    private void updateContactSearch(String query) {
+        if (query.trim().isEmpty()) {
+            searchAdapter.search(null);
+            if (listView.getAdapter() != listAdapter) {
+                int top = getCurrentTop();
+                listView.setAdapter(listAdapter);
+                if (top > 0) {
+                    layoutManager.scrollToPositionWithOffset(0, -top);
+                }
+            }
+            emptyView.setText(LocaleController.getString(R.string.NoContacts));
+            listAdapter.notifyDataSetChanged();
+        } else {
+            emptyView.setText(LocaleController.getString(R.string.NoResult));
+            searchAdapter.search(query);
         }
+    }
+
+    @Override
+    public ChatAttachAlert.HeaderSpec getHeaderSpec() {
+        ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
+        spec.title = spec.halfTitle = LocaleController.getString(R.string.ChatContacts);
+        return spec;
+    }
+
+    @Override
+    public int needsActionBar() {
+        return 1;
+    }
+
+    @Override
+    protected void onHeaderOwned(boolean owned) {
+        headerSearchItem.setVisibility(owned ? VISIBLE : GONE);
     }
 
     public void setMultipleSelectionAllowed(boolean multipleSelectionAllowed) {
@@ -730,13 +739,6 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findContainingViewHolder(child);
         int top = child.getTop() - parentAlert.getSafeInsetTop() - AndroidUtilities.dp(8);
         int newOffset = top > 0 && holder != null && holder.getAdapterPosition() == 0 ? top : 0;
-        if (top >= 0 && holder != null && holder.getAdapterPosition() == 0) {
-            newOffset = top;
-            animatorFadeVisible.setValue(false, true);
-        } else {
-            animatorFadeVisible.setValue(true, true);
-        }
-        frameLayout.setTranslationY(newOffset);
         return newOffset + AndroidUtilities.dp(12);
     }
 
@@ -800,13 +802,15 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     protected void collectCaptureViews(ArrayList<View> out) {
-        // the search field and its panel are never captured: they have the sheet's glass
+        // The shared header owns the search field; capture only the content.
         out.add(emptyView);
         super.collectCaptureViews(out);
     }
 
     @Override
     public void onDestroy() {
+        searchAdapter.search(null);
+        parentAlert.getHeaderMenu().removeView(headerSearchItem);
         NotificationCenter.getInstance(parentAlert.currentAccount).removeObserver(this, NotificationCenter.contactsDidLoad);
     }
 
@@ -996,6 +1000,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                 searchRunnable = null;
             }
             if (query == null) {
+                ++lastSearchId;
                 searchResult.clear();
                 searchResultNames.clear();
                 notifyDataSetChanged();
@@ -1115,7 +1120,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
         private void updateSearchResults(final String query, final ArrayList<Object> users, final ArrayList<CharSequence> names, final int searchId) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (searchId != lastSearchId) {
+                if (!searching || searchId != lastSearchId) {
                     return;
                 }
                 if (searchId != -1 && listView.getAdapter() != searchAdapter) {
@@ -1212,13 +1217,6 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
-    public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
-        if (id == ANIMATOR_ID_FADE_VISIBLE) {
-            fadeView.setFadeAlpha(factor);
-        }
-    }
-
-    @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
 
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = this::cellDelegateThemeColors;
@@ -1246,9 +1244,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     private void cellDelegateThemeColors() {
-        if (searchField != null) {
-            searchField.updateColors();
-        }
+        headerSearchItem.getSearchField().setCursorColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
     }
 
     /** theme editor: colors this view shows (former ThemeDescription keys) */
@@ -1265,14 +1261,6 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         colors.add(Theme.key_dialogTextGray2);
         colors.add(Theme.key_divider);
         colors.add(Theme.key_listSelector);
-    }
-
-    @Override
-    public boolean onBackPressed() {
-        if (searchField.leaveSearch()) {
-            return true;
-        }
-        return super.onBackPressed();
     }
 
     @Override
