@@ -1155,7 +1155,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             if (origramIndependentHeader()) {
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);
-                if (!searching && !searchIsShowed && progressToActionMode == 0
+                // Selection mode moves the header but does not hide every decorated child.
+                // Keep decorations attached to each visible child; drawOnChild already
+                // follows its real alpha and transformation, including disappearing search.
+                if (!searching && !searchIsShowed
                         && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
                         && !inPreviewMode && (blurredView == null || blurredView.getVisibility() != View.VISIBLE)) {
                     final int save = canvas.save();
