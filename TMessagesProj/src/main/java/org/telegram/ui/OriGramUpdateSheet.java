@@ -26,7 +26,6 @@ import org.telegram.messenger.R;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.LayoutHelper;
 
 public final class OriGramUpdateSheet extends BottomSheet {
@@ -37,6 +36,10 @@ public final class OriGramUpdateSheet extends BottomSheet {
     private final TextView title, updateButton, newerButton, status, percent, cancelButton;
     private final TextView amount, speed, remaining;
     private final LinearLayout progressBottom;
+    private final FrameLayout actionSlot;
+    private int completionDownloadHeight;
+    private boolean readyTransition;
+    private Runnable pendingNewerUpdate;
     private boolean showDownloadPercent;
     private final UpdateProgressRing ring;
     private final ImageView downloadIcon;
@@ -56,7 +59,8 @@ public final class OriGramUpdateSheet extends BottomSheet {
         setOriGramDragHandle(true);
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
-        ScrollView scroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        // Completion drives the body's actual height on the same animator as the ring.
+        ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(context);
@@ -114,7 +118,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
         actions.addView(row, LayoutHelper.createLinear(-1, -2));
         updateButton = button(text(R.string.OriGramUpdateInstall), true);
         row.addView(newerButton, new LinearLayout.LayoutParams(-1, dp(56)));
-        row.addView(updateButton, new LinearLayout.LayoutParams(-1, dp(48)));
+        actionSlot = new FrameLayout(context);
+        row.addView(actionSlot, new LinearLayout.LayoutParams(-1, dp(48)));
+        actionSlot.addView(updateButton, new FrameLayout.LayoutParams(-1, -1));
 
         download = new LinearLayout(context);
         download.setOrientation(LinearLayout.VERTICAL);
@@ -142,7 +148,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         download.setPadding(0, 0, 0, dp(12));
         cancelButton = button(text(R.string.Cancel), false);
         cancelButton.setVisibility(View.GONE);
-        row.addView(cancelButton, new LinearLayout.LayoutParams(-1, dp(48)));
+        actionSlot.addView(cancelButton, new FrameLayout.LayoutParams(-1, -1));
 
         // Measure the fixed action footer first. The scrollable body alone changes height,
         // so its animated measure cannot briefly move or clip the bottom button.
@@ -293,8 +299,17 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     public void showDownloading(String value, Runnable cancel) {
+        readyTransition = false;
+        pendingNewerUpdate = null;
         newerButton.setVisibility(View.GONE);
+        updateButton.setAlpha(1f);
         updateButton.setVisibility(View.GONE);
+        cancelButton.setAlpha(1f);
+        download.setAlpha(1f);
+        download.getLayoutParams().height = -2;
+        actionSlot.getLayoutParams().height = dp(48);
+        ((LinearLayout.LayoutParams) actionSlot.getLayoutParams()).topMargin = 0;
+        actionSlot.requestLayout();
         cancelButton.setVisibility(View.VISIBLE);
         cancelButton.setEnabled(true);
         download.setVisibility(View.VISIBLE);
@@ -315,32 +330,55 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     public void showReady(Runnable install) {
+        updateButton.setOnClickListener(v -> install.run());
+        if (readyTransition) return;
         cancelButton.setEnabled(false);
         newerButton.setVisibility(View.GONE);
-        updateButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
-        updateButton.setOnClickListener(v -> install.run());
+        ((LinearLayout.LayoutParams) actionSlot.getLayoutParams()).topMargin = 0;
+        actionSlot.requestLayout();
         updateButton.setText(text(R.string.OriGramUpdateInstall));
         final boolean wasDownloading = ring.isFinishingDownload();
         if (wasDownloading) {
-            // The file is ready, not merely reporting 100% transferred.
+            readyTransition = true;
+            completionDownloadHeight = download.getHeight() > 0 ? download.getHeight() : dp(36);
             percent.setText("100%");
             showDownloadPercent = true;
             ring.updateIconColor();
-            progressBottom.setVisibility(View.VISIBLE);
-            status.setVisibility(View.INVISIBLE);
+            updateButton.setAlpha(0f);
+            updateButton.setEnabled(false);
+            updateButton.setVisibility(View.VISIBLE);
         }
         ring.finish(() -> {
-            if (wasDownloading) animateVisibleHeightChange();
-            title.animate().cancel();
+            readyTransition = false;
             title.setText(ogText("update_ready"));
-            title.setAlpha(wasDownloading ? 0f : 1f);
-            if (wasDownloading) {
-                title.animate().alpha(1f).setStartDelay(0).setDuration(180).start();
-            }
+            title.setAlpha(1f);
             download.setVisibility(View.GONE);
+            download.setAlpha(1f);
+            download.getLayoutParams().height = -2;
             cancelButton.setVisibility(View.GONE);
+            cancelButton.setAlpha(1f);
+            updateButton.setAlpha(1f);
+            updateButton.setEnabled(true);
             updateButton.setVisibility(View.VISIBLE);
+            final Runnable newer = pendingNewerUpdate;
+            pendingNewerUpdate = null;
+            if (newer != null) newer.run();
         });
+    }
+
+    private void applyReadyTransition(float fraction) {
+        if (!readyTransition) return;
+        // The icon, labels, footer and actual sheet height share one timeline.
+        if (fraction >= .5f) title.setText(ogText("update_ready"));
+        title.setAlpha(Math.abs(1f - 2f * fraction));
+        cancelButton.setAlpha(1f - fraction);
+        updateButton.setAlpha(fraction);
+        download.setAlpha(1f - fraction);
+        int height = Math.round(completionDownloadHeight * (1f - fraction));
+        if (download.getLayoutParams().height != height) {
+            download.getLayoutParams().height = height;
+            download.requestLayout();
+        }
     }
 
     /** Initial content must be measured before the opening animation, not
@@ -354,11 +392,15 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     public void setNewerUpdate(String value, Runnable action) {
+        if (readyTransition) {
+            pendingNewerUpdate = () -> setNewerUpdate(value, action);
+            return;
+        }
         animateVisibleHeightChange();
         newerButton.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
         LinearLayout.LayoutParams installParams = new LinearLayout.LayoutParams(-1, dp(48));
         installParams.topMargin = dp(8);
-        updateButton.setLayoutParams(installParams);
+        actionSlot.setLayoutParams(installParams);
         newerButton.setText(value);
         newerButton.setVisibility(View.VISIBLE);
         newerButton.setOnClickListener(v -> action.run());
@@ -368,7 +410,9 @@ public final class OriGramUpdateSheet extends BottomSheet {
         boolean downloading = text(R.string.OriGramUpdateDownloading).equals(value);
         status.setText(value);
         status.setVisibility(downloading || TextUtils.isEmpty(value) ? View.INVISIBLE : View.VISIBLE);
-        showDownloadPercent = downloading;
+        // Verification happens after transfer, but the APK is not ready yet.
+        // Keep 100% in the ring until the verified-ready transition starts.
+        showDownloadPercent = downloading || text(R.string.OriGramSystemIconChecking).equals(value);
         ring.updateIconColor();
         progressBottom.setVisibility(downloading ? View.VISIBLE : View.INVISIBLE);
         if (!downloading) {
@@ -393,7 +437,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
     }
 
     private final class UpdateProgressRing extends View {
-        private static final long RING_FINISH_MS = 200;
+        private static final long RING_FINISH_MS = 100;
         private static final long COLOR_SWAP_MS = 320;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
@@ -456,17 +500,19 @@ public final class OriGramUpdateSheet extends BottomSheet {
             progressAnimator = null;
             final float from = progress;
             targetProgress = 1f;
-            final long duration = RING_FINISH_MS + COLOR_SWAP_MS;
+            final long finishMs = from >= .999f ? 0 : RING_FINISH_MS;
+            final long duration = finishMs + COLOR_SWAP_MS;
             completionAnimator = ValueAnimator.ofFloat(0f, duration);
             completionAnimator.setDuration(duration);
             completionAnimator.setInterpolator(new LinearInterpolator());
             completionAnimator.addUpdateListener(animation -> {
                 final float elapsed = (float) animation.getAnimatedValue();
-                final float ringFraction = Math.min(1f, elapsed / RING_FINISH_MS);
+                final float ringFraction = finishMs == 0 ? 1f : Math.min(1f, elapsed / finishMs);
                 final float ringEase = 1f - (1f - ringFraction) * (1f - ringFraction);
                 progress = from + (1f - from) * ringEase;
-                final float swapFraction = Math.max(0f, Math.min(1f, (elapsed - RING_FINISH_MS) / COLOR_SWAP_MS));
+                final float swapFraction = Math.max(0f, Math.min(1f, (elapsed - finishMs) / COLOR_SWAP_MS));
                 completion = swapFraction * swapFraction * (3f - 2f * swapFraction);
+                applyReadyTransition(completion);
                 updateIconColor();
                 invalidate();
             });
