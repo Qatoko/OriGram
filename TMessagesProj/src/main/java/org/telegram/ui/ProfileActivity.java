@@ -1100,6 +1100,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             ImageReceiver imageReceiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : this.imageReceiver;
 
             int r = /*isMetaballWorking && !hasStories ? roundRadiusCollapse : */roundRadiusExpand;
+            final int photoClip = canvas.save();
+            final boolean deferDecoration = r > 0 && !shouldDrawBlur;
+            boolean avatarDrawn = false;
             if (r > 0) {
                 clipPath.rewind();
                 AndroidUtilities.rectTmp.set(inset, inset, thisWidth - inset, thisHeight - inset);
@@ -1130,7 +1133,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     final float wasAlpha = animateFromImageReceiver.getAlpha();
                     animateFromImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     animateFromImageReceiver.setAlpha(fromAlpha);
-                    animateFromImageReceiver.draw(canvas);
+                    if (deferDecoration) animateFromImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
+                    else animateFromImageReceiver.draw(canvas);
                     animateFromImageReceiver.setImageCoords(wasImageX, wasImageY, wasImageW, wasImageH);
                     animateFromImageReceiver.setAlpha(wasAlpha);
                 }
@@ -1144,7 +1148,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(0);
                     }
-                    imageReceiver.draw(canvas);
+                    avatarDrawn = deferDecoration ? imageReceiver.drawWithoutOriGramAvatarDecoration(canvas) : imageReceiver.draw(canvas);
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(wasRadius);
                     }
@@ -1155,7 +1159,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (foregroundImageReceiver.getDrawable() != null) {
                     foregroundImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     foregroundImageReceiver.setAlpha(alpha * foregroundAlpha);
-                    foregroundImageReceiver.draw(canvas);
+                    if (deferDecoration) foregroundImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
+                    else foregroundImageReceiver.draw(canvas);
                 } else {
                     rect.set(0f, 0f, thisWidth, thisHeight);
                     placeholderPaint.setAlpha((int) (alpha * foregroundAlpha * 255f));
@@ -1171,6 +1176,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
 
             canvas.restore();
+            canvas.restoreToCount(photoClip);
+            // The portrait clip must not trim the hat or wreath above the round photo.
+            if (deferDecoration && imageReceiver != null && drawAvatar && (avatarDrawn || (drawForeground && foregroundAlpha > 0f))) {
+                final int decorationSave = canvas.save();
+                canvas.scale(bounceScale, bounceScale, getMeasuredWidth() / 2f, getMeasuredHeight() / 2f);
+                imageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
+                imageReceiver.drawOriGramAvatarDecoration(canvas);
+                canvas.restoreToCount(decorationSave);
+            }
         }
 
         public void setProgressToStoriesInsets(float progressToInsets) {
@@ -2781,12 +2795,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             view.getImageReceiver().setCurrentAccount(account);
             int size = Math.max(1, Math.round(diameter));
             view.setRoundRadius(size / 2);
+            view.setSize(size, size);
+            view.setClipToOutline(false);
             view.setForUserOrChat(user, fallback);
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int pad = Math.max(dp(4), Math.round(size * .20f));
+            int height = size + 2 * pad;
             view.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY));
-            int left = Math.round(cx - size / 2f), top = Math.round(cy - size / 2f);
-            view.layout(left, top, left + size, top + size);
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            int left = Math.round(cx - size / 2f), top = Math.round(cy - height / 2f);
+            view.layout(left, top, left + size, top + height);
             root.getOverlay().add(view);
             return view;
         }
@@ -6268,7 +6286,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         frameLayout.addView(avatarContainer2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.START, 0, 0, 0, 0));
         avatarContainer.setPivotX(0);
         avatarContainer.setPivotY(0);
+        avatarContainer.setClipChildren(false);
+        avatarContainer.setClipToPadding(false);
         avatarGooey = new ProfileGooeyView(context);
+        avatarGooey.setClipChildren(false);
+        avatarGooey.setClipToPadding(false);
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(100, 100, Gravity.TOP | Gravity.LEFT));
         avatarContainer2.addView(avatarGooey, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 //        avatarContainer2.addView(avatarContainer, LayoutHelper.createFrame(100, 100, Gravity.TOP | Gravity.LEFT, 64, 0, 0, 0));
@@ -6293,6 +6315,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
+        avatarImage.setClipToOutline(false);
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);
         avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());
