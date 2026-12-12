@@ -386,7 +386,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         occupyNavigationBar = true;
         listView.setSectionsType(RecyclerListView.SECTIONS_TYPE_DATE);
         listView.setVerticalScrollBarEnabled(false);
-        listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, sharedSheet ? dp(9) : AndroidUtilities.dp(56) + parentAlert.getSafeInsetTop(), listView) {
+        listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, sharedSheet ? dp(9) + sharedHeaderExtra() : AndroidUtilities.dp(56) + parentAlert.getSafeInsetTop(), listView) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
                 if (dy < 0 && sharedSheet && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
@@ -413,7 +413,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     @Override
                     public int calculateDyToMakeVisible(View view, int snapPreference) {
                         int dy = super.calculateDyToMakeVisible(view, snapPreference);
-                        dy -= (listView.getPaddingTop() - parentAlert.getSafeInsetTop() - dp(sharedSheet ? 8 : 56));
+                        dy -= listView.getPaddingTop() - (sharedSheet ? fullscreenFirstRowTop() : parentAlert.getSafeInsetTop() + dp(56));
                         return dy;
                     }
 
@@ -784,11 +784,22 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         return spec;
     }
 
+    // In partial mode the shared header sits 12dp below the sheet edge.
+    // Reserve its actual row height while keeping the sheet's logical edge unchanged.
+    private int sharedHeaderSpace() {
+        return parentAlert.getHeaderRowHeight() + dp(12);
+    }
+
+    private int sharedHeaderExtra() {
+        return sharedHeaderSpace() - dp(18);
+    }
+
     private int fullscreenFirstRowTop() {
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
         final int margin = lp == null ? 0 : lp.topMargin;
         // The inverse of getCurrentItemTop and the shared contacts edge calculation.
-        return parentAlert.getSafeInsetTop() + dp(8) + Math.max(0, dp(22) - margin - dp(12));
+        return parentAlert.getSafeInsetTop() + dp(8) + sharedHeaderExtra()
+                + Math.max(0, dp(22) - margin - dp(12));
     }
 
     @Override
@@ -825,7 +836,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         automaticRestorePending = false;
         if (lockedItemTop < 0) {
             // Remember the visible edge, not the much larger automatic padding.
-            resizeAnchorPadding = Math.round(top) + dp(18);
+            resizeAnchorPadding = Math.round(top) + sharedHeaderSpace();
         }
         resizeHeader(top);
     }
@@ -863,7 +874,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         }
         View child = listView.getChildAt(0);
         RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findContainingViewHolder(child);
-        int top = (int) child.getY() - parentAlert.getSafeInsetTop() - AndroidUtilities.dp(8);
+        int top = (int) child.getY() - parentAlert.getSafeInsetTop() - dp(8) - sharedHeaderExtra();
         int newOffset = top > 0 && holder != null && holder.getAdapterPosition() == 0 ? top : 0;
         return newOffset + AndroidUtilities.dp(12);
     }
@@ -871,11 +882,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private void measureSharedList(int availableHeight) {
         final int inset = parentAlert.getSafeInsetTop();
         final int oldPadding = listView.getPaddingTop();
-        final int minimumPadding = parentAlert.getContactsMinimumTop(availableHeight) + dp(18);
+        final int headerSpace = sharedHeaderSpace();
+        final int minimumPadding = parentAlert.getContactsMinimumTop(availableHeight) + headerSpace;
         final boolean keyboard = parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > dp(20);
         final boolean manual = lockedItemTop >= 0 && !automaticRestorePending && !searching;
-        final int manualPadding = Math.min(minimumPadding, Math.max(inset + dp(18), lockedItemTop + inset - dp(4)));
-        final int padding = searching || keyboard ? inset + dp(18) : manual ? manualPadding : minimumPadding;
+        final int manualPadding = Math.min(minimumPadding, Math.max(inset + headerSpace,
+                lockedItemTop + inset - dp(4) + sharedHeaderExtra()));
+        final int padding = searching || keyboard ? inset + headerSpace : manual ? manualPadding : minimumPadding;
         final View first = listView.getChildCount() == 0 ? null : listView.getChildAt(0);
         final int firstPosition = first == null ? RecyclerView.NO_POSITION : listView.getChildAdapterPosition(first);
         final int anchorPadding = resizeAnchorPadding >= 0 ? resizeAnchorPadding : oldPadding;
@@ -886,11 +899,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         if (openingHeightPending) {
             openingHeightPending = false;
             final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
-            layoutManager.scrollToPositionWithOffset(0, Math.min(0, opening + dp(18) - padding));
+            layoutManager.scrollToPositionWithOffset(0, Math.min(0, opening + headerSpace - padding));
         } else if (automaticRestorePending) {
             // A partial automatic sheet must return ownership to row zero.
             // At full height a scrolled-away first row can stay in place.
-            if (manualPadding > inset + dp(19) || firstPosition <= 0) {
+            if (manualPadding > inset + headerSpace + dp(1) || firstPosition <= 0) {
                 layoutManager.scrollToPositionWithOffset(0, manualPadding - padding);
             } else if (firstPosition != RecyclerView.NO_POSITION) {
                 layoutManager.scrollToPositionWithOffset(firstPosition, first.getTop() - padding);
@@ -898,7 +911,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         } else if (manual && (oldPadding != padding || resizeAnchorPadding >= 0)
                 && firstPosition != RecyclerView.NO_POSITION) {
             layoutManager.scrollToPositionWithOffset(firstPosition, firstPosition == 0
-                    && resizeAnchorPadding >= 0 && anchorPadding > inset + dp(19) ? 0 : firstOffset);
+                    && resizeAnchorPadding >= 0 && anchorPadding > inset + headerSpace + dp(1) ? 0 : firstOffset);
         }
         resizeAnchorPadding = -1;
     }
@@ -1385,6 +1398,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private int getTopForScroll() {
         View child = listView.getChildAt(0);
         RecyclerView.ViewHolder holder = child == null ? null : listView.findContainingViewHolder(child);
+        if (usesOriGramDocumentSheet()) {
+            final int rowTop = hasManualHeight() ? listView.getPaddingTop() : fullscreenFirstRowTop();
+            return Math.max(rowTop, holder != null && holder.getAdapterPosition() == 0 ? child.getTop() : rowTop)
+                    - listView.getPaddingTop();
+        }
         int top = -listView.getPaddingTop();
         if (holder != null && holder.getAdapterPosition() == 0) {
             top += child.getTop();
