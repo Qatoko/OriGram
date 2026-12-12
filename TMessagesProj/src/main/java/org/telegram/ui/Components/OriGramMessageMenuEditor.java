@@ -182,6 +182,26 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return null;
     }
 
+    public static String chatOverflowGestureAction(int gesture) {
+        return chatPrefs().getString(gesturePreference(gesture * 2), GESTURE_NATIVE);
+    }
+
+    private static void clearChatPreferences() {
+        SharedPreferences.Editor editor = chatPrefs().edit().remove(ORDER).remove(HIDDEN);
+        for (int i = 0; i < 6; i++) editor.remove(gesturePreference(i));
+        editor.apply();
+    }
+
+    private Entry currentEntry(String key) {
+        for (Entry e : currentEntries()) if (e.key.equals(key)) return e;
+        return null;
+    }
+
+    private boolean canAssignCurrent(Entry e) {
+        // The mute row opens a nested popup, rather than a standalone chat action.
+        return chatOverflow() ? e != null && !"mute".equals(e.key) : canAssign(e);
+    }
+
     /** Null means native order and visibility; a non-null list is the user's visible order. */
     public static ArrayList<String> chatOverflowOrder() {
         SharedPreferences p = chatPrefs();
@@ -716,7 +736,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
             section = target;
             posts = section == POSTS;
-            if (chatOverflow()) gestureMode = false;
             selectedGesture = -1;
             renderedGestureSlot = -1;
             loadActive();
@@ -749,9 +768,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (all) {
             clearPreferences(false);
             clearPreferences(true);
-            chatPrefs().edit().remove(ORDER).remove(HIDDEN).apply();
+            clearChatPreferences();
         } else if (chatOverflow()) {
-            chatPrefs().edit().remove(ORDER).remove(HIDDEN).apply();
+            clearChatPreferences();
         } else {
             clearPreferences(posts);
         }
@@ -772,7 +791,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void toggleGestures() {
-        if (chatOverflow() || sectionChanging || modeChanging) return;
+        if (sectionChanging || modeChanging) return;
         modeChanging = true;
         int generation = ++modeGeneration;
         OriGramPreviewEditor.leave(additions, 20, () -> {
@@ -800,7 +819,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateHeader() {
-        gestureButton.setVisibility(chatOverflow() ? View.INVISIBLE : View.VISIBLE);
+        gestureButton.setVisibility(View.VISIBLE);
         titleMotion.show(heading, gestureMode ? selectedGesture >= 0 ? tr("Выберите пункт", "Choose action") : tr("Жесты", "Gestures") : tr("Добавить пункты", "Add actions"), 17);
         float from = headerProgress, to = gestureMode ? 1f : 0f;
         if (from != to) {
@@ -820,6 +839,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private String slotLabel(int slot) {
+        if (chatOverflow()) return gestureLabel(slot / 2);
         return gestureLabel(slot / 2) + " · " + (slot % 2 == 1 ? tr("свои", "own") : tr("чужие", "others"));
     }
 
@@ -827,18 +847,24 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (GESTURE_REACTION.equals(action)) return tr("Реакция", "Reaction");
         if (GESTURE_NONE.equals(action)) return tr("Отключено", "Disabled");
         if (GESTURE_NATIVE.equals(action)) {
+            if (chatOverflow()) return tr("Обычное поведение", "Native behavior");
             if (slot / 2 == GESTURE_DOUBLE_TAP) return tr("Реакция", "Reaction");
             if (slot / 2 == GESTURE_LEFT) return LocaleController.getString(R.string.Reply);
             return tr("Выход из чата", "Back to chats");
         }
-        Entry e = entry(action, posts);
+        Entry e = currentEntry(action);
         return e == null ? tr("По умолчанию", "Default") : LocaleController.getString(e.label);
     }
 
-    private String slotAction(int slot) { return gestureAction(posts, slot % 2 == 1, slot / 2); }
+    private String slotAction(int slot) { return chatOverflow() ? chatOverflowGestureAction(slot / 2) : gestureAction(posts, slot % 2 == 1, slot / 2); }
 
     private int gestureMarkers(String key, boolean own) {
-        if (chatOverflow()) return 0;
+        if (chatOverflow()) {
+            if (own) return 0;
+            int mask = 0;
+            for (int gesture = 0; gesture < 3; gesture++) if (key.equals(chatOverflowGestureAction(gesture))) mask |= 1 << gesture;
+            return mask;
+        }
         int mask = 0;
         for (int gesture = 0; gesture < 3; gesture++) {
             String action = gestureAction(posts, own, gesture);
@@ -930,8 +956,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private void assignGesture(String key) {
         if (sectionChanging || modeChanging || !gestureMode || selectedGesture < 0) return;
-        if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssign(entry(key, posts))) return;
-        prefs(posts).edit().putString(gesturePreference(selectedGesture), key).apply();
+        if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssignCurrent(currentEntry(key))) return;
+        currentPrefs().edit().putString(gesturePreference(selectedGesture), key).apply();
         selectGestureSlot(-1);
         additionsScroll.smoothScrollTo(0, 0);
     }
@@ -998,7 +1024,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         LinearLayout columns = new LinearLayout(getContext());
         columns.setOrientation(LinearLayout.HORIZONTAL);
         columns.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        for (int side = 0; side < 2; side++) {
+        for (int side = 0; side < (chatOverflow() ? 1 : 2); side++) {
             final boolean own = side == 1;
             LinearLayout column = new LinearLayout(getContext());
             column.setOrientation(LinearLayout.VERTICAL);
@@ -1008,7 +1034,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             TextView title = text(own ? tr("Свои", "Own") : tr("Чужие", "Others"), 13,
                     color(Theme.key_windowBackgroundWhiteGrayText));
             title.setGravity(Gravity.CENTER);
-            column.addView(title, new LinearLayout.LayoutParams(-1, dp(24)));
+            if (!chatOverflow()) column.addView(title, new LinearLayout.LayoutParams(-1, dp(24)));
             for (int gesture = 0; gesture < 3; gesture++) {
                 final int slot = gestureSlot(own, gesture);
                 boolean selected = selectedGesture == slot;
@@ -1058,6 +1084,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             gestureSelectionAnimator = OriGramPreviewEditor.selectionAnimator(gestureSelectionAnimator, animator -> {
                 float t = (Float) animator.getAnimatedValue();
                 for (int i = 0; i < 6; i++) {
+                    if (names[i] == null) continue;
                     float p = (i == oldSlot ? 1f - t : 0f) + (i == newSlot ? t : 0f);
                     int tint = ColorUtils.blendARGB(color(Theme.key_dialogTextBlack), color(Theme.key_featuredStickers_addButton), p);
                     names[i].setTextColor(tint);
@@ -1070,19 +1097,19 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (selectedGesture >= 0) {
             int slot = selectedGesture;
             String current = slotAction(slot);
-            if (slot / 2 == GESTURE_RIGHT) {
+            if (chatOverflow() || slot / 2 == GESTURE_RIGHT) {
                 addGestureAction(GESTURE_NATIVE, actionLabel(slot, GESTURE_NATIVE), R.drawable.ic_ab_back,
                         GESTURE_NATIVE.equals(current), () -> assignGesture(GESTURE_NATIVE));
             }
             addGestureAction(GESTURE_NONE, tr("Отключить", "Disable"), R.drawable.msg_delete,
                     GESTURE_NONE.equals(current), () -> assignGesture(GESTURE_NONE));
-            if (!reactionsVisible(posts)) {
+            if (!chatOverflow() && !reactionsVisible(posts)) {
                 addGestureAction(GESTURE_REACTION, tr("Реакция", "Reaction"), R.drawable.smiles_tab_smiles,
                         GESTURE_REACTION.equals(current), () -> assignGesture(GESTURE_REACTION));
             }
             boolean hiddenHeading = false;
-            for (Entry entry : entries(posts)) {
-                if (active.contains(entry) || !canAssign(entry)) continue;
+            for (Entry entry : currentEntries()) {
+                if (active.contains(entry) || !canAssignCurrent(entry)) continue;
                 if (!hiddenHeading) {
                     addHiddenHeading();
                     hiddenHeading = true;
@@ -1110,7 +1137,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private void addHiddenHeading() {
         TextView heading = text(tr("Скрытые", "Hidden"), 13, color(Theme.key_dialogTextGray2));
-        heading.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        heading.setGravity(Gravity.CENTER);
         heading.setPadding(dp(12), 0, dp(12), 0);
         additions.addView(heading, new LinearLayout.LayoutParams(-1, dp(28)));
     }
@@ -1216,7 +1243,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         void bind(int others, int own, boolean animate) {
-            if (chatOverflow()) animate = false;
             boolean nextOther = (others & (1 << gesture)) != 0;
             boolean nextOwn = (own & (1 << gesture)) != 0;
             if (animate && nextOther == boundOther && nextOwn == boundOwn) return;
@@ -1345,7 +1371,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             ActionBarMenuSubItem item = new ActionBarMenuSubItem(parent.getContext(), false, false, provider);
             row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
             InlineGesture doubleGesture = new InlineGesture(parent.getContext(), GESTURE_DOUBLE_TAP);
-            row.addView(doubleGesture, new LinearLayout.LayoutParams(0, dp(48)));
             TextView grip = new TextView(parent.getContext()) {
                 private final Paint dots = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(Canvas canvas) {
@@ -1374,6 +1399,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             grip.setGravity(Gravity.CENTER);
             grip.setContentDescription(tr("Переместить", "Reorder"));
             row.addView(grip, new LinearLayout.LayoutParams(dp(26), dp(48)));
+            row.addView(doubleGesture, new LinearLayout.LayoutParams(0, dp(48)));
             TextView remove = text("−", 26, color(Theme.key_text_RedRegular));
             remove.setGravity(Gravity.CENTER);
             remove.setContentDescription(tr("Убрать из меню", "Hide action"));
@@ -1441,11 +1467,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             holder.grip.setText(reaction ? (reactionsBelow(posts) ? "↑" : "↓") : "⋮⋮");
             holder.grip.setContentDescription(reaction ? (reactionsBelow(posts) ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom")) : tr("Переместить", "Reorder"));
-            boolean sameAction = !sectionChanging && !chatOverflow() && holder.boundSection == section
+            boolean sameAction = !sectionChanging && holder.boundSection == section
                     && (reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction) && holder.itemView.isAttachedToWindow();
             animateRowControls(holder, sameAction, reaction || active.size() > 1);
             holder.remove.setEnabled(!gestureMode && (reaction || active.size() > 1));
-            holder.item.setAlpha(gestureMode && selectedGesture >= 0 && !reaction && !canAssign(e) ? .35f : 1f);
+            holder.item.setAlpha(gestureMode && selectedGesture >= 0 && !reaction && !canAssignCurrent(e) ? .35f : 1f);
             String action = reaction ? GESTURE_REACTION : e.key;
             int others = gestureMarkers(action, false), own = gestureMarkers(action, true);
             boolean animate = sameAction;
