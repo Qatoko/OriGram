@@ -2282,7 +2282,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // The handle belongs to the chrome, not to the asynchronously appearing header or map/grid.
                 if (currentAttachLayout != null && hasSharedAttachmentHandle()
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
-                    drawOriGramAttachmentHandle(canvas, 1f - (isSharedListAttachment(currentAttachLayout) ? sheetMetrics.pin : galleryFullscreenProgress(sheetMetrics)));
+                    drawOriGramAttachmentHandle(canvas, 1f - attachmentHandleFullscreenProgress(sheetMetrics));
                 }
                 // The gesture navigation area is fully transparent at full height.
                 // Keep the normal themed backing for three-button navigation.
@@ -8583,7 +8583,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // the layouts
         final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         if (headerOwner == locationLayout || isSharedListAttachment(headerOwner) || usesUnifiedMediaSheet(headerOwner)) {
-            final float full = headerOwner == photoLayout ? galleryFullscreenProgress(m) : isSharedListAttachment(headerOwner) ? m.pin : 0f;
+            final float full = headerOwner == locationLayout && isOriGramChatAttachment()
+                    ? attachmentEdgeFullscreenProgress(m)
+                    : headerOwner == photoLayout ? galleryFullscreenProgress(m) : isSharedListAttachment(headerOwner) ? m.pin : 0f;
             m.headerRowTop += dp(12) * (1f - full);
         }
         float bottomWeight = currentAttachLayout.disableBottomFade() ? 0f : 1f;
@@ -9086,9 +9088,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return top - full <= compact - top ? full : compact;
     }
 
-    private float gallerySystemBarProgress(AttachSheetMetrics m) {
-        if (!isFullscreenGalleryOwner()) return 0f;
+    private float attachmentEdgeFullscreenProgress(AttachSheetMetrics m) {
         return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
+    }
+
+    private float attachmentHandleFullscreenProgress(AttachSheetMetrics m) {
+        if (isSharedListAttachment(currentAttachLayout)) return m.pin;
+        if (currentAttachLayout == locationLayout && locationLayout != null && isOriGramChatAttachment()) {
+            return attachmentEdgeFullscreenProgress(m);
+        }
+        return galleryFullscreenProgress(m);
+    }
+
+    private float gallerySystemBarProgress(AttachSheetMetrics m) {
+        if (!isFullscreenGalleryOwner() && !(isOriGramChatAttachment() && !inBubbleMode
+                && nextAttachLayout == null && isSharedListAttachment(currentAttachLayout))) return 0f;
+        return attachmentEdgeFullscreenProgress(m);
     }
 
     private boolean galleryFullscreenBottomPadding, galleryFullscreenBottomControls;
@@ -9113,11 +9128,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    /** Shared list attachments reveal their content under the glass, up to the safe status-bar edge. */
+    /** Reveal the list behind both the glass header and the status bar, as in the gallery. */
     private void clipFullscreenSharedList(Canvas canvas, AttachSheetMetrics m) {
-        final float full = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
-                / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
-        final float bodyTop = Math.max(m.insetTop, m.sheetTop);
+        final float full = attachmentEdgeFullscreenProgress(m);
+        final float edge = gallerySystemBarProgress(m);
+        final float bodyTop = m.sheetTop * (1f - edge);
         sheetChrome.clipToBody(canvas, m, bodyTop);
         final float top = bodyTop + Math.max(0f, m.headerRowTop + m.headerRowHeight - bodyTop) * (1f - full);
         final float bottom = isOriGramCompactAttachment(m) ? m.containerHeight - m.insetBottom : m.containerHeight;
@@ -10658,7 +10673,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 canvas.save();
                 canvas.translate(-headerMenuOverlay.getX(), -headerMenuOverlay.getY());
                 // The menu covers the handle only where it actually overlaps it.
-                drawOriGramAttachmentHandle(canvas, 1f - galleryFullscreenProgress(sheetMetrics));
+                drawOriGramAttachmentHandle(canvas, 1f - attachmentHandleFullscreenProgress(sheetMetrics));
                 canvas.restore();
             });
             containerView.addView(headerMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
