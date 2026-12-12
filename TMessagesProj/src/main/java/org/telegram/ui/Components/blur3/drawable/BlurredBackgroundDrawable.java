@@ -1041,8 +1041,17 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                             body.left, body.top, body.right, body.bottom, boundProps.radii[0], boundProps.radii[2],
                             boundProps.topBumpCount > 0 ? boundProps.path : null);
                 }
+                final boolean roundDecor = boundProps.topBumpCount == 0
+                        && org.telegram.ui.Components.OriGramSnowEngine.isRoundDecorTarget(body.width(), body.height(),
+                                Math.min(boundProps.radii[0], boundProps.radii[2]));
+                final boolean capsuleDecor = !roundDecor && (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer
+                        || snowView instanceof org.telegram.ui.Components.ScrollSlidingTextTabStrip);
                 if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
-                if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
+                if (roundDecor) {
+                    org.telegram.ui.Components.OriGramSnowEngine.drawRoundDecor(canvas, snowView,
+                            body.left, body.top, body.right, body.bottom, Math.min(boundProps.radii[0], boundProps.radii[2]), getAlpha() / 255f);
+                }
+                if (capsuleDecor) {
                     org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, snowView,
                             body.left, body.top, body.right, body.bottom, boundProps.radii[0],
                             getAlpha() / 255f, false,
@@ -1057,7 +1066,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                             boundProps.topBumpCount > 0 ? boundProps.shapeKey : 0L, getAlpha() / 255f);
                 }
                 if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
-                if (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
+                if (roundDecor) {
+                    org.telegram.ui.Components.OriGramSnowEngine.drawRoundDecor(canvas, snowView,
+                            body.left, body.top, body.right, body.bottom, Math.min(boundProps.radii[0], boundProps.radii[2]), getAlpha() / 255f);
+                }
+                if (capsuleDecor) {
                     org.telegram.ui.Components.OriGramSnowEngine.drawCapsuleDecor(canvas, snowView,
                             body.left, body.top, body.right, body.bottom, boundProps.radii[0],
                             getAlpha() / 255f, false,
