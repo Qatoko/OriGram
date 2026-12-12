@@ -9,7 +9,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -18,6 +17,7 @@ import android.view.ViewConfiguration;
 import android.view.VelocityTracker;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -216,7 +216,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final TextView[] tabs = new TextView[2];
     private final TextView heading;
     private final ImageView gestureButton;
-    private static final int MARKER_WIDTH = 54;
+    private static final int MARKER_WIDTH = 48;
     private boolean gestureMode;
     private int selectedGesture = -1;
     private boolean posts;
@@ -230,7 +230,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     public OriGramMessageMenuEditor(Context context, Theme.ResourcesProvider provider) {
-        super(context);
+        super(context, android.R.style.Theme_Material_NoActionBar);
         this.provider = provider;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         loadActive();
@@ -241,6 +241,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
             private View scrollTarget;
             private boolean tracking, dragging;
             private float downX, downY, lastY, initialOffset;
+            private final Paint systemBarPaint = new Paint();
+
+            @Override protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                if (getPaddingBottom() > 0) {
+                    systemBarPaint.setColor(color(Theme.key_dialogBackground));
+                    canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), systemBarPaint);
+                }
+            }
 
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
@@ -343,7 +352,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         };
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(color(Theme.key_windowBackgroundGray));
-        root.setFitsSystemWindows(true);
+        root.setFitsSystemWindows(android.os.Build.VERSION.SDK_INT < 30);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
 
         LinearLayout upper = new LinearLayout(context);
         upper.setOrientation(LinearLayout.VERTICAL);
@@ -354,6 +370,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         preview.setLayoutManager(new LinearLayoutManager(context));
         preview.setVerticalScrollBarEnabled(false);
         preview.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        preview.setItemAnimator(null);
         preview.setBackgroundColor(Color.TRANSPARENT);
         preview.setPadding(0, 0, 0, 0);
         int menuWidth = Math.max(dp(180), Math.min(dp(432), context.getResources().getDisplayMetrics().widthPixels - dp(8)));
@@ -370,7 +387,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         LinearLayout.LayoutParams legendParams = new LinearLayout.LayoutParams(menuWidth, -2);
         legendParams.gravity = Gravity.CENTER_HORIZONTAL;
         upper.addView(legend, legendParams);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, -2);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, 0, 1);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         upper.addView(preview, previewParams);
         adapter = new PreviewAdapter();
@@ -501,7 +518,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
             // The decor remains opaque even when Android enforces a transparent status bar.
             window.setBackgroundDrawable(new ColorDrawable(statusColor));
             window.getDecorView().setBackgroundColor(statusColor);
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                window.setStatusBarContrastEnforced(false);
+                window.setNavigationBarContrastEnforced(false);
+            }
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             if (android.os.Build.VERSION.SDK_INT >= 23) {
                 int flags = window.getDecorView().getSystemUiVisibility();
@@ -511,8 +538,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
             }
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
-            window.setStatusBarColor(statusColor);
-            window.setNavigationBarColor(color(Theme.key_dialogBackground));
+            window.setStatusBarColor(android.os.Build.VERSION.SDK_INT >= 30 ? Color.TRANSPARENT : statusColor);
+            window.setNavigationBarColor(android.os.Build.VERSION.SDK_INT >= 30 ? Color.TRANSPARENT : color(Theme.key_dialogBackground));
+            root.requestApplyInsets();
         }
     }
 
@@ -552,7 +580,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         selectedGesture = -1;
         loadActive();
         adapter.notifyDataSetChanged();
-        preview.scrollToPosition(0);
+        ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
         if (!gestureMode) drag.attachToRecyclerView(preview);
         updateTabs();
         updateHeader();
@@ -583,6 +611,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         loadActive();
         updateHeader();
         adapter.notifyDataSetChanged();
+        ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
         rebuildAdditions();
     }
 
@@ -894,6 +923,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
         root.requestLayout();
     }
 
+    // Paint the card without a Drawable background: InsetDrawable also supplies
+    // layout padding, which previously consumed the marker columns a second time.
+    private final class PreviewRow extends LinearLayout {
+        private final GradientDrawable surface = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
+        PreviewRow(Context context) { super(context); }
+        void setCorners(float top, float bottom) {
+            surface.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
+            invalidate();
+        }
+        @Override protected void dispatchDraw(Canvas canvas) {
+            surface.setBounds(dp(MARKER_WIDTH), 0, Math.max(dp(MARKER_WIDTH), getWidth() - dp(MARKER_WIDTH)), getHeight());
+            surface.draw(canvas);
+            super.dispatchDraw(canvas);
+        }
+    }
+
     private final class Holder extends RecyclerView.ViewHolder {
         final ActionBarMenuSubItem item;
         final TextView grip, remove;
@@ -907,7 +952,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final class PreviewAdapter extends RecyclerView.Adapter<Holder> {
         @Override public int getItemCount() { return active.size() + (reactionInPreview() ? 1 : 0); }
         @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
-            LinearLayout row = new LinearLayout(parent.getContext());
+            PreviewRow row = new PreviewRow(parent.getContext());
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(48)));
@@ -919,11 +964,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             TextView grip = text("⋮⋮", 20, color(Theme.key_dialogTextGray2));
             grip.setGravity(Gravity.CENTER);
             grip.setContentDescription(tr("Переместить", "Reorder"));
-            row.addView(grip, new LinearLayout.LayoutParams(dp(30), dp(48)));
+            row.addView(grip, new LinearLayout.LayoutParams(dp(26), dp(48)));
             TextView remove = text("−", 26, color(Theme.key_text_RedRegular));
             remove.setGravity(Gravity.CENTER);
             remove.setContentDescription(tr("Убрать из меню", "Hide action"));
-            row.addView(remove, new LinearLayout.LayoutParams(dp(36), dp(48)));
+            row.addView(remove, new LinearLayout.LayoutParams(dp(28), dp(48)));
             GestureMarkers ownGestures = new GestureMarkers(parent.getContext());
             row.addView(ownGestures, new LinearLayout.LayoutParams(dp(MARKER_WIDTH), dp(48)));
             Holder holder = new Holder(row, item, grip, remove, otherGestures, ownGestures);
@@ -972,11 +1017,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             float corner = dp(12);
             float top = reaction || index == 0 ? corner : 0;
             float bottom = reaction || index == active.size() - 1 ? corner : 0;
-            GradientDrawable bg = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
-            bg.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
-            holder.itemView.setBackground(new InsetDrawable(bg, dp(MARKER_WIDTH), 0, dp(MARKER_WIDTH), 0));
-            // Marker columns already reserve their own width; do not inherit inset drawable padding.
-            holder.itemView.setPadding(0, 0, 0, 0);
+            ((PreviewRow) holder.itemView).setCorners(top, bottom);
+            holder.item.setPadding(dp(8), 0, dp(2), 0);
+            holder.item.textView.setPadding(dp(34), 0, 0, 0);
+            holder.item.textView.setTextSize(15);
             RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
             int topMargin = reaction && reactionsBelow(posts) ? dp(6) : 0;
             int bottomMargin = reaction && !reactionsBelow(posts) ? dp(6) : 0;
