@@ -48,6 +48,11 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private final Random random = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path water = new Path(), rim = new Path();
+    // Geometry is in shared screen coordinates, not in the host's local space.
+    private boolean planeCached, surfacePathCached;
+    private float cachedPlaneW, cachedPlaneH, cachedPlaneNX, cachedPlaneNY, cachedPlaneLevel, cachedPlane;
+    private float pathNX, pathNY, pathPlane, pathSpan, pathWave, pathTime;
+    private long rippleRevision, pathRippleRevision;
     private final float[] dropX = new float[DROP_COUNT], dropY = new float[DROP_COUNT];
     private final float[] dropSpeed = new float[DROP_COUNT], dropLength = new float[DROP_COUNT];
     private final float[] cornersX = new float[4], cornersY = new float[4];
@@ -270,6 +275,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         freezeCredit = freezeTick = 0f;
         frozenMask.rewind(); frozenDetail.rewind();
         frozenDirty = true;
+        planeCached = false;
     }
     static void thawFrozenWater() { INSTANCE.clearFrozen(true); }
     static boolean frozenAtScreen(float screenX, float screenY) {
@@ -322,6 +328,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (removed > 0) {
             e.level = Math.min(1f - e.frozenVolume(), e.level + removed * ICE_UNIT);
             e.frozenDirty = true;
+            e.planeCached = false;
             e.agitation = Math.max(e.agitation, .22f);
         }
     }
@@ -345,6 +352,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             level = Math.max(0f, level - ICE_UNIT);
             freezeCredit -= 1f;
             frozenDirty = true;
+            planeCached = false;
         }
     }
 
@@ -500,12 +508,14 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private float waveOffset(float along, float wave) {
         float offset = wave * ((float)Math.sin(along / AndroidUtilities.dp(43) + time * 3f) * .65f
                 + (float)Math.sin(along / AndroidUtilities.dp(21) - time * 4f) * .35f);
+        final float rippleSpeed = AndroidUtilities.dp(135), rippleWidth = AndroidUtilities.dp(16);
         for (int j = 0; j < rippleAge.length; j++) {
             if (rippleAge[j] >= 1.05f) continue;
             float distance = Math.abs(along - rippleX[j]);
-            float front = rippleAge[j] * AndroidUtilities.dp(135);
-            float relative = (distance - front) / AndroidUtilities.dp(16);
+            float front = rippleAge[j] * rippleSpeed;
+            float relative = (distance - front) / rippleWidth;
             float envelope = Math.max(0f, 1f - Math.abs(relative) / 1.7f);
+            if (envelope <= 0f) continue;
             offset -= ripplePower[j] * envelope * (float)Math.cos(relative * 2.6f)
                     * (1f - rippleAge[j] / 1.05f);
         }
@@ -713,6 +723,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         angleVelocity = 0f;
         lastFrame = lastSensorTime = 0L;
         waterFrameSerial=Long.MIN_VALUE;
+        planeCached = surfacePathCached = false;
         targetX = 0f;
         targetY = physicalY = 1f;
         OriGramSnowEngine.resetTilt();
@@ -778,6 +789,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     private void addRipple(float along, float power) {
+        ++rippleRevision;
         rippleX[rippleIndex] = along;
         rippleAge[rippleIndex] = 0f;
         ripplePower[rippleIndex] = power;
@@ -1023,6 +1035,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
 
     private float waterPlane(float w, float h) {
+        // Exact keys: do not quantize angles or water level.
+        if (planeCached && cachedPlaneW == w && cachedPlaneH == h
+                && cachedPlaneNX == nx && cachedPlaneNY == ny && cachedPlaneLevel == level) return cachedPlane;
         cornersX[0] = cornersX[3] = 0f;
         cornersX[1] = cornersX[2] = w;
         cornersY[0] = cornersY[1] = 0f;
@@ -1034,7 +1049,34 @@ public final class OriGramFloodEngine implements SensorEventListener {
             float mid = (low + high) * .5f;
             if (areaAt(mid) > desired) low = mid; else high = mid;
         }
-        return (low + high) * .5f;
+        cachedPlaneW = w; cachedPlaneH = h;
+        cachedPlaneNX = nx; cachedPlaneNY = ny; cachedPlaneLevel = level;
+        cachedPlane = (low + high) * .5f;
+        planeCached = true;
+        return cachedPlane;
+    }
+
+    private void prepareSurfacePath(float plane, float span, float wave) {
+        if (surfacePathCached && pathNX == nx && pathNY == ny && pathPlane == plane
+                && pathSpan == span && pathWave == wave && pathTime == time
+                && pathRippleRevision == rippleRevision) return;
+        final float tx = ny, ty = -nx;
+        water.rewind(); rim.rewind();
+        for (int i = 0; i <= 80; i++) {
+            final float along = -span + span * 2f * i / 80f;
+            float offset = waveOffset(along, wave);
+            final float x = nx * (plane + offset) + tx * along;
+            final float y = ny * (plane + offset) + ty * along;
+            if (i == 0) { water.moveTo(x, y); rim.moveTo(x, y); }
+            else { water.lineTo(x, y); rim.lineTo(x, y); }
+        }
+        water.lineTo(nx * (plane + span * 3f) + tx * span, ny * (plane + span * 3f) + ty * span);
+        water.lineTo(nx * (plane + span * 3f) - tx * span, ny * (plane + span * 3f) - ty * span);
+        water.close();
+        pathNX = nx; pathNY = ny; pathPlane = plane;
+        pathSpan = span; pathWave = wave; pathTime = time;
+        pathRippleRevision = rippleRevision;
+        surfacePathCached = true;
     }
 
     public static void draw(Canvas canvas, View host, float top, float bottom) {
@@ -1065,6 +1107,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         if (w != lastW || h != lastH) {
             frozenDirty = true;
+            planeCached = surfacePathCached = false;
             if (lastW > 0f && lastH > 0f) {
                 // Preserve particle positions and waves as the weather moves between windows.
                 float sx = w / lastW, sy = h / lastH;
@@ -1092,6 +1135,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         // Window handoffs do not reset the shared gesture or particle state.
         // Damped angular spring: liquid overshoots, then settles instead of snapping.
+        if (dt > 0f) {
         float angle = (float) Math.atan2(ny, nx);
         float target = (float) Math.atan2(targetY, targetX);
         int steps = Math.max(1, (int) Math.ceil(dt / .0125f));
@@ -1103,6 +1147,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             angle += angleVelocity * step;
         }
         nx = (float) Math.cos(angle); ny = (float) Math.sin(angle);
+        }
         agitation = Math.max(0f, agitation - dt * .52f);
         boolean draining = flipAction == 1 && physicalY < -.72f && sensorReady && now - lastSensorTime < 500;
         if (draining) {
@@ -1138,7 +1183,10 @@ public final class OriGramFloodEngine implements SensorEventListener {
         final float tx = ny, ty = -nx;
         if(advance)emitSplashes(plane,tx,ty,w,h);
         final float span = (float) Math.hypot(w, h) + AndroidUtilities.dp(20);
-        for (int i = 0; i < rippleAge.length; i++) rippleAge[i] += dt;
+        if (dt > 0f) {
+            for (int i = 0; i < rippleAge.length; i++) rippleAge[i] += dt;
+            ++rippleRevision;
+        }
         final int save = canvas.save();
         canvas.clipRect(0f,top,host.getWidth(),bottom);
         OriGramSnowEngine.weatherLocation(host, hostOrigin);
@@ -1163,18 +1211,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             paint.setColor(0x5638a9df);
             canvas.drawRect(0f, 0f, w, h, paint);
         } else if (level > .001f) {
-            water.rewind(); rim.rewind();
-            for (int i = 0; i <= 80; i++) {
-                final float along = -span + span * 2f * i / 80f;
-                float offset = waveOffset(along, wave);
-                final float x = nx * (plane + offset) + tx * along;
-                final float y = ny * (plane + offset) + ty * along;
-                if (i == 0) { water.moveTo(x, y); rim.moveTo(x, y); }
-                else { water.lineTo(x, y); rim.lineTo(x, y); }
-            }
-            water.lineTo(nx * (plane + span * 3f) + tx * span, ny * (plane + span * 3f) + ty * span);
-            water.lineTo(nx * (plane + span * 3f) - tx * span, ny * (plane + span * 3f) - ty * span);
-            water.close();
+            prepareSurfacePath(plane, span, wave);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0x5638a9df);
             canvas.drawPath(water, paint);
