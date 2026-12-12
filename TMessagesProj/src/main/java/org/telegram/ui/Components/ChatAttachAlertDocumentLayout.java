@@ -1344,7 +1344,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         listRoots();
         updateSearchButton();
         updateEmptyView();
-        setHeaderTitle(LocaleController.getString(R.string.SelectFile));
+        setHeaderTitle(LocaleController.getString(usesOriGramDocumentSheet() ? R.string.AttachDocument : R.string.SelectFile));
         layoutManager.scrollToPositionWithOffset(0, 0);
     }
 
