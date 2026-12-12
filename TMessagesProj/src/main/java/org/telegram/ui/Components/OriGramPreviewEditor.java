@@ -295,10 +295,10 @@ public final class OriGramPreviewEditor {
         }
     }
 
-    /** Animate the fixed viewport, not a long scrolling child. Shrinking around its
-     * center leaves room for the small downward motion without clipping either edge. */
+    /** A quiet tab-body transition: fade with a short downward offset.
+     * Keep the fixed viewport at its original scale and leave the sheet chrome alone. */
     private static float pageTravel(View v) {
-        return Math.min(dp(12), v.getHeight() * .025f);
+        return Math.min(dp(6), v.getHeight() * .02f);
     }
 
     public static void resetPage(View view) {
@@ -340,23 +340,23 @@ public final class OriGramPreviewEditor {
 
     public static void pageLeave(View view, Runnable end) {
         view.animate().cancel();
-        view.setPivotY(view.getHeight() / 2f);
-        view.animate().alpha(0f).scaleY(.95f).translationY(pageTravel(view))
-                .setDuration(115).setInterpolator(CubicBezierInterpolator.DEFAULT)
+        view.animate().alpha(0f).scaleX(1f).scaleY(1f).translationX(0f).translationY(pageTravel(view))
+                .setDuration(100).setInterpolator(CubicBezierInterpolator.DEFAULT)
                 .withEndAction(end).start();
     }
 
     public static void pageRestore(View view) {
         view.animate().cancel();
-        view.animate().alpha(1f).scaleY(1f).translationY(0f)
-                .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+        view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
+                .setDuration(150).setInterpolator(CubicBezierInterpolator.DEFAULT)
                 .start();
     }
 
     public static void pageEnter(View view) {
         view.animate().cancel();
-        view.setPivotY(view.getHeight() / 2f);
-        view.setScaleY(.95f);
+        view.setScaleX(1f);
+        view.setScaleY(1f);
+        view.setTranslationX(0f);
         view.setTranslationY(pageTravel(view));
         view.setAlpha(0f);
         pageRestore(view);
@@ -385,6 +385,7 @@ public final class OriGramPreviewEditor {
                 }).start();
     }
 
+    /** Titles change in place: a short scale/fade, with no spring or travel. */
     public static final class TitleMotion {
         private CharSequence target;
         private int size, generation;
@@ -396,32 +397,41 @@ public final class OriGramPreviewEditor {
             size = nextSize;
             int request = ++generation;
             view.animate().cancel();
+            view.setTranslationX(0f);
+            view.setTranslationY(0f);
             if (first) {
                 view.setText(next);
                 view.setTextSize(nextSize);
-                view.setAlpha(1f);
-                view.setTranslationY(0f);
+                resetPage(view);
             } else if (TextUtils.equals(view.getText(), next)) {
                 view.setTextSize(nextSize);
-                spring(view, 260);
+                restore(view);
             } else {
-                leave(view, 12, () -> {
-                    if (generation != request || !view.isAttachedToWindow()) return;
-                    view.setText(next);
-                    view.setTextSize(nextSize);
-                    view.setTranslationY(dp(12));
-                    view.setAlpha(0f);
-                    spring(view, 280);
-                });
+                view.animate().alpha(0f).scaleX(.95f).scaleY(.95f)
+                        .setDuration(90).setInterpolator(CubicBezierInterpolator.DEFAULT)
+                        .withEndAction(() -> {
+                            if (generation != request || !view.isAttachedToWindow()) return;
+                            view.setText(next);
+                            view.setTextSize(nextSize);
+                            view.setScaleX(.95f);
+                            view.setScaleY(.95f);
+                            view.setAlpha(0f);
+                            restore(view);
+                        }).start();
             }
+        }
+
+        private void restore(TextView view) {
+            view.animate().cancel();
+            view.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(120).setInterpolator(CubicBezierInterpolator.DEFAULT)
+                    .start();
         }
 
         public void cancel(TextView view) {
             generation++;
             target = null;
-            view.animate().cancel();
-            view.setAlpha(1f);
-            view.setTranslationY(0f);
+            resetPage(view);
         }
     }
 
