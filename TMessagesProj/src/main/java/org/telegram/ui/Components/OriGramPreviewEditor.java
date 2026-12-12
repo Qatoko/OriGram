@@ -304,9 +304,38 @@ public final class OriGramPreviewEditor {
     public static void resetPage(View view) {
         view.animate().cancel();
         view.setAlpha(1f);
+        view.setTranslationX(0f);
         view.setTranslationY(0f);
         view.setScaleX(1f);
         view.setScaleY(1f);
+    }
+
+    private static float horizontalPageTravel(View view) {
+        View root = view.getRootView();
+        return Math.max(view.getWidth(), root == null ? 0 : root.getWidth());
+    }
+
+    public static void horizontalPageLeave(View view, int direction, Runnable end) {
+        view.animate().cancel();
+        view.setAlpha(1f);
+        view.setScaleX(1f);
+        view.setScaleY(1f);
+        view.setTranslationY(0f);
+        view.animate().translationX(-direction * horizontalPageTravel(view))
+                .setDuration(180).setInterpolator(CubicBezierInterpolator.DEFAULT)
+                .withEndAction(end).start();
+    }
+
+    public static void horizontalPageEnter(View view, int direction) {
+        resetPage(view);
+        view.setTranslationX(direction * horizontalPageTravel(view));
+        horizontalPageRestore(view);
+    }
+
+    public static void horizontalPageRestore(View view) {
+        view.animate().cancel();
+        view.animate().translationX(0f).translationY(0f).alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(260).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
     }
 
     public static void pageLeave(View view, Runnable end) {

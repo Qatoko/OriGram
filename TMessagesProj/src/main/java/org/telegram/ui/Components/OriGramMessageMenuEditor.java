@@ -724,15 +724,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (section == target) {
             sectionChanging = false;
             if (!gestureMode) drag.attachToRecyclerView(preview);
-            OriGramPreviewEditor.pageRestore(preview);
-            fadeAdditions(true, null);
+            OriGramPreviewEditor.horizontalPageRestore(preview);
+            OriGramPreviewEditor.horizontalPageRestore(additionsScroll);
             return;
         }
         sectionChanging = true;
         drag.attachToRecyclerView(null);
         preview.stopScroll();
-        fadeAdditions(false, null);
-        OriGramPreviewEditor.pageLeave(preview, () -> {
+        final int direction = target > section ? 1 : -1;
+        OriGramPreviewEditor.horizontalPageLeave(additionsScroll, direction, null);
+        OriGramPreviewEditor.horizontalPageLeave(preview, direction, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
             section = target;
             posts = section == POSTS;
@@ -752,8 +753,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             updateHeader();
             rebuildAdditions();
             additionsScroll.scrollTo(0, 0);
-            OriGramPreviewEditor.pageEnter(preview);
-            OriGramPreviewEditor.pageEnter(additionsScroll);
+            OriGramPreviewEditor.horizontalPageEnter(preview, direction);
+            OriGramPreviewEditor.horizontalPageEnter(additionsScroll, direction);
         });
     }
 

@@ -1601,11 +1601,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
             }
             setPadding(0, top, 0, 0);
-            panel.setPadding(0, 0, 0, Math.max(dp(8), getBottomInset()));
+            updatePanelNavigationInset();
+        }
+
+        private void updatePanelNavigationInset() {
+            int bottom = getBottomInset();
+            androidx.core.view.WindowInsetsCompat insets =
+                    androidx.core.view.ViewCompat.getRootWindowInsets(this);
+            if (insets != null) {
+                bottom = Math.max(bottom, insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout()).bottom);
+            }
+            // The embedded wallpaper grid does not own the window insets. Keep its
+            // entire viewport above the navigation bar, plus the normal sheet gap.
+            int padding = Math.max(0, bottom) + dp(8);
+            if (panel.getPaddingBottom() != padding) panel.setPadding(0, 0, 0, padding);
+            panel.setClipToPadding(true);
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            updatePanelNavigationInset();
             int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
             minimumPanelHeight = dp(24 + 48 + 42 + 6) + panel.getPaddingBottom();
             // Reserve the actual full preview height, including its vertical margins.
