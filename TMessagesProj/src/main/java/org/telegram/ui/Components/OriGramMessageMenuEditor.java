@@ -37,7 +37,6 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
-import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -302,7 +301,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private final OriGramPreviewEditor.ResetButton reset;
     private final ImageView gestureButton;
-    private static final int MARKER_WIDTH = 48;
     private boolean gestureMode;
     private int selectedGesture = -1;
     private boolean posts;
@@ -381,10 +379,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 int position = holder.getAdapterPosition();
                 if (position == RecyclerView.NO_POSITION) return null;
                 int[] location = new int[2];
-                holder.item.getLocationOnScreen(location);
-                // Minus and the reaction position toggle keep their normal controls.
-                if (event.getRawX() < location[0] || event.getRawX() >= location[0] + holder.item.getWidth()
-                        || event.getRawY() < location[1] || event.getRawY() >= location[1] + holder.item.getHeight()) return null;
+                // The cross and reaction position toggle retain their separate touch targets.
+                for (View control : new View[]{holder.remove, holder.grip}) {
+                    if (control.getVisibility() != View.VISIBLE || control.getWidth() == 0) continue;
+                    control.getLocationOnScreen(location);
+                    if (event.getRawX() >= location[0] && event.getRawX() < location[0] + control.getWidth()
+                            && event.getRawY() >= location[1] && event.getRawY() < location[1] + control.getHeight()) return null;
+                }
                 if (isReactionPosition(position)) return GESTURE_REACTION;
                 int index = activeIndex(position);
                 if (index < 0 || index >= active.size() || !canAssignCurrent(active.get(index))) return null;
@@ -1010,28 +1011,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void addGestureAction(String key, String label, int icon, boolean selected, Runnable click) {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(6), 0, dp(6), 0);
-        int others = gestureMarkers(key, false), own = gestureMarkers(key, true);
-        InlineGesture left = new InlineGesture(getContext(), GESTURE_LEFT);
-        row.addView(left, new LinearLayout.LayoutParams(0, dp(48)));
-        ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, provider);
+        CenteredRow row = new CenteredRow(getContext());
+        CenteredMenuItem item = row.item;
         item.setTextAndIcon(label, icon);
         int tint = selected ? Theme.key_featuredStickers_addButton :
                 ("delete".equals(key) || "report".equals(key) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem);
         item.setColorKeys(tint, selected || tint == Theme.key_text_RedRegular ? tint : Theme.key_actionBarDefaultSubmenuItemIcon);
-        item.setPadding(dp(8), 0, dp(2), 0);
-        item.textView.setPadding(dp(34), 0, 0, 0);
-        item.textView.setTextSize(15);
-        row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
-        InlineGesture twice = new InlineGesture(getContext(), GESTURE_DOUBLE_TAP);
-        row.addView(twice, new LinearLayout.LayoutParams(0, dp(48)));
-        InlineGesture right = new InlineGesture(getContext(), GESTURE_RIGHT);
-        row.addView(right, new LinearLayout.LayoutParams(0, dp(48)));
-        left.bind(others, own, false); twice.bind(others, own, false); right.bind(others, own, false);
+        row.bindGestures(key, false);
         row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
                 color(Theme.key_actionBarDefaultSubmenuBackground), color(Theme.key_listSelector), 0xff000000));
         row.setOnClickListener(v -> click.run());
@@ -1198,15 +1184,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             return;
         }
         if (!chatOverflow() && !reactionsVisible(posts)) {
-            LinearLayout row = new LinearLayout(getContext());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, provider);
+            CenteredRow row = new CenteredRow(getContext());
+            CenteredMenuItem item = row.item;
             item.setTextAndIcon(tr("Реакция", "Reaction"), R.drawable.smiles_tab_smiles);
-            row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+            row.bindGestures(GESTURE_REACTION, false);
             TextView plus = text("+", 26, color(Theme.key_windowBackgroundWhiteBlueText));
             plus.setGravity(Gravity.CENTER);
-            row.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            row.addRight(plus, 28);
             View.OnClickListener restore = v -> {
                 if (sectionChanging) return;
                 prefs(posts).edit().putBoolean(REACTION_HIDDEN, false).apply();
@@ -1220,24 +1204,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         for (Entry e : currentEntries()) {
             if (active.contains(e)) continue;
-            LinearLayout row = new LinearLayout(getContext());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, provider);
+            CenteredRow row = new CenteredRow(getContext());
+            CenteredMenuItem item = row.item;
             item.setTextAndIcon(LocaleController.getString(e.label), e.icon);
-            row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
-            int other = gestureMarkers(e.key, false), own = gestureMarkers(e.key, true);
-            if (other != 0 || own != 0) {
-                GestureMarkers otherIcons = new GestureMarkers(getContext());
-                otherIcons.bind(other, false);
-                row.addView(otherIcons, new LinearLayout.LayoutParams(dp(MARKER_WIDTH), dp(48)));
-                GestureMarkers ownIcons = new GestureMarkers(getContext());
-                ownIcons.bind(own, true);
-                row.addView(ownIcons, new LinearLayout.LayoutParams(dp(MARKER_WIDTH), dp(48)));
-            }
+            row.bindGestures(e.key, false);
             TextView plus = text("+", 26, color(Theme.key_windowBackgroundWhiteBlueText));
             plus.setGravity(Gravity.CENTER);
-            row.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            row.addRight(plus, 28);
             View.OnClickListener add = v -> {
                 if (sectionChanging || active.contains(e)) return;
                 int position = active.size() + (reactionInPreview() && !reactionsBelow(posts) ? 1 : 0);
@@ -1262,7 +1235,90 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     // Paint the card without a Drawable background: InsetDrawable also supplies
     // layout padding, which previously consumed the marker columns a second time.
-    private final class PreviewRow extends LinearLayout {
+    private final class CenteredMenuItem extends LinearLayout {
+        private final ImageView iconView;
+        private final TextView labelView;
+
+        CenteredMenuItem(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setGravity(Gravity.CENTER);
+            iconView = new ImageView(context);
+            iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            iconView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(iconView, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            labelView = text("", 15, color(Theme.key_actionBarDefaultSubmenuItem));
+            labelView.setSingleLine(true);
+            labelView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            labelView.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin = dp(6);
+            addView(labelView, lp);
+            setColorKeys(Theme.key_actionBarDefaultSubmenuItem, Theme.key_actionBarDefaultSubmenuItemIcon);
+        }
+
+        void setTextAndIcon(CharSequence title, int icon) {
+            labelView.setText(title);
+            iconView.setImageResource(icon);
+            iconView.setVisibility(icon == 0 ? GONE : VISIBLE);
+            setContentDescription(title);
+        }
+
+        void setColorKeys(int textKey, int iconKey) {
+            labelView.setTextColor(color(textKey));
+            iconView.setColorFilter(color(iconKey));
+        }
+    }
+
+    /** Symmetric space around the centered icon + title, even when markers animate. */
+    private class CenteredRow extends FrameLayout {
+        final CenteredMenuItem item;
+        final LinearLayout leftSide, rightSide;
+        final InlineGesture leftGesture, doubleGesture, rightGesture;
+
+        CenteredRow(Context context) {
+            super(context);
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setPadding(dp(6), 0, dp(6), 0);
+            item = new CenteredMenuItem(context);
+            addView(item, new FrameLayout.LayoutParams(-1, dp(48), Gravity.CENTER));
+            leftSide = new LinearLayout(context);
+            leftSide.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            rightSide = new LinearLayout(context);
+            rightSide.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            addView(leftSide, new FrameLayout.LayoutParams(-2, dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            addView(rightSide, new FrameLayout.LayoutParams(-2, dp(48), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+            leftGesture = new InlineGesture(context, GESTURE_LEFT);
+            doubleGesture = new InlineGesture(context, GESTURE_DOUBLE_TAP);
+            rightGesture = new InlineGesture(context, GESTURE_RIGHT);
+            leftSide.addView(leftGesture, new LinearLayout.LayoutParams(0, dp(48)));
+            addRight(doubleGesture, 0);
+            addRight(rightGesture, 0);
+        }
+
+        void addRight(View child, int width) {
+            rightSide.addView(child, new LinearLayout.LayoutParams(dp(width), dp(48)));
+        }
+
+        void bindGestures(String key, boolean animate) {
+            int others = gestureMarkers(key, false), own = gestureMarkers(key, true);
+            leftGesture.bind(others, own, animate);
+            doubleGesture.bind(others, own, animate);
+            rightGesture.bind(others, own, animate);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            int side = Math.max(leftSide.getMeasuredWidth(), rightSide.getMeasuredWidth());
+            int available = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
+            int center = Math.max(0, available - side * 2 - dp(4));
+            item.measure(MeasureSpec.makeMeasureSpec(center, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(dp(48), MeasureSpec.EXACTLY));
+        }
+    }
+
+    private final class PreviewRow extends CenteredRow {
         private final GradientDrawable surface = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
         PreviewRow(Context context) { super(context); }
         void setCorners(float top, float bottom) {
@@ -1351,14 +1407,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private final class Holder extends RecyclerView.ViewHolder {
-        final ActionBarMenuSubItem item;
+        final CenteredMenuItem item;
         final TextView grip, remove;
         final InlineGesture leftGesture, doubleGesture, rightGesture;
         String boundAction;
         ValueAnimator controlsAnimator;
         int boundSection = -1;
         float controlsProgress = 1f;
-        Holder(LinearLayout row, ActionBarMenuSubItem item, TextView grip, TextView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
+        Holder(CenteredRow row, CenteredMenuItem item, TextView grip, TextView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
             super(row); this.item = item; this.grip = grip; this.remove = remove;
             this.leftGesture = leftGesture; this.doubleGesture = doubleGesture; this.rightGesture = rightGesture;
         }
@@ -1409,30 +1465,19 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
             PreviewRow row = new PreviewRow(parent.getContext());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
             row.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(48)));
-            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            row.setPadding(dp(6), 0, dp(6), 0);
-            InlineGesture leftGesture = new InlineGesture(parent.getContext(), GESTURE_LEFT);
-            row.addView(leftGesture, new LinearLayout.LayoutParams(0, dp(48)));
-            ActionBarMenuSubItem item = new ActionBarMenuSubItem(parent.getContext(), false, false, provider);
-            row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
-            InlineGesture doubleGesture = new InlineGesture(parent.getContext(), GESTURE_DOUBLE_TAP);
+            CenteredMenuItem item = row.item;
             // Ordinary rows reorder by long press; only reactions keep their top/bottom toggle.
             TextView grip = text("", 20, color(Theme.key_dialogTextGray2));
             grip.setSingleLine(true);
             grip.setGravity(Gravity.CENTER);
             grip.setVisibility(View.GONE);
-            row.addView(grip, new LinearLayout.LayoutParams(0, dp(48)));
-            row.addView(doubleGesture, new LinearLayout.LayoutParams(0, dp(48)));
-            TextView remove = text("−", 26, color(Theme.key_text_RedRegular));
+            row.addRight(grip, 0);
+            TextView remove = text("×", 26, color(Theme.key_text_RedRegular));
             remove.setGravity(Gravity.CENTER);
             remove.setContentDescription(tr("Убрать из меню", "Hide action"));
-            row.addView(remove, new LinearLayout.LayoutParams(dp(28), dp(48)));
-            InlineGesture rightGesture = new InlineGesture(parent.getContext(), GESTURE_RIGHT);
-            row.addView(rightGesture, new LinearLayout.LayoutParams(0, dp(48)));
-            Holder holder = new Holder(row, item, grip, remove, leftGesture, doubleGesture, rightGesture);
+            row.addRight(remove, 28);
+            Holder holder = new Holder(row, item, grip, remove, row.leftGesture, row.doubleGesture, row.rightGesture);
             grip.setOnClickListener(v -> {
                 int position = holder.getAdapterPosition();
                 if (!gestureMode && position != RecyclerView.NO_POSITION && isReactionPosition(position)) moveReaction();
@@ -1475,9 +1520,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             float top = reaction || index == 0 ? corner : 0;
             float bottom = reaction || index == active.size() - 1 ? corner : 0;
             ((PreviewRow) holder.itemView).setCorners(top, bottom);
-            holder.item.setPadding(dp(8), 0, dp(2), 0);
-            holder.item.textView.setPadding(dp(34), 0, 0, 0);
-            holder.item.textView.setTextSize(15);
             RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
             int topMargin = reaction && reactionsBelow(posts) ? dp(6) : 0;
             int bottomMargin = reaction && !reactionsBelow(posts) ? dp(6) : 0;
