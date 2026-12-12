@@ -544,7 +544,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
-        spec.title = spec.halfTitle = LocaleController.getString(R.string.ChatContacts);
+        spec.title = spec.halfTitle = LocaleController.getString(R.string.Contacts);
         return spec;
     }
 
