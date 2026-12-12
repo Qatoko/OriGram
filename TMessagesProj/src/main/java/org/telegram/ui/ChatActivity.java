@@ -1194,8 +1194,53 @@ public class ChatActivity extends BaseFragment implements
         return false;
     }
 
+    private void oriGramApplyQuickReaction(View view, MessageObject messageObject, float x, float y) {
+        if (messageObject == null || messageObject.isSecret() || !messageObject.canSetReaction() || messageObject.isExpiredStory() || messageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
+            return;
+        }
+        if (!(currentChat == null || ChatObject.isChannelAndNotMegaGroup(currentChat) || ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_SEND_REACTIONS))) {
+            return;
+        }
+
+        ReactionsEffectOverlay.removeCurrent(false);
+        String reactionString = getMediaDataController().getDoubleTapReaction();
+        if (reactionString == null) return;
+        if (reactionString.startsWith("animated_")) {
+            boolean available = dialog_id >= 0;
+            if (!available && chatInfo != null) {
+                available = ChatObject.reactionIsAvailable(chatInfo, reactionString);
+            }
+            if (!available) {
+                return;
+            }
+            selectReaction(view, messageObject, null, null, x, y, ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reactionString), true, false, false, false);
+        } else {
+            TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionString);
+            if (reaction == null || messageObject.isSponsored()) {
+                return;
+            }
+            boolean available = dialog_id >= 0;
+            if (!available && chatInfo != null) {
+                available = ChatObject.reactionIsAvailable(chatInfo, reaction.reaction);
+            }
+            if (!available) {
+                return;
+            }
+            selectReaction(view, messageObject, null, null, x, y, ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction), true, false, false, false);
+        }
+    }
+
     private void runOriGramMessageGesture(MessageObject message, MessageObject primary, String action) {
         if (!oriGramCustomAction(action) || !oriGramGestureEligible(message)) return;
+        if (OriGramMessageMenuEditor.GESTURE_REACTION.equals(action)) {
+            MessageObject target = primary != null ? primary : message;
+            View cell = findMessageCell(target.getId(), true);
+            if (cell == null) cell = findMessageCell(message.getId(), true);
+            if (cell != null) {
+                oriGramApplyQuickReaction(cell, target, cell.getWidth() / 2f, cell.getHeight() / 2f);
+            }
+            return;
+        }
         MessageObject previous = selectedObject;
         MessageObject previousCaption = selectedObjectToEditCaption;
         MessageObject.GroupedMessages previousGroup = selectedObjectGroup;
@@ -2072,7 +2117,7 @@ public class ChatActivity extends BaseFragment implements
             if (view instanceof ChatMessageCell) {
                 MessageObject message = ((ChatMessageCell) view).getMessageObject();
                 String action = oriGramGestureAction(message, OriGramMessageMenuEditor.GESTURE_DOUBLE_TAP);
-                if (!OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action)) return oriGramCustomAction(action);
+                if (!OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action) && !OriGramMessageMenuEditor.GESTURE_REACTION.equals(action)) return oriGramCustomAction(action);
             }
             String reactionStringSetting = getMediaDataController().getDoubleTapReaction();
             TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionStringSetting);
@@ -2116,43 +2161,12 @@ public class ChatActivity extends BaseFragment implements
             if (view instanceof ChatMessageCell) {
                 ChatMessageCell cell = (ChatMessageCell) view;
                 String action = oriGramGestureAction(cell.getMessageObject(), OriGramMessageMenuEditor.GESTURE_DOUBLE_TAP);
-                if (!OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action)) {
+                if (!OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action) && !OriGramMessageMenuEditor.GESTURE_REACTION.equals(action)) {
                     if (!cell.isWidgetPress()) runOriGramMessageGesture(cell.getMessageObject(), messageObject, action);
                     return;
                 }
             }
-            if (messageObject.isSecret() || !messageObject.canSetReaction() || messageObject.isExpiredStory() || messageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
-                return;
-            }
-            if (!(currentChat == null || ChatObject.isChannelAndNotMegaGroup(currentChat) || ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_SEND_REACTIONS))) {
-                return;
-            }
-
-            ReactionsEffectOverlay.removeCurrent(false);
-            String reactionString = getMediaDataController().getDoubleTapReaction();
-            if (reactionString.startsWith("animated_")) {
-                boolean available = dialog_id >= 0;
-                if (!available && chatInfo != null) {
-                    available = ChatObject.reactionIsAvailable(chatInfo, reactionString);
-                }
-                if (!available) {
-                    return;
-                }
-                selectReaction(view, messageObject, null, null, x, y, ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reactionString), true, false, false, false);
-            } else {
-                TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionString);
-                if (reaction == null || messageObject.isSponsored()) {
-                    return;
-                }
-                boolean available = dialog_id >= 0;
-                if (!available && chatInfo != null) {
-                    available = ChatObject.reactionIsAvailable(chatInfo, reaction.reaction);
-                }
-                if (!available) {
-                    return;
-                }
-                selectReaction(view, messageObject, null, null, x, y, ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction), true, false, false, false);
-            }
+            oriGramApplyQuickReaction(view, messageObject, x, y);
         }
     };
 
