@@ -1498,6 +1498,11 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             setHeaderTitle(getString(R.string.NewPoll));
         }
         parentAlert.updateDoneItemEnabled();
+        if (usesOriGramPollSheet() && parentAlert.isReturningToSharedAttachment(this)) {
+            returnStopsAtFullscreen = false;
+            requestLayout();
+            return;
+        }
         lockedItemTop = resizeAnchorPadding = -1;
         heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
         openingHeightPending = usesOriGramPollSheet();
