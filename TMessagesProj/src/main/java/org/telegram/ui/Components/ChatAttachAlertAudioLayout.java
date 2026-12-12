@@ -239,6 +239,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                             && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
+                if (sharedSheet && parentAlert.onOriGramSharedListGesture(ChatAttachAlertAudioLayout.this,
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
             }
 
@@ -265,6 +267,13 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false, dp(9), listView) {
                 @Override
                 public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                    if (dy < 0 && returnStopsAtFullscreen && !headerSearching && !hasManualHeight()) {
+                        final View edgeRow = findViewByPosition(0);
+                        if (edgeRow != null) {
+                            dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
+                            if (dy == 0) return 0;
+                        }
+                    }
                     int consumed = super.scrollVerticallyBy(dy, recycler, state);
                     if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !headerSearching && !hasManualHeight()) {
                         View first = findViewByPosition(0);
