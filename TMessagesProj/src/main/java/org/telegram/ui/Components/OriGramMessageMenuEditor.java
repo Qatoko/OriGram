@@ -975,6 +975,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             GradientDrawable bg = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
             bg.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
             holder.itemView.setBackground(new InsetDrawable(bg, dp(MARKER_WIDTH), 0, dp(MARKER_WIDTH), 0));
+            // Marker columns already reserve their own width; do not inherit inset drawable padding.
+            holder.itemView.setPadding(0, 0, 0, 0);
             RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
             int topMargin = reaction && reactionsBelow(posts) ? dp(6) : 0;
             int bottomMargin = reaction && !reactionsBelow(posts) ? dp(6) : 0;
