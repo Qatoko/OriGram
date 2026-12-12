@@ -596,7 +596,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
-        spec.title = spec.halfTitle = LocaleController.getString(R.string.Contacts);
+        spec.title = spec.halfTitle = LocaleController.getString(parentAlert.isOriGramChatAttachment() ? R.string.AttachContact : R.string.Contacts);
         return spec;
     }
 
