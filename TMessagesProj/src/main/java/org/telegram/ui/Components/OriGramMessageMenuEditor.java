@@ -456,6 +456,108 @@ public final class OriGramMessageMenuEditor extends Dialog {
         root.addView(upper, new LinearLayout.LayoutParams(-1, 0, 1));
 
         preview = new RecyclerView(context) {
+            private final int quickSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            private final int doubleSlop = ViewConfiguration.get(context).getScaledDoubleTapSlop();
+            private String quickKey, lastTapKey;
+            private int quickSection, lastTapSection = -1;
+            private float quickX, quickY, lastTapX, lastTapY;
+            private long lastTapTime;
+            private boolean quickHorizontal;
+
+            private String actionUnder(MotionEvent event) {
+                View child = findChildViewUnder(event.getX(), event.getY());
+                if (child == null) return null;
+                RecyclerView.ViewHolder vh = getChildViewHolder(child);
+                if (!(vh instanceof Holder)) return null;
+                Holder holder = (Holder) vh;
+                int position = holder.getAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return null;
+                int[] location = new int[2];
+                holder.item.getLocationOnScreen(location);
+                // Minus and the reaction position toggle keep their normal controls.
+                if (event.getRawX() < location[0] || event.getRawX() >= location[0] + holder.item.getWidth()
+                        || event.getRawY() < location[1] || event.getRawY() >= location[1] + holder.item.getHeight()) return null;
+                if (isReactionPosition(position)) return GESTURE_REACTION;
+                int index = activeIndex(position);
+                if (index < 0 || index >= active.size() || !canAssignCurrent(active.get(index))) return null;
+                return active.get(index).key;
+            }
+
+            private void cancelQuickNative(MotionEvent event) {
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                int type = event.getActionMasked();
+                float x = event.getX(), y = event.getY();
+                if (type == MotionEvent.ACTION_DOWN) {
+                    quickHorizontal = false;
+                    quickSection = section;
+                    quickKey = !sectionChanging && !modeChanging && selectedGesture < 0
+                            && getScrollState() == RecyclerView.SCROLL_STATE_IDLE ? actionUnder(event) : null;
+                    quickX = x;
+                    quickY = y;
+                    if (quickKey == null || !quickKey.equals(lastTapKey) || lastTapSection != section) lastTapKey = null;
+                } else if (type == MotionEvent.ACTION_CANCEL || type == MotionEvent.ACTION_POINTER_DOWN) {
+                    quickKey = lastTapKey = null;
+                    if (quickHorizontal) {
+                        quickHorizontal = false;
+                        return true;
+                    }
+                } else if (quickKey != null) {
+                    float dx = x - quickX, dy = y - quickY;
+                    long elapsed = event.getEventTime() - event.getDownTime();
+                    if (quickSection != section || sectionChanging || modeChanging || selectedGesture >= 0) {
+                        quickKey = lastTapKey = null;
+                    } else if (type == MotionEvent.ACTION_MOVE && !quickHorizontal) {
+                        if (elapsed >= ViewConfiguration.getLongPressTimeout()
+                                || (Math.abs(dy) > quickSlop && Math.abs(dy) >= Math.abs(dx))) {
+                            // Native vertical scrolling and long-press reorder take priority.
+                            quickKey = lastTapKey = null;
+                        } else if (Math.abs(dx) > quickSlop && Math.abs(dx) > Math.abs(dy) * 1.3f) {
+                            quickHorizontal = true;
+                            lastTapKey = null;
+                            cancelQuickNative(event);
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                            return true;
+                        }
+                    } else if (type == MotionEvent.ACTION_UP) {
+                        String key = quickKey;
+                        quickKey = null;
+                        if (quickHorizontal) {
+                            quickHorizontal = false;
+                            if (Math.abs(dx) >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.3f) {
+                                cycleQuickGesture(key, dx < 0 ? GESTURE_LEFT : GESTURE_RIGHT);
+                            }
+                            return true;
+                        }
+                        if (elapsed < ViewConfiguration.getLongPressTimeout()
+                                && Math.abs(dx) <= quickSlop && Math.abs(dy) <= quickSlop) {
+                            if (key.equals(lastTapKey) && lastTapSection == section
+                                    && event.getEventTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
+                                    && Math.hypot(x - lastTapX, y - lastTapY) <= doubleSlop) {
+                                lastTapKey = null;
+                                cancelQuickNative(event);
+                                cycleQuickGesture(key, GESTURE_DOUBLE_TAP);
+                                return true;
+                            }
+                            lastTapKey = key;
+                            lastTapSection = section;
+                            lastTapTime = event.getEventTime();
+                            lastTapX = x;
+                            lastTapY = y;
+                        } else {
+                            lastTapKey = null;
+                        }
+                    }
+                }
+                if (quickHorizontal && type == MotionEvent.ACTION_MOVE) return true;
+                return super.dispatchTouchEvent(event);
+            }
+
             private final Path clip = new Path();
             private final RectF bounds = new RectF();
             @Override protected void dispatchDraw(Canvas canvas) {
@@ -965,6 +1067,37 @@ public final class OriGramMessageMenuEditor extends Dialog {
         adapter.notifyItemMoved(from, to);
         adapter.notifyItemChanged(to);
         preview.smoothScrollToPosition(to);
+    }
+
+    /** Direct preview gestures share exactly the same slots as the settings panel. */
+    private void cycleQuickGesture(String key, int gesture) {
+        if (sectionChanging || modeChanging || selectedGesture >= 0) return;
+        if (!(GESTURE_REACTION.equals(key) && !chatOverflow()) && !canAssignCurrent(currentEntry(key))) return;
+        SharedPreferences.Editor editor = currentPrefs().edit();
+        int bit = 1 << gesture;
+        boolean other = (gestureMarkers(key, false) & bit) != 0;
+        boolean own = (gestureMarkers(key, true) & bit) != 0;
+        if (chatOverflow()) {
+            editor.putString(gesturePreference(gesture * 2), other ? GESTURE_NONE : key);
+        } else {
+            int ownSlot = gestureSlot(true, gesture), otherSlot = gestureSlot(false, gesture);
+            // None -> own -> others -> none. If both were set in the detailed editor,
+            // collapse to own first. Leave unrelated actions on the opposite slot intact.
+            if (own && !other) {
+                editor.putString(gesturePreference(ownSlot), GESTURE_NONE);
+                editor.putString(gesturePreference(otherSlot), key);
+            } else if (other && !own) {
+                editor.putString(gesturePreference(otherSlot), GESTURE_NONE);
+            } else {
+                editor.putString(gesturePreference(ownSlot), key);
+                if (other) editor.putString(gesturePreference(otherSlot), GESTURE_NONE);
+            }
+        }
+        editor.apply();
+        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+        int scrollY = additionsScroll.getScrollY();
+        rebuildAdditions();
+        additionsScroll.post(() -> additionsScroll.scrollTo(0, scrollY));
     }
 
     private void assignGesture(String key) {
