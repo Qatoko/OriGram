@@ -103,7 +103,9 @@ public final class OriGramWeatherAudio {
     }
     private static final VariantBag[] variantBags = {tapBag, splashBag, iceBag, leafBag, snowBag, nearBag, farBag, duckBag};
     private static final String[] variantKeys = {WATER, WATER, ICE, LEAVES, SNOW, THUNDER, THUNDER, DUCK};
-    private static long lastWarmCheck;
+    private static long lastWarmCheck, lastThunderWarm;
+    private static int thunderGeneration;
+    private static final int MAX_THUNDER_RETRIES = 2;
     private static SoundPool shortPool;
     private static final java.util.HashMap<String,Sample> samples=new java.util.HashMap<>();
     private static final ArrayList<ShortVoice> shortVoices=new ArrayList<>();
@@ -192,6 +194,9 @@ public final class OriGramWeatherAudio {
         int durationMs;
         long startedAt, lastGainAt;
         boolean ready, released, warming, loopPlaying;
+        VariantBag thunderBag;
+        int thunderAttempt, thunderToken;
+        boolean skipEqualizer;
         long fadeEnd, fadeDuration;
         int sessionId, eqDepth = -1;
         Equalizer equalizer;
@@ -301,7 +306,9 @@ public final class OriGramWeatherAudio {
             g *= fade * fade;
         }
         // Do not allocate an effect chain for a silent prewarmed player.
-        if (g > .0008f || c.eqEnabled) applyUnderwaterFilter(c);
+        // Some devices cannot allocate another effect chain while both water
+        // and rain are playing. A retry can still play with depth attenuation.
+        if (!c.skipEqualizer && (g > .0008f || c.eqEnabled)) applyUnderwaterFilter(c);
         try {
             // Constant-power stereo pan avoids a loudness jump at the center.
             float angle=c.pan*(float)(Math.PI*.5);
@@ -344,7 +351,8 @@ public final class OriGramWeatherAudio {
         }
         if (clip.fadeEnd > 0L && SystemClock.uptimeMillis() >= clip.fadeEnd) { release(clip); return; }
         gain(clip, loop ? loopGain(clip) : clip.power);
-        try { clip.durationMs=clip.player.getDuration(); clip.player.start(); clip.startedAt=SystemClock.uptimeMillis(); } catch (RuntimeException e) { release(clip); return; }
+        try { clip.durationMs=clip.player.getDuration(); clip.player.start(); clip.startedAt=SystemClock.uptimeMillis(); }
+        catch (RuntimeException e) { playbackFailed(clip); return; }
         if (DUCK.equals(clip.key) && android.os.Build.VERSION.SDK_INT >= 23) {
             try {
                 clip.player.setPlaybackParams(clip.player.getPlaybackParams().setPitch(.94f+random.nextFloat()*.12f));
@@ -383,7 +391,7 @@ public final class OriGramWeatherAudio {
                 startPrepared(clip, loop);
             });
             c.player.setOnCompletionListener(p -> release(clip));
-            c.player.setOnErrorListener((p, what, extra) -> { release(clip); return true; });
+            c.player.setOnErrorListener((p, what, extra) -> { playbackFailed(clip); return true; });
             c.player.prepareAsync();
             return c;
         } catch (Exception e) {
@@ -658,6 +666,8 @@ public final class OriGramWeatherAudio {
     static void warmActiveEffects(long now) {
         if (now - lastWarmCheck < 250L) return;
         lastWarmCheck = now;
+        // A strike must not wait behind a cold rain or water decoder.
+        if (OriGramStormEngine.enabled() && getOption(THUNDER) && allowed()) warmThunder();
         // Prioritize the ambience decoder at cold startup.
         keepRainWarm = OriGramFloodEngine.getOption(0) && getOption(RAIN);
         if (keepRainWarm && allowed()) {
@@ -682,8 +692,9 @@ public final class OriGramWeatherAudio {
         // Queue the next variant in every enabled family before the rest,
         // so the first interaction is ready as early as possible.
         for (int i = 0; i < variantBags.length; i++) {
-            if (wanted[i]) prepareNext(variantBags[i], variantKeys[i]);
-            else release(variantBags[i].warm);
+            if (wanted[i]) {
+                if (!THUNDER.equals(variantKeys[i])) prepareNext(variantBags[i], variantKeys[i]);
+            } else release(variantBags[i].warm);
         }
         if (!allowed()) return;
         for(MotionLayer layer:motionLayers){
@@ -710,16 +721,85 @@ public final class OriGramWeatherAudio {
     }
 
     static void warmThunder() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastThunderWarm < 250L) return;
+        lastThunderWarm = now;
         prepareNext(nearBag, THUNDER);
         prepareNext(farBag, THUNDER);
     }
+
+    private static boolean thunderAllowed(int token) {
+        return token == thunderGeneration && OriGramStormEngine.enabled() && getOption(THUNDER) && allowed();
+    }
+
+    private static void retryThunder(VariantBag bag, float power, float pan, int attempt, int token) {
+        if (attempt > MAX_THUNDER_RETRIES || !thunderAllowed(token)) return;
+        handler.postDelayed(() -> {
+            if (thunderAllowed(token)) playThunder(bag, power, pan, attempt, token);
+        }, attempt == 1 ? 35L : 100L);
+    }
+
+    private static void playbackFailed(Clip clip) {
+        if (clip == null || clip.released) return;
+        VariantBag bag = clip.thunderBag;
+        boolean retry = bag != null && clip.startedAt == 0L;
+        float power = clip.power, pan = clip.pan;
+        int attempt = clip.thunderAttempt, token = clip.thunderToken;
+        release(clip);
+        if (retry) retryThunder(bag, power, pan, attempt + 1, token);
+    }
+
+    private static void playThunder(VariantBag bag, float power, float pan, int attempt, int token) {
+        if (!thunderAllowed(token)) return;
+        String file = bag.peek();
+        if (file == null) {
+            VariantBag other = bag == nearBag ? farBag : nearBag;
+            if (other.peek() == null) return;
+            playThunder(other, power, pan, attempt, token);
+            return;
+        }
+        Clip clip = bag.warm;
+        if (clip != null && (clip.released || !file.equals(clip.file))) {
+            release(clip);
+            clip = null;
+        }
+        bag.warm = null;
+        if (clip == null) clip = create(file, THUNDER, power, pan, false);
+        // Advance on failure as well, so the retry gets a different recording.
+        bag.consume(file);
+        if (clip == null) {
+            retryThunder(bag, power, pan, attempt + 1, token);
+            return;
+        }
+        clip.warming = false;
+        clip.power = power;
+        clip.pan = clamp(pan);
+        clip.thunderBag = bag;
+        clip.thunderAttempt = attempt;
+        clip.thunderToken = token;
+        clip.skipEqualizer = attempt > 0;
+        active.add(clip);
+        if (clip.ready) startPrepared(clip, false);
+        final Clip pending = clip;
+        // A decoder may hang without an error callback on some devices.
+        handler.postDelayed(() -> {
+            if (!pending.released && pending.startedAt == 0L && thunderAllowed(token))
+                playbackFailed(pending);
+        }, 650L);
+        ensureTick();
+    }
+
     public static void thunder(boolean near, float pan, float strength) {
         if (getOption(HAPTIC_THUNDER)) OriGramWeatherHaptics.thunder(near, strength, 0L);
         if (!getOption(THUNDER) || !allowed()) return;
-        playVariant(near ? nearBag : farBag, THUNDER, (near ? .85f : .45f) * clamp(strength), pan);
-        warmThunder();
+        // Retain the muffled character but keep even distant thunder audible
+        // over continuous rain. Avoid completely hard-panned strikes.
+        float power = (near ? .95f : .65f) * (.35f + .65f * clamp(strength));
+        playThunder(near ? nearBag : farBag, power, .12f + .76f * clamp(pan), 0, thunderGeneration);
     }
     static void cancelThunder() {
+        ++thunderGeneration;
+        lastThunderWarm = 0L;
         release(nearBag.warm);
         release(farBag.warm);
         for (int i = active.size() - 1; i >= 0; i--) {

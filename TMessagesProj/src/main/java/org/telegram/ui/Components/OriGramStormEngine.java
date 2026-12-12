@@ -193,6 +193,7 @@ public final class OriGramStormEngine {
             ys[i] = ys[i - 1] + length / (points - 1) * (.65f + random.nextFloat() * .7f);
         }
         // Stop the visible channel at the first dry-to-wet crossing, once per strike.
+        boolean hitWater = false;
         if (visibleBolt && options[1]) {
             for (int i = 1; i < points; i++) {
                 float x0 = xs[i - 1] * host.getWidth(), y0 = ys[i - 1] * host.getHeight();
@@ -202,7 +203,7 @@ public final class OriGramStormEngine {
                     xs[i] = (x0 + (x1 - x0) * hit) / host.getWidth();
                     ys[i] = (y0 + (y1 - y0) * hit) / host.getHeight();
                     points = i + 1;
-                    OriGramFloodEngine.stormImpact(host, xs[i] * host.getWidth(), ys[i] * host.getHeight(), strength * brightness / 100f);
+                    hitWater = true;
                     break;
                 }
             }
@@ -234,6 +235,8 @@ public final class OriGramStormEngine {
             OriGramStormScorch.hit(host, xs[points - 1] * host.getWidth(), ys[points - 1] * host.getHeight(), strength * brightness / 100f);
         }
         OriGramWeatherAudio.thunder(visibleBolt, xs[points - 1], strength);
+        if (hitWater) OriGramFloodEngine.stormImpact(host, xs[points - 1] * host.getWidth(),
+                ys[points - 1] * host.getHeight(), strength * brightness / 100f);
     }
 
     // Retain the old low range, with increasing optical gain above the default 40%.
