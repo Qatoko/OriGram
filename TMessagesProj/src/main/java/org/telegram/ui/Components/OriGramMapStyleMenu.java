@@ -43,10 +43,9 @@ public final class OriGramMapStyleMenu {
                 ActionBarMenuSubItem row = (ActionBarMenuSubItem) item;
                 boolean active = id == selected;
                 row.setSelected(active);
-                row.setTextColor(Theme.getColor(active ? Theme.key_featuredStickers_buttonText
+                row.setTextColor(Theme.getColor(active ? Theme.key_featuredStickers_addButton
                         : Theme.key_actionBarDefaultSubmenuItem));
-                row.textView.setBackground(active ? Theme.createRoundRectDrawable(
-                        AndroidUtilities.dp(16), Theme.getColor(Theme.key_featuredStickers_addButton)) : null);
+                row.textView.setBackground(null);
             }
         }
     }
