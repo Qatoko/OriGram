@@ -9917,7 +9917,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return onAttachmentHeaderGesture(event, cancelGrid, true);
     }
 
-    private void finishListHeaderResize(SharedListHeight contacts, boolean released) {
+    private void finishListHeaderResize(SharedListHeight contacts, boolean released, float velocity) {
         computeSheetMetrics();
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
         final float from = sheetMetrics.sheetTop;
@@ -9929,16 +9929,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (isDismissed()) return;
             closingBelowAttachmentMinimum = false;
         }
-        final float target = from > minimumTop + .5f ? minimumTop : galleryFullscreenLandingTop(from, sheetMetrics);
+        final float fullTop = clampManualTop(-Float.MAX_VALUE, sheetMetrics, false);
+        final boolean elasticReturn = from > minimumTop + .5f;
+        final float travel = released && !elasticReturn
+                ? OriGramSheetMotion.attachmentTravel(velocity, minimumTop - fullTop) : 0f;
+        final float projected = clampManualTop(from + travel, sheetMetrics, false);
+        final float target = elasticReturn ? minimumTop : galleryFullscreenLandingTop(projected, sheetMetrics);
         if (Math.abs(from - target) <= .5f) {
             contacts.finishHeaderResize();
             return;
         }
-        // The lower elastic stop and the short fullscreen transition settle only on release.
+        // Use the same free deceleration as gallery/location, with magnets only
+        // at the fullscreen transition and the existing elastic lower stop.
         stopMediaHeaderFling();
         final ValueAnimator animator = ValueAnimator.ofFloat(from, target);
         mediaHeaderFling = animator;
-        animator.setDuration(180);
+        animator.setDuration(travel == 0f ? 180
+                : OriGramSheetMotion.attachmentFlingDuration(Math.abs(target - from), velocity));
         animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
         animator.addUpdateListener(animation -> {
             if (mediaHeaderFling != animator || currentAttachLayout != contacts || nextAttachLayout != null) return;
@@ -9986,10 +9993,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && event.getY() <= sheetMetrics.headerRowTop + sheetMetrics.headerRowHeight;
                 mediaHeaderStartX = event.getRawX();
                 mediaHeaderY = mediaHeaderStartY = event.getRawY();
+                if (attachmentHeaderCandidate) {
+                    mediaHeaderVelocity = VelocityTracker.obtain();
+                    mediaHeaderVelocity.addMovement(event);
+                }
                 if (!oriGramEmptyHeaderTap) oriGramLastHeaderTap = 0L;
                 return false;
             case MotionEvent.ACTION_MOVE:
                 if (!attachmentHeaderCandidate) return false;
+                if (mediaHeaderVelocity != null) mediaHeaderVelocity.addMovement(event);
                 final float dx = Math.abs(event.getRawX() - mediaHeaderStartX);
                 final float dy = event.getRawY() - mediaHeaderStartY;
                 final int touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
@@ -10015,8 +10027,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return true;
             case MotionEvent.ACTION_UP:
                 if (attachmentHeaderDragging) {
+                    float velocity = 0f;
+                    if (mediaHeaderVelocity != null) {
+                        mediaHeaderVelocity.addMovement(event);
+                        mediaHeaderVelocity.computeCurrentVelocity(1000);
+                        velocity = mediaHeaderVelocity.getYVelocity();
+                    }
                     releaseMediaHeaderDrag();
-                    finishListHeaderResize(contacts, true);
+                    finishListHeaderResize(contacts, true, velocity);
                     return true;
                 }
                 boolean tap = oriGramEmptyHeaderTap && isEmptyGalleryHeader(event.getX(), event.getY())
@@ -10046,7 +10064,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final boolean wasDragging = attachmentHeaderDragging;
                 oriGramLastHeaderTap = 0L;
                 releaseMediaHeaderDrag();
-                if (wasDragging) finishListHeaderResize(contacts, false);
+                if (wasDragging) finishListHeaderResize(contacts, false, 0f);
                 return wasDragging;
             default:
                 return false;
