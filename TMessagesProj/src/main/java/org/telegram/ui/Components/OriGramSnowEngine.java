@@ -1705,24 +1705,33 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
     public static boolean overMessages(int effect) {
-        if (effect == RAIN || effect == STORM || effect == FROST || effect == FOG) return true;
-        return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], effect != LEAVES);
+        return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], false);
     }
     public static void setOverMessages(int effect, boolean value) {
-        if (effect == RAIN || effect == STORM || effect == FROST || effect == FOG) return;
         if (effect == SNOW) setOption(5, value);
         else { prefs().edit().putBoolean("over_messages_" + layerKeys[effect], value).apply(); invalidateWeatherHosts(); }
     }
     public static boolean overMedia(int effect) {
         switch (effect) {
             case SNOW: return getOption(7);
-            case RAIN: return true;
+            case RAIN: return OriGramFloodEngine.getOption(5);
             case STORM: return OriGramStormEngine.getOption(3);
             case FROST: return OriGramFrostEngine.getOption(2);
             case LEAVES: return OriGramLeafEngine.getOption(3);
             default: return OriGramFogEngine.getOption(3);
         }
     }
+    public static void setOverMedia(int effect, boolean value) {
+        switch (effect) {
+            case SNOW: setOption(7, value); break;
+            case RAIN: OriGramFloodEngine.setOption(5, value); break;
+            case STORM: OriGramStormEngine.setOption(3, value); break;
+            case FROST: OriGramFrostEngine.setOption(2, value); break;
+            case LEAVES: OriGramLeafEngine.setOption(3, value); break;
+            case FOG: OriGramFogEngine.setOption(3, value); break;
+        }
+    }
+
     private static boolean effectEnabled(int effect) {
         switch (effect) {
             case SNOW: return fallVisible();
@@ -1735,7 +1744,7 @@ public final class OriGramSnowEngine {
     }
     public static boolean needsContentMasks() {
         for (int i = 0; i < layerKeys.length; i++)
-            if (effectEnabled(i) && (!overMessages(i) || !overMedia(i))) return true;
+            if ((effectEnabled(i) || i == STORM && OriGramStormEngine.hasScorches()) && (!overMessages(i) || !overMedia(i))) return true;
         return false;
     }
     private static void setContentMask(java.util.WeakHashMap<View, Path> masks, View owner, Path path) {
@@ -1785,7 +1794,7 @@ public final class OriGramSnowEngine {
         }
     }
     private static void clipContent(Canvas canvas, View host, int effect) {
-        if (!effectEnabled(effect)) return;
+        if (!effectEnabled(effect) && !(effect == STORM && OriGramStormEngine.hasScorches())) return;
         if (host == settingsPreviewHost) {
             if (!overMessages(effect)) clipPreviewMask(canvas, messageMasks.get(host));
             if (!overMedia(effect)) clipPreviewMask(canvas, mediaMasks.get(host));
@@ -1919,6 +1928,10 @@ public final class OriGramSnowEngine {
         clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
         clipContent(canvas,host,RAIN);
         OriGramFloodEngine.draw(canvas,host,top,bottom);
+        canvas.restoreToCount(save);
+        // Each effect has independent clipping, including the storm's lighting.
+        save = canvas.save();
+        clipWeatherPanel(canvas,host,fogPanel,horizontalPadding,topPadding);
         clipContent(canvas,host,STORM);
         OriGramStormEngine.drawReflection(canvas,host,top,bottom);
         canvas.restoreToCount(save);

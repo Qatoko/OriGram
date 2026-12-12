@@ -24,7 +24,7 @@ import java.util.WeakHashMap;
 public final class OriGramFrostEngine {
     private static final float SOLID = .72f;
     private static final String[] KEYS = {"enabled", "break_ice", "media"};
-    private static final boolean[] options = {false, true, true};
+    private static final boolean[] options = {false, true, false};
     private static boolean loaded;
     private static int duration = 120, maximum = 100;
     private static int wipeArea = 50, breakArea = 50, breakMode;
@@ -55,7 +55,7 @@ public final class OriGramFrostEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
-        options[1] = options[2] = true;
+        options[1] = true;
         duration = Math.max(15, Math.min(180, p.getInt("duration", 120)));
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
         wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
@@ -67,7 +67,7 @@ public final class OriGramFrostEngine {
     public static boolean getOption(int i) { load(); return options[i]; }
     public static void setOption(int i, boolean value) {
         load();
-        if (i != 0 || options[i] == value) return;
+        if ((i != 0 && i != 2) || options[i] == value) return;
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 0) reset();

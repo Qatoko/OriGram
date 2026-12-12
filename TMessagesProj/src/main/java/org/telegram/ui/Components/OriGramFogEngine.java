@@ -49,7 +49,7 @@ public final class OriGramFogEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < options.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
-        options[1] = options[2] = options[3] = options[4] = true;
+        options[1] = options[2] = options[4] = true;
         shakeSeconds = Math.max(1, Math.min(30, p.getInt("shake_seconds", 5)));
         for (int i = 0; i < values.length; i++) values[i] = Math.max(0, Math.min(100, p.getInt(VALUE_KEYS[i], values[i])));
         style = Math.max(0, Math.min(2, p.getInt("style", 0)));
@@ -68,7 +68,7 @@ public final class OriGramFogEngine {
     public static boolean getOption(int i) { load(); return options[i]; }
     public static void setOption(int i, boolean v) {
         load();
-        if (i != 0 || options[i] == v) return;
+        if ((i != 0 && i != 3) || options[i] == v) return;
         options[i] = v;
         prefs().edit().putBoolean(KEYS[i], v).apply();
         if (i == 0) {

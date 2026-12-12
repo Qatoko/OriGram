@@ -98,17 +98,23 @@ public final class OriGramStaticWeatherPreview {
             c.restoreToCount(save);
         }
         if(OriGramFogEngine.enabled()){
+            int save=c.save();clip(c,OriGramSnowEngine.FOG);
             int tint=OriGramFogEngine.getStyle()==1?0xb9d7ed:OriGramFogEngine.getStyle()==2?0xead8c2:0xd8dce1;
             int alpha=Math.min(180,Math.max(0,OriGramFogEngine.getValue(0)*2));
             color(0xffffffff);p.setShader(new LinearGradient(0,0,0,h,new int[]{tint|(alpha<<24),tint|(alpha/3<<24),tint|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
+            c.restoreToCount(save);
         }
         if(OriGramFrostEngine.enabled()){
+            int save=c.save();clip(c,OriGramSnowEngine.FROST);
             int alpha=Math.min(210,OriGramFrostEngine.getMaximum()*2);if(alpha>0){
             color(0xffffffff);p.setShader(new LinearGradient(0,0,w,0,new int[]{0xbedcf0|(alpha<<24),0x0fbaddef,0xbedcf0|(alpha<<24)},null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
             for(int i=0;i<24;i++){float y=rand(i,13)*h,x=i%2==0?0:w,dx=(i%2==0?1:-1)*dp(6+rand(i,14)*22);line(c,x,y,x+dx,y+dp(4),.7f,0xbbe8f8ff);line(c,x+dx*.5f,y+dp(2),x+dx*.8f,y-dp(6),.5f,0x99e8f8ff);}
             }
+            c.restoreToCount(save);
         }
+        int stormSave=c.save();clip(c,OriGramSnowEngine.STORM);
         OriGramStormEngine.drawFrozenBolt(c, host.getWidth(), host.getHeight());
+        c.restoreToCount(stormSave);
     }
     private OriGramStaticWeatherPreview(){}
 }

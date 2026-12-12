@@ -17,7 +17,7 @@ import java.util.Random;
 /** Opt-in, bounded, shared storm timeline. No touch interception or independent animation loop. */
 public final class OriGramStormEngine {
     private static final String[] KEYS = {"enabled", "bolts", "ambient", "media_viewer", "burn_ui"};
-    private static final boolean[] options = {false, true, true, true, true};
+    private static final boolean[] options = {false, true, true, false, true};
     private static final Random random = new Random();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path(), branchPath = new Path();
@@ -53,7 +53,7 @@ public final class OriGramStormEngine {
         if (loaded) return;
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
-        options[1] = options[3] = true;
+        options[1] = true;
         options[2] = false; // Retired ambient tint; keep the saved option indices stable.
         frequency = Math.max(0, Math.min(DYNAMIC, p.getInt("frequency", 3)));
         brightness = Math.max(0, Math.min(100, p.getInt("brightness", 100)));
@@ -68,7 +68,7 @@ public final class OriGramStormEngine {
     public static boolean getOption(int option) { load(); return options[option]; }
     public static void setOption(int option, boolean enabled) {
         load();
-        if (option == 1 || option == 2 || option == 3 || options[option] == enabled) return;
+        if (option == 1 || option == 2 || options[option] == enabled) return;
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
         if (option == 0) pause();

@@ -23,7 +23,7 @@ import java.util.Random;
 public final class OriGramFloodEngine implements SensorEventListener {
     private static final OriGramFloodEngine INSTANCE = new OriGramFloodEngine();
     private static final String[] KEYS = {"enabled", "shake_drain", "flip_drain", "refraction", "accumulate", "media_viewer", "glass_drops", "rubber_duck"};
-    private static final boolean[] options = {false, true, true, true, false, true, true, true};
+    private static final boolean[] options = {false, true, true, true, false, false, true, true};
     // Both gestures: 0 = nothing, 1 = drain, 2 = toggle rain.
     private static int shakeAction = 1, flipAction = 1, maxPercent = 100;
     private static boolean tiltEnabled = true;
@@ -412,8 +412,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static void load() {
         if (loaded) return;
         SharedPreferences p = prefs();
-        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i != 0 && i != 4);
-        options[5] = options[6] = true;
+        for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], i != 0 && i != 4 && i != 5);
+        options[6] = true;
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         shakeAction = Math.max(0, Math.min(2, p.getInt("shake_action", options[1] ? 1 : 0)));
         flipAction = Math.max(0, Math.min(2, p.getInt("flip_action", options[2] ? 1 : 0)));
@@ -655,7 +655,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
     public static void setOption(int i, boolean value) {
         load();
-        if (i == 5 || i == 6) return;
+        if (i == 6) return;
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 6 && !value) INSTANCE.clearGlass();
