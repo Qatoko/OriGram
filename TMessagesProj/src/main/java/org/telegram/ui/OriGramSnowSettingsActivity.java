@@ -243,16 +243,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         return view;
     }
 
-    private android.graphics.drawable.Drawable effectButtonBackground(boolean selected) {
-        int surface = getThemedColor(Theme.key_windowBackgroundWhite);
-        int ink = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-        int color = selected ? getThemedColor(Theme.key_featuredStickers_addButton)
-                : androidx.core.graphics.ColorUtils.blendARGB(surface, ink, .025f);
-        int pressed = selected ? getThemedColor(Theme.key_featuredStickers_addButtonPressed)
-                : getThemedColor(Theme.key_listSelector);
-        return Theme.createSimpleSelectorRoundRectDrawable(dp(16), color, pressed, 0xff000000);
-    }
-
     private boolean effectEnabled(int kind) {
         switch (kind) {
             case 0: return OriGramSnowEngine.getOption(1);
@@ -426,10 +416,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    private final class EffectsPanel extends LinearLayout {
+    private final class EffectsPanel extends LinearLayout implements Theme.Colorable {
         private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
         private final float[] tabFill = new float[EFFECT_LABELS.length];
+        private final float[] effectFill = new float[EFFECT_LABELS.length];
+        private final GradientDrawable stripSurface = new GradientDrawable();
         private final GradientDrawable[] tabBackgrounds = new GradientDrawable[EFFECT_LABELS.length];
         private ValueAnimator tabColorAnimator;
         private float commonFill;
@@ -499,14 +491,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     super.onDraw(canvas);
                     int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
                     drawable.setBounds(left, top, left + size, top + size);
-                    drawable.setTint(getThemedColor(resetMode ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
+                    drawable.setTint(getThemedColor(resetMode ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundWhiteBlackText));
                     drawable.draw(canvas);
                 }
             };
             resetButton.setContentDescription(text("effects_reset"));
             resetButton.setFocusable(true);
             resetButton.setClickable(true);
-            resetButton.setBackground(effectButtonBackground(false));
+            updateResetBackground();
             resetButton.setOnClickListener(v -> { if (resetMode) setResetMode(false); else showResetMenu(); });
             header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -608,7 +600,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             };
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            GradientDrawable stripSurface = new GradientDrawable();
             stripSurface.setCornerRadius(dp(22));
             // Same theme-aware contrast fallback as the Chats editor.
             int tabSurface = getThemedColor(Theme.key_windowBackgroundWhite);
@@ -744,8 +735,37 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                             }).start();
                 }
             }
-            resetButton.setBackground(effectButtonBackground(resetMode));
             resetButton.invalidate();
+        }
+
+        private void updateResetBackground() {
+            resetButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
+                    android.graphics.Color.TRANSPARENT, getThemedColor(Theme.key_listSelector), 0xff000000));
+        }
+
+        private int tabSurfaceColor() {
+            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+            return surface == getThemedColor(Theme.key_dialogBackground)
+                    ? getThemedColor(Theme.key_windowBackgroundGray) : surface;
+        }
+
+        @Override public void updateColors() {
+            stripSurface.setColor(tabSurfaceColor());
+            headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+            updateResetBackground();
+            resetButton.invalidate();
+            applyTabColorFrame();
+        }
+
+        @Override public void addColorKeys(java.util.HashSet<Integer> keys) {
+            keys.add(Theme.key_windowBackgroundWhite);
+            keys.add(Theme.key_windowBackgroundGray);
+            keys.add(Theme.key_dialogBackground);
+            keys.add(Theme.key_dialogTextBlack);
+            keys.add(Theme.key_windowBackgroundWhiteBlackText);
+            keys.add(Theme.key_featuredStickers_addButton);
+            keys.add(Theme.key_featuredStickers_buttonText);
+            keys.add(Theme.key_listSelector);
         }
 
         private void setResetMode(boolean value) {
@@ -812,7 +832,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             syncPrimaryButton();
             boolean commonSelected = current == COMMON;
             commonButton.setSelected(commonSelected);
-            boolean changed = false;
+            boolean changed = false, activityChanged = false;
             for (int i = 0; i < tabs.length; i++) {
                 LinearLayout tab = tabs[i];
                 boolean selected = current == i;
@@ -821,6 +841,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (dot.getBackground() != null && tab.isSelected() == selected && activeStates[i] == active) continue;
                 changed = true;
                 boolean animate = dot.getBackground() != null && activeStates[i] != active;
+                activityChanged |= activeStates[i] != active;
                 activeStates[i] = active;
                 tab.setSelected(selected);
                 if (animate) {
@@ -846,28 +867,34 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (dot.getBackground() == null) dot.setBackground(new GradientDrawable());
                 ((GradientDrawable) dot.getBackground()).setCornerRadius(dp(3));
             }
-            if (changed) applyTabColorFrame();
+            if (activityChanged && isAttachedToWindow()) animateTabColors(false);
+            else if (changed) {
+                for (int i = 0; i < effectFill.length; i++) effectFill[i] = activeStates[i] ? 1f : 0f;
+                applyTabColorFrame();
+            }
         }
-
-        private int accentTransparent(int color) { return color & 0x00ffffff; }
 
         private void applyTabColorFrame() {
             commonButton.invalidate();
-            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+            int surface = tabSurfaceColor();
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-            int normal = accentTransparent(getThemedColor(Theme.key_featuredStickers_addButton));
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
             int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
+            int neutralSelected = androidx.core.graphics.ColorUtils.blendARGB(surface, normalText, .15f);
             for (int i = 0; i < tabs.length; i++) {
-                float fill = tabFill[i];
-                tabBackgrounds[i].setColor(androidx.core.graphics.ColorUtils.blendARGB(normal, accent, fill));
+                float fill = tabFill[i], enabled = effectFill[i];
+                int selectedSurface = androidx.core.graphics.ColorUtils.blendARGB(neutralSelected, accent, enabled);
+                tabBackgrounds[i].setColor(androidx.core.graphics.ColorUtils.blendARGB(
+                        selectedSurface & 0x00ffffff, selectedSurface, fill));
+                int idleInk = androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, enabled);
+                int selectedInk = androidx.core.graphics.ColorUtils.blendARGB(normalText, activeText, enabled);
                 ((TextView) tabs[i].getChildAt(1)).setTextColor(
-                        androidx.core.graphics.ColorUtils.blendARGB(normalText, activeText, fill));
+                        androidx.core.graphics.ColorUtils.blendARGB(idleInk, selectedInk, fill));
                 tabs[i].getChildAt(0).invalidate();
                 View dot = tabs[i].getChildAt(2);
                 if (dot.getBackground() instanceof GradientDrawable) {
                     ((GradientDrawable) dot.getBackground()).setColor(
-                            androidx.core.graphics.ColorUtils.blendARGB(accent, activeText, fill));
+                            androidx.core.graphics.ColorUtils.blendARGB(accent, activeText, fill * enabled));
                 }
             }
             if (tabs[0].getParent() instanceof View) ((View) tabs[0].getParent()).invalidate();
@@ -886,6 +913,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 tabColorAnimator = null;
             }
             float[] from = tabFill.clone();
+            float[] effectFrom = effectFill.clone();
+            float[] effectTo = new float[effectFill.length];
+            for (int i = 0; i < effectTo.length; i++) effectTo[i] = activeStates[i] ? 1f : 0f;
             final float commonFrom = commonFill;
             float[] to = new float[tabFill.length];
             int target = pendingEffect >= 0 ? pendingEffect : current;
@@ -894,6 +924,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (previewTab >= 0 && previewTab < COMMON) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
             if (immediate) {
                 System.arraycopy(to, 0, tabFill, 0, tabFill.length);
+                System.arraycopy(effectTo, 0, effectFill, 0, effectFill.length);
                 commonFill = commonTo;
                 applyTabColorFrame();
                 return;
@@ -903,7 +934,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             tabColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             tabColorAnimator.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
-                for (int i = 0; i < tabFill.length; i++) tabFill[i] = from[i] + (to[i] - from[i]) * t;
+                for (int i = 0; i < tabFill.length; i++) {
+                    tabFill[i] = from[i] + (to[i] - from[i]) * t;
+                    effectFill[i] = effectFrom[i] + (effectTo[i] - effectFrom[i]) * t;
+                }
                 commonFill = commonFrom + (commonTo - commonFrom) * t;
                 applyTabColorFrame();
             });
