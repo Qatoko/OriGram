@@ -1407,55 +1407,33 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     /** Dedicated reorder control; reactions use a directional arrow instead. */
-    private final class ReorderIcon extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean reaction, moveUp;
-
+    private final class ReorderIcon extends ImageView {
         ReorderIcon(Context context) {
             super(context);
             setFocusable(true);
+            setScaleType(ScaleType.CENTER);
+            setColorFilter(color(Theme.key_dialogTextGray2));
         }
 
         void bind(boolean reaction, boolean moveUp) {
-            this.reaction = reaction;
-            this.moveUp = moveUp;
+            setImageResource(reaction ? (moveUp ? R.drawable.origram_menu_arrow_up : R.drawable.origram_menu_arrow_down)
+                    : R.drawable.origram_menu_reorder);
             setContentDescription(reaction
                     ? (moveUp ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom"))
                     : tr("Изменить порядок", "Reorder"));
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float x = getWidth() / 2f, y = getHeight() / 2f;
-            paint.setColor(color(Theme.key_dialogTextGray2));
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1.7f));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            if (reaction) {
-                float direction = moveUp ? -1f : 1f;
-                canvas.drawLine(x, y - dp(7), x, y + dp(7), paint);
-                canvas.drawLine(x, y + direction * dp(7), x - dp(5), y + direction * dp(2), paint);
-                canvas.drawLine(x, y + direction * dp(7), x + dp(5), y + direction * dp(2), paint);
-            } else {
-                for (int i = -1; i <= 1; i++) {
-                    canvas.drawLine(x - dp(6), y + i * dp(4), x + dp(6), y + i * dp(4), paint);
-                }
-            }
         }
     }
 
     private final class Holder extends RecyclerView.ViewHolder {
         final CenteredMenuItem item;
         final ReorderIcon grip;
-        final TextView remove;
+        final ImageView remove;
         final InlineGesture leftGesture, doubleGesture, rightGesture;
         String boundAction;
         ValueAnimator controlsAnimator;
         int boundSection = -1;
         float controlsProgress = 1f;
-        Holder(CenteredRow row, CenteredMenuItem item, ReorderIcon grip, TextView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
+        Holder(CenteredRow row, CenteredMenuItem item, ReorderIcon grip, ImageView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
             super(row); this.item = item; this.grip = grip; this.remove = remove;
             this.leftGesture = leftGesture; this.doubleGesture = doubleGesture; this.rightGesture = rightGesture;
         }
@@ -1512,8 +1490,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             grip.setVisibility(View.GONE);
             // The reorder/position control sits at the outer left edge, before swipe markers.
             row.leftSide.addView(grip, 0, new LinearLayout.LayoutParams(0, dp(48)));
-            TextView remove = text("×", 26, color(Theme.key_text_RedRegular));
-            remove.setGravity(Gravity.CENTER);
+            ImageView remove = new ImageView(parent.getContext());
+            remove.setImageResource(R.drawable.origram_menu_close);
+            remove.setScaleType(ImageView.ScaleType.CENTER);
+            remove.setColorFilter(color(Theme.key_text_RedRegular));
             remove.setContentDescription(tr("Убрать из меню", "Hide action"));
             row.addRight(remove, 28);
             Holder holder = new Holder(row, item, grip, remove, row.leftGesture, row.doubleGesture, row.rightGesture);
