@@ -13,6 +13,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ScrollView;
+import android.graphics.drawable.GradientDrawable;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -25,7 +27,6 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
-import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 
@@ -41,6 +42,10 @@ public final class OriGramChatListEditor extends LinearLayout {
     private final LinearLayoutManager manager;
     private final RecyclerView.Adapter<RecyclerView.ViewHolder> adapter;
     private final LinearLayout controls;
+    private final LinearLayout panel;
+    private final FrameLayout previewArea;
+    private final ScrollView controlsScroll;
+    private final Runnable close;
     private final TabIcon[] icons = new TabIcon[4];
     private final TextView title;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
@@ -58,26 +63,22 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     private static int dp(float v) { return AndroidUtilities.dp(v); }
     private int color(int key) { return Theme.getColor(key, provider); }
-    private String tr(String ru, String en) { return russian ? ru : en; }
+    private String tr(String ru, String en) { return tr(russian, ru, en); }
+    private static String tr(boolean russian, String ru, String en) { return russian ? ru : en; }
 
-    public static BottomSheet create(Context context, int account, Theme.ResourcesProvider provider) {
-        BottomSheet sheet = new BottomSheet(context, false, provider);
-        sheet.setCustomView(new OriGramChatListEditor(context, account, provider));
-        sheet.fixNavigationBarKey(Theme.key_dialogBackground);
-        sheet.setOriGramDragHandle(true);
-        sheet.setOriGramCompactHandlePadding(true);
-        sheet.setApplyTopPadding(false);
-        return sheet;
-    }
-
-    private OriGramChatListEditor(Context context, int account, Theme.ResourcesProvider provider) {
+    public OriGramChatListEditor(Context context, int account, Theme.ResourcesProvider provider, Runnable close) {
         super(context);
+        this.close = close;
         this.provider = provider;
         this.account = account;
         titles = new String[]{tr("Компоновка", "Layout"), tr("Аватарки", "Avatars"),
                 tr("Отображение", "Display"), tr("Жесты", "Gestures")};
         setOrientation(VERTICAL);
-        setBackgroundColor(color(Theme.key_dialogBackground));
+        setBackgroundColor(color(Theme.key_windowBackgroundGray));
+        setClickable(true);
+        previewArea = new FrameLayout(context);
+        previewArea.setOnClickListener(v -> close.run());
+        addView(previewArea, new LayoutParams(-1, 0, 1f));
 
         preview = new RecyclerView(context) {
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -108,14 +109,17 @@ public final class OriGramChatListEditor extends LinearLayout {
             }
             @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
                 DialogCell cell = (DialogCell) holder.itemView;
-                DialogCell.CustomDialog dialog = sample(position % CYCLE_COUNT);
+                DialogCell.CustomDialog dialog = sample(position % CYCLE_COUNT, russian);
                 cell.setDialog(dialog);
                 cell.setContentDescription(dialog.name + ", " + dialog.message);
                 cell.requestLayout();
             }
         };
         preview.setAdapter(adapter);
-        addView(preview, new LayoutParams(-1, previewHeight()));
+        preview.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
+        preview.setClipToOutline(true);
+        previewArea.addView(preview, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 8, 12, 8));
+        preview.getLayoutParams().height = previewHeight();
         manager.scrollToPositionWithOffset(CENTER, 0);
         preview.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(RecyclerView recycler, int state) {
@@ -127,6 +131,46 @@ public final class OriGramChatListEditor extends LinearLayout {
             }
         });
 
+        panel = new LinearLayout(context);
+        panel.setOrientation(VERTICAL);
+        panel.setClickable(true);
+        GradientDrawable surface = new GradientDrawable();
+        float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+        surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+        surface.setColor(color(Theme.key_dialogBackground));
+        panel.setBackground(surface);
+        addView(panel, new LayoutParams(-1, -2));
+        View handle = new View(context) {
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                OriGramSheetMotion.drawHandle(canvas, paint, getWidth() / 2f, dp(5),
+                        color(Theme.key_dialogTextGray2), 96);
+            }
+        };
+        handle.setContentDescription(LocaleController.getString(R.string.Close));
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float downY;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY = event.getRawY();
+                        panel.animate().cancel();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        panel.setTranslationY(Math.max(0, event.getRawY() - downY));
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (panel.getTranslationY() > dp(54)) close.run();
+                        else panel.animate().translationY(0).setDuration(220).start();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        panel.animate().translationY(0).setDuration(220).start();
+                        return true;
+                }
+                return true;
+            }
+        });
+        panel.addView(handle, new LayoutParams(-1, dp(24)));
         FrameLayout header = new FrameLayout(context);
         title = new TextView(context);
         title.setGravity(Gravity.CENTER);
@@ -141,7 +185,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         reset.setContentDescription(LocaleController.getString(R.string.Reset));
         reset.setOnClickListener(v -> resetSelected());
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-        addView(header, new LayoutParams(-1, dp(48)));
+        panel.addView(header, new LayoutParams(-1, dp(48)));
 
         LinearLayout tabs = new LinearLayout(context) {
             final Paint dividers = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -163,71 +207,168 @@ public final class OriGramChatListEditor extends LinearLayout {
         }
         LayoutParams tabParams = new LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
         tabParams.setMargins(dp(12), 0, dp(12), dp(6));
-        addView(tabs, tabParams);
+        panel.addView(tabs, tabParams);
 
         controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
         controls.setPadding(dp(12), 0, dp(12), dp(12));
-        addView(controls, new LayoutParams(-1, -2));
+        controlsScroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        controlsScroll.setVerticalScrollBarEnabled(false);
+        controlsScroll.setFillViewport(false);
+        controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
+        panel.addView(controlsScroll, new LayoutParams(-1, -2));
         select(0);
+    }
+
+    private static GradientDrawable rounded(int color, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(radius));
+        return background;
+    }
+
+    /** Same four native sample rows, but no gestures or nested scrolling in Personalization. */
+    public static final class PassivePreview extends LinearLayout {
+        private final DialogCell[] cells = new DialogCell[4];
+        private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
+        private final Theme.ResourcesProvider provider;
+        public PassivePreview(Context context, int account, Theme.ResourcesProvider provider) {
+            super(context);
+            this.provider = provider;
+            setOrientation(VERTICAL);
+            setContentDescription(LocaleController.getString(R.string.ChatList));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            for (int i = 0; i < cells.length; i++) {
+                DialogCell cell = new DialogCell(null, context, false, false, account, provider);
+                cell.useSeparator = true;
+                cell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                cells[i] = cell;
+                addView(cell, new LayoutParams(-1, -2));
+            }
+            refresh();
+        }
+        public void refresh() {
+            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+            for (int i = 0; i < cells.length; i++) {
+                cells[i].setDialog(sample(i, russian));
+                cells[i].requestLayout();
+                cells[i].invalidate();
+            }
+            requestLayout();
+        }
+        @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
+    }
+
+    public void updateInsets(int top, int bottom) {
+        setPadding(0, Math.max(0, top), 0, 0);
+        panel.setPadding(0, 0, 0, Math.max(dp(8), bottom));
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int height = Math.max(0, MeasureSpec.getSize(heightSpec) - getPaddingTop());
+        int panelChrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6) + panel.getPaddingBottom();
+        int reserve = Math.min(previewHeight() + dp(16), Math.max(0, height - panelChrome - dp(44)));
+        int maxBody = Math.max(0, height - panelChrome - reserve);
+        controls.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        controlsScroll.getLayoutParams().height = Math.min(maxBody, controls.getMeasuredHeight());
+        preview.getLayoutParams().height = Math.min(previewHeight(), reserve);
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    public void animateOpen(int sourceY) {
+        panel.setAlpha(0f);
+        preview.setAlpha(0f);
+        addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View view, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (getHeight() == 0) return;
+                removeOnLayoutChangeListener(this);
+                panel.setTranslationY(panel.getHeight());
+                panel.animate().translationY(0).alpha(1).setDuration(300)
+                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                if (sourceY >= 0) {
+                    int[] here = new int[2];
+                    int[] root = new int[2];
+                    preview.getLocationOnScreen(here);
+                    getLocationOnScreen(root);
+                    preview.setTranslationY(sourceY - here[1] + root[1]);
+                }
+                preview.animate().translationY(0).alpha(1).setDuration(300)
+                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            }
+        });
+    }
+
+    public void animateClose(int targetY, Runnable finish) {
+        panel.animate().cancel();
+        preview.animate().cancel();
+        panel.animate().translationY(panel.getHeight()).alpha(0).setDuration(240)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        int[] here = new int[2];
+        int[] root = new int[2];
+        preview.getLocationOnScreen(here);
+        getLocationOnScreen(root);
+        float destination = targetY < 0 ? preview.getTranslationY() : preview.getTranslationY() + targetY - here[1] + root[1];
+        preview.animate().translationY(destination).alpha(targetY < 0 ? 0f : 1f).setDuration(240)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(finish).start();
     }
 
     private int previewHeight() {
         return 4 * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1);
     }
 
-    private DialogCell.CustomDialog sample(int index) {
+    private static DialogCell.CustomDialog sample(int index, boolean russian) {
         DialogCell.CustomDialog d = new DialogCell.CustomDialog();
         d.id = 100 + index;
         d.date = (int) (System.currentTimeMillis() / 1000) - index * 137;
         d.previewAvatarRes = R.drawable.origram_weather_preview_cat;
         switch (index) {
             case 0:
-                d.name = tr("Мастерская", "Workshop");
-                d.message = tr("Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
+                d.name = tr(russian, "Мастерская", "Workshop");
+                d.message = tr(russian, "Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
                 d.pinned = true; d.unread_count = 3; break;
             case 1:
                 d.name = "Джипти";
-                d.message = tr("Ты уже шестой раз сказал «последняя правка»", "You've said ‘one last change’ six times already");
+                d.message = tr(russian, "Ты уже шестой раз сказал «последняя правка»", "You've said ‘one last change’ six times already");
                 d.sent = DialogCell.SENT_STATE_READ; break;
             case 2:
-                d.name = tr("Палата № 404", "Room 404");
-                d.message = tr("Кот: Я случайно удалил интернет", "Cat: I accidentally deleted the internet");
+                d.name = tr(russian, "Палата № 404", "Room 404");
+                d.message = tr(russian, "Кот: Я случайно удалил интернет", "Cat: I accidentally deleted the internet");
                 d.muted = true; d.unread_count = 128; break;
             case 3:
-                d.name = tr("Очень длинное название творческого объединения", "A very long name for a creative collective");
-                d.message = tr("Иногда одна маленькая идея превращается в огромный проект, и в итоге снова никто не спит", "Sometimes one small idea turns into a huge project and nobody gets any sleep");
+                d.name = tr(russian, "Очень длинное название творческого объединения", "A very long name for a creative collective");
+                d.message = tr(russian, "Иногда одна маленькая идея превращается в огромный проект, и в итоге снова никто не спит", "Sometimes one small idea turns into a huge project and nobody gets any sleep");
                 d.unread_count = 9999; break;
             case 4:
-                d.name = tr("Бумажные истории", "Paper stories");
-                d.message = tr("Фотография", "Photo");
+                d.name = tr(russian, "Бумажные истории", "Paper stories");
+                d.message = tr(russian, "Фотография", "Photo");
                 d.verified = true; d.isMedia = true; break;
             case 5:
-                d.name = tr("Аноним", "Anonymous");
-                d.message = tr("Пароль от холодильника — секрет", "The fridge password is confidential");
+                d.name = tr(russian, "Аноним", "Anonymous");
+                d.message = tr(russian, "Пароль от холодильника — секрет", "The fridge password is confidential");
                 d.type = 2; break;
             case 6:
-                d.name = tr("Ночные мысли", "Night thoughts");
-                d.message = tr("А что, если начать всё с чистого листа?", "What if we start with a clean sheet?");
+                d.name = tr(russian, "Ночные мысли", "Night thoughts");
+                d.message = tr(russian, "А что, если начать всё с чистого листа?", "What if we start with a clean sheet?");
                 d.previewDraft = true; break;
             case 7:
-                d.name = tr("Звук из ниоткуда", "Sound from nowhere");
-                d.message = tr("Голосовое сообщение", "Voice message");
+                d.name = tr(russian, "Звук из ниоткуда", "Sound from nowhere");
+                d.message = tr(russian, "Голосовое сообщение", "Voice message");
                 d.isMedia = true; d.sent = DialogCell.SENT_STATE_SENT; break;
             case 8:
-                d.name = tr("Оригами", "Origami");
-                d.message = tr("Не разворачивай меня, я только сложился", "Don't unfold me, I've only just folded");
+                d.name = tr(russian, "Оригами", "Origami");
+                d.message = tr(russian, "Не разворачивай меня, я только сложился", "Don't unfold me, I've only just folded");
                 d.sent = DialogCell.SENT_STATE_PROGRESS; break;
             case 9:
-                d.name = tr("Связь с космосом", "Space communications");
-                d.message = tr("Алло, Земля?", "Hello, Earth?");
+                d.name = tr(russian, "Связь с космосом", "Space communications");
+                d.message = tr(russian, "Алло, Земля?", "Hello, Earth?");
                 d.previewError = true; break;
             case 10:
-                d.name = tr("Чат без звука", "Silent chat");
-                d.message = tr("Здесь подозрительно тихо", "It's suspiciously quiet in here");
+                d.name = tr(russian, "Чат без звука", "Silent chat");
+                d.message = tr(russian, "Здесь подозрительно тихо", "It's suspiciously quiet in here");
                 d.muted = true; d.pinned = true; d.date -= 86400 * 2; break;
             default:
-                d.name = tr("Кот", "Cat");
+                d.name = tr(russian, "Кот", "Cat");
                 d.message = "Мяу 🐾";
                 d.type = 1; d.date -= 86400 * 8; break;
         }
@@ -313,6 +454,8 @@ public final class OriGramChatListEditor extends LinearLayout {
         } else {
             addControl(new SwipeGestureSettingsView(getContext(), account));
         }
+        controlsScroll.scrollTo(0, 0);
+        requestLayout();
         OriGramPreviewEditor.enter(controls);
     }
 
