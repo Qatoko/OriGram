@@ -178,7 +178,7 @@ public final class OriGramWeatherAudio {
         for (Clip c : active) gain(c, c.power);
         updateShortVoices(SystemClock.uptimeMillis());
     }
-    public static boolean isMuted() { return prefs().getBoolean("muted", false); }
+    public static boolean isMuted() { return prefs().getBoolean("muted", true); }
     public static void setMuted(boolean muted) {
         if (isMuted() == muted) return;
         prefs().edit().putBoolean("muted", muted).apply();
