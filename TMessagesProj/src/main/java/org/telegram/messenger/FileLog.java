@@ -359,7 +359,7 @@ public class FileLog {
     }
 
     public static void ensureInitied() {
-        getInstance().init();
+        if (BuildVars.LOGS_ENABLED) getInstance().init();
     }
 
     public static String getNetworkLogPath() {
@@ -500,7 +500,7 @@ public class FileLog {
         if (!force && System.currentTimeMillis() - dumpedHeap < 30_000) return;
         dumpedHeap = System.currentTimeMillis();
         try {
-            Debug.dumpHprofData(new File(AndroidUtilities.getLogsDir(), getInstance().dateFormat.format(System.currentTimeMillis()) + "_heap.hprof").getAbsolutePath());
+            Debug.dumpHprofData(new File(AndroidUtilities.getLogsDir(), FastDateFormat.getInstance("dd_MM_yyyy_HH_mm_ss.SSS", Locale.US).format(System.currentTimeMillis()) + "_heap.hprof").getAbsolutePath());
         } catch (Exception e2) {
             FileLog.e(e2);
         }
@@ -617,7 +617,8 @@ public class FileLog {
     }
 
     public static void cleanupLogs() {
-        ensureInitied();
+        // Clearing old diagnostics must not initialize a new logging session.
+        final FileLog logger = Instance;
         File dir = AndroidUtilities.getLogsDir();
         if (dir == null) {
             return;
@@ -626,13 +627,13 @@ public class FileLog {
         if (files != null) {
             for (int a = 0; a < files.length; a++) {
                 File file = files[a];
-                if (getInstance().currentFile != null && file.getAbsolutePath().equals(getInstance().currentFile.getAbsolutePath())) {
+                if (logger != null && logger.currentFile != null && file.getAbsolutePath().equals(logger.currentFile.getAbsolutePath())) {
                     continue;
                 }
-                if (getInstance().networkFile != null && file.getAbsolutePath().equals(getInstance().networkFile.getAbsolutePath())) {
+                if (logger != null && logger.networkFile != null && file.getAbsolutePath().equals(logger.networkFile.getAbsolutePath())) {
                     continue;
                 }
-                if (getInstance().tonlibFile != null && file.getAbsolutePath().equals(getInstance().tonlibFile.getAbsolutePath())) {
+                if (logger != null && logger.tonlibFile != null && file.getAbsolutePath().equals(logger.tonlibFile.getAbsolutePath())) {
                     continue;
                 }
                 file.delete();

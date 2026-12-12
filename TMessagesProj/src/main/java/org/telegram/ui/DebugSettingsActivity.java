@@ -175,9 +175,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("App"));
-        if (!BuildVars.DEBUG_VERSION) {
-            items.add(UItem.asCheck(ID_LOGS, getString(R.string.DebugMenuEnableLogs)).setChecked(BuildVars.LOGS_ENABLED));
-        }
+        items.add(UItem.asCheck(ID_LOGS, getString(R.string.DebugMenuEnableLogs)).setChecked(BuildVars.LOGS_ENABLED));
         if (BuildVars.DEBUG_PRIVATE_VERSION || ApplicationLoader.isStandaloneBuild() || ApplicationLoader.isBetaBuild()) {
             items.add(UItem.asButton(ID_CHECK_APP_UPDATE, getString(R.string.DebugMenuCheckAppUpdate)));
         }
@@ -288,6 +286,11 @@ public class DebugSettingsActivity extends UniversalFragment {
                         FileLog.e(e);
                     }
                 }
+                // Native MTProto log paths are chosen during connection initialization.
+                boolean russian = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+                Toast.makeText(getParentActivity(), russian
+                        ? "Перезапустите приложение для полного применения настройки"
+                        : "Restart the app to fully apply the logging setting", Toast.LENGTH_LONG).show();
                 break;
             }
             case ID_INAPP_CAMERA:

@@ -262,9 +262,6 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             long audioSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_AUDIO), 0);
             long storiesSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_STORIES), 0);
             long logsSize = getDirectorySize(AndroidUtilities.getLogsDir(), 1);
-            if (!BuildVars.DEBUG_VERSION && logsSize < 1024 * 1024 * 256) {
-                logsSize = 0;
-            }
             final long totalSize = lastTotalSizeCalculated = cacheSize + cacheTempSize + videoSize + audioSize + photoSize + documentsSize + musicSize + stickersCacheSize + storiesSize + logsSize;
             lastTotalSizeCalculatedTime = System.currentTimeMillis();
             if (!canceled) {
@@ -348,9 +345,6 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 return;
             }
             logsSize = getDirectorySize(AndroidUtilities.getLogsDir(), 1);
-            if (!BuildVars.DEBUG_VERSION && logsSize < 1024 * 1024 * 256) {
-                logsSize = 0;
-            }
             if (canceled) {
                 return;
             }
