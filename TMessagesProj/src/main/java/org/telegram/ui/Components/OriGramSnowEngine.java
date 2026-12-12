@@ -246,7 +246,7 @@ public final class OriGramSnowEngine {
                 || !host.isAttachedToWindow()) return;
         watch(host);
         if (!allowsCapOwner(host) || cameraActive() || alpha <= .01f) return;
-        final boolean round = cornerRadius >= Math.min(width, height) * .43f;
+        final boolean round = isRoundDecorTarget(width, height, cornerRadius);
         final boolean inside = avatarInsideCapsule(host);
         final int decoration = getAvatarDecoration();
         final boolean wreathAfter = !inside && (decoration == 2 ? decorOverHat : decoration == 1 && capsEnabled() && decorOverSnow);
@@ -806,6 +806,20 @@ public final class OriGramSnowEngine {
         paintPine(canvas, pineStrip, alpha, Math.min(1.2f, scale), frozen);
     }
 
+    /** Both festive effects use exactly the same geometry test for circular controls. */
+    public static boolean isRoundDecorTarget(float width, float height, float radius) {
+        float size = Math.min(width, height);
+        return size >= dp(20) && Math.abs(width - height) <= size * .12f && radius >= size * .43f;
+    }
+
+    public static void drawRoundDecor(Canvas canvas, View host, float left, float top,
+                                      float right, float bottom, float radius, float alpha) {
+        float w = right - left, h = bottom - top;
+        if (!isRoundDecorTarget(w, h, radius)) return;
+        float size = Math.min(w, h);
+        drawPineWreath(canvas, host, left + (w - size) / 2f, top + (h - size) / 2f, size, alpha, false);
+    }
+
     /** Thin evergreen ring: keep the needles at the rim, not across the portrait. */
     private static void drawPineWreath(Canvas canvas, View host, float left, float top,
                                        float size, float alpha, boolean frozen) {
@@ -817,15 +831,17 @@ public final class OriGramSnowEngine {
         if (opacity <= .002f) return;
         final float cx = left + size / 2f, cy = top + size / 2f;
         final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
-        final float radius = Math.max(dp(7), size / 2f - dp(.65f));
+        // Reserve room for the needles and the light halo inside small clipped hosts.
+        final float rimInset = Math.min(dp(3f) * scale, size * .12f);
+        final float radius = Math.max(dp(4), size / 2f - rimInset);
         if (pineWreathsEnabled()) {
         final int cacheKey = Math.round(size);
         PineShape shape = wreathCache.get(cacheKey);
         if (shape == null) {
             shape = new PineShape();
             float cachedSize = cacheKey;
-            float cr = Math.max(dp(7), cachedSize / 2f - dp(.65f));
             float cs = Math.min(1.25f, Math.max(.60f, cachedSize / dp(42)));
+            float cr = Math.max(dp(4), cachedSize / 2f - Math.min(dp(3f) * cs, cachedSize * .12f));
             int count = Math.max(12, Math.min(180, Math.round((float) (2 * Math.PI * cr / dp(4.4f)) * pineDensity / 100f)));
             for (int i = 0; i < count; i++) {
                 float angle = (float) (i * 2 * Math.PI / count);
@@ -850,7 +866,7 @@ public final class OriGramSnowEngine {
                 garlandPaint.setAlpha(Math.round(180 * opacity));
                 canvas.drawCircle(cx, cy, radius, garlandPaint);
             }
-            int count = Math.max(4, Math.min(18, Math.round((float) (2 * Math.PI * radius / dp(15)))));
+            int count = Math.max(5, Math.min(36, Math.round((float) (2 * Math.PI * radius / dp(11)))));
             int accent = garlandPalette == 1
                     ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
             long now = SystemClock.uptimeMillis();
@@ -866,7 +882,10 @@ public final class OriGramSnowEngine {
                 canvas.drawCircle(x, y, dp(2.8f) * Math.min(1f, scale), garlandPaint);
                 garlandPaint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color, 0xffffffff, .30f));
                 garlandPaint.setAlpha(Math.round((125 + 130 * pulse) * opacity));
-                canvas.drawCircle(x, y, dp(1.05f) * Math.min(1f, scale), garlandPaint);
+                canvas.drawCircle(x, y, dp(1.45f) * Math.min(1.15f, scale), garlandPaint);
+                garlandPaint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color, 0xffffffff, .72f));
+                garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
+                canvas.drawCircle(x - dp(.3f) * scale, y - dp(.3f) * scale, dp(.55f) * scale, garlandPaint);
             }
             if (!frozen) scheduleGarlandFrame(host, now);
         }
@@ -902,8 +921,15 @@ public final class OriGramSnowEngine {
     public static void drawCapsuleDecor(Canvas canvas, View host, float left, float top, float right,
                                        float bottom, float radius, float alpha, boolean compact,
                                        GarlandContour contour, Path outline, boolean frozen) {
+        final float r = Math.max(0f, Math.min(radius, Math.min(right - left, bottom - top) / 2f));
+        final GarlandContour suppliedContour = contour;
+        GarlandContour upperEdge = r > 0f ? x -> {
+            float dx = Math.max(0f, Math.max(left + r - x, x - (right - r)));
+            float cornerDrop = r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
+            return (suppliedContour == null ? 0f : suppliedContour.heightAt(x)) - cornerDrop;
+        } : contour;
         drawGarland(canvas, host, left, top, right, alpha, 0f, compact, frozen, frozen,
-                contour, bottom, radius, outline);
+                upperEdge, bottom, radius, outline);
     }
 
     private static final Path decorPerimeter = new Path();
@@ -971,7 +997,7 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, Long> garlandInvalidations = new java.util.WeakHashMap<>();
 
     private static float garlandEdge(float x, float top, GarlandContour contour) {
-        return top - (contour == null ? 0f : Math.max(0f, contour.heightAt(x)));
+        return top - (contour == null ? 0f : contour.heightAt(x));
     }
 
     private static void drawGarland(Canvas canvas, View host, float left, float top, float right,
@@ -2254,18 +2280,17 @@ public final class OriGramSnowEngine {
         registerFallOccluder(child, child, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, radius, null);
         float w = child.getWidth() - 2f * inset, h = child.getHeight() - 2f * inset;
-        boolean round = !decorate && Math.abs(w - h) <= Math.min(w, h) * .12f
-                && radius >= Math.min(w, h) * .43f;
+        boolean round = !decorate && isRoundDecorTarget(w, h, radius);
         if (!capsEnabled() && !(decorate && (garlandCapsulesEnabled() || pineCapsulesEnabled()))
                 && !(round && (pineWreathsEnabled() || garlandCirclesEnabled()))) return;
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
-        if (round && decorationsBelowSnow()) drawPineWreath(canvas, parent, inset, inset, Math.min(w, h), child.getAlpha(), false);
+        if (round && decorationsBelowSnow()) drawRoundDecor(canvas, parent, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha());
         if (decorate && decorationsBelowSnow()) drawCapsuleDecor(canvas, parent, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, child.getAlpha(), slot == 0, null, null, false);
         if (capsEnabled()) drawOwnedCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha(), child, parent);
-        if (round && !decorationsBelowSnow()) drawPineWreath(canvas, parent, inset, inset, Math.min(w, h), child.getAlpha(), false);
+        if (round && !decorationsBelowSnow()) drawRoundDecor(canvas, parent, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha());
         if (decorate && !decorationsBelowSnow()) drawCapsuleDecor(canvas, parent, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, child.getAlpha(), slot == 0, null, null, false);
         canvas.restoreToCount(save);
