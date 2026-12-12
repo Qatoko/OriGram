@@ -469,13 +469,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    parentAlert.computeSheetMetrics();
-                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
-                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
-                    returnStopsAtFullscreen = parentAlert.isOriGramChatAttachment()
-                            && !searching && !parentAlert.hasManualLocationHeight()
-                            && m.sheetTop <= m.insetTop + dp(1)
-                            && (first == null || first.itemView.getTop() < nonClipSize - 1);
+                    returnStopsAtFullscreen = shouldStopBodyReturnAtFullscreen();
                 }
                 // the map is under the list: above the cards the touches are its own, but for a strip along the top of
                 // the sheet that pulls it, see MAP_GRAB_HEIGHT
@@ -489,6 +483,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                         return false;
                     }
                 }
+                if (parentAlert.isOriGramChatAttachment()
+                        && parentAlert.onOriGramSharedListGesture(ChatAttachAlertLocationLayout.this,
+                        this, ev, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(ev);
             }
         };
@@ -506,6 +503,13 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, 0, listView) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                if (dy < 0 && returnStopsAtFullscreen && !searching && !parentAlert.hasManualLocationHeight()) {
+                    final View edgeRow = findViewByPosition(0);
+                    if (edgeRow != null) {
+                        dy = Math.max(dy, -Math.max(0, nonClipSize - edgeRow.getTop()));
+                        if (dy == 0) return 0;
+                    }
+                }
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
                 if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching
                         && !parentAlert.hasManualLocationHeight()) {
@@ -1147,6 +1151,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
         return false;
+    }
+
+    boolean shouldStopBodyReturnAtFullscreen() {
+        if (!parentAlert.isOriGramChatAttachment() || searching || parentAlert.isLocationHeightLocked()
+                || listView == null || parentAlert.hasManualLocationHeight()) return false;
+        final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+        final RecyclerView.ViewHolder first = listView.findViewHolderForAdapterPosition(0);
+        return m.sheetTop <= m.insetTop + dp(1)
+                && (first == null || first.itemView.getTop() < nonClipSize - 1);
     }
 
     boolean isSheetResizeList(View target) {
