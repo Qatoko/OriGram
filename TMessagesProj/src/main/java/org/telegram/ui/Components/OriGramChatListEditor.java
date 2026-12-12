@@ -304,12 +304,8 @@ public final class OriGramChatListEditor extends LinearLayout {
             slider.setState(0, 28, DialogCell.getOriGramAvatarRadius());
             addControl(slider);
         } else if (selected == 2) {
-            OriGramToggleButton seconds = new OriGramToggleButton(getContext(), provider,
-                    LocaleController.getString(R.string.OriGramShowSeconds));
-            seconds.setChecked(SharedConfig.oriGramShowSeconds);
-            seconds.setOnClickListener(v -> {
-                SharedConfig.toggleOriGramShowSeconds();
-                seconds.setChecked(SharedConfig.oriGramShowSeconds);
+            OriGramSecondsControl seconds = new OriGramSecondsControl(getContext(), provider,
+                    SharedConfig.SECONDS_CHAT_LIST, () -> {
                 refreshPreview();
                 queueRefreshReal();
             });
@@ -323,7 +319,7 @@ public final class OriGramChatListEditor extends LinearLayout {
     private void resetSelected() {
         if (selected == 0) SharedConfig.setUseThreeLinesLayout(false);
         else if (selected == 1) DialogCell.setOriGramAvatarRadius(28);
-        else if (selected == 2 && SharedConfig.oriGramShowSeconds) SharedConfig.toggleOriGramShowSeconds();
+        else if (selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
         else if (selected == 3) SharedConfig.updateChatListSwipeSetting(-1);
         refreshPreview();
         queueRefreshReal();
