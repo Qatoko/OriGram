@@ -3094,7 +3094,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 org.telegram.ui.Components.OriGramSnowEngine.registerFallOccluder(group, group,
                         0, 0, group.getWidth(), group.getHeight(), dp(19), dp(19), null);
                 if (!org.telegram.ui.Components.OriGramSnowEngine.capsEnabled()
-                        && !org.telegram.ui.Components.OriGramSnowEngine.garlandEnabled()
+                        && !org.telegram.ui.Components.OriGramSnowEngine.garlandCapsulesEnabled()
                         && !org.telegram.ui.Components.OriGramSnowEngine.pineCapsulesEnabled()) continue;
                 snowBounds.set(0, 0, group.getWidth(), group.getHeight());
                 offsetDescendantRectToMyCoords(group, snowBounds);

@@ -21,7 +21,7 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, false, true, false, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
-    private static int garlandPalette;
+    private static int garlandPalette, garlandPlacement;
     private static boolean pineEnabled;
     private static int pinePlacement, pineDensity = 100;
     private static boolean decorOverSnow, decorOverHat, garlandAround, pineAround;
@@ -557,6 +557,7 @@ public final class OriGramSnowEngine {
         shakeAction = Math.max(0, Math.min(2, p.getInt("snow_shake_action", options[6] ? 1 : 0)));
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
+        garlandPlacement = Math.max(0, Math.min(2, p.getInt("garland_placement", 0)));
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = Math.max(0, Math.min(2, p.getInt("pine_placement", 0)));
@@ -621,6 +622,17 @@ public final class OriGramSnowEngine {
     }
 
     public static boolean garlandEnabled() { load(); return garlandEnabled; }
+    public static boolean garlandCapsulesEnabled() { return garlandEnabled() && garlandPlacement != 2; }
+    public static boolean garlandCirclesEnabled() { return garlandEnabled() && garlandPlacement != 1; }
+    public static int getGarlandPlacement() { load(); return garlandPlacement; }
+    public static void setGarlandPlacement(int value) {
+        load();
+        value = Math.max(0, Math.min(2, value));
+        if (garlandPlacement == value) return;
+        garlandPlacement = value;
+        prefs().edit().putInt("garland_placement", value).apply();
+        invalidateWatchers();
+    }
 
     public static void setGarlandEnabled(boolean enabled) {
         load();
@@ -797,7 +809,7 @@ public final class OriGramSnowEngine {
     /** Thin evergreen ring: keep the needles at the rim, not across the portrait. */
     private static void drawPineWreath(Canvas canvas, View host, float left, float top,
                                        float size, float alpha, boolean frozen) {
-        if (!pineWreathsEnabled() || size < dp(20) || alpha <= .01f || host == null
+        if ((!pineWreathsEnabled() && !garlandCirclesEnabled()) || size < dp(20) || alpha <= .01f || host == null
                 || cameraActive() || ApplicationLoader.mainInterfacePaused
                 || (!frozen && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())) return;
         watch(host);
@@ -806,6 +818,7 @@ public final class OriGramSnowEngine {
         final float cx = left + size / 2f, cy = top + size / 2f;
         final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
         final float radius = Math.max(dp(7), size / 2f - dp(.65f));
+        if (pineWreathsEnabled()) {
         final int cacheKey = Math.round(size);
         PineShape shape = wreathCache.get(cacheKey);
         if (shape == null) {
@@ -827,7 +840,16 @@ public final class OriGramSnowEngine {
         canvas.translate(cx, cy);
         paintPine(canvas, shape, opacity, Math.min(1.15f, scale), frozen);
         canvas.restoreToCount(save);
-        if (garlandEnabled()) {
+        }
+        if (garlandCirclesEnabled()) {
+            // A standalone ring has a subtle wire; with needles it is hidden among the branches.
+            if (!pineWreathsEnabled()) {
+                garlandPaint.setStyle(Paint.Style.STROKE);
+                garlandPaint.setStrokeWidth(dp(.65f) * Math.min(1f, scale));
+                garlandPaint.setColor(0xff50634e);
+                garlandPaint.setAlpha(Math.round(180 * opacity));
+                canvas.drawCircle(cx, cy, radius, garlandPaint);
+            }
             int count = Math.max(4, Math.min(18, Math.round((float) (2 * Math.PI * radius / dp(15)))));
             int accent = garlandPalette == 1
                     ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
@@ -957,7 +979,7 @@ public final class OriGramSnowEngine {
                                     boolean frozen, GarlandContour contour, float bottom, float radius, Path outline) {
         if (host == null) return;
         watch(host);
-        if ((!garlandEnabled() && !pineCapsulesEnabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused
+        if ((!garlandCapsulesEnabled() && !pineCapsulesEnabled()) || cameraActive() || ApplicationLoader.mainInterfacePaused
                 || (!preview && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())
                 || right - left < dp(compact ? 65 : 48)) return;
         float start = left + dp(compact ? 20 : 12), end = right - dp(compact ? 20 : 12), width = end - start;
@@ -969,13 +991,13 @@ public final class OriGramSnowEngine {
         final long now = SystemClock.uptimeMillis();
         double seconds = frozen ? 2.4 : now / 1000.0;
         boolean wrapPine = pineCapsulesEnabled() && pineAround && bottom > top + dp(8);
-        boolean wrapLights = garlandEnabled() && garlandAround && bottom > top + dp(8);
+        boolean wrapLights = garlandCapsulesEnabled() && garlandAround && bottom > top + dp(8);
         float perimeter = wrapPine || wrapLights ? prepareDecorPerimeter(left, top, right, bottom, radius, outline) : 0f;
         if (pineCapsulesEnabled()) {
             if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen);
             else drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen);
         }
-        if (!garlandEnabled()) return;
+        if (!garlandCapsulesEnabled()) return;
         if (wrapLights) {
             drawPerimeterLights(canvas, perimeter, scale, opacity, seconds);
             if (!frozen) scheduleGarlandFrame(host, now);
@@ -2234,8 +2256,8 @@ public final class OriGramSnowEngine {
         float w = child.getWidth() - 2f * inset, h = child.getHeight() - 2f * inset;
         boolean round = !decorate && Math.abs(w - h) <= Math.min(w, h) * .12f
                 && radius >= Math.min(w, h) * .43f;
-        if (!capsEnabled() && !(decorate && (garlandEnabled() || pineCapsulesEnabled()))
-                && !(round && pineWreathsEnabled())) return;
+        if (!capsEnabled() && !(decorate && (garlandCapsulesEnabled() || pineCapsulesEnabled()))
+                && !(round && (pineWreathsEnabled() || garlandCirclesEnabled()))) return;
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
