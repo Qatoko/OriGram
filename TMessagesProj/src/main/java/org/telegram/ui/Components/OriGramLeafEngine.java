@@ -36,7 +36,7 @@ public final class OriGramLeafEngine {
         {0xff87ba65,0xffb7d77c,0xffe9a1b7,0xffe7c2d0,0xff9fc870},
         {0xff477d3c,0xff72a64a,0xff4b9959,0xff93ad45,0xff619044}
     };
-    private static long lastTick;
+    private static long lastTick, lastFrameSerial = Long.MIN_VALUE;
     private static float elapsed, tiltX, tiltY = 1f, impulseX, impulseY;
     private static final int LEFT=0, RIGHT=1, TOP=2, BOTTOM=3;
     private static float spawnCredit;
@@ -76,7 +76,7 @@ public final class OriGramLeafEngine {
         for(int i=0;i<count;i++)leaves[i].color=color(leaves[i].type);OriGramSnowEngine.invalidateWeatherHosts();}
     public static int getValue(int i){load();return values[i];}
     public static void setValue(int i,int v){load();values[i]=Math.max(0,Math.min(100,v));prefs().edit().putInt(VALUE_KEYS[i],values[i]).apply();OriGramSnowEngine.invalidateWeatherHosts();}
-    static void pause(){lastTick=0;impulseX=impulseY=0;tiltX=0;tiltY=1;OriGramWeatherAudio.leafMotion(0f);}
+    static void pause(){lastTick=0;lastFrameSerial=Long.MIN_VALUE;impulseX=impulseY=0;tiltX=0;tiltY=1;OriGramWeatherAudio.leafMotion(0f);}
     static void tilt(float x,float y){if(enabled()&&getOption(4)){tiltX=x;tiltY=y;}}
     static void shake(float force){
         if(!enabled())return;
@@ -352,17 +352,25 @@ public final class OriGramLeafEngine {
         }
         OriGramSnowEngine.weatherLocation(host, location);
         initShapes();
-        if(advanceSimulation)advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
+        long serial = OriGramSnowEngine.weatherFrameSerial();
+        if (advanceSimulation && (lastFrameSerial != serial || lastTick == 0)) {
+            lastFrameSerial = serial;
+            advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
+        }
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);
+        final float sizeScale = .55f + values[2]/100f;
+        final boolean flashing = OriGramStormEngine.flash() > .001f;
         for(int i=0;i<count;i++){
-            Leaf l=leaves[i];float scale=l.size*(.55f+values[2]/100f);
+            Leaf l=leaves[i];float scale=l.size*sizeScale;
             float flip=l.frozen?.85f:l.floating?.85f-.20f*l.immersion+.10f*l.immersion*(float)Math.sin(elapsed*1.2f+l.phase):l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
-            int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
             int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):235;
             float fade=Math.min(1f,Math.min(Math.max(0f,(4f-l.bottomAge)/1.8f),Math.max(0f,(22f-l.sinkAge)/3f)));
             alpha = Math.round(alpha * values[3] / 100f * l.opacityFactor * (1f-.47f*l.immersion) * fade);
-            float lit=OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(OriGramStormEngine.litColor(wetColor(l),lit*.8f));paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
+            if (alpha <= 0) continue;
+            int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
+            float lit=flashing ? OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion) : 0f;
+            int baseColor = wetColor(l);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(flashing ? OriGramStormEngine.litColor(baseColor,lit*.8f) : baseColor);paint.setAlpha(alpha);canvas.drawPath(l.type==4?petals[l.petal]:shapes[l.type],paint);
             if(l.type!=4){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);paint.setColor(0x664a3824);paint.setAlpha(Math.round(102f*alpha/235f));canvas.drawPath(veins[l.type],paint);}
             canvas.restoreToCount(leafSave);
         }

@@ -2354,14 +2354,16 @@ public final class OriGramSnowEngine {
         boolean flash = weatherHost != null && OriGramStormEngine.flash() > .001f;
         if (flash) weatherLocation(weatherHost, snowLightLocation);
         paint.setStyle(Paint.Style.FILL);
+        final boolean water = weatherHost != null && OriGramFloodEngine.hasLiquidWater();
+        final boolean tilt = getTiltEnabled();
+        final float gx = tilt ? tiltX : 0f, gy = tilt ? tiltY : 1f;
+        final float fallScale = (fallSpeed / 100f) * dt * (particleType == 2 ? .48f : 1f);
+        final float driftAmplitude = dp(9);
         for (int i = 0; i < count; i++) {
             // Small flakes catch more wind; the larger ones have more inertia.
             final float response = .65f + (i % 7) * .075f;
-            final float oldX = x[i] * width + (float) Math.sin((time - dt) * .65f + phase[i]) * dp(9);
-            final float oldY = top + y[i] * heightRange;
-            final float fall = speed[i] * (fallSpeed / 100f) * dt * (particleType == 2 ? .48f : 1f);
-            final float gx = getTiltEnabled() ? tiltX : 0f;
-            final float gy = getTiltEnabled() ? tiltY : 1f;
+            final float oldNormalizedX = x[i], oldNormalizedY = y[i];
+            final float fall = speed[i] * fallScale;
             x[i] += (fall * gx + moveX * response) / width;
             y[i] += (fall * gy + moveY * response) / heightRange;
             particleAge[i] = Math.min(.7f, particleAge[i] + dt);
@@ -2374,11 +2376,13 @@ public final class OriGramSnowEngine {
                 y[i] = 1.04f;
                 x[i] = random.nextFloat(); particleAge[i] = 0f;
             }
-            final float drift = (float) Math.sin(time * .65f + phase[i]) * dp(9);
+            final float drift = (float) Math.sin(time * .65f + phase[i]) * driftAmplitude;
             final float px = x[i] * width + drift;
             final float py = top + y[i] * heightRange;
-            if (OriGramFloodEngine.snowInWater(weatherHost, px, py)) {
+            if (water && OriGramFloodEngine.snowInWater(weatherHost, px, py)) {
                 if (advance) {
+                    final float oldX = oldNormalizedX * width + (float) Math.sin((time - dt) * .65f + phase[i]) * driftAmplitude;
+                    final float oldY = top + oldNormalizedY * heightRange;
                     if (!OriGramFloodEngine.snowInWater(weatherHost, oldX, oldY)) {
                         OriGramFloodEngine.meltSnow(weatherHost, px, py);
                     }
@@ -2390,7 +2394,8 @@ public final class OriGramSnowEngine {
             float lit = flash ? OriGramStormEngine.lightAt(px + snowLightLocation[0], py + snowLightLocation[1]) : 0f;
             float birth = Math.min(1f, particleAge[i] / .45f);
             float edge = Math.min(1f, Math.max(0f, Math.min(Math.min(x[i], 1f - x[i]), Math.min(y[i], 1f - y[i])) * 35f));
-            drawParticle(canvas, px, py, radius[i], i, lit, light, visibility * birth * edge);
+            final float opacity = visibility * birth * edge;
+            if (opacity > 0f) drawParticle(canvas, px, py, radius[i], i, lit, light, opacity);
         }
     }
 

@@ -102,7 +102,6 @@ public final class OriGramFrostEngine {
     public static void reset() {
         if (ice != null) { Arrays.fill(ice, 0); Arrays.fill(hold, 0); }
         elapsed = 0;
-        OriGramFloodEngine.thawFrozenWater();
         acousticCoverage = 0f;
         lastTick = 0;
         cracks.clear();
@@ -111,14 +110,13 @@ public final class OriGramFrostEngine {
     /** A shake breaks all solid frost at once, independently of the touch mode. */
     static void shake(float force) {
         if (!enabled()) return;
-        boolean waterBroken = OriGramFloodEngine.shatterFrozenWater();
         boolean solid = false;
         if (ice != null) {
             for (float value : ice) {
                 if (value >= SOLID) { solid = true; break; }
             }
         }
-        if (!solid && !waterBroken) return;
+        if (!solid) return;
         if (ice != null) {
             cracks.clear();
             // Distributed impact traces use the same short-lived crack renderer as taps.
@@ -126,7 +124,7 @@ public final class OriGramFrostEngine {
                 for (int bx = 0; bx < 3; bx++) {
                     int cx = Math.min(columns - 1, (int)((bx + .5f) * columns / 3f));
                     int cy = Math.min(rows - 1, (int)((by + .5f) * rows / 3f));
-                    if (ice[cy * columns + cx] >= SOLID || waterBroken) {
+                    if (ice[cy * columns + cx] >= SOLID) {
                         cracks.add(new Crack(cx, cy, Math.max(columns, rows) * .23f));
                     }
                 }
@@ -333,7 +331,7 @@ public final class OriGramFrostEngine {
     }
     static boolean solidAt(View host, float screenX, float screenY) {
         if (!enabled() || ice == null) return false;
-        return frostAtScreen(screenX, screenY) >= SOLID || OriGramFloodEngine.frozenAtScreen(screenX, screenY);
+        return frostAtScreen(screenX, screenY) >= SOLID;
     }
 
     static float frostAtScreen(float screenX, float screenY) {
@@ -382,8 +380,6 @@ public final class OriGramFrostEngine {
     private static void smash(float x, float y) {
         float scale = radiusScale(breakArea);
         clear(x, y, 4.4f * scale, true);
-        OriGramFloodEngine.breakFrozenWater(originX + x * width / columns, originY + y * height / rows,
-                4.4f * scale * width / columns);
         if (cracks.size() >= 6) cracks.remove(0);
         cracks.add(new Crack(x, y, 5.2f * scale));
         OriGramWeatherAudio.iceCrack(Math.min(1f, scale * .55f), x / Math.max(1f, columns));
