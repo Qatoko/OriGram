@@ -29,6 +29,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.OriGramPersonality;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -164,12 +165,72 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 previewCard.setOnClickListener(v -> showEffectsSheet());
                 heading.setOnClickListener(v -> showEffectsSheet());
                 group.addView(previewCard, new LinearLayout.LayoutParams(-1, -2));
+                if (OriGramPersonality.isRussian()) {
+                    TextView personality = centered(context, "Личность интерфейса · " + OriGramPersonality.name(OriGramPersonality.getMode()), 15, true, Theme.key_windowBackgroundWhiteBlackText);
+                    personality.setBackground(effectButtonBackground(OriGramPersonality.getMode() != 0));
+                    if (OriGramPersonality.getMode() != 0) personality.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
+                    personality.setPadding(dp(12), dp(12), dp(12), dp(12));
+                    personality.setOnClickListener(v -> showPersonalitySheet());
+                    LinearLayout.LayoutParams personalityParams = new LinearLayout.LayoutParams(-1, -2);
+                    personalityParams.topMargin = dp(8);
+                    group.addView(personality, personalityParams);
+                }
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
         });
         root.addView(listView, LayoutHelper.createFrame(-1, -1));
         return root;
+    }
+
+    private void showPersonalitySheet() {
+        if (getParentActivity() == null || !OriGramPersonality.isRussian()) return;
+        Context context = getParentActivity();
+        BottomSheet sheet = new BottomSheet(context, false, getResourceProvider());
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramCompactHandlePadding(true);
+        sheet.setApplyTopPadding(false);
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(12), dp(12), dp(16));
+        int[] pending = {OriGramPersonality.getMode()};
+        boolean[] applied = {false};
+        TextView heading = centered(context, "Личность интерфейса", 20, true, Theme.key_windowBackgroundWhiteBlackText);
+        panel.addView(heading, new LinearLayout.LayoutParams(-1, dp(40)));
+        TextView preview = centered(context, OriGramPersonality.preview(pending[0]), 17, true, Theme.key_windowBackgroundWhiteBlackText);
+        preview.setPadding(dp(14), dp(14), dp(14), dp(14));
+        preview.setLineSpacing(dp(5), 1f);
+        preview.setBackground(effectButtonBackground(false));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+        OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), "Характер", OriGramPersonality.names(),
+                index -> pending[0] == index, index -> {
+                    pending[0] = index;
+                    preview.setText(OriGramPersonality.preview(index));
+                }, false, sheet);
+        dropdown.setAccentForActiveAction(true);
+        LinearLayout.LayoutParams dropdownParams = new LinearLayout.LayoutParams(-1, -2);
+        dropdownParams.topMargin = dp(8);
+        panel.addView(dropdown, dropdownParams);
+        TextView hint = centered(context, "Меняет только русский интерфейс. Возможны мат и грубые шутки. Остальные строки остаются обычными.", 13, false, Theme.key_windowBackgroundWhiteGrayText4);
+        hint.setPadding(dp(8), dp(8), dp(8), dp(8));
+        panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+        TextView apply = centered(context, "Применить", 16, true, Theme.key_featuredStickers_buttonText);
+        apply.setBackground(effectButtonBackground(true));
+        apply.setOnClickListener(v -> {
+            if (pending[0] != OriGramPersonality.getMode() && OriGramPersonality.isRussian()) {
+                OriGramPersonality.setMode(pending[0]);
+                applied[0] = true;
+            }
+            sheet.dismiss();
+        });
+        panel.addView(apply, new LinearLayout.LayoutParams(-1, dp(48)));
+        sheet.setCustomView(panel);
+        showDialog(sheet, dialog -> {
+            if (applied[0]) AndroidUtilities.runOnUIThread(() -> {
+                if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
+                else if (parentLayout != null) parentLayout.rebuildAllFragmentViews(true, true);
+            });
+        });
     }
 
     private TextView centered(Context context, String label, int size, boolean bold, int colorKey) {

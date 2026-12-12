@@ -160,6 +160,8 @@ public final class OriGramSettingsStrings {
     }
 
     private static String lookup(String key, String language, JSONObject translations) {
+        String personalityValue = OriGramPersonality.clientText(key, language);
+        if (personalityValue != null) return personalityValue;
         JSONObject localized = translations.optJSONObject(language);
         JSONObject english = translations.optJSONObject("en");
         String value = localized == null ? "" : localized.optString(key, "");
