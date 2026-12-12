@@ -661,6 +661,16 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         float visibilityAlpha;
         float viewAlpha = 1f;
         private boolean externalVisibilityProgress;
+        private boolean thumbFollowsFloatingDate;
+
+        /** Fullscreen attachment galleries hide their date thumb with its month label. */
+        public void setThumbFollowsFloatingDate(boolean follow) {
+            if (thumbFollowsFloatingDate == follow) return;
+            thumbFollowsFloatingDate = follow;
+            if (!follow && blurredCircleDrawable != null) blurredCircleDrawable.setAlpha(255);
+            if (!follow && fastScrollShadowDrawable != null) fastScrollShadowDrawable.setAlpha(255);
+            invalidate();
+        }
 
         /** Opt-in for a moving sheet: its geometry owns the thumb's opacity.
          * A negative value restores the normal adapter-owned visibility. */
@@ -687,7 +697,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         public boolean onTouchEvent(MotionEvent event) {
             // Once a drag starts, always deliver its terminal event to the
             // adapter even if its track becomes hidden or temporarily shrinks.
-            if (!pressed && (!isVisible || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30))) {
+            if (!pressed && (!isVisible || thumbFollowsFloatingDate && !floatingDateVisible
+                    || getMeasuredHeight() <= AndroidUtilities.dp(24 + 30))) {
                 return false;
             }
             switch (event.getAction()) {
@@ -860,8 +871,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             } else {
                 paint.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), Color.WHITE, 0.1f));
 
+                final int thumbAlpha = thumbFollowsFloatingDate && type == DATE_TYPE
+                        ? Math.round(255 * floatingDateProgress) : 255;
+                paint.setAlpha(thumbAlpha);
                 float cy = y + AndroidUtilities.dp(12 + 15);
                 if (blurredCircleDrawable != null) {
+                    blurredCircleDrawable.setAlpha(thumbAlpha);
                     blurredCircleDrawable.setBounds(
                             scrollX + AndroidUtilities.dp(8 - 28),
                             y + AndroidUtilities.dp(12 + 15 - 28),
@@ -870,11 +885,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     blurredCircleDrawable.draw(canvas);
                 } else {
                     fastScrollShadowDrawable.setBounds(getMeasuredWidth() - fastScrollShadowDrawable.getIntrinsicWidth(), (int) (cy - fastScrollShadowDrawable.getIntrinsicHeight() / 2), getMeasuredWidth(), (int) (cy + fastScrollShadowDrawable.getIntrinsicHeight() / 2));
+                    fastScrollShadowDrawable.setAlpha(thumbAlpha);
                     fastScrollShadowDrawable.draw(canvas);
                     canvas.drawCircle(scrollX + AndroidUtilities.dp(8), y + AndroidUtilities.dp(12 + 15), AndroidUtilities.dp(24), paint);
                 }
 
                 paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                paint.setAlpha(thumbAlpha);
                 canvas.save();
                 canvas.translate(scrollX + AndroidUtilities.dp(4), y + AndroidUtilities.dp(12 + 15 + 2 + 5) + AndroidUtilities.dp(2) * bubbleProgress);
                 canvas.drawPath(arrowPath, paint);
@@ -885,6 +902,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 canvas.rotate(180, 0, -AndroidUtilities.dp(2));
                 canvas.drawPath(arrowPath, paint);
                 canvas.restore();
+                paint.setAlpha(255);
             }
             if (type == LETTER_TYPE) {
                 if ((isMoving || bubbleProgress != 0)) {
