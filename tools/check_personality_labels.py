@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Check compact Russian UI personality labels. Run from any directory.
+
+python3 tools/check_personality_labels.py
+python3 tools/check_personality_labels.py --strict
+python3 tools/check_personality_labels.py --font /path/to/Roboto-Medium.ttf
+
+Reference labels are conservative fallbacks for keys absent from the bundled
+Russian XML (Telegram also supplies strings remotely). This is a lint, not a
+layout test: padding, icons, screen width and actual font scale vary by view.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import unicodedata
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = ROOT / "TMessagesProj/src/main/java/org/telegram/messenger/OriGramPersonality.java"
+RU = ROOT / "TMessagesProj/src/main/res/values-ru/strings.xml"
+MODES = ("Ублюдок", "Няшка", "Пикми", "Скуф", "Бюрократ", "Аристократ", "Кот", "Философ")
+
+# Only action labels, tabs, and compact settings controls; not prose or hints.
+# Native reference labels are used if the key is not available in local XML.
+NATIVE = {
+    "Done": "Готово", "Save": "Сохранить", "Cancel": "Отмена", "Close": "Закрыть",
+    "Edit": "Изменить", "Send": "Отправить", "Copy": "Копировать", "Delete": "Удалить",
+    "Forward": "Переслать", "Retry": "Повторить", "Stop": "Стоп", "Reset": "Сбросить",
+    "Open": "Открыть", "OK": "ОК", "Continue": "Продолжить", "Back": "Назад",
+    "Next": "Далее", "Apply": "Применить", "Search": "Поиск", "Contacts": "Контакты",
+    "Poll": "Опрос", "Chats": "Чаты", "Files": "Файлы", "Music": "Музыка",
+    "Voice": "Голосовые", "Reply": "Ответить",
+    "AttachMusic": "Музыка", "AttachPhoto": "Фото", "AttachVideo": "Видео",
+    "AttachGif": "GIF", "AttachLocation": "Геопозиция", "AttachLiveLocation": "Трансляция геопозиции",
+    "AttachContact": "Контакт", "AttachArticle": "Статья", "AttachDocument": "Файл",
+    "AttachSticker": "Стикер", "AttachAudio": "Голосовое", "AttachRound": "Видеосообщение",
+    "AttachMenu": "Прикрепить", "Todo": "Список дел", "TodoEditTasksButton": "СОХРАНИТЬ",
+    "TodoAddTasksButton": "ДОБАВИТЬ", "TodoCheck": "Выполнено", "TodoUncheck": "Не выполнено",
+    "PollSubmitVotesNoCaps": "Проголосовать", "PollViewResultsNoCaps": "Посмотреть результаты",
+    "PollButtonSave": "Сохранить", "FilterContacts": "Контакты", "FilterNonContacts": "Не контакты",
+    "FilterGroups": "Группы", "FilterChannels": "Каналы", "FilterBots": "Боты",
+    "FilterMuted": "Без звука", "FilterRead": "Прочитанные", "FilterArchived": "Архивированные",
+    "FilterInclude": "Добавленные чаты", "FilterExclude": "Исключённые чаты",
+    "FilterAddChats": "Добавить чаты", "FilterRemoveChats": "Удалить чаты",
+    "FilterShowUnread": "Показать непрочитанные", "FilterShowAllChats": "Показать все чаты",
+    "FilterEdit": "Изменить папку", "FilterChoose": "Выбрать папку", "FilterShare": "Поделиться папкой",
+    "PinMessage": "Закрепить", "UnpinMessage": "Открепить",
+    "MarkAsUnread": "Отметить непрочитанным", "MarkAsRead": "Отметить прочитанным",
+    "CopyLink": "Копировать ссылку", "ShareLink": "Поделиться ссылкой", "DeleteChat": "Удалить чат",
+    "Undo": "Отменить", "Unarchive": "Вернуть из архива", "Archive": "Архив",
+    "Mute": "Без звука", "Unmute": "Включить звук", "Call": "Позвонить", "VideoCall": "Видеозвонок",
+    "BlockUser": "Заблокировать", "AddContact": "Добавить контакт", "EditContact": "Изменить контакт",
+    "SharedFilesTab2": "Файлы", "SharedMediaTab2": "Медиа", "Gift2TabAll": "Все",
+    "Gift2TabInStock": "В наличии", "Gift2TabLimited": "Лимитированные", "Gift2TabMine": "Мои",
+    "Gift2TabCollectibles": "Коллекционные", "Gift2TabResale": "Перепродажа",
+    "StarsTransactionsAll": "Все", "StarsTransactionsIncoming": "Входящие",
+    "StarsTransactionsOutgoing": "Исходящие",
+}
+CLIENT = {
+    "update": "Обновить", "all_versions": "Все версии", "hide": "Скрыть",
+    "try_again": "Повторить", "check_updates": "Проверить обновления", "fun": "Рофлы",
+    "behavior": "Логика", "tools": "Инструменты", "interface": "Интерфейс",
+    "navigation": "Навигация", "media": "Медиа", "albums": "Альбомы",
+    "alerts": "Оповещения", "sounds": "Звуки", "data_storage": "Данные и память",
+    "performance": "Производительность", "weather_effects": "Погодные эффекты",
+    "effects_common": "Общие настройки", "effects_display": "Отображение",
+    "effects_physics": "Физика", "effects_interaction": "Взаимодействие",
+    "effects_accumulation": "Накопление", "effects_feedback": "Звук и вибрация",
+}
+QUOTED = re.compile(r'"(?:\\.|[^"\\])*"')
+
+def strings(line):
+    return [json.loads(m.group()) for m in QUOTED.finditer(line)]
+
+def parse(source):
+    entries = {}
+    extras = {}
+    for line in source.splitlines():
+        line = line.strip()
+        if line.startswith("add(R.string."):
+            key, *variants = strings(line)
+            entries["NATIVE", key] = variants
+        elif line.startswith('CLIENT.put("'):
+            key, *variants = strings(line)
+            entries["CLIENT", key] = variants
+        elif line.startswith(("BUREAUCRAT.put(", "EXTRA_PERSONALITIES.put(")):
+            match = re.match(r'(BUREAUCRAT|EXTRA_PERSONALITIES)\.put\((NATIVE|CLIENT)\.get\(', line)
+            if match:
+                key, *variants = strings(line)
+                extras[match[1], match[2], key] = variants
+    return entries, extras
+
+def approximate_width(value):
+    # Rough relative glyph advance in em units; wider Cyrillic letters cost more.
+    result = 0.0
+    for ch in value:
+        if unicodedata.combining(ch):
+            continue
+        if ch.isspace():
+            result += .28
+        elif ch in "жшщмюЖШЩМЮЫФД":
+            result += .88
+        elif ch in "гтзсfirtlI.,!:'":
+            result += .36
+        elif unicodedata.east_asian_width(ch) in ("W", "F"):
+            result += 1
+        else:
+            result += .64 if ch.isupper() else .54
+    return result
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict", action="store_true", help="Exit 1 if any warning is found.")
+    parser.add_argument("--font", help="Optional actual font file; requires Pillow.")
+    args = parser.parse_args()
+    width = approximate_width
+    if args.font:
+        from PIL import ImageFont
+        font = ImageFont.truetype(args.font, 100)
+        width = lambda value: font.getlength(value) / 100
+    entries, extras = parse(JAVA.read_text(encoding="utf-8"))
+    russian = {}
+    if RU.exists():
+        for element in ET.parse(RU).getroot().findall("string"):
+            russian[element.get("name")] = "".join(element.itertext()).strip()
+    checked = warnings = 0
+    for kind, references in (("NATIVE", NATIVE), ("CLIENT", CLIENT)):
+        for key, fallback in references.items():
+            reference = (russian.get(key) if kind == "NATIVE" else None) or fallback
+            primary = entries.get((kind, key), [])
+            bureau = extras.get(("BUREAUCRAT", kind, key), [])
+            more = extras.get(("EXTRA_PERSONALITIES", kind, key), [])
+            variants = (primary[:4] + [None] * 4)[:4]
+            variants += (primary[4:5] or bureau[:1] or [None])
+            variants += (more + [None] * 3)[:3]
+            limit = max(width(reference) * 1.20, width(reference) + .85)
+            for mode, value in zip(MODES, variants):
+                checked += 1
+                problems = []
+                if not value:
+                    problems.append("missing translation")
+                else:
+                    if "\n" in value or "\r" in value:
+                        problems.append("line break")
+                    if "…" in value or "..." in value:
+                        problems.append("ellipsis")
+                    if width(value) > limit:
+                        problems.append(f"width {width(value) / max(width(reference), .01):.0%}")
+                if problems:
+                    warnings += 1
+                    print(f"{kind}/{key} [{mode}]: {', '.join(problems)}; {value!r} (ref {reference!r})")
+    print(f"Checked {checked} variants across {len(NATIVE) + len(CLIENT)} keys; {warnings} warnings.")
+    return int(args.strict and warnings > 0)
+
+if __name__ == "__main__":
+    sys.exit(main())
