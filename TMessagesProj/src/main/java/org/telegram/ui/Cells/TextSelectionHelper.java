@@ -3781,6 +3781,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             startViewChildPosition = -1;
             endViewChildPosition = -1;
             textByPosition.clear();
+            prefixTextByPosition.clear();
             childCountByPosition.clear();
             anchorViewPosition = -1;
             anchorOffset = -1;
@@ -3902,7 +3903,11 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     stringBuilder.delete(start, end);
 
                 }
-                return stringBuilder.subSequence(0, stringBuilder.length() - 1);
+                // The synthetic separator is not part of the selected article.
+                if (stringBuilder.length() > 0 && stringBuilder.charAt(stringBuilder.length() - 1) == '\n') {
+                    stringBuilder.delete(stringBuilder.length() - 1, stringBuilder.length());
+                }
+                return stringBuilder.length() == 0 ? null : stringBuilder;
             } else {
                 return null;
             }

@@ -19,10 +19,17 @@ public class CustomHtml {
     public static final class ArticleStyle {
         public final int flags;
         public final boolean quote;
+        // null means inline formatting; empty means a preformatted block without a language.
+        public final String codeLanguage;
 
         public ArticleStyle(int flags, boolean quote) {
+            this(flags, quote, null);
+        }
+
+        public ArticleStyle(int flags, boolean quote, String codeLanguage) {
             this.flags = flags;
             this.quote = quote;
+            this.codeLanguage = codeLanguage;
         }
     }
 
@@ -39,6 +46,7 @@ public class CustomHtml {
     private static String articleToHtml(Spanned text) {
         StringBuilder out = new StringBuilder();
         boolean quoteOpen = false;
+        String openCodeLanguage = null;
         int end = text.length();
         for (int i = 0, next; i < end; i = next) {
             next = text.nextSpanTransition(i, end, ArticleStyle.class);
@@ -47,23 +55,33 @@ public class CustomHtml {
             next = text.nextSpanTransition(i, next, AnimatedEmojiSpan.class);
             TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
             boolean quote = false;
+            String codeLanguage = null;
             for (ArticleStyle span : text.getSpans(i, next, ArticleStyle.class)) {
                 run.flags |= span.flags;
                 quote |= span.quote;
+                if (span.codeLanguage != null) codeLanguage = span.codeLanguage;
             }
             for (TextStyleSpan span : text.getSpans(i, next, TextStyleSpan.class)) {
                 if (span.getTextStyleRun() != null) {
                     run.flags |= span.getTextStyleRun().flags;
                 }
             }
+            if (openCodeLanguage != null && (!TextUtils.equals(openCodeLanguage, codeLanguage) || quoteOpen != quote)) {
+                out.append("</pre>");
+                openCodeLanguage = null;
+            }
             if (quoteOpen != quote) {
                 out.append(quote ? "<blockquote>" : "</blockquote>");
                 quoteOpen = quote;
             }
-            // Use the existing clipboard parser's explicit pre tag for monospaced text.
-            boolean mono = (run.flags & TextStyleSpan.FLAG_STYLE_MONO) != 0;
-            run.flags &= ~(TextStyleSpan.FLAG_STYLE_MONO | TextStyleSpan.FLAG_STYLE_URL);
-            if (mono) out.append("<pre>");
+            if (codeLanguage != null && openCodeLanguage == null) {
+                out.append("<pre");
+                if (!codeLanguage.isEmpty()) out.append(" lang=\"").append(TextUtils.htmlEncode(codeLanguage)).append("\"");
+                out.append('>');
+                openCodeLanguage = codeLanguage;
+            }
+            run.flags &= ~TextStyleSpan.FLAG_STYLE_URL;
+            if (codeLanguage != null) run.flags &= ~TextStyleSpan.FLAG_STYLE_MONO;
             textStyleSpanBegin(run, out);
             String url = null;
             int linkLength = Integer.MAX_VALUE;
@@ -78,8 +96,8 @@ public class CustomHtml {
             toHTML_6_wrapAnimatedEmoji(out, text, i, next);
             if (url != null) out.append("</a>");
             textStyleSpanEnd(run, out);
-            if (mono) out.append("</pre>");
         }
+        if (openCodeLanguage != null) out.append("</pre>");
         if (quoteOpen) out.append("</blockquote>");
         return out.toString();
     }

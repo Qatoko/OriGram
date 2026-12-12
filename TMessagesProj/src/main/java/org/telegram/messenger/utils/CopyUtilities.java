@@ -35,6 +35,7 @@ public class CopyUtilities {
     private final static int TYPE_MONO = 1;
     private final static int TYPE_QUOTE = 2;
     private final static int TYPE_COLLAPSE = 3;
+    private final static int TYPE_INLINE_CODE = 4;
 
     public static Spannable fromHTML(String html) {
         Spanned spanned;
@@ -76,6 +77,8 @@ public class CopyUtilities {
                 ParsedSpan parsedSpan = (ParsedSpan) span;
                 if (parsedSpan.type == TYPE_SPOILER) {
                     entities.add(setEntityStartEnd(new TLRPC.TL_messageEntitySpoiler(), start, end));
+                } else if (parsedSpan.type == TYPE_INLINE_CODE) {
+                    entities.add(setEntityStartEnd(new TLRPC.TL_messageEntityCode(), start, end));
                 } else if (parsedSpan.type == TYPE_MONO) {
                     if (!TextUtils.isEmpty(parsedSpan.lng)) {
                         codes.add(parsedSpan);
@@ -271,6 +274,20 @@ public class CopyUtilities {
                         }
                         return true;
                     }
+                }
+            } else if (tag.equals("code")) {
+                if (opening) {
+                    output.setSpan(new ParsedSpan(TYPE_INLINE_CODE), output.length(), output.length(), Spanned.SPAN_MARK_MARK);
+                    return true;
+                }
+                ParsedSpan obj = getLast(output, ParsedSpan.class, TYPE_INLINE_CODE);
+                if (obj != null) {
+                    int where = output.getSpanStart(obj);
+                    output.removeSpan(obj);
+                    if (where != output.length()) {
+                        output.setSpan(obj, where, output.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                    return true;
                 }
             } else if (tag.equals("pre")) {
                 if (opening) {

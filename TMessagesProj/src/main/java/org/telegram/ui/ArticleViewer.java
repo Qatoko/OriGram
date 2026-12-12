@@ -2874,7 +2874,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         } else if (richText instanceof TL_iv.textUrl) {
             return getLastRichText(((TL_iv.textUrl) richText).text);
         } else if (richText instanceof TL_iv.textAnchor) {
-            getLastRichText(((TL_iv.textAnchor) richText).text);
+            return getLastRichText(((TL_iv.textAnchor) richText).text);
         } else if (richText instanceof TL_iv.textSubscript) {
             return getLastRichText(((TL_iv.textSubscript) richText).text);
         } else if (richText instanceof TL_iv.textSuperscript) {
@@ -3573,9 +3573,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     || isHeadingBlock(parentBlock)) {
                 blockFlags |= TextStyleSpan.FLAG_STYLE_BOLD;
             }
-            if (parentBlock instanceof TL_iv.pageBlockPreformatted) {
-                blockFlags |= TextStyleSpan.FLAG_STYLE_MONO;
-            }
             boolean quote = parentBlock instanceof TL_iv.pageBlockBlockquote
                     && ((TL_iv.pageBlockBlockquote) parentBlock).text == richText
                     || parentBlock instanceof TL_iv.pageBlockPullquote
@@ -3586,6 +3583,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 addArticleCopyStyle(copyText, 0, copyText.length(), flags, quote, blockFlags);
                 text = copyText;
             }
+        }
+        // Preformatted cells pass their already highlighted text as plainText.
+        // Preserve the actual block language independently of rendering spans.
+        if (parentBlock instanceof TL_iv.pageBlockPreformatted) {
+            final TL_iv.pageBlockPreformatted code = (TL_iv.pageBlockPreformatted) parentBlock;
+            SpannableStringBuilder copyText = new SpannableStringBuilder(text);
+            if (copyText.length() > 0) {
+                copyText.setSpan(new CustomHtml.ArticleStyle(0, false, code.language == null ? "" : code.language),
+                        0, copyText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            text = copyText;
         }
         text = Emoji.replaceEmoji(text, paint.getFontMetricsInt(), false, null, DynamicDrawableSpan.ALIGN_CENTER);
         StaticLayout result;
