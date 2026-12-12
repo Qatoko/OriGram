@@ -1,25 +1,22 @@
 package org.telegram.messenger.utils;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
+import android.util.Base64;
 import android.text.Spanned;
 import android.text.TextUtils;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.iv.RichMessageConvert;
 
 import java.util.ArrayList;
-import java.util.UUID;
+import java.security.MessageDigest;
 
-/** Session-local native article payload; the Android clipboard contains only text and HTML. */
+/** Native article payloads share OriGram's encrypted clipboard history. */
 public final class OriGramArticleClipboard {
     private static final int MAX_BYTES = 1024 * 1024;
-    private static byte[] payload;
-    private static String htmlKey, plainKey;
-    private static int sourceAccount = -1;
 
     private OriGramArticleClipboard() {}
 
@@ -43,13 +40,11 @@ public final class OriGramArticleClipboard {
             if (data.length > MAX_BYTES) return false;
             String html = plain instanceof Spanned ? CustomHtml.toHtml((Spanned) plain)
                     : android.text.Html.escapeHtml(plain);
-            html += "<!--origram-native-article:" + UUID.randomUUID() + "-->";
-            if (!AndroidUtilities.addToClipboard(plain.toString(), html)) return false;
-            payload = data;
-            sourceAccount = account;
-            htmlKey = html;
-            plainKey = plain.toString();
-            return true;
+            long userId = UserConfig.getInstance(account).getClientUserId();
+            if (userId == 0) return false;
+            html += "<!--origram-native-article:" + Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(data), Base64.NO_WRAP) + "-->";
+            // The native descriptors never leave the private encrypted history.
+            return AndroidUtilities.addToClipboard(plain.toString(), html, data, userId);
         } catch (Exception e) {
             return false;
         } finally {
@@ -58,14 +53,10 @@ public final class OriGramArticleClipboard {
     }
 
     public static TL_iv.RichMessage read(Context context, int account, CharSequence keyboardText) {
-        if (payload == null || sourceAccount != account || keyboardText != null && !TextUtils.equals(plainKey, keyboardText)) return null;
+        byte[] payload = OriGramRichClipboard.readNative(context, UserConfig.getInstance(account).getClientUserId(), keyboardText);
+        if (payload == null) return null;
         SerializedData in = null;
         try {
-            ClipboardManager manager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            ClipData clip = manager == null ? null : manager.getPrimaryClip();
-            if (clip == null || clip.getItemCount() != 1
-                    || !TextUtils.equals(plainKey, clip.getItemAt(0).getText())
-                    || !TextUtils.equals(htmlKey, clip.getItemAt(0).getHtmlText())) return null;
             in = new SerializedData(payload);
             return TL_iv.RichMessage.TLdeserialize(in, in.readInt32(true), true);
         } catch (Exception e) {

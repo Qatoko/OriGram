@@ -78,16 +78,21 @@ public final class OriGramRichClipboard {
         final String plain;
         final String html;
         final boolean ambiguous;
+        final byte[] nativeData;
+        final long nativeUserId;
 
-        Entry(String digest, String plain, String html, boolean ambiguous) {
+        Entry(String digest, String plain, String html, boolean ambiguous, byte[] nativeData, long nativeUserId) {
             this.digest = digest;
             this.plain = plain;
             this.html = html;
             this.ambiguous = ambiguous;
+            this.nativeData = nativeData;
+            this.nativeUserId = nativeUserId;
         }
 
         int size() {
-            return ENTRY_OVERHEAD_BYTES + 2 * (digest.length() + (plain == null ? 0 : plain.length() + html.length()));
+            return ENTRY_OVERHEAD_BYTES + 2 * (digest.length() + (plain == null ? 0 : plain.length() + html.length()))
+                    + (nativeData == null ? 0 : nativeData.length);
         }
     }
 
@@ -103,6 +108,10 @@ public final class OriGramRichClipboard {
 
     // Called only after a successful native clipboard write. Never logs copied text.
     public static void remember(Context context, CharSequence plain, String html) {
+        remember(context, plain, html, null, 0);
+    }
+
+    public static void remember(Context context, CharSequence plain, String html, byte[] nativeData, long nativeUserId) {
         if (plain == null || plain.length() == 0 || plain.length() > MAX_ENTRY_CHARS) return;
         try {
             warmUp(context);
@@ -110,9 +119,14 @@ public final class OriGramRichClipboard {
             String digest = Base64.encodeToString(
                     MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)),
                     Base64.NO_WRAP);
-            boolean rich = html != null && html.length() <= MAX_ENTRY_CHARS - raw.length()
-                    && RICH_TAG.matcher(html).find();
-            Entry entry = new Entry(digest, rich ? raw : null, rich ? html : null, false);
+            boolean fitsText = html != null && html.length() <= MAX_ENTRY_CHARS - raw.length();
+            if (!fitsText || nativeUserId == 0 || nativeData != null
+                    && nativeData.length > MAX_HISTORY_BYTES - ENTRY_OVERHEAD_BYTES - 2 * (digest.length() + raw.length() + html.length())) {
+                nativeData = null;
+                nativeUserId = 0;
+            }
+            boolean rich = fitsText && (nativeData != null || RICH_TAG.matcher(html).find());
+            Entry entry = new Entry(digest, rich ? raw : null, rich ? html : null, false, nativeData, nativeUserId);
             synchronized (LOCK) {
                 put(history, entry);
                 boolean evicted = trim(history);
@@ -129,8 +143,8 @@ public final class OriGramRichClipboard {
     private static void put(LinkedHashMap<String, Entry> entries, Entry entry) {
         Entry old = entries.remove(entry.digest);
         if (old != null && entry.html != null
-                && (old.ambiguous || !TextUtils.equals(old.html, entry.html))) {
-            entry = new Entry(entry.digest, entry.plain, entry.html, true);
+                && (old.ambiguous || !TextUtils.equals(old.html, entry.html) || old.nativeUserId != entry.nativeUserId)) {
+            entry = new Entry(entry.digest, entry.plain, entry.html, true, entry.nativeData, entry.nativeUserId);
         }
         entries.put(entry.digest, entry);
     }
@@ -203,6 +217,36 @@ public final class OriGramRichClipboard {
         }
     }
 
+    /** Explicit paste uses the current clip; an IME history paste may use an unambiguous older copy. */
+    public static byte[] readNative(Context context, long userId, CharSequence keyboardText) {
+        if (userId == 0) return null;
+        try {
+            Entry match = null;
+            if (keyboardText != null) {
+                if (keyboardText.length() <= 1 || keyboardText.length() > MAX_ENTRY_CHARS) return null;
+                synchronized (LOCK) {
+                    match = richByPlain.get(keyboardText.toString());
+                }
+                if (match == null || match.nativeData == null || match.nativeUserId != userId) return null;
+            }
+            ClipboardManager manager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData clip = manager == null ? null : manager.getPrimaryClip();
+            if (keyboardText == null) {
+                if (clip == null || clip.getItemCount() != 1 || clip.getItemAt(0).getText() == null) return null;
+                synchronized (LOCK) {
+                    match = richByPlain.get(clip.getItemAt(0).getText().toString());
+                }
+                if (match == null || match.nativeData == null || match.nativeUserId != userId) return null;
+            }
+            if (clip != null && clip.getItemCount() == 1 && TextUtils.equals(match.plain, clip.getItemAt(0).getText())) {
+                return TextUtils.equals(match.html, clip.getItemAt(0).getHtmlText()) ? match.nativeData : null;
+            }
+            return keyboardText != null && !match.ambiguous ? match.nativeData : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private static AtomicFile file() {
         return new AtomicFile(new File(appContext.getNoBackupFilesDir(), FILE_NAME));
     }
@@ -260,7 +304,17 @@ public final class OriGramRichClipboard {
                                 || html.length() > MAX_ENTRY_CHARS - plain.length()))) {
                             throw new IllegalStateException();
                         }
-                        put(stored, new Entry(digest, plain, html, object.optBoolean("a")));
+                        byte[] nativeData = null;
+                        long nativeUserId = object.optLong("u", 0);
+                        String encoded = object.optString("n", "");
+                        if (nativeUserId != 0 && plain != null && !encoded.isEmpty() && encoded.length() <= MAX_HISTORY_BYTES * 2) {
+                            nativeData = Base64.decode(encoded, Base64.NO_WRAP);
+                            if (nativeData.length > MAX_HISTORY_BYTES - ENTRY_OVERHEAD_BYTES - 2 * (digest.length() + plain.length() + html.length())) {
+                                nativeData = null;
+                            }
+                        }
+                        if (nativeData == null) nativeUserId = 0;
+                        put(stored, new Entry(digest, plain, html, object.optBoolean("a"), nativeData, nativeUserId));
                     }
                     trim(stored);
                 }
@@ -310,6 +364,10 @@ public final class OriGramRichClipboard {
                         object.put("p", entry.plain);
                         object.put("h", entry.html);
                         object.put("a", entry.ambiguous);
+                        if (entry.nativeData != null) {
+                            object.put("n", Base64.encodeToString(entry.nativeData, Base64.NO_WRAP));
+                            object.put("u", entry.nativeUserId);
+                        }
                     }
                     array.put(object);
                 }
