@@ -1385,6 +1385,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 i -> (get.getAsInt() & DECOR_TARGET_BITS[i]) != 0,
                 i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i]), true, effectsPanel.sheet);
         dropdown.setTag(key);
+        dropdown.setMutedAccent(true);
+        dropdown.setAccentBySelectedFraction(true);
         dropdown.setMultipleSummary(count -> {
             if (count == 0) return text("decor_nowhere");
             if (count == choices.length) return text("pine_everywhere");

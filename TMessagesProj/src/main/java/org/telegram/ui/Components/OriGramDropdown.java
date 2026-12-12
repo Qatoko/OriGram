@@ -41,6 +41,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private SimpleButtonMenuHost host;
     private boolean accentForActiveAction;
     private boolean mutedAccent;
+    private boolean accentBySelectedFraction;
     private float accentProgress;
     private float[] choiceAccents;
     private java.util.function.IntFunction<String> multipleSummary;
@@ -152,6 +153,12 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         refresh();
     }
 
+    /** Opt in to a proportional accent for independent multiple-choice targets. */
+    public void setAccentBySelectedFraction(boolean enabled) {
+        accentBySelectedFraction = enabled;
+        refresh();
+    }
+
     public void setMutedAccent(boolean muted) {
         if (mutedAccent == muted) return;
         mutedAccent = muted;
@@ -215,6 +222,9 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
                 if (value.length() > 0) value.append(", ");
                 value.append(choices[i]);
             }
+        }
+        if (multiple && accentBySelectedFraction) {
+            nextAccent = choices.length == 0 ? 0f : selectedCount / (float) choices.length;
         }
         if (accentProgress != nextAccent) { accentProgress = nextAccent; updateColors(); }
         String text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) : value.toString();
