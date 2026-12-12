@@ -368,6 +368,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
         private final float[] effectFill = new float[EFFECT_LABELS.length];
         private final float[] selectionFill = new float[EFFECT_LABELS.length];
+        private final OriGramPreviewEditor.TabStrip tabStrip;
         private final GradientDrawable stripSurface = new GradientDrawable();
         private ValueAnimator tabColorAnimator;
         private float commonFill;
@@ -444,18 +445,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             resetButton.setOnClickListener(v -> { if (resetMode) setResetMode(false); else showResetMenu(); });
             header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-            LinearLayout strip = new LinearLayout(context) {
+            OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
+                    () -> getThemedColor(Theme.key_windowBackgroundGray)) {
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
                 float downX, downY;
                 boolean selecting, vertical;
-                private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-                @Override protected void dispatchDraw(Canvas canvas) {
-                    OriGramPreviewEditor.drawTabDividers(canvas, this, dividerPaint,
-                            getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-                    super.dispatchDraw(canvas);
-                }
-
                 private int target(float x) {
                     for (int i = 0; i < getChildCount(); i++) {
                         View child = getChildAt(i);
@@ -532,6 +526,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     return true;
                 }
             };
+            tabStrip = strip;
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             stripSurface.setCornerRadius(dp(OriGramPreviewEditor.TAB_RADIUS));
@@ -713,7 +708,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (disposed || current < 0) return;
             int kind=current;
             pendingEffect = -1;
-            if (scroll.getChildCount() > 0) scroll.getChildAt(0).animate().cancel();
+            OriGramPreviewEditor.resetPage(scroll);
             effectScrollY[kind]=scroll.getScrollY();
             current=-1;
             switchEffect(kind);
@@ -763,6 +758,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         private void applyTabColorFrame() {
             commonButton.invalidate();
+            tabStrip.invalidate();
             int normalText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
             for (int i = 0; i < tabs.length; i++) {
@@ -790,6 +786,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             for (int i = 0; i < effectTo.length; i++) effectTo[i] = activeStates[i] ? 1f : 0f;
             final float commonFrom = commonFill;
             int target = previewTab >= 0 ? previewTab : pendingEffect >= 0 ? pendingEffect : current;
+            tabStrip.select(target == COMMON ? -1 : target, !immediate);
             final float commonTo = target == COMMON ? 1f : 0f;
             final float[] selectionFrom = selectionFill.clone();
             final float[] selectionTo = new float[selectionFill.length];
@@ -824,7 +821,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (pendingEffect >= 0) {
                     pendingEffect = -1;
                     previewTab = -1;
-                    if (oldContent != null) OriGramPreviewEditor.spring(oldContent, 280);
+                    if (oldContent != null) OriGramPreviewEditor.pageRestore(scroll);
                     updateHeader();
                     animateTabColors(false);
                 }
@@ -841,7 +838,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             updateHeader();
             animateTabColors(false);
             if (alreadyLeaving) return;
-            OriGramPreviewEditor.leave(oldContent, 26, () -> {
+            OriGramPreviewEditor.pageLeave(scroll, () -> {
                         if (disposed || pendingEffect < 0 || scroll.getChildCount() == 0
                                 || scroll.getChildAt(0) != oldContent) return;
                         int next = pendingEffect;
@@ -887,7 +884,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             updateHeader();
             if (first || !animate) animateTabColors(first);
             if (animate) {
-                OriGramPreviewEditor.enter(content);
+                OriGramPreviewEditor.pageEnter(scroll);
+            } else {
+                OriGramPreviewEditor.resetPage(scroll);
             }
             final int savedY = effectScrollY[kind];
             if (savedY > 0) {
@@ -949,7 +948,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
             pendingEffect = -1;
-            if (scroll.getChildCount() > 0) scroll.getChildAt(0).animate().cancel();
+            OriGramPreviewEditor.resetPage(scroll);
             titleMotion.cancel(headerTitle);
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();

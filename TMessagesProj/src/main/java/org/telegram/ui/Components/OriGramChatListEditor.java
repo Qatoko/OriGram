@@ -56,7 +56,8 @@ public final class OriGramChatListEditor extends LinearLayout {
     private boolean resetTap;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private final String[] titles;
-    private int selected = -1;
+    private int selected = -1, pendingTab = -1;
+    private final OriGramPreviewEditor.TabStrip tabStrip;
     private ValueAnimator tabAnimator;
     private final Runnable refreshReal = () -> {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
@@ -189,13 +190,9 @@ public final class OriGramChatListEditor extends LinearLayout {
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
-        LinearLayout tabs = new LinearLayout(context) {
-            final Paint dividers = new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override protected void dispatchDraw(Canvas canvas) {
-                super.dispatchDraw(canvas);
-                OriGramPreviewEditor.drawTabDividers(canvas, this, dividers, color(Theme.key_dialogTextBlack));
-            }
-        };
+        OriGramPreviewEditor.TabStrip tabs = new OriGramPreviewEditor.TabStrip(context,
+                () -> color(Theme.key_windowBackgroundGray));
+        tabStrip = tabs;
         tabs.setOrientation(HORIZONTAL);
         tabs.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
@@ -216,6 +213,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         controls.setPadding(dp(12), 0, dp(12), dp(12));
         controlsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
                 if (!resetMode) return super.dispatchTouchEvent(event);
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -422,9 +420,8 @@ public final class OriGramChatListEditor extends LinearLayout {
     }
 
     private void select(int tab) {
-        if (selected == tab) return;
-        selected = tab;
-        updateResetHeader();
+        if (pendingTab == tab) return;
+        tabStrip.select(tab, true);
         final float[] from = new float[icons.length];
         for (int i = 0; i < icons.length; i++) {
             from[i] = icons[i].progress;
@@ -433,12 +430,36 @@ public final class OriGramChatListEditor extends LinearLayout {
         tabAnimator = OriGramPreviewEditor.selectionAnimator(tabAnimator, animator -> {
             float t = (Float) animator.getAnimatedValue();
             for (int i = 0; i < icons.length; i++) {
-                icons[i].progress = from[i] + ((i == selected ? 1f : 0f) - from[i]) * t;
+                icons[i].progress = from[i] + ((i == tab ? 1f : 0f) - from[i]) * t;
                 icons[i].invalidate();
             }
         });
         tabAnimator.start();
-        buildControls();
+        if (selected == tab) {
+            pendingTab = -1;
+            OriGramPreviewEditor.pageRestore(controlsScroll);
+            updateResetHeader();
+            return;
+        }
+        if (selected < 0 || !isAttachedToWindow()) {
+            selected = tab;
+            pendingTab = -1;
+            updateResetHeader();
+            buildControls();
+            return;
+        }
+        boolean leaving = pendingTab >= 0;
+        pendingTab = tab;
+        updateResetHeader();
+        if (leaving) return;
+        OriGramPreviewEditor.pageLeave(controlsScroll, () -> {
+            if (pendingTab < 0 || !isAttachedToWindow()) return;
+            selected = pendingTab;
+            pendingTab = -1;
+            updateResetHeader();
+            buildControls();
+            OriGramPreviewEditor.pageEnter(controlsScroll);
+        });
     }
 
     private void addControl(View child) {
@@ -484,12 +505,11 @@ public final class OriGramChatListEditor extends LinearLayout {
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
-        OriGramPreviewEditor.enter(controls);
     }
 
     private void updateResetHeader() {
         if (selected < 0) return;
-        titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[selected],
+        titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[pendingTab >= 0 ? pendingTab : selected],
                 resetMode ? 15 : 20);
         reset.setActive(resetMode);
     }
@@ -535,6 +555,8 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         resetMenuOverlay.dispose();
+        pendingTab = -1;
+        OriGramPreviewEditor.resetPage(controlsScroll);
         if (tabAnimator != null) tabAnimator.cancel();
         titleMotion.cancel(title);
         super.onDetachedFromWindow();

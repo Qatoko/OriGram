@@ -296,7 +296,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private boolean sectionChanging, modeChanging;
     private int modeGeneration;
     private int sectionGeneration;
-    private LinearLayout tabSurface;
+    private OriGramPreviewEditor.TabStrip tabSurface;
     private final TextView heading;
     private final FrameLayout editorHost;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
@@ -651,22 +651,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         gestureButton.setOnClickListener(v -> toggleGestures());
         header.addView(gestureButton, LayoutHelper.createFrame(48, 48, Gravity.RIGHT));
 
-        LinearLayout tabStrip = new LinearLayout(context) {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override protected void dispatchDraw(Canvas canvas) {
-                if (tabs[0] != null && tabs[2] != null) {
-                    int from = Math.max(0, Math.min(tabs.length - 1, (int) tabProgress));
-                    int to = Math.min(tabs.length - 1, from + 1);
-                    float progress = Math.max(0f, Math.min(1f, tabProgress - from));
-                    float left = tabs[from].getLeft() + (tabs[to].getLeft() - tabs[from].getLeft()) * progress;
-                    float width = tabs[from].getWidth() + (tabs[to].getWidth() - tabs[from].getWidth()) * progress;
-                    paint.setColor(color(Theme.key_windowBackgroundGray));
-                    canvas.drawRoundRect(left, tabs[0].getTop(), left + width,
-                            tabs[0].getBottom(), dp(18), dp(18), paint);
-                }
-                super.dispatchDraw(canvas);
-            }
-        };
+        OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
+                () -> color(Theme.key_windowBackgroundGray));
         tabSurface = tabStrip;
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
@@ -733,8 +719,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (headerAnimator != null) headerAnimator.cancel();
         if (gestureSelectionAnimator != null) gestureSelectionAnimator.cancel();
         titleMotion.cancel(heading);
-        preview.animate().cancel();
-        additions.animate().cancel();
+        OriGramPreviewEditor.resetPage(preview);
+        OriGramPreviewEditor.resetPage(additionsScroll);
+        updateTabs();
         super.onStop();
     }
 
@@ -793,6 +780,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateTabs() {
+        tabSurface.select(sectionTarget, true);
         for (int i = 0; i < tabs.length; i++) tabs[i].setSelected(i == sectionTarget);
         float from = tabProgress, to = sectionTarget;
         if (!tabSurface.isLaidOut() || from == to) {
@@ -816,15 +804,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabSurface.invalidate();
     }
 
-    // The fixed-height scroll viewport clips a translated full list at its bottom.
-    // Fade its contents in place; keep the panel and its scroll bounds stationary.
     private void fadeAdditions(boolean show, Runnable end) {
-        additions.animate().cancel();
-        additions.setTranslationY(0f);
-        additions.animate().alpha(show ? 1f : 0f)
-                .setDuration(show ? 220 : 115)
-                .setInterpolator(CubicBezierInterpolator.DEFAULT)
-                .withEndAction(end).start();
+        if (show) OriGramPreviewEditor.pageRestore(additionsScroll);
+        else OriGramPreviewEditor.pageLeave(additionsScroll, end);
     }
 
     private void selectSection(int target) {
@@ -833,11 +815,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int generation = ++sectionGeneration;
         updateTabs();
         preview.animate().cancel();
-        additions.animate().cancel();
+        additionsScroll.animate().cancel();
         if (section == target) {
             sectionChanging = false;
             if (!gestureMode) drag.attachToRecyclerView(preview);
-            OriGramPreviewEditor.spring(preview, 260);
+            OriGramPreviewEditor.pageRestore(preview);
             fadeAdditions(true, null);
             return;
         }
@@ -845,7 +827,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         drag.attachToRecyclerView(null);
         preview.stopScroll();
         fadeAdditions(false, null);
-        OriGramPreviewEditor.leave(preview, 12, () -> {
+        OriGramPreviewEditor.pageLeave(preview, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
             section = target;
             posts = section == POSTS;
@@ -865,9 +847,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             updateHeader();
             rebuildAdditions();
             additionsScroll.scrollTo(0, 0);
-            OriGramPreviewEditor.enter(preview);
-            additions.setAlpha(0f);
-            fadeAdditions(true, null);
+            OriGramPreviewEditor.pageEnter(preview);
+            OriGramPreviewEditor.pageEnter(additionsScroll);
         });
     }
 
@@ -918,8 +899,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             renderedGestureSlot = -1;
             rebuildAdditions();
             additionsScroll.scrollTo(0, 0);
-            additions.setAlpha(0f);
-            fadeAdditions(true, null);
+            OriGramPreviewEditor.pageEnter(additionsScroll);
             modeChanging = false;
         });
     }

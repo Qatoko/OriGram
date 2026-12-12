@@ -62,6 +62,127 @@ public final class OriGramPreviewEditor {
         spring(view, 320);
     }
 
+    // Shared moving selection capsule. The icon/label can still represent separate
+    // state (e.g. the weather enabled dot) without painting a second selection.
+    public static class TabStrip extends android.widget.LinearLayout {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final java.util.function.IntSupplier tint;
+        private ValueAnimator animator;
+        private float position, opacity;
+        private int target = -2;
+        public TabStrip(android.content.Context context, java.util.function.IntSupplier tint) {
+            super(context);
+            this.tint = tint;
+            setOrientation(HORIZONTAL);
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setPadding(dp(3), dp(3), dp(3), dp(3));
+        }
+        public void select(int index, boolean animate) {
+            if (index == target && animate) return;
+            target = index;
+            if (animator != null) animator.cancel();
+            float end = index < 0 ? position : index;
+            float alpha = index < 0 ? 0f : 1f;
+            if (!animate || !isLaidOut() || (opacity == 0f && index >= 0)) {
+                if (!animate || !isLaidOut()) {
+                    position = end; opacity = alpha; invalidate(); return;
+                }
+                position = end;
+            }
+            float from = position, fromAlpha = opacity;
+            animator = selectionAnimator(null, a -> {
+                float t = (Float) a.getAnimatedValue();
+                position = from + (end - from) * t;
+                opacity = fromAlpha + (alpha - fromAlpha) * t;
+                invalidate();
+            });
+            animator.start();
+        }
+        @Override protected void dispatchDraw(Canvas canvas) {
+            int count = getChildCount();
+            if (count > 0 && opacity > 0f) {
+                int from = Math.max(0, Math.min(count - 1, (int) position));
+                int to = Math.min(count - 1, from + 1);
+                float t = Math.max(0f, Math.min(1f, position - from));
+                View a = getChildAt(from), b = getChildAt(to);
+                float left = a.getLeft() + (b.getLeft() - a.getLeft()) * t;
+                float right = a.getRight() + (b.getRight() - a.getRight()) * t;
+                paint.setColor(tint.getAsInt());
+                paint.setAlpha(Math.round(paint.getAlpha() * opacity));
+                float radius = Math.min(dp(18), (a.getBottom() - a.getTop()) / 2f);
+                canvas.drawRoundRect(left, a.getTop(), right, a.getBottom(), radius, radius, paint);
+            }
+            super.dispatchDraw(canvas);
+        }
+        @Override protected void onDetachedFromWindow() {
+            if (animator != null) animator.cancel();
+            if (target >= 0) position = target;
+            opacity = target >= 0 ? 1f : 0f;
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** Animate the fixed viewport, not a long scrolling child. Shrinking around its
+     * center leaves room for the small downward motion without clipping either edge. */
+    private static float pageTravel(View v) {
+        return Math.min(dp(12), v.getHeight() * .025f);
+    }
+
+    public static void resetPage(View view) {
+        view.animate().cancel();
+        view.setAlpha(1f);
+        view.setTranslationY(0f);
+        view.setScaleX(1f);
+        view.setScaleY(1f);
+    }
+
+    public static void pageLeave(View view, Runnable end) {
+        view.animate().cancel();
+        view.setPivotY(view.getHeight() / 2f);
+        view.animate().alpha(0f).scaleY(.95f).translationY(pageTravel(view))
+                .setDuration(115).setInterpolator(CubicBezierInterpolator.DEFAULT)
+                .withEndAction(end).start();
+    }
+
+    public static void pageRestore(View view) {
+        view.animate().cancel();
+        view.animate().alpha(1f).scaleY(1f).translationY(0f)
+                .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                .start();
+    }
+
+    public static void pageEnter(View view) {
+        view.animate().cancel();
+        view.setPivotY(view.getHeight() / 2f);
+        view.setScaleY(.95f);
+        view.setTranslationY(pageTravel(view));
+        view.setAlpha(0f);
+        pageRestore(view);
+    }
+
+    public static void headerButton(View button, boolean show, boolean animate) {
+        button.animate().cancel();
+        button.setEnabled(show);
+        button.setClickable(show);
+        button.setImportantForAccessibility(show ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (!animate || !button.isAttachedToWindow()) {
+            button.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+            button.setAlpha(show ? 1f : 0f);
+            button.setScaleX(show ? 1f : .85f);
+            button.setScaleY(show ? 1f : .85f);
+            return;
+        }
+        if (show) button.setVisibility(View.VISIBLE);
+        if (button.getVisibility() != View.VISIBLE) return;
+        float scale = show ? 1f : .85f;
+        button.animate().alpha(show ? 1f : 0f).scaleX(scale).scaleY(scale)
+                .setDuration(220).setInterpolator(CubicBezierInterpolator.DEFAULT)
+                .withEndAction(show ? null : () -> {
+                    if (!button.isEnabled()) button.setVisibility(View.INVISIBLE);
+                }).start();
+    }
+
     public static final class TitleMotion {
         private CharSequence target;
         private int size, generation;

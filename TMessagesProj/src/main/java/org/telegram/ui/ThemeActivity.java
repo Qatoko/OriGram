@@ -1010,7 +1010,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final ScrollView previewViewport;
         final LinearLayout panel;
         final ScrollView settingsScroll;
-        final LinearLayout tabs;
+        final OriGramPreviewEditor.TabStrip tabs;
         final LinearLayout[] pages = new LinearLayout[4];
         final ImageView[] tabLabels = new ImageView[4];
         final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
@@ -1344,8 +1344,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panelHeader.addView(wallpaperSearchButton, LayoutHelper.createFrame(48, 48, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             panel.addView(panelHeader, LayoutHelper.createLinear(-1, 48, 12, 0, 12, 0));
 
-            tabs = new LinearLayout(context) {
-                final Paint separator = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tabs = new OriGramPreviewEditor.TabStrip(context,
+                    () -> Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider())) {
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
                 final PanelHeightDrag heightDrag = new PanelHeightDrag();
                 float downX, downY;
@@ -1420,11 +1420,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     return true;
                 }
 
-                @Override protected void dispatchDraw(Canvas canvas) {
-                    super.dispatchDraw(canvas);
-                    OriGramPreviewEditor.drawTabDividers(canvas, this, separator,
-                            Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                }
             };
             tabs.setOrientation(HORIZONTAL);
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -1623,44 +1618,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return index == 1 ? wallpaperHost : index == 2 ? colorsHost : settingsScroll;
         }
 
-        // A full-height wallpaper/color page must stay inside the fixed viewport.
-        // Moving it vertically clips its bottom; only animate opacity.
-        private void fadeTabHost(View host, boolean show, Runnable end) {
-            host.animate().cancel();
-            host.setTranslationY(0f);
-            host.animate().alpha(show ? 1f : 0f)
-                    .setDuration(show ? 220 : 115)
-                    .setInterpolator(CubicBezierInterpolator.DEFAULT)
-                    .withEndAction(end).start();
-        }
-
-        private void animateHeaderButton(View button, boolean show, boolean animate) {
-            button.animate().cancel();
-            button.setEnabled(show);
-            button.setClickable(show);
-            button.setImportantForAccessibility(show ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            if (!animate || !isAttachedToWindow()) {
-                button.setVisibility(show ? VISIBLE : INVISIBLE);
-                button.setAlpha(show ? 1f : 0f);
-                button.setScaleX(show ? 1f : .85f);
-                button.setScaleY(show ? 1f : .85f);
-                return;
-            }
-            if (show) button.setVisibility(VISIBLE);
-            if (button.getVisibility() != VISIBLE) return;
-            float scale = show ? 1f : .85f;
-            button.animate().alpha(show ? 1f : 0f).scaleX(scale).scaleY(scale)
-                    .setDuration(220)
-                    .setInterpolator(CubicBezierInterpolator.DEFAULT)
-                    .withEndAction(show ? null : () -> {
-                        if (!button.isEnabled()) button.setVisibility(INVISIBLE);
-                    }).start();
-        }
-
         private void updateTabHeaderButtons(int index, boolean animate) {
-            animateHeaderButton(resetButton, index == 0, animate);
-            animateHeaderButton(wallpaperSearchButton, index == 1, animate);
+            OriGramPreviewEditor.headerButton(resetButton, index == 0, animate);
+            OriGramPreviewEditor.headerButton(wallpaperSearchButton, index == 1, animate);
         }
 
         private void cancelTabTransition() {
@@ -1668,9 +1628,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updateTabHeaderButtons(selectedTab, false);
             titleMotion.cancel(panelTitle);
             for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
-                host.animate().cancel();
-                host.setAlpha(1f);
-                host.setTranslationY(0f);
+                OriGramPreviewEditor.resetPage(host);
             }
         }
 
@@ -1680,7 +1638,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (index == selectedTab) {
                 if (pendingTab >= 0) {
                     pendingTab = -1;
-                    fadeTabHost(tabHost(selectedTab), true, null);
+                    OriGramPreviewEditor.pageRestore(tabHost(selectedTab));
                     updateTabHeaderButtons(selectedTab, true);
                 }
                 updatePanelTitle();
@@ -1701,7 +1659,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 replaceEditorTab(index, false);
                 return;
             }
-            fadeTabHost(old, false, () -> {
+            OriGramPreviewEditor.pageLeave(old, () -> {
                 if (closing || pendingTab < 0 || !isAttachedToWindow()) return;
                 int next = pendingTab;
                 pendingTab = -1;
@@ -1727,13 +1685,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             pages[index].setVisibility(VISIBLE);
             View incoming = tabHost(index);
             for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
-                host.animate().cancel();
-                host.setAlpha(1f);
-                host.setTranslationY(0f);
+                OriGramPreviewEditor.resetPage(host);
             }
             if (animate) {
-                incoming.setAlpha(0f);
-                fadeTabHost(incoming, true, null);
+                OriGramPreviewEditor.pageEnter(incoming);
             }
             updateTabColors();
             animateTabColors();
@@ -1830,6 +1785,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void animateTabColors() {
+            tabs.select(previewTab >= 0 ? previewTab : pendingTab >= 0 ? pendingTab : selectedTab, true);
             final float[] from = tabFill.clone();
             final float[] to = new float[tabFill.length];
             to[pendingTab >= 0 ? pendingTab : selectedTab] = 1f;
@@ -1843,6 +1799,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void updateTabSelectionColors() {
+            if (!tabs.isLaidOut()) tabs.select(selectedTab, false);
             tabs.setBackground(OriGramPreviewEditor.tabSurface(getTabSurface()));
             for (int i = 0; i < tabLabels.length; i++) {
                 ImageView label = tabLabels[i];
