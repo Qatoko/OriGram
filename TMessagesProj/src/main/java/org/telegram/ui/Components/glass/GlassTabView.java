@@ -493,9 +493,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         BackupImageView backupImageView = new BackupImageView(context);
         backupImageView.setForUserOrChat(user, avatarDrawable);
         backupImageView.setRoundRadius(dp(11));
+        backupImageView.setSize(dp(22), dp(22));
+        backupImageView.getImageReceiver().setCompactOriGramAvatarDecoration(true);
         tab.backupImageView = backupImageView;
 
-        tab.addView(backupImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
+        // Keep the 22dp portrait at its original position, with 4dp of drawing space on every side.
+        tab.addView(backupImageView, LayoutHelper.createFrame(30, 30, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 1, 0, 0));
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);

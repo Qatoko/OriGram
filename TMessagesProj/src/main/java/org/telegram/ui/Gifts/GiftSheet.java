@@ -1442,9 +1442,13 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             avatarDrawable = new AvatarDrawable();
             avatarView = new BackupImageView(context);
             avatarView.setRoundRadius(dp(20));
+            avatarView.setSize(dp(20), dp(20));
+            avatarView.getImageReceiver().setCompactOriGramAvatarDecoration(true);
             avatarView.setVisibility(View.GONE);
-            card.addView(avatarView, avatarViewLayout1 = LayoutHelper.createFrame(20, 20, Gravity.TOP | Gravity.LEFT, 2, 2, 2, 2));
-            avatarViewLayout2 = LayoutHelper.createFrame(20, 20, Gravity.TOP | Gravity.LEFT, 5, 5, 2, 2);
+            // Reserve room for the wreath and hat inside the gift card, not outside its bounds.
+            card.addView(avatarView, avatarViewLayout1 = LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 2, 2, 2, 2));
+            // Preserve the original placement of the non-avatar lock icon.
+            avatarViewLayout2 = LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 1, 1, 2, 2);
 
             pinnedView = new FrameLayout(context);
             pinnedView.setAlpha(0.0f);
@@ -1688,7 +1692,8 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
 
             if (avatarView.getVisibility() == View.VISIBLE && avatarView.getAlpha() > 0) {
                 canvas.save();
-                canvas.translate(cardBackgroundPadding.left + dp(2), cardBackgroundPadding.top + dp(2));
+                FrameLayout.LayoutParams avatarParams = (FrameLayout.LayoutParams) avatarView.getLayoutParams();
+                canvas.translate(cardBackgroundPadding.left + avatarParams.leftMargin, cardBackgroundPadding.top + avatarParams.topMargin);
                 avatarView.draw(canvas);
                 canvas.restore();
             }

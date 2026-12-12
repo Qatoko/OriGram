@@ -258,16 +258,20 @@ public final class OriGramSnowEngine {
         watch(host);
         if (!allowsCapOwner(host) || cameraActive() || alpha <= .01f) return;
         final boolean round = isRoundDecorTarget(width, height, cornerRadius);
+        final boolean compact = receiver.isCompactOriGramAvatarDecoration();
         final boolean inside = avatarInsideCapsule(host);
+        final boolean allowHat = compact || !inside;
+        final boolean allowSnow = !compact && !inside;
         final int decoration = getAvatarDecoration();
-        final boolean wreathAfter = !inside && (decoration == 2 ? decorOverHat : decoration == 1 && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow);
+        final boolean wreathAfter = decoration == 2 ? allowHat && decorOverHat
+                : decoration == 1 && allowSnow && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
         final float wreathAlpha = alpha;
         if (round && !wreathAfter)
             drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
-        if (inside) return;
         alpha *= editorScreenAlpha();
-        // Hats are an independent decoration; only snow mounds require element snow.
-        if (decoration == 0 || (decoration == 1 && !snowTargetEnabled(DECOR_AVATARS))) {
+        // Compact portraits permit hats even in capsules but never collect snow.
+        if (decoration == 0 || (decoration == 2 && !allowHat)
+                || (decoration == 1 && (!allowSnow || !snowTargetEnabled(DECOR_AVATARS)))) {
             AvatarCap previous = avatarCaps.get(receiver);
             if (previous != null) previous.local.registered = false;
             return;

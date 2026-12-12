@@ -228,6 +228,16 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private int currentAccount;
     private View parentView;
     private boolean suppressOriGramAvatarSnow;
+    private boolean compactOriGramAvatarDecoration;
+
+    /** Small UI portraits retain festive trim and hats, but never collect snow. */
+    public void setCompactOriGramAvatarDecoration(boolean compact) {
+        compactOriGramAvatarDecoration = compact;
+    }
+
+    public boolean isCompactOriGramAvatarDecoration() {
+        return compactOriGramAvatarDecoration;
+    }
 
     public void setSuppressOriGramAvatarSnow(boolean suppress) {
         suppressOriGramAvatarSnow = suppress;
