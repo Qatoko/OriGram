@@ -2136,6 +2136,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             // The compact sheet stays clipped; only as its header
                             // turns into capsules does the gallery extend behind them.
                             clipFullscreenGallery(canvas, m);
+                        } else if (child instanceof ChatAttachAlertContactsLayout && isOriGramChatAttachment()) {
+                            clipFullscreenContacts(canvas, m);
                         } else {
                             sheetChrome.clipToBody(canvas, m);
                             if (unifiedMedia || compact || isSharedListAttachment(child)) {
@@ -8574,16 +8576,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
             bottomWeight = AttachSheetMetrics.lerp(bottomWeight, nextAttachLayout.disableBottomFade() ? 0f : 1f, t);
         }
-        final float noPanelBottom = usesUnifiedMediaSheet(headerOwner)
+        final boolean contactGlass = headerOwner instanceof ChatAttachAlertContactsLayout && isOriGramChatAttachment();
+        final float noPanelBottom = usesUnifiedMediaSheet(headerOwner) || contactGlass
                 ? m.headerRowTop + getHeaderRowHeight() + dp(6)
                 : m.insetTop + getHeaderRowHeight() + dp(6);
         m.topFadeBottom = m.topPanel.isEmpty() ? noPanelBottom :
                 AttachSheetMetrics.lerp(noPanelBottom, m.topPanel.bottom + dp(5.33f), m.topPanelAlpha);
-        if (usesUnifiedMediaSheet(headerOwner)) {
+        if (usesUnifiedMediaSheet(headerOwner) || contactGlass) {
             m.topFadeBottom = Math.max(noPanelBottom, m.topFadeBottom);
         }
         if (headerOwner == photoLayout && isFullscreenGalleryOwner()) {
             m.topFadeAlpha = photoLayout.cameraOpened ? 0f : galleryFullscreenProgress(m);
+        } else if (contactGlass) {
+            m.topFadeAlpha = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
+                    / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
         } else {
             m.topFadeAlpha = headerOwner.disableTopFade() || usesUnifiedMediaSheet(headerOwner)
                     || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
@@ -8742,6 +8748,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (layout == photoLayout && usesUnifiedMediaSheet(layout)) {
                 canvas.save();
                 clipFullscreenGallery(canvas, m);
+                Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
+                canvas.restore();
+            } else if (layout instanceof ChatAttachAlertContactsLayout && isOriGramChatAttachment()) {
+                canvas.save();
+                clipFullscreenContacts(canvas, m);
                 Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
                 canvas.restore();
             } else if (m.switching) {
@@ -9084,6 +9095,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!isDismissed()) containerView.requestLayout();
             });
         }
+    }
+
+    /** Contacts share the gallery's reveal, but stop at the safe status-bar edge. */
+    private void clipFullscreenContacts(Canvas canvas, AttachSheetMetrics m) {
+        final float full = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
+                / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
+        final float bodyTop = Math.max(m.insetTop, m.sheetTop);
+        sheetChrome.clipToBody(canvas, m, bodyTop);
+        final float top = bodyTop + Math.max(0f, m.headerRowTop + m.headerRowHeight - bodyTop) * (1f - full);
+        final float bottom = isOriGramCompactAttachment(m) ? m.containerHeight - m.insetBottom : m.containerHeight;
+        canvas.clipRect(m.columnLeft, top, m.columnRight, bottom);
     }
 
     private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
