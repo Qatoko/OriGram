@@ -1862,10 +1862,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // A large text size or a narrow screen can change that height.
             int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
                     - getPaddingLeft() - getPaddingRight() - dp(24));
-            int previewSpace = preview.getNaturalHeight(previewWidth) + dp(16);
+            int previewSpace = preview.getNaturalHeight(previewWidth) + dp(24);
             availablePanelHeight = Math.max(minimumPanelHeight, height - previewSpace);
-            // A compact fixed body, independent of the current page or its contents.
-            int panelSpace = clampPanelHeight(minimumPanelHeight + dp(216));
+            // Start immediately below the preview with a small gap; never size to the tab.
+            int panelSpace = availablePanelHeight;
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
             params.height = panelSpace;
             maxSettingsHeight = Math.max(0, panelSpace - minimumPanelHeight);

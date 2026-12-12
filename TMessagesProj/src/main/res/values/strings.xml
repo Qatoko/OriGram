@@ -12245,4 +12245,5 @@
     <string name="OriGramChatTabWallpapers">Wallpapers</string>
     <string name="OriGramChatTabColors">Colors</string>
     <string name="OriGramChatTabActions">Actions</string>
+    <string name="OriGramPreviewReady">I\'m fully ready!</string>
 </resources>

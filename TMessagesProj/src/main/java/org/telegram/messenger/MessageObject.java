@@ -410,6 +410,8 @@ public class MessageObject {
     public boolean business;
     public boolean forceAvatar;
     public Drawable customAvatarDrawable;
+    /** Local-only synthetic reaction avatar, unrelated to the message sender. */
+    public Drawable oriGramPreviewReactionAvatar;
     public boolean isSaved;
     public boolean isSavedFiltered;
     public String quick_reply_shortcut;

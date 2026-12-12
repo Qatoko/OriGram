@@ -248,7 +248,7 @@ public class ReactionsLayoutInBubble {
                         ArrayList<TLObject> users = null;
 
                         if (messageObject.eventId == 1 && messageObject.isOutOwner()
-                                && messageObject.customAvatarDrawable != null) {
+                                && messageObject.oriGramPreviewReactionAvatar != null) {
                             // The appearance preview has a bundled cat, not a real peer.
                             users = new ArrayList<>();
                             TLRPC.TL_user previewUser = new TLRPC.TL_user();
@@ -257,7 +257,7 @@ public class ReactionsLayoutInBubble {
                             users.add(previewUser);
                             button.setUsers(users);
                             if (button.avatarsDrawable != null) {
-                                button.avatarsDrawable.setPreviewAvatar(messageObject.customAvatarDrawable);
+                                button.avatarsDrawable.setPreviewAvatar(messageObject.oriGramPreviewReactionAvatar);
                             }
                             button.count = 0;
                             button.counterDrawable.setCount(0, false);

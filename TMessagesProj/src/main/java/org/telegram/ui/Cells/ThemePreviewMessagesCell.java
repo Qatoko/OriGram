@@ -131,8 +131,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message1 = null;
         MessageObject message2 = null;
         MessageObject question = null;
+        MessageObject readiness = null;
         if (oriGramAppearance) {
-            cells = new ChatMessageCell[3];
+            cells = new ChatMessageCell[4];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_WEATHER) {
@@ -332,14 +333,33 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 count.count = 1;
                 message.reactions = new TLRPC.TL_messageReactions();
                 message.reactions.results.add(count);
+                TLRPC.TL_messagePeerReaction recent = new TLRPC.TL_messagePeerReaction();
+                recent.peer_id = new TLRPC.TL_peerUser();
+                recent.peer_id.user_id = 1;
+                recent.reaction = emoji;
+                message.reactions.recent_reactions.add(recent);
                 message.flags |= 1 << 20;
             }
             MessageObject replyMessageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
             if (oriGramAppearance) {
                 question = replyMessageObject;
                 question.eventId = 1;
-                question.customAvatarDrawable = ContextCompat.getDrawable(context, R.drawable.origram_weather_preview_cat);
+                question.oriGramPreviewReactionAvatar = ContextCompat.getDrawable(context, R.drawable.origram_weather_preview_cat);
                 question.resetLayout();
+                TLRPC.Message ready = new TLRPC.TL_message();
+                ready.message = LocaleController.getString(R.string.OriGramPreviewReady);
+                ready.date = incomingDate - 120;
+                ready.dialog_id = 1;
+                ready.flags = 257;
+                ready.from_id = new TLRPC.TL_peerUser();
+                ready.peer_id = new TLRPC.TL_peerUser();
+                ready.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+                ready.id = 4;
+                ready.media = new TLRPC.TL_messageMediaEmpty();
+                ready.out = false;
+                readiness = new MessageObject(currentAccount, ready, true, false);
+                readiness.eventId = 1;
+                readiness.resetLayout();
             }
 
             message = new TLRPC.TL_message();
@@ -601,7 +621,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
             MessageObject messageObject = oriGramAppearance
-                    ? (a == 0 ? question : a == 1 ? message2 : message1)
+                    ? (a == 0 ? readiness : a == 1 ? question : a == 2 ? message2 : message1)
                     : (a == 0 ? message2 : message1);
             if (messageObject == null) {
                 continue;
