@@ -8364,7 +8364,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         ? getGalleryTabReturnTop(m) : manualMediaTop >= 0f
                         ? manualMediaTop : Math.max(m.insetTop, m.restTop[i] - dp(12));
             } else if (layout instanceof ChatAttachAlertContactsLayout) {
-                m.restTop[i] = Math.max(m.insetTop, m.restTop[i] - dp(12));
+                // Contacts have a real header-sized spacer. Do not count the old
+                // Telegram half-band again on top of the shared header.
+                m.restTop[i] = Math.max(m.insetTop, Math.min(
+                        getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight),
+                        m.insetTop + m.itemTop[i] - dp(11)));
             }
         }
         m.sliding = nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview);
@@ -8394,6 +8398,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float weight = AttachSheetMetrics.lerp(mediaCurrent ? 1f : 0f, mediaNext ? 1f : 0f, progress);
             m.sheetTop = Math.max(m.sheetTop, m.insetTop * weight);
             m.round = Math.max(m.round, weight);
+        }
+        if (currentAttachLayout instanceof ChatAttachAlertContactsLayout && !m.switching && !m.sliding) {
+            // Like the gallery, the actual edge owns the pin, not a second
+            // independently animated legacy ActionBar.
+            m.sheetTop = Math.max(m.insetTop, base - m.openOvershoot);
+            m.round = 1f;
+            final float full = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
+                    / dp(GALLERY_FULLSCREEN_TRANSITION_DP));
+            if (header != null && appliedSpecOwner == currentAttachLayout) {
+                syncGalleryPin(full);
+                m.pin = header.getAlpha();
+            }
         }
         // The location picker remains a rounded sheet even at its upper stop.
         if (currentAttachLayout == locationLayout && locationLayout != null && !m.switching && !m.sliding) {
@@ -9362,6 +9378,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return Math.max(insetTop, Math.min(stop, height - insetBottom - headerHeight - dp(112)));
     }
 
+    int getContactsMinimumTop(int availableHeight) {
+        return Math.round(getGalleryMinimumTop(availableHeight, getSafeInsetTop(),
+                getSafeInsetBottom(), getHeaderRowHeight()));
+    }
+
     int getGalleryAutomaticPadding(int availableHeight, int nativePadding, int additionalTop, int reserve) {
         if (!usesUnifiedMediaSheet(photoLayout)) return nativePadding;
         final int top = inBubbleMode ? 0 : getSafeInsetTop();
@@ -9782,8 +9803,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     /** Buttons keep taps; only a vertical drag past touch slop takes over the whole header. */
-    private boolean onContactsHeaderTap(MotionEvent event, java.util.function.Consumer<MotionEvent> cancelChild) {
-        if (nextAttachLayout != null || simpleActionBar == null || simpleActionBar.isSearchFieldVisible() || oriGramChatKeyboardMode) {
+    private boolean onContactsHeaderGesture(MotionEvent event, java.util.function.Consumer<MotionEvent> cancelChild) {
+        final ChatAttachAlertContactsLayout contacts = (ChatAttachAlertContactsLayout) currentAttachLayout;
+        if (nextAttachLayout != null || simpleActionBar == null || simpleActionBar.isSearchFieldVisible()
+                || oriGramChatKeyboardMode || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
+            if (attachmentHeaderDragging) contacts.finishHeaderResize();
             releaseMediaHeaderDrag();
             oriGramLastHeaderTap = 0L;
             return false;
@@ -9791,19 +9815,45 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 releaseMediaHeaderDrag();
+                computeSheetMetrics();
                 oriGramEmptyHeaderTap = isEmptyGalleryHeader(event.getX(), event.getY());
-                attachmentHeaderCandidate = oriGramEmptyHeaderTap;
+                attachmentHeaderCandidate = event.getX() >= sheetMetrics.columnLeft
+                        && event.getX() <= sheetMetrics.columnRight && event.getY() >= sheetMetrics.sheetTop
+                        && event.getY() <= sheetMetrics.headerRowTop + sheetMetrics.headerRowHeight;
                 mediaHeaderStartX = event.getRawX();
-                mediaHeaderStartY = event.getRawY();
+                mediaHeaderY = mediaHeaderStartY = event.getRawY();
                 if (!oriGramEmptyHeaderTap) oriGramLastHeaderTap = 0L;
                 return false;
             case MotionEvent.ACTION_MOVE:
-                if (Math.hypot(event.getRawX() - mediaHeaderStartX, event.getRawY() - mediaHeaderStartY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                if (!attachmentHeaderCandidate) return false;
+                final float dx = Math.abs(event.getRawX() - mediaHeaderStartX);
+                final float dy = event.getRawY() - mediaHeaderStartY;
+                final int touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (dx > touchSlop || Math.abs(dy) > touchSlop) {
                     oriGramEmptyHeaderTap = false;
                     oriGramLastHeaderTap = 0L;
                 }
-                return false;
+                if (!attachmentHeaderDragging) {
+                    if (Math.abs(dy) <= touchSlop || Math.abs(dy) <= dx) return false;
+                    attachmentHeaderDragging = true;
+                    final MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    cancelChild.accept(cancel);
+                    cancel.recycle();
+                    finishOpenAnimationNow();
+                    contacts.beginHeaderResize(sheetMetrics.sheetTop);
+                }
+                contacts.resizeHeader(sheetMetrics.sheetTop + event.getRawY() - mediaHeaderY);
+                mediaHeaderY = event.getRawY();
+                computeSheetMetrics();
+                containerView.invalidate();
+                return true;
             case MotionEvent.ACTION_UP:
+                if (attachmentHeaderDragging) {
+                    contacts.finishHeaderResize();
+                    releaseMediaHeaderDrag();
+                    return true;
+                }
                 boolean tap = oriGramEmptyHeaderTap && isEmptyGalleryHeader(event.getX(), event.getY())
                         && event.getEventTime() - event.getDownTime() <= ViewConfiguration.getTapTimeout() + 150L;
                 releaseMediaHeaderDrag();
@@ -9817,7 +9867,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     cancelChild.accept(cancel);
                     cancel.recycle();
-                    ChatAttachAlertContactsLayout contacts = (ChatAttachAlertContactsLayout) currentAttachLayout;
                     if (contacts.isHeightLocked() || sheetMetrics.sheetTop > sheetMetrics.insetTop + dp(1)) {
                         contacts.toggleHeightMode();
                         containerView.invalidate();
@@ -9829,9 +9878,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 oriGramLastHeaderTapY = y;
                 return false;
             case MotionEvent.ACTION_CANCEL:
+                final boolean wasDragging = attachmentHeaderDragging;
+                if (wasDragging) contacts.finishHeaderResize();
                 oriGramLastHeaderTap = 0L;
                 releaseMediaHeaderDrag();
-                return false;
+                return wasDragging;
             default:
                 return false;
         }
@@ -9839,7 +9890,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean onAttachmentHeaderGesture(MotionEvent event, java.util.function.Consumer<MotionEvent> cancelChild, boolean fromGallery) {
         if (event != null && !fromGallery && isOriGramChatAttachment() && currentAttachLayout instanceof ChatAttachAlertContactsLayout) {
-            return onContactsHeaderTap(event, cancelChild);
+            return onContactsHeaderGesture(event, cancelChild);
         }
         if (event == null || currentAttachLayout == null
                 || !(currentAttachLayout == locationLayout || usesUnifiedMediaSheet(currentAttachLayout))
@@ -10560,7 +10611,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         pinTestHeaderOffset = getSheetHeaderOffset();
-        if (isFullscreenGalleryOwner()) {
+        if (isFullscreenGalleryOwner() || currentAttachLayout instanceof ChatAttachAlertContactsLayout) {
             // The first row moves the automatic sheet. The same geometry
             // owns the header pin and tabs; a legacy timed pin races that scroll.
             return;
