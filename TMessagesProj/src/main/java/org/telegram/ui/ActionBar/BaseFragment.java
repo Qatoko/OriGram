@@ -102,6 +102,7 @@ public abstract class BaseFragment {
     protected Bundle arguments;
     protected boolean hasOwnBackground = false;
     protected boolean isPaused = true;
+    private boolean oriGramActivityPausing;
     protected Dialog parentDialog;
     protected boolean inTransitionAnimation = false;
     protected boolean fragmentBeginToShow;
@@ -645,6 +646,11 @@ public abstract class BaseFragment {
         getConnectionsManager().cancelRequestsForGuid(classGuid);
         getMessagesStorage().cancelTasksForGuid(classGuid);
         isFinished = true;
+        // A retained modal sheet must not outlive its actual screen.
+        if (visibleDialog instanceof BottomSheet
+                && ((BottomSheet) visibleDialog).keepsOriGramStateOnActivityPause()) {
+            dismissCurrentDialog();
+        }
         if (actionBar != null) {
             actionBar.setEnabled(false);
         }
@@ -690,6 +696,17 @@ public abstract class BaseFragment {
         }
     }
 
+    /** Activity backgrounding is not a navigation transition. */
+    final void onActivityPause() {
+        final boolean wasActivityPausing = oriGramActivityPausing;
+        oriGramActivityPausing = true;
+        try {
+            onPause();
+        } finally {
+            oriGramActivityPausing = wasActivityPausing;
+        }
+    }
+
     @CallSuper
     public void onPause() {
         if (actionBar != null) {
@@ -700,7 +717,10 @@ public abstract class BaseFragment {
         }
         isPaused = true;
         try {
-            if (visibleDialog != null && visibleDialog.isShowing() && dismissDialogOnPause(visibleDialog)) {
+            if (visibleDialog != null && visibleDialog.isShowing()
+                    && !(oriGramActivityPausing && visibleDialog instanceof BottomSheet
+                        && ((BottomSheet) visibleDialog).keepsOriGramStateOnActivityPause())
+                    && dismissDialogOnPause(visibleDialog)) {
                 visibleDialog.dismiss();
                 visibleDialog = null;
             }

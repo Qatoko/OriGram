@@ -2406,6 +2406,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (oriGramInteractiveBackground) setCanDismissWithTouchOutside(false);
     }
 
+    /** Preserve branded panels across temporary Activity pauses, not navigation. */
+    public boolean keepsOriGramStateOnActivityPause() {
+        return oriGramDragHandle || oriGramInteractiveBackground || oriGramInteractiveAttached;
+    }
+
     public boolean wantsOriGramInteractiveBackground() {
         return oriGramInteractiveBackground && oriGramWindowHost == null;
     }
