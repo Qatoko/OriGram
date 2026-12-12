@@ -1130,7 +1130,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     /** Cards and the original narrow map grab strip resize the same sheet as the header. */
     boolean isSheetResizeRegion(float x, float y) {
-        if (searching || parentAlert.simpleActionBar.isSearchFieldVisible() || listView == null
+        if (searching || parentAlert.isLocationHeightLocked() || parentAlert.simpleActionBar.isSearchFieldVisible() || listView == null
                 || x < listView.getLeft() || x > listView.getRight()) {
             return false;
         }
@@ -1154,6 +1154,24 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     private int normalListPadding = -1;
+    private int automaticPaddingFloor, pendingAutomaticTop = -1;
+
+    ActionBarMenuItem getHeightTapSearchItem() { return searchItem; }
+    ActionBarMenuItem getHeightTapMapTypeItem() { return mapTypeButton; }
+
+    void restoreAutomaticSheetHeight(int top) {
+        returnStopsAtFullscreen = false;
+        listView.stopScroll();
+        pendingAutomaticTop = Math.max(0, top + nonClipSize);
+        // The native list must be able to represent every permitted height,
+        // including a manually chosen edge below its original opening padding.
+        automaticPaddingFloor = Math.max(automaticPaddingFloor, pendingAutomaticTop);
+        requestLayout();
+    }
+
+    void cancelAutomaticSheetHeightRestore() {
+        pendingAutomaticTop = -1;
+    }
     private boolean headerDragging;
     private float headerDragY;
     private VelocityTracker headerVelocity;
@@ -1236,13 +1254,17 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             if (padding < 0) {
                 padding = 0;
             }
+            padding = Math.max(padding, automaticPaddingFloor);
             normalListPadding = padding;
-            parentAlert.setAllowNestedScroll(true);
+            parentAlert.setAllowNestedScroll(!parentAlert.isLocationHeightLocked());
         }
         // the list ends over the navigation bar, the cards keep over the tabs themselves (getBottomInset); the room to
         // pull the sheet up is as high as its top padding (the last row fills the rest, FillLastLinearLayoutManager)
         listView.setPaddingWithoutRequestLayout(0, padding, 0, getMinBottomInset());
         searchListView.setPaddingWithoutRequestLayout(0, 0, 0, listPaddingBottom);
+        if (pendingAutomaticTop >= 0 && !searching) {
+            layoutManager.scrollToPositionWithOffset(0, pendingAutomaticTop - padding);
+        }
     }
 
     private boolean first = true;
@@ -1250,6 +1272,10 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        if (pendingAutomaticTop >= 0 && !searching) {
+            pendingAutomaticTop = -1;
+            parentAlert.onLocationAutomaticHeightRestored(this);
+        }
         if (changed) {
             fixLayoutInternal(first);
             first = false;
@@ -2004,6 +2030,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         returnStopsAtFullscreen = false;
+        automaticPaddingFloor = 0;
+        pendingAutomaticTop = -1;
         setHeaderTitle(LocaleController.getString(R.string.ChatLocation));
         if (mapView.getView().getParent() == null) {
             mapViewClip.addView(mapView.getView(), 0, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, Math.max(1, getMapContentHeight() - mapSurfaceCut), Gravity.TOP | Gravity.LEFT));
