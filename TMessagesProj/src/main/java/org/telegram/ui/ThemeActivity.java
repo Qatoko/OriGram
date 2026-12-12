@@ -221,6 +221,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int textSizeRow;
     private int chatAppearanceHeaderRow;
     private int chatAppearancePreviewRow;
+    private int messageMenuEditorRow;
     private int showSecondsRow;
     private ChatAppearanceEditor chatAppearanceEditor;
     private org.telegram.ui.Components.OriGramChatListEditor chatListEditor;
@@ -1994,6 +1995,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         textSizeRow = -1;
         chatAppearanceHeaderRow = -1;
         chatAppearancePreviewRow = -1;
+        messageMenuEditorRow = -1;
         showSecondsRow = -1;
         backgroundRow = -1;
         changeUserColor = -1;
@@ -2084,6 +2086,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatAppearanceHeaderRow = rowCount++;
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
+            messageMenuEditorRow = rowCount++;
 
             // The chat-list editor owns its layout and swipe controls.
             chatListHeaderRow = rowCount++;
@@ -2560,6 +2563,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == chatAppearanceHeaderRow || position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
+            } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
+                if (getParentActivity() != null) {
+                    showDialog(new org.telegram.ui.Components.OriGramMessageMenuEditor(getParentActivity(), getResourceProvider()));
+                }
             } else if ((position == chatListRow || position == chatListHeaderRow) && currentType == THEME_TYPE_BASIC) {
                 openChatListEditor();
             } else if (position == headerColorAccentRow || position == headerColorGlassRow) {
@@ -4334,7 +4341,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
+                    if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
+                        cell.setText(org.telegram.ui.Components.OriGramMessageMenuEditor.title(), false);
+                    } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
                         cell.setText(getString(R.string.ChatList), false);
                     } else if (position == nightThemeRow) {
                         if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE || Theme.getCurrentNightTheme() == null) {
