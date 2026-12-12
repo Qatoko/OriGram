@@ -1900,15 +1900,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         layout.listPaddingBottom = getSafeInsetBottom();
                         layout.listKeyboardRoom = 0;
                     }
-                    // Reserve the maximum fullscreen lift once, rather than relaying out
-                    // the grid (and losing its scroll anchor) on every drag frame.
                     if (layout == photoLayout && layout.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                        final int room = usesUnifiedMediaSheet(layout) ? getGalleryFullscreenRoom() : 0;
-                        ((FrameLayout.LayoutParams) layout.getLayoutParams()).bottomMargin = -room;
-                        // At fullscreen the layout itself is lifted by room.
-                        // Retaining the same bottom padding would count that
-                        // lift twice and leave a blank row after the last photo.
-                        layout.listPaddingBottom += galleryFullscreenBottomPadding ? 0 : room;
+                        // The grid no longer moves by an extra header-sized distance
+                        // at fullscreen. Its bounds stay stable across the morph.
+                        ((FrameLayout.LayoutParams) layout.getLayoutParams()).bottomMargin = 0;
                         if (galleryFullscreenBottomPadding && !galleryFullscreenBottomControls) {
                             layout.listPaddingBottom = Math.max(0, layout.listPaddingBottom - dp(48 + 7 + 7));
                         }
@@ -6442,10 +6437,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // the status bar, not when the legacy header considers itself pinned.
             final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) layout.getLayoutParams();
             final int edgeTop = getSheetHeaderOffset() + dp(23) - (lp == null ? 0 : lp.topMargin);
-            // At that edge the full lift must also bring the first row behind
-            // the status bar; otherwise an empty strip remains above the grid.
-            final int gridTop = getGalleryFullscreenRoom() - layout.getTop();
-            return Math.max(dp(7), Math.min(edgeTop, gridTop));
+            // Pin to the native row boundary, without scrolling away another
+            // header-sized strip of thumbnails.
+            return Math.max(dp(7), edgeTop);
         }
         return layout == photoLayout ? Math.min(pinned, getGalleryRestTop()) : pinned;
     }
@@ -8643,13 +8637,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
                 setLayoutTranslationY(currentAttachLayout, mediaSheetOffset
-                        - (currentAttachLayout == photoLayout ? galleryFullscreenLift(m) + oriGramCaptionGalleryLift : 0f));
+                        - (currentAttachLayout == photoLayout ? oriGramCaptionGalleryLift : 0f));
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
                 final float anchor = nextAttachLayout == photoLayout && manualGalleryAnchorTop >= 0f ? manualGalleryAnchorTop : natural;
-                setLayoutTranslationY(nextAttachLayout, (manualMediaTop >= 0f ? manualMediaTop - anchor : 0f)
-                        - (nextAttachLayout == photoLayout ? galleryFullscreenLift(m) : 0f));
+                setLayoutTranslationY(nextAttachLayout, manualMediaTop >= 0f ? manualMediaTop - anchor : 0f);
             }
         }
         updateGalleryFullscreenBottomPadding(m);
@@ -9045,17 +9038,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!isDismissed()) containerView.requestLayout();
             });
         }
-    }
-
-    private int getGalleryFullscreenRoom() {
-        return getSafeInsetTop() + getHeaderRowHeight() + dp(18);
-    }
-
-    private float galleryFullscreenLift(AttachSheetMetrics m) {
-        if (!isFullscreenGalleryOwner()) return 0f;
-        // Use the same progress as the header and thumb. Independent
-        // easing curves made the grid slide ahead of the visible chrome.
-        return getGalleryFullscreenRoom() * galleryFullscreenProgress(m);
     }
 
     private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
