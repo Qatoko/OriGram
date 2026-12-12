@@ -25,7 +25,7 @@ public final class OriGramSnowEngine {
     private static int garlandPalette, garlandPlacement, garlandDensity = 100;
     private static int snowTargets = DECOR_ALL;
     private static boolean pineEnabled;
-    private static int pinePlacement, pineDensity = 100;
+    private static int pinePlacement, pineDensity = 100, pinePalette;
     private static boolean decorOverSnow, decorOverHat, garlandAround, pineAround;
     private static int lastWeatherTab, lastWeatherEffect;
     private static int intensity = 100, shakeAction = 1, particleType = 1, capGrowthSpeed = 50;
@@ -566,6 +566,7 @@ public final class OriGramSnowEngine {
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = readDecorTargets(p, "pine");
+        pinePalette = Math.max(0, Math.min(PINE_COLORS.length - 1, p.getInt("pine_palette", 0)));
         pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         decorOverSnow = p.getBoolean("decor_over_snow", false);
         decorOverHat = p.getBoolean("decor_over_hat", false);
@@ -792,20 +793,42 @@ public final class OriGramSnowEngine {
         }
     }
 
+    // Dark stem, midtone needles and bright tips; shared by strips, rings and previews.
+    private static final int[][] PINE_COLORS = {
+            {0xff244c32, 0xff397744, 0xff79a96a},
+            {0xff2b4858, 0xff4b8499, 0xff9ac8d5},
+            {0xff657b78, 0xffa4c3bd, 0xffeef7f7},
+            {0xff745125, 0xffc49340, 0xffffdc89},
+            {0xff7c3d55, 0xffc86b8e, 0xffffb9d1},
+            {0xff473667, 0xff8762ad, 0xffcbb0f2}
+    };
+
+    public static int getPinePalette() { load(); return pinePalette; }
+
+    public static void setPinePalette(int value) {
+        load();
+        value = Math.max(0, Math.min(PINE_COLORS.length - 1, value));
+        if (pinePalette == value) return;
+        pinePalette = value;
+        prefs().edit().putInt("pine_palette", value).apply();
+        invalidateWatchers();
+    }
+
     private static void paintPine(Canvas canvas, PineShape shape, float alpha, float scale, boolean frozen) {
+        int[] colors = PINE_COLORS[pinePalette];
         float flash = frozen ? 0f : OriGramStormEngine.flash();
         pinePaint.setStyle(Paint.Style.STROKE);
         pinePaint.setStrokeCap(Paint.Cap.ROUND);
         pinePaint.setStrokeWidth(dp(1.25f) * scale);
-        pinePaint.setColor(OriGramStormEngine.litColor(0xff244c32, flash * .45f));
+        pinePaint.setColor(OriGramStormEngine.litColor(colors[0], flash * .45f));
         pinePaint.setAlpha(Math.round(245 * alpha));
         canvas.drawPath(shape.stems, pinePaint);
         pinePaint.setStrokeWidth(dp(.78f) * scale);
-        pinePaint.setColor(OriGramStormEngine.litColor(0xff397744, flash * .55f));
+        pinePaint.setColor(OriGramStormEngine.litColor(colors[1], flash * .55f));
         pinePaint.setAlpha(Math.round(250 * alpha));
         canvas.drawPath(shape.needles, pinePaint);
         pinePaint.setStrokeWidth(dp(.58f) * scale);
-        pinePaint.setColor(OriGramStormEngine.litColor(0xff79a96a, flash * .65f));
+        pinePaint.setColor(OriGramStormEngine.litColor(colors[2], flash * .65f));
         pinePaint.setAlpha(Math.round(235 * alpha));
         canvas.drawPath(shape.tips, pinePaint);
     }
