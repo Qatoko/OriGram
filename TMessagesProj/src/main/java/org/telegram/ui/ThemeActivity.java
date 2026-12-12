@@ -1097,7 +1097,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
-        /** Shared raw-coordinate height gesture for the handle and the tab row. */
+        /** Shared downward dismissal gesture for the handle and the tab row. */
         private final class PanelHeightDrag {
             private float lastY;
             private int dragHeight;
@@ -1109,7 +1109,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 panel.setTranslationY(0f);
                 panel.setAlpha(1f);
                 lastY = event.getRawY();
-                dragHeight = requestedPanelHeight >= 0 ? clampPanelHeight(requestedPanelHeight) : panel.getHeight();
+                dragHeight = 0;
                 release();
                 velocity = VelocityTracker.obtain();
                 track(event);
@@ -1125,18 +1125,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             void move(MotionEvent event) {
                 track(event);
-                dragHeight = clampPanelHeight(dragHeight - Math.round(event.getRawY() - lastY));
+                dragHeight = Math.max(0, dragHeight + Math.round(event.getRawY() - lastY));
                 lastY = event.getRawY();
-                setPanelHeight(dragHeight);
+                panel.setTranslationY(dragHeight);
             }
 
             void finish(MotionEvent event) {
                 move(event);
+                float vx = 0f, vy = 0f;
                 if (velocity != null) {
                     velocity.computeCurrentVelocity(1000);
-                    flingPanelHeight(dragHeight, -velocity.getYVelocity());
+                    vx = velocity.getXVelocity();
+                    vy = velocity.getYVelocity();
                 }
+                boolean dismiss = OriGramSheetMotion.shouldDismiss(panel.getTranslationY(), vx, vy,
+                        OriGramSheetMotion.dismissThreshold(panel.getHeight()));
                 release();
+                if (dismiss) {
+                    closeChatAppearance(true);
+                } else {
+                    panel.animate().translationY(0f)
+                            .setDuration(OriGramSheetMotion.settleDuration(panel.getTranslationY(), vy))
+                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                }
             }
 
             void release() {
@@ -1144,6 +1155,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     velocity.recycle();
                     velocity = null;
                 }
+            }
+
+            void cancel() {
+                release();
+                if (!closing) panel.animate().translationY(0f).setDuration(180)
+                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
             }
         }
 
@@ -1310,7 +1327,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             v.getParent().requestDisallowInterceptTouchEvent(false);
                             break;
                         case MotionEvent.ACTION_CANCEL:
-                            drag.release();
+                            drag.cancel();
                             v.getParent().requestDisallowInterceptTouchEvent(false);
                             break;
                     }
@@ -1361,7 +1378,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
                 final PanelHeightDrag heightDrag = new PanelHeightDrag();
                 float downX, downY;
-                // 0: tap candidate; 1: horizontal tab selection; 2: vertical resize.
+                // 0: tap candidate; 1: horizontal tab selection; 2: vertical dismiss.
                 int gesture;
 
                 private int target(float x) {
@@ -1397,7 +1414,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             break;
                         case MotionEvent.ACTION_UP:
                         case MotionEvent.ACTION_CANCEL:
-                            heightDrag.release();
+                            heightDrag.cancel();
                             setPreviewTab(-1);
                             gesture = 0;
                             break;
@@ -1880,11 +1897,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     - getPaddingLeft() - getPaddingRight() - dp(24));
             int previewSpace = preview.getNaturalHeight(previewWidth) + dp(16);
             availablePanelHeight = Math.max(minimumPanelHeight, height - previewSpace);
-            int contentWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - dp(40));
-            pages[0].measure(MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            int defaultHeight = minimumPanelHeight + pages[0].getMeasuredHeight() + dp(8);
-            int panelSpace = clampPanelHeight(requestedPanelHeight < 0 ? defaultHeight : requestedPanelHeight);
+            // A compact fixed body, independent of the current page or its contents.
+            int panelSpace = clampPanelHeight(minimumPanelHeight + dp(216));
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
             params.height = panelSpace;
             maxSettingsHeight = Math.max(0, panelSpace - minimumPanelHeight);

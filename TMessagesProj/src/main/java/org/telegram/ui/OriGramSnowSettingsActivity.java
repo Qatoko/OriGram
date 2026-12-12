@@ -611,7 +611,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setFillViewport(false);
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
-            addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+            addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            // Fill the preview-aware height supplied by BottomSheet, even on short tabs.
+            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
+                heightSpec = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightSpec), MeasureSpec.EXACTLY);
+            }
+            super.onMeasure(widthSpec, heightSpec);
         }
 
         private View findResetTarget(View view, float x, float y) {

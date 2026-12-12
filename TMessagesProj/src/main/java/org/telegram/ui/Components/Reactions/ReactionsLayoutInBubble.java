@@ -247,7 +247,21 @@ public class ReactionsLayoutInBubble {
                     if (!isSmall && !isTag && messageObject.messageOwner.reactions.recent_reactions != null) {
                         ArrayList<TLObject> users = null;
 
-                        if (messageObject.getDialogId() > 0 && !UserObject.isReplyUser(messageObject.getDialogId())) {
+                        if (messageObject.eventId == 1 && messageObject.isOutOwner()
+                                && messageObject.customAvatarDrawable != null) {
+                            // The appearance preview has a bundled cat, not a real peer.
+                            users = new ArrayList<>();
+                            TLRPC.TL_user previewUser = new TLRPC.TL_user();
+                            previewUser.id = 1;
+                            previewUser.first_name = "OriGram";
+                            users.add(previewUser);
+                            button.setUsers(users);
+                            if (button.avatarsDrawable != null) {
+                                button.avatarsDrawable.setPreviewAvatar(messageObject.customAvatarDrawable);
+                            }
+                            button.count = 0;
+                            button.counterDrawable.setCount(0, false);
+                        } else if (messageObject.getDialogId() > 0 && !UserObject.isReplyUser(messageObject.getDialogId())) {
                             users = new ArrayList<>();
                             TLRPC.User me = UserConfig.getInstance(currentAccount).getCurrentUser();
                             TLRPC.User dialogUser = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());

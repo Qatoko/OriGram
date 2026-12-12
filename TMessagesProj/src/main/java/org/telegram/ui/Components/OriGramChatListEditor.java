@@ -297,9 +297,8 @@ public final class OriGramChatListEditor extends LinearLayout {
         int panelChrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6) + panel.getPaddingBottom();
         int reserve = Math.min(previewHeight() + dp(16), Math.max(0, height - panelChrome - dp(44)));
         int maxBody = Math.max(0, height - panelChrome - reserve);
-        controls.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        controlsScroll.getLayoutParams().height = Math.min(maxBody, controls.getMeasuredHeight());
+        // Keep the panel height independent of the selected tab or number of controls.
+        controlsScroll.getLayoutParams().height = Math.min(maxBody, dp(288));
         preview.getLayoutParams().height = Math.min(previewHeight(), reserve);
         super.onMeasure(widthSpec, heightSpec);
     }

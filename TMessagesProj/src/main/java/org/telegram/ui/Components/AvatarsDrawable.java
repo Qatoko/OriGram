@@ -390,6 +390,13 @@ public class AvatarsDrawable {
         invalidate();
     }
 
+    /** Local-only avatar for a synthetic, non-interactive preview reaction. */
+    public void setPreviewAvatar(Drawable avatar) {
+        if (avatar == null) return;
+        currentStates[0].imageReceiver.setImageBitmap(avatar);
+        invalidate();
+    }
+
     public float maxX;
 
     public float getUsedWidth() {

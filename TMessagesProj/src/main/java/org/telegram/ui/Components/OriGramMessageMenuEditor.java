@@ -327,7 +327,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 // on smaller windows rather than deriving the cap from a third of the screen.
                 int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
                 int limit = Math.max(0, available - chrome - reserve);
-                maxBodyHeight = Math.min(limit, dp(gestureMode ? 288 : 5 * 48));
+                maxBodyHeight = Math.min(limit, dp(288));
                 super.onMeasure(widthSpec, heightSpec);
             }
 
@@ -572,7 +572,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
                     limit = Math.min(limit, MeasureSpec.getSize(heightSpec));
                 }
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, limit), MeasureSpec.EXACTLY));
             }
         };
         additionsScroll.setVerticalScrollBarEnabled(false);

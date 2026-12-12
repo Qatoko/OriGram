@@ -130,6 +130,11 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
         MessageObject message1 = null;
         MessageObject message2 = null;
+        MessageObject question = null;
+        if (oriGramAppearance) {
+            cells = new ChatMessageCell[3];
+            setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
+        }
         if (type == TYPE_ORIGRAM_WEATHER) {
             weatherButtonProvider = resourcesProvider;
             weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -319,7 +324,23 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             if (oriGramAppearance) {
                 message.date = incomingDate - 60;
             }
+            if (oriGramAppearance) {
+                TLRPC.TL_reactionEmoji emoji = new TLRPC.TL_reactionEmoji();
+                emoji.emoticon = "🤔";
+                TLRPC.TL_reactionCount count = new TLRPC.TL_reactionCount();
+                count.reaction = emoji;
+                count.count = 1;
+                message.reactions = new TLRPC.TL_messageReactions();
+                message.reactions.results.add(count);
+                message.flags |= 1 << 20;
+            }
             MessageObject replyMessageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
+            if (oriGramAppearance) {
+                question = replyMessageObject;
+                question.eventId = 1;
+                question.customAvatarDrawable = ContextCompat.getDrawable(context, R.drawable.origram_weather_preview_cat);
+                question.resetLayout();
+            }
 
             message = new TLRPC.TL_message();
             if (oriGramAppearance) {
@@ -356,7 +377,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.flags = 259;
             message.from_id = new TLRPC.TL_peerUser();
             message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-            message.id = 1;
+            message.id = oriGramAppearance ? 3 : 1;
             message.media = new TLRPC.TL_messageMediaEmpty();
             message.out = true;
             message.peer_id = new TLRPC.TL_peerUser();
@@ -379,10 +400,15 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.dialog_id = 1;
             message.flags = 257 + 8;
             message.from_id = new TLRPC.TL_peerUser();
-            message.id = 1;
-            message.reply_to = new TLRPC.TL_messageReplyHeader();
-            message.reply_to.flags |= 16;
-            message.reply_to.reply_to_msg_id = 5;
+            message.id = oriGramAppearance ? 2 : 1;
+            if (oriGramAppearance) {
+                // The question is now a real visible row; avoid repeating it in a reply quote.
+                message.flags &= ~8;
+            } else {
+                message.reply_to = new TLRPC.TL_messageReplyHeader();
+                message.reply_to.flags |= 16;
+                message.reply_to.reply_to_msg_id = 5;
+            }
             message.media = new TLRPC.TL_messageMediaEmpty();
             message.out = false;
             message.peer_id = new TLRPC.TL_peerUser();
@@ -395,7 +421,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             }
             message2.eventId = 1;
             message2.resetLayout();
-            message2.replyMessageObject = replyMessageObject;
+            if (!oriGramAppearance) message2.replyMessageObject = replyMessageObject;
             if (type == TYPE_GROUP_PEER_COLOR) {
                 TLRPC.User user = new TLRPC.TL_user();
                 user.first_name = LocaleController.getString(R.string.GroupThemePreviewSenderName);
@@ -574,7 +600,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             });
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
-            MessageObject messageObject = a == 0 ? message2 : message1;
+            MessageObject messageObject = oriGramAppearance
+                    ? (a == 0 ? question : a == 1 ? message2 : message1)
+                    : (a == 0 ? message2 : message1);
             if (messageObject == null) {
                 continue;
             }
