@@ -1406,15 +1406,56 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
     }
 
+    /** Dedicated reorder control; reactions use a directional arrow instead. */
+    private final class ReorderIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean reaction, moveUp;
+
+        ReorderIcon(Context context) {
+            super(context);
+            setFocusable(true);
+        }
+
+        void bind(boolean reaction, boolean moveUp) {
+            this.reaction = reaction;
+            this.moveUp = moveUp;
+            setContentDescription(reaction
+                    ? (moveUp ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom"))
+                    : tr("Изменить порядок", "Reorder"));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float x = getWidth() / 2f, y = getHeight() / 2f;
+            paint.setColor(color(Theme.key_dialogTextGray2));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1.7f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            if (reaction) {
+                float direction = moveUp ? -1f : 1f;
+                canvas.drawLine(x, y - dp(7), x, y + dp(7), paint);
+                canvas.drawLine(x, y + direction * dp(7), x - dp(5), y + direction * dp(2), paint);
+                canvas.drawLine(x, y + direction * dp(7), x + dp(5), y + direction * dp(2), paint);
+            } else {
+                for (int i = -1; i <= 1; i++) {
+                    canvas.drawLine(x - dp(6), y + i * dp(4), x + dp(6), y + i * dp(4), paint);
+                }
+            }
+        }
+    }
+
     private final class Holder extends RecyclerView.ViewHolder {
         final CenteredMenuItem item;
-        final TextView grip, remove;
+        final ReorderIcon grip;
+        final TextView remove;
         final InlineGesture leftGesture, doubleGesture, rightGesture;
         String boundAction;
         ValueAnimator controlsAnimator;
         int boundSection = -1;
         float controlsProgress = 1f;
-        Holder(CenteredRow row, CenteredMenuItem item, TextView grip, TextView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
+        Holder(CenteredRow row, CenteredMenuItem item, ReorderIcon grip, TextView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
             super(row); this.item = item; this.grip = grip; this.remove = remove;
             this.leftGesture = leftGesture; this.doubleGesture = doubleGesture; this.rightGesture = rightGesture;
         }
@@ -1441,7 +1482,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int[] widths = {26, 28};
         for (int i = 0; i < views.length; i++) {
             View v = views[i];
-            boolean visible = p > 0 && (i != 0 || holder.grip.length() > 0);
+            boolean visible = p > 0;
             v.setVisibility(visible ? View.VISIBLE : View.GONE);
             int width = visible ? Math.round(dp(widths[i]) * p) : 0;
             ViewGroup.LayoutParams lp = v.getLayoutParams();
@@ -1467,12 +1508,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             PreviewRow row = new PreviewRow(parent.getContext());
             row.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(48)));
             CenteredMenuItem item = row.item;
-            // Ordinary rows reorder by long press; only reactions keep their top/bottom toggle.
-            TextView grip = text("", 20, color(Theme.key_dialogTextGray2));
-            grip.setSingleLine(true);
-            grip.setGravity(Gravity.CENTER);
+            ReorderIcon grip = new ReorderIcon(parent.getContext());
             grip.setVisibility(View.GONE);
-            row.addRight(grip, 0);
+            // The reorder/position control sits at the outer left edge, before swipe markers.
+            row.leftSide.addView(grip, 0, new LinearLayout.LayoutParams(0, dp(48)));
             TextView remove = text("×", 26, color(Theme.key_text_RedRegular));
             remove.setGravity(Gravity.CENTER);
             remove.setContentDescription(tr("Убрать из меню", "Hide action"));
@@ -1480,7 +1519,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             Holder holder = new Holder(row, item, grip, remove, row.leftGesture, row.doubleGesture, row.rightGesture);
             grip.setOnClickListener(v -> {
                 int position = holder.getAdapterPosition();
-                if (!gestureMode && position != RecyclerView.NO_POSITION && isReactionPosition(position)) moveReaction();
+                if (!sectionChanging && !modeChanging && !gestureMode && position != RecyclerView.NO_POSITION && isReactionPosition(position)) moveReaction();
+            });
+            grip.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() != MotionEvent.ACTION_DOWN || sectionChanging || modeChanging || gestureMode) return false;
+                int position = holder.getAdapterPosition();
+                if (position == RecyclerView.NO_POSITION || isReactionPosition(position)) return false;
+                drag.startDrag(holder);
+                return true;
             });
             item.setOnLongClickListener(v -> { int pos = holder.getAdapterPosition(); if (!gestureMode && pos != RecyclerView.NO_POSITION && !isReactionPosition(pos)) drag.startDrag(holder); return true; });
             item.setOnClickListener(v -> {
@@ -1527,8 +1573,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 lp.topMargin = topMargin; lp.bottomMargin = bottomMargin;
                 holder.itemView.setLayoutParams(lp);
             }
-            holder.grip.setText(reaction ? (reactionsBelow(posts) ? "↑" : "↓") : "");
-            holder.grip.setContentDescription(reaction ? (reactionsBelow(posts) ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom")) : null);
+            holder.grip.bind(reaction, reaction && reactionsBelow(posts));
             boolean sameAction = !sectionChanging && holder.boundSection == section
                     && (reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction) && holder.itemView.isAttachedToWindow();
             animateRowControls(holder, sameAction, reaction || active.size() > 1);
