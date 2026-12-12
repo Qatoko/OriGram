@@ -1266,40 +1266,52 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         section(context, panel, "sounds");
         addWeatherVolume(context, panel);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
-        section(context, panel, "garland_enabled");
+        LinearLayout columns = pair(context, panel);
+        boolean twoColumns = columns.getOrientation() == LinearLayout.HORIZONTAL;
+        LinearLayout lightsColumn = new LinearLayout(context);
+        LinearLayout pineColumn = new LinearLayout(context);
+        for (LinearLayout column : new LinearLayout[]{lightsColumn, pineColumn}) {
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.CENTER_HORIZONTAL);
+            columns.addView(column, twoColumns ? new LinearLayout.LayoutParams(0, -2, 1f)
+                    : new LinearLayout.LayoutParams(-1, -2));
+        }
+        section(context, lightsColumn, "garland_enabled");
         OriGramToggleButton garland = new OriGramToggleButton(context, getResourceProvider(), text("garland_enabled"));
         garland.setTag("garland_enabled");
         garland.setChecked(OriGramSnowEngine.garlandEnabled());
-        placeToggle(panel, garland);
+        placeToggle(lightsColumn, garland);
         garland.setOnClickListener(v -> {
             OriGramSnowEngine.setGarlandEnabled(!OriGramSnowEngine.garlandEnabled());
             garland.setChecked(OriGramSnowEngine.garlandEnabled());
         });
-        addSelector(context, panel, "garland_palette", new String[]{
-                text("garland_warm"), text("garland_accent"), text("garland_multicolor"),
-                text("garland_cold"), text("garland_pastel"), text("garland_christmas")},
-                OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
-        OriGramDropdown garlandPlacement = addSelector(context, panel, "pine_placement", new String[]{
-                text("pine_everywhere"), text("pine_capsules"), text("pine_round")},
-                OriGramSnowEngine::getGarlandPlacement, OriGramSnowEngine::setGarlandPlacement);
-        garlandPlacement.setTag("garland_placement");
-        addSelector(context, panel, "garland_wrap", new String[]{text("decor_top"), text("decor_around")},
-                OriGramSnowEngine::getGarlandWrap, OriGramSnowEngine::setGarlandWrap);
-        section(context, panel, "pine_enabled");
+        section(context, pineColumn, "pine_enabled");
         OriGramToggleButton pine = new OriGramToggleButton(context, getResourceProvider(), text("pine_enabled"));
         pine.setTag("pine_enabled");
         pine.setChecked(OriGramSnowEngine.pineEnabled());
-        placeToggle(panel, pine);
+        placeToggle(pineColumn, pine);
         pine.setOnClickListener(v -> {
             OriGramSnowEngine.setPineEnabled(!OriGramSnowEngine.pineEnabled());
             pine.setChecked(OriGramSnowEngine.pineEnabled());
         });
-        addSelector(context, panel, "pine_placement", new String[]{
-                text("pine_everywhere"), text("pine_capsules"), text("pine_round")},
-                OriGramSnowEngine::getPinePlacement, OriGramSnowEngine::setPinePlacement);
-        addPineSlider(context, panel, "pine_density", OriGramSnowEngine::getPineDensity, OriGramSnowEngine::setPineDensity);
-        addSelector(context, panel, "pine_wrap", new String[]{text("decor_top"), text("decor_around")},
-                OriGramSnowEngine::getPineWrap, OriGramSnowEngine::setPineWrap);
+        addDecorTargets(context, lightsColumn, true, twoColumns);
+        addDecorTargets(context, pineColumn, false, twoColumns);
+        OriGramDropdown garlandWrap = addSelector(context, lightsColumn, "garland_wrap",
+                new String[]{text("decor_top"), text("decor_around")}, OriGramSnowEngine::getGarlandWrap, OriGramSnowEngine::setGarlandWrap);
+        OriGramDropdown pineWrap = addSelector(context, pineColumn, "pine_wrap",
+                new String[]{text("decor_top"), text("decor_around")}, OriGramSnowEngine::getPineWrap, OriGramSnowEngine::setPineWrap);
+        OriGramDropdown palette = addSelector(context, lightsColumn, "garland_palette", new String[]{
+                text("garland_warm"), text("garland_accent"), text("garland_multicolor"),
+                text("garland_cold"), text("garland_pastel"), text("garland_christmas")},
+                OriGramSnowEngine::getGarlandPalette, OriGramSnowEngine::setGarlandPalette);
+        OriGramCapsuleSlider density = addPineSlider(context, pineColumn, "pine_density",
+                OriGramSnowEngine::getPineDensity, OriGramSnowEngine::setPineDensity);
+        if (twoColumns) {
+            garlandWrap.setCompact(true);
+            pineWrap.setCompact(true);
+            palette.setCompact(true);
+            density.setCompact(true);
+        }
         section(context, panel, "effects_display");
         addSelector(context, panel, "decor_snow_layer", new String[]{text("decor_below_snow"), text("decor_above_snow")},
                 OriGramSnowEngine::getDecorSnowLayer, OriGramSnowEngine::setDecorSnowLayer);
@@ -1307,7 +1319,21 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 OriGramSnowEngine::getDecorHatLayer, OriGramSnowEngine::setDecorHatLayer);
     }
 
-    private void addPineSlider(Context context, LinearLayout panel, String key,
+    private void addDecorTargets(Context context, LinearLayout column, boolean garland, boolean compact) {
+        java.util.function.IntSupplier get = garland ? OriGramSnowEngine::getGarlandPlacement : OriGramSnowEngine::getPinePlacement;
+        java.util.function.IntConsumer set = garland ? OriGramSnowEngine::setGarlandPlacement : OriGramSnowEngine::setPinePlacement;
+        int[] bits = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES};
+        OriGramDropdown selector = new OriGramDropdown(context, getResourceProvider(), text("pine_placement"),
+                new String[]{text("decor_avatars"), text("pine_round"), text("pine_capsules")},
+                index -> (get.getAsInt() & bits[index]) != 0,
+                index -> set.accept(get.getAsInt() ^ bits[index]), true, effectsPanel.sheet);
+        selector.setTag(garland ? "garland_placement" : "pine_placement");
+        selector.setCompact(compact);
+        selector.setMultipleSummary(count -> count == bits.length ? text("pine_everywhere") : count + "/" + bits.length);
+        column.addView(selector, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private OriGramCapsuleSlider addPineSlider(Context context, LinearLayout panel, String key,
                                java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
         OriGramCapsuleSlider slider = new OriGramCapsuleSlider(context, getResourceProvider(), text(key),
                 v -> (v * 5) + "%", v -> set.accept(v * 5), true, true);
@@ -1315,6 +1341,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         slider.setState(20, 34, get.getAsInt() / 5);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         panel.addView(slider, lp);
+        return slider;
     }
 
     private void buildFogPanel(Context context, LinearLayout panel) {
@@ -1749,11 +1776,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("garland_enabled".equals(key)) OriGramSnowEngine.setGarlandEnabled(false);
                 if("garland_palette".equals(key)) OriGramSnowEngine.setGarlandPalette(0);
                 if("pine_enabled".equals(key)) OriGramSnowEngine.setPineEnabled(false);
-                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(0);
+                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.DECOR_ALL);
                 if("pine_density".equals(key)) OriGramSnowEngine.setPineDensity(130);
                 if("pine_wrap".equals(key)) OriGramSnowEngine.setPineWrap(0);
                 if("garland_wrap".equals(key)) OriGramSnowEngine.setGarlandWrap(0);
-                if("garland_placement".equals(key)) OriGramSnowEngine.setGarlandPlacement(0);
+                if("garland_placement".equals(key)) OriGramSnowEngine.setGarlandPlacement(OriGramSnowEngine.DECOR_ALL);
                 if("decor_snow_layer".equals(key)) OriGramSnowEngine.setDecorSnowLayer(0);
                 if("decor_hat_layer".equals(key)) OriGramSnowEngine.setDecorHatLayer(0);
                 break;
