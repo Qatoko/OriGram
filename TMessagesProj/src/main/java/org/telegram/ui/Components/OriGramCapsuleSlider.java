@@ -88,6 +88,16 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         updateColors();
     }
 
+    /** Compact paired settings keep the same track and step controls. */
+    public void setCompact(boolean compact) {
+        for (View step : new View[]{previous, next}) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) step.getLayoutParams();
+            lp.width = dp(compact ? 30 : 42);
+            step.setLayoutParams(lp);
+        }
+        label.setTextSize(compact ? 13 : 15);
+    }
+
     /** Optional inline icon, used by weather settings without affecting other sliders. */
     public void setLabelIcon(int resId) { OriGramInlineLabelIcon.apply(label, resId); }
 
