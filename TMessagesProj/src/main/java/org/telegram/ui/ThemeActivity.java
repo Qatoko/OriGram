@@ -1331,9 +1331,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             resetButton.setOnClickListener(v -> showChatAppearanceReset());
             panelHeader.addView(resetButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
             wallpaperSearchButton = panelIcon(context, R.drawable.outline_header_search, getString(R.string.Search));
-            wallpaperSearchButton.setVisibility(GONE);
+            wallpaperSearchButton.setVisibility(INVISIBLE);
+            wallpaperSearchButton.setAlpha(0f);
+            wallpaperSearchButton.setScaleX(.85f);
+            wallpaperSearchButton.setScaleY(.85f);
+            wallpaperSearchButton.setEnabled(false);
             wallpaperSearchButton.setOnClickListener(v -> {
-                if (selectedTab != 1 || closing || simpleActionBar == null) return;
+                if (selectedTab != 1 || pendingTab >= 0 || closing || simpleActionBar == null) return;
                 simpleActionBar.setVisibility(View.VISIBLE);
                 if (!simpleActionBar.openSearchField(true, true)) updateHeaderVisibility();
             });
@@ -1619,8 +1623,49 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return index == 1 ? wallpaperHost : index == 2 ? colorsHost : settingsScroll;
         }
 
+        // A full-height wallpaper/color page must stay inside the fixed viewport.
+        // Moving it vertically clips its bottom; only animate opacity.
+        private void fadeTabHost(View host, boolean show, Runnable end) {
+            host.animate().cancel();
+            host.setTranslationY(0f);
+            host.animate().alpha(show ? 1f : 0f)
+                    .setDuration(show ? 220 : 115)
+                    .setInterpolator(CubicBezierInterpolator.DEFAULT)
+                    .withEndAction(end).start();
+        }
+
+        private void animateHeaderButton(View button, boolean show, boolean animate) {
+            button.animate().cancel();
+            button.setEnabled(show);
+            button.setClickable(show);
+            button.setImportantForAccessibility(show ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (!animate || !isAttachedToWindow()) {
+                button.setVisibility(show ? VISIBLE : INVISIBLE);
+                button.setAlpha(show ? 1f : 0f);
+                button.setScaleX(show ? 1f : .85f);
+                button.setScaleY(show ? 1f : .85f);
+                return;
+            }
+            if (show) button.setVisibility(VISIBLE);
+            if (button.getVisibility() != VISIBLE) return;
+            float scale = show ? 1f : .85f;
+            button.animate().alpha(show ? 1f : 0f).scaleX(scale).scaleY(scale)
+                    .setDuration(220)
+                    .setInterpolator(CubicBezierInterpolator.DEFAULT)
+                    .withEndAction(show ? null : () -> {
+                        if (!button.isEnabled()) button.setVisibility(INVISIBLE);
+                    }).start();
+        }
+
+        private void updateTabHeaderButtons(int index, boolean animate) {
+            animateHeaderButton(resetButton, index == 0, animate);
+            animateHeaderButton(wallpaperSearchButton, index == 1, animate);
+        }
+
         private void cancelTabTransition() {
             pendingTab = -1;
+            updateTabHeaderButtons(selectedTab, false);
             titleMotion.cancel(panelTitle);
             for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
                 host.animate().cancel();
@@ -1635,7 +1680,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (index == selectedTab) {
                 if (pendingTab >= 0) {
                     pendingTab = -1;
-                    OriGramPreviewEditor.spring(tabHost(selectedTab), 280);
+                    fadeTabHost(tabHost(selectedTab), true, null);
+                    updateTabHeaderButtons(selectedTab, true);
                 }
                 updatePanelTitle();
                 animateTabColors();
@@ -1645,6 +1691,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             boolean alreadyLeaving = pendingTab >= 0;
             resetMode = false;
             pendingTab = index;
+            updateTabHeaderButtons(index, true);
             updatePanelTitle();
             animateTabColors();
             if (alreadyLeaving) return;
@@ -1654,7 +1701,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 replaceEditorTab(index, false);
                 return;
             }
-            OriGramPreviewEditor.leave(old, 26, () -> {
+            fadeTabHost(old, false, () -> {
                 if (closing || pendingTab < 0 || !isAttachedToWindow()) return;
                 int next = pendingTab;
                 pendingTab = -1;
@@ -1673,8 +1720,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperHost.setVisibility(index == 1 ? VISIBLE : GONE);
             colorsHost.setVisibility(index == 2 ? VISIBLE : GONE);
             if (chatWallpaperSearch != null) chatWallpaperSearch.setVisibility(index == 1 ? VISIBLE : GONE);
-            wallpaperSearchButton.setVisibility(index == 1 ? VISIBLE : GONE);
-            resetButton.setVisibility(index == 0 ? VISIBLE : INVISIBLE);
+            if (!animate) updateTabHeaderButtons(index, false);
             updatePanelTitle();
             updateHeaderVisibility();
             pages[previous].setVisibility(GONE);
@@ -1685,7 +1731,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 host.setAlpha(1f);
                 host.setTranslationY(0f);
             }
-            if (animate) OriGramPreviewEditor.enter(incoming);
+            if (animate) {
+                incoming.setAlpha(0f);
+                fadeTabHost(incoming, true, null);
+            }
             updateTabColors();
             animateTabColors();
             if (index == 3 && quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
