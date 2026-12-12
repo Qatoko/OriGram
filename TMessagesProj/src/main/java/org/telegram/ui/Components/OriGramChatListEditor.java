@@ -368,7 +368,7 @@ public final class OriGramChatListEditor extends LinearLayout {
                     path.quadTo(12, 25, 2, 12); c.drawPath(path, paint);
                     c.drawCircle(12, 12, 3, paint); break;
                 default:
-                    c.drawLine(3, 12, 21, 12);
+                    c.drawLine(3, 12, 21, 12, paint);
                     path.moveTo(7, 8); path.lineTo(3, 12); path.lineTo(7, 16);
                     path.moveTo(17, 8); path.lineTo(21, 12); path.lineTo(17, 16);
                     c.drawPath(path, paint); break;
