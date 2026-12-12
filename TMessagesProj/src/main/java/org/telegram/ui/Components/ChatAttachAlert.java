@@ -4931,6 +4931,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private boolean hitsOriGramAttachmentTabs(MotionEvent event) {
+        if (buttonsRecyclerViewWrapper == null || !buttonsRecyclerViewWrapper.isShown()
+                || buttonsRecyclerViewWrapper.getAlpha() <= .01f) return false;
+        buttonsRecyclerViewWrapper.getLocationOnScreen(oriGramHostSwipeLocation);
+        final float x = event.getRawX() - oriGramHostSwipeLocation[0];
+        final float y = event.getRawY() - oriGramHostSwipeLocation[1];
+        return x >= 0f && x < buttonsRecyclerViewWrapper.getWidth()
+                && y >= 0f && y < buttonsRecyclerViewWrapper.getHeight();
+    }
+
     private boolean dispatchOriGramHostSwipe(MotionEvent event) {
         final int action = event.getActionMasked();
         if (oriGramHostSwipeOwner != null) {
@@ -4943,6 +4953,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (action == MotionEvent.ACTION_DOWN) {
             clearOriGramHostSwipeDown();
+            // The attachment selector owns the entire gesture, even at its scroll ends.
+            // Never replay its DOWN into the underlying chat's back recognizer.
+            if (hitsOriGramAttachmentTabs(event)) return false;
             if (!canFollowOriGramHostSlide() || !(baseFragment.getParentLayout() instanceof ActionBarLayout)
                     || !(currentAttachLayout == photoLayout || oriGramAttachmentMinimized)) return false;
             container.getLocationOnScreen(oriGramHostSwipeLocation);
