@@ -2008,13 +2008,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
 
-            chatListHeaderRow = rowCount++;
+            // The chat-list editor owns its layout and swipe controls.
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
-
-            swipeGestureHeaderRow = rowCount++;
-            swipeGestureRow = rowCount++;
-            swipeGestureInfoRow = rowCount++;
 
             headerColorRow = rowCount++;
             headerColorAccentRow = rowCount++;
@@ -2485,6 +2481,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == chatAppearanceHeaderRow || position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
+            } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
+                if (getParentActivity() != null) {
+                    showDialog(org.telegram.ui.Components.OriGramChatListEditor.create(getParentActivity(), currentAccount, getResourceProvider()));
+                }
             } else if (position == headerColorAccentRow || position == headerColorGlassRow) {
                 SharedSettings.headerDoneButtonStyle.set(position == headerColorAccentRow
                         ? SimpleActionBarDoneButton.Style.ACCENT : SimpleActionBarDoneButton.Style.GLASS);
@@ -4239,7 +4239,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == nightThemeRow) {
+                    if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
+                        cell.setText(getString(R.string.ChatList), false);
+                    } else if (position == nightThemeRow) {
                         if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE || Theme.getCurrentNightTheme() == null) {
                             cell.setTextAndValue(getString(R.string.AutoNightTheme), getString(R.string.AutoNightThemeOff), false);
                         } else {
@@ -4578,7 +4580,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == textSizeRow) {
                 return TYPE_TEXT_SIZE;
             } else if (position == chatListRow) {
-                return TYPE_CHAT_LIST;
+                return currentType == THEME_TYPE_BASIC ? TYPE_TEXT_SETTING : TYPE_CHAT_LIST;
             } else if (position == nightThemeRow || position == browserRow) {
                 return TYPE_NIGHT_THEME;
             } else if (position == themeListRow) {
