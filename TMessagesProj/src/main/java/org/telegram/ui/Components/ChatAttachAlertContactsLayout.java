@@ -407,6 +407,8 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                             && !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
+                if (parentAlert.isOriGramChatAttachment() && parentAlert.onOriGramSharedListGesture(ChatAttachAlertContactsLayout.this,
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
             }
 
@@ -425,6 +427,13 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(getContext(), LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(9), listView) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                if (dy < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
+                    final View edgeRow = findViewByPosition(0);
+                    if (edgeRow != null) {
+                        dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
+                        if (dy == 0) return 0;
+                    }
+                }
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
                 if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
                     final View first = findViewByPosition(0);
