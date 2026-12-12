@@ -239,7 +239,7 @@ public final class OriGramPersonality {
         add(R.string.SendWithoutCompression, "SendWithoutCompression", "Кинуть без пережёвывания", "Отправить без сжатия ♡", "Не сжимать, хорошо?", "Кинуть в оригинале");
         add(R.string.DataSettings, "DataSettings", "Где вся хуйня хранится", "Данные и местечко", "Место для нас", "Данные и память");
         add(R.string.StorageUsage, "StorageUsage", "Чем засрана память", "Занятое местечко", "Сколько места мы заняли?", "Занято на диске");
-        add(R.string.PrivacySettings, "PrivacySettings", "Приватность", "Приватность ♡", "Приватность ♡", "Приватность");
+        add(R.string.PrivacySettings, "PrivacySettings", "Приватность и защита", "Приватность и защита", "Приватность и защита", "Приватность и защита");
         add(R.string.Open, "Open", "Открыть", "Открыть ♡", "Открой ♡", "Открыть");
         add(R.string.Start, "Start", "Погнали", "Начать ♡", "Начни ♡", "Погнали");
         add(R.string.OK, "OK", "Ок", "Оки", "Ок ♡", "Ок");
@@ -955,7 +955,7 @@ public final class OriGramPersonality {
         add(R.string.PrivacyForwardsTitle, "PrivacyForwardsTitle", "Кто может ссылаться на мой аккаунт при пересылке моих сообщений?", "Кто может добавлять ссылочку на меня при пересылке моих сообщенек?", "Кому разрешить ссылаться на меня при пересылке моих сообщений?..", "Кто может добавлять ссылку на мой аккаунт при пересылке моих сообщений?");
         add(R.string.PrivacyInvites, "PrivacyInvites", "Приглашения", "Приглашения ♡", "Приглашения ♡", "Приглашения");
         add(R.string.PrivacyInvitesInfo, "PrivacyInvitesInfo", "Настроить, кто может добавлять меня в группы и каналы.", "Выбрать, кто может добавлять меня в группочки и канальчики.", "Реши, кому позволено добавлять тебя в группы и каналы.", "Выбрать, кто может добавлять меня в группы и каналы.");
-        add(R.string.PrivacyAddAnException, "PrivacyAddAnException", "Добавить исключение", "Добавить исключение", "Добавь исключение ♡", "Добавить исключение");
+        add(R.string.PrivacyAddAnException, "PrivacyAddAnException", "Добавить исключение", "Добавить исключение", "Добавить исключение", "Добавить исключение");
         add(R.string.PrivacyExceptions, "PrivacyExceptions", "Особые случаи", "Исключения ♡", "Исключения ♡", "Исключения");
         add(R.string.SessionsTitle, "SessionsTitle", "Активные сеансы", "Активные сеансы ♡", "Активные сеансы ♡", "Активные сеансы");
         add(R.string.SessionsSettingsInfo, "SessionsSettingsInfo", "Посмотреть устройства, на которых открыт мой аккаунт Telegram.", "Посмотреть, на каких устройствицах открыт мой аккаунтик Telegram.", "Покажу устройства, на которых открыт твой аккаунт Telegram.", "Посмотреть устройства, на которых открыт мой аккаунт Telegram.");
@@ -971,11 +971,11 @@ public final class OriGramPersonality {
         add(R.string.Passcode, "Passcode", "Код-замок", "Код-пароль ♡", "Код-пароль ♡", "Код-пароль");
         add(R.string.PasscodeSwitchToPassword, "PasscodeSwitchToPassword", "Перейти на пароль", "Перейти на пароль", "Выбери пароль ♡", "Перейти на пароль");
         add(R.string.PasscodeSwitchToPIN, "PasscodeSwitchToPIN", "Перейти на PIN", "Перейти на PIN", "Выбери PIN ♡", "Перейти на PIN");
-        add(R.string.TwoStepVerification, "TwoStepVerification", "Двухэтапная защита", "Двухэтапная защита ♡", "Двухэтапная защита ♡", "Двухэтапная проверка");
+        add(R.string.TwoStepVerification, "TwoStepVerification", "Облачный пароль", "Облачный пароль ♡", "Облачный пароль ♡", "Облачный пароль");
         add(R.string.TwoStepVerificationTitle, "TwoStepVerificationTitle", "Двойная защита аккаунта", "Двухэтапная защита ♡", "Защитим аккаунт ещё лучше", "Двухэтапная проверка");
         add(R.string.TwoStepVerificationPasswordSet, "TwoStepVerificationPasswordSet", "Пароль установлен!", "Парольчик установлен! ♡", "Пароль установлен, теперь безопаснее…", "Пароль установлен!");
         add(R.string.TwoStepVerificationPasswordReturnSettings, "TwoStepVerificationPasswordReturnSettings", "Назад в настройки", "Назад в настроечки", "Вернёмся в настройки?", "В настройки");
-        add(R.string.TwoStepVerificationSetPassword, "TwoStepVerificationSetPassword", "Задать пароль", "Задать пароль ♡", "Задай пароль ♡", "Задать пароль");
+        add(R.string.TwoStepVerificationSetPassword, "TwoStepVerificationSetPassword", "Задать пароль", "Задать пароль", "Задать пароль", "Задать пароль");
         add(R.string.TwoStepVerificationShowPassword, "TwoStepVerificationShowPassword", "Показать пароль", "Показать пароль ♡", "Покажи пароль ♡", "Показать пароль");
 
         // Article, attachment, quiz and administration personalities.
@@ -1050,14 +1050,14 @@ public final class OriGramPersonality {
         add(R.string.EditAdminChangeChannelInfo, "EditAdminChangeChannelInfo", "Менять данные канала", "Менять данные канала", "Менять данные канала", "Менять данные канала");
         add(R.string.EditAdminChangeGroupInfo, "EditAdminChangeGroupInfo", "Менять данные группы", "Менять данные группы", "Менять данные группы", "Менять данные группы");
         add(R.string.EditAdminPostMessages, "EditAdminPostMessages", "Постить сообщения", "Публиковать сообщения", "Публиковать сообщения", "Публиковать сообщения");
-        add(R.string.EditAdminEditMessages, "EditAdminEditMessages", "Править сообщения", "Править сообщения", "Править сообщения", "Править сообщения");
-        add(R.string.EditAdminDeleteMessages, "EditAdminDeleteMessages", "Сносить сообщения", "Удалять сообщения", "Удалять сообщения", "Удалять сообщения");
+        add(R.string.EditAdminEditMessages, "EditAdminEditMessages", "Править чужие сообщения", "Править чужие сообщения", "Править чужие сообщения", "Править чужие сообщения");
+        add(R.string.EditAdminDeleteMessages, "EditAdminDeleteMessages", "Сносить чужие сообщения", "Удалять чужие сообщения", "Удалять чужие сообщения", "Удалять чужие сообщения");
         add(R.string.EditAdminPostStories, "EditAdminPostStories", "Постить истории", "Публиковать истории", "Публиковать истории", "Выкладывать истории");
         add(R.string.EditAdminEditStories, "EditAdminEditStories", "Править истории", "Править истории", "Править истории", "Править истории");
         add(R.string.EditAdminDeleteStories, "EditAdminDeleteStories", "Сносить истории", "Удалять истории", "Удалять истории", "Удалять истории");
         add(R.string.EditAdminGroupDeleteMessages, "EditAdminGroupDeleteMessages", "Сносить сообщения", "Удалять сообщеньки", "Удалять сообщения", "Удалять сообщения");
         add(R.string.EditAdminAddAdmins, "EditAdminAddAdmins", "Назначать админов", "Назначать админов", "Назначать админов", "Назначать админов");
-        add(R.string.EditAdminSendAnonymously, "EditAdminSendAnonymously", "Анонимно", "Анонимно ♡", "Анонимно ♡", "Анонимно");
+        add(R.string.EditAdminSendAnonymously, "EditAdminSendAnonymously", "Анонимно", "Анонимно", "Анонимно", "Анонимно");
         add(R.string.EditAdminRemoveAdmin, "EditAdminRemoveAdmin", "Снять админа", "Снять админа", "Сними админа ♡", "Снять админа");
         add(R.string.EditAdminBanUsers, "EditAdminBanUsers", "Банить участников", "Блокировать участников", "Блокировать участников", "Банить участников");
         add(R.string.EditAdminAddUsers, "EditAdminAddUsers", "Добавлять народ", "Добавлять участников", "Добавлять участников", "Добавлять участников");
@@ -1667,7 +1667,7 @@ public final class OriGramPersonality {
         BUREAUCRAT.put(NATIVE.get("SendWithoutCompression"), "Направить без сжатия");
         BUREAUCRAT.put(NATIVE.get("DataSettings"), "Учёт данных");
         BUREAUCRAT.put(NATIVE.get("StorageUsage"), "Ведомость использования памяти");
-        BUREAUCRAT.put(NATIVE.get("PrivacySettings"), "Конфиденциальность");
+        BUREAUCRAT.put(NATIVE.get("PrivacySettings"), "Приватность и защита");
         BUREAUCRAT.put(NATIVE.get("Open"), "Открыть");
         BUREAUCRAT.put(NATIVE.get("Start"), "Начать");
         BUREAUCRAT.put(NATIVE.get("OK"), "Да");
@@ -2697,7 +2697,7 @@ public final class OriGramPersonality {
         BUREAUCRAT.put(NATIVE.get("PrivacyForwardsTitle"), "Кто вправе указывать ссылку на мою учётную запись при переадресации моих сообщений?");
         BUREAUCRAT.put(NATIVE.get("PrivacyInvites"), "Приглашения");
         BUREAUCRAT.put(NATIVE.get("PrivacyInvitesInfo"), "Указать лиц, уполномоченных включать меня в группы и каналы.");
-        BUREAUCRAT.put(NATIVE.get("PrivacyAddAnException"), "Внести исключение");
+        BUREAUCRAT.put(NATIVE.get("PrivacyAddAnException"), "Добавить исключение");
         BUREAUCRAT.put(NATIVE.get("PrivacyExceptions"), "Исключения");
         BUREAUCRAT.put(NATIVE.get("SessionsTitle"), "Активные сеансы");
         BUREAUCRAT.put(NATIVE.get("SessionsSettingsInfo"), "Ознакомьтесь с реестром устройств, на которых открыт мой аккаунт Telegram.");
@@ -2713,11 +2713,11 @@ public final class OriGramPersonality {
         BUREAUCRAT.put(NATIVE.get("Passcode"), "Код-пароль");
         BUREAUCRAT.put(NATIVE.get("PasscodeSwitchToPassword"), "Перейти на пароль");
         BUREAUCRAT.put(NATIVE.get("PasscodeSwitchToPIN"), "Перейти на PIN");
-        BUREAUCRAT.put(NATIVE.get("TwoStepVerification"), "Двухэтапная проверка");
+        BUREAUCRAT.put(NATIVE.get("TwoStepVerification"), "Облачный пароль");
         BUREAUCRAT.put(NATIVE.get("TwoStepVerificationTitle"), "Двухэтапная процедура проверки");
         BUREAUCRAT.put(NATIVE.get("TwoStepVerificationPasswordSet"), "Пароль зарегистрирован!");
         BUREAUCRAT.put(NATIVE.get("TwoStepVerificationPasswordReturnSettings"), "К регламенту работы");
-        BUREAUCRAT.put(NATIVE.get("TwoStepVerificationSetPassword"), "Установить пароль");
+        BUREAUCRAT.put(NATIVE.get("TwoStepVerificationSetPassword"), "Задать пароль");
         BUREAUCRAT.put(NATIVE.get("TwoStepVerificationShowPassword"), "Показать пароль");
         BUREAUCRAT.put(NATIVE.get("LinkPreview"), "Предварительное ознакомление со ссылкой");
         BUREAUCRAT.put(NATIVE.get("CopyEmojiPreview"), "Скопировать пиктограмму эмоции");
@@ -2790,8 +2790,8 @@ public final class OriGramPersonality {
         BUREAUCRAT.put(NATIVE.get("EditAdminChangeChannelInfo"), "Менять данные канала");
         BUREAUCRAT.put(NATIVE.get("EditAdminChangeGroupInfo"), "Менять данные группы");
         BUREAUCRAT.put(NATIVE.get("EditAdminPostMessages"), "Публиковать сообщения");
-        BUREAUCRAT.put(NATIVE.get("EditAdminEditMessages"), "Редактировать сообщения");
-        BUREAUCRAT.put(NATIVE.get("EditAdminDeleteMessages"), "Удалять сообщения");
+        BUREAUCRAT.put(NATIVE.get("EditAdminEditMessages"), "Править чужие сообщения");
+        BUREAUCRAT.put(NATIVE.get("EditAdminDeleteMessages"), "Удалять чужие сообщения");
     }
 
     private static void finishBureaucratPersonalities() {
@@ -2800,7 +2800,7 @@ public final class OriGramPersonality {
         BUREAUCRAT.put(NATIVE.get("EditAdminDeleteStories"), "Удалять истории");
         BUREAUCRAT.put(NATIVE.get("EditAdminGroupDeleteMessages"), "Удалять корреспонденцию");
         BUREAUCRAT.put(NATIVE.get("EditAdminAddAdmins"), "Назначать админов");
-        BUREAUCRAT.put(NATIVE.get("EditAdminSendAnonymously"), "Анонимность");
+        BUREAUCRAT.put(NATIVE.get("EditAdminSendAnonymously"), "Анонимно");
         BUREAUCRAT.put(NATIVE.get("EditAdminRemoveAdmin"), "Снять полномочия");
         BUREAUCRAT.put(NATIVE.get("EditAdminBanUsers"), "Блокировать участников");
         BUREAUCRAT.put(NATIVE.get("EditAdminAddUsers"), "Добавлять участников");
@@ -3319,7 +3319,7 @@ public final class OriGramPersonality {
         EXTRA_PERSONALITIES.put(NATIVE.get("SendWithoutCompression"), new String[]{"Отправить в первозданном виде", "Послать не придавливая лапкой", "Передать без искажений"});
         EXTRA_PERSONALITIES.put(NATIVE.get("DataSettings"), new String[]{"Ресурсы и хранилища", "Интернет и запасы", "Ресурсы и память"});
         EXTRA_PERSONALITIES.put(NATIVE.get("StorageUsage"), new String[]{"Занятость хранилища", "Сколько шерсти в памяти", "Объём сохранённого"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("PrivacySettings"), new String[]{"Приватность", "Приватность", "Приватность"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("PrivacySettings"), new String[]{"Приватность и защита", "Приватность и защита", "Приватность и защита"});
         EXTRA_PERSONALITIES.put(NATIVE.get("Open"), new String[]{"Открыть", "Открыть", "Открыть"});
         EXTRA_PERSONALITIES.put(NATIVE.get("Start"), new String[]{"Начать", "Тыгыдык", "Начать"});
         EXTRA_PERSONALITIES.put(NATIVE.get("OK"), new String[]{"Да", "Мур", "Да"});
@@ -3480,7 +3480,7 @@ public final class OriGramPersonality {
         EXTRA_PERSONALITIES.put(NATIVE.get("ChannelPrivate"), new String[]{"Частный канал", "Закрытый канал", "Частный канал"});
         EXTRA_PERSONALITIES.put(NATIVE.get("ChannelJoinNoCaps"), new String[]{"Подписаться", "Подписаться", "Подписаться"});
         EXTRA_PERSONALITIES.put(NATIVE.get("GroupJoinNoCaps"), new String[]{"Вступить", "Вступить", "Вступить"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("ChannelMembers"), new String[]{"Участники", "Лапки", "Участники"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("ChannelMembers"), new String[]{"Участники", "Участники", "Участники"});
         EXTRA_PERSONALITIES.put(NATIVE.get("ChannelSubscribers"), new String[]{"Подписчики", "Подписчики", "Подписчики"});
         EXTRA_PERSONALITIES.put(NATIVE.get("ChannelBots"), new String[]{"Боты", "Боты", "Боты"});
         EXTRA_PERSONALITIES.put(NATIVE.get("ChannelAdministrators"), new String[]{"Администраторы", "Админы", "Администраторы"});
@@ -3788,7 +3788,7 @@ public final class OriGramPersonality {
     private static void expandStorageAndAdminPersonalities() {
         EXTRA_PERSONALITIES.put(NATIVE.get("SessionsTitle"), new String[]{"Активные сеансы", "Активные сеансы", "Активные сеансы"});
         EXTRA_PERSONALITIES.put(NATIVE.get("Passcode"), new String[]{"Код-пароль", "Код-пароль", "Код-пароль"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("TwoStepVerification"), new String[]{"Двухэтапная защита", "Двухэтапная защита", "Двухэтапная защита"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("TwoStepVerification"), new String[]{"Облачный пароль", "Облачный пароль", "Облачный пароль"});
         EXTRA_PERSONALITIES.put(NATIVE.get("TwoStepVerificationTitle"), new String[]{"Двойная защита"});
     }
 
@@ -3813,7 +3813,7 @@ public final class OriGramPersonality {
         EXTRA_PERSONALITIES.put(NATIVE.get("TerminateAllSessions"), new String[]{"Завершить другие сеансы", "Завершить другие сеансы", "Завершить другие сеансы"});
         EXTRA_PERSONALITIES.put(NATIVE.get("PasscodeSwitchToPassword"), new String[]{"Перейти на пароль", "Перейти на пароль", "Перейти на пароль"});
         EXTRA_PERSONALITIES.put(NATIVE.get("PasscodeSwitchToPIN"), new String[]{"Перейти на PIN", "Перейти на PIN", "Перейти на PIN"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("TwoStepVerificationSetPassword"), new String[]{"Установить пароль", "Задать пароль", "Установить пароль"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("TwoStepVerificationSetPassword"), new String[]{"Задать пароль", "Задать пароль", "Задать пароль"});
         EXTRA_PERSONALITIES.put(NATIVE.get("TwoStepVerificationShowPassword"), new String[]{"Показать пароль", "Показать пароль", "Показать пароль"});
         EXTRA_PERSONALITIES.put(NATIVE.get("PrivacyBirthday"), new String[]{"Дата рождения", "День рождения", "Дата рождения"});
         EXTRA_PERSONALITIES.put(NATIVE.get("PrivacyGifts"), new String[]{"Дары", "Подарки", "Подарки"});
@@ -3829,13 +3829,13 @@ public final class OriGramPersonality {
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminChangeChannelInfo"), new String[]{"Менять данные канала", "Менять данные канала", "Менять данные канала"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminChangeGroupInfo"), new String[]{"Менять данные группы", "Менять данные группы", "Менять данные группы"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminPostMessages"), new String[]{"Публиковать послания", "Публиковать сообщения", "Публиковать сообщения"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminEditMessages"), new String[]{"Править послания", "Править сообщения", "Править сообщения"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminDeleteMessages"), new String[]{"Удалять послания", "Смахивать сообщения", "Удалять сообщения"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminEditMessages"), new String[]{"Править чужие послания", "Править чужие сообщения", "Править чужие сообщения"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminDeleteMessages"), new String[]{"Удалять чужие послания", "Удалять чужие сообщения", "Удалять чужие сообщения"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminPostStories"), new String[]{"Публиковать истории", "Публиковать истории", "Публиковать истории"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminEditStories"), new String[]{"Править истории", "Править истории", "Править истории"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminDeleteStories"), new String[]{"Удалять истории", "Смахивать истории", "Удалять истории"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminAddAdmins"), new String[]{"Назначать админов", "Назначать админов", "Назначать админов"});
-        EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminSendAnonymously"), new String[]{"Анонимность", "Анонимно", "Анонимность"});
+        EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminSendAnonymously"), new String[]{"Анонимно", "Анонимно", "Анонимно"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminRemoveAdmin"), new String[]{"Снять админа", "Снять админа", "Снять админа"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminBanUsers"), new String[]{"Блокировать участников", "Блокировать участников", "Блокировать участников"});
         EXTRA_PERSONALITIES.put(NATIVE.get("EditAdminAddUsers"), new String[]{"Добавлять участников", "Добавлять участников", "Добавлять участников"});
