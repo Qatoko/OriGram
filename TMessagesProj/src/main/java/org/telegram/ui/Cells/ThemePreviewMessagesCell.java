@@ -139,7 +139,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 image.setRoundRadius(AndroidUtilities.dp(16));
                 image.setSuppressOriGramAvatarSnow(true);
                 AvatarDrawable avatar = new AvatarDrawable(resourcesProvider);
-                if (i == 0 || self == null) {
+                if (i == 0) {
+                    image.setImageBitmap(android.graphics.BitmapFactory.decodeResource(context.getResources(), R.drawable.origram_weather_preview_cat));
+                } else if (self == null) {
                     avatar.setInfo(currentAccount, ghost);
                     image.setImageBitmap(avatar);
                 } else {
