@@ -949,6 +949,11 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
+        if (parentAlert.isReturningToSharedAttachment(this)) {
+            returnStopsAtFullscreen = false;
+            requestLayout();
+            return;
+        }
         lockedItemTop = -1;
         heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
         openingHeightPending = true;
