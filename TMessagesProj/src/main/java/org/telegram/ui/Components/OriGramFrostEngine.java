@@ -31,15 +31,22 @@ public final class OriGramFrostEngine {
     private static int columns, rows, width, height, originX, originY;
     private static final int[] location = new int[2];
     private static final android.graphics.Point screen = new android.graphics.Point();
-    private static float[] ice, hold;
+    private static float[] ice, hold, startFraction, growthRate;
+    // Each crystal has nine independent line segments. Cache its unit geometry
+    // and batch the growing lines by opacity, without rebuilding vector Paths.
+    private static final int CRYSTAL_FLOATS = 36, CRYSTAL_BANDS = 32;
+    private static int[] crystalCells, crystalBands;
+    private static float[] crystalThresholds, crystalX, crystalY, crystalUnit, crystalLengths, crystalLines;
+    private static final int[] bandCounts = new int[CRYSTAL_BANDS], bandOffsets = new int[CRYSTAL_BANDS],
+            bandWrite = new int[CRYSTAL_BANDS];
     private static int[] pixels, litPixels;
     private static long lastLighting;
     private static boolean litBitmap;
     private static Bitmap fog;
     private static final RectF target = new RectF();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private static final Path crystals = new Path(), hardCrystals = new Path(), crackPath = new Path();
-    private static long lastTick, fadeOutStart;
+    private static final Path crackPath = new Path();
+    private static long lastTick, fadeOutStart, lastFrameSerial = Long.MIN_VALUE;
     private static final long FADE_OUT_MS = 850L;
     static boolean visible() { return enabled() || fadeOutStart != 0L; }
     private static float visibility(long now) {
@@ -121,6 +128,7 @@ public final class OriGramFrostEngine {
         elapsed = 0;
         acousticCoverage = 0f;
         lastTick = 0;
+        lastFrameSerial = Long.MIN_VALUE;
         cracks.clear();
         changed();
     }
@@ -164,13 +172,13 @@ public final class OriGramFrostEngine {
         changed();
     }
 
-    static void pause() { lastTick = 0; owner = null; cracks.clear(); }
+    static void pause() { lastTick = 0; lastFrameSerial = Long.MIN_VALUE; owner = null; cracks.clear(); }
     static boolean needsFrame(long now) {
-        return fadeOutStart != 0L || enabled() && (dirty || !cracks.isEmpty()
-                || (!settled && (lastTick == 0 || now - lastTick >= 100)));
+        return fadeOutStart != 0L || enabled() && (dirty || !cracks.isEmpty() || !settled);
     }
     private static void changed() {
         dirty = true;
+        if (settled) lastTick = 0L;
         settled = false;
         View view = owner == null ? null : owner.get();
         if (view != null) view.invalidate();
@@ -196,6 +204,7 @@ public final class OriGramFrostEngine {
         pixels = new int[ice.length]; litPixels = new int[ice.length];
         litBitmap = false; lastLighting = 0L;
         fog = Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888);
+        cacheFieldGeometry();
         if (oldIce == null) {
             reset();
         } else {
@@ -211,66 +220,128 @@ public final class OriGramFrostEngine {
             settled = false;
         }
     }
-    private static void advance(long now) {
-        if (lastTick == 0) { lastTick = now; return; }
-        if (now - lastTick < 100) return;
-        float dt = Math.min(.25f, (now - lastTick) / 1000f);
-        lastTick = now;
-        elapsed += dt;
-        if (settled) return;
-        float cap = maximum / 100f;
-        boolean updated = false, pending = false;
-        for (int y = 0; y < rows; y++) {
-            for (int x = 0; x < columns; x++) {
-                int i = y * columns + x;
-                float edge = Math.min(Math.min(x / (float)(columns - 1), 1f - x / (float)(columns - 1)),
-                        Math.min(y / (float)(rows - 1), 1f - y / (float)(rows - 1))) * 2f;
-                float delay = duration * (.38f * edge + .035f * noise(i + 13));
-                if (hold[i] > 0) { hold[i] -= dt; pending = true; continue; }
-                if (ice[i] >= cap) continue;
-                if (elapsed < delay) { pending = true; continue; }
-                float rate = (1.65f - .42f * edge) / duration;
-                ice[i] = Math.min(cap, ice[i] + dt * rate);
-                pending |= ice[i] < cap;
-                updated = true;
+    private static float smooth(float x) {
+        float t = clamp(x);
+        return t * t * (3f - 2f * t);
+    }
+    private static void cacheFieldGeometry() {
+        startFraction = new float[ice.length];
+        growthRate = new float[ice.length];
+        for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++) {
+            int i = y * columns + x;
+            float edge = Math.min(Math.min(x / (float)(columns - 1), 1f - x / (float)(columns - 1)),
+                    Math.min(y / (float)(rows - 1), 1f - y / (float)(rows - 1))) * 2f;
+            startFraction[i] = .38f * edge + .035f * noise(i + 13);
+            growthRate[i] = 1.65f - .42f * edge;
+        }
+        int count = ((rows - 1) / 2) * ((columns - 1) / 2);
+        crystalCells = new int[count];
+        crystalBands = new int[count];
+        crystalThresholds = new float[count];
+        crystalX = new float[count];
+        crystalY = new float[count];
+        crystalLengths = new float[count];
+        crystalUnit = new float[count * CRYSTAL_FLOATS];
+        crystalLines = new float[crystalUnit.length];
+        int n = 0, p = 0;
+        for (int y = 1; y < rows - 1; y += 2) for (int x = 1; x < columns - 1; x += 2) {
+            int i = y * columns + x;
+            crystalCells[n] = i;
+            crystalThresholds[n] = .34f + noise(i * 3 + 9) * .17f;
+            crystalX[n] = x + noise(i * 7) * .7f;
+            crystalY[n] = y + noise(i * 7 + 1) * .7f;
+            n++;
+            double angle = noise(i + 4) * Math.PI * 2;
+            for (int k = 0; k < 3; k++) {
+                double a = angle + k * Math.PI * 2 / 3;
+                float dx = (float)Math.cos(a), dy = (float)Math.sin(a);
+                crystalUnit[p++] = 0f; crystalUnit[p++] = 0f;
+                crystalUnit[p++] = dx; crystalUnit[p++] = dy;
+                for (int side = -1; side <= 1; side += 2) {
+                    float bx = dx * .53f, by = dy * .53f;
+                    crystalUnit[p++] = bx; crystalUnit[p++] = by;
+                    crystalUnit[p++] = bx + (dx - side * dy) * .28f;
+                    crystalUnit[p++] = by + (dy + side * dx) * .28f;
+                }
             }
+        }
+    }
+    private static void advance(long now) {
+        // The global weather scheduler already honors the selected FPS.
+        // Multiple windows may draw the same frame; advance it only once.
+        long serial = OriGramSnowEngine.weatherFrameSerial();
+        if (serial == lastFrameSerial) return;
+        lastFrameSerial = serial;
+        if (lastTick == 0) { lastTick = now; return; }
+        float dt = Math.min(.25f, Math.max(0L, now - lastTick) / 1000f);
+        lastTick = now;
+        if (settled || dt <= 0f) return;
+        elapsed += dt;
+        float cap = maximum / 100f, invDuration = 1f / duration;
+        boolean updated = false, pending = false;
+        for (int i = 0; i < ice.length; i++) {
+            float active = dt;
+            if (hold[i] > 0f) {
+                active = Math.max(0f, dt - hold[i]);
+                hold[i] = Math.max(0f, hold[i] - dt);
+                if (hold[i] > 0f) { pending = true; continue; }
+            }
+            if (ice[i] >= cap) continue;
+            float delay = duration * startFraction[i];
+            active = Math.min(active, Math.max(0f, elapsed - delay));
+            if (active <= 0f) { pending = true; continue; }
+            float next = Math.min(cap, ice[i] + active * growthRate[i] * invDuration);
+            updated |= next != ice[i];
+            ice[i] = next;
+            pending |= next < cap;
         }
         settled = !pending;
         dirty |= updated;
     }
     private static void rebuild() {
-        crystals.rewind(); hardCrystals.rewind();
         float total = 0f;
+        boolean fogChanged = false;
         for (int i = 0; i < ice.length; i++) {
             float v = ice[i];
             total += v;
             int alpha = Math.round(68f * clamp(v / .4f) + 108f * clamp((v - .4f) / .6f));
-            pixels[i] = (alpha << 24) | 0x00c5e6f4;
+            int pixel = (alpha << 24) | 0x00c5e6f4;
+            fogChanged |= pixels[i] != pixel;
+            pixels[i] = pixel;
         }
         acousticCoverage = total / Math.max(1, ice.length);
-        fog.setPixels(pixels, 0, columns, 0, 0, columns, rows);
-        litBitmap = false; lastLighting = 0L;
-        for (int y = 1; y < rows - 1; y += 2) {
-            for (int x = 1; x < columns - 1; x += 2) {
-                int i = y * columns + x;
-                float v = ice[i];
-                if (v < .34f + noise(i * 3 + 9) * .17f) continue;
-                Path path = v >= SOLID ? hardCrystals : crystals;
-                float px = x + noise(i * 7) * .7f, py = y + noise(i * 7 + 1) * .7f;
-                float length = .35f + .86f * clamp((v - .3f) / .7f);
-                double angle = noise(i + 4) * Math.PI * 2;
-                for (int k = 0; k < 3; k++) {
-                    double a = angle + k * Math.PI * 2 / 3;
-                    float dx = (float)Math.cos(a), dy = (float)Math.sin(a);
-                    path.moveTo(px, py); path.lineTo(px + dx * length, py + dy * length);
-                    for (int side = -1; side <= 1; side += 2) {
-                        float bx = px + dx * length * .53f, by = py + dy * length * .53f;
-                        path.moveTo(bx, by);
-                        path.lineTo(bx + (dx - side * dy) * length * .28f,
-                                by + (dy + side * dx) * length * .28f);
-                    }
-                }
+        // Upload the small frost bitmap only if a visible pixel changed.
+        if (fogChanged) {
+            fog.setPixels(pixels, 0, columns, 0, 0, columns, rows);
+            litBitmap = false; lastLighting = 0L;
+        }
+        Arrays.fill(bandCounts, 0);
+        for (int n = 0; n < crystalCells.length; n++) {
+            float v = ice[crystalCells[n]];
+            float appearance = smooth((v - crystalThresholds[n]) / .075f);
+            float hard = smooth((v - (SOLID - .07f)) / .14f);
+            float alpha = appearance * (108f + 81f * hard);
+            int band = Math.round(alpha * (CRYSTAL_BANDS - 1) / 189f);
+            crystalBands[n] = band;
+            if (band == 0) continue;
+            crystalLengths[n] = (.35f + .86f * clamp((v - .3f) / .7f)) * (.55f + .45f * appearance);
+            bandCounts[band] += CRYSTAL_FLOATS;
+        }
+        int offset = 0;
+        for (int b = 0; b < CRYSTAL_BANDS; b++) {
+            bandOffsets[b] = bandWrite[b] = offset;
+            offset += bandCounts[b];
+        }
+        for (int n = 0; n < crystalCells.length; n++) {
+            int band = crystalBands[n];
+            if (band == 0) continue;
+            int dst = bandWrite[band], src = n * CRYSTAL_FLOATS;
+            float x = crystalX[n], y = crystalY[n], len = crystalLengths[n];
+            for (int j = 0; j < CRYSTAL_FLOATS; j += 2) {
+                crystalLines[dst + j] = x + crystalUnit[src + j] * len;
+                crystalLines[dst + j + 1] = y + crystalUnit[src + j + 1] * len;
             }
+            bandWrite[band] += CRYSTAL_FLOATS;
         }
         dirty = false;
     }
@@ -307,9 +378,17 @@ public final class OriGramFrostEngine {
         target.set(0, 0, columns, rows);
         paint.setStyle(Paint.Style.FILL); paint.setColor(0xffffffff);
         canvas.drawBitmap(fog, null, target, paint);
-        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(.075f);
-        paint.setColor(OriGramStormEngine.litColor(0x6ce8f9ff, flash)); paint.setAlpha(Math.round(108f+90f*flash)); canvas.drawPath(crystals, paint);
-        paint.setStrokeWidth(.10f); paint.setColor(OriGramStormEngine.litColor(0xbde9faff, flash)); paint.setAlpha(Math.min(255,Math.round(189f+66f*flash))); canvas.drawPath(hardCrystals, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        for (int b = 1; b < CRYSTAL_BANDS; b++) {
+            if (bandCounts[b] == 0) continue;
+            float alpha = 189f * b / (CRYSTAL_BANDS - 1);
+            float hard = clamp((alpha - 108f) / 81f);
+            paint.setStrokeWidth(.075f + .025f * hard);
+            paint.setColor(OriGramStormEngine.litColor(0xffe8f9ff, flash));
+            float flashGain = alpha <= 108f ? 90f * alpha / 108f : 90f - 24f * hard;
+            paint.setAlpha(Math.min(255, Math.round(alpha + flashGain * flash)));
+            canvas.drawLines(crystalLines, bandOffsets[b], bandCounts[b], paint);
+        }
         for (int i = cracks.size() - 1; i >= 0; i--) {
             Crack crack = cracks.get(i);
             float age = (now - crack.time) / 720f;
