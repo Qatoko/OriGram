@@ -19363,9 +19363,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 path.offset(0, paddingTop + transitionYOffsetForDrawables);
             }
         }
-        // Include the complete image as part of the message silhouette before the
-        // caller splits it into the independent message-body and media masks.
-        buildOriGramMediaFallMask(path, radii);
+        // Media has its own mask. Do not append it here: overlapping paths can
+        // cancel under the winding rule before the caller subtracts the media.
     }
 
     public void buildOriGramMediaFallMask(Path path, float[] radii) {

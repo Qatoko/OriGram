@@ -24,7 +24,7 @@ import java.util.WeakHashMap;
 public final class OriGramFrostEngine {
     private static final float SOLID = .72f;
     private static final String[] KEYS = {"enabled", "break_ice", "media"};
-    private static final boolean[] options = {false, true, false};
+    private static final boolean[] options = {false, true, true};
     private static boolean loaded;
     private static int duration = 120, maximum = 100;
     private static int wipeArea = 50, breakArea = 50, breakMode;
@@ -56,6 +56,7 @@ public final class OriGramFrostEngine {
         SharedPreferences p = prefs();
         for (int i = 0; i < KEYS.length; i++) options[i] = p.getBoolean(KEYS[i], options[i]);
         options[1] = true;
+        options[2] = true; // Frost always covers media, regardless of old preferences.
         duration = Math.max(15, Math.min(180, p.getInt("duration", 120)));
         maximum = Math.max(0, Math.min(100, p.getInt("maximum", 100)));
         wipeArea = Math.max(0, Math.min(100, p.getInt("wipe_area", 50)));
@@ -67,7 +68,7 @@ public final class OriGramFrostEngine {
     public static boolean getOption(int i) { load(); return options[i]; }
     public static void setOption(int i, boolean value) {
         load();
-        if ((i != 0 && i != 2) || options[i] == value) return;
+        if (i != 0 || options[i] == value) return;
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 0) reset();
@@ -391,7 +392,7 @@ public final class OriGramFrostEngine {
             float x = x0 + dx*t, y = y0 + dy*t;
             if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
             float sx = originX + x * width / columns, sy = originY + y * height / rows;
-            if (!OriGramSnowEngine.frostMaskedAt(host, sx, sy) && solidAt(host, sx, sy)) smash(x,y);
+            if (solidAt(host, sx, sy)) smash(x,y);
         }
     }
 
@@ -402,7 +403,7 @@ public final class OriGramFrostEngine {
         Gesture g = gestures.get(host);
         if (action == MotionEvent.ACTION_DOWN) {
             gestures.remove(host);
-            if (!enabled() || ice == null || owner == null || owner.get() != host || OriGramSnowEngine.frostMaskedAt(host, OriGramSnowEngine.weatherTouchX(host, event), OriGramSnowEngine.weatherTouchY(host, event))) return false;
+            if (!enabled() || ice == null || owner == null || owner.get() != host) return false;
             float x = (OriGramSnowEngine.weatherTouchX(host, event) - originX) * columns / width;
             float y = (OriGramSnowEngine.weatherTouchY(host, event) - originY) * rows / height;
             g = new Gesture();

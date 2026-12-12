@@ -1837,9 +1837,11 @@ public final class OriGramSnowEngine {
     private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
     public static boolean overMessages(int effect) {
+        if (effect == FROST) return true;
         return effect == SNOW ? getOption(5) : prefs().getBoolean("over_messages_" + layerKeys[effect], false);
     }
     public static void setOverMessages(int effect, boolean value) {
+        if (effect == FROST) return;
         if (effect == SNOW) setOption(5, value);
         else { prefs().edit().putBoolean("over_messages_" + layerKeys[effect], value).apply(); invalidateWeatherHosts(); }
     }
@@ -1848,7 +1850,7 @@ public final class OriGramSnowEngine {
             case SNOW: return getOption(7);
             case RAIN: return OriGramFloodEngine.getOption(5);
             case STORM: return OriGramStormEngine.getOption(3);
-            case FROST: return OriGramFrostEngine.getOption(2);
+            case FROST: return true;
             case LEAVES: return OriGramLeafEngine.getOption(3);
             default: return OriGramFogEngine.getOption(3);
         }
@@ -1858,7 +1860,7 @@ public final class OriGramSnowEngine {
             case SNOW: setOption(7, value); break;
             case RAIN: OriGramFloodEngine.setOption(5, value); break;
             case STORM: OriGramStormEngine.setOption(3, value); break;
-            case FROST: OriGramFrostEngine.setOption(2, value); break;
+            case FROST: break;
             case LEAVES: OriGramLeafEngine.setOption(3, value); break;
             case FOG: OriGramFogEngine.setOption(3, value); break;
         }
