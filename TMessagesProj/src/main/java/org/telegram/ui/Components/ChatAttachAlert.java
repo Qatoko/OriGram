@@ -2136,8 +2136,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             // The compact sheet stays clipped; only as its header
                             // turns into capsules does the gallery extend behind them.
                             clipFullscreenGallery(canvas, m);
-                        } else if (child instanceof ChatAttachAlertContactsLayout && isOriGramChatAttachment()) {
-                            clipFullscreenContacts(canvas, m);
+                        } else if (isSharedListAttachment(child) && isOriGramChatAttachment()) {
+                            clipFullscreenSharedList(canvas, m);
                         } else {
                             sheetChrome.clipToBody(canvas, m);
                             if (unifiedMedia || compact || isSharedListAttachment(child)) {
@@ -8576,18 +8576,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
             bottomWeight = AttachSheetMetrics.lerp(bottomWeight, nextAttachLayout.disableBottomFade() ? 0f : 1f, t);
         }
-        final boolean contactGlass = headerOwner instanceof ChatAttachAlertContactsLayout && isOriGramChatAttachment();
-        final float noPanelBottom = usesUnifiedMediaSheet(headerOwner) || contactGlass
+        final boolean sharedListGlass = isSharedListAttachment(headerOwner) && isOriGramChatAttachment();
+        final float noPanelBottom = usesUnifiedMediaSheet(headerOwner) || sharedListGlass
                 ? m.headerRowTop + getHeaderRowHeight() + dp(6)
                 : m.insetTop + getHeaderRowHeight() + dp(6);
         m.topFadeBottom = m.topPanel.isEmpty() ? noPanelBottom :
                 AttachSheetMetrics.lerp(noPanelBottom, m.topPanel.bottom + dp(5.33f), m.topPanelAlpha);
-        if (usesUnifiedMediaSheet(headerOwner) || contactGlass) {
+        if (usesUnifiedMediaSheet(headerOwner) || sharedListGlass) {
             m.topFadeBottom = Math.max(noPanelBottom, m.topFadeBottom);
         }
         if (headerOwner == photoLayout && isFullscreenGalleryOwner()) {
             m.topFadeAlpha = photoLayout.cameraOpened ? 0f : galleryFullscreenProgress(m);
-        } else if (contactGlass) {
+        } else if (sharedListGlass) {
             m.topFadeAlpha = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
                     / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
         } else {
@@ -8750,9 +8750,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 clipFullscreenGallery(canvas, m);
                 Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
                 canvas.restore();
-            } else if (layout instanceof ChatAttachAlertContactsLayout && isOriGramChatAttachment()) {
+            } else if (isSharedListAttachment(layout) && isOriGramChatAttachment()) {
                 canvas.save();
-                clipFullscreenContacts(canvas, m);
+                clipFullscreenSharedList(canvas, m);
                 Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
                 canvas.restore();
             } else if (m.switching) {
@@ -9097,8 +9097,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    /** Contacts share the gallery's reveal, but stop at the safe status-bar edge. */
-    private void clipFullscreenContacts(Canvas canvas, AttachSheetMetrics m) {
+    /** Shared list attachments reveal their content under the glass, up to the safe status-bar edge. */
+    private void clipFullscreenSharedList(Canvas canvas, AttachSheetMetrics m) {
         final float full = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
                 / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
         final float bodyTop = Math.max(m.insetTop, m.sheetTop);
