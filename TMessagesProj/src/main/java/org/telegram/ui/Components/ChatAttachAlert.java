@@ -872,6 +872,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean isSharedListAttachment(View layout) {
         return layout instanceof ChatAttachAlertContactsLayout
+                || layout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) layout).usesOriGramAudioSheet()
                 || layout instanceof ChatAttachAlertPollLayout
                 && ((ChatAttachAlertPollLayout) layout).usesOriGramPollSheet();
     }
@@ -4611,7 +4612,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean canUseOriGramChatKeyboard() {
         return isOriGramChatAttachment() && nextAttachLayout == null && !isFocusable()
-                && (currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout)
+                && (currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet()))
                 && currentAttachLayout != null && (photoLayout == null || !photoLayout.cameraOpened)
                 && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
                 && locationSearchTop < 0f && getOriGramBackgroundActivity() != null;
@@ -4632,7 +4633,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float oriGramComposerRestBottom(AttachSheetMetrics m) {
         if (!isOriGramChatAttachment() || nextAttachLayout != null || isFocusable()
-                || !(currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout)
+                || !(currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet()))
                 || photoLayout != null && photoLayout.cameraOpened
                 || simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
                 || locationSearchTop >= 0f || m.containerHeight <= 0) return m.containerHeight;
@@ -4659,7 +4660,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float computeOriGramRestClipBottom(AttachSheetMetrics m) {
-        if (!isManualChatAttachment() || currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout) {
+        if (!isManualChatAttachment() || currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet())) {
             return m.containerHeight;
         }
         final float composerTop = oriGramComposerRestBottom(m);
@@ -5044,7 +5045,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // does not generate its normal outside-touch notification.
         if (action == MotionEvent.ACTION_DOWN && isOriGramChatAttachment()
                 && baseFragment instanceof ChatActivity
-                && (currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || usesUnifiedMediaSheet(currentAttachLayout))) {
+                && (currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet()) || usesUnifiedMediaSheet(currentAttachLayout))) {
             final ChatActivity chat = (ChatActivity) baseFragment;
             if (chat.scrimPopupWindow != null && chat.scrimPopupWindow.isShowing()) {
                 final View popup = chat.scrimPopupWindow.getContentView();
@@ -5161,8 +5162,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!isOriGramChatAttachment() || !baseFragment.isLastFragment()
                 || passcodeView != null && passcodeView.getVisibility() == View.VISIBLE
                 || currentAttachLayout == null
-                || !(currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || usesUnifiedMediaSheet(currentAttachLayout))
-                || currentAttachLayout instanceof ChatAttachAlertContactsLayout && simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
+                || !(currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet()) || usesUnifiedMediaSheet(currentAttachLayout))
+                || (currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet())) && simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
                 || nextAttachLayout != null || confirmationAlertShown
                 || photoLayout != null && photoLayout.cameraOpened
                 || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE
@@ -8515,7 +8516,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // manualLocationTop or the RecyclerView anchor: closing IME restores
         // exactly the same automatic/manual sizing mode and selection.
         if (oriGramChatKeyboardProgress > 0f && nextAttachLayout == null
-                && (currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout)) {
+                && (currentAttachLayout == photoLayout || currentAttachLayout == locationLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout || (currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet()))) {
             m.sheetTop = AndroidUtilities.lerp(m.sheetTop, oriGramChatKeyboardDockTop, oriGramChatKeyboardProgress);
         }
         m.put(oriGramChatKeyboardProgress);
@@ -9787,6 +9788,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (currentAttachLayout instanceof ChatAttachAlertContactsLayout) {
             return !isGalleryHeaderMenuHit(((ChatAttachAlertContactsLayout) currentAttachLayout).getHeaderSearchItem(), bx, by);
+        }
+        if ((currentAttachLayout instanceof ChatAttachAlertAudioLayout && ((ChatAttachAlertAudioLayout) currentAttachLayout).usesOriGramAudioSheet())) {
+            return !isGalleryHeaderMenuHit(((ChatAttachAlertAudioLayout) currentAttachLayout).getHeaderSearchItem(), bx, by);
         }
         if (contacts) {
             final View done = simpleActionBar.getDoneButton();
