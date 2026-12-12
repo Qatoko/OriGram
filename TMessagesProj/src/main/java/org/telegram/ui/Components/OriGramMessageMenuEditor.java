@@ -45,7 +45,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static final String HIDDEN = "hidden";
     private static final String POST_PREFS = "origram_post_menu";
     public static final int GESTURE_DOUBLE_TAP = 0, GESTURE_LEFT = 1, GESTURE_RIGHT = 2;
-    public static final String GESTURE_NATIVE = "native", GESTURE_NONE = "none";
+    public static final String GESTURE_NATIVE = "native", GESTURE_NONE = "none", GESTURE_REACTION = "reaction";
 
     private static String gesturePreference(int slot) { return "gesture_" + slot; }
 
@@ -72,6 +72,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     public static int gestureIcon(boolean posts, String action) {
+        if (GESTURE_REACTION.equals(action)) return R.drawable.smiles_tab_smiles;
         Entry e = entry(action, posts);
         return canAssign(e) ? e.icon : 0;
     }
@@ -205,6 +206,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final TextView[] tabs = new TextView[2];
     private final TextView heading;
     private final ImageView gestureButton;
+    private final LinearLayout reactionRow;
+    private final TextView reactionOthers, reactionOwn;
+    private final ActionBarMenuSubItem reactionItem;
     private boolean gestureMode;
     private int selectedGesture = -1;
     private boolean posts;
@@ -263,6 +267,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
         LinearLayout.LayoutParams legendParams = new LinearLayout.LayoutParams(menuWidth, -2);
         legendParams.gravity = Gravity.CENTER_HORIZONTAL;
         upper.addView(legend, legendParams);
+        // Reactions live above Telegram's context menu, not in its reorderable action list.
+        reactionRow = new LinearLayout(context);
+        reactionRow.setOrientation(LinearLayout.HORIZONTAL);
+        reactionRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        reactionRow.setGravity(Gravity.CENTER_VERTICAL);
+        reactionOthers = text("", 12, color(Theme.key_featuredStickers_addButton));
+        reactionOthers.setGravity(Gravity.CENTER);
+        reactionRow.addView(reactionOthers, new LinearLayout.LayoutParams(dp(36), dp(44)));
+        reactionItem = new ActionBarMenuSubItem(context, true, true, provider);
+        reactionItem.setTextAndIcon(tr("Реакция", "Reaction"), R.drawable.smiles_tab_smiles);
+        reactionItem.setBackground(rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 12));
+        reactionItem.setOnClickListener(v -> assignGesture(GESTURE_REACTION));
+        reactionRow.addView(reactionItem, new LinearLayout.LayoutParams(0, dp(44), 1));
+        reactionOwn = text("", 12, color(Theme.key_featuredStickers_addButton));
+        reactionOwn.setGravity(Gravity.CENTER);
+        reactionRow.addView(reactionOwn, new LinearLayout.LayoutParams(dp(36), dp(44)));
+        LinearLayout.LayoutParams reactionParams = new LinearLayout.LayoutParams(menuWidth, -2);
+        reactionParams.gravity = Gravity.CENTER_HORIZONTAL;
+        reactionParams.bottomMargin = dp(6);
+        upper.addView(reactionRow, reactionParams);
+        updateReactionRow();
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, -2);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         upper.addView(preview, previewParams);
@@ -491,6 +516,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private String actionLabel(int slot, String action) {
+        if (GESTURE_REACTION.equals(action)) return tr("Реакция", "Reaction");
         if (GESTURE_NONE.equals(action)) return tr("Отключено", "Disabled");
         if (GESTURE_NATIVE.equals(action)) {
             if (slot / 2 == GESTURE_DOUBLE_TAP) return tr("Реакция", "Reaction");
@@ -503,11 +529,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private String slotAction(int slot) { return gestureAction(posts, slot % 2 == 1, slot / 2); }
 
-    private String marker(Entry e, boolean own) {
+    private String marker(Entry e, boolean own) { return gestureMarkers(e.key, own); }
+
+    private String gestureMarkers(String key, boolean own) {
         StringBuilder symbols = new StringBuilder();
         for (int gesture = 0; gesture < 3; gesture++) {
             String action = gestureAction(posts, own, gesture);
-            if (e.key.equals(action) || GESTURE_NATIVE.equals(action) && gesture == GESTURE_LEFT && e.key.equals("reply")) {
+            if (key.equals(action) || GESTURE_NATIVE.equals(action) &&
+                    (gesture == GESTURE_LEFT && key.equals("reply") ||
+                     gesture == GESTURE_DOUBLE_TAP && GESTURE_REACTION.equals(key))) {
                 if (symbols.length() > 0) symbols.append(" ");
                 symbols.append(gesture == GESTURE_DOUBLE_TAP ? "2×" : gesture == GESTURE_LEFT ? "←" : "→");
             }
@@ -515,9 +545,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return symbols.toString();
     }
 
+    private void updateReactionRow() {
+        String others = gestureMarkers(GESTURE_REACTION, false);
+        String own = gestureMarkers(GESTURE_REACTION, true);
+        reactionOthers.setText(others);
+        reactionOwn.setText(own);
+        reactionOthers.setContentDescription(tr("Чужие: ", "Others: ") + others);
+        reactionOwn.setContentDescription(tr("Свои: ", "Own: ") + own);
+        reactionItem.setEnabled(gestureMode && selectedGesture >= 0);
+        reactionRow.setVisibility(gestureMode || !others.isEmpty() || !own.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
     private void assignGesture(String key) {
         if (!gestureMode || selectedGesture < 0) return;
-        if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !canAssign(entry(key, posts))) return;
+        if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssign(entry(key, posts))) return;
         prefs(posts).edit().putString(gesturePreference(selectedGesture), key).apply();
         selectedGesture = -1;
         updateHeader();
@@ -573,6 +614,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void rebuildAdditions() {
+        updateReactionRow();
         additions.removeAllViews();
         if (gestureMode) {
             rebuildGestures();
