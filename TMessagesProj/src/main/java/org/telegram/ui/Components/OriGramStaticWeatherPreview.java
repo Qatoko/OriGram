@@ -3,7 +3,7 @@ package org.telegram.ui.Components;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
+import android.graphics.Matrix;
 import android.graphics.LinearGradient;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
@@ -16,7 +16,9 @@ import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 public final class OriGramStaticWeatherPreview {
     private static final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path(), messages = new Path(), media = new Path();
-    private static final RectF rect = new RectF();
+    private static final Path cellMessage = new Path(), cellMedia = new Path();
+    private static final Matrix cellMatrix = new Matrix();
+    private static final float[] maskEdge = new float[5], maskRadii = new float[8];
     private static final float[] edge = new float[5];
     private static final RadialGradient glow = new RadialGradient(0f,0f,1f,
             new int[]{0xfffffac2,0x88c8ff66,0x00a9e65a},new float[]{0f,.3f,1f},Shader.TileMode.CLAMP);
@@ -49,6 +51,22 @@ public final class OriGramStaticWeatherPreview {
         }
     }
 
+    // The preview uses the same body insets and real corner radii as the chat.
+    static void appendCellMasks(ThemePreviewMessagesCell chat, ChatMessageCell cell, Path messages, Path media) {
+        if (cell.getVisibility() != View.VISIBLE || cell.getAlpha() <= .02f) return;
+        cellMessage.rewind();
+        cellMedia.rewind();
+        cell.buildOriGramMessageFallMask(cellMessage, maskEdge, maskRadii);
+        cell.buildOriGramMediaFallMask(cellMedia, maskRadii);
+        if (!cellMedia.isEmpty()) cellMessage.op(cellMedia, Path.Op.DIFFERENCE);
+        cellMatrix.set(cell.getMatrix());
+        cellMatrix.postTranslate(cell.getLeft(), cell.getTop());
+        cellMatrix.postConcat(chat.getMatrix());
+        cellMatrix.postTranslate(chat.getLeft(), chat.getTop());
+        messages.addPath(cellMessage, cellMatrix);
+        media.addPath(cellMedia, cellMatrix);
+    }
+
     public static void draw(Canvas c,View host,ThemePreviewMessagesCell chat) {
         float w=host.getWidth(),h=host.getHeight();if(w<=0||h<=0)return;
         messages.rewind();media.rewind();
@@ -58,16 +76,7 @@ public final class OriGramStaticWeatherPreview {
             if(OriGramSnowEngine.messagesEnabled()&&!cell.isPinnedTop()&&cell.getOriGramSnowTopEdge(edge)) {
                 OriGramSnowEngine.drawFrozenMessageCap(c, x+edge[0], y+edge[1], x+edge[2], edge[3], edge[4]);
             }
-            if(cell.getMessageObject().type==org.telegram.messenger.MessageObject.TYPE_PHOTO) {
-                org.telegram.messenger.ImageReceiver im=cell.getPhotoImage();
-                if(im!=null&&im.getImageWidth()>0){
-                    rect.set(x+im.getImageX(),y+im.getImageY(),x+im.getImageX()+im.getImageWidth(),y+im.getImageY()+im.getImageHeight());
-                    media.addRoundRect(rect,dp(9),dp(9),Path.Direction.CW);
-                }
-            } else {
-                rect.set(x+cell.getBackgroundDrawableLeft(),y+cell.getBackgroundDrawableTop(),x+cell.getBackgroundDrawableRight(),y+cell.getBackgroundDrawableBottom());
-                if(!rect.isEmpty())messages.addRoundRect(rect,dp(9),dp(9),Path.Direction.CW);
-            }
+            appendCellMasks(chat, cell, messages, media);
         }
         if(OriGramSnowEngine.fallEnabled()){
             int save=c.save();clip(c,OriGramSnowEngine.SNOW);

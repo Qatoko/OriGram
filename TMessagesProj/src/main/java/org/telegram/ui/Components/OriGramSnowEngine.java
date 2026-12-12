@@ -472,6 +472,15 @@ public final class OriGramSnowEngine {
     }
 
     public static void onContentScroll(View host, int dx, int dy) {
+        // Mask geometry must track the display refresh even if the frost field itself
+        // is static or the user selected a lower weather animation frame rate.
+        if (host != null && (dx != 0 || dy != 0) && liveContentMasks.containsKey(host) && needsContentMasks()) {
+            for (View target : fallHosts.keySet()) {
+                if (target != null && target.isShown() && target.getRootView() == host.getRootView()) {
+                    target.invalidate();
+                }
+            }
+        }
         // RecyclerView reports consumed scroll offsets, opposite the visible content.
         onContentMove(host, -dx, -dy);
     }
@@ -1687,6 +1696,7 @@ public final class OriGramSnowEngine {
         boolean removed = fallHosts.remove(host) != null;
         mediaMasks.remove(host);
         messageMasks.remove(host);
+        liveContentMasks.remove(host);
         viewerMediaMasks.remove(host);
         for (int i = weatherSheets.size() - 1; i >= 0; i--) {
             View view = weatherSheets.get(i).get();
@@ -1818,6 +1828,7 @@ public final class OriGramSnowEngine {
     private static final String[] layerKeys = {"snow", "rain", "storm", "frost", "leaves", "fog"};
     private static final java.util.WeakHashMap<View, Path> messageMasks = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Path> mediaMasks = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, WeakReference<Runnable>> liveContentMasks = new java.util.WeakHashMap<>();
     // Viewer masks belong only to the viewer, never to the underlying chat.
     private static final java.util.WeakHashMap<View, Path> viewerMediaMasks = new java.util.WeakHashMap<>();
     private static final android.graphics.Region touchMask = new android.graphics.Region(), touchClip = new android.graphics.Region();
@@ -1870,6 +1881,30 @@ public final class OriGramSnowEngine {
         if (stored == null) { stored = new Path(); masks.put(owner, stored); }
         stored.set(path);
     }
+    /** The chat owns its updater; the weather engine never keeps a detached chat alive. */
+    public static void registerLiveContentMasks(View owner, Runnable update) {
+        WeakReference<Runnable> previous = liveContentMasks.get(owner);
+        if (previous == null || previous.get() != update) {
+            liveContentMasks.put(owner, new WeakReference<>(update));
+        }
+    }
+
+    private static void refreshLiveContentMasks(View host) {
+        if (!needsContentMasks() || host == settingsPreviewHost || viewerMediaMasks.containsKey(host)) return;
+        java.util.Iterator<java.util.Map.Entry<View, WeakReference<Runnable>>> iterator = liveContentMasks.entrySet().iterator();
+        while (iterator.hasNext()) {
+            java.util.Map.Entry<View, WeakReference<Runnable>> entry = iterator.next();
+            View owner = entry.getKey();
+            Runnable update = entry.getValue().get();
+            if (owner == null || update == null) {
+                iterator.remove();
+            } else if (owner.isAttachedToWindow() && owner.isShown()
+                    && owner.getWindowVisibility() == View.VISIBLE && owner.getRootView() == host.getRootView()) {
+                update.run();
+            }
+        }
+    }
+
     public static void registerContentMasks(View owner, Path messages, Path media) {
         watch(owner);
         setContentMask(messageMasks, owner, messages);
@@ -1959,6 +1994,7 @@ public final class OriGramSnowEngine {
         }
         host.getLocationOnScreen(windowOrigin);
         float x = rawX - windowOrigin[0], y = rawY - windowOrigin[1];
+        refreshLiveContentMasks(host);
         if (viewerMediaMasks.containsKey(host)) {
             Path media = viewerMediaMasks.get(host);
             if (overMedia(FROST) || media == null || media.isEmpty()) return false;
@@ -2084,6 +2120,7 @@ public final class OriGramSnowEngine {
         }
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, top, bottom);
+        refreshLiveContentMasks(host);
         drawStormBackground(canvas, host, top, bottom, topWeatherSheet() == null);
         if (fallVisible()) drawSnowLayer(canvas, host, background, top, bottom, true);
         // Never remove the background weather just because a sheet starts drawing.
@@ -2106,6 +2143,7 @@ public final class OriGramSnowEngine {
         registerWeatherSheet(host);
         registerFallHost(host);
         final int fadeSave = saveScreenWeather(canvas, host, 0, host.getHeight());
+        refreshLiveContentMasks(host);
         if(topWeatherSheet()==host)OriGramStormEngine.prepare(host,0,host.getHeight());
         int stormSave=canvas.save();
         if(clipWeatherPanel(canvas,host,panel,horizontalPadding,topPadding))drawStormBackground(canvas,host,0,host.getHeight(),false);

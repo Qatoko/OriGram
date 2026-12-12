@@ -5740,6 +5740,7 @@ public class ChatActivity extends BaseFragment implements
             protected void dispatchDraw(Canvas canvas) {
                 drawLaterRoundProgressCell = null;
                 invalidated = false;
+                org.telegram.ui.Components.OriGramSnowEngine.registerLiveContentMasks(this, oriGramLiveMaskUpdater);
 
                 canvas.save();
                 if ((fragmentTransition == null || (fromPullingDownTransition && !toPullingDownTransition)) && !isInsideContainer) {
@@ -5757,14 +5758,12 @@ public class ChatActivity extends BaseFragment implements
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
                     drawOriGramPostSnow(canvas);
-                    updateOriGramMessageFallMask(drawingChatListViewYoffset);
                     canvas.restoreToCount(restoreToCount);
                 } else {
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
                     drawOriGramPostSnow(canvas);
-                    updateOriGramMessageFallMask(0f);
                 }
                 canvas.restore();
             }
@@ -5776,6 +5775,17 @@ public class ChatActivity extends BaseFragment implements
             private final Matrix oriGramMessageFallMatrix = new Matrix();
             private final float[] oriGramMessageFallEdge = new float[5];
             private final float[] oriGramMessageFallRadii = new float[8];
+
+            private final Runnable oriGramLiveMaskUpdater = () -> {
+                float offsetY = 0f;
+                if (pullingDownOffset != 0) {
+                    offsetY = -pullingDownOffset;
+                    if (pullingDownAnimateProgress != 0) {
+                        offsetY -= (getMeasuredHeight() - pullingDownOffset) * pullingDownAnimateProgress;
+                    }
+                }
+                updateOriGramMessageFallMask(offsetY);
+            };
 
             private void updateOriGramMessageFallMask(float offsetY) {
                 org.telegram.ui.Components.OriGramSnowEngine.watch(this);

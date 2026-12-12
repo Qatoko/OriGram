@@ -3,14 +3,12 @@ package org.telegram.ui.Components;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Path;
-import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.MessageObject;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -85,7 +83,6 @@ public final class OriGramWeatherPreview {
 
         private final class NativeScene extends FrameLayout {
             private final Path messages = new Path(), media = new Path();
-            private final RectF rect = new RectF();
             private final float[] snowEdge = new float[5];
             private float lastX, lastY;
             NativeScene(Context context) { super(context); setClickable(true); }
@@ -136,19 +133,7 @@ public final class OriGramWeatherPreview {
                                 snowEdge[3], snowEdge[4], cell.getAlpha());
                         OriGramSnowEngine.registerPostCapTouch(this, seed, left, top, right, bottom);
                     }
-                    if (cell.getMessageObject().type == MessageObject.TYPE_PHOTO) {
-                        org.telegram.messenger.ImageReceiver image = cell.getPhotoImage();
-                        if (image != null && image.getImageWidth() > 0) {
-                            rect.set(cellX+image.getImageX(), contentY+image.getImageY(),
-                                    cellX+image.getImageX()+image.getImageWidth(),
-                                    contentY+image.getImageY()+image.getImageHeight());
-                            media.addRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), Path.Direction.CW);
-                        }
-                    } else {
-                        rect.set(cellX+cell.getBackgroundDrawableLeft(), contentY+cell.getBackgroundDrawableTop(),
-                                cellX+cell.getBackgroundDrawableRight(), contentY+cell.getBackgroundDrawableBottom());
-                        if (!rect.isEmpty()) messages.addRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), Path.Direction.CW);
-                    }
+                    OriGramStaticWeatherPreview.appendCellMasks(chat, cell, messages, media);
                 }
                 OriGramSnowEngine.registerContentMasks(this, messages, media);
                 OriGramSnowEngine.drawSettingsPreview(canvas, this, Theme.getColor(Theme.key_windowBackgroundGray, provider));
