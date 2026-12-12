@@ -898,13 +898,13 @@ public final class OriGramSnowEngine {
     public static void drawRoundControlDecoration(Canvas canvas, View host, float left, float top,
                                                   float size, float alpha, boolean live) {
         if (host == null || size < dp(20) || alpha <= .01f) return;
-        // Round buttons collect snow over both the evergreen rim and the lights.
-        drawPineWreath(canvas, host, left, top, size, alpha, !live, false);
+        // Round button snow stays behind the evergreen rim and lights.
         if (live) {
             drawSurfaceCap(canvas, host, left, top, left + size, top + size, size / 2f, alpha);
         } else {
             drawFrozenSurfaceCap(canvas, left, top, size, size, size / 2f);
         }
+        drawPineWreath(canvas, host, left, top, size, alpha, !live, false);
     }
 
     /** A recycled message cell must not retain an invisible button's snow hit target. */
@@ -2634,10 +2634,10 @@ public final class OriGramSnowEngine {
         final int save = canvas.save();
         canvas.translate(child.getLeft(), child.getTop());
         canvas.concat(child.getMatrix());
-        if (round) drawRoundDecor(canvas, parent, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha());
         if (decorate && decorationsBelowSnow()) drawCapsuleDecor(canvas, parent, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, child.getAlpha(), slot == 0, null, null, false);
         if (capsEnabled()) drawOwnedCap(canvas, slot, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha(), child, parent);
+        if (round) drawRoundDecor(canvas, parent, inset, inset, child.getWidth() - inset, child.getHeight() - inset, radius, child.getAlpha());
         if (decorate && !decorationsBelowSnow()) drawCapsuleDecor(canvas, parent, inset, inset, child.getWidth() - inset,
                 child.getHeight() - inset, radius, child.getAlpha(), slot == 0, null, null, false);
         canvas.restoreToCount(save);
