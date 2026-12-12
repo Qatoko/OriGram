@@ -250,6 +250,19 @@ public final class OriGramMessageMenuEditor extends Dialog {
         preview.setBackground(new InsetDrawable(rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 12), dp(36), 0, dp(36), 0));
         preview.setPadding(0, 0, 0, 0);
         int menuWidth = Math.max(dp(180), Math.min(dp(432), context.getResources().getDisplayMetrics().widthPixels - dp(8)));
+        LinearLayout legend = new LinearLayout(context);
+        legend.setOrientation(LinearLayout.HORIZONTAL);
+        legend.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        TextView otherLabel = text(tr("Чужие", "Others"), 10, color(Theme.key_dialogTextGray2));
+        otherLabel.setGravity(Gravity.CENTER);
+        legend.addView(otherLabel, new LinearLayout.LayoutParams(dp(40), dp(18)));
+        legend.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
+        TextView ownLabel = text(tr("Свои", "Own"), 10, color(Theme.key_dialogTextGray2));
+        ownLabel.setGravity(Gravity.CENTER);
+        legend.addView(ownLabel, new LinearLayout.LayoutParams(dp(40), dp(18)));
+        LinearLayout.LayoutParams legendParams = new LinearLayout.LayoutParams(menuWidth, -2);
+        legendParams.gravity = Gravity.CENTER_HORIZONTAL;
+        upper.addView(legend, legendParams);
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, -2);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         upper.addView(preview, previewParams);
@@ -574,6 +587,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, provider);
             item.setTextAndIcon(LocaleController.getString(e.label), e.icon);
             row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+            String other = marker(e, false), own = marker(e, true);
+            if (!other.isEmpty() || !own.isEmpty()) {
+                TextView assigned = text((other.isEmpty() ? "" : tr("Чужие ", "Others ") + other)
+                        + (!other.isEmpty() && !own.isEmpty() ? "\n" : "")
+                        + (own.isEmpty() ? "" : tr("Свои ", "Own ") + own), 11, color(Theme.key_featuredStickers_addButton));
+                assigned.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                row.addView(assigned, new LinearLayout.LayoutParams(-2, dp(48)));
+            }
             TextView plus = text("+", 26, color(Theme.key_windowBackgroundWhiteBlueText));
             plus.setGravity(Gravity.CENTER);
             row.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
