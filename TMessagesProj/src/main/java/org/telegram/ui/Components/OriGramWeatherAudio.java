@@ -193,6 +193,7 @@ public final class OriGramWeatherAudio {
         float power, pan, levelCorrection = -1f, motionCorrection = 1f;
         int durationMs;
         long startedAt, lastGainAt;
+        boolean loopPauseArmed;
         boolean ready, released, warming, loopPlaying;
         VariantBag thunderBag;
         int thunderAttempt, thunderToken;
@@ -205,7 +206,7 @@ public final class OriGramWeatherAudio {
         Clip(String file, String key, float power, float pan) { this.file = file; this.key = key; this.power = power; this.pan = clamp(pan); }
     }
     // Only the private weather players are filtered, never the system mix.
-    // The existing 100 ms audio tick interpolates the water depth.
+    // The audio tick interpolates the water depth before changing the private mix.
     public static void setWaterDepth(float depth) {
         targetDepth = clamp(depth);
         lastWater = SystemClock.uptimeMillis();
@@ -231,11 +232,16 @@ public final class OriGramWeatherAudio {
     // Independent MediaPlayer sessions avoid device-specific shared-session
     // effect-chain conflicts when rain, sloshing and other loops overlap.
     private static void applyUnderwaterFilter(Clip c) {
-        if (!c.ready || c.released || c.sessionId <= 0) return;
-        int depth = Math.round(audioDepth * 20f);
-        if (depth == c.eqDepth) return;
+        applyUnderwaterFilter(c, false);
+    }
+    private static void applyUnderwaterFilter(Clip c, boolean silentWarmup) {
+        if (!c.ready || c.released || c.sessionId <= 0 || c.skipEqualizer) return;
+        // Keep the effect chain stable from zero depth; only the band gains move.
+        int steps = motionLayer(c) != null ? 50 : 20;
+        int depth = Math.round(audioDepth * steps);
+        if (depth == c.eqDepth && !silentWarmup) return;
         c.eqDepth = depth;
-        if (depth == 0) {
+        if (depth == 0 && !silentWarmup) {
             if (c.eqEnabled && c.equalizer != null && c.bandCut != null) {
                 try { for (short i = 0; i < c.bandCut.length; i++) c.equalizer.setBandLevel(i, (short) 0); }
                 catch (RuntimeException ignored) { releaseEqualizer(c); }
@@ -257,7 +263,7 @@ public final class OriGramWeatherAudio {
             }
             if (c.equalizer == null || c.bandCut == null) return;
             for (short i = 0; i < c.bandCut.length; i++) {
-                c.equalizer.setBandLevel(i, (short) Math.round(c.bandCut[i] * depth / 20f));
+                c.equalizer.setBandLevel(i, (short) Math.round(c.bandCut[i] * depth / (float) steps));
             }
             if (!c.eqEnabled) {
                 if (c.equalizer.setEnabled(true) != 0) {
@@ -301,6 +307,16 @@ public final class OriGramWeatherAudio {
                 g*=t*t*(3f-2f*t);
             } catch(RuntimeException ignored) {}
         }
+        // MediaPlayer's native loop may join two non-matching waveform edges.
+        // Taper both sides of that join independently of movement and depth.
+        if (c.loopPlaying && motionLayer(c) != null && c.durationMs > 0 && g > 0f) {
+            try {
+                int position = c.player.getCurrentPosition();
+                float edge = Math.min(120f, c.durationMs * .12f);
+                float t = clamp(Math.min(position, Math.max(0, c.durationMs - position)) / Math.max(1f, edge));
+                g *= t * t * (3f - 2f * t);
+            } catch (RuntimeException ignored) {}
+        }
         if (c.fadeEnd > 0L) {
             float fade = clamp((c.fadeEnd - SystemClock.uptimeMillis()) / (float) Math.max(1L, c.fadeDuration));
             g *= fade * fade;
@@ -337,6 +353,7 @@ public final class OriGramWeatherAudio {
         clip.ready = true;
         if (clip.warming) return;
         if(loop){
+            try { clip.durationMs = clip.player.getDuration(); } catch (RuntimeException ignored) {}
             if (clip == rain) {
                 rainGain = 0f;
                 if (targetRain > .0008f) startLoopMuted(clip);
@@ -536,7 +553,11 @@ public final class OriGramWeatherAudio {
         if (clip == null || clip.released || !clip.ready || clip.loopPlaying) return;
         try {
             clip.player.setVolume(0f, 0f);
+            // Allocate the filter at silence, not at the first audible depth step.
+            if (motionLayer(clip) != null && !clip.eqAttempted && getOption(UNDERWATER))
+                applyUnderwaterFilter(clip, true);
             clip.player.start();
+            clip.loopPauseArmed = false;
             clip.loopPlaying = true;
             clip.startedAt = SystemClock.uptimeMillis();
         } catch (RuntimeException e) { release(clip); }
@@ -615,7 +636,11 @@ public final class OriGramWeatherAudio {
                 || (layer == fogMotion && !OriGramFogEngine.enabled())
                 || (layer == frostMotion && !OriGramFrostEngine.enabled())) layer.target = 0f;
         boolean water=layer==waterMotion, leaves=layer==leafMotion;
-        float desired = layer.target < (wipe ? .005f : water ? .008f : .015f) ? 0f : layer.target;
+        float threshold = wipe ? .005f : water ? .008f : .015f;
+        // Smooth dead zone, with no sudden gain jump at its upper boundary.
+        float target = layer.target;
+        float gate = clamp((target - threshold * .5f) / (threshold * 1.5f));
+        float desired = target * gate * gate * (3f - 2f * gate);
         Clip clip = layer.clip;
         if (!clip.ready) return;
         if (desired > 0f && !clip.loopPlaying) {
@@ -630,12 +655,22 @@ public final class OriGramWeatherAudio {
         if(Math.abs(effective-layer.gain)<.0008f)layer.gain=effective;
         if (desired == 0f && layer.gain <= .0008f) {
             if (layer.quietSince == 0L) layer.quietSince = now;
-            if (clip.loopPlaying && layer.keepWarm && now - layer.quietSince < (wipe ? 1800L : 1200L)) gain(clip,0f);
-            else syncLoop(clip,0f);
-            if (!layer.keepWarm && now - layer.quietSince >= (water ? 1800L : 900L)) release(layer.clip);
+            // Keep the same decoder and phase through brief movement pauses.
+            // Send zero volume before pausing, allowing the mixer to settle.
+            long linger = layer.keepWarm ? (water || leaves ? 3500L : 1800L) : 180L;
+            if (clip.loopPlaying) {
+                gain(clip, 0f);
+                if (now - layer.quietSince >= linger) {
+                    if (clip.loopPauseArmed) syncLoop(clip, 0f);
+                    else clip.loopPauseArmed = true;
+                }
+            }
+            if (!layer.keepWarm && !clip.loopPlaying && now - layer.quietSince >= (water ? 1800L : 900L)) release(layer.clip);
         } else {
             layer.quietSince = 0L;
-            if (effective > 0f || desired == 0f) syncLoop(clip,layer.gain);
+            clip.loopPauseArmed = false;
+            // Never route a tiny nonzero attack through syncLoop's pause threshold.
+            if (clip.loopPlaying) gain(clip, layer.gain);
         }
     }
     public static void snow(float force) {
