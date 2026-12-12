@@ -375,7 +375,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private int LOAD_MORE_SEARCH_PROFILE = 3;
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asSpace(-100, dp(1)));
+        // The leading row is the shared header's real spacer, as in contacts.
+        // A one-pixel row can disappear during the initial negative scroll offset.
+        items.add(UItem.asSpace(-100, sharedSheet ? parentAlert.getHeaderRowHeight() : dp(1)));
         int firstIndex = items.size();
         if (TextUtils.isEmpty(query)) {
             adapter.whiteSectionStart();
@@ -560,7 +562,13 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             if (position >= 0) break;
         }
         listView.adapter.update(true);
-        if (atTop) {
+        if (sharedSheet && !headerSearching) {
+            // Loading music must not reset the automatic sheet to a different height.
+            // Before the opening layout, leave its pending anchor untouched.
+            if (!openingHeightPending && position >= 0) {
+                listView.layoutManager.scrollToPositionWithOffset(position, top - listView.getPaddingTop());
+            }
+        } else if (atTop) {
             listView.layoutManager.scrollToPositionWithOffset(0, 0);
         } else if (position >= 0) {
             final int savedPosition = position;
@@ -726,8 +734,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private int sharedPlayerReserve() {
-        return Math.max(0, parentAlert.getHeaderRowHeight() - dp(18))
-                + (int) topPanelLayout.getAnimatedHeightWithPadding(0);
+        // The header itself is now represented by row zero, not by padding.
+        return (int) topPanelLayout.getAnimatedHeightWithPadding(0);
     }
 
     @Override
@@ -834,6 +842,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         setAllowNestedScrollIfShown(!keyboard && !headerSearching && !manual);
         if (headerSearching || keyboard) return;
         if (openingHeightPending) {
+            if (availableHeight <= inset + dp(112)) return;
             openingHeightPending = false;
             final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
             listView.layoutManager.scrollToPositionWithOffset(0, Math.min(0, opening + dp(18) + extra - padding));
@@ -845,6 +854,10 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             } else if (firstPosition != RecyclerView.NO_POSITION) {
                 listView.layoutManager.scrollToPositionWithOffset(firstPosition, first.getTop() - padding);
             }
+        } else if (!manual && oldPadding != padding && firstPosition == 0) {
+            // The embedded player's height can change while the sheet is visible.
+            // Keep the first row's offset relative to the list padding.
+            listView.layoutManager.scrollToPositionWithOffset(0, firstOffset);
         } else if (manual && (oldPadding != padding || resizeAnchorPadding >= 0)
                 && firstPosition != RecyclerView.NO_POSITION) {
             listView.layoutManager.scrollToPositionWithOffset(firstPosition, firstPosition == 0
@@ -881,8 +894,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         searchChats();
         savedMusicList.load();
 
-        listView.layoutManager.scrollToPositionWithOffset(0, 0);
         listView.adapter.update(false);
+        if (!sharedSheet) listView.layoutManager.scrollToPositionWithOffset(0, 0);
+        else requestLayout();
     }
 
     @Override
