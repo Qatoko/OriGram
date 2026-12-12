@@ -714,6 +714,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabSurface.invalidate();
     }
 
+    // The fixed-height scroll viewport clips a translated full list at its bottom.
+    // Fade its contents in place; keep the panel and its scroll bounds stationary.
+    private void fadeAdditions(boolean show, Runnable end) {
+        additions.animate().cancel();
+        additions.setTranslationY(0f);
+        additions.animate().alpha(show ? 1f : 0f)
+                .setDuration(show ? 220 : 115)
+                .setInterpolator(CubicBezierInterpolator.DEFAULT)
+                .withEndAction(end).start();
+    }
+
     private void selectSection(int target) {
         if (modeChanging || sectionTarget == target) return;
         sectionTarget = target;
@@ -725,13 +736,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             sectionChanging = false;
             if (!gestureMode) drag.attachToRecyclerView(preview);
             OriGramPreviewEditor.spring(preview, 260);
-            OriGramPreviewEditor.spring(additions, 260);
+            fadeAdditions(true, null);
             return;
         }
         sectionChanging = true;
         drag.attachToRecyclerView(null);
         preview.stopScroll();
-        OriGramPreviewEditor.leave(additions, 12, () -> {});
+        fadeAdditions(false, null);
         OriGramPreviewEditor.leave(preview, 12, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
             section = target;
@@ -753,7 +764,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             rebuildAdditions();
             additionsScroll.scrollTo(0, 0);
             OriGramPreviewEditor.enter(preview);
-            OriGramPreviewEditor.enter(additions);
+            additions.setAlpha(0f);
+            fadeAdditions(true, null);
         });
     }
 
@@ -794,7 +806,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (sectionChanging || modeChanging) return;
         modeChanging = true;
         int generation = ++modeGeneration;
-        OriGramPreviewEditor.leave(additions, 20, () -> {
+        fadeAdditions(false, () -> {
             if (generation != modeGeneration || !root.isAttachedToWindow()) return;
             gestureMode = !gestureMode;
             selectedGesture = -1;
@@ -804,7 +816,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             renderedGestureSlot = -1;
             rebuildAdditions();
             additionsScroll.scrollTo(0, 0);
-            OriGramPreviewEditor.enter(additions);
+            additions.setAlpha(0f);
+            fadeAdditions(true, null);
             modeChanging = false;
         });
     }
