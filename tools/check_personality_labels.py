@@ -10,6 +10,7 @@ Russian XML (Telegram also supplies strings remotely). This is a lint, not a
 layout test: padding, icons, screen width and actual font scale vary by view.
 """
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -180,6 +181,11 @@ def approximate_width(value):
             result += .64 if ch.isupper() else .54
     return result
 
+def placeholders(value):
+    # Compare Android/Java printf placeholders without counting literal %%. 
+    return Counter(re.findall(r'%(?:\d+\$)?[sdif]', value.replace('%%', '')))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--strict", action="store_true", help="Exit 1 if any warning is found.")
@@ -216,6 +222,8 @@ def main():
                         problems.append("line break")
                     if "…" in value or "..." in value:
                         problems.append("ellipsis")
+                    if placeholders(value) != placeholders(reference):
+                        problems.append("format placeholder mismatch")
                     if width(value) > limit:
                         problems.append(f"width {width(value) / max(width(reference), .01):.0%}")
                 if problems:
