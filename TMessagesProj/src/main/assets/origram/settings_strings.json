@@ -1,5 +1,6 @@
 {
   "en": {
+    "decor_avatars": "Avatars",
     "garland_wrap": "Lights on capsules",
     "pine_wrap": "Evergreen on capsules",
     "decor_top": "Top only",
@@ -217,6 +218,7 @@
     "frost_break_drag": "Tap and drag"
   },
   "ru": {
+    "decor_avatars": "Аватарки",
     "garland_wrap": "Гирлянды на капсулах",
     "pine_wrap": "Хвоя на капсулах",
     "decor_top": "Только сверху",
@@ -434,6 +436,7 @@
     "frost_break_drag": "Нажатие и движение"
   },
   "ar": {
+    "decor_avatars": "الصور الشخصية",
     "pine_enabled": "زينة الصنوبر",
     "pine_placement": "الموضع",
     "pine_everywhere": "في كل مكان",
@@ -548,6 +551,7 @@
     "storm_scorch_duration": "مدة بقاء آثار الحرق"
   },
   "de": {
+    "decor_avatars": "Avatare",
     "garland_wrap": "Lichter an Kapseln",
     "pine_wrap": "Tannenzweige an Kapseln",
     "decor_top": "Nur oben",
@@ -672,6 +676,7 @@
     "storm_scorch_duration": "Dauer der Brandflecken"
   },
   "es": {
+    "decor_avatars": "Avatares",
     "garland_wrap": "Luces en cápsulas",
     "pine_wrap": "Pino en cápsulas",
     "decor_top": "Solo arriba",
@@ -796,6 +801,7 @@
     "storm_scorch_duration": "Duración de las marcas de quemadura"
   },
   "it": {
+    "decor_avatars": "Avatar",
     "pine_enabled": "Decorazioni di abete",
     "pine_placement": "Posizione",
     "pine_everywhere": "Ovunque",
@@ -910,6 +916,7 @@
     "storm_scorch_duration": "Durata delle bruciature"
   },
   "nl": {
+    "decor_avatars": "Avatars",
     "pine_enabled": "Dennentakken",
     "pine_placement": "Plaatsing",
     "pine_everywhere": "Overal",
@@ -1024,6 +1031,7 @@
     "storm_scorch_duration": "Duur van schroeiplekken"
   },
   "pt": {
+    "decor_avatars": "Avatares",
     "pine_enabled": "Decoração de pinheiro",
     "pine_placement": "Localização",
     "pine_everywhere": "Em todo lugar",
@@ -1138,6 +1146,7 @@
     "storm_scorch_duration": "Duração das marcas de queimadura"
   },
   "ko": {
+    "decor_avatars": "프로필 사진",
     "pine_enabled": "침엽수 장식",
     "pine_placement": "위치",
     "pine_everywhere": "모든 곳",
@@ -1252,6 +1261,7 @@
     "storm_scorch_duration": "그을음 지속 시간"
   },
   "uk": {
+    "decor_avatars": "Аватарки",
     "garland_wrap": "Гірлянди на капсулах",
     "pine_wrap": "Хвоя на капсулах",
     "decor_top": "Лише зверху",
@@ -1376,6 +1386,7 @@
     "storm_scorch_duration": "Час зникнення плям"
   },
   "fr": {
+    "decor_avatars": "Avatars",
     "garland_wrap": "Lumières sur les capsules",
     "pine_wrap": "Sapin sur les capsules",
     "decor_top": "En haut seulement",
@@ -1500,6 +1511,7 @@
     "storm_scorch_duration": "Durée des traces de brûlure"
   },
   "tr": {
+    "decor_avatars": "Avatarlar",
     "pine_enabled": "Çam süsleri",
     "pine_placement": "Konum",
     "pine_everywhere": "Her yerde",
@@ -1614,6 +1626,7 @@
     "storm_scorch_duration": "Yanık izi süresi"
   },
   "fa": {
+    "decor_avatars": "تصاویر نمایه",
     "pine_enabled": "تزئینات کاج",
     "pine_placement": "موقعیت",
     "pine_everywhere": "همه جا",
@@ -1728,6 +1741,7 @@
     "storm_scorch_duration": "مدت ماندگاری آثار سوختگی"
   },
   "he": {
+    "decor_avatars": "תמונות פרופיל",
     "pine_enabled": "קישוטי ענפים ירוקים",
     "pine_placement": "מיקום",
     "pine_everywhere": "בכל מקום",
@@ -1842,6 +1856,7 @@
     "storm_scorch_duration": "משך סימני החריכה"
   },
   "ja": {
+    "decor_avatars": "アバター",
     "pine_enabled": "針葉樹の装飾",
     "pine_placement": "配置",
     "pine_everywhere": "すべて",
@@ -1956,6 +1971,7 @@
     "storm_scorch_duration": "焦げ跡の持続時間"
   },
   "zh": {
+    "decor_avatars": "头像",
     "pine_enabled": "松枝装饰",
     "pine_placement": "位置",
     "pine_everywhere": "所有位置",
@@ -2070,6 +2086,7 @@
     "storm_scorch_duration": "焦痕持续时间"
   },
   "zh_tw": {
+    "decor_avatars": "頭像",
     "pine_enabled": "松枝裝飾",
     "pine_placement": "位置",
     "pine_everywhere": "所有位置",
@@ -2184,6 +2201,7 @@
     "storm_scorch_duration": "焦痕持續時間"
   },
   "pl": {
+    "decor_avatars": "Awatary",
     "pine_enabled": "Dekoracje iglaste",
     "pine_placement": "Położenie",
     "pine_everywhere": "Wszędzie",
@@ -2298,6 +2316,7 @@
     "storm_scorch_duration": "Czas utrzymywania się przypaleń"
   },
   "id": {
+    "decor_avatars": "Avatar",
     "pine_enabled": "Dekorasi pinus",
     "pine_placement": "Penempatan",
     "pine_everywhere": "Di mana saja",
@@ -2412,6 +2431,7 @@
     "storm_scorch_duration": "Durasi bekas hangus"
   },
   "ms": {
+    "decor_avatars": "Avatar",
     "pine_enabled": "Hiasan pain",
     "pine_placement": "Kedudukan",
     "pine_everywhere": "Di mana-mana",
@@ -2526,6 +2546,7 @@
     "storm_scorch_duration": "Tempoh kesan hangus"
   },
   "vi": {
+    "decor_avatars": "Ảnh đại diện",
     "pine_enabled": "Trang trí cành thông",
     "pine_placement": "Vị trí",
     "pine_everywhere": "Mọi nơi",
@@ -2640,6 +2661,7 @@
     "storm_scorch_duration": "Thời gian tồn tại vết cháy"
   },
   "fi": {
+    "decor_avatars": "Profiilikuvat",
     "pine_enabled": "Havukoristeet",
     "pine_placement": "Sijainti",
     "pine_everywhere": "Kaikkialla",
@@ -2754,6 +2776,7 @@
     "storm_scorch_duration": "Palojälkien kesto"
   },
   "sv": {
+    "decor_avatars": "Profilbilder",
     "pine_enabled": "Grankvistar",
     "pine_placement": "Placering",
     "pine_everywhere": "Överallt",
@@ -2868,6 +2891,7 @@
     "storm_scorch_duration": "Brännmärkenas varaktighet"
   },
   "cs": {
+    "decor_avatars": "Avatary",
     "pine_enabled": "Jehličnaté ozdoby",
     "pine_placement": "Umístění",
     "pine_everywhere": "Všude",
@@ -2982,6 +3006,7 @@
     "storm_scorch_duration": "Doba trvání ožehnutí"
   },
   "ro": {
+    "decor_avatars": "Avatare",
     "pine_enabled": "Decorațiuni de brad",
     "pine_placement": "Amplasare",
     "pine_everywhere": "Peste tot",
@@ -3096,6 +3121,7 @@
     "storm_scorch_duration": "Durata urmelor de arsură"
   },
   "uz": {
+    "decor_avatars": "Avatarlar",
     "pine_enabled": "Qarag‘ay bezaklari",
     "pine_placement": "Joylashuv",
     "pine_everywhere": "Hamma joyda",
@@ -3210,6 +3236,7 @@
     "storm_scorch_duration": "Kuyish izlarining davomiyligi"
   },
   "kk": {
+    "decor_avatars": "Аватарлар",
     "pine_enabled": "Қылқан жапырақ",
     "pine_placement": "Орналасуы",
     "pine_everywhere": "Барлық жерде",
@@ -3324,6 +3351,7 @@
     "storm_scorch_duration": "Күйік іздерінің сақталу уақыты"
   },
   "be": {
+    "decor_avatars": "Аватаркі",
     "pine_enabled": "Ігліца",
     "pine_placement": "Размяшчэнне",
     "pine_everywhere": "Усюды",
@@ -3438,6 +3466,7 @@
     "storm_scorch_duration": "Час знікнення плям"
   },
   "ca": {
+    "decor_avatars": "Avatars",
     "pine_enabled": "Decoració de pi",
     "pine_placement": "Ubicació",
     "pine_everywhere": "A tot arreu",
@@ -3551,6 +3580,7 @@
     "storm_scorch_duration": "Durada de les marques de cremada"
   },
   "hr": {
+    "decor_avatars": "Avatari",
     "pine_enabled": "Crnogorični ukrasi",
     "pine_placement": "Položaj",
     "pine_everywhere": "Posvuda",
@@ -3664,6 +3694,7 @@
     "storm_scorch_duration": "Trajanje tragova paljenja"
   },
   "fil": {
+    "decor_avatars": "Mga avatar",
     "pine_enabled": "Dekorasyong pine",
     "pine_placement": "Lokasyon",
     "pine_everywhere": "Kahit saan",
@@ -3777,6 +3808,7 @@
     "storm_scorch_duration": "Tagal ng mga bakas ng sunog"
   },
   "hu": {
+    "decor_avatars": "Avatarok",
     "pine_enabled": "Fenyődíszek",
     "pine_placement": "Elhelyezés",
     "pine_everywhere": "Mindenhol",
@@ -3886,6 +3918,7 @@
     "storm_scorch_duration": "Égésnyomok időtartama"
   },
   "ga": {
+    "decor_avatars": "Avatár",
     "pine_enabled": "Maisiúcháin síorghlasa",
     "pine_placement": "Suíomh",
     "pine_everywhere": "Gach áit",
@@ -3995,6 +4028,7 @@
     "storm_scorch_duration": "Fad na marcanna dóite"
   },
   "nb": {
+    "decor_avatars": "Profilbilder",
     "pine_enabled": "Grankvister",
     "pine_placement": "Plassering",
     "pine_everywhere": "Overalt",
@@ -4104,6 +4138,7 @@
     "storm_scorch_duration": "Varighet på svimerker"
   },
   "sr": {
+    "decor_avatars": "Аватари",
     "pine_enabled": "Четинарски украси",
     "pine_placement": "Положај",
     "pine_everywhere": "Свуда",
@@ -4213,6 +4248,7 @@
     "storm_scorch_duration": "Трајање трагова паљења"
   },
   "sk": {
+    "decor_avatars": "Avatary",
     "pine_enabled": "Ihličnaté ozdoby",
     "pine_placement": "Umiestnenie",
     "pine_everywhere": "Všade",
@@ -4322,6 +4358,7 @@
     "storm_scorch_duration": "Trvanie stôp opálenia"
   },
   "ta": {
+    "decor_avatars": "சுயவிவரப் படங்கள்",
     "pine_enabled": "பசுமை அலங்காரம்",
     "pine_placement": "இடம்",
     "pine_everywhere": "எல்லா இடங்களிலும்",
