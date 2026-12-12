@@ -9,11 +9,13 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.ScrollView;
+import android.widget.PopupWindow;
 import android.graphics.drawable.GradientDrawable;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -27,7 +29,6 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 
@@ -49,6 +50,11 @@ public final class OriGramChatListEditor extends LinearLayout {
     private final Runnable close;
     private final TabIcon[] icons = new TabIcon[4];
     private final TextView title;
+    private final ImageView reset;
+    private PopupWindow resetPopup;
+    private boolean resetMode;
+    private float resetDownX, resetDownY;
+    private boolean resetTap;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private final String[] titles;
     private int selected = -1;
@@ -179,12 +185,12 @@ public final class OriGramChatListEditor extends LinearLayout {
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(color(Theme.key_dialogTextBlack));
         header.addView(title, LayoutHelper.createFrame(-1, 48, Gravity.CENTER, 52, 0, 52, 0));
-        ImageView reset = new ImageView(context);
+        reset = new ImageView(context);
         reset.setImageResource(R.drawable.msg_reset);
         reset.setScaleType(ImageView.ScaleType.CENTER);
         reset.setColorFilter(color(Theme.key_dialogTextBlack));
         reset.setContentDescription(LocaleController.getString(R.string.Reset));
-        reset.setOnClickListener(v -> showResetOptions());
+        reset.setOnClickListener(v -> { if (resetMode) setResetMode(false); else showResetOptions(); });
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
@@ -213,7 +219,33 @@ public final class OriGramChatListEditor extends LinearLayout {
         controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
         controls.setPadding(dp(12), 0, dp(12), dp(12));
-        controlsScroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        controlsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (!resetMode) return super.dispatchTouchEvent(event);
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        resetDownX = event.getRawX();
+                        resetDownY = event.getRawY();
+                        resetTap = hitsControl(resetDownX, resetDownY);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (Math.hypot(event.getRawX() - resetDownX, event.getRawY() - resetDownY)
+                                > ViewConfiguration.get(getContext()).getScaledTouchSlop()) resetTap = false;
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        boolean apply = resetTap && hitsControl(event.getRawX(), event.getRawY());
+                        resetTap = false;
+                        if (apply) resetSettings(false);
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                        resetTap = false;
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        };
         controlsScroll.setVerticalScrollBarEnabled(false);
         controlsScroll.setFillViewport(false);
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
@@ -397,7 +429,7 @@ public final class OriGramChatListEditor extends LinearLayout {
     private void select(int tab) {
         if (selected == tab) return;
         selected = tab;
-        titleMotion.show(title, titles[tab], 20);
+        updateResetHeader();
         final float[] from = new float[icons.length];
         for (int i = 0; i < icons.length; i++) {
             from[i] = icons[i].progress;
@@ -460,15 +492,65 @@ public final class OriGramChatListEditor extends LinearLayout {
         OriGramPreviewEditor.enter(controls);
     }
 
+    private void updateResetHeader() {
+        if (selected < 0) return;
+        titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[selected],
+                resetMode ? 15 : 20);
+        reset.setColorFilter(color(resetMode ? Theme.key_featuredStickers_addButton : Theme.key_dialogTextBlack));
+    }
+
+    private void setResetMode(boolean enabled) {
+        resetMode = enabled;
+        resetTap = false;
+        updateResetHeader();
+    }
+
+    private boolean hitsControl(float x, float y) {
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            int[] location = new int[2];
+            child.getLocationOnScreen(location);
+            if (child.getVisibility() == VISIBLE && x >= location[0] && x < location[0] + child.getWidth()
+                    && y >= location[1] && y < location[1] + child.getHeight()) return true;
+        }
+        return false;
+    }
+
     private void showResetOptions() {
-        new AlertDialog.Builder(getContext(), provider)
-                .setTitle(LocaleController.getString(R.string.Reset))
-                .setItems(new CharSequence[]{
-                        tr("Сбросить этот раздел", "Reset this section"),
-                        tr("Сбросить всё", "Reset all")
-                }, (dialog, which) -> resetSettings(which == 1))
-                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                .show();
+        if (resetPopup != null) return;
+        LinearLayout items = new LinearLayout(getContext());
+        items.setOrientation(VERTICAL);
+        items.setBackground(rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 12));
+        items.setClipToOutline(true);
+        PopupWindow popup = new PopupWindow(items, dp(232), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 12));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        String[] keys = {"effects_reset_tab", "effects_reset_all", "effects_reset_one"};
+        for (int i = 0; i < keys.length; i++) {
+            final int action = i;
+            TextView row = new TextView(getContext());
+            row.setText(OriGramSettingsStrings.ogText(keys[i]));
+            row.setTextSize(15);
+            row.setTypeface(AndroidUtilities.bold());
+            row.setGravity(Gravity.CENTER);
+            row.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+            row.setPadding(dp(14), dp(8), dp(14), dp(8));
+            row.setMinHeight(dp(48));
+            row.setBackground(Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (action == 2) setResetMode(true);
+                else {
+                    setResetMode(false);
+                    resetSettings(action == 1);
+                }
+            });
+            items.addView(row, new LayoutParams(-1, -2));
+        }
+        resetPopup = popup;
+        popup.setOnDismissListener(() -> { if (resetPopup == popup) resetPopup = null; });
+        popup.showAsDropDown(reset, 0, 0, Gravity.LEFT);
     }
 
     private void resetSettings(boolean all) {
@@ -482,6 +564,7 @@ public final class OriGramChatListEditor extends LinearLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
+        if (resetPopup != null) resetPopup.dismiss();
         if (tabAnimator != null) tabAnimator.cancel();
         titleMotion.cancel(title);
         super.onDetachedFromWindow();
