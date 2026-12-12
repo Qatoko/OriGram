@@ -87,7 +87,11 @@ public class LocaleController {
 
     private volatile FastDateFormat formatterDay;
     public FastDateFormat getFormatterDay() {
-        if (SharedConfig.oriGramShowSeconds) {
+        return getFormatterDay(SharedConfig.SECONDS_OTHER);
+    }
+
+    public FastDateFormat getFormatterDay(int secondsArea) {
+        if (SharedConfig.getOriGramSeconds(secondsArea)) {
             return getFormatterDayWithSeconds();
         }
         if (formatterDay == null) {
@@ -2314,6 +2318,10 @@ public class LocaleController {
     }
 
     public static String formatSeenDate(long date) {
+        return formatSeenDate(date, SharedConfig.SECONDS_OTHER);
+    }
+
+    public static String formatSeenDate(long date, int secondsArea) {
         try {
             date *= 1000;
             Calendar rightNow = Calendar.getInstance();
@@ -2324,13 +2332,13 @@ public class LocaleController {
             int dateYear = rightNow.get(Calendar.YEAR);
 
             if (dateDay == day && year == dateYear) {
-                return LocaleController.formatString(R.string.TodayAtFormattedWithToday, getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.TodayAtFormattedWithToday, getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             } else if (dateDay + 1 == day && year == dateYear) {
-                return LocaleController.formatString(R.string.YesterdayAtFormatted, getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.YesterdayAtFormatted, getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
-                return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getFormatterDayMonth().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getFormatterDayMonth().format(new Date(date)), getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             } else {
-                return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getFormatterYear().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getFormatterYear().format(new Date(date)), getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -2415,6 +2423,10 @@ public class LocaleController {
     }
 
     public static String formatPmEditedDate(long date) {
+        return formatPmEditedDate(date, SharedConfig.SECONDS_OTHER);
+    }
+
+    public static String formatPmEditedDate(long date, int secondsArea) {
         try {
             date *= 1000;
             Calendar rightNow = Calendar.getInstance();
@@ -2425,13 +2437,13 @@ public class LocaleController {
             int dateYear = rightNow.get(Calendar.YEAR);
 
             if (dateDay == day && year == dateYear) {
-                return LocaleController.formatString(R.string.PmEditedTodayAt, getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.PmEditedTodayAt, getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             } else if (dateDay + 1 == day && year == dateYear) {
-                return LocaleController.formatString(R.string.PmEditedYesterdayAt, getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.PmEditedYesterdayAt, getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
-                return LocaleController.formatString(R.string.PmEditedDateTimeAt, getInstance().getFormatterDayMonth().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.PmEditedDateTimeAt, getInstance().getFormatterDayMonth().format(new Date(date)), getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             } else {
-                return LocaleController.formatString(R.string.PmEditedDateTimeAt, getInstance().getFormatterYear().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
+                return LocaleController.formatString(R.string.PmEditedDateTimeAt, getInstance().getFormatterYear().format(new Date(date)), getInstance().getFormatterDay(secondsArea).format(new Date(date)));
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -2978,7 +2990,7 @@ public class LocaleController {
 
                 int dayDiff = dateDay - day;
                 if (dayDiff == 0 || dayDiff == -1 && System.currentTimeMillis() - date < 60 * 60 * 8 * 1000) {
-                    return getInstance().getFormatterDay().format(new Date(date));
+                    return getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT_LIST).format(new Date(date));
                 } else if (dayDiff > -7 && dayDiff <= -1) {
                     return getInstance().getFormatterWeek().format(new Date(date));
                 } else {
