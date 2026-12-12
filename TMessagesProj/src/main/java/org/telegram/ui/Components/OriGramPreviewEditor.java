@@ -101,4 +101,80 @@ public final class OriGramPreviewEditor {
             view.setTranslationY(0f);
         }
     }
+
+    /** The same 24 dp reset glyph and 48 dp touch target as the weather editor. */
+    public static final class ResetButton extends View {
+        private final android.graphics.drawable.Drawable icon;
+        private final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider;
+        private boolean active;
+        public ResetButton(android.content.Context context, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+            super(context);
+            this.provider = provider;
+            icon = context.getDrawable(org.telegram.messenger.R.drawable.msg_reset).mutate();
+            setBackground(org.telegram.ui.ActionBar.Theme.createSimpleSelectorRoundRectDrawable(dp(16),
+                    android.graphics.Color.TRANSPARENT, color(org.telegram.ui.ActionBar.Theme.key_listSelector), 0xff000000));
+            setFocusable(true);
+            setClickable(true);
+            setContentDescription(org.telegram.messenger.OriGramSettingsStrings.ogText("effects_reset"));
+        }
+        private int color(int key) { return org.telegram.ui.ActionBar.Theme.getColor(key, provider); }
+        public void setActive(boolean active) { this.active = active; invalidate(); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int size = dp(24), x = (getWidth() - size) / 2, y = (getHeight() - size) / 2;
+            icon.setBounds(x, y, x + size, y + size);
+            icon.setTint(color(active ? org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton
+                    : org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlackText));
+            icon.draw(canvas);
+        }
+    }
+
+    /** Use the native morphing overlay, with its opaque fallback on standalone editors. */
+    public static final class ResetMenu {
+        private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay;
+        public boolean isOpen() { return overlay != null && overlay.getVisibility() == View.VISIBLE; }
+        public void show(android.widget.FrameLayout parent, View button,
+                         org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
+                         java.util.function.IntConsumer onSelect) {
+            if (isOpen() || parent == null) return;
+            if (overlay == null) {
+                overlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(button.getContext());
+                parent.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            }
+            org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu = overlay;
+            org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu, null, provider) {
+                @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) { return null; }
+                @Override public void setMenuGlassFrostedProgress(float progress) {}
+                @Override public boolean isMenuCentered() { return false; }
+                @Override public int getMenuAnchorTint() { return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogBackground, provider); }
+            };
+            host.setButton(button);
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
+                    new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(button.getContext(), provider);
+            for (int i = 0; i < keys.length; i++) {
+                final int action = i;
+                TextView row = new TextView(button.getContext());
+                row.setText(org.telegram.messenger.OriGramSettingsStrings.ogText(keys[i]));
+                row.setTextSize(15);
+                row.setTypeface(AndroidUtilities.bold());
+                row.setGravity(android.view.Gravity.CENTER);
+                row.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlackText, provider));
+                row.setMinHeight(dp(48)); row.setMinWidth(dp(190));
+                row.setPadding(dp(14), dp(8), dp(14), dp(8));
+                row.setBackground(org.telegram.ui.ActionBar.Theme.createSelectorDrawable(
+                        org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_listSelector, provider),
+                        org.telegram.ui.ActionBar.Theme.RIPPLE_MASK_ALL));
+                row.setOnClickListener(v -> { menu.close(true); onSelect.accept(action); });
+                popup.addView(row, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            }
+            menu.open(host, popup);
+        }
+        public void close(boolean animated) { if (isOpen()) overlay.close(animated); }
+        public void dispose() {
+            if (overlay == null) return;
+            overlay.close(false);
+            if (overlay.getParent() instanceof ViewGroup) ((ViewGroup) overlay.getParent()).removeView(overlay);
+            overlay = null;
+        }
+    }
 }
