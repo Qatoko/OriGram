@@ -355,7 +355,7 @@ public final class OriGramSnowEngine {
         }
         if (decoration == 2) {
             int save = canvas.save();
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true, true);
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true);
             canvas.restoreToCount(save);
         } else {
             cap.update(size, size / 2f);
