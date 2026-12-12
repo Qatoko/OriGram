@@ -309,25 +309,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         emptyView.setOnTouchListener((v, event) -> true);
 
         backgroundListView = new RecyclerListView(context, resourcesProvider) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent event) {
-                if (sharedSheet && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    parentAlert.computeSheetMetrics();
-                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
-                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
-                    returnStopsAtFullscreen = !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
-                            && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
-                }
-                return super.dispatchTouchEvent(event);
-            }
-
-            @Override
-            protected boolean allowSelectChildAtPosition(float x, float y) {
-                if (!sharedSheet) return super.allowSelectChildAtPosition(x, y);
-                final AttachSheetMetrics m = parentAlert.getSheetMetrics();
-                return y >= m.headerRowTop + m.headerRowHeight - ChatAttachAlertDocumentLayout.this.getY();
-            }
-
             Paint paint = new Paint();
             @Override
             protected void dispatchDraw(Canvas canvas) {
@@ -361,6 +342,26 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         backgroundListView.setVisibility(View.GONE);
 
         listView = new RecyclerListView(context, resourcesProvider) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                if (sharedSheet && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    parentAlert.computeSheetMetrics();
+                    final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                    final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
+                    returnStopsAtFullscreen = !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
+                            && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
+                }
+                if (sharedSheet && parentAlert.onOriGramSharedListGesture(ChatAttachAlertDocumentLayout.this,
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override
+            protected boolean allowSelectChildAtPosition(float x, float y) {
+                if (!sharedSheet) return super.allowSelectChildAtPosition(x, y);
+                final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                return y >= m.headerRowTop + m.headerRowHeight - ChatAttachAlertDocumentLayout.this.getY();
+            }
 
             Paint paint = new Paint();
             @Override
@@ -388,6 +389,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, sharedSheet ? dp(9) : AndroidUtilities.dp(56) + parentAlert.getSafeInsetTop(), listView) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                if (dy < 0 && sharedSheet && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
+                    final View edgeRow = findViewByPosition(0);
+                    if (edgeRow != null) {
+                        dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
+                        if (dy == 0) return 0;
+                    }
+                }
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
                 if (sharedSheet && dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
                     final View first = findViewByPosition(0);
