@@ -127,6 +127,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
+import org.telegram.ui.Components.OriGramMessageMenuEditor;
 
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletEngine2;
@@ -1135,6 +1136,91 @@ public class ChatActivity extends BaseFragment implements
         if (textSelectionHelper != null && textSelectionHelper.isInSelectionMode()) textSelectionHelper.clear();
     }
 
+    private boolean oriGramGestureEligible(MessageObject message) {
+        return chatMode == MODE_DEFAULT && getParentActivity() != null && chatActivityEnterView != null
+                && actionBar != null && !actionBar.isActionModeShowed() && !isReport()
+                && !isInPreviewMode() && !isSecretChat() && !hasTextSelection()
+                && scrimPopupWindow == null && message != null && message.messageOwner != null
+                && message.getId() > 0 && !message.isSending() && !message.isEditing()
+                && !message.isSponsored() && !message.isEphemeral() && !message.isSecret()
+                && !message.isExpiredStory() && message.contentType == 0
+                && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                && !(message.isHiddenSensitive() && !message.isMediaSpoilersRevealed)
+                && !showWelcomeMessageRevertOption(message);
+    }
+
+    private boolean oriGramPostContext() {
+        return ChatObject.isChannelAndNotMegaGroup(currentChat);
+    }
+
+    private String oriGramGestureAction(MessageObject message, int gesture) {
+        if (!oriGramGestureEligible(message)) return OriGramMessageMenuEditor.GESTURE_NATIVE;
+        return OriGramMessageMenuEditor.gestureAction(oriGramPostContext(), message.isOutOwner() || message.isOut(), gesture);
+    }
+
+    private boolean oriGramCustomAction(String action) {
+        return !OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action) && !OriGramMessageMenuEditor.GESTURE_NONE.equals(action);
+    }
+
+    private boolean oriGramRightGestureHit(ChatMessageCell cell, MotionEvent event) {
+        if (chatListView == null || cell == null || event == null || cell.isWidgetPress()) return false;
+        int[] location = new int[2];
+        chatListView.getLocationOnScreen(location);
+        float x = event.getRawX() - location[0];
+        // Preserve the native exit gesture at the screen edges and in empty space.
+        if (x < dp(32) || x >= chatListView.getWidth() - dp(24)) return false;
+        cell.getLocationOnScreen(location);
+        float cx = event.getRawX() - location[0], cy = event.getRawY() - location[1];
+        return cy >= 0 && cy < cell.getHeight() && cell.isInsideBackground(cx, cy);
+    }
+
+    private boolean oriGramOwnsRightSwipe(MotionEvent event) {
+        if (chatListView == null) return false;
+        for (int i = 0; i < chatListView.getChildCount(); i++) {
+            View child = chatListView.getChildAt(i);
+            if (!(child instanceof ChatMessageCell)) continue;
+            ChatMessageCell cell = (ChatMessageCell) child;
+            if (oriGramRightGestureHit(cell, event)) {
+                return !OriGramMessageMenuEditor.GESTURE_NATIVE.equals(
+                        oriGramGestureAction(cell.getMessageObject(), OriGramMessageMenuEditor.GESTURE_RIGHT));
+            }
+        }
+        return false;
+    }
+
+    private void runOriGramMessageGesture(MessageObject message, MessageObject primary, String action) {
+        if (!oriGramCustomAction(action) || !oriGramGestureEligible(message)) return;
+        MessageObject previous = selectedObject;
+        MessageObject previousCaption = selectedObjectToEditCaption;
+        MessageObject.GroupedMessages previousGroup = selectedObjectGroup;
+        selectedObject = message;
+        selectedObjectGroup = getValidGroupedMessage(message);
+        selectedObjectToEditCaption = null;
+        boolean dispatched = false;
+        try {
+            ArrayList<Integer> icons = new ArrayList<>(), options = new ArrayList<>();
+            ArrayList<CharSequence> items = new ArrayList<>();
+            // Use the unmodified native menu to recheck permissions and media restrictions.
+            fillMessageMenu(primary != null ? primary : message, icons, items, options);
+            int option = OriGramMessageMenuEditor.gestureOption(oriGramPostContext(), action, options);
+            if (option < 0) return;
+            dispatched = true;
+            oriGramExecutingGesture = true;
+            processSelectedOption(option);
+        } finally {
+            oriGramExecutingGesture = false;
+            if (!dispatched) {
+                selectedObject = previous;
+                selectedObjectGroup = previousGroup;
+                selectedObjectToEditCaption = previousCaption;
+            } else if (selectedObject == message) {
+                selectedObject = null;
+                selectedObjectGroup = null;
+                selectedObjectToEditCaption = null;
+            }
+        }
+    }
+
     private MessageObject getSlidingMessageObject() {
         if (slidingView instanceof ChatMessageCell) return ((ChatMessageCell) slidingView).getMessageObject();
         if (slidingView instanceof ChatActionCell) return ((ChatActionCell) slidingView).getMessageObject();
@@ -1162,6 +1248,13 @@ public class ChatActivity extends BaseFragment implements
     private float topicsPanelSwipeX, topicsPanelSwipeY;
     private VelocityTracker topicsPanelVelocityTracker;
     private boolean startedTrackingSlidingView;
+    private String oriGramSlidingLeft = OriGramMessageMenuEditor.GESTURE_NATIVE;
+    private String oriGramSlidingRight = OriGramMessageMenuEditor.GESTURE_NATIVE;
+    private boolean oriGramSlidingRightAllowed;
+    private int oriGramSlidingDirection;
+    private Drawable oriGramSlidingIcon;
+    private boolean oriGramSuppressSwipeBack;
+    private boolean oriGramExecutingGesture;
 
     private boolean canShowPagedownButton;
     private TextSelectionHint textSelectionHint;
@@ -1970,6 +2063,11 @@ public class ChatActivity extends BaseFragment implements
             if (isQuickRepliesOrWelcomeMessagesMode()) return false;
             // A double tap over a widget is the widget's (dblclick, docs/sdk-v1.md §5.5): the reaction is outside it.
             if (view instanceof ChatMessageCell && ((ChatMessageCell) view).isWidgetPress()) return false;
+            if (view instanceof ChatMessageCell) {
+                MessageObject message = ((ChatMessageCell) view).getMessageObject();
+                String action = oriGramGestureAction(message, OriGramMessageMenuEditor.GESTURE_DOUBLE_TAP);
+                if (!OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action)) return oriGramCustomAction(action);
+            }
             String reactionStringSetting = getMediaDataController().getDoubleTapReaction();
             TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionStringSetting);
             if (reaction == null && (reactionStringSetting == null || !reactionStringSetting.startsWith("animated_"))) {
@@ -2008,6 +2106,14 @@ public class ChatActivity extends BaseFragment implements
                 }
             } else {
                 return;
+            }
+            if (view instanceof ChatMessageCell) {
+                ChatMessageCell cell = (ChatMessageCell) view;
+                String action = oriGramGestureAction(cell.getMessageObject(), OriGramMessageMenuEditor.GESTURE_DOUBLE_TAP);
+                if (!OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action)) {
+                    if (!cell.isWidgetPress()) runOriGramMessageGesture(cell.getMessageObject(), messageObject, action);
+                    return;
+                }
             }
             if (messageObject.isSecret() || !messageObject.canSetReaction() || messageObject.isExpiredStory() || messageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
                 return;
@@ -4961,6 +5067,7 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 float translationX = getSlidingNonAnimationTranslationX(false);
+                float gestureDistance = oriGramSlidingDirection > 0 ? Math.max(0, translationX) : Math.max(0, -translationX);
                 if (slidingDrawableVisibilityProgress.getValue() == 0) {
                     slidingFillProgressSpring.cancel();
                     slidingFillProgressSpring.getSpring().setFinalPosition(0);
@@ -4972,7 +5079,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 float progress;
                 if (slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
-                    progress = androidx.core.math.MathUtils.clamp((-translationX - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0, 1);
+                    progress = androidx.core.math.MathUtils.clamp((gestureDistance - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0, 1);
                 } else {
                     progress = 1f;
                 }
@@ -4985,7 +5092,7 @@ public class ChatActivity extends BaseFragment implements
                     slidingOuterRingSpring.start();
                 }
 
-                boolean visible = translationX <= -AndroidUtilities.dp(20);
+                boolean visible = gestureDistance >= AndroidUtilities.dp(20);
                 float endVisibleValue = visible ? springMultiplier : 0;
                 if (endVisibleValue != slidingDrawableVisibilitySpring.getSpring().getFinalPosition()) {
                     slidingDrawableVisibilitySpring.getSpring().setFinalPosition(endVisibleValue);
@@ -4996,7 +5103,9 @@ public class ChatActivity extends BaseFragment implements
 
                 float iconProgress = slidingDrawableVisibilityProgress.getValue() / springMultiplier;
                 MessageObject slidingMsg = getSlidingMessageObject();
-                float x = getMeasuredWidth() + translationX * (slidingMsg != null && slidingMsg.isOut() ? 0.5f : 1f);
+                float x = oriGramSlidingDirection > 0
+                        ? translationX * (slidingMsg != null && !slidingMsg.isOut() ? 0.5f : 1f)
+                        : getMeasuredWidth() + translationX * (slidingMsg != null && slidingMsg.isOut() ? 0.5f : 1f);
                 float y = slidingView.getTop() + slidingView.getMeasuredHeight() / 2f;
                 float scale = slidingBeyondMax ? fillProgress : iconProgress;
 
@@ -5108,7 +5217,7 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 int alpha = (int) (iconProgress * 0xFF);
-                Drawable replyIconDrawable = getThemedDrawable(Theme.key_drawable_replyIcon);
+                Drawable replyIconDrawable = oriGramSlidingIcon != null ? oriGramSlidingIcon : getThemedDrawable(Theme.key_drawable_replyIcon);
                 replyIconDrawable.setAlpha(alpha);
                 replyIconDrawable.setBounds((int) (x - replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y - replyIconDrawable.getIntrinsicHeight() / 2 * scale), (int) (x + replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y + replyIconDrawable.getIntrinsicHeight() / 2 * scale));
                 replyIconDrawable.draw(canvas);
@@ -5217,15 +5326,46 @@ public class ChatActivity extends BaseFragment implements
                             slidingView = null;
                             return;
                         }
+                        oriGramSlidingLeft = OriGramMessageMenuEditor.GESTURE_NATIVE;
+                        oriGramSlidingRight = OriGramMessageMenuEditor.GESTURE_NATIVE;
+                        oriGramSlidingDirection = 0;
+                        oriGramSlidingIcon = null;
+                        oriGramSlidingRightAllowed = false;
+                        if (view instanceof ChatMessageCell) {
+                            oriGramSlidingLeft = oriGramGestureAction(message, OriGramMessageMenuEditor.GESTURE_LEFT);
+                            oriGramSlidingRight = oriGramGestureAction(message, OriGramMessageMenuEditor.GESTURE_RIGHT);
+                            oriGramSlidingRightAllowed = oriGramCustomAction(oriGramSlidingRight)
+                                    && oriGramRightGestureHit((ChatMessageCell) view, e);
+                        }
+                        if (OriGramMessageMenuEditor.GESTURE_NONE.equals(oriGramSlidingLeft) && !oriGramSlidingRightAllowed) {
+                            slidingViewSetOffset(0);
+                            slidingView = null;
+                            return;
+                        }
                         startedTrackingPointerId = e.getPointerId(0);
                         maybeStartTrackingSlidingView = true;
                         startedTrackingX = (int) e.getX();
                         startedTrackingY = (int) e.getY();
                     }
                 } else if (slidingView != null && e != null && e.getAction() == MotionEvent.ACTION_MOVE && e.getPointerId(0) == startedTrackingPointerId) {
-                    int dx = Math.max(AndroidUtilities.dp(-80), Math.min(0, (int) (e.getX() - startedTrackingX)));
+                    int rawDx = (int) (e.getX() - startedTrackingX);
+                    boolean allowLeft = !OriGramMessageMenuEditor.GESTURE_NONE.equals(oriGramSlidingLeft) && oriGramSlidingDirection <= 0;
+                    boolean allowRight = oriGramSlidingRightAllowed && oriGramSlidingDirection >= 0;
+                    int dx = Math.max(allowLeft ? AndroidUtilities.dp(-80) : 0,
+                            Math.min(allowRight ? AndroidUtilities.dp(80) : 0, rawDx));
                     int dy = Math.abs((int) e.getY() - startedTrackingY);
-                    if (getScrollState() == SCROLL_STATE_IDLE && maybeStartTrackingSlidingView && !startedTrackingSlidingView && dx <= -AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
+                    if (getScrollState() == SCROLL_STATE_IDLE && maybeStartTrackingSlidingView && !startedTrackingSlidingView
+                            && Math.abs(dx) >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
+                        oriGramSlidingDirection = dx > 0 ? 1 : -1;
+                        String action = dx > 0 ? oriGramSlidingRight : oriGramSlidingLeft;
+                        int icon = OriGramMessageMenuEditor.gestureIcon(oriGramPostContext(), action);
+                        if (icon != 0 && getContext() != null) {
+                            Drawable drawable = getContext().getDrawable(icon);
+                            if (drawable != null) {
+                                oriGramSlidingIcon = drawable.mutate();
+                                oriGramSlidingIcon.setTint(getThemedColor(Theme.key_chat_serviceText));
+                            }
+                        }
                         MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
                         slidingView.onTouchEvent(event);
                         super.onInterceptTouchEvent(event);
@@ -5259,8 +5399,16 @@ public class ChatActivity extends BaseFragment implements
                         invalidate();
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
-                    if (e != null && e.getAction() != MotionEvent.ACTION_CANCEL && Math.abs(getSlidingNonAnimationTranslationX(false)) >= AndroidUtilities.dp(50)) {
+                    if (e != null && e.getAction() != MotionEvent.ACTION_CANCEL && startedTrackingSlidingView
+                            && Math.abs(slidingViewGetOffsetX()) >= AndroidUtilities.dp(50)) {
                         MessageObject message = getSlidingMessageObject();
+                        String gestureAction = oriGramSlidingDirection > 0 ? oriGramSlidingRight : oriGramSlidingLeft;
+                        if (oriGramCustomAction(gestureAction)) {
+                            MessageObject primary = slidingView instanceof ChatMessageCell
+                                    ? ((ChatMessageCell) slidingView).getPrimaryMessageObject() : message;
+                            final MessageObject gestureMessage = message;
+                            AndroidUtilities.runOnUIThread(() -> runOriGramMessageGesture(gestureMessage, primary, gestureAction));
+                        } else if (oriGramSlidingDirection < 0 && OriGramMessageMenuEditor.GESTURE_NATIVE.equals(gestureAction)) {
                         final boolean allowReplyOnOpenTopic = canSendMessageToTopic(message);
                         if (
                             bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE && !(bottomOverlayChatWaitsReply && allowReplyOnOpenTopic || message.wasJustSent) ||
@@ -5290,6 +5438,7 @@ public class ChatActivity extends BaseFragment implements
                             presentFragment(fragment);
                         } else {
                             showFieldPanelForReply(getSlidingMessageObject());
+                        }
                         }
                     }
                     endTrackingX = slidingViewGetOffsetX();
@@ -36500,7 +36649,7 @@ public class ChatActivity extends BaseFragment implements
         selectedObject = null;
         selectedObjectGroup = null;
         selectedObjectToEditCaption = null;
-        closeMenu(!preserveDim);
+        if (!oriGramExecutingGesture || scrimPopupWindow != null) closeMenu(!preserveDim);
     }
 
     public void showSuggestionOfferForEditMessage(MessageSuggestionParams oldParams) {
@@ -39024,6 +39173,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
+        if (event != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            oriGramSuppressSwipeBack = oriGramOwnsRightSwipe(event);
+        }
+        if (event != null && oriGramSuppressSwipeBack) return false;
         if (chatMode == MODE_QUICK_REPLIES && (messages.isEmpty() || threadMessageId == 0)) {
             return false;
         }
