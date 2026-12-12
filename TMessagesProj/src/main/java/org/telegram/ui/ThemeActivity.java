@@ -809,7 +809,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
-        editor.stopPanelFling();
         editor.cancelTabTransition();
         editor.destroyWallpaperBrowser();
         editor.destroyNameColorEditor();
@@ -1027,7 +1026,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         boolean resetMode;
         final int[] savedScrollY = new int[4];
-        ValueAnimator panelFling, tabColorAnimator;
+        ValueAnimator tabColorAnimator;
         final float[] tabFill = new float[]{1f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
         PeerColorActivity nameColorEditor;
@@ -1042,7 +1041,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final GradientDrawable previewBackground = new GradientDrawable();
         boolean closing;
         int maxSettingsHeight;
-        int requestedPanelHeight = -1;
         int originalPreviewY = -1;
         int availablePanelHeight;
         int minimumPanelHeight;
@@ -1051,36 +1049,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return Math.max(minimumPanelHeight, Math.min(availablePanelHeight, height));
         }
 
-        private void setPanelHeight(int height) {
-            int next = clampPanelHeight(height);
-            if (requestedPanelHeight != next) {
-                requestedPanelHeight = next;
-                requestLayout();
-            }
-        }
-
-        private void stopPanelFling() {
-            if (panelFling != null) {
-                panelFling.cancel();
-                panelFling = null;
-            }
-        }
-
-        private void flingPanelHeight(int from, float velocity) {
-            stopPanelFling();
-            final int to = clampPanelHeight(from + Math.round(OriGramSheetMotion.projectedTravel(velocity)));
-            if (from == to) return;
-            panelFling = ValueAnimator.ofInt(from, to);
-            panelFling.setDuration(OriGramSheetMotion.flingDuration(Math.abs(to - from), velocity));
-            panelFling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            panelFling.addUpdateListener(animation -> {
-                if (!closing) setPanelHeight((Integer) animation.getAnimatedValue());
-            });
-            panelFling.start();
-        }
-
         @Override protected void onDetachedFromWindow() {
-            stopPanelFling();
             cancelTabTransition();
             if (tabColorAnimator != null) {
                 tabColorAnimator.cancel();
@@ -1104,7 +1073,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private VelocityTracker velocity;
 
             void begin(MotionEvent event) {
-                stopPanelFling();
                 panel.animate().cancel();
                 panel.setTranslationY(0f);
                 panel.setAlpha(1f);
@@ -1254,7 +1222,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             cancel.setAction(MotionEvent.ACTION_CANCEL);
                             super.dispatchTouchEvent(cancel);
                             cancel.recycle();
-                            stopPanelFling();
                             animate().cancel();
                             startOffset = Math.max(0f, getTranslationY());
                             candidate = false;
@@ -1440,7 +1407,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             getParent().requestDisallowInterceptTouchEvent(false);
                             break;
                         case MotionEvent.ACTION_CANCEL:
-                            heightDrag.release();
+                            heightDrag.cancel();
                             gesture = 0;
                             setPreviewTab(-1);
                             getParent().requestDisallowInterceptTouchEvent(false);
