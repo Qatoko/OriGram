@@ -2996,7 +2996,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     }
                 }
                 // Retain semantic formatting separately from the article's paint spans.
-                addArticleCopyStyle(spannableStringBuilder, startLength, spannableStringBuilder.length(), flags, false, 0);
+                addArticleCopyStyle(spannableStringBuilder, startLength, spannableStringBuilder.length(), flags | getArticleCopyFlags(innerRichText), false, 0);
                 if (extraSpace && a != count - 1) {
                     spannableStringBuilder.append(" ");
                     spannableStringBuilder.setSpan(new TextSelectionHelper.IgnoreCopySpannable(), spannableStringBuilder.length() - 1, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -3097,6 +3097,23 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return spannableStringBuilder;
         }
         return "not supported " + richText;
+    }
+
+    // Clipboard semantics must not depend on parent pointers initialized by the renderer.
+    private static int getArticleCopyFlags(TL_iv.RichText text) {
+        if (text instanceof TL_iv.textBold) return TEXT_FLAG_MEDIUM | getArticleCopyFlags(((TL_iv.textBold) text).text);
+        if (text instanceof TL_iv.textItalic) return TEXT_FLAG_ITALIC | getArticleCopyFlags(((TL_iv.textItalic) text).text);
+        if (text instanceof TL_iv.textUnderline) return TEXT_FLAG_UNDERLINE | getArticleCopyFlags(((TL_iv.textUnderline) text).text);
+        if (text instanceof TL_iv.textStrike) return TEXT_FLAG_STRIKE | getArticleCopyFlags(((TL_iv.textStrike) text).text);
+        if (text instanceof TL_iv.textFixed) return TEXT_FLAG_MONO | getArticleCopyFlags(((TL_iv.textFixed) text).text);
+        if (text instanceof TL_iv.textUrl) return getArticleCopyFlags(((TL_iv.textUrl) text).text);
+        if (text instanceof TL_iv.textEmail) return getArticleCopyFlags(((TL_iv.textEmail) text).text);
+        if (text instanceof TL_iv.textPhone) return getArticleCopyFlags(((TL_iv.textPhone) text).text);
+        if (text instanceof TL_iv.textAnchor) return getArticleCopyFlags(((TL_iv.textAnchor) text).text);
+        if (text instanceof TL_iv.textMarked) return getArticleCopyFlags(((TL_iv.textMarked) text).text);
+        if (text instanceof TL_iv.textSubscript) return getArticleCopyFlags(((TL_iv.textSubscript) text).text);
+        if (text instanceof TL_iv.textSuperscript) return getArticleCopyFlags(((TL_iv.textSuperscript) text).text);
+        return 0;
     }
 
     private static void addArticleCopyStyle(SpannableStringBuilder text, int start, int end,
@@ -3580,7 +3597,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         // A whole paragraph can be styled without a TextPaintSpan (e.g. a single
         // bold node). Also preserve block semantics that are expressible in chats.
         if (richText != null && plainText == null) {
-            int flags = getTextFlags(getLastRichText(richText));
+            int flags = getTextFlags(getLastRichText(richText)) | getArticleCopyFlags(richText);
             int blockFlags = 0;
             if (parentBlock instanceof TL_iv.pageBlockTitle || parentBlock instanceof TL_iv.pageBlockHeader
                     || parentBlock instanceof TL_iv.pageBlockSubtitle || parentBlock instanceof TL_iv.pageBlockSubheader
@@ -5118,7 +5135,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         }
 
         textSelectionHelper = new TextSelectionHelper.ArticleTextSelectionHelper();
-        textSelectionHelper.articleCopyHandler = this::copyArticleWithAttachments;
+        textSelectionHelper.articleCopyHandler = this::copyNativeArticleSelection;
         textSelectionHelper.setParentView(pages[0].listView);
         if (MessagesController.getInstance(currentAccount).getTranslateController().isContextTranslateEnabled()) {
             textSelectionHelper.setOnTranslate((text, fromLang, toLang, onAlertDismiss) -> {
@@ -6517,16 +6534,15 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         return pages[0].adapter;
     }
 
-    private boolean copyArticleWithAttachments(TextSelectionHelper.ArticleTextSelectionHelper selection, CharSequence plain) {
+    private boolean copyNativeArticleSelection(TextSelectionHelper.ArticleTextSelectionHelper selection, CharSequence plain) {
         try {
             WebpageAdapter adapter = pages[0].adapter;
             if (adapter == null || adapter.currentPage == null || adapter.currentPage.cached_page == null
                     || adapter.currentPage.cached_page.web) return false;
             int first = selection.getStartCell(), last = selection.getEndCell();
-            if (first < 0 || last <= first + 1 || last >= adapter.localBlocks.size()) return false;
+            if (first < 0 || last < first || last >= adapter.localBlocks.size()) return false;
             TL_iv.RichMessage rich = new TL_iv.RichMessage();
             rich.rtl = adapter.isRtl;
-            boolean hasAttachments = false;
             for (int position = first; position <= last; position++) {
                 TL_iv.PageBlock block = getLastNonListPageBlock(adapter.getItem(position));
                 // The handles select text; only media entirely between them is included.
@@ -6536,26 +6552,26 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                         rich.blocks.add(block);
                         rich.photos.addAll(media.photos);
                         rich.documents.addAll(media.documents);
-                        hasAttachments = true;
                         continue;
                     }
-                    // Preserve native rich structure for complete text blocks too.
-                    if (block instanceof TL_iv.pageBlockParagraph || block instanceof TL_iv.pageBlockTitle
-                            || block instanceof TL_iv.pageBlockHeader || block instanceof TL_iv.pageBlockSubheader
-                            || block instanceof TL_iv.pageBlockSubtitle || isHeadingBlock(block)
-                            || block instanceof TL_iv.pageBlockTable || block instanceof TL_iv.pageBlockMath
-                            || block instanceof TL_iv.pageBlockPreformatted || block instanceof TL_iv.pageBlockBlockquote
-                            || block instanceof TL_iv.pageBlockPullquote) {
-                        rich.blocks.add(block);
-                        continue;
-                    }
+                }
+                // Fully selected text blocks retain the native structure, including at the selection boundaries.
+                if (block != null && selection.isWholeCellSelected(position)
+                        && (block instanceof TL_iv.pageBlockParagraph || block instanceof TL_iv.pageBlockTitle
+                        || block instanceof TL_iv.pageBlockHeader || block instanceof TL_iv.pageBlockSubheader
+                        || block instanceof TL_iv.pageBlockSubtitle || isHeadingBlock(block)
+                        || block instanceof TL_iv.pageBlockTable || block instanceof TL_iv.pageBlockMath
+                        || block instanceof TL_iv.pageBlockPreformatted || block instanceof TL_iv.pageBlockBlockquote
+                        || block instanceof TL_iv.pageBlockPullquote)) {
+                    rich.blocks.add(block);
+                    continue;
                 }
                 CharSequence fragment = selection.getSelectedTextForPositions(position, position);
                 if (!TextUtils.isEmpty(fragment)) {
                     rich.blocks.addAll(org.telegram.messenger.utils.OriGramArticleClipboard.textBlocks(fragment));
                 }
             }
-            return hasAttachments && org.telegram.messenger.utils.OriGramArticleClipboard.copy(currentAccount, plain, rich);
+            return !rich.blocks.isEmpty() && org.telegram.messenger.utils.OriGramArticleClipboard.copy(currentAccount, plain, rich);
         } catch (Exception e) {
             FileLog.e(e);
             return false;
