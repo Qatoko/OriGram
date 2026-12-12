@@ -2098,7 +2098,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             });
 
             subtitleView = new LinkSpanDrawable.LinksTextView(context);
-            subtitleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneHelp : R.string.StartText));
+            subtitleView.setText(activityMode == MODE_CHANGE_PHONE_NUMBER ? getString(R.string.ChangePhoneHelp) : OriGramSettingsStrings.ogText("login_phone_prompt"));
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             subtitleView.setGravity(Gravity.CENTER);
             subtitleView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
@@ -2115,8 +2115,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 tv.setMaxLines(1);
                 tv.setSingleLine(true);
                 tv.setEllipsize(TextUtils.TruncateAt.END);
-                tv.setGravity(Gravity.CENTER);
-                tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+                tv.setGravity(Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
+                tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 return tv;
             });
 
@@ -2128,9 +2128,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             chevronRight.setImageResource(R.drawable.msg_inputarrow);
 
             FrameLayout countryButtonLinearLayout = new FrameLayout(context);
-            // Equal space on both sides keeps the selected country centered on the field,
-            // not just in the space left over by the chevron.
-            countryButtonLinearLayout.addView(countryButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 38, 0, 38, 0));
+            // Align the flag and country name with the phone field's 16dp inset.
+            countryButtonLinearLayout.addView(countryButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, LocaleController.isRTL ? 38 : 0, 0, LocaleController.isRTL ? 0 : 38, 0));
             countryButtonLinearLayout.addView(chevronRight, LayoutHelper.createFrame(24, 24,
                     Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT),
                     LocaleController.isRTL ? 14 : 0, 0, LocaleController.isRTL ? 0 : 14, 0));

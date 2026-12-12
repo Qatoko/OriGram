@@ -1,5 +1,6 @@
 {
   "en": {
+    "login_phone_prompt": "Choose your country and enter your phone number",
     "garland_density": "Light density",
     "decor_avatars": "Avatars",
     "decor_content": "Messages and posts",
@@ -228,6 +229,7 @@
     "decor_nowhere": "Nowhere"
   },
   "ru": {
+    "login_phone_prompt": "Выберите страну и введите номер телефона",
     "garland_density": "Плотность огней",
     "decor_avatars": "Аватарки",
     "decor_content": "Сообщения и посты",
@@ -456,6 +458,7 @@
     "decor_nowhere": "Нигде"
   },
   "ar": {
+    "login_phone_prompt": "اختر بلدك وأدخل رقم هاتفك",
     "garland_density": "كثافة الأضواء",
     "decor_avatars": "الصور الشخصية",
     "decor_content": "الرسائل والمنشورات",
@@ -581,6 +584,7 @@
     "decor_nowhere": "لا مكان"
   },
   "de": {
+    "login_phone_prompt": "Wähle dein Land und gib deine Telefonnummer ein",
     "garland_density": "Lichterdichte",
     "decor_avatars": "Avatare",
     "decor_content": "Nachrichten und Beiträge",
@@ -716,6 +720,7 @@
     "decor_nowhere": "Nirgends"
   },
   "es": {
+    "login_phone_prompt": "Elige tu país e introduce tu número de teléfono",
     "garland_density": "Densidad de luces",
     "decor_avatars": "Avatares",
     "decor_content": "Mensajes y publicaciones",
@@ -851,6 +856,7 @@
     "decor_nowhere": "En ninguna parte"
   },
   "it": {
+    "login_phone_prompt": "Scegli il tuo paese e inserisci il tuo numero di telefono",
     "garland_density": "Densità luci",
     "decor_avatars": "Avatar",
     "decor_content": "Messaggi e post",
@@ -976,6 +982,7 @@
     "decor_nowhere": "Nessun posto"
   },
   "nl": {
+    "login_phone_prompt": "Kies je land en voer je telefoonnummer in",
     "garland_density": "Lichtdichtheid",
     "decor_avatars": "Avatars",
     "decor_content": "Berichten en posts",
@@ -1101,6 +1108,7 @@
     "decor_nowhere": "Nergens"
   },
   "pt": {
+    "login_phone_prompt": "Escolha o seu país e introduza o seu número de telefone",
     "garland_density": "Densidade de luzes",
     "decor_avatars": "Avatares",
     "decor_content": "Mensagens e publicações",
@@ -1226,6 +1234,7 @@
     "decor_nowhere": "Em nenhum lugar"
   },
   "ko": {
+    "login_phone_prompt": "국가를 선택하고 전화번호를 입력하세요",
     "garland_density": "전구 밀도",
     "decor_avatars": "프로필 사진",
     "decor_content": "메시지 및 게시물",
@@ -1351,6 +1360,7 @@
     "decor_nowhere": "없음"
   },
   "uk": {
+    "login_phone_prompt": "Виберіть країну та введіть номер телефону",
     "garland_density": "Щільність вогників",
     "decor_avatars": "Аватарки",
     "decor_content": "Повідомлення та дописи",
@@ -1486,6 +1496,7 @@
     "decor_nowhere": "Ніде"
   },
   "fr": {
+    "login_phone_prompt": "Choisissez votre pays et saisissez votre numéro de téléphone",
     "garland_density": "Densité des lumières",
     "decor_avatars": "Avatars",
     "decor_content": "Messages et publications",
@@ -1621,6 +1632,7 @@
     "decor_nowhere": "Nulle part"
   },
   "tr": {
+    "login_phone_prompt": "Ülkenizi seçin ve telefon numaranızı girin",
     "garland_density": "Işık yoğunluğu",
     "decor_avatars": "Avatarlar",
     "decor_content": "Mesajlar ve gönderiler",
@@ -1746,6 +1758,7 @@
     "decor_nowhere": "Hiçbir yerde"
   },
   "fa": {
+    "login_phone_prompt": "کشور خود را انتخاب کنید و شماره تلفن خود را وارد کنید",
     "garland_density": "تراکم چراغ‌ها",
     "decor_avatars": "تصاویر نمایه",
     "decor_content": "پیام‌ها و پست‌ها",
@@ -1871,6 +1884,7 @@
     "decor_nowhere": "هیچ‌جا"
   },
   "he": {
+    "login_phone_prompt": "בחרו את המדינה שלכם והזינו את מספר הטלפון",
     "garland_density": "צפיפות אורות",
     "decor_avatars": "תמונות פרופיל",
     "decor_content": "הודעות ופוסטים",
@@ -1996,6 +2010,7 @@
     "decor_nowhere": "בשום מקום"
   },
   "ja": {
+    "login_phone_prompt": "国を選択し、電話番号を入力してください",
     "garland_density": "ライトの密度",
     "decor_avatars": "アバター",
     "decor_content": "メッセージと投稿",
@@ -2121,6 +2136,7 @@
     "decor_nowhere": "なし"
   },
   "zh": {
+    "login_phone_prompt": "请选择国家或地区并输入手机号码",
     "garland_density": "灯光密度",
     "decor_avatars": "头像",
     "decor_content": "消息和帖子",
@@ -2246,6 +2262,7 @@
     "decor_nowhere": "无"
   },
   "zh_tw": {
+    "login_phone_prompt": "請選擇國家或地區並輸入手機號碼",
     "garland_density": "燈光密度",
     "decor_avatars": "頭像",
     "decor_content": "訊息和貼文",
@@ -2371,6 +2388,7 @@
     "decor_nowhere": "無"
   },
   "pl": {
+    "login_phone_prompt": "Wybierz kraj i wpisz numer telefonu",
     "garland_density": "Gęstość lampek",
     "decor_avatars": "Awatary",
     "decor_content": "Wiadomości i posty",
@@ -2496,6 +2514,7 @@
     "decor_nowhere": "Nigdzie"
   },
   "id": {
+    "login_phone_prompt": "Pilih negara Anda dan masukkan nomor telepon",
     "garland_density": "Kepadatan lampu",
     "decor_avatars": "Avatar",
     "decor_content": "Pesan dan kiriman",
@@ -2621,6 +2640,7 @@
     "decor_nowhere": "Tidak di mana pun"
   },
   "ms": {
+    "login_phone_prompt": "Pilih negara anda dan masukkan nombor telefon",
     "garland_density": "Ketumpatan lampu",
     "decor_avatars": "Avatar",
     "decor_content": "Mesej dan siaran",
@@ -2746,6 +2766,7 @@
     "decor_nowhere": "Tiada"
   },
   "vi": {
+    "login_phone_prompt": "Chọn quốc gia và nhập số điện thoại của bạn",
     "garland_density": "Mật độ đèn",
     "decor_avatars": "Ảnh đại diện",
     "decor_content": "Tin nhắn và bài đăng",
@@ -2871,6 +2892,7 @@
     "decor_nowhere": "Không đâu"
   },
   "fi": {
+    "login_phone_prompt": "Valitse maasi ja syötä puhelinnumerosi",
     "garland_density": "Valojen tiheys",
     "decor_avatars": "Profiilikuvat",
     "decor_content": "Viestit ja julkaisut",
@@ -2996,6 +3018,7 @@
     "decor_nowhere": "Ei missään"
   },
   "sv": {
+    "login_phone_prompt": "Välj ditt land och ange ditt telefonnummer",
     "garland_density": "Ljustäthet",
     "decor_avatars": "Profilbilder",
     "decor_content": "Meddelanden och inlägg",
@@ -3121,6 +3144,7 @@
     "decor_nowhere": "Ingenstans"
   },
   "cs": {
+    "login_phone_prompt": "Vyberte zemi a zadejte telefonní číslo",
     "garland_density": "Hustota světel",
     "decor_avatars": "Avatary",
     "decor_content": "Zprávy a příspěvky",
@@ -3246,6 +3270,7 @@
     "decor_nowhere": "Nikde"
   },
   "ro": {
+    "login_phone_prompt": "Alegeți țara și introduceți numărul de telefon",
     "garland_density": "Densitatea luminilor",
     "decor_avatars": "Avatare",
     "decor_content": "Mesaje și postări",
@@ -3371,6 +3396,7 @@
     "decor_nowhere": "Nicăieri"
   },
   "uz": {
+    "login_phone_prompt": "Mamlakatingizni tanlang va telefon raqamingizni kiriting",
     "garland_density": "Chiroqlar zichligi",
     "decor_avatars": "Avatarlar",
     "decor_content": "Xabarlar va postlar",
@@ -3496,6 +3522,7 @@
     "decor_nowhere": "Hech qayerda"
   },
   "kk": {
+    "login_phone_prompt": "Еліңізді таңдап, телефон нөміріңізді енгізіңіз",
     "garland_density": "Шамдар тығыздығы",
     "decor_avatars": "Аватарлар",
     "decor_content": "Хабарламалар мен жазбалар",
@@ -3621,6 +3648,7 @@
     "decor_nowhere": "Еш жерде"
   },
   "be": {
+    "login_phone_prompt": "Выберыце краіну і ўвядзіце нумар тэлефона",
     "garland_density": "Шчыльнасць агеньчыкаў",
     "decor_avatars": "Аватаркі",
     "decor_content": "Паведамленні і допісы",
@@ -3746,6 +3774,7 @@
     "decor_nowhere": "Нідзе"
   },
   "ca": {
+    "login_phone_prompt": "Tria el país i introdueix el número de telèfon",
     "garland_density": "Densitat de llums",
     "decor_avatars": "Avatars",
     "decor_content": "Missatges i publicacions",
@@ -3870,6 +3899,7 @@
     "decor_nowhere": "Enlloc"
   },
   "hr": {
+    "login_phone_prompt": "Odaberite državu i unesite broj telefona",
     "garland_density": "Gustoća lampica",
     "decor_avatars": "Avatari",
     "decor_content": "Poruke i objave",
@@ -3994,6 +4024,7 @@
     "decor_nowhere": "Nigdje"
   },
   "fil": {
+    "login_phone_prompt": "Piliin ang iyong bansa at ilagay ang numero ng telepono",
     "garland_density": "Dami ng ilaw",
     "decor_avatars": "Mga avatar",
     "decor_content": "Mga mensahe at post",
@@ -4118,6 +4149,7 @@
     "decor_nowhere": "Wala"
   },
   "hu": {
+    "login_phone_prompt": "Válaszd ki az országodat, és add meg a telefonszámodat",
     "garland_density": "Fények sűrűsége",
     "decor_avatars": "Avatarok",
     "decor_content": "Üzenetek és bejegyzések",
@@ -4238,6 +4270,7 @@
     "decor_nowhere": "Sehol"
   },
   "ga": {
+    "login_phone_prompt": "Roghnaigh do thír agus cuir isteach d’uimhir theileafóin",
     "garland_density": "Dlús soilse",
     "decor_avatars": "Avatár",
     "decor_content": "Teachtaireachtaí agus postálacha",
@@ -4358,6 +4391,7 @@
     "decor_nowhere": "Níl áit ar bith"
   },
   "nb": {
+    "login_phone_prompt": "Velg land og skriv inn telefonnummeret ditt",
     "garland_density": "Lystetthet",
     "decor_avatars": "Profilbilder",
     "decor_content": "Meldinger og innlegg",
@@ -4478,6 +4512,7 @@
     "decor_nowhere": "Ingen steder"
   },
   "sr": {
+    "login_phone_prompt": "Изаберите земљу и унесите број телефона",
     "garland_density": "Густина лампица",
     "decor_avatars": "Аватари",
     "decor_content": "Поруке и објаве",
@@ -4598,6 +4633,7 @@
     "decor_nowhere": "Нигде"
   },
   "sk": {
+    "login_phone_prompt": "Vyberte krajinu a zadajte telefónne číslo",
     "garland_density": "Hustota svetiel",
     "decor_avatars": "Avatary",
     "decor_content": "Správy a príspevky",
@@ -4718,6 +4754,7 @@
     "decor_nowhere": "Nikde"
   },
   "ta": {
+    "login_phone_prompt": "உங்கள் நாட்டைத் தேர்ந்தெடுத்து தொலைபேசி எண்ணை உள்ளிடவும்",
     "garland_density": "விளக்குகளின் அடர்த்தி",
     "decor_avatars": "சுயவிவரப் படங்கள்",
     "decor_content": "செய்திகள் மற்றும் பதிவுகள்",
