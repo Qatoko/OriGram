@@ -994,6 +994,22 @@ public final class OriGramSnowEngine {
         drawGarland(canvas, host, left, top, right, 1f, 0f, false, preview, false, null, 0f, 0f, null);
     }
 
+    /** Bottom sheets have a shorter string with lowered outer ends. */
+    public static void drawSheetGarland(Canvas canvas, View host, float left, float top, float right,
+                                        float alpha, float centerGap) {
+        final float span = right - left;
+        final float inset = Math.min(dp(12), span * .04f);
+        final float mid = (left + right) * .5f;
+        final float half = Math.max(1f, span * .5f - inset - dp(12));
+        drawGarland(canvas, host, left + inset, top, right - inset, alpha, centerGap, false,
+                false, false, x -> -dp(8) * (float) Math.pow(Math.min(1f, Math.abs(x - mid) / half), 6),
+                0f, 0f, null, garlandCapsulesEnabled(), false, false);
+        if (pineCapsulesEnabled()) {
+            drawGarland(canvas, host, left, top, right, alpha, centerGap, false,
+                    false, false, null, 0f, 0f, null, false, true, false);
+        }
+    }
+
     /** Optional height above the baseline for a morphing composer contour. */
     public interface GarlandContour { float heightAt(float x); }
 
@@ -1170,7 +1186,7 @@ public final class OriGramSnowEngine {
                 connected = false;
                 continue;
             }
-            float y = garlandEdge(x, top, contour) + garlandY(t, count) * scale;
+            float y = garlandEdge(x, top, contour) + (content ? dp(1.2f) : garlandY(t, count)) * scale;
             if (connected) garlandWire.lineTo(x, y);
             else garlandWire.moveTo(x, y);
             connected = true;
@@ -1189,7 +1205,7 @@ public final class OriGramSnowEngine {
             float t = i / (float) (count - 1);
             float x = start + t * width;
             if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(4)) continue;
-            float y = garlandEdge(x, top, contour) + (garlandY(t, count) + dp(2.3f)) * scale;
+            float y = garlandEdge(x, top, contour) + ((content ? dp(1.2f) : garlandY(t, count)) + dp(2.3f)) * scale;
             int bulbSave = canvas.save();
             canvas.scale(scale, scale, x, y);
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
@@ -1448,10 +1464,7 @@ public final class OriGramSnowEngine {
                 float halfSpan = (float) Math.sqrt(Math.max(0f, 2f * radius * dp(3) - dp(3) * dp(3)));
                 lightLeft = origin + radius - halfSpan;
                 lightRight = origin + radius + halfSpan;
-                lightContour = x -> {
-                    float dx = x - origin - radius;
-                    return radius - (float) Math.sqrt(Math.max(0f, radius * radius - dx * dx));
-                };
+                // Use the short upper chord, not the circular side contour.
             } else {
                 lightLeft += Math.max(0f, lm + dp(3) - inset);
                 lightRight -= Math.max(0f, rm + dp(3) - inset);

@@ -1101,7 +1101,99 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 8, 12, 8));
 
-            panel = new LinearLayout(context);
+            panel = new LinearLayout(context) {
+                private final int slop = ViewConfiguration.get(context).getScaledTouchSlop();
+                private float startX, startY, startOffset;
+                private boolean candidate, dragging;
+                private View scrollTarget;
+                private VelocityTracker tracker;
+
+                private void track(MotionEvent event) {
+                    if (tracker == null) return;
+                    MotionEvent raw = MotionEvent.obtain(event);
+                    raw.offsetLocation(event.getRawX() - event.getX(), event.getRawY() - event.getY());
+                    tracker.addMovement(raw);
+                    raw.recycle();
+                }
+
+                private void clearGesture() {
+                    candidate = dragging = false;
+                    scrollTarget = null;
+                    if (tracker != null) {
+                        tracker.recycle();
+                        tracker = null;
+                    }
+                }
+
+                private void settle(float velocity) {
+                    animate().translationY(0f)
+                            .setDuration(OriGramSheetMotion.settleDuration(getTranslationY(), velocity))
+                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                }
+
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    int action = event.getActionMasked();
+                    if (closing) {
+                        clearGesture();
+                        return true;
+                    }
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        clearGesture();
+                        startX = event.getRawX();
+                        startY = event.getRawY();
+                        // The header and tab strip retain their existing height and tab gestures.
+                        scrollTarget = OriGramSheetMotion.scrollTargetAt(editorContent, startX, startY);
+                        candidate = scrollTarget != null && pendingTab < 0;
+                    } else if (candidate && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                        float dx = event.getRawX() - startX;
+                        float dy = event.getRawY() - startY;
+                        int decision = OriGramSheetMotion.bodyDragDecision(scrollTarget, dx, dy, slop);
+                        if (decision == OriGramSheetMotion.BODY_CONTENT) {
+                            candidate = false;
+                        } else if (decision == OriGramSheetMotion.BODY_REBASE) {
+                            startX = event.getRawX();
+                            startY = event.getRawY();
+                        } else if (decision == OriGramSheetMotion.BODY_SHEET) {
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                            stopPanelFling();
+                            animate().cancel();
+                            startOffset = Math.max(0f, getTranslationY());
+                            candidate = false;
+                            dragging = true;
+                            tracker = VelocityTracker.obtain();
+                        }
+                    }
+                    if (dragging) {
+                        track(event);
+                        if (action == MotionEvent.ACTION_MOVE) {
+                            setTranslationY(Math.max(0f, startOffset + event.getRawY() - startY));
+                        } else if (action == MotionEvent.ACTION_UP) {
+                            tracker.computeCurrentVelocity(1000);
+                            float vx = tracker.getXVelocity(), vy = tracker.getYVelocity();
+                            boolean dismiss = OriGramSheetMotion.shouldDismiss(getTranslationY(), vx, vy,
+                                    OriGramSheetMotion.dismissThreshold(getHeight()));
+                            clearGesture();
+                            if (dismiss) closeChatAppearance(true);
+                            else settle(vy);
+                        } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                            clearGesture();
+                            settle(0f);
+                        }
+                        return true;
+                    }
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                            || action == MotionEvent.ACTION_POINTER_DOWN) clearGesture();
+                    return super.dispatchTouchEvent(event);
+                }
+
+                @Override protected void onDetachedFromWindow() {
+                    clearGesture();
+                    super.onDetachedFromWindow();
+                }
+            };
             panel.setOrientation(VERTICAL);
             panel.setClickable(true);
             float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);

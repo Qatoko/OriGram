@@ -9,6 +9,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Path;
 import android.graphics.Shader;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ScrollView;
 import androidx.core.widget.NestedScrollView;
 import org.telegram.messenger.AndroidUtilities;
@@ -118,6 +119,43 @@ public final class OriGramSheetMotion {
         final float speed = Math.max(AndroidUtilities.dp(220), Math.abs(velocity));
         // A longer, gentler coast; avoid the abrupt 280 ms ceiling.
         return Math.round(clamp(2500f * distance / speed, 180f, 680f));
+    }
+
+    /** Locate the innermost scrolling surface under a sheet-body gesture. */
+    public static View scrollTargetAt(View view, float rawX, float rawY) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return null;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        if (rawX < location[0] || rawY < location[1]
+                || rawX >= location[0] + view.getWidth()
+                || rawY >= location[1] + view.getHeight()) return null;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                View target = scrollTargetAt(group.getChildAt(i), rawX, rawY);
+                if (target != null) return target;
+            }
+        }
+        if (view instanceof ScrollView || view instanceof NestedScrollView
+                || view instanceof androidx.recyclerview.widget.RecyclerView
+                || view instanceof android.widget.AbsListView
+                || view.canScrollVertically(-1) || view.canScrollVertically(1)) return view;
+        return null;
+    }
+
+    public static final int BODY_WAIT = 0, BODY_CONTENT = 1, BODY_REBASE = 2, BODY_SHEET = 3;
+
+    /** Scroll to the top first, then hand the downward drag to the sheet. */
+    public static int bodyDragDecision(View scroll, float dx, float dy, int slop) {
+        if (Math.abs(dx) > slop && Math.abs(dx) >= Math.abs(dy)) return BODY_CONTENT;
+        if (dy > 0 && scroll != null && scroll.canScrollVertically(-1)) return BODY_REBASE;
+        if (dy > slop && dy > Math.abs(dx)) return BODY_SHEET;
+        if (dy < -slop) return BODY_CONTENT;
+        return BODY_WAIT;
+    }
+
+    public static float dismissThreshold(int height) {
+        return Math.max(AndroidUtilities.dp(32), Math.min(AndroidUtilities.dp(52), height * .18f));
     }
 
     public static boolean shouldDismiss(float offset, float vx, float vy, float threshold) {

@@ -468,25 +468,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         // Find the scrollable ancestor under the initial touch, not an unrelated list.
         private View oriGramScrollTargetAt(View view, float rawX, float rawY) {
-            if (view == null || view.getVisibility() != View.VISIBLE) return null;
-            int[] location = new int[2];
-            view.getLocationOnScreen(location);
-            if (rawX < location[0] || rawY < location[1]
-                    || rawX >= location[0] + view.getWidth()
-                    || rawY >= location[1] + view.getHeight()) return null;
-            if (view instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) view;
-                for (int i = group.getChildCount() - 1; i >= 0; i--) {
-                    View target = oriGramScrollTargetAt(group.getChildAt(i), rawX, rawY);
-                    if (target != null) return target;
-                }
-            }
-            if (view instanceof android.widget.ScrollView
-                    || view instanceof androidx.core.widget.NestedScrollView
-                    || view instanceof androidx.recyclerview.widget.RecyclerView
-                    || view instanceof android.widget.AbsListView
-                    || view.canScrollVertically(-1) || view.canScrollVertically(1)) return view;
-            return null;
+            return OriGramSheetMotion.scrollTargetAt(view, rawX, rawY);
         }
 
         private void beginOriGramHandleDrag(MotionEvent event, float startY) {
@@ -502,7 +484,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
 
         private boolean oriGramShouldDismiss(float translation, float vx, float vy) {
-            final float threshold = Math.max(dp(32), Math.min(dp(52), containerView.getHeight() * .18f));
+            final float threshold = OriGramSheetMotion.dismissThreshold(containerView.getHeight());
             return OriGramSheetMotion.shouldDismiss(translation, vx, vy, threshold);
         }
 
@@ -645,13 +627,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 } else if (oriGramBodyCandidate && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
                     float dx = event.getRawX() - oriGramBodyStartX;
                     float dy = event.getRawY() - oriGramBodyStartY;
-                    if (Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
+                    int decision = OriGramSheetMotion.bodyDragDecision(oriGramBodyScrollTarget, dx, dy, touchSlop);
+                    if (decision == OriGramSheetMotion.BODY_CONTENT) {
                         oriGramBodyCandidate = false;
-                    } else if (dy > 0 && oriGramBodyScrollTarget != null && oriGramBodyScrollTarget.canScrollVertically(-1)) {
+                    } else if (decision == OriGramSheetMotion.BODY_REBASE) {
                         // Let the list reach its top before moving the sheet.
                         oriGramBodyStartX = event.getRawX();
                         oriGramBodyStartY = event.getRawY();
-                    } else if (dy > touchSlop && dy > Math.abs(dx)) {
+                    } else if (decision == OriGramSheetMotion.BODY_SHEET) {
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
@@ -659,9 +642,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         oriGramBodyCandidate = false;
                         oriGramBodyConsumed = true;
                         beginOriGramHandleDrag(event, oriGramBodyStartY);
-                    } else if (dy < -touchSlop) {
-                        // An upward swipe belongs to the content at its single resting height.
-                        oriGramBodyCandidate = false;
                     }
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                         || action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -2029,17 +2009,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
                     if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
-                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
+                    org.telegram.ui.Components.OriGramSnowEngine.drawSheetGarland(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
-                            1f, oriGramDragHandle ? dp(28) : 0f, false, null);
+                            1f, oriGramDragHandle ? dp(28) : 0f);
                     }
                     org.telegram.ui.Components.OriGramSnowEngine.drawSurfaceCap(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
                             getHeight(), dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), 1f);
                     if (!org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
-                    org.telegram.ui.Components.OriGramSnowEngine.drawGarland(canvas, this,
+                    org.telegram.ui.Components.OriGramSnowEngine.drawSheetGarland(canvas, this,
                             backgroundPaddingLeft, backgroundPaddingTop, getWidth() - backgroundPaddingLeft,
-                            1f, oriGramDragHandle ? dp(28) : 0f, false, null);
+                            1f, oriGramDragHandle ? dp(28) : 0f);
                     }
                     if (oriGramDragHandle) {
                         topRim.drawNativeSheet(canvas, backgroundPaddingLeft, backgroundPaddingTop,
