@@ -1149,7 +1149,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             lastFragment.onActivityPause();
         }
         if (sheetFragment != null) {
-            sheetFragment.onActivityPause();
+            ((BaseFragment) sheetFragment).onActivityPause();
         }
     }
 
