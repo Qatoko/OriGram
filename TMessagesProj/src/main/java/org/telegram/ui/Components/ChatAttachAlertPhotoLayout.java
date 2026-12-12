@@ -2613,14 +2613,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     - gridView.getPaddingBottom() - bottomOffset);
             final float room = Math.max(0f, Math.min(1f, (viewport - dp(54)) / dp(24)));
             final boolean manualHeight = parentAlert.hasManualMediaHeight(this) && !parentAlert.isGalleryHeightAutomatic(this);
-            // Automatic list-driven expansion retains the fullscreen thumb,
-            // even after scrolling stops. Only a manually sized gallery
-            // uses the temporary scroll-activity indicator.
+            // In automatic fullscreen the thumb and month share the native
+            // floating-date lifetime. Manual sizing keeps its existing indicator.
+            fastScroll.setThumbFollowsFloatingDate(!manualHeight);
             final float reveal = manualHeight ? galleryScrollThumbProgress
                     : parentAlert.galleryFullscreenProgress(metrics);
             final float alpha = adapter != null && adapter.hasFastScrollContent() ? reveal * room : 0f;
             fastScroll.setExternalVisibilityProgress(alpha);
         } else {
+            fastScroll.setThumbFollowsFloatingDate(false);
             fastScroll.setExternalVisibilityProgress(-1f);
         }
         // A pressed thumb owns its track until UP/CANCEL. Re-measuring it
