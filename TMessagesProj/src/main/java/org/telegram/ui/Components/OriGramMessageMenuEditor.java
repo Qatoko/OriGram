@@ -1351,8 +1351,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int[] widths = {26, 28};
         for (int i = 0; i < views.length; i++) {
             View v = views[i];
-            v.setVisibility(p > 0 ? View.VISIBLE : View.GONE);
-            int width = Math.round(dp(widths[i]) * p);
+            boolean visible = p > 0 && (i != 0 || holder.grip.length() > 0);
+            v.setVisibility(visible ? View.VISIBLE : View.GONE);
+            int width = visible ? Math.round(dp(widths[i]) * p) : 0;
             ViewGroup.LayoutParams lp = v.getLayoutParams();
             if (lp.width != width) { lp.width = width; v.setLayoutParams(lp); }
             v.setAlpha(p * (i == 1 && !removable ? .35f : 1f));
@@ -1384,34 +1385,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
             ActionBarMenuSubItem item = new ActionBarMenuSubItem(parent.getContext(), false, false, provider);
             row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
             InlineGesture doubleGesture = new InlineGesture(parent.getContext(), GESTURE_DOUBLE_TAP);
-            TextView grip = new TextView(parent.getContext()) {
-                private final Paint dots = new Paint(Paint.ANTI_ALIAS_FLAG);
-                @Override protected void onDraw(Canvas canvas) {
-                    if (!"⋮⋮".contentEquals(getText())) {
-                        super.onDraw(canvas);
-                        return;
-                    }
-                    // Scale the whole 2x3 grip, rather than wrapping two glyphs as its width changes.
-                    float scale = Math.min(1f, getWidth() / (float) dp(26));
-                    dots.setColor(getCurrentTextColor());
-                    int save = canvas.save();
-                    canvas.translate(getWidth() / 2f, getHeight() / 2f);
-                    canvas.scale(scale, scale);
-                    for (int x = 0; x < 2; x++) {
-                        for (int y = -1; y <= 1; y++) {
-                            canvas.drawCircle((x - .5f) * dp(5), y * dp(5), dp(1), dots);
-                        }
-                    }
-                    canvas.restoreToCount(save);
-                }
-            };
-            grip.setText("⋮⋮");
-            grip.setTextSize(20);
-            grip.setTextColor(color(Theme.key_dialogTextGray2));
+            // Ordinary rows reorder by long press; only reactions keep their top/bottom toggle.
+            TextView grip = text("", 20, color(Theme.key_dialogTextGray2));
             grip.setSingleLine(true);
             grip.setGravity(Gravity.CENTER);
-            grip.setContentDescription(tr("Переместить", "Reorder"));
-            row.addView(grip, new LinearLayout.LayoutParams(dp(26), dp(48)));
+            grip.setVisibility(View.GONE);
+            row.addView(grip, new LinearLayout.LayoutParams(0, dp(48)));
             row.addView(doubleGesture, new LinearLayout.LayoutParams(0, dp(48)));
             TextView remove = text("−", 26, color(Theme.key_text_RedRegular));
             remove.setGravity(Gravity.CENTER);
@@ -1420,12 +1399,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             InlineGesture rightGesture = new InlineGesture(parent.getContext(), GESTURE_RIGHT);
             row.addView(rightGesture, new LinearLayout.LayoutParams(0, dp(48)));
             Holder holder = new Holder(row, item, grip, remove, leftGesture, doubleGesture, rightGesture);
-            grip.setOnTouchListener((v, event) -> {
-                int position = holder.getAdapterPosition();
-                if (position == RecyclerView.NO_POSITION || isReactionPosition(position)) return false;
-                if (!gestureMode && event.getActionMasked() == MotionEvent.ACTION_DOWN) drag.startDrag(holder);
-                return true;
-            });
             grip.setOnClickListener(v -> {
                 int position = holder.getAdapterPosition();
                 if (!gestureMode && position != RecyclerView.NO_POSITION && isReactionPosition(position)) moveReaction();
@@ -1478,8 +1451,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 lp.topMargin = topMargin; lp.bottomMargin = bottomMargin;
                 holder.itemView.setLayoutParams(lp);
             }
-            holder.grip.setText(reaction ? (reactionsBelow(posts) ? "↑" : "↓") : "⋮⋮");
-            holder.grip.setContentDescription(reaction ? (reactionsBelow(posts) ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom")) : tr("Переместить", "Reorder"));
+            holder.grip.setText(reaction ? (reactionsBelow(posts) ? "↑" : "↓") : "");
+            holder.grip.setContentDescription(reaction ? (reactionsBelow(posts) ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom")) : null);
             boolean sameAction = !sectionChanging && holder.boundSection == section
                     && (reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction) && holder.itemView.isAttachedToWindow();
             animateRowControls(holder, sameAction, reaction || active.size() > 1);
