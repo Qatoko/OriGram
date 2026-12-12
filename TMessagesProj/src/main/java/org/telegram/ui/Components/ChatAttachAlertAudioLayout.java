@@ -73,6 +73,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private final ActionBarMenuItem headerSearchItem;
     private boolean headerSearching, returnStopsAtFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
     private int lockedItemTop = -1, resizeAnchorPadding = -1;
+    // Loading/profile callbacks may rebuild the list before its first stable layout.
+    // Keep the opening anchor until the user actually interacts with the picker.
+    private boolean keepOpeningAnchor;
     private final FrameLayout frameLayout;
     private final ChatAttachAlert.AttachSearchField searchField;
     private UniversalRecyclerView listView;
@@ -170,6 +173,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                         @Override
                         public void onSearchExpand() {
+                            keepOpeningAnchor = false;
                             headerSearching = true;
                             requestLayout();
                             parentAlert.makeFocusable(headerSearchItem.getSearchField(), true);
@@ -227,6 +231,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 if (sharedSheet && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    keepOpeningAnchor = false;
                     parentAlert.computeSheetMetrics();
                     AttachSheetMetrics m = parentAlert.getSheetMetrics();
                     RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
@@ -555,6 +560,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private final Runnable updateWithSavingScrollRunnable = this::updateWithSavingScrollInternal;
 
     private void updateWithSavingScrollInternal() {
+        if (listView == null) return;
+        if (listView.isComputingLayout()) {
+            listView.post(updateWithSavingScrollRunnable);
+            return;
+        }
         boolean atTop = !listView.canScrollVertically(-1);
         int position = -1, top = -1;
         for (int i = 0; i < listView.getChildCount(); ++i) {
@@ -563,11 +573,22 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             top = child.getTop();
             if (position >= 0) break;
         }
+        // In a partially expanded sheet, row zero is the real edge anchor.
+        // Do not let a diff choose one of the loading cells that is about to disappear.
+        if (sharedSheet && !headerSearching) {
+            final View spacer = listView.layoutManager.findViewByPosition(0);
+            if (spacer != null && spacer.getTop() > fullscreenFirstRowTop()) {
+                position = 0;
+                top = spacer.getTop();
+            }
+        }
         listView.adapter.update(true);
         if (sharedSheet && !headerSearching) {
-            // Loading music must not reset the automatic sheet to a different height.
-            // Before the opening layout, leave its pending anchor untouched.
-            if (!openingHeightPending && position >= 0) {
+            if (keepOpeningAnchor && !hasManualHeight()) {
+                openingHeightPending = true;
+                requestLayout();
+            } else if (!openingHeightPending && position >= 0
+                    && position < listView.adapter.getItemCount()) {
                 listView.layoutManager.scrollToPositionWithOffset(position, top - listView.getPaddingTop());
             }
         } else if (atTop) {
@@ -667,6 +688,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void scrollToTop() {
+        keepOpeningAnchor = false;
         listView.smoothScrollToPosition(0);
     }
 
@@ -793,6 +815,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void beginHeaderResize(float top) {
+        keepOpeningAnchor = false;
         listView.stopScroll();
         automaticRestorePending = false;
         if (lockedItemTop < 0) {
@@ -889,7 +912,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         if (sharedSheet) {
             returnStopsAtFullscreen = false;
-            if (!parentAlert.isReturningToSharedAttachment(this)) {
+            keepOpeningAnchor = !parentAlert.isReturningToSharedAttachment(this);
+            if (keepOpeningAnchor) {
                 lockedItemTop = -1;
                 heightLocked = automaticRestorePending = false;
                 openingHeightPending = true;
@@ -944,7 +968,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         } else if (id == NotificationCenter.musicListLoaded) {
             if (args[0] == savedMusicList) {
                 if (listView != null) {
-                    listView.adapter.update(true);
+                    if (sharedSheet) updateWithSavingScroll();
+                    else listView.adapter.update(true);
                 }
             }
         }
