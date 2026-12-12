@@ -7,6 +7,8 @@ import androidx.core.graphics.ColorUtils;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.PorterDuff;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -284,6 +286,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private int maxBodyHeight = Integer.MAX_VALUE;
     private boolean closingFromDrag;
     private final RecyclerView preview;
+    private final FrameLayout previewHost;
+    private ImageView outgoingPreview;
+    private ValueAnimator previewTransition;
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
     private final TextView[] tabs = new TextView[3];
@@ -493,7 +498,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int menuWidth = Math.max(dp(180), Math.min(dp(432), context.getResources().getDisplayMetrics().widthPixels - dp(8)));
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, 0, 1);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
-        upper.addView(preview, previewParams);
+        previewHost = new FrameLayout(context);
+        previewHost.setClipChildren(true);
+        previewHost.addView(preview, new FrameLayout.LayoutParams(-1, -1));
+        upper.addView(previewHost, previewParams);
         adapter = new PreviewAdapter();
         adapter.setHasStableIds(true);
         preview.setAdapter(adapter);
@@ -626,6 +634,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (headerAnimator != null) headerAnimator.cancel();
         if (gestureSelectionAnimator != null) gestureSelectionAnimator.cancel();
         titleMotion.cancel(heading);
+        clearPreviewTransition();
         OriGramPreviewEditor.resetPage(preview);
         OriGramPreviewEditor.resetPage(additionsScroll);
         updateTabs();
@@ -725,6 +734,75 @@ public final class OriGramMessageMenuEditor extends Dialog {
         else OriGramPreviewEditor.pageLeave(additionsScroll, end);
     }
 
+    private void clearPreviewTransition() {
+        if (previewTransition != null) {
+            previewTransition.cancel();
+            previewTransition = null;
+        }
+        if (outgoingPreview != null) {
+            previewHost.removeView(outgoingPreview);
+            outgoingPreview.setImageDrawable(null);
+            outgoingPreview = null;
+        }
+        OriGramPreviewEditor.resetPage(preview);
+    }
+
+    private void captureOutgoingPreview() {
+        if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return;
+        try {
+            Bitmap bitmap = Bitmap.createBitmap(preview.getWidth(), preview.getHeight(), Bitmap.Config.ARGB_8888);
+            preview.draw(new Canvas(bitmap));
+            ImageView image = new ImageView(getContext());
+            image.setImageBitmap(bitmap);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            previewHost.addView(image, 0, new FrameLayout.LayoutParams(-1, -1));
+            outgoingPreview = image;
+        } catch (OutOfMemoryError | IllegalArgumentException ignored) {
+            // A low-memory or unmeasured viewport can still use the incoming animation.
+        }
+    }
+
+    private void animatePreviewOverlap(int direction, int generation) {
+        final ImageView old = outgoingPreview;
+        final float incomingTravel = Math.min(dp(36), preview.getWidth() * .10f);
+        final float outgoingTravel = Math.min(dp(24), preview.getWidth() * .07f);
+        preview.setAlpha(0f);
+        preview.setTranslationX(direction * incomingTravel);
+        androidx.core.view.OneShotPreDrawListener.add(preview, () -> {
+            if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
+            ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
+            previewTransition = motion;
+            motion.setDuration(250);
+            motion.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            motion.addUpdateListener(animation -> {
+                float t = (Float) animation.getAnimatedValue();
+                preview.setAlpha(t);
+                preview.setTranslationX(direction * incomingTravel * (1f - t));
+                if (old != null) {
+                    old.setTranslationX(-direction * outgoingTravel * t);
+                    old.setScaleX(1f - .04f * t);
+                    old.setScaleY(1f - .04f * t);
+                    old.setColorFilter(Color.argb(Math.round(75f * t), 0, 0, 0), PorterDuff.Mode.SRC_ATOP);
+                    old.setAlpha(1f - t);
+                }
+            });
+            motion.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (previewTransition != motion) return;
+                    previewTransition = null;
+                    if (outgoingPreview == old && old != null) {
+                        previewHost.removeView(old);
+                        old.setImageDrawable(null);
+                        outgoingPreview = null;
+                    }
+                    OriGramPreviewEditor.resetPage(preview);
+                }
+            });
+            motion.start();
+        });
+    }
+
     private void selectSection(int target) {
         if (target < 0 || target >= tabs.length) return;
         previewTab = -1;
@@ -735,28 +813,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
         sectionTarget = target;
         int generation = ++sectionGeneration;
         updateTabs();
-        preview.animate().cancel();
+        clearPreviewTransition();
         additionsScroll.animate().cancel();
         if (section == target) {
             sectionChanging = false;
             if (!gestureMode) drag.attachToRecyclerView(preview);
-            OriGramPreviewEditor.horizontalPageRestore(preview);
-            OriGramPreviewEditor.horizontalPageRestore(additionsScroll);
+            OriGramPreviewEditor.pageRestore(additionsScroll);
             return;
         }
         sectionChanging = true;
         drag.attachToRecyclerView(null);
         preview.stopScroll();
         final int direction = target > section ? 1 : -1;
-        OriGramPreviewEditor.horizontalPageLeave(additionsScroll, direction, null);
-        OriGramPreviewEditor.horizontalPageLeave(preview, direction, () -> {
+        // Keep the original bottom-panel content transition; only the preview overlaps.
+        fadeAdditions(false, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
+            captureOutgoingPreview();
             section = target;
             posts = section == POSTS;
             selectedGesture = -1;
             renderedGestureSlot = -1;
             loadActive();
-            // The whole preview is transitioning; do not animate its rows independently.
             RecyclerView.ItemAnimator animator = preview.getItemAnimator();
             preview.setItemAnimator(null);
             adapter.notifyDataSetChanged();
@@ -769,8 +846,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             updateHeader();
             rebuildAdditions();
             additionsScroll.scrollTo(0, 0);
-            OriGramPreviewEditor.horizontalPageEnter(preview, direction);
-            OriGramPreviewEditor.horizontalPageEnter(additionsScroll, direction);
+            OriGramPreviewEditor.pageEnter(additionsScroll);
+            animatePreviewOverlap(direction, generation);
         });
     }
 
