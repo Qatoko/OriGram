@@ -43,6 +43,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private boolean mutedAccent;
     private float accentProgress;
     private float[] choiceAccents;
+    private java.util.function.IntFunction<String> multipleSummary;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
@@ -109,6 +110,23 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
             }
         };
 
+    }
+
+    public void setCompact(boolean compact) {
+        int pad = dp(compact ? 23 : 36);
+        labels.setPadding(pad, dp(6), pad, dp(6));
+        for (View side : new View[]{leftArrow, arrow}) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) side.getLayoutParams();
+            lp.width = dp(compact ? 18 : 24);
+            if (side == leftArrow) lp.leftMargin = dp(compact ? 3 : 10);
+            else lp.rightMargin = dp(compact ? 3 : 10);
+            side.setLayoutParams(lp);
+        }
+    }
+
+    public void setMultipleSummary(java.util.function.IntFunction<String> formatter) {
+        multipleSummary = formatter;
+        refresh();
     }
 
     /** Optional inline icon; the title and selected value retain their center alignment. */
@@ -187,8 +205,10 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     public void refresh() {
         float nextAccent = 0f;
         StringBuilder value = new StringBuilder();
+        int selectedCount = 0;
         for (int i = 0; i < choices.length; i++) {
             if (selected.test(i)) {
+                selectedCount++;
                 if (choiceAccents != null && i < choiceAccents.length) {
                     nextAccent = Math.max(nextAccent, Math.max(0f, Math.min(1f, choiceAccents[i])));
                 } else if (accentForActiveAction && i != 0) nextAccent = 1f;
@@ -197,10 +217,13 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
             }
         }
         if (accentProgress != nextAccent) { accentProgress = nextAccent; updateColors(); }
-        String text = value.toString();
+        String text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) : value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
             valueView.setText(text);
             setContentDescription(title + ": " + text);
+        }
+        if (multiple && multipleSummary != null) {
+            setContentDescription(title + ": " + (selectedCount == 0 ? text : value.toString()));
         }
     }
 
