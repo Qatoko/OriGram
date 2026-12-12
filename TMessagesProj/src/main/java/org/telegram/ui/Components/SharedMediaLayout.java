@@ -3540,6 +3540,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             filterTabsViewBackground.setPadding(dp(6.666f));
             scrollSlidingTextTabStrip.setPadding(0, dp(7), 0, dp(7));
             scrollSlidingTextTabStrip.setClipToPadding(false);
+            scrollSlidingTextTabStrip.setClipToOutline(false);
             scrollSlidingTextTabStrip.setBackground(null);
             scrollSlidingTextTabStrip.setBlurredBackground(filterTabsViewBackground);
             scrollSlidingTextTabStrip.setOpen(false);
