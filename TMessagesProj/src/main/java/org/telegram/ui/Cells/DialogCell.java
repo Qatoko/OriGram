@@ -439,6 +439,24 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         public boolean verified;
         public boolean isMedia;
         public int sent = -1;
+        // Optional local resource for synthetic previews only.
+        public int previewAvatarRes;
+        public boolean previewDraft;
+        public boolean previewError;
+    }
+
+    private static volatile int oriGramAvatarRadius = -1;
+
+    public static int getOriGramAvatarRadius() {
+        if (oriGramAvatarRadius < 0) {
+            oriGramAvatarRadius = Math.max(0, Math.min(28, MessagesController.getGlobalMainSettings().getInt("origram_dialog_avatar_radius", 28)));
+        }
+        return oriGramAvatarRadius;
+    }
+
+    public static void setOriGramAvatarRadius(int radius) {
+        oriGramAvatarRadius = Math.max(0, Math.min(28, radius));
+        MessagesController.getGlobalMainSettings().edit().putInt("origram_dialog_avatar_radius", oriGramAvatarRadius).apply();
     }
 
     private int paintIndex;
@@ -1493,7 +1511,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 drawCheck2 = false;
             }
 
-            drawError = false;
+            drawError = customDialog.previewError;
+            if (drawError) {
+                drawClock = drawCheck1 = drawCheck2 = false;
+            }
+            if (customDialog.previewDraft) {
+                String prefix = getString(R.string.Draft) + ": ";
+                SpannableStringBuilder draft = new SpannableStringBuilder(prefix + customDialog.message);
+                draft.setSpan(new ForegroundColorSpanThemable(Theme.key_chats_draft, resourcesProvider), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                messageString = draft;
+            }
             nameString = customDialog.name;
         } else {
             if (useForceThreeLines || SharedConfig.useThreeLinesLayout) {
@@ -3317,6 +3344,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             avatarDrawable.setInfo(customDialog.id, customDialog.name, null);
             if (isShareToStoryCell) {
                 avatarImage.setImage(null, "50_50", repostStoryDrawable, null, 0);
+            } else if (customDialog.previewAvatarRes != 0) {
+                avatarImage.setImageBitmap(getContext().getDrawable(customDialog.previewAvatarRes));
             } else {
                 avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
             }
@@ -3326,7 +3355,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = false;
             drawCommunityAvatar = false;
-            avatarImage.setRoundRadius(dp(26));
+            avatarImage.setRoundRadius(dp(customDialog.previewAvatarRes != 0 ? getOriGramAvatarRadius() : 26));
             drawUnmute = false;
         } else {
             int oldUnreadCount = unreadCount;
@@ -3778,7 +3807,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             } else if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar || !isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
                 avatarRadius = dp(16);
             } else {
-                avatarRadius = dp(28);
+                avatarRadius = dp(parentFragment != null ? getOriGramAvatarRadius() : 28);
             }
 
             avatarImage.setRoundRadius(avatarRadius);
