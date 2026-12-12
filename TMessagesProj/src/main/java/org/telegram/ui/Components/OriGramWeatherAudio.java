@@ -179,6 +179,11 @@ public final class OriGramWeatherAudio {
         updateShortVoices(SystemClock.uptimeMillis());
     }
     public static boolean isMuted() { return prefs().getBoolean("muted", true); }
+    /** Only the untouched initial mute may be lifted by enabling an effect.
+     * An explicit mute is persisted and must be lifted by the master button. */
+    public static void enableInitiallyMutedSound() {
+        if (!prefs().contains("muted")) setMuted(false);
+    }
     public static void setMuted(boolean muted) {
         if (isMuted() == muted) return;
         prefs().edit().putBoolean("muted", muted).apply();

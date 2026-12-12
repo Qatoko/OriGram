@@ -1195,10 +1195,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setOnClickListener(v -> {
             boolean checked = !OriGramWeatherAudio.getOption(key);
             OriGramWeatherAudio.setOption(key, checked);
-            // An explicit choice to enable a sound also enables master audio.
-            // Haptics, acoustic processing and reset paths stay independent.
+            // The first enabled sound lifts only the initial default mute.
+            // Manual master mute, haptics, acoustic processing and reset paths stay independent.
             if (checked && key.startsWith("weather_audio_") && !"weather_audio_underwater".equals(key)) {
-                OriGramWeatherAudio.setMuted(false);
+                OriGramWeatherAudio.enableInitiallyMutedSound();
                 if (effectsPanel != null && effectsPanel.chatPreview != null) {
                     effectsPanel.chatPreview.refreshSoundButton();
                 }
