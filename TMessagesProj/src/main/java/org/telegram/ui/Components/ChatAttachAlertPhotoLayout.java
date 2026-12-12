@@ -1270,6 +1270,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         }
                     }
                 }
+                if (dy < 0) {
+                    final int returnLimit = parentAlert.getOriGramGalleryScrollReturnLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH);
+                    final View edgeRow = findViewByPosition(0);
+                    if (edgeRow != null && returnLimit != Integer.MAX_VALUE) {
+                        dy = Math.max(dy, -Math.max(0, returnLimit - edgeRow.getTop()));
+                        if (dy == 0) return 0;
+                    }
+                }
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
                 if (dy < 0) {
                     final int limit = Math.min(parentAlert.getOriGramGalleryScrollReturnLimit(ChatAttachAlertPhotoLayout.this, listAdditionalH),
