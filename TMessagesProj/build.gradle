@@ -42,6 +42,8 @@ configurations {
 
 configurations.all {
     exclude group: 'com.google.firebase', module: 'firebase-core'
+    exclude group: 'com.google.firebase', module: 'firebase-analytics'
+    exclude group: 'com.google.firebase', module: 'firebase-analytics-ktx'
     exclude group: 'androidx.recyclerview', module: 'recyclerview'
 }
 
@@ -100,7 +102,6 @@ dependencies {
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'org.unifiedpush.android:connector:3.3.4'
     implementation "com.google.firebase:firebase-pnv"
-    implementation 'com.google.firebase:firebase-appindexing:20.0.0'
 
     implementation "io.noties.markwon:core:4.6.2"
     implementation "io.noties.markwon:ext-strikethrough:4.6.2"

@@ -7473,7 +7473,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      * rows that have an unread post whole between the header and the tab bar; anything else ends the standstill.
      */
     private void listViewTick() {
-        if (initialDialogsType != DIALOGS_TYPE_DEFAULT) return; // a picker is not the chat list
+        if (!FeedReports.PASSIVE_ENABLED || initialDialogsType != DIALOGS_TYPE_DEFAULT) return; // passive preview timing disabled
         AndroidUtilities.cancelRunOnUIThread(listViewTick);
         AndroidUtilities.runOnUIThread(listViewTick, 500);
         RecyclerListView list = viewPages != null && viewPages[0] != null ? viewPages[0].listView : null;

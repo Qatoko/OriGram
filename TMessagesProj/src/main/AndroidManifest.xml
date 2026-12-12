@@ -116,6 +116,11 @@
         android:enableOnBackInvokedCallback="true"
     >
 
+        <!-- OriGram: no optional Firebase analytics or automatic crash reports. -->
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" tools:replace="android:value" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" tools:replace="android:value" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" tools:replace="android:value" />
+
         <!-- media3-session (1.11+) adds it so that Bluetooth on API 36/37 lists a
              MediaLibraryService app as a media player. Telegram has no MediaLibraryService. -->
         <activity

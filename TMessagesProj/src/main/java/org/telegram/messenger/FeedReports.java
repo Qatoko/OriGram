@@ -27,6 +27,8 @@ import java.util.List;
 
 /** FeedTelemetry on the app: a screen's reads sent per channel, and each user's feed-event outbox. */
 public final class FeedReports {
+    // OriGram: passive behavior reports are not ordinary message reads or explicit feed feedback.
+    public static final boolean PASSIVE_ENABLED = false;
 
     /** The screen's own activity (the app, or a bubble) is in the foreground, and nothing is over the screen. */
     public static boolean isVisible(BaseFragment screen) {
@@ -92,7 +94,7 @@ public final class FeedReports {
     private static long backgroundSince, longAwayEnded;
 
     static {
-        if (ForegroundDetector.getInstance() != null) ForegroundDetector.getInstance().addListener(new ForegroundDetector.Listener() {
+        if (PASSIVE_ENABLED && ForegroundDetector.getInstance() != null) ForegroundDetector.getInstance().addListener(new ForegroundDetector.Listener() {
             @Override public void onBecameBackground() { backgroundSince = SystemClock.elapsedRealtime(); }
             @Override public void onBecameForeground() {
                 long now = SystemClock.elapsedRealtime();
@@ -108,11 +110,11 @@ public final class FeedReports {
 
     /** A chat screen was created (not a thread's): any earlier one loses its visit. */
     public static void openChat(int account, Object screen) {
-        screens.open(account, screen);
+        if (PASSIVE_ENABLED) screens.open(account, screen);
     }
 
     public static void closeChat(int account, Object screen) {
-        screens.close(account, screen);
+        if (PASSIVE_ENABLED) screens.close(account, screen);
     }
 
     public static boolean isVisitOn(int account, Object screen, FeedTelemetry.Visit visit) {
@@ -122,73 +124,18 @@ public final class FeedReports {
     /** A screen's reads: its tracker, whose finished reads go per channel, at most 100 a call (messages.reportReadMetrics), a second after the first. */
     public static final class Reads implements FeedTelemetry.Reads.Sink {
         public final FeedTelemetry.Reads tracker;
-        private final int account;
-        private final String owner;
-        private final ArrayList<FeedTelemetry.Metric> pending = new ArrayList<>();
-        private final Runnable flush = this::flush;
 
         /** `surface`: the place's (FeedTelemetry.place), or News's page. */
         public Reads(int account, String surface) {
-            this.account = account;
-            owner = owner(account);
             tracker = new FeedTelemetry.Reads(SystemClock::uptimeMillis, surface, this); // stops in deep sleep, as iOS's uptime
         }
 
         @Override public void add(FeedTelemetry.Metric metric) {
-            metric.eventTime = now(account);
-            if (pending.isEmpty()) AndroidUtilities.runOnUIThread(flush, 1000);
-            pending.add(metric);
+            // No passive read data is queued or sent.
         }
 
-        /** The screen is gone: its reads end and go now. */
         public void finish() {
             tracker.setActive(false);
-            flush();
-        }
-
-        private void flush() {
-            AndroidUtilities.cancelRunOnUIThread(flush);
-            int now = (int) (SystemClock.elapsedRealtime() / 1000);
-            cancel(inFlight.due(now));
-            // One call per peer as sent: a channel, or one forward's inputPeerChannelFromMessage (reads.md §6).
-            LinkedHashMap<String, ArrayList<FeedTelemetry.Metric>> byPeer = new LinkedHashMap<>();
-            HashMap<String, TLRPC.InputPeer> peers = new HashMap<>();
-            for (FeedTelemetry.Metric m : pending) {
-                TLRPC.InputPeer peer = peer(account, m.dialogId, 0, m.via, m.viaMsg);
-                if (peer == null) continue;
-                String key = m.dialogId + (peer instanceof TLRPC.TL_inputPeerChannelFromMessage ? "/" + m.via + ":" + m.viaMsg : "");
-                if (!byPeer.containsKey(key)) byPeer.put(key, new ArrayList<>());
-                byPeer.get(key).add(m);
-                peers.put(key, peer);
-            }
-            pending.clear();
-            for (String key : byPeer.keySet()) for (List<FeedTelemetry.Metric> call : FeedTelemetry.calls(byPeer.get(key))) {
-                TLRPC.TL_messages_reportReadMetrics req = new TLRPC.TL_messages_reportReadMetrics();
-                req.peer = peers.get(key);
-                req.metrics = new ArrayList<>();
-                for (FeedTelemetry.Metric m : call) {
-                    TLRPC.TL_inputMessageReadMetric t = new TLRPC.TL_inputMessageReadMetric();
-                    t.msg_id = m.msgId;
-                    t.view_id = m.viewId;
-                    t.time_in_view_ms = m.inView;
-                    t.active_time_in_view_ms = m.active;
-                    t.height_to_viewport_ratio_permille = m.height;
-                    t.seen_range_ratio_permille = m.seen;
-                    t.flags = 8 | 16;
-                    t.surface = m.surface;
-                    t.event_time = m.eventTime;
-                    if (m.attr != null) { // the rank only with an id (the API's rank 0 is "outside the slate")
-                        t.flags |= (m.attr.role != null ? 4 : 0) | (m.attr.id != null ? 1 | 2 : 0);
-                        t.recommendation_id = m.attr.id != null ? m.attr.id : 0;
-                        t.recommendation_rank = m.attr.rank;
-                        t.recommendation_role = m.attr.role;
-                    }
-                    req.metrics.add(t);
-                }
-                // At most once (O7): no resend by tgnet on a server error or a flood wait, none held past the hour (the
-                // age). Not sent if the screen's user has signed out (or another is in the slot).
-                sendAs(owner, account, req, (response, error) -> {}, ConnectionsManager.RequestFlagFailOnServerErrors, now + 3600);
-            }
         }
     }
 
@@ -217,7 +164,7 @@ public final class FeedReports {
     }
 
     private static void enqueue(String owner, FeedTelemetry.Event event) {
-        if (owner != null) queue.postRunnable(() -> outbox(owner).enqueue(event));
+        if (owner != null && event != null && event.isCall()) queue.postRunnable(() -> outbox(owner).enqueue(event));
     }
 
     /** open_media's kind; null for a sticker. */
@@ -235,20 +182,11 @@ public final class FeedReports {
 
     /** A screen's timed actions (FeedTelemetry.Timed owns the one under way): each held in its user's outbox at its tap, so a kill sends it untimed. */
     public static FeedTelemetry.Timed timed(int account) {
-        String owner = owner(account);
-        return new FeedTelemetry.Timed(SystemClock::uptimeMillis, (event, duration) -> {
-            if (event == ivEvent) ivEvent = null;
-            event.duration = duration;
-            enqueue(owner, event);
-        });
+        return new FeedTelemetry.Timed(SystemClock::uptimeMillis, (event, duration) -> {});
     }
 
     public static void hold(int account, FeedTelemetry.Event event, String url) {
-        ivEvent = url != null ? event : null;
-        ivUrl = url;
-        String owner = owner(account);
-        FeedTelemetry.Event copy = FeedTelemetry.Event.decode(event.encode());
-        if (owner != null) queue.postRunnable(() -> outbox(owner).hold(copy));
+        // Never persist passive actions, including when the process dies.
     }
 
     /** Browser.openUrl's Instant View answer for `url`: if it fell back to the browser, the open_iv of that link is an external link. */
@@ -342,7 +280,33 @@ public final class FeedReports {
 
         Env(String owner) { this.owner = owner; }
 
-        private static SharedPreferences prefs() { return ApplicationLoader.applicationContext.getSharedPreferences("feed_events", Context.MODE_PRIVATE); }
+        private static boolean migrated;
+        private static synchronized SharedPreferences prefs() {
+            SharedPreferences p = ApplicationLoader.applicationContext.getSharedPreferences("feed_events", Context.MODE_PRIVATE);
+            if (!migrated) {
+                SharedPreferences.Editor edit = p.edit();
+                for (java.util.Map.Entry<String, ?> entry : p.getAll().entrySet()) {
+                    if (!entry.getKey().startsWith("outbox") || !(entry.getValue() instanceof String)) continue;
+                    String before = (String) entry.getValue();
+                    String after = explicitOnly(before);
+                    if (!before.equals(after)) edit.putString(entry.getKey(), after);
+                }
+                migrated = edit.commit();
+            }
+            return p;
+        }
+
+        private static String explicitOnly(String data) {
+            StringBuilder kept = new StringBuilder();
+            for (String raw : data.split("\\n")) {
+                String line = raw.trim();
+                if (line.isEmpty() || line.startsWith("~")) continue;
+                try {
+                    if (FeedTelemetry.Event.decode(line).isCall()) kept.append(line).append('\n');
+                } catch (RuntimeException ignored) {}
+            }
+            return kept.toString();
+        }
 
         @Override public void post(Runnable r, long delayMs) { queue.postRunnable(r, delayMs); }
         @Override public void cancel(Runnable r) { queue.cancelRunnable(r); }
@@ -351,8 +315,8 @@ public final class FeedReports {
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) if (owner.equals(owner(a))) account = a;
             return now(account);
         }
-        @Override public String load() { return prefs().getString("outbox" + owner, ""); }
-        @Override public void save(String data) { prefs().edit().putString("outbox" + owner, data).apply(); }
+        @Override public String load() { return explicitOnly(prefs().getString("outbox" + owner, "")); }
+        @Override public void save(String data) { prefs().edit().putString("outbox" + owner, explicitOnly(data)).apply(); }
         @Override public void log(String text) {}
 
         @Override public Runnable send(List<FeedTelemetry.Event> batch, FeedTelemetry.Outbox.Done done) {
@@ -362,47 +326,22 @@ public final class FeedReports {
                 queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.RETRY), 0);
                 return null;
             }
-            TLRPC.TL_messages_reportFeedEvents events = new TLRPC.TL_messages_reportFeedEvents();
-            TLObject req = events;
-            for (FeedTelemetry.Event e : batch) {
-                TLRPC.InputPeer peer = peer(account, e.dialogId, e.accessHash, e.via, e.viaMsg);
-                if (peer == null) {
-                    queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.REFUSED), 0);
-                    return null;
-                }
-                if (e.isCall()) { // feed.likePost / feed.dislikePost: a call of its own (the outbox sends it alone)
-                    TL_feed.TL_feed_likePost like = new TL_feed.TL_feed_likePost();
-                    TL_feed.TL_feed_dislikePost dislike = new TL_feed.TL_feed_dislikePost();
-                    like.peer = dislike.peer = peer;
-                    like.msg_id = dislike.msg_id = e.msgId;
-                    req = e.action.equals(FeedTelemetry.Event.LIKE) ? like : dislike;
-                    break;
-                }
-                TLRPC.TL_inputFeedEvent t = new TLRPC.TL_inputFeedEvent();
-                t.peer = peer;
-                t.msg_id = e.msgId;
-                t.action = e.action;
-                t.surface = e.surface;
-                t.flags = 32 | 64;
-                if (e.attr != null) {
-                    t.flags |= (e.attr.role != null ? 4 : 0) | (e.attr.id != null ? 1 | 2 : 0);
-                    t.recommendation_id = e.attr.id != null ? e.attr.id : 0;
-                    t.recommendation_rank = e.attr.rank;
-                    t.recommendation_role = e.attr.role;
-                }
-                if (e.kind != null) {
-                    t.flags |= 8;
-                    t.kind = e.kind;
-                }
-                if (e.duration != null) {
-                    t.flags |= 16;
-                    t.duration_ms = e.duration;
-                }
-                t.event_time = e.eventTime;
-                t.random_id = e.randomId;
-                events.events.add(t);
+            // Explicit "Interesting / Not interested" feedback remains functional.
+            if (batch.size() != 1 || !batch.get(0).isCall()) {
+                queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.DENIED), 0);
+                return null;
             }
-            TLObject request = req;
+            FeedTelemetry.Event e = batch.get(0);
+            TLRPC.InputPeer peer = peer(account, e.dialogId, e.accessHash, e.via, e.viaMsg);
+            if (peer == null) {
+                queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.REFUSED), 0);
+                return null;
+            }
+            TL_feed.TL_feed_likePost like = new TL_feed.TL_feed_likePost();
+            TL_feed.TL_feed_dislikePost dislike = new TL_feed.TL_feed_dislikePost();
+            like.peer = dislike.peer = peer;
+            like.msg_id = dislike.msg_id = e.msgId;
+            TLObject request = e.action.equals(FeedTelemetry.Event.LIKE) ? like : dislike;
             // The user check and the send on the UI thread, where logouts run; the outbox's timeout cancels it.
             int slot = account;
             int[] token = {0};

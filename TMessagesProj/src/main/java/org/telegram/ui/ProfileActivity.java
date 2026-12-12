@@ -14371,18 +14371,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ArrayList<File> files = new ArrayList<>();
 
                 File[] logFiles = dir.listFiles();
-                for (File f : logFiles) {
+                if (logFiles != null) for (File f : logFiles) {
                     files.add(f);
                 }
 
-                File filesDir = ApplicationLoader.getFilesDirFixed();
-                filesDir = new File(filesDir, "malformed_database/");
-                if (filesDir.exists() && filesDir.isDirectory()) {
-                    File[] malformedDatabaseFiles = filesDir.listFiles();
-                    for (File file : malformedDatabaseFiles) {
-                        files.add(file);
-                    }
-                }
+                // Never attach databases or heap dumps to ordinary diagnostic exports.
 
                 boolean[] finished = new boolean[1];
                 long currentDate = System.currentTimeMillis();
@@ -14396,7 +14389,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
                     for (int i = 0; i < files.size(); i++) {
                         File file = files.get(i);
-                        if (!file.getName().contains("cache4") && (last || file.getName().contains("_mtproto")) && (currentDate - file.lastModified()) > 24 * 60 * 60 * 1000) {
+                        String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+                        if (name.contains("cache4") || name.endsWith(".hprof") || name.endsWith(".db") || name.endsWith(".sqlite") || name.endsWith(".sqlite3") || name.endsWith("-wal") || name.endsWith("-shm") || name.endsWith("-journal") || name.endsWith(".zip")) {
+                            continue;
+                        }
+                        if ((last || file.getName().contains("_mtproto")) && (currentDate - file.lastModified()) > 24 * 60 * 60 * 1000) {
                             continue;
                         }
                         if (!file.exists() || file.isDirectory()) {

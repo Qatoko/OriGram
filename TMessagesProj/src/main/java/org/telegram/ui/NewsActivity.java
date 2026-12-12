@@ -3148,9 +3148,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             boolean on = visible && FeedReports.isHalfOnScreen(feeds[page].list);
             counting |= on;
             if (on) markAdsViewed(page);
-            updateReads(page);
-            reads[page].tracker.setActive(on);
-            reads[page].tracker.tick();
+            if (FeedReports.PASSIVE_ENABLED) {
+                updateReads(page);
+                reads[page].tracker.setActive(on);
+                reads[page].tracker.tick();
+            }
         }
         AndroidUtilities.runOnUIThread(telemetryTick, counting || active ? 100 : 400);
     }
@@ -3237,6 +3239,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     /** An action timed until the user is back (FeedTelemetry.Timed; leaving the tab ends it too). */
     private void beginTimed(FeedTelemetry.Event event, boolean media, String ivUrl) {
+        if (!FeedReports.PASSIVE_ENABLED) return;
         timed.begin(event, media, PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
         FeedReports.hold(currentAccount, event, ivUrl); // a kill sends it untimed
     }

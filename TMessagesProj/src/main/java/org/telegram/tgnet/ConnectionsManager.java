@@ -428,6 +428,19 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+        // Defense in depth: upstream updates must not silently restore passive telemetry.
+        if (object instanceof TLRPC.TL_messages_reportReadMetrics
+                || object instanceof TLRPC.TL_messages_reportFeedEvents
+                || object instanceof TLRPC.TL_messages_reportMusicListen
+                || object instanceof TLRPC.TL_help_saveAppLog) {
+            object.freeResources();
+            TLRPC.TL_error error = new TLRPC.TL_error();
+            error.code = 403;
+            error.text = "ORIGRAM_TELEMETRY_DISABLED";
+            if (onComplete != null) onComplete.run(null, error);
+            if (onCompleteTimestamp != null) onCompleteTimestamp.run(null, error, 0);
+            return;
+        }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
