@@ -626,7 +626,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private class ChatAppearancePreview extends ThemePreviewMessagesCell {
         private int lastFontSize = SharedConfig.fontSize;
         private int lastRadius = SharedConfig.bubbleRadius;
-        private boolean lastSeconds = SharedConfig.oriGramShowSeconds;
+        private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
         private boolean lastCompact = SharedConfig.compactMode;
         private boolean last24Hour = LocaleController.is24HourFormat;
         private Theme.ThemeInfo lastTheme = Theme.getCurrentTheme();
@@ -648,14 +648,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int accent = theme == null ? -1 : theme.currentAccentId;
             boolean changed = lastFontSize != SharedConfig.fontSize
                     || lastRadius != SharedConfig.bubbleRadius
-                    || lastSeconds != SharedConfig.oriGramShowSeconds
+                    || lastSeconds != SharedConfig.oriGramChatSeconds
                     || lastCompact != SharedConfig.compactMode
                     || last24Hour != LocaleController.is24HourFormat
                     || lastTheme != theme || lastAccent != accent;
             if (changed) {
                 lastFontSize = SharedConfig.fontSize;
                 lastRadius = SharedConfig.bubbleRadius;
-                lastSeconds = SharedConfig.oriGramShowSeconds;
+                lastSeconds = SharedConfig.oriGramChatSeconds;
                 lastCompact = SharedConfig.compactMode;
                 last24Hour = LocaleController.is24HourFormat;
                 lastTheme = theme;
@@ -956,7 +956,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
-        final org.telegram.ui.Components.OriGramToggleButton seconds;
+        final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final ColorDrawable editorBackground = new ColorDrawable();
         ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
@@ -1452,9 +1452,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius = new BubbleRadiusCell(context);
             content.addView(bubbleRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            seconds = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(R.string.OriGramShowSeconds));
-            seconds.setOnClickListener(v -> {
-                SharedConfig.toggleOriGramShowSeconds();
+            seconds = new org.telegram.ui.Components.OriGramSecondsControl(context, getResourceProvider(), SharedConfig.SECONDS_CHAT, () -> {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 updateSecondsButton();
                 refreshChatAppearancePreview();
                 for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
@@ -1523,8 +1522,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void resetChatControl(int which) {
             if (which == -1 || which == 0) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             if (which == -1 || which == 1) setBubbleRadius(17, true);
-            if ((which == -1 || which == 2) && SharedConfig.oriGramShowSeconds) {
-                SharedConfig.toggleOriGramShowSeconds();
+            if ((which == -1 || which == 2) && SharedConfig.oriGramChatSeconds) {
+                SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
                 for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
                     if (UserConfig.getInstance(account).isClientActivated()) {
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
@@ -1761,7 +1760,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void updateSecondsButton() {
-            seconds.setChecked(SharedConfig.oriGramShowSeconds);
+            seconds.refresh();
             seconds.updateColors();
         }
 
@@ -2520,9 +2519,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     ((TextCheckCell) view).setChecked(!animations);
                 }
             } else if (position == showSecondsRow) {
-                SharedConfig.toggleOriGramShowSeconds();
+                SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, !SharedConfig.oriGramChatSeconds);
                 if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(SharedConfig.oriGramShowSeconds);
+                    ((TextCheckCell) view).setChecked(SharedConfig.oriGramChatSeconds);
                 }
                 refreshChatAppearancePreview();
                 for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
@@ -4381,7 +4380,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("EnableAnimations", R.string.EnableAnimations), preferences.getBoolean("view_animations", true), true);
                     } else if (position == showSecondsRow) {
-                        textCheckCell.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramShowSeconds, true);
+                        textCheckCell.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramChatSeconds, true);
                     } else if (position == sendByEnterRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("SendByEnter", R.string.SendByEnter), preferences.getBoolean("send_by_enter", false), true);
