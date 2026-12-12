@@ -171,14 +171,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         upper.setPadding(dp(16), dp(12), dp(16), dp(12));
         root.addView(upper, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        TextView bubble = text(tr("С чистого листа!", "A clean sheet!"), 16, color(Theme.key_chat_messageTextOut));
-        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
-        bubble.setBackground(rounded(color(Theme.key_chat_outBubble), 14));
-        LinearLayout.LayoutParams bubbleParams = new LinearLayout.LayoutParams(-2, -2);
-        bubbleParams.gravity = Gravity.RIGHT;
-        bubbleParams.bottomMargin = dp(8);
-        upper.addView(bubble, bubbleParams);
-
         preview = new RecyclerView(context);
         preview.setLayoutManager(new LinearLayoutManager(context));
         preview.setVerticalScrollBarEnabled(false);
