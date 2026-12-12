@@ -407,12 +407,6 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 private int weatherRowWidth;
 
                 @Override
-                protected boolean isOriGramSharePreview(MessageObject messageObject) {
-                    return (oriGramAppearance || type == TYPE_ORIGRAM_WEATHER)
-                            && messageObject != null && messageObject.isOutOwner();
-                }
-
-                @Override
                 public int getParentWidth() {
                     return type == TYPE_ORIGRAM_WEATHER && weatherRowWidth > 0
                             ? weatherRowWidth : super.getParentWidth();
@@ -623,17 +617,20 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     private void drawWeatherPageDownButton(Canvas canvas) {
         ChatMessageCell outgoing = cells[1];
         if (outgoing == null || outgoing.getHeight() == 0 || weatherPageDownIcon == null) return;
-        final float size = AndroidUtilities.dp(32);
+        // Match ChatActivityBlurredRoundButton: 44dp visible circle, glass icon
+        // tint and CENTER (intrinsic drawable size), with the native 2dp top padding.
+        final float size = AndroidUtilities.dp(org.telegram.ui.Components.chat.buttons.ChatActivityBlurredRoundButton.BUTTON_SIZE);
         final float x = getWidth() - size - AndroidUtilities.dp(4);
-        final float y = outgoing.getY() + outgoing.getHeight() - 2 * size - AndroidUtilities.dp(16);
+        final float y = outgoing.getY() + outgoing.getHeight() - AndroidUtilities.dp(32 + 4 + 10) - size;
         if (y < outgoing.getY()) return;
-        weatherButtonPaint.setColor(Theme.getColor(Theme.key_chat_serviceBackground, weatherButtonProvider));
+        weatherButtonPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelBackground, weatherButtonProvider));
         canvas.drawCircle(x + size / 2f, y + size / 2f, size / 2f, weatherButtonPaint);
-        weatherPageDownIcon.setTint(Theme.getColor(Theme.key_chat_serviceText, weatherButtonProvider));
-        final int icon = AndroidUtilities.dp(24);
-        final int iconX = Math.round(x + (size - icon) / 2f);
-        final int iconY = Math.round(y + (size - icon) / 2f);
-        weatherPageDownIcon.setBounds(iconX, iconY, iconX + icon, iconY + icon);
+        weatherPageDownIcon.setTint(Theme.getColor(Theme.key_glass_defaultIcon, weatherButtonProvider));
+        final int iconWidth = Math.max(1, weatherPageDownIcon.getIntrinsicWidth());
+        final int iconHeight = Math.max(1, weatherPageDownIcon.getIntrinsicHeight());
+        final int iconX = Math.round(x + (size - iconWidth) / 2f);
+        final int iconY = Math.round(y + (size - iconHeight) / 2f + AndroidUtilities.dp(1));
+        weatherPageDownIcon.setBounds(iconX, iconY, iconX + iconWidth, iconY + iconHeight);
         weatherPageDownIcon.draw(canvas);
         org.telegram.ui.Components.OriGramSnowEngine.drawRoundControlDecoration(
                 canvas, this, x, y, size, 1f, weatherAvatarsLive);
