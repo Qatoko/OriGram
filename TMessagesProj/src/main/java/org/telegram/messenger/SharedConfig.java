@@ -312,7 +312,11 @@ public class SharedConfig {
     public static boolean pauseMusicOnRecord = false;
     public static boolean pauseMusicOnMedia = false;
     public static boolean compactMode = false;
+    // The legacy value covers other time labels until their editors exist.
     public static volatile boolean oriGramShowSeconds = false;
+    public static volatile boolean oriGramChatSeconds = false;
+    public static volatile boolean oriGramChatListSeconds = false;
+    public static final int SECONDS_CHAT = 0, SECONDS_CHAT_LIST = 1, SECONDS_OTHER = 2;
     public static boolean noiseSupression;
     public static boolean debugWebView;
     /** Experimental: a widget frame unchanged for a third of a second is drawn from a compositing layer. */
@@ -641,6 +645,8 @@ public class SharedConfig {
             // compact mode is still in development: private beta only
             compactMode = preferences.getBoolean("compactMode", false);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
+            oriGramChatSeconds = preferences.getBoolean("oriGramChatSeconds", oriGramShowSeconds);
+            oriGramChatListSeconds = preferences.getBoolean("oriGramChatListSeconds", oriGramShowSeconds);
             forceDisableTabletMode = preferences.getBoolean("forceDisableTabletMode", false);
             streamAllVideo = preferences.getBoolean("streamAllVideo", BuildVars.DEBUG_VERSION);
             streamMkv = preferences.getBoolean("streamMkv", false);
@@ -1398,10 +1404,47 @@ public class SharedConfig {
         return compactMode || dialogId > 0 && AppGlobalConfig.getInstance(currentAccount).agentBotIds.contains(dialogId);
     }
 
-    public static void toggleOriGramShowSeconds() {
-        oriGramShowSeconds = !oriGramShowSeconds;
+    public static boolean getOriGramSeconds(int area) {
+        switch (area) {
+            case SECONDS_CHAT: return oriGramChatSeconds;
+            case SECONDS_CHAT_LIST: return oriGramChatListSeconds;
+            case SECONDS_OTHER: return oriGramShowSeconds;
+            default: throw new IllegalArgumentException("Unknown seconds area");
+        }
+    }
+
+    /** 0 = nowhere, 1 = mixed, 2 = everywhere. */
+    public static int getOriGramSecondsState() {
+        if (oriGramChatSeconds && oriGramChatListSeconds && oriGramShowSeconds) return 2;
+        return oriGramChatSeconds || oriGramChatListSeconds || oriGramShowSeconds ? 1 : 0;
+    }
+
+    private static void saveOriGramSeconds() {
+        // Persist all three keys even after the first local change, so the legacy fallback
+        // cannot change the other two areas on the next launch.
         MessagesController.getGlobalMainSettings().edit()
-                .putBoolean("oriGramShowSeconds", oriGramShowSeconds).apply();
+                .putBoolean("oriGramShowSeconds", oriGramShowSeconds)
+                .putBoolean("oriGramChatSeconds", oriGramChatSeconds)
+                .putBoolean("oriGramChatListSeconds", oriGramChatListSeconds).apply();
+    }
+
+    public static void setOriGramSeconds(int area, boolean enabled) {
+        switch (area) {
+            case SECONDS_CHAT: oriGramChatSeconds = enabled; break;
+            case SECONDS_CHAT_LIST: oriGramChatListSeconds = enabled; break;
+            case SECONDS_OTHER: oriGramShowSeconds = enabled; break;
+            default: throw new IllegalArgumentException("Unknown seconds area");
+        }
+        saveOriGramSeconds();
+    }
+
+    public static void setAllOriGramSeconds(boolean enabled) {
+        oriGramChatSeconds = oriGramChatListSeconds = oriGramShowSeconds = enabled;
+        saveOriGramSeconds();
+    }
+
+    public static void toggleOriGramShowSeconds() {
+        setAllOriGramSeconds(getOriGramSecondsState() != 2);
     }
 
     public static void toggleCompactMode() {
