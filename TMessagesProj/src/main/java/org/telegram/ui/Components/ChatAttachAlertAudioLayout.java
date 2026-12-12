@@ -271,7 +271,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     return consumed;
                 }
             };
-            manager.setBind(false);
+            // Audio cells require a bound MessageObject even during measurement.
+            // Measure the real row (including any highlighted caption), not an empty cell.
+            manager.setBind(true);
             listView.setLayoutManager(listView.layoutManager = manager);
         }
         listView.adapter.setApplyBackground(false);
