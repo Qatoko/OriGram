@@ -1814,7 +1814,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
-                if (!galleryBodyDragCandidate || event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if ((!galleryBodyDragCandidate && sharedListBodyOwner == null)
+                        || event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     if (onAttachmentHeaderGesture(event, cancel -> super.dispatchTouchEvent(cancel), false)) return true;
                 }
                 final boolean handled = super.dispatchTouchEvent(event);
@@ -6662,6 +6663,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected boolean canSheetContentTakeDragDown(@NonNull View target) {
         return isOriGramGalleryDragTarget(target) || isManualMediaScrollTarget(target)
+                || isSharedAttachmentScrollTarget(target)
                 || currentAttachLayout == locationLayout && locationLayout != null
                 && locationLayout.isSheetResizeList(target) || keyboardDragHid || isKeyboardDragTarget(target);
     }
@@ -6684,7 +6686,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return distance;
         }
-        return isManualMediaScrollTarget(target) ? distance : 0;
+        // A shared picker never falls through to the legacy whole-dialog translation.
+        // Its raw list gesture decides if the panel may cross the minimum or the fullscreen stop.
+        return isManualMediaScrollTarget(target) || isSharedAttachmentScrollTarget(target) ? distance : 0;
     }
 
     /**
@@ -9947,7 +9951,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         containerView.invalidate();
     }
 
+    private AttachAlertLayout sharedListBodyOwner;
+    private boolean sharedListBodyStopsAtFullscreen, sharedListBodyCanResize;
+
     private void releaseMediaHeaderDrag() {
+        sharedListBodyOwner = null;
+        sharedListBodyStopsAtFullscreen = sharedListBodyCanResize = false;
         attachmentHeaderCandidate = attachmentHeaderDragging = galleryBodyDragCandidate = galleryListReachedBoundary = false;
         oriGramEmptyHeaderTap = false;
         if (mediaHeaderVelocity != null) {
@@ -9998,6 +10007,119 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (!isOriGramGalleryDragTarget(layout.gridView) || !galleryCanResizeFromList(sheetMetrics)) return false;
         } else if (!galleryBodyDragCandidate) return false;
         return onAttachmentHeaderGesture(event, cancelGrid, true);
+    }
+
+    /** The real RecyclerView owns the scroll until it reaches its lower edge.
+     * Beyond that edge, the same header physics own the gesture and the handle. */
+    boolean onOriGramSharedListGesture(AttachAlertLayout owner, RecyclerView list,
+                                      MotionEvent event, java.util.function.Consumer<MotionEvent> cancelList,
+                                      boolean stopsAtFullscreen, int firstRow) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (attachmentHeaderCandidate || currentAttachLayout != owner || nextAttachLayout != null
+                    || !isOriGramChatAttachment() || !isSharedListAttachment(owner)
+                    || owner.getKeyboardList() != list || simpleActionBar == null
+                    || simpleActionBar.isSearchFieldVisible() || isKeyboardUp() || isKeyboardAnimating()
+                    || oriGramChatKeyboardMode || owner.isOwnEmojiPanelVisible()
+                    || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) return false;
+            releaseMediaHeaderDrag();
+            final SharedListHeight height = (SharedListHeight) owner;
+            if (mediaHeaderFling != null) {
+                stopMediaHeaderFling();
+                settleSharedListHeader(height, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
+            }
+            sharedListBodyOwner = owner;
+            sharedListBodyStopsAtFullscreen = stopsAtFullscreen;
+            sharedListBodyCanResize = !height.isHeightLocked();
+            mediaHeaderStartX = event.getRawX();
+            mediaHeaderStartY = mediaHeaderY = event.getRawY();
+            mediaHeaderVelocity = VelocityTracker.obtain();
+            mediaHeaderVelocity.addMovement(event);
+            return false;
+        }
+        if (sharedListBodyOwner != owner) return false;
+        final SharedListHeight height = (SharedListHeight) owner;
+        if (currentAttachLayout != owner || nextAttachLayout != null || isDismissed()
+                || isKeyboardUp() || isKeyboardAnimating() || owner.isOwnEmojiPanelVisible()
+                || simpleActionBar.isSearchFieldVisible()) {
+            if (attachmentHeaderDragging && currentAttachLayout == owner && nextAttachLayout == null && !isDismissed()) {
+                settleSharedListHeader(height, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
+            }
+            releaseMediaHeaderDrag();
+            return false;
+        }
+        if (mediaHeaderVelocity != null) mediaHeaderVelocity.addMovement(event);
+        final float rawY = event.getRawY();
+        final float totalY = rawY - mediaHeaderStartY;
+        final float dx = Math.abs(event.getRawX() - mediaHeaderStartX);
+        final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        final float step = rawY - mediaHeaderY;
+        mediaHeaderY = rawY;
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (!attachmentHeaderDragging) {
+                if (dx > slop && dx >= Math.abs(totalY)) {
+                    releaseMediaHeaderDrag();
+                    return false;
+                }
+                if (!sharedListBodyCanResize || sharedListBodyStopsAtFullscreen
+                        || totalY <= slop || totalY <= dx || step <= 0f) return false;
+                computeSheetMetrics();
+                final RecyclerView.ViewHolder first = list.findViewHolderForAdapterPosition(firstRow);
+                final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+                if (first == null || (sheetMetrics.sheetTop < minimumTop - dp(2)
+                        && list.canScrollVertically(-1) && first.itemView.getTop() < list.getPaddingTop() - dp(2))) {
+                    return false;
+                }
+                attachmentHeaderDragging = true;
+                final MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                cancelList.accept(cancel);
+                cancel.recycle();
+                stopMediaHeaderFling();
+                finishOpenAnimationNow();
+                height.beginHeaderResize(sheetMetrics.sheetTop);
+                list.requestDisallowInterceptTouchEvent(true);
+            }
+            height.resizeHeader(sheetMetrics.sheetTop + step);
+            computeSheetMetrics();
+            containerView.invalidate();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            final boolean released = action == MotionEvent.ACTION_UP;
+            float velocity = 0f;
+            if (released && mediaHeaderVelocity != null) {
+                mediaHeaderVelocity.computeCurrentVelocity(1000, ViewConfiguration.get(getContext()).getScaledMaximumFlingVelocity());
+                velocity = mediaHeaderVelocity.getYVelocity();
+            }
+            if (!attachmentHeaderDragging && released && sharedListBodyCanResize && !sharedListBodyStopsAtFullscreen
+                    && totalY > slop && totalY > dx && velocity > 0f
+                    && list.findViewHolderForAdapterPosition(firstRow) != null) {
+                computeSheetMetrics();
+                final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+                if (canAttachmentCollapseByInertia(-velocity, sheetMetrics.sheetTop, minimumTop)) {
+                    attachmentHeaderDragging = true;
+                    final MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    cancelList.accept(cancel);
+                    cancel.recycle();
+                    stopMediaHeaderFling();
+                    finishOpenAnimationNow();
+                    height.beginHeaderResize(sheetMetrics.sheetTop);
+                }
+            }
+            final boolean handled = attachmentHeaderDragging;
+            releaseMediaHeaderDrag();
+            if (handled) finishListHeaderResize(height, released, velocity);
+            return handled;
+        }
+        return attachmentHeaderDragging;
+    }
+
+    private boolean isSharedAttachmentScrollTarget(View target) {
+        return isOriGramChatAttachment() && nextAttachLayout == null
+                && isSharedListAttachment(currentAttachLayout)
+                && currentAttachLayout.getKeyboardList() == target;
     }
 
     /** Complete a list drag in the same height mode as the gallery. Fullscreen releases the lock. */
@@ -11008,7 +11130,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void updateLayout(AttachAlertLayout layout, boolean animated, int dy) {
-        if (layout == null) {
+        if (layout == null || (isSharedListAttachment(layout) || layout == locationLayout)
+                && layout != currentAttachLayout && layout != nextAttachLayout) {
             return;
         }
 
