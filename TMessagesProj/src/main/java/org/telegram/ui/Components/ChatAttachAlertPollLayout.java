@@ -1500,11 +1500,11 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             parentAlert.simpleActionBar.getTitleTextView().setBuildFullLayout(true);
         } catch (Exception ignore) {}
         if (todo) {
-            setHeaderTitle(getString(R.string.TodoTitle));
+            setHeaderTitle(getString(usesOriGramPollSheet() ? R.string.Todo : R.string.TodoTitle));
         } else if (quizOnly) {
             setHeaderTitle(getString(R.string.NewQuiz));
         } else {
-            setHeaderTitle(getString(R.string.NewPoll));
+            setHeaderTitle(getString(usesOriGramPollSheet() ? R.string.Poll : R.string.NewPoll));
         }
         parentAlert.updateDoneItemEnabled();
         if (usesOriGramPollSheet() && parentAlert.isReturningToSharedAttachment(this)) {
