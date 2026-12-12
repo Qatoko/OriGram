@@ -4891,8 +4891,6 @@ public class LocaleController {
         if (stringRes == R.string.AppNameBeta || "AppNameBeta".equals(key)) {
             return "OriGram Beta";
         }
-        String personalityValue = OriGramPersonality.nativeText(key, stringRes, currentLocaleInfo, currentLocale);
-        if (personalityValue != null) return personalityValue;
         String clientValue = OriGramSettingsStrings.getResourceText(key, stringRes, currentLocaleInfo, currentLocale);
         if (clientValue != null) return clientValue;
 
