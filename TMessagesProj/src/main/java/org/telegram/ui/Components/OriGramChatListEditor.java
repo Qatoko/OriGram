@@ -27,6 +27,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 
@@ -183,7 +184,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         reset.setScaleType(ImageView.ScaleType.CENTER);
         reset.setColorFilter(color(Theme.key_dialogTextBlack));
         reset.setContentDescription(LocaleController.getString(R.string.Reset));
-        reset.setOnClickListener(v -> resetSelected());
+        reset.setOnClickListener(v -> showResetOptions());
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
@@ -459,11 +460,22 @@ public final class OriGramChatListEditor extends LinearLayout {
         OriGramPreviewEditor.enter(controls);
     }
 
-    private void resetSelected() {
-        if (selected == 0) SharedConfig.setUseThreeLinesLayout(false);
-        else if (selected == 1) DialogCell.setOriGramAvatarRadius(28);
-        else if (selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
-        else if (selected == 3) SharedConfig.updateChatListSwipeSetting(-1);
+    private void showResetOptions() {
+        new AlertDialog.Builder(getContext(), provider)
+                .setTitle(LocaleController.getString(R.string.Reset))
+                .setItems(new CharSequence[]{
+                        tr("Сбросить этот раздел", "Reset this section"),
+                        tr("Сбросить всё", "Reset all")
+                }, (dialog, which) -> resetSettings(which == 1))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void resetSettings(boolean all) {
+        if (all || selected == 0) SharedConfig.setUseThreeLinesLayout(false);
+        if (all || selected == 1) DialogCell.setOriGramAvatarRadius(28);
+        if (all || selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
+        if (all || selected == 3) SharedConfig.updateChatListSwipeSetting(-1);
         refreshPreview();
         queueRefreshReal();
         buildControls();
