@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Bitmap;
-import android.graphics.PorterDuff;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -286,9 +285,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private int maxBodyHeight = Integer.MAX_VALUE;
     private boolean closingFromDrag;
     private final RecyclerView preview;
-    private final FrameLayout previewHost;
-    private ImageView outgoingPreview;
+    private final FrameLayout previewHost, additionsHost;
+    private ImageView outgoingPreview, outgoingAdditions;
     private ValueAnimator previewTransition;
+    private RecyclerView.ItemAnimator suspendedItemAnimator;
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
     private final TextView[] tabs = new TextView[3];
@@ -606,7 +606,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         additions = new LinearLayout(context);
         additions.setOrientation(LinearLayout.VERTICAL);
         additionsScroll.addView(additions, new ScrollView.LayoutParams(-1, -2));
-        panel.addView(additionsScroll, new LinearLayout.LayoutParams(-1, -2));
+        additionsHost = new FrameLayout(context);
+        additionsHost.setClipChildren(true);
+        additionsHost.addView(additionsScroll, new FrameLayout.LayoutParams(-1, -2));
+        panel.addView(additionsHost, new LinearLayout.LayoutParams(-1, -2));
         rebuildAdditions();
         editorHost = new FrameLayout(context);
         editorHost.addView(root, new FrameLayout.LayoutParams(-1, -1));
@@ -735,68 +738,95 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void clearPreviewTransition() {
-        if (previewTransition != null) {
-            previewTransition.cancel();
-            previewTransition = null;
-        }
+        ValueAnimator motion = previewTransition;
+        previewTransition = null;
+        if (motion != null) motion.cancel();
         if (outgoingPreview != null) {
             previewHost.removeView(outgoingPreview);
             outgoingPreview.setImageDrawable(null);
             outgoingPreview = null;
         }
+        if (outgoingAdditions != null) {
+            additionsHost.removeView(outgoingAdditions);
+            outgoingAdditions.setImageDrawable(null);
+            outgoingAdditions = null;
+        }
+        if (suspendedItemAnimator != null) {
+            preview.setItemAnimator(suspendedItemAnimator);
+            suspendedItemAnimator = null;
+        }
         OriGramPreviewEditor.resetPage(preview);
+        OriGramPreviewEditor.resetPage(additionsScroll);
     }
 
-    private void captureOutgoingPreview() {
-        if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return;
+    private ImageView captureOutgoing(View source, FrameLayout host) {
+        if (source.getWidth() <= 0 || source.getHeight() <= 0) return null;
         try {
-            Bitmap bitmap = Bitmap.createBitmap(preview.getWidth(), preview.getHeight(), Bitmap.Config.ARGB_8888);
-            preview.draw(new Canvas(bitmap));
+            Bitmap bitmap = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
+            source.draw(new Canvas(bitmap));
             ImageView image = new ImageView(getContext());
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_XY);
             image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            previewHost.addView(image, 0, new FrameLayout.LayoutParams(-1, -1));
-            outgoingPreview = image;
+            host.addView(image, 0, new FrameLayout.LayoutParams(source.getWidth(), source.getHeight()));
+            return image;
         } catch (OutOfMemoryError | IllegalArgumentException ignored) {
-            // A low-memory or unmeasured viewport can still use the incoming animation.
+            return null;
         }
     }
 
-    private void animatePreviewOverlap(int direction, int generation) {
-        final ImageView old = outgoingPreview;
-        final float incomingTravel = Math.min(dp(36), preview.getWidth() * .10f);
-        final float outgoingTravel = Math.min(dp(24), preview.getWidth() * .07f);
-        preview.setAlpha(0f);
-        preview.setTranslationX(direction * incomingTravel);
-        androidx.core.view.OneShotPreDrawListener.add(preview, () -> {
+    private static float smoothPart(float t, float start, float end) {
+        float p = Math.max(0f, Math.min(1f, (t - start) / (end - start)));
+        return p * p * (3f - 2f * p);
+    }
+
+    private void animateSection(int direction, int generation) {
+        final ImageView old = outgoingPreview, oldBody = outgoingAdditions;
+        final float incomingTravel = Math.min(dp(16), preview.getWidth() * .045f);
+        final float outgoingTravel = Math.min(dp(12), preview.getWidth() * .035f);
+        preview.setAlpha(old == null ? 1f : 0f);
+        preview.setTranslationX(old == null ? 0f : direction * incomingTravel);
+        additionsScroll.setAlpha(oldBody == null ? 1f : 0f);
+        additionsScroll.setTranslationY(oldBody == null ? 0f : dp(4));
+        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
             ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
             previewTransition = motion;
-            motion.setDuration(250);
-            motion.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            motion.setDuration(300);
+            motion.setInterpolator(new android.view.animation.LinearInterpolator());
             motion.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
-                preview.setAlpha(t);
-                preview.setTranslationX(direction * incomingTravel * (1f - t));
+                float movement = smoothPart(t, 0f, 1f);
+                // The old text is mostly gone before the new text becomes prominent.
+                float leave = smoothPart(t, 0f, .62f);
+                float enter = smoothPart(t, .18f, .94f);
                 if (old != null) {
-                    old.setTranslationX(-direction * outgoingTravel * t);
-                    old.setScaleX(1f - .04f * t);
-                    old.setScaleY(1f - .04f * t);
-                    old.setColorFilter(Color.argb(Math.round(75f * t), 0, 0, 0), PorterDuff.Mode.SRC_ATOP);
-                    old.setAlpha(1f - t);
+                    old.setTranslationX(-direction * outgoingTravel * movement);
+                    old.setScaleX(1f - .025f * movement);
+                    old.setScaleY(1f - .025f * movement);
+                    old.setAlpha(1f - leave);
+                    preview.setAlpha(enter);
+                    preview.setTranslationX(direction * incomingTravel * (1f - movement));
+                }
+                // Crossfade the fixed body instead of waiting for a fully blank frame.
+                if (oldBody != null) {
+                    float body = smoothPart(t, 0f, 1f);
+                    oldBody.setAlpha(1f - body);
+                    oldBody.setTranslationY(dp(4) * body);
+                    additionsScroll.setAlpha(body);
+                    additionsScroll.setTranslationY(dp(4) * (1f - body));
                 }
             });
             motion.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (previewTransition != motion) return;
-                    previewTransition = null;
-                    if (outgoingPreview == old && old != null) {
-                        previewHost.removeView(old);
-                        old.setImageDrawable(null);
-                        outgoingPreview = null;
+                    clearPreviewTransition();
+                    sectionChanging = false;
+                    if (!gestureMode) drag.attachToRecyclerView(preview);
+                    // Coalesce rapid taps; never snap a partially animated page to full opacity.
+                    if (sectionTarget != section && root.isAttachedToWindow()) {
+                        startSectionTransition(sectionTarget);
                     }
-                    OriGramPreviewEditor.resetPage(preview);
                 }
             });
             motion.start();
@@ -811,44 +841,34 @@ public final class OriGramMessageMenuEditor extends Dialog {
             return;
         }
         sectionTarget = target;
-        int generation = ++sectionGeneration;
         updateTabs();
+        if (sectionChanging || section == target) return;
+        startSectionTransition(target);
+    }
+
+    private void startSectionTransition(int target) {
+        int generation = ++sectionGeneration;
         clearPreviewTransition();
-        additionsScroll.animate().cancel();
-        if (section == target) {
-            sectionChanging = false;
-            if (!gestureMode) drag.attachToRecyclerView(preview);
-            OriGramPreviewEditor.pageRestore(additionsScroll);
-            return;
-        }
         sectionChanging = true;
         drag.attachToRecyclerView(null);
         preview.stopScroll();
         final int direction = target > section ? 1 : -1;
-        // Keep the original bottom-panel content transition; only the preview overlaps.
-        fadeAdditions(false, () -> {
-            if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
-            captureOutgoingPreview();
-            section = target;
-            posts = section == POSTS;
-            selectedGesture = -1;
-            renderedGestureSlot = -1;
-            loadActive();
-            RecyclerView.ItemAnimator animator = preview.getItemAnimator();
-            preview.setItemAnimator(null);
-            adapter.notifyDataSetChanged();
-            ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
-            preview.post(() -> {
-                if (preview.getItemAnimator() == null) preview.setItemAnimator(animator);
-            });
-            sectionChanging = false;
-            if (!gestureMode) drag.attachToRecyclerView(preview);
-            updateHeader();
-            rebuildAdditions();
-            additionsScroll.scrollTo(0, 0);
-            OriGramPreviewEditor.pageEnter(additionsScroll);
-            animatePreviewOverlap(direction, generation);
-        });
+        outgoingPreview = captureOutgoing(preview, previewHost);
+        outgoingAdditions = captureOutgoing(additionsScroll, additionsHost);
+        section = target;
+        posts = section == POSTS;
+        selectedGesture = -1;
+        renderedGestureSlot = -1;
+        loadActive();
+        suspendedItemAnimator = preview.getItemAnimator();
+        if (suspendedItemAnimator != null) suspendedItemAnimator.endAnimations();
+        preview.setItemAnimator(null);
+        adapter.notifyDataSetChanged();
+        ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
+        updateHeader();
+        rebuildAdditions();
+        additionsScroll.scrollTo(0, 0);
+        animateSection(direction, generation);
     }
 
     private void showResetOptions() {
