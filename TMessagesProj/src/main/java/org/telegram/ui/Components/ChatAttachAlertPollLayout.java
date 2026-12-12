@@ -392,6 +392,8 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                             && !emojiViewVisible && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
+                if (usesOriGramPollSheet() && parentAlert.onOriGramSharedListGesture(ChatAttachAlertPollLayout.this,
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 1)) return true;
                 return super.dispatchTouchEvent(event);
             }
 
@@ -440,6 +442,13 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(53 + 12) + parentAlert.getSafeInsetTop(), listView) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                if (dy < 0 && usesOriGramPollSheet() && returnStopsAtFullscreen && !hasManualHeight() && !parentAlert.isKeyboardVisible() && !emojiViewVisible) {
+                    final View edgeRow = findViewByPosition(1);
+                    if (edgeRow != null) {
+                        dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
+                        if (dy == 0) return 0;
+                    }
+                }
                 int consumed = super.scrollVerticallyBy(dy, recycler, state);
                 if (usesOriGramPollSheet() && dy < 0 && consumed < 0 && returnStopsAtFullscreen
                         && !hasManualHeight() && !parentAlert.isKeyboardVisible() && !emojiViewVisible) {
