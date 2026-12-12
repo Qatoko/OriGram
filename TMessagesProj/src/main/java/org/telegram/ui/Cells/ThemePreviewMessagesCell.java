@@ -358,18 +358,18 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 ready.media = new TLRPC.TL_messageMediaEmpty();
                 ready.out = false;
                 // Local preview only: the account owner reacts to the incoming message.
-                TLRPC.TL_reactionEmoji fireworks = new TLRPC.TL_reactionEmoji();
-                fireworks.emoticon = "🎆";
-                TLRPC.TL_reactionCount fireworksCount = new TLRPC.TL_reactionCount();
-                fireworksCount.reaction = fireworks;
-                fireworksCount.count = 1;
-                fireworksCount.chosen = true;
+                TLRPC.TL_reactionEmoji confetti = new TLRPC.TL_reactionEmoji();
+                confetti.emoticon = "🎉";
+                TLRPC.TL_reactionCount confettiCount = new TLRPC.TL_reactionCount();
+                confettiCount.reaction = confetti;
+                confettiCount.count = 1;
+                confettiCount.chosen = true;
                 ready.reactions = new TLRPC.TL_messageReactions();
-                ready.reactions.results.add(fireworksCount);
+                ready.reactions.results.add(confettiCount);
                 TLRPC.TL_messagePeerReaction myReaction = new TLRPC.TL_messagePeerReaction();
                 myReaction.peer_id = new TLRPC.TL_peerUser();
                 myReaction.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
-                myReaction.reaction = fireworks;
+                myReaction.reaction = confetti;
                 ready.reactions.recent_reactions.add(myReaction);
                 ready.flags |= 1 << 20;
                 readiness = new MessageObject(currentAccount, ready, true, false);

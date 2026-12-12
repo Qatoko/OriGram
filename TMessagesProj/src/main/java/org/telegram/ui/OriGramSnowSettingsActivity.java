@@ -707,8 +707,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             float[] effectTo = new float[effectFill.length];
             for (int i = 0; i < effectTo.length; i++) effectTo[i] = activeStates[i] ? 1f : 0f;
             final float commonFrom = commonFill;
-            int target = previewTab >= 0 ? previewTab : pendingEffect >= 0 ? pendingEffect : current;
-            tabStrip.select(target == COMMON ? -1 : target, !immediate);
+            // During a tab drag only the capsule follows the finger. Keep the
+            // committed tab's accent until the new selection is released.
+            int target = pendingEffect >= 0 ? pendingEffect : current;
+            int capsuleTarget = previewTab >= 0 ? previewTab : target;
+            tabStrip.select(capsuleTarget == COMMON ? -1 : capsuleTarget, !immediate);
             final float commonTo = target == COMMON ? 1f : 0f;
             final float[] selectionFrom = selectionFill.clone();
             final float[] selectionTo = new float[selectionFill.length];

@@ -939,8 +939,8 @@ public class ReactionsLayoutInBubble {
                         //imageReceiver.setImage(ImageLocation.getForDocument(r.static_icon), "40_40", svgThumb, "webp", r, 1);
                         SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(r.static_icon, Theme.key_windowBackgroundGray, 1.0f);
                         imageReceiver.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", svgThumb, "webp", r, 1);
-                    } else if (messageObject != null && messageObject.eventId == 1 && "🎆".equals(visibleReaction.emojicon)) {
-                        // Fireworks need not exist in the server's reaction catalog.
+                    } else if (messageObject != null && messageObject.eventId == 1 && "🎉".equals(visibleReaction.emojicon)) {
+                        // Party popper may be missing from the server's reaction catalog.
                         // Render the bundled emoji for this synthetic preview only.
                         imageReceiver.setImageBitmap(Emoji.getEmojiDrawable(visibleReaction.emojicon));
                     }
