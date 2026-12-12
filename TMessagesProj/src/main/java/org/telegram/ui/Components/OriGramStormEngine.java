@@ -76,7 +76,10 @@ public final class OriGramStormEngine {
         if (option == 1 || option == 2 || options[option] == enabled) return;
         options[option] = enabled;
         prefs().edit().putBoolean(KEYS[option], enabled).apply();
-        if (option == 0) pause();
+        if (option == 0) {
+            if (!enabled) OriGramStormScorch.fadeOut();
+            pause();
+        }
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getFrequency() { load(); return frequency; }

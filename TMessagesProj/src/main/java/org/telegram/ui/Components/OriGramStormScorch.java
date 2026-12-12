@@ -14,6 +14,11 @@ final class OriGramStormScorch {
     private static final ArrayList<Mark> marks = new ArrayList<>();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final int[] hostOrigin = new int[2];
+    private static long fadeStarted;
+    private static final long FADE_MS = 800L;
+    static void fadeOut() {
+        if (!marks.isEmpty() && fadeStarted == 0L) fadeStarted = SystemClock.elapsedRealtime();
+    }
     private static RadialGradient palette(int center, int mid, int outer, int edge) {
         return new RadialGradient(0f, 0f, 1f,
                 new int[]{0xff000000 | center, 0xee000000 | mid, 0xb3000000 | outer,
@@ -42,9 +47,15 @@ final class OriGramStormScorch {
     private static long life() { return OriGramStormEngine.getScorchDuration() * 1000L; }
 
     private static void prune(long now, long life) {
+        if (fadeStarted != 0L && now - fadeStarted >= FADE_MS) {
+            marks.clear();
+            fadeStarted = 0L;
+            return;
+        }
         for (int i = marks.size() - 1; i >= 0; i--) {
             if (now - marks.get(i).at >= life) marks.remove(i);
         }
+        if (marks.isEmpty()) fadeStarted = 0L;
     }
 
     static boolean hasMarks() {
@@ -58,6 +69,8 @@ final class OriGramStormScorch {
         host.getLocationOnScreen(hostOrigin);
         long now = SystemClock.elapsedRealtime();
         prune(now, life());
+        // A new strike after re-enabling must not inherit the previous exit fade.
+        if (fadeStarted != 0L) { marks.clear(); fadeStarted = 0L; }
         float amount = Math.min(.72f, .24f + power * .65f);
         // Every hit keeps its own location and age. Only expired marks are removed.
         marks.add(new Mark(hostOrigin[0] + x, hostOrigin[1] + y, amount, now));
@@ -78,7 +91,8 @@ final class OriGramStormScorch {
             if (x + radius < 0 || x - radius > host.getWidth()
                     || y + radius < top || y - radius > bottom) continue;
             float remaining = Math.max(0f, 1f - (now - m.at) / (float) life);
-            float strength = m.strength * remaining;
+            float t = fadeStarted == 0L ? 0f : Math.min(1f, (now - fadeStarted) / (float) FADE_MS);
+            float strength = m.strength * remaining * (1f - t * t * (3f - 2f * t));
             drawMark(canvas, x, y, radius, strength, OriGramStormEngine.getScorchStyle());
         }
         canvas.restoreToCount(outer);

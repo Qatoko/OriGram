@@ -281,14 +281,26 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         final int[] icons = {R.drawable.origram_weather_lucide_snowflake, R.drawable.origram_weather_lucide_cloud_rain, R.drawable.origram_weather_lucide_cloud_lightning, R.drawable.origram_weather_lucide_thermometer_snowflake, R.drawable.origram_weather_lucide_leaf, R.drawable.origram_weather_lucide_cloud_fog};
         View icon = new View(context) {
             private final android.graphics.drawable.Drawable drawable = context.getDrawable(icons[kind]).mutate();
+            private final android.graphics.Paint dotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {
-                drawable.setBounds(0, 0, getWidth(), getHeight());
-                drawable.setTint(((TextView) button.getChildAt(1)).getCurrentTextColor());
+                float enabled = getTag() instanceof Float ? (Float) getTag() : 0f;
+                int color = ((TextView) button.getChildAt(1)).getCurrentTextColor();
+                int size = dp(24);
+                int x = (getWidth() - size) / 2;
+                int y = Math.round((getHeight() - size) / 2f - dp(3) * enabled);
+                drawable.setBounds(x, y, x + size, y + size);
+                drawable.setTint(color);
                 drawable.draw(canvas);
+                if (enabled > .001f) {
+                    dotPaint.setColor(color);
+                    dotPaint.setAlpha(Math.round(255f * enabled));
+                    canvas.drawCircle(getWidth() / 2f, getHeight() / 2f + dp(14),
+                            dp(2) * enabled, dotPaint);
+                }
             }
         };
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        button.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        button.addView(icon, new LinearLayout.LayoutParams(-1, -1));
         TextView name = centered(context, label, 10, true, Theme.key_windowBackgroundWhiteBlackText);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -425,6 +437,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
         private final float[] effectFill = new float[EFFECT_LABELS.length];
+        private final float[] selectionFill = new float[EFFECT_LABELS.length];
         private final GradientDrawable stripSurface = new GradientDrawable();
         private ValueAnimator tabColorAnimator;
         private float commonFill;
@@ -845,11 +858,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
                 }
             }
-            if (activityChanged && isAttachedToWindow()) animateTabColors(false);
-            else if (changed) {
-                for (int i = 0; i < effectFill.length; i++) effectFill[i] = activeStates[i] ? 1f : 0f;
-                applyTabColorFrame();
-            }
+            if (changed) animateTabColors(!isAttachedToWindow());
         }
 
         private void applyTabColorFrame() {
@@ -858,7 +867,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             int accent = getThemedColor(Theme.key_featuredStickers_addButton);
             for (int i = 0; i < tabs.length; i++) {
                 ((TextView) tabs[i].getChildAt(1)).setTextColor(
-                        androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, effectFill[i]));
+                        androidx.core.graphics.ColorUtils.blendARGB(normalText, accent, selectionFill[i]));
+                tabs[i].getChildAt(0).setTag(effectFill[i]);
                 tabs[i].getChildAt(0).invalidate();
             }
         }
@@ -879,10 +889,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             float[] effectTo = new float[effectFill.length];
             for (int i = 0; i < effectTo.length; i++) effectTo[i] = activeStates[i] ? 1f : 0f;
             final float commonFrom = commonFill;
-            int target = pendingEffect >= 0 ? pendingEffect : current;
+            int target = previewTab >= 0 ? previewTab : pendingEffect >= 0 ? pendingEffect : current;
             final float commonTo = target == COMMON ? 1f : 0f;
+            final float[] selectionFrom = selectionFill.clone();
+            final float[] selectionTo = new float[selectionFill.length];
+            if (target >= 0 && target < selectionTo.length) selectionTo[target] = 1f;
             if (immediate) {
                 System.arraycopy(effectTo, 0, effectFill, 0, effectFill.length);
+                System.arraycopy(selectionTo, 0, selectionFill, 0, selectionFill.length);
                 commonFill = commonTo;
                 applyTabColorFrame();
                 return;
@@ -894,6 +908,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 float t = (Float) animation.getAnimatedValue();
                 for (int i = 0; i < effectFill.length; i++) {
                     effectFill[i] = effectFrom[i] + (effectTo[i] - effectFrom[i]) * t;
+                    selectionFill[i] = selectionFrom[i] + (selectionTo[i] - selectionFrom[i]) * t;
                 }
                 commonFill = commonFrom + (commonTo - commonFrom) * t;
                 applyTabColorFrame();

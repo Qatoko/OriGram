@@ -39,9 +39,16 @@ public final class OriGramFrostEngine {
     private static final RectF target = new RectF();
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private static final Path crystals = new Path(), hardCrystals = new Path(), crackPath = new Path();
-    private static long lastTick;
+    private static long lastTick, fadeOutStart;
+    private static final long FADE_OUT_MS = 850L;
+    static boolean visible() { return enabled() || fadeOutStart != 0L; }
+    private static float visibility(long now) {
+        if (fadeOutStart == 0L) return enabled() ? 1f : 0f;
+        float t = clamp((now - fadeOutStart) / (float) FADE_OUT_MS);
+        return 1f - t * t * (3f - 2f * t);
+    }
     private static float elapsed, acousticCoverage;
-    static float acousticCoverage() { return enabled() ? acousticCoverage : 0f; }
+    static float acousticCoverage() { return acousticCoverage * visibility(SystemClock.uptimeMillis()); }
     private static boolean dirty = true, settled;
     private static WeakReference<View> owner;
     private static final WeakHashMap<View, Gesture> gestures = new WeakHashMap<>();
@@ -71,7 +78,14 @@ public final class OriGramFrostEngine {
         if (i != 0 || options[i] == value) return;
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
-        if (i == 0) reset();
+        if (value) {
+            boolean wasFading = fadeOutStart != 0L;
+            fadeOutStart = 0L;
+            if (!wasFading) reset();
+            else { lastTick = 0L; changed(); }
+        } else if (ice != null) {
+            fadeOutStart = SystemClock.uptimeMillis();
+        }
         OriGramSnowEngine.invalidateWeatherHosts();
     }
     public static int getWipeArea() { load(); return wipeArea; }
@@ -100,6 +114,9 @@ public final class OriGramFrostEngine {
         changed();
     }
     public static void reset() {
+        // A settings reset can disable frost and reset its parameters together.
+        // Preserve the last field until its exit animation finishes.
+        if (fadeOutStart != 0L && !enabled()) return;
         if (ice != null) { Arrays.fill(ice, 0); Arrays.fill(hold, 0); }
         elapsed = 0;
         acousticCoverage = 0f;
@@ -149,7 +166,7 @@ public final class OriGramFrostEngine {
 
     static void pause() { lastTick = 0; owner = null; cracks.clear(); }
     static boolean needsFrame(long now) {
-        return enabled() && (dirty || !cracks.isEmpty()
+        return fadeOutStart != 0L || enabled() && (dirty || !cracks.isEmpty()
                 || (!settled && (lastTick == 0 || now - lastTick >= 100)));
     }
     private static void changed() {
@@ -258,11 +275,17 @@ public final class OriGramFrostEngine {
         dirty = false;
     }
     static void draw(Canvas canvas, View host, float top, float bottom) {
-        if (!enabled() || host.getWidth() <= 0 || host.getHeight() <= 0 || bottom <= top) return;
+        if (!visible() || host.getWidth() <= 0 || host.getHeight() <= 0 || bottom <= top) return;
+        long now = SystemClock.uptimeMillis();
+        float opacity = visibility(now);
+        if (!enabled() && opacity <= .001f) {
+            fadeOutStart = 0L;
+            reset();
+            return;
+        }
         ensureField(host);
         if (owner == null || owner.get() != host) owner = new WeakReference<>(host);
-        long now = SystemClock.uptimeMillis();
-        advance(now);
+        if (enabled()) advance(now);
         if (dirty) rebuild();
         float flash = OriGramStormEngine.flash();
         if (flash > .001f && (lastLighting == 0L || now-lastLighting >= 32L)) {
@@ -278,6 +301,7 @@ public final class OriGramFrostEngine {
         OriGramSnowEngine.weatherLocation(host, location);
         int save = canvas.save();
         canvas.clipRect(0, top, host.getWidth(), bottom);
+        if (opacity < .999f) canvas.saveLayerAlpha(0f, top, host.getWidth(), bottom, Math.round(255f * opacity));
         canvas.translate(originX - location[0], originY - location[1]);
         canvas.scale(width / (float)columns, height / (float)rows);
         target.set(0, 0, columns, rows);

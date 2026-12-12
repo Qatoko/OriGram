@@ -34,6 +34,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private static final int DROP_COUNT = BASE_DROP_COUNT * 2;
     private static int rainIntensity = 100;
     private int activeDropCount;
+    private long drainStarted;
+    private float drainFrom;
+    private static final long DRAIN_MS = 1200L, RAIN_FADE_MS = 450L;
     // Small fixed pool shared by all weather hosts; no per-frame objects.
     static final int GLASS_COUNT = 24;
     private final float[] glassX = new float[GLASS_COUNT], glassY = new float[GLASS_COUNT];
@@ -282,7 +285,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     // A configured gesture can restart rain even when the screen is completely dry.
     public static boolean enabled() {
         load();
-        return options[0] || INSTANCE.totalVolume() > .001f || shakeAction == 2 || flipAction == 2;
+        return options[0] || INSTANCE.drainStarted != 0L || INSTANCE.totalVolume() > .001f || shakeAction == 2 || flipAction == 2;
     }
     public static boolean getTiltEnabled() { load(); return tiltEnabled; }
     public static void setTiltEnabled(boolean enabled) {
@@ -457,7 +460,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         }
         // Snow adds only a tiny amount and obeys the user's accumulation
         // switch and fill limit, even if rain itself is disabled.
-        if (options[4]) e.addLiquid(.000035f);
+        if (options[4] && e.drainStarted == 0L) e.addLiquid(.000035f);
     }
     public static int getWaterPercent() { return Math.round(INSTANCE.totalVolume() * 100f); }
     static boolean hasLiquidWater() { return INSTANCE.level > .001f; }
@@ -494,6 +497,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
     }
     public static void setWaterPercent(int percent) {
         load();
+        INSTANCE.drainStarted = 0L;
         INSTANCE.level = Math.max(0, Math.min(100, percent)) / 100f;
         INSTANCE.reportedPercent = getWaterPercent();
         OriGramSnowEngine.invalidateWeatherHosts();
@@ -511,6 +515,13 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static void setOption(int i, boolean value) {
         load();
         if (i == 6) return;
+        if (i == 0 && options[0] != value) {
+            if (value) INSTANCE.drainStarted = 0L;
+            else {
+                INSTANCE.drainFrom = INSTANCE.level;
+                INSTANCE.drainStarted = SystemClock.uptimeMillis();
+            }
+        }
         options[i] = value;
         prefs().edit().putBoolean(KEYS[i], value).apply();
         if (i == 6 && !value) INSTANCE.clearGlass();
@@ -519,7 +530,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             if (value) OriGramFloodRefraction.resetFailure();
             else OriGramFloodRefraction.clear();
         }
-        // Switching rain or accumulation off leaves the water volume untouched.
+        // Disabling accumulation preserves water; disabling rain drains it smoothly.
         if (!enabled() && !(OriGramSnowEngine.shakeCapsEnabled() || OriGramSnowEngine.needsTiltSensor()) && !OriGramLeafEngine.enabled() && !OriGramFogEngine.enabled() && !OriGramFrostEngine.enabled()) INSTANCE.stop();
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
@@ -981,8 +992,15 @@ public final class OriGramFloodEngine implements SensorEventListener {
         nx = (float) Math.cos(angle); ny = (float) Math.sin(angle);
         }
         agitation = Math.max(0f, agitation - dt * .52f);
-        boolean draining = flipAction == 1 && physicalY < -.72f && sensorReady && now - lastSensorTime < 500;
-        if (draining) {
+        boolean exiting = drainStarted != 0L;
+        float exitProgress = exiting ? Math.min(1f, (now - drainStarted) / (float) DRAIN_MS) : 0f;
+        float rainOpacity = exiting ? Math.max(0f, 1f - (now - drainStarted) / (float) RAIN_FADE_MS) : 1f;
+        boolean draining = exiting || flipAction == 1 && physicalY < -.72f && sensorReady && now - lastSensorTime < 500;
+        if (exiting) {
+            float smooth = exitProgress * exitProgress * (3f - 2f * exitProgress);
+            level = Math.min(level, drainFrom * (1f - smooth));
+            if (exitProgress >= 1f) { level = 0f; drainStarted = 0L; }
+        } else if (draining) {
             level = Math.max(0f, level - dt * .65f);
         } else if (options[4] && rainVisible()) {
             addLiquid(dt * .024f * (rainIntensity / 100f));
@@ -993,7 +1011,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         // Follow the damped liquid spring and actual agitation, not raw accelerometer readings.
         float motion = Math.max(0f, Math.abs(angleVelocity) / 3.8f - .035f) + agitation * .55f;
         if (draining && level > 0f) motion = Math.max(motion, .65f);
-        OriGramWeatherAudio.rain(rainVisible() ? rainIntensity / 100f : 0f);
+        OriGramWeatherAudio.rain(rainVisible() || exiting && activeDropCount > 0 ? rainIntensity / 100f * rainOpacity : 0f);
         OriGramWeatherAudio.waterMotion((float)Math.pow(Math.min(1f,motion),.78f) * Math.min(1f,level*4f));
         int percent = getWaterPercent();
         if (reportedPercent != percent) {
@@ -1060,7 +1078,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         paint.setColor(0x889edaff);
         final float wind = nx * AndroidUtilities.dp(130);
         final boolean rain = rainVisible();
-        final int targetDropCount = rain ? Math.max(1, Math.round(BASE_DROP_COUNT * rainIntensity / 100f)) : 0;
+        final int targetDropCount = rain ? Math.max(1, Math.round(BASE_DROP_COUNT * rainIntensity / 100f))
+                : exiting && rainOpacity > 0f ? activeDropCount : 0;
         if (rain && !rainWasVisible) activeDropCount = 0;
         for (int i = activeDropCount; i < targetDropCount; i++) resetDrop(i, w, h, false);
         activeDropCount = targetDropCount;
@@ -1081,7 +1100,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
             } else {
                 float lit = OriGramStormEngine.lightAt(x,y);
                 paint.setColor(OriGramStormEngine.litColor(0x889edaff, lit));
-                paint.setAlpha(Math.min(255, Math.round(136f + 110f*lit)));
+                paint.setAlpha(Math.min(255, Math.round((136f + 110f*lit) * rainOpacity)));
                 canvas.drawLine(x, y, x - wind * dropLength[i] / dropSpeed[i], y - dropLength[i], paint);
             }
         }
