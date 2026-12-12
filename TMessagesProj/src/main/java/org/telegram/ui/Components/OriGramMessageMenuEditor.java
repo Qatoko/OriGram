@@ -222,7 +222,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private ValueAnimator tabAnimator, headerAnimator, gestureSelectionAnimator;
     private float tabProgress, headerProgress;
     private int renderedGestureSlot = -1;
-    private boolean sectionTarget, sectionChanging;
+    private boolean sectionTarget, sectionChanging, modeChanging;
+    private int modeGeneration;
     private int sectionGeneration;
     private LinearLayout tabSurface;
     private final TextView heading;
@@ -543,6 +544,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     @Override protected void onStop() {
         resetMenuOverlay.dispose();
+        modeGeneration++;
+        modeChanging = false;
         sectionGeneration++;
         sectionChanging = false;
         sectionTarget = posts;
@@ -633,7 +636,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void selectSection(boolean postTab) {
-        if (sectionTarget == postTab) return;
+        if (modeChanging || sectionTarget == postTab) return;
         sectionTarget = postTab;
         int generation = ++sectionGeneration;
         updateTabs();
@@ -675,7 +678,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void showResetOptions() {
-        if (sectionChanging) return;
+        if (sectionChanging || modeChanging) return;
         resetMenuOverlay.show(editorHost, reset, provider,
                 new String[]{"effects_reset_tab", "effects_reset_all"}, action -> resetMenu(action == 1));
     }
@@ -705,20 +708,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void toggleGestures() {
-        if (sectionChanging) return;
-        gestureMode = !gestureMode;
-        selectedGesture = -1;
-        drag.attachToRecyclerView(gestureMode ? null : preview);
-        updateHeader();
-        adapter.notifyDataSetChanged();
-        renderedGestureSlot = -1;
-        rebuildAdditions();
-        additionsScroll.scrollTo(0, 0);
-        OriGramPreviewEditor.enter(additions);
+        if (sectionChanging || modeChanging) return;
+        modeChanging = true;
+        int generation = ++modeGeneration;
+        OriGramPreviewEditor.leave(additions, 20, () -> {
+            if (generation != modeGeneration || !root.isAttachedToWindow()) return;
+            gestureMode = !gestureMode;
+            selectedGesture = -1;
+            drag.attachToRecyclerView(gestureMode ? null : preview);
+            updateHeader();
+            adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+            renderedGestureSlot = -1;
+            rebuildAdditions();
+            additionsScroll.scrollTo(0, 0);
+            OriGramPreviewEditor.enter(additions);
+            modeChanging = false;
+        });
     }
 
     @Override public void onBackPressed() {
         if (resetMenuOverlay.isOpen()) { resetMenuOverlay.close(true); return; }
+        if (modeChanging) return;
         if (gestureMode && selectedGesture >= 0) {
             selectedGesture = -1;
             updateHeader();
@@ -829,7 +839,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             super.onDraw(canvas);
             int count = Integer.bitCount(mask);
             if (count == 0) return;
-            float size = Math.min(dp(16), getWidth() / 3f);
+            float size = Math.min(dp(count == 1 ? 20 : 16), (float) getWidth() / count);
             float gap = Math.min(dp(2), (getWidth() - size * count) / Math.max(1, count - 1));
             float x = (getWidth() - count * size - (count - 1) * gap) / 2f;
             for (int i = 0; i < 3; i++) {
@@ -856,31 +866,46 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void assignGesture(String key) {
-        if (sectionChanging || !gestureMode || selectedGesture < 0) return;
+        if (sectionChanging || modeChanging || !gestureMode || selectedGesture < 0) return;
         if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssign(entry(key, posts))) return;
         prefs(posts).edit().putString(gesturePreference(selectedGesture), key).apply();
         selectedGesture = -1;
         updateHeader();
-        adapter.notifyDataSetChanged();
+        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
         rebuildAdditions();
         additionsScroll.scrollTo(0, 0);
     }
 
-    private void gestureRow(String label, String value, boolean selected, Runnable click) {
+    private void addGestureAction(String key, String label, int icon, boolean selected, Runnable click) {
         LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(LinearLayout.VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(6), dp(12), dp(6));
-        row.setMinimumHeight(dp(48));
-        TextView name = text(label, 15, color(selected ? Theme.key_featuredStickers_addButton : Theme.key_dialogTextBlack));
-        row.addView(name);
-        if (value != null) {
-            TextView detail = text(value, 12, color(Theme.key_dialogTextGray2));
-            row.addView(detail);
-        }
-        row.setBackground(Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
+        row.setPadding(dp(6), 0, dp(6), 0);
+        int others = gestureMarkers(key, false), own = gestureMarkers(key, true);
+        InlineGesture left = new InlineGesture(getContext(), GESTURE_LEFT);
+        row.addView(left, new LinearLayout.LayoutParams(0, dp(48)));
+        ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, provider);
+        item.setTextAndIcon(label, icon);
+        int tint = selected ? Theme.key_featuredStickers_addButton :
+                ("delete".equals(key) || "report".equals(key) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem);
+        item.setColorKeys(tint, selected || tint == Theme.key_text_RedRegular ? tint : Theme.key_actionBarDefaultSubmenuItemIcon);
+        item.setPadding(dp(8), 0, dp(2), 0);
+        item.textView.setPadding(dp(34), 0, 0, 0);
+        item.textView.setTextSize(15);
+        row.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+        InlineGesture twice = new InlineGesture(getContext(), GESTURE_DOUBLE_TAP);
+        row.addView(twice, new LinearLayout.LayoutParams(0, dp(48)));
+        InlineGesture right = new InlineGesture(getContext(), GESTURE_RIGHT);
+        row.addView(right, new LinearLayout.LayoutParams(0, dp(48)));
+        left.bind(others, own, false); twice.bind(others, own, false); right.bind(others, own, false);
+        row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
+                color(Theme.key_actionBarDefaultSubmenuBackground), color(Theme.key_listSelector), 0xff000000));
         row.setOnClickListener(v -> click.run());
-        additions.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        item.setOnClickListener(v -> click.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+        lp.bottomMargin = dp(4);
+        additions.addView(row, lp);
     }
 
     private void rebuildGestures() {
@@ -906,9 +931,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 final int slot = gestureSlot(own, gesture);
                 boolean selected = selectedGesture == slot;
                 int tint = color(selected ? Theme.key_featuredStickers_addButton : Theme.key_dialogTextBlack);
-                LinearLayout button = new LinearLayout(getContext());
-                button.setOrientation(LinearLayout.HORIZONTAL);
-                button.setGravity(Gravity.CENTER_VERTICAL);
+                FrameLayout button = new FrameLayout(getContext());
                 button.setPadding(dp(8), 0, dp(8), 0);
                 button.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundGray)));
                 button.setSelected(selected);
@@ -916,20 +939,24 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 icon.bind(1 << gesture, own);
                 icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 icon.setTint(tint);
-                button.addView(icon, new LinearLayout.LayoutParams(dp(24), -1));
+                button.addView(icon, new FrameLayout.LayoutParams(dp(24), -1, Gravity.LEFT | Gravity.CENTER_VERTICAL));
                 LinearLayout labels = new LinearLayout(getContext());
                 labels.setOrientation(LinearLayout.VERTICAL);
-                labels.setGravity(Gravity.CENTER_VERTICAL);
+                labels.setGravity(Gravity.CENTER);
                 TextView name = text(gestureLabel(gesture), 13, tint);
                 name.setSingleLine(true);
                 name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                labels.addView(name);
+                name.setGravity(Gravity.CENTER);
+                labels.addView(name, new LinearLayout.LayoutParams(-1, -2));
                 TextView value = text(actionLabel(slot, slotAction(slot)), 11,
                         selected ? tint : color(Theme.key_dialogTextGray2));
                 value.setSingleLine(true);
                 value.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                labels.addView(value);
-                button.addView(labels, new LinearLayout.LayoutParams(0, -1, 1));
+                value.setGravity(Gravity.CENTER);
+                labels.addView(value, new LinearLayout.LayoutParams(-1, -2));
+                FrameLayout.LayoutParams labelParams = new FrameLayout.LayoutParams(-1, -1);
+                labelParams.leftMargin = labelParams.rightMargin = dp(22);
+                button.addView(labels, labelParams);
                 names[slot] = name;
                 values[slot] = value;
                 glyphs[slot] = icon;
@@ -938,10 +965,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 buttonParams.bottomMargin = dp(4);
                 column.addView(button, buttonParams);
                 button.setOnClickListener(v -> {
-                    if (sectionChanging) return;
+                    if (sectionChanging || modeChanging) return;
                     selectedGesture = selectedGesture == slot ? -1 : slot;
                     updateHeader();
-                    adapter.notifyDataSetChanged();
+                    adapter.notifyItemRangeChanged(0, adapter.getItemCount());
                     rebuildAdditions();
                 });
             }
@@ -963,14 +990,21 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         if (selectedGesture >= 0) {
             int slot = selectedGesture;
-            gestureRow(tr("По умолчанию", "Default"), actionLabel(slot, GESTURE_NATIVE), GESTURE_NATIVE.equals(slotAction(slot)), () -> assignGesture(GESTURE_NATIVE));
-            gestureRow(tr("Отключить", "Disable"), null, GESTURE_NONE.equals(slotAction(slot)), () -> assignGesture(GESTURE_NONE));
+            String current = slotAction(slot);
+            if (slot / 2 == GESTURE_RIGHT) {
+                addGestureAction(GESTURE_NATIVE, actionLabel(slot, GESTURE_NATIVE), R.drawable.ic_ab_back,
+                        GESTURE_NATIVE.equals(current), () -> assignGesture(GESTURE_NATIVE));
+            }
+            addGestureAction(GESTURE_NONE, tr("Отключить", "Disable"), R.drawable.msg_delete,
+                    GESTURE_NONE.equals(current), () -> assignGesture(GESTURE_NONE));
             if (!reactionsVisible(posts)) {
-                gestureRow(tr("Реакция", "Reaction"), tr("Скрытый пункт", "Hidden action"), GESTURE_REACTION.equals(slotAction(slot)), () -> assignGesture(GESTURE_REACTION));
+                addGestureAction(GESTURE_REACTION, tr("Реакция", "Reaction"), R.drawable.smiles_tab_smiles,
+                        GESTURE_REACTION.equals(current), () -> assignGesture(GESTURE_REACTION));
             }
             for (Entry entry : entries(posts)) {
                 if (active.contains(entry) || !canAssign(entry)) continue;
-                gestureRow(LocaleController.getString(entry.label), tr("Скрытый пункт", "Hidden action"), entry.key.equals(slotAction(slot)), () -> assignGesture(entry.key));
+                addGestureAction(entry.key, LocaleController.getString(entry.label), entry.icon,
+                        entry.key.equals(current), () -> assignGesture(entry.key));
             }
         }
     }
@@ -1141,13 +1175,51 @@ public final class OriGramMessageMenuEditor extends Dialog {
         final TextView grip, remove;
         final InlineGesture leftGesture, doubleGesture, rightGesture;
         String boundAction;
+        ValueAnimator controlsAnimator;
+        float controlsProgress = 1f;
         Holder(LinearLayout row, ActionBarMenuSubItem item, TextView grip, TextView remove, InlineGesture leftGesture, InlineGesture doubleGesture, InlineGesture rightGesture) {
             super(row); this.item = item; this.grip = grip; this.remove = remove;
             this.leftGesture = leftGesture; this.doubleGesture = doubleGesture; this.rightGesture = rightGesture;
         }
     }
 
+    private void animateRowControls(Holder holder, boolean animate, boolean removable) {
+        float target = gestureMode ? 0f : 1f;
+        if (holder.controlsAnimator != null) holder.controlsAnimator.cancel();
+        float from = holder.controlsProgress;
+        if (!animate || from == target) {
+            applyRowControls(holder, target, removable);
+            return;
+        }
+        holder.controlsAnimator = OriGramPreviewEditor.selectionAnimator(holder.controlsAnimator, value -> {
+            float t = (Float) value.getAnimatedValue();
+            applyRowControls(holder, from + (target - from) * t, removable);
+        });
+        holder.controlsAnimator.start();
+    }
+
+    private void applyRowControls(Holder holder, float p, boolean removable) {
+        holder.controlsProgress = p;
+        View[] views = {holder.grip, holder.remove};
+        int[] widths = {26, 28};
+        for (int i = 0; i < views.length; i++) {
+            View v = views[i];
+            v.setVisibility(p > 0 ? View.VISIBLE : View.GONE);
+            int width = Math.round(dp(widths[i]) * p);
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp.width != width) { lp.width = width; v.setLayoutParams(lp); }
+            v.setAlpha(p * (i == 1 && !removable ? .35f : 1f));
+            v.setScaleX(.75f + .25f * p);
+            v.setScaleY(.75f + .25f * p);
+        }
+    }
+
     private final class PreviewAdapter extends RecyclerView.Adapter<Holder> {
+        @Override public void onViewRecycled(Holder holder) {
+            if (holder.controlsAnimator != null) holder.controlsAnimator.cancel();
+            holder.boundAction = null;
+            super.onViewRecycled(holder);
+        }
         @Override public int getItemCount() { return active.size() + (reactionInPreview() ? 1 : 0); }
         @Override public long getItemId(int position) { return isReactionPosition(position) ? -2L : active.get(activeIndex(position)).key.hashCode(); }
         @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
@@ -1194,7 +1266,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             });
             remove.setOnClickListener(v -> {
                 int pos = holder.getAdapterPosition();
-                if (sectionChanging || gestureMode || pos == RecyclerView.NO_POSITION) return;
+                if (sectionChanging || modeChanging || gestureMode || pos == RecyclerView.NO_POSITION) return;
                 if (isReactionPosition(pos)) {
                     prefs(posts).edit().putBoolean(REACTION_HIDDEN, true).apply();
                 } else {
@@ -1234,9 +1306,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             holder.grip.setText(reaction ? (reactionsBelow(posts) ? "↑" : "↓") : "⋮⋮");
             holder.grip.setContentDescription(reaction ? (reactionsBelow(posts) ? tr("Переместить вверх", "Move to top") : tr("Переместить вниз", "Move to bottom")) : tr("Переместить", "Reorder"));
-            holder.grip.setVisibility(gestureMode ? View.GONE : View.VISIBLE);
-            holder.remove.setVisibility(gestureMode ? View.GONE : View.VISIBLE);
-            holder.remove.setAlpha(reaction || active.size() > 1 ? 1f : .35f);
+            boolean sameAction = (reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction) && holder.itemView.isAttachedToWindow();
+            animateRowControls(holder, sameAction, reaction || active.size() > 1);
             holder.remove.setEnabled(!gestureMode && (reaction || active.size() > 1));
             holder.item.setAlpha(gestureMode && selectedGesture >= 0 && !reaction && !canAssign(e) ? .35f : 1f);
             String action = reaction ? GESTURE_REACTION : e.key;
