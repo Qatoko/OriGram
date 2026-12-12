@@ -302,8 +302,135 @@ public class ActionBarMenuItem extends FrameLayout {
         super.draw(canvas);
     }
 
+    private boolean oriGramGestureTracking, oriGramHorizontalGesture, oriGramSecondTap;
+    private float oriGramDownX, oriGramDownY, oriGramTapX, oriGramTapY;
+    private Runnable oriGramPendingTap;
+
+    private String oriGramOverflowAction(int gesture) {
+        return org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowGestureAction(gesture);
+    }
+
+    private boolean oriGramCustomGesture(int gesture) {
+        return !"native".equals(oriGramOverflowAction(gesture));
+    }
+
+    private void cancelOriGramPendingTap() {
+        if (oriGramPendingTap != null) {
+            removeCallbacks(oriGramPendingTap);
+            oriGramPendingTap = null;
+        }
+    }
+
+    private void cancelNativeTouch(MotionEvent event) {
+        MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        onNativeTouchEvent(cancel);
+        cancel.recycle();
+    }
+
+    private void performOriGramOverflowGesture(int gesture) {
+        String action = oriGramOverflowAction(gesture);
+        if ("none".equals(action)) return;
+        if ("native".equals(action)) {
+            if (gesture == 0) performClick();
+            return;
+        }
+        layoutLazyItems();
+        for (Item item : oriGramHeaderItems) {
+            // Respect the current chat's native availability, independently of the
+            // editor's hidden list. Reuse its real click callback and confirmations.
+            if (item.viewType == VIEW_TYPE_SUBITEM && item.visibility == VISIBLE
+                    && action.equals(oriGramHeaderKey(item)) && item.view != null && item.view.isEnabled()) {
+                item.view.performClick();
+                return;
+            }
+        }
+        // An unavailable shortcut must not prevent ordinary access to the menu.
+        if (gesture == 0) performClick();
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        final int type = event.getActionMasked();
+        if (type == MotionEvent.ACTION_DOWN) {
+            oriGramGestureTracking = isOriGramChatOverflow() && !isSubMenuShowing()
+                    && (oriGramCustomGesture(0) || oriGramCustomGesture(1) || oriGramCustomGesture(2));
+            oriGramHorizontalGesture = false;
+            oriGramSecondTap = false;
+            if (oriGramGestureTracking) {
+                oriGramDownX = event.getRawX();
+                oriGramDownY = event.getRawY();
+                if (oriGramPendingTap != null) {
+                    int slop = ViewConfiguration.get(getContext()).getScaledDoubleTapSlop();
+                    oriGramSecondTap = oriGramCustomGesture(0)
+                            && Math.hypot(oriGramDownX - oriGramTapX, oriGramDownY - oriGramTapY) <= slop;
+                    Runnable pending = oriGramPendingTap;
+                    cancelOriGramPendingTap();
+                    if (!oriGramSecondTap) {
+                        pending.run();
+                        oriGramGestureTracking = false;
+                    }
+                }
+                if (oriGramGestureTracking && (oriGramCustomGesture(1) || oriGramCustomGesture(2)) && getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+            } else {
+                cancelOriGramPendingTap();
+            }
+            return onNativeTouchEvent(event);
+        }
+        if (!oriGramGestureTracking) return onNativeTouchEvent(event);
+        if (type == MotionEvent.ACTION_CANCEL || type == MotionEvent.ACTION_POINTER_DOWN) {
+            oriGramGestureTracking = false;
+            cancelOriGramPendingTap();
+            cancelNativeTouch(event);
+            return true;
+        }
+        if (isSubMenuShowing()) {
+            cancelOriGramPendingTap();
+            if (type == MotionEvent.ACTION_UP) oriGramGestureTracking = false;
+            return onNativeTouchEvent(event);
+        }
+        float dx = event.getRawX() - oriGramDownX, dy = event.getRawY() - oriGramDownY;
+        int direction = dx < 0 ? 1 : 2;
+        int touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        if (type == MotionEvent.ACTION_MOVE && !oriGramHorizontalGesture
+                && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.2f
+                && oriGramCustomGesture(direction)) {
+            oriGramHorizontalGesture = true;
+            cancelNativeTouch(event);
+        }
+        if (type == MotionEvent.ACTION_MOVE && oriGramHorizontalGesture) return true;
+        if (type == MotionEvent.ACTION_UP) {
+            oriGramGestureTracking = false;
+            if (oriGramHorizontalGesture || (Math.abs(dx) >= dp(24)
+                    && Math.abs(dx) > Math.abs(dy) * 1.2f && oriGramCustomGesture(direction))) {
+                cancelNativeTouch(event);
+                if (Math.abs(dx) >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.2f
+                        && oriGramCustomGesture(direction)) performOriGramOverflowGesture(direction);
+                return true;
+            }
+            if (oriGramCustomGesture(0) && Math.abs(dx) <= touchSlop && Math.abs(dy) <= touchSlop
+                    && isInside(event, touchSlop) && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
+                cancelNativeTouch(event);
+                if (oriGramSecondTap) {
+                    performOriGramOverflowGesture(0);
+                } else {
+                    oriGramTapX = event.getRawX();
+                    oriGramTapY = event.getRawY();
+                    oriGramPendingTap = () -> {
+                        oriGramPendingTap = null;
+                        if (isAttachedToWindow() && isShown() && !isSubMenuShowing()) performClick();
+                    };
+                    postDelayed(oriGramPendingTap, ViewConfiguration.getDoubleTapTimeout());
+                }
+                return true;
+            }
+        }
+        return onNativeTouchEvent(event);
+    }
+
+    private boolean onNativeTouchEvent(MotionEvent event) {
         // a sub menu in the overlay of the screen opens on a long press and takes the rest of that gesture:
         // the item under the finger is chosen on release
         final SimpleActionBarMenuOverlay overlay = getShownSubMenuOverlay();
