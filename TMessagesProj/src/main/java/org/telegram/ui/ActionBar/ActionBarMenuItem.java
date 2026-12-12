@@ -901,6 +901,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuDelegate != null) {
             subMenuDelegate.onShowSubMenu();
         }
+        applyOriGramChatOverflow();
         overlay.open(host, this, getPopupLayout());
         return true;
     }
@@ -928,6 +929,7 @@ public class ActionBarMenuItem extends FrameLayout {
     }
 
     void onOverlayMenuClosed() {
+        restoreOriGramChatOverflow();
         onDismiss();
         if (subMenuDelegate != null) {
             subMenuDelegate.onHideSubMenu();
@@ -958,6 +960,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuDelegate != null) {
             subMenuDelegate.onShowSubMenu();
         }
+        if (topView == null) applyOriGramChatOverflow();
         if (popupLayout.getParent() != null) {
             ((ViewGroup) popupLayout.getParent()).removeView(popupLayout);
         }
@@ -1035,6 +1038,7 @@ public class ActionBarMenuItem extends FrameLayout {
             return false;
         });
         popupWindow.setOnDismissListener(() -> {
+            restoreOriGramChatOverflow();
             onDismiss();
             if (subMenuDelegate != null) {
                 subMenuDelegate.onHideSubMenu();
@@ -2216,6 +2220,7 @@ public class ActionBarMenuItem extends FrameLayout {
         Item lazyItem = findLazyItem(id);
         if (lazyItem != null) {
             lazyItem.setVisibility(VISIBLE);
+            if (lazyItem.oriGramHidden) return;
         }
         if (popupLayout == null) {
             return;
@@ -2646,6 +2651,7 @@ public class ActionBarMenuItem extends FrameLayout {
         private View view;
         private View.OnClickListener overrideClickListener;
         private int visibility = VISIBLE, rightIconVisibility = VISIBLE;
+        private boolean oriGramHidden;
 
         private Integer textColor, iconColor;
 
@@ -2780,8 +2786,14 @@ public class ActionBarMenuItem extends FrameLayout {
         public void setVisibility(int visibility) {
             this.visibility = visibility;
             if (view != null) {
-                view.setVisibility(visibility);
+                view.setVisibility(oriGramHidden ? GONE : visibility);
             }
+        }
+
+        private void setOriGramHidden(boolean hidden) {
+            if (oriGramHidden == hidden) return;
+            oriGramHidden = hidden;
+            if (view != null) view.setVisibility(hidden ? GONE : visibility);
         }
 
         public void setOnClickListener(View.OnClickListener onClickListener) {
@@ -2886,12 +2898,97 @@ public class ActionBarMenuItem extends FrameLayout {
         return lazyMap.get(id);
     }
 
+    // Only the ordinary ChatActivity header's ⋯ (chat_menu_options = -2).
+    // No action-mode, attachment, or business-link menus are customized.
+    private boolean isOriGramChatOverflow() {
+        if (parentMenu == null || parentMenu.isActionMode || parentMenu.parentActionBar == null
+                || !Integer.valueOf(-2).equals(getTag())
+                || !(parentMenu.parentActionBar.parentFragment instanceof org.telegram.ui.ChatActivity)) return false;
+        int mode = ((org.telegram.ui.ChatActivity) parentMenu.parentActionBar.parentFragment).getChatMode();
+        return mode == org.telegram.ui.ChatActivity.MODE_DEFAULT || mode == org.telegram.ui.ChatActivity.MODE_SUGGESTIONS;
+    }
+
+    private final ArrayList<Item> oriGramHeaderItems = new ArrayList<>();
+    private ArrayList<View> oriGramNativeOrder;
+
+    private String oriGramHeaderKey(Item item) {
+        if (item.viewType == VIEW_TYPE_SWIPEBACKITEM) return "mute";
+        if (item.viewType != VIEW_TYPE_SUBITEM) return null;
+        return org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowKey(item.id);
+    }
+
+    private void applyOriGramChatOverflow() {
+        if (!isOriGramChatOverflow() || popupLayout == null || oriGramHeaderItems.isEmpty()) return;
+        restoreOriGramChatOverflow();
+        ArrayList<String> order = org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowOrder();
+        if (order == null) return;
+        LinearLayout layout = popupLayout.linearLayout;
+        HashMap<View, Item> known = new HashMap<>();
+        boolean hasVisibleAction = false;
+        for (Item item : oriGramHeaderItems) {
+            if (item.view == null || item.view.getParent() != layout) continue;
+            String key = oriGramHeaderKey(item);
+            if (key != null) known.put(item.view, item);
+            if (item.view.getVisibility() == VISIBLE && (item.viewType == VIEW_TYPE_SUBITEM || item.viewType == VIEW_TYPE_SWIPEBACKITEM)
+                    && (key == null || order.contains(key))) hasVisibleAction = true;
+        }
+        // A chat may expose only actions hidden globally. Keep its native menu usable.
+        if (!hasVisibleAction || known.isEmpty()) return;
+
+        oriGramNativeOrder = new ArrayList<>();
+        ArrayList<View> sorted = new ArrayList<>();
+        for (int i = 0; i < layout.getChildCount(); i++) {
+            View view = layout.getChildAt(i);
+            oriGramNativeOrder.add(view);
+            if (known.containsKey(view)) sorted.add(view);
+        }
+        sorted.sort((first, second) -> {
+            int x = order.indexOf(oriGramHeaderKey(known.get(first)));
+            int y = order.indexOf(oriGramHeaderKey(known.get(second)));
+            return Integer.compare(x < 0 ? Integer.MAX_VALUE : x, y < 0 ? Integer.MAX_VALUE : y);
+        });
+        int slot = 0;
+        for (View view : oriGramNativeOrder) {
+            View next = known.containsKey(view) ? sorted.get(slot++) : view;
+            layout.bringChildToFront(next);
+        }
+        String previous = null;
+        for (Item item : oriGramHeaderItems) {
+            String key = oriGramHeaderKey(item);
+            if (key != null && known.containsKey(item.view)) {
+                item.setOriGramHidden(!order.contains(key));
+            } else if (item.viewType == VIEW_TYPE_COLORED_GAP && ("mute".equals(previous) || "topics".equals(previous))) {
+                // These two separators belong to the initial native grouping, not to an action.
+                // Keep the paid-message informational separator and other unknown rows intact.
+                item.setOriGramHidden(true);
+            }
+            previous = key;
+        }
+        popupLayout.updateRadialSelectors();
+        measurePopup = true;
+    }
+
+    private void restoreOriGramChatOverflow() {
+        if (oriGramNativeOrder == null) return;
+        if (popupLayout != null) {
+            LinearLayout layout = popupLayout.linearLayout;
+            for (View view : oriGramNativeOrder) if (view.getParent() == layout) layout.bringChildToFront(view);
+            for (Item item : oriGramHeaderItems) item.setOriGramHidden(false);
+            popupLayout.updateRadialSelectors();
+        }
+        oriGramNativeOrder = null;
+        measurePopup = true;
+    }
+
     void layoutLazyItems() {
         if (lazyList == null) {
             return;
         }
+        boolean chatOverflow = isOriGramChatOverflow();
         for (int i = 0; i < lazyList.size(); ++i) {
-            lazyList.get(i).add(this);
+            Item item = lazyList.get(i);
+            item.add(this);
+            if (chatOverflow) oriGramHeaderItems.add(item);
         }
         lazyList.clear();
     }
