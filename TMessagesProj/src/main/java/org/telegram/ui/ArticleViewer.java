@@ -492,6 +492,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         public int y;
         public int row;
         public CharSequence prefix;
+        public int copyTableRow = -1;
         private CharSequence accessibilityText;
         private int boundLeft = -1, boundRight = -1, lastLineBoundRight = -1;
 
@@ -702,6 +703,11 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public CharSequence getPrefix() {
             return prefix;
+        }
+
+        @Override
+        public int getCopyTableRow() {
+            return copyTableRow;
         }
     }
 
@@ -1660,7 +1666,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             deleteView.setText(LocaleController.getString(R.string.Copy).toUpperCase());
             deleteView.setOnClickListener(v -> {
                 if (pressedLinkOwnerLayout != null) {
-                    AndroidUtilities.addToClipboard(pressedLinkOwnerLayout.getText());
+                    AndroidUtilities.addToClipboard(TextSelectionHelper.prepareArticleCopy(pressedLinkOwnerLayout.getText()));
                     if (AndroidUtilities.shouldShowClipboardToast()) {
                         Toast.makeText(parentActivity, LocaleController.getString(R.string.TextCopied), Toast.LENGTH_SHORT).show();
                     }
@@ -3073,12 +3079,20 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 }
             }
             if (textLatex.bitmap == null) {
-                return textLatex.source == null ? "" : textLatex.source;
+                SpannableStringBuilder source = new SpannableStringBuilder(textLatex.source == null ? "" : textLatex.source);
+                if (source.length() > 0) {
+                    source.setSpan(new CustomHtml.ArticleStyle(TextStyleSpan.FLAG_STYLE_MONO, false),
+                            0, source.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                return source;
             }
             final SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder("￼");
             spannableStringBuilder.setSpan(new TextPaintImageReceiverSpan(parentView, textLatex.bitmap, textLatex.w, textLatex.h, parent.getThemedColor(Theme.key_windowBackgroundWhiteBlackText), textLatex.depth), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (textLatex.source != null && !textLatex.source.isEmpty()) {
-                spannableStringBuilder.setSpan(new TextSelectionHelper.ReplaceCopyTextSpannable(textLatex.source), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                SpannableStringBuilder source = new SpannableStringBuilder(textLatex.source);
+                source.setSpan(new CustomHtml.ArticleStyle(TextStyleSpan.FLAG_STYLE_MONO, false),
+                        0, source.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spannableStringBuilder.setSpan(new TextSelectionHelper.ReplaceCopyTextSpannable(source), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             return spannableStringBuilder;
         }
@@ -9976,6 +9990,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             for (int i = 0, N = tableLayout.getChildCount(); i < N; i++) {
                 TableLayout.Child c = tableLayout.getChildAt(i);
                 if (c.textLayout != null) {
+                    if (c.textLayout instanceof DrawingText) {
+                        ((DrawingText) c.textLayout).copyTableRow = c.getRow();
+                    }
                     blocks.add(c.textLayout);
                 }
             }
@@ -14498,6 +14515,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             imageView = new ImageView(context);
             imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             layout.addView(imageView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            imageView.setOnLongClickListener(v -> {
+                if (currentBlock == null || TextUtils.isEmpty(currentBlock.source)) return false;
+                SpannableStringBuilder source = new SpannableStringBuilder(currentBlock.source);
+                source.setSpan(new CustomHtml.ArticleStyle(TextStyleSpan.FLAG_STYLE_MONO, false),
+                        0, source.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (!AndroidUtilities.addToClipboard(source)) return false;
+                if (AndroidUtilities.shouldShowClipboardToast()) {
+                    Toast.makeText(getContext(), LocaleController.getString(R.string.TextCopied), Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            });
             updateColors();
         }
 

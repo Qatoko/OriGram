@@ -2920,6 +2920,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         SparseArray<CharSequence> textByPosition = new SparseArray<>();
         SparseArray<CharSequence> prefixTextByPosition = new SparseArray<>();
         SparseIntArray childCountByPosition = new SparseIntArray();
+        SparseIntArray tableRowByPosition = new SparseIntArray();
 
         private static CharSequence detachedText(CharSequence text) {
             if (text == null) {
@@ -2949,6 +2950,9 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         private void cacheLayoutBlock(int position, int childPosition, TextLayoutBlock block) {
             final int key = position + (childPosition << 16);
             textByPosition.put(key, detachedText(block.getText()));
+            int row = block.getCopyTableRow();
+            if (row >= 0) tableRowByPosition.put(key, row);
+            else tableRowByPosition.delete(key);
             final CharSequence prefix = block.getPrefix();
             if (prefix == null) {
                 prefixTextByPosition.remove(key);
@@ -3782,6 +3786,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             endViewChildPosition = -1;
             textByPosition.clear();
             prefixTextByPosition.clear();
+            tableRowByPosition.clear();
             childCountByPosition.clear();
             anchorViewPosition = -1;
             anchorOffset = -1;
@@ -3789,129 +3794,46 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
 
         @Override
         protected CharSequence getSelectedText() {
-            SpannableStringBuilder stringBuilder = new SpannableStringBuilder();
+            SpannableStringBuilder result = new SpannableStringBuilder();
+            int previousPosition = -1;
+            int previousRow = -1;
             for (int i = startViewPosition; i <= endViewPosition; i++) {
-                if (i == startViewPosition) {
-                    int n = startViewPosition == endViewPosition ? endViewChildPosition : childCountByPosition.get(i) - 1;
-                    for (int k = startViewChildPosition; k <= n; k++) {
-                        CharSequence text = textByPosition.get(i + (k << 16));
-                        if (text == null) {
-                            continue;
-                        }
-                        if (startViewPosition == endViewPosition && k == endViewChildPosition && k == startViewChildPosition) {
-                            int e = endViewOffset;
-                            int s = startViewOffset;
-                            if (e < s) {
-                                int tmp = s;
-                                s = e;
-                                e = tmp;
-                            }
-                            if (s < text.length()) {
-                                if (e > text.length()) e = text.length();
-                                stringBuilder.append(text.subSequence(s, e));
-                                stringBuilder.append('\n');
-                            }
-                        } else if (startViewPosition == endViewPosition && k == endViewChildPosition) {
-                            CharSequence prefix = prefixTextByPosition.get(i + (k << 16));
-                            if (prefix != null) {
-                                stringBuilder.append(prefix).append(' ');
-                            }
-                            int e = endViewOffset;
-                            if (e > text.length()) e = text.length();
-                            stringBuilder.append(text.subSequence(0, e));
-                            stringBuilder.append('\n');
-                        } else if (k == startViewChildPosition) {
-                            int s = startViewOffset;
-                            if (s < text.length()) {
-                                stringBuilder.append(text.subSequence(s, text.length()));
-                                stringBuilder.append('\n');
-                            }
+                int first = i == startViewPosition ? startViewChildPosition : 0;
+                int last = i == endViewPosition ? endViewChildPosition : childCountByPosition.get(i) - 1;
+                for (int k = first; k <= last; k++) {
+                    int key = i + (k << 16);
+                    CharSequence text = textByPosition.get(key);
+                    if (text == null) continue;
+                    boolean firstBlock = i == startViewPosition && k == startViewChildPosition;
+                    boolean lastBlock = i == endViewPosition && k == endViewChildPosition;
+                    int from = firstBlock ? startViewOffset : 0;
+                    int to = lastBlock ? endViewOffset : text.length();
+                    if (firstBlock && lastBlock && from > to) {
+                        int swap = from;
+                        from = to;
+                        to = swap;
+                    }
+                    from = Math.max(0, Math.min(from, text.length()));
+                    to = Math.max(from, Math.min(to, text.length()));
+                    if (from == to) continue;
+                    int row = tableRowByPosition.get(key, -1);
+                    if (result.length() > 0) {
+                        if (row >= 0 && i == previousPosition && row == previousRow) {
+                            result.append(" | ");
                         } else {
-                            CharSequence prefix = prefixTextByPosition.get(i + (k << 16));
-                            if (prefix != null) {
-                                stringBuilder.append(prefix).append(' ');
-                            }
-                            stringBuilder.append(text);
-                            stringBuilder.append('\n');
+                            result.append('\n');
                         }
                     }
-                } else if (i == endViewPosition) {
-                    for (int k = 0; k <= endViewChildPosition; k++) {
-                        CharSequence text = textByPosition.get(i + (k << 16));
-                        if (text == null) {
-                            continue;
-                        }
-                        if (startViewPosition == endViewPosition && k == endViewChildPosition && k == startViewChildPosition) {
-                            int e = endViewOffset;
-                            int s = startViewOffset;
-                            if (s < text.length()) {
-                                if (e > text.length()) e = text.length();
-                                stringBuilder.append(text.subSequence(s, e));
-                                stringBuilder.append('\n');
-                            }
-                        } else if (k == endViewChildPosition) {
-                            CharSequence prefix = prefixTextByPosition.get(i + (k << 16));
-                            if (prefix != null) {
-                                stringBuilder.append(prefix).append(' ');
-                            }
-                            int e = endViewOffset;
-                            if (e > text.length()) e = text.length();
-                            stringBuilder.append(text.subSequence(0, e));
-                            stringBuilder.append('\n');
-                        } else {
-                            CharSequence prefix = prefixTextByPosition.get(i + (k << 16));
-                            if (prefix != null) {
-                                stringBuilder.append(prefix).append(' ');
-                            }
-                            stringBuilder.append(text);
-                            stringBuilder.append('\n');
-                        }
+                    if (!firstBlock) {
+                        CharSequence prefix = prefixTextByPosition.get(key);
+                        if (prefix != null) result.append(prefix).append(' ');
                     }
-                } else {
-                    int n = childCountByPosition.get(i);
-                    for (int k = 0; k < n; k++) {
-                        CharSequence text = textByPosition.get(i + (k << 16));
-                        if (text == null) {
-                            continue;
-                        }
-                        CharSequence prefix = prefixTextByPosition.get(i + (k << 16));
-                        if (prefix != null) {
-                            stringBuilder.append(prefix).append(' ');
-                        }
-                        stringBuilder.append(text);
-                        stringBuilder.append('\n');
-                    }
+                    result.append(text.subSequence(from, to));
+                    previousPosition = i;
+                    previousRow = row;
                 }
             }
-
-            if (stringBuilder.length() > 0) {
-                ReplaceCopyTextSpannable[] repl = stringBuilder.getSpans(0, stringBuilder.length() - 1, ReplaceCopyTextSpannable.class);
-                if (repl != null && repl.length > 0) {
-                    java.util.Arrays.sort(repl, (a, b) -> stringBuilder.getSpanStart(b) - stringBuilder.getSpanStart(a));
-                    for (ReplaceCopyTextSpannable s : repl) {
-                        final int start = stringBuilder.getSpanStart(s);
-                        final int end = stringBuilder.getSpanEnd(s);
-                        if (start >= 0 && end > start) {
-                            stringBuilder.replace(start, end, s.replacement == null ? "" : s.replacement);
-                        }
-                    }
-                }
-                IgnoreCopySpannable[] spans = stringBuilder.getSpans(0, stringBuilder.length() - 1, IgnoreCopySpannable.class);
-                for (IgnoreCopySpannable span : spans) {
-                    int end = stringBuilder.getSpanEnd(span);
-                    int start = stringBuilder.getSpanStart(span);
-                    stringBuilder.delete(start, end);
-
-                }
-                // The synthetic separator is not part of the selected article.
-                if (stringBuilder.length() > 0 && stringBuilder.charAt(stringBuilder.length() - 1) == '\n') {
-                    stringBuilder.delete(stringBuilder.length() - 1, stringBuilder.length());
-                }
-                return stringBuilder.length() == 0 ? null : stringBuilder;
-            } else {
-                return null;
-            }
-
+            return result.length() == 0 ? null : prepareArticleCopy(result);
         }
 
         @Override
@@ -4025,6 +3947,10 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             return null;
         }
 
+        default int getCopyTableRow() {
+            return -1;
+        }
+
         default CharSequence getText() {
             Layout layout = getLayout();
             return layout == null ? null : layout.getText();
@@ -4033,6 +3959,31 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         default Rect getSelectionBounds() {
             return null;
         }
+    }
+
+    /** Convert rendering placeholders into their actual copy text, for all article copy actions. */
+    public static CharSequence prepareArticleCopy(CharSequence text) {
+        if (!(text instanceof Spanned)) return text;
+        SpannableStringBuilder result = new SpannableStringBuilder(text);
+        ReplaceCopyTextSpannable[] replacements = result.getSpans(0, result.length(), ReplaceCopyTextSpannable.class);
+        java.util.Arrays.sort(replacements, (a, b) -> result.getSpanStart(b) - result.getSpanStart(a));
+        for (ReplaceCopyTextSpannable span : replacements) {
+            int start = result.getSpanStart(span);
+            int end = result.getSpanEnd(span);
+            result.removeSpan(span);
+            if (start >= 0 && end > start) {
+                result.replace(start, end, span.replacement == null ? "" : span.replacement);
+            }
+        }
+        IgnoreCopySpannable[] ignored = result.getSpans(0, result.length(), IgnoreCopySpannable.class);
+        java.util.Arrays.sort(ignored, (a, b) -> result.getSpanStart(b) - result.getSpanStart(a));
+        for (IgnoreCopySpannable span : ignored) {
+            int start = result.getSpanStart(span);
+            int end = result.getSpanEnd(span);
+            result.removeSpan(span);
+            if (start >= 0 && end > start) result.delete(start, end);
+        }
+        return result;
     }
 
     public static class IgnoreCopySpannable {
