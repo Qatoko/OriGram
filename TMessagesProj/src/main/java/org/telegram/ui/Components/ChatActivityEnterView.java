@@ -20845,14 +20845,27 @@ public class ChatActivityEnterView extends FrameLayout implements
     private int oriGramComposerOverlap(float right, float left, float row, boolean secondary) {
         if (messageEditText.length() == 0) return 0;
         final android.text.Layout layout = messageEditText.getLayout();
-        if (layout == null || layout.getLineCount() == 0) return 0;
+        // A raised control may only return on a genuinely empty final line.
+        // Preserve the individual targets while the editor is reflowing.
+        final int raisedMask = (oriGramAttachSlot != null && oriGramAttachSlot.target ? 1 : 0)
+                | (secondary && oriGramSecondarySlot != null && oriGramSecondarySlot.target ? 2 : 0);
+        if (layout == null || layout.getLineCount() == 0) return raisedMask;
         messageEditText.getLocationInWindow(oriGramEditorXY);
         final float x = oriGramEditorXY[0] - oriGramPanelXY[0] + messageEditText.getTotalPaddingLeft() - messageEditText.getScrollX();
         final float y = oriGramEditorXY[1] - oriGramPanelXY[1] + messageEditText.getTotalPaddingTop() - messageEditText.getScrollY();
         final float half = dp(DEFAULT_HEIGHT) / 2f;
         final int first = layout.getLineForVertical((int) (row - half - y));
         final int last = layout.getLineForVertical((int) (row + half - y));
-        int mask = 0;
+        final int finalLine = layout.getLineCount() - 1;
+        final int textLength = messageEditText.length();
+        // getLineVisibleEnd ignores trailing whitespace; that is not an empty
+        // line for this purpose. The final line must start at the actual end
+        // of the text, and the control row must be on that line.
+        final boolean emptyFinalLine = layout.getLineStart(finalLine) == textLength
+                && layout.getLineEnd(finalLine) == textLength
+                && row >= y + layout.getLineTop(finalLine)
+                && row < y + layout.getLineBottom(finalLine);
+        int mask = emptyFinalLine ? 0 : raisedMask;
         for (int line = first; line <= last; line++) {
             if (y + layout.getLineBottom(line) <= row - half || y + layout.getLineTop(line) >= row + half
                     || layout.getLineVisibleEnd(line) <= layout.getLineStart(line)) continue;
