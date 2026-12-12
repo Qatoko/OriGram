@@ -704,6 +704,26 @@ public class MessageDrawable extends Drawable {
         return path;
     }
 
+    /** Exact full bubble silhouette for weather clipping, including the tail.
+     * Use the calling cell's bounds and adjacency, not the last cell that drew this shared drawable. */
+    public void copyWeatherSilhouette(Path target, Rect bounds, boolean topNear, boolean bottomNear, boolean buttonsBottom) {
+        target.rewind();
+        if (bounds.isEmpty()) return;
+        int rad = overrideRoundRadius != 0 ? overrideRoundRadius : currentType == TYPE_PREVIEW ? dp(6) : dp(SharedConfig.bubbleRadius);
+        int nearRad = overrideRoundRadius != 0 ? overrideRoundRadius : currentType == TYPE_PREVIEW ? dp(6) : dp(Math.min(6, SharedConfig.bubbleRadius));
+        boolean oldTop = isTopNear, oldBottom = isBottomNear, oldButtons = botButtonsBottom;
+        isTopNear = topNear;
+        isBottomNear = bottomNear;
+        botButtonsBottom = buttonsBottom;
+        try {
+            generatePath(target, bounds, dp(2), rad, dp(6), nearRad, Math.max(bounds.top, 0), true, true, true);
+        } finally {
+            isTopNear = oldTop;
+            isBottomNear = oldBottom;
+            botButtonsBottom = oldButtons;
+        }
+    }
+
     private void generatePath(Path path, Rect bounds, int padding, int rad, int smallRad, int nearRad, int top, boolean drawFullBottom, boolean drawFullTop, boolean customPaint) {
         path.rewind();
         int heightHalf = (bounds.height() - padding) >> 1;

@@ -2800,11 +2800,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             view.setForUserOrChat(user, fallback);
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             int pad = Math.max(dp(4), Math.round(size * .20f));
-            int height = size + 2 * pad;
-            view.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY),
+            // The overlay view is a recording surface, not the photo itself.
+            // Reserve room on every side while retaining its size and center.
+            int width = size + 2 * pad, height = size + 2 * pad;
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            int left = Math.round(cx - size / 2f), top = Math.round(cy - height / 2f);
-            view.layout(left, top, left + size, top + height);
+            int left = Math.round(cx - width / 2f), top = Math.round(cy - height / 2f);
+            view.layout(left, top, left + width, top + height);
             root.getOverlay().add(view);
             return view;
         }

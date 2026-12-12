@@ -19354,24 +19354,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return;
         }
         if (drawBackground && !currentMessageObject.isSticker() && !currentMessageObject.isAnimatedSticker()
-                && !currentMessageObject.isRoundVideo() && getOriGramSnowTopEdge(edge, true)) {
-            final float left = edge[0], top = paddingTop + edge[1], right = edge[2];
-            final float bottom = paddingTop + getBackgroundDrawableBottom() - dp(2);
-            if (right > left && bottom > top) {
-                final float limit = Math.min(right - left, bottom - top) / 2f;
-                final float tl = Math.max(0, Math.min(edge[3], limit));
-                final float tr = Math.max(0, Math.min(edge[4], limit));
-                final float br = Math.min(limit, currentMessageObject.isOutOwner() && drawPinnedBottom
-                        ? dp(Math.min(6, SharedConfig.bubbleRadius)) : dp(SharedConfig.bubbleRadius));
-                final float bl = Math.min(limit, !currentMessageObject.isOutOwner() && drawPinnedBottom
-                        ? dp(Math.min(6, SharedConfig.bubbleRadius)) : dp(SharedConfig.bubbleRadius));
-                radii[0] = radii[1] = tl;
-                radii[2] = radii[3] = tr;
-                radii[4] = radii[5] = br;
-                radii[6] = radii[7] = bl;
-                path.addRoundRect(left, top, right, bottom, radii, Path.Direction.CW);
+                && !currentMessageObject.isRoundVideo() && currentBackgroundDrawable != null) {
+            // The bubble drawable is shared between cells. Its live bounds can belong
+            // to a different message, so use the bounds recorded for this cell.
+            if (!pkPassBubbleBounds.isEmpty()) {
+                currentBackgroundDrawable.copyWeatherSilhouette(path, pkPassBubbleBounds, pinnedTop,
+                        pinnedBottom || transitionParams.changePinnedBottomProgress != 1, hasInlineBotButtons());
+                path.offset(0, paddingTop + transitionYOffsetForDrawables);
             }
         }
+        // Include the complete image as part of the message silhouette before the
+        // caller splits it into the independent message-body and media masks.
         buildOriGramMediaFallMask(path, radii);
     }
 
