@@ -6618,7 +6618,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected int onSheetContentPreScroll(@NonNull View target, int dy) {
         if (currentAttachLayout == locationLayout && locationLayout != null
-                && locationLayout.isSheetResizeList(target)) {
+                && locationLayout.isSheetResizeList(target) && !isOriGramChatAttachment()) {
             stopMediaHeaderFling();
             moveAttachmentHeader(dy);
             return dy;
@@ -6650,7 +6650,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected boolean onSheetContentPreFling(@NonNull View target, float velocityY) {
         return currentAttachLayout == locationLayout && locationLayout != null
-                && locationLayout.isSheetResizeList(target) || keyboardDragHid && velocityY < 0;
+                && locationLayout.isSheetResizeList(target) && !isOriGramChatAttachment()
+                || keyboardDragHid && velocityY < 0;
     }
 
     /** A manually sized gallery owns its scrolling until the user moves the header again. */
@@ -6672,7 +6673,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     protected int onSheetContentDraggedDown(@NonNull View target, int distance) {
         if (currentAttachLayout == locationLayout && locationLayout != null
                 && locationLayout.isSheetResizeList(target)) {
-            moveAttachmentHeader(-distance);
+            // The chat map now uses the raw shared gesture, including release velocity.
+            if (!isOriGramChatAttachment()) moveAttachmentHeader(-distance);
             return distance;
         }
         if (keyboardDragHid || isKeyboardDragTarget(target)) {
@@ -6814,7 +6816,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!isOriGramChatAttachment() || currentAttachLayout != layout) return;
         list.post(() -> {
             if (isDismissed() || currentAttachLayout != layout || nextAttachLayout != null
-                    || attachmentHeaderCandidate || attachmentHeaderDragging
+                    || attachmentHeaderCandidate || attachmentHeaderDragging || sharedListBodyOwner != null
                     || mediaHeaderFling != null && mediaHeaderFling.isRunning()
                     || isKeyboardUp() || isKeyboardAnimating()
                     || simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
@@ -10011,22 +10013,44 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** The real RecyclerView owns the scroll until it reaches its lower edge.
      * Beyond that edge, the same header physics own the gesture and the handle. */
+    private final SharedListHeight locationBodyHeight = new SharedListHeight() {
+        @Override public boolean isHeightLocked() { return locationHeightLocked; }
+        @Override public boolean hasManualHeight() { return manualLocationTop >= 0f; }
+        @Override public void toggleHeightMode() { toggleLocationHeightMode(); }
+        @Override public void beginHeaderResize(float top) {
+            if (locationLayout == null) return;
+            locationLayout.cancelAutomaticSheetHeightRestore();
+            final RecyclerView list = locationLayout.getKeyboardList();
+            if (list != null) list.stopScroll();
+            setAttachmentHeaderTop(top);
+        }
+        @Override public void resizeHeader(float top) { setAttachmentHeaderTop(top); }
+        @Override public void finishHeaderResize() {
+            if (!locationHeightLocked) restoreAutomaticLocationHeight(sheetMetrics.sheetTop);
+        }
+    };
+
+    private SharedListHeight getBodyHeightOwner(AttachAlertLayout owner) {
+        return owner == locationLayout ? locationBodyHeight : (SharedListHeight) owner;
+    }
+
     boolean onOriGramSharedListGesture(AttachAlertLayout owner, RecyclerView list,
                                       MotionEvent event, java.util.function.Consumer<MotionEvent> cancelList,
                                       boolean stopsAtFullscreen, int firstRow) {
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             if (attachmentHeaderCandidate || currentAttachLayout != owner || nextAttachLayout != null
-                    || !isOriGramChatAttachment() || !isSharedListAttachment(owner)
+                    || !isOriGramChatAttachment()
+                    || !(isSharedListAttachment(owner) || owner == locationLayout && isOriGramLocationMotion())
                     || owner.getKeyboardList() != list || simpleActionBar == null
                     || simpleActionBar.isSearchFieldVisible() || isKeyboardUp() || isKeyboardAnimating()
                     || oriGramChatKeyboardMode || owner.isOwnEmojiPanelVisible()
                     || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) return false;
             releaseMediaHeaderDrag();
-            final SharedListHeight height = (SharedListHeight) owner;
+            final SharedListHeight height = getBodyHeightOwner(owner);
             if (mediaHeaderFling != null) {
                 stopMediaHeaderFling();
-                settleSharedListHeader(height, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
+                settleSharedListHeader(height, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, owner == locationLayout));
             }
             sharedListBodyOwner = owner;
             sharedListBodyStopsAtFullscreen = stopsAtFullscreen;
@@ -10038,12 +10062,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return false;
         }
         if (sharedListBodyOwner != owner) return false;
-        final SharedListHeight height = (SharedListHeight) owner;
+        final SharedListHeight height = getBodyHeightOwner(owner);
+        final boolean location = owner == locationLayout;
         if (currentAttachLayout != owner || nextAttachLayout != null || isDismissed()
                 || isKeyboardUp() || isKeyboardAnimating() || owner.isOwnEmojiPanelVisible()
                 || simpleActionBar.isSearchFieldVisible()) {
             if (attachmentHeaderDragging && currentAttachLayout == owner && nextAttachLayout == null && !isDismissed()) {
-                settleSharedListHeader(height, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
+                settleSharedListHeader(height, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, location));
             }
             releaseMediaHeaderDrag();
             return false;
@@ -10065,7 +10090,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         || totalY <= slop || totalY <= dx || step <= 0f) return false;
                 computeSheetMetrics();
                 final RecyclerView.ViewHolder first = list.findViewHolderForAdapterPosition(firstRow);
-                final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+                final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
                 if (first == null || (sheetMetrics.sheetTop < minimumTop - dp(2)
                         && list.canScrollVertically(-1) && first.itemView.getTop() < list.getPaddingTop() - dp(2))) {
                     return false;
@@ -10080,7 +10105,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 height.beginHeaderResize(sheetMetrics.sheetTop);
                 list.requestDisallowInterceptTouchEvent(true);
             }
-            height.resizeHeader(sheetMetrics.sheetTop + step);
+            if (location) moveAttachmentHeader(-step);
+            else height.resizeHeader(sheetMetrics.sheetTop + step);
             computeSheetMetrics();
             containerView.invalidate();
             return true;
@@ -10096,7 +10122,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     && totalY > slop && totalY > dx && velocity > 0f
                     && list.findViewHolderForAdapterPosition(firstRow) != null) {
                 computeSheetMetrics();
-                final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+                final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
                 if (canAttachmentCollapseByInertia(-velocity, sheetMetrics.sheetTop, minimumTop)) {
                     attachmentHeaderDragging = true;
                     final MotionEvent cancel = MotionEvent.obtain(event);
@@ -10109,8 +10135,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
             }
             final boolean handled = attachmentHeaderDragging;
+            // Keep the map's overshoot alive until the shared release solver has read it.
+            if (handled && location && sheetMetrics.sheetTop > clampManualTop(Float.MAX_VALUE, sheetMetrics, true)) {
+                galleryMinimumSnapBack = true;
+            }
             releaseMediaHeaderDrag();
             if (handled) finishListHeaderResize(height, released, velocity);
+            else if (list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) onOriGramAttachmentListIdle(owner, list);
             return handled;
         }
         return attachmentHeaderDragging;
@@ -10147,24 +10178,30 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void finishListHeaderResize(SharedListHeight contacts, boolean released, float velocity) {
+        final AttachAlertLayout owner = currentAttachLayout;
+        final boolean location = owner == locationLayout;
         computeSheetMetrics();
-        final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
+        final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
         final float from = sheetMetrics.sheetTop;
-        final boolean pastThreshold = released && isAttachmentPastCollapseThreshold(sheetMetrics, false);
-        if (pastThreshold && dismissSharedListFromHeader()) return;
-        final float fullTop = clampManualTop(-Float.MAX_VALUE, sheetMetrics, false);
+        final boolean pastThreshold = released && isAttachmentPastCollapseThreshold(sheetMetrics, location);
+        if (pastThreshold && dismissSharedListFromHeader()) {
+            galleryMinimumSnapBack = false;
+            return;
+        }
+        final float fullTop = clampManualTop(-Float.MAX_VALUE, sheetMetrics, location);
         final boolean elasticReturn = from > minimumTop + .5f;
         // The list tracks finger velocity (positive down); gallery collapse uses the opposite sign.
         final boolean collapseByInertia = released && !pastThreshold
                 && canAttachmentCollapseByInertia(-velocity, from, minimumTop);
         final float travel = released && !elasticReturn
                 ? OriGramSheetMotion.attachmentTravel(velocity, minimumTop - fullTop) : 0f;
-        final float projected = clampManualTop(from + travel, sheetMetrics, false);
+        final float projected = clampManualTop(from + travel, sheetMetrics, location);
         final boolean minimumMagnet = released && !collapseByInertia
                 && isGalleryInMinimumMagnet(projected, minimumTop) && velocity >= -dp(250);
         final float target = elasticReturn || collapseByInertia || minimumMagnet
                 ? minimumTop : galleryFullscreenLandingTop(projected, sheetMetrics);
         if (Math.abs(from - target) <= .5f) {
+            galleryMinimumSnapBack = false;
             if (collapseByInertia && dismissSharedListFromHeader()) return;
             settleSharedListHeader(contacts, target);
             return;
@@ -10172,13 +10209,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Use the same free deceleration as gallery/location, with magnets only
         // at the fullscreen transition and the existing elastic lower stop.
         stopMediaHeaderFling();
+        galleryMinimumSnapBack = location && elasticReturn;
         final ValueAnimator animator = ValueAnimator.ofFloat(from, target);
         mediaHeaderFling = animator;
         animator.setDuration(travel == 0f ? 180
                 : OriGramSheetMotion.attachmentFlingDuration(Math.abs(target - from), velocity));
         animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
         animator.addUpdateListener(animation -> {
-            if (mediaHeaderFling != animator || currentAttachLayout != contacts || nextAttachLayout != null) return;
+            if (mediaHeaderFling != animator || currentAttachLayout != owner || nextAttachLayout != null) return;
             contacts.resizeHeader((Float) animation.getAnimatedValue());
             computeSheetMetrics();
             containerView.invalidate();
@@ -10187,7 +10225,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override public void onAnimationEnd(Animator animation) {
                 if (mediaHeaderFling != animator) return;
                 mediaHeaderFling = null;
-                if (currentAttachLayout == contacts && nextAttachLayout == null && !isDismissed()) {
+                galleryMinimumSnapBack = false;
+                if (currentAttachLayout == owner && nextAttachLayout == null && !isDismissed()) {
                     if (collapseByInertia && dismissSharedListFromHeader()) return;
                     settleSharedListHeader(contacts, target);
                 }
@@ -10342,7 +10381,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && locationSearchActive && locationLayout.isSearchFieldResizeRegion(event);
                 attachmentHeaderCandidate = fromGallery || onLocationSearchField || withinSheet && (
                         event.getY() <= m.headerRowTop + m.headerRowHeight
-                        || currentAttachLayout == locationLayout && locationLayout.isSheetResizeRegion(
+                        || currentAttachLayout == locationLayout && !locationLayout.shouldStopBodyReturnAtFullscreen()
+                                && locationLayout.isSheetResizeRegion(
                                 event.getX() - locationLayout.getX(), event.getY() - locationLayout.getY()));
                 if (attachmentHeaderCandidate) {
                     oriGramHeaderGestureStartTop = currentAttachLayout == photoLayout
@@ -11130,7 +11170,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void updateLayout(AttachAlertLayout layout, boolean animated, int dy) {
-        if (layout == null || (isSharedListAttachment(layout) || layout == locationLayout)
+        if (layout == null || isOriGramChatAttachment() && (isSharedListAttachment(layout) || layout == locationLayout)
                 && layout != currentAttachLayout && layout != nextAttachLayout) {
             return;
         }
