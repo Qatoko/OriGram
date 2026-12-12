@@ -6687,6 +6687,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (currentAttachLayout != locationLayout) {
             cancelLocationSearchReturn();
             manualLocationTop = -1f;
+            locationHeightLocked = false;
             locationSearchTop = locationSearchHighestTop = -1f;
             locationSearchActive = locationSearchManualResize = false;
         }
@@ -8975,7 +8976,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean contacts = isSharedListAttachment(currentAttachLayout) && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean beyondMinimum = (gallery || location || contacts) && isAttachmentPastCollapseThreshold(m, location);
         final boolean locked = (gallery && manualMediaTop >= 0f && !galleryListControlsHeight
-                || contacts && ((SharedListHeight) currentAttachLayout).isHeightLocked())
+                || contacts && ((SharedListHeight) currentAttachLayout).isHeightLocked()
+                || location && locationHeightLocked)
                 && m.sheetTop > m.insetTop + dp(1);
         // Shape follows the height mode; the collapse threshold only changes color.
         final float target = locked ? 1f : 0f;
@@ -9000,7 +9002,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramHandleWaveStarted = now;
         }
         if (t < 1f || target != wave) containerView.postInvalidateOnAnimation();
-        if (wave <= .001f || !isFullscreenGalleryOwner() && !contacts) {
+        if (wave <= .001f || !isFullscreenGalleryOwner() && !contacts && !location) {
             sheetChrome.drawSharedHandle(canvas, m, color, alpha);
             return;
         }
@@ -9124,6 +9126,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // The gallery's native top at the last resize, not a moving scroll position.
     private float manualGalleryAnchorTop = -1f;
     private float manualMediaTop = -1f, manualLocationTop = -1f;
+    private boolean locationHeightLocked;
     // A tab switch is not a new gallery session. Retain the actual height
     // mode and the translation anchor separately from the other attachment.
     private boolean hasSavedGalleryTabGeometry, savedGalleryTabAutomatic;
@@ -9191,6 +9194,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (currentAttachLayout != locationLayout || locationLayout == null) return;
         finishOriGramChatKeyboard(true);
         stopMediaHeaderFling();
+        locationLayout.cancelAutomaticSheetHeightRestore();
         cancelLocationSearchReturn();
         cancelKeyboardPin();
         final RecyclerView list = locationLayout.getKeyboardList();
@@ -9362,6 +9366,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 galleryMinimumSnapBack = false;
                 if (currentAttachLayout == locationLayout && nextAttachLayout == null && !isDismissed()) {
                     setAttachmentHeaderTop(minimumTop);
+                    restoreAutomaticLocationHeight(minimumTop);
                 }
             }
         });
@@ -9747,7 +9752,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean isEmptyGalleryHeader(float x, float y) {
         final boolean contacts = isSharedListAttachment(currentAttachLayout);
-        if (!contacts && (currentAttachLayout != photoLayout || !isFullscreenGalleryOwner())) return false;
+        final boolean location = currentAttachLayout == locationLayout && locationLayout != null && isOriGramChatAttachment();
+        if (location && (locationSearchTop >= 0f || simpleActionBar.isSearchFieldVisible()
+                || oriGramChatKeyboardMode || isKeyboardUp() || isKeyboardAnimating())) return false;
+        if (!contacts && !location && (currentAttachLayout != photoLayout || !isFullscreenGalleryOwner())) return false;
         final AttachSheetMetrics m = sheetMetrics;
         if (x < m.columnLeft || x > m.columnRight || y < m.sheetTop
                 || y > m.headerRowTop + m.headerRowHeight) return false;
@@ -9760,6 +9768,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (back != null && back.getVisibility() == View.VISIBLE && back.getAlpha() > .01f
                 && bx >= back.getX() && bx <= back.getX() + back.getWidth()
                 && by >= back.getY() && by <= back.getY() + back.getHeight()) return false;
+        if (location) {
+            return !isGalleryHeaderMenuHit(locationLayout.getHeightTapSearchItem(), bx, by)
+                    && !isGalleryHeaderMenuHit(locationLayout.getHeightTapMapTypeItem(), bx, by);
+        }
         if (currentAttachLayout instanceof ChatAttachAlertContactsLayout) {
             return !isGalleryHeaderMenuHit(((ChatAttachAlertContactsLayout) currentAttachLayout).getHeaderSearchItem(), bx, by);
         }
@@ -9779,6 +9791,45 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (item == null || item.getVisibility() != View.VISIBLE || item.getAlpha() <= .01f) return false;
         simpleActionBar.getMenuItemGlassRect(item, oriGramHeaderTapBounds);
         return oriGramHeaderTapBounds.contains(x, y);
+    }
+
+    boolean isLocationHeightLocked() {
+        return currentAttachLayout == locationLayout && locationHeightLocked;
+    }
+
+    private void restoreAutomaticLocationHeight(float top) {
+        if (!isOriGramLocationMotion() || locationHeightLocked || locationLayout == null) return;
+        // Keep the manual edge alive while RecyclerView installs its new row anchor.
+        manualLocationTop = clampManualTop(top, sheetMetrics, true);
+        locationLayout.restoreAutomaticSheetHeight(Math.max(0, Math.round(manualLocationTop - sheetMetrics.insetTop)));
+    }
+
+    void onLocationAutomaticHeightRestored(ChatAttachAlertLocationLayout layout) {
+        if (currentAttachLayout != layout || nextAttachLayout != null || !isOriGramLocationMotion()
+                || locationHeightLocked || attachmentHeaderDragging || isDismissed()) return;
+        manualLocationTop = -1f;
+        updateLayout(layout, false, 0);
+        computeSheetMetrics();
+        containerView.invalidate();
+    }
+
+    private void toggleLocationHeightMode() {
+        if (!isOriGramLocationMotion() || locationLayout == null) return;
+        computeSheetMetrics();
+        final float top = sheetMetrics.sheetTop;
+        if (!locationHeightLocked && top <= sheetMetrics.insetTop + dp(1)) return;
+        stopMediaHeaderFling();
+        final RecyclerView list = locationLayout.getKeyboardList();
+        if (list != null) list.stopScroll();
+        locationHeightLocked = !locationHeightLocked;
+        if (locationHeightLocked) {
+            locationLayout.cancelAutomaticSheetHeightRestore();
+            setAttachmentHeaderTop(top);
+        } else {
+            restoreAutomaticLocationHeight(top);
+        }
+        locationLayout.requestLayout();
+        containerView.invalidate();
     }
 
     private void toggleGalleryHeightMode() {
@@ -10079,6 +10130,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     attachmentHeaderDragging = true;
                     galleryListReachedBoundary = false;
+                    if (currentAttachLayout == locationLayout) locationLayout.cancelAutomaticSheetHeightRestore();
                     if (currentAttachLayout == locationLayout && locationSearchActive) {
                         manualLocationTop = sheetMetrics.sheetTop;
                         locationSearchManualResize = true;
@@ -10141,7 +10193,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         cancelChild.accept(cancel);
                         cancel.recycle();
                         releaseMediaHeaderDrag();
-                        toggleGalleryHeightMode();
+                        if (currentAttachLayout == locationLayout) toggleLocationHeightMode();
+                        else toggleGalleryHeightMode();
                         return true;
                     }
                     oriGramLastHeaderTap = now;
@@ -10273,6 +10326,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                                     else finishGalleryInertialCollapse(restoreTop);
                                 }
                             });
+                        } else if (owner == locationLayout && locationMotion && !locationHeightLocked) {
+                            mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
+                                @Override public void onAnimationEnd(Animator animation) {
+                                    if (mediaHeaderFling != animation || attachmentHeaderDragging
+                                            || currentAttachLayout != owner || nextAttachLayout != null) return;
+                                    mediaHeaderFling = null;
+                                    restoreAutomaticLocationHeight(to);
+                                }
+                            });
                         } else if (owner == photoLayout && (automaticGalleryDrag || to <= min + .5f)) {
                             mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
                                 @Override public void onAnimationEnd(Animator animation) {
@@ -10288,6 +10350,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             });
                         }
                         mediaHeaderFling.start();
+                    } else if (owner == locationLayout && locationMotion && !locationHeightLocked) {
+                        restoreAutomaticLocationHeight(from);
                     } else if (owner == photoLayout) {
                         if (automaticGalleryDrag) {
                             finishOriGramGalleryRestore(from, true);
@@ -10297,6 +10361,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                 }
                 releaseMediaHeaderDrag();
+                if (handled && event.getActionMasked() == MotionEvent.ACTION_CANCEL
+                        && currentAttachLayout == locationLayout && !locationHeightLocked) {
+                    restoreAutomaticLocationHeight(sheetMetrics.sheetTop);
+                }
                 return handled;
             default:
                 return attachmentHeaderDragging;
@@ -10920,6 +10988,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         mediaSheetOffset = 0;
         galleryFullscreenBottomPadding = galleryFullscreenBottomControls = false;
         manualMediaTop = manualLocationTop = -1f;
+        locationHeightLocked = false;
         manualGalleryAnchorTop = -1f;
         hasSavedGalleryTabGeometry = false;
         savedGalleryTabTop = savedGalleryTabAnchor = -1f;
