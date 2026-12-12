@@ -3563,6 +3563,19 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         public int getAnchorCell() { return anchorViewPosition; }
         public int getAnchorOffset() { return anchorOffset; }
 
+        /** A complete cell can retain its original native article block on copy. */
+        public boolean isWholeCellSelected(int position) {
+            if (position < startViewPosition || position > endViewPosition) return false;
+            if (position == startViewPosition && (startViewChildPosition != 0 || startViewOffset != 0)) return false;
+            if (position == endViewPosition) {
+                int count = childCountByPosition.get(position);
+                if (count <= 0 || endViewChildPosition != count - 1) return false;
+                CharSequence last = textByPosition.get(position + (endViewChildPosition << 16));
+                if (last == null || endViewOffset < last.length()) return false;
+            }
+            return true;
+        }
+
         public CharSequence getSelectedTextPublic() {
             return getSelectedText();
         }
