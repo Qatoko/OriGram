@@ -36,6 +36,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private int activeDropCount;
     private long drainStarted;
     private float drainFrom;
+    private long waterShakeAt, shakeDrainStarted, shakeDrainDuration, refillAfter, splashUntil;
+    private float shakeDrainFrom, shakeDrainTo;
+    private static final long WATER_SHAKE_COOLDOWN = 550L;
     private static final long DRAIN_MS = 1200L, RAIN_FADE_MS = 450L;
     // Small fixed pool shared by all weather hosts; no per-frame objects.
     static final int GLASS_COUNT = 24;
@@ -255,6 +258,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     private float level, time, agitation, lastW, lastH;
     private float totalVolume() { return Math.min(1f, level); }
     private void addLiquid(float amount) {
+        // Do not refill the last few drops during the same ejection.
+        if (shakeDrainStarted != 0L || SystemClock.uptimeMillis() < refillAfter) return;
         level += Math.max(0f, Math.min(amount, maxPercent / 100f - totalVolume()));
     }
 
@@ -288,7 +293,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
     // A configured gesture can restart rain even when the screen is completely dry.
     public static boolean enabled() {
         load();
-        return options[0] || INSTANCE.drainStarted != 0L || INSTANCE.totalVolume() > .001f || shakeAction == 2 || flipAction == 2;
+        return options[0] || INSTANCE.drainStarted != 0L || INSTANCE.shakeDrainStarted != 0L
+                || INSTANCE.splashUntil > SystemClock.uptimeMillis()
+                || INSTANCE.totalVolume() > .001f || shakeAction == 2 || flipAction == 2;
     }
     public static boolean getTiltEnabled() { load(); return tiltEnabled; }
     public static void setTiltEnabled(boolean enabled) {
@@ -501,6 +508,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
     public static void setWaterPercent(int percent) {
         load();
         INSTANCE.drainStarted = 0L;
+        INSTANCE.shakeDrainStarted = INSTANCE.refillAfter = INSTANCE.waterShakeAt = 0L;
+        INSTANCE.pendingSplash = 0;
         INSTANCE.level = Math.max(0, Math.min(100, percent)) / 100f;
         INSTANCE.reportedPercent = getWaterPercent();
         OriGramSnowEngine.invalidateWeatherHosts();
@@ -521,6 +530,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (i == 0 && options[0] != value) {
             if (value) INSTANCE.drainStarted = 0L;
             else {
+                INSTANCE.shakeDrainStarted = 0L;
                 INSTANCE.drainFrom = INSTANCE.level;
                 INSTANCE.drainStarted = SystemClock.uptimeMillis();
             }
@@ -579,6 +589,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         java.util.Arrays.fill(ringAge, 10f);
         upsideDown = shakeLatched = rainWasVisible = false;
         pendingSplash = 0;
+        waterShakeAt = splashUntil = 0L;
+        java.util.Arrays.fill(splashAge, 10f);
         angleVelocity = 0f;
         sloshX = sloshY = shakeEnergy = 0f;
         sensorSampleNanos = 0L;
@@ -619,18 +631,20 @@ public final class OriGramFloodEngine implements SensorEventListener {
             float energy = Math.max(0f, Math.min(1f, (force - .75f) / 8f));
             float energyBlend = 1f - (float)Math.exp(-sensorDt * (energy > shakeEnergy ? 16f : 5f));
             shakeEnergy += (energy - shakeEnergy) * energyBlend;
+            // A sustained shake can eject water repeatedly without needing
+            // to cross the global gesture's low-force rearm threshold.
+            if (shakeAction == 1 && level > .001f && drainStarted == 0L
+                    && (force > 6.5f || (force > 4.5f && shakeEnergy > .58f))
+                    && (waterShakeAt == 0L || now - waterShakeAt >= WATER_SHAKE_COOLDOWN)) {
+                waterShakeAt = now;
+                beginShakeDrain(now, force);
+            }
             if (force < 4f) shakeLatched = false;
             if (force > 8.5f && !shakeLatched && now - lastShake > 650) {
                 shakeLatched = true;
                 OriGramSnowEngine.onDeviceShake(force);
                 agitation = Math.min(1f, agitation + .8f);
-                if (shakeAction == 1 && level > .001f) {
-                    OriGramWeatherAudio.drainSplash(Math.min(1f, level * 2f), .5f, Math.round(420f + Math.min(24f, force) * 15f));
-                    pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
-                    level = Math.max(0f, level - Math.min(.15f, .035f + force * .004f));
-                } else if (shakeAction == 2) {
-                    setOption(0, !getOption(0));
-                }
+                if (shakeAction == 2) setOption(0, !getOption(0));
                 lastShake = now;
             }
             float gravityBlend = 1f - (float)Math.exp(-sensorDt * 6.4f);
@@ -661,6 +675,23 @@ public final class OriGramFloodEngine implements SensorEventListener {
             }
         }
         lastSensorTime = now;
+    }
+
+    private void beginShakeDrain(long now, float force) {
+        float amount = Math.min(level, Math.min(.15f, .035f + force * .004f));
+        if (amount <= 0f) return;
+        shakeDrainFrom = level;
+        shakeDrainTo = Math.max(0f, level - amount);
+        if (shakeDrainTo < .005f) shakeDrainTo = 0f;
+        shakeDrainDuration = Math.round(340f + Math.min(24f, force) * 6f);
+        shakeDrainStarted = now;
+        refillAfter = now + shakeDrainDuration + 250L;
+        splashUntil = now + 1500L;
+        agitation = Math.min(1f, agitation + .8f);
+        // Emit at the current, still-existing surface on the next weather frame.
+        pendingSplash = Math.min(SPLASH_COUNT, pendingSplash + Math.round(14 + Math.min(24f, force)));
+        OriGramWeatherAudio.drainSplash(Math.min(1f, .22f + amount * 4f), .5f, shakeDrainDuration);
+        OriGramSnowEngine.invalidateWeatherHosts();
     }
 
     public static void onTouch(MotionEvent event) {
@@ -1031,13 +1062,31 @@ public final class OriGramFloodEngine implements SensorEventListener {
         boolean exiting = drainStarted != 0L;
         float exitProgress = exiting ? Math.min(1f, (now - drainStarted) / (float) DRAIN_MS) : 0f;
         float rainOpacity = exiting ? Math.max(0f, 1f - (now - drainStarted) / (float) RAIN_FADE_MS) : 1f;
-        boolean draining = exiting || flipAction == 1 && physicalY < -.72f && sensorReady && now - lastSensorTime < 500;
+        boolean flipDraining = flipAction == 1 && physicalY < -.72f && sensorReady && now - lastSensorTime < 500;
+        boolean shakeDraining = shakeDrainStarted != 0L;
+        boolean draining = exiting || flipDraining || shakeDraining;
+        // Eject particles BEFORE lowering the plane. At zero volume the
+        // old post-drain surface lay outside the viewport, losing the splash.
+        if (advance && pendingSplash > 0) {
+            if (level > .001f) {
+                float splashPlane = level >= .999f
+                        ? Math.min(0f, nx * w) + Math.min(0f, ny * h) + AndroidUtilities.dp(4)
+                        : waterPlane(w, h);
+                emitSplashes(splashPlane, ny, -nx, w, h);
+            } else pendingSplash = 0;
+        }
         if (exiting) {
             float smooth = exitProgress * exitProgress * (3f - 2f * exitProgress);
             level = Math.min(level, drainFrom * (1f - smooth));
             if (exitProgress >= 1f) { level = 0f; drainStarted = 0L; }
-        } else if (draining) {
+        } else if (flipDraining) {
+            shakeDrainStarted = 0L;
             level = Math.max(0f, level - dt * .65f);
+        } else if (shakeDraining) {
+            float t = Math.max(0f, Math.min(1f, (now - shakeDrainStarted) / (float) Math.max(1L, shakeDrainDuration)));
+            float smooth = t * t * (3f - 2f * t);
+            level = Math.min(level, shakeDrainFrom + (shakeDrainTo - shakeDrainFrom) * smooth);
+            if (t >= 1f) { level = shakeDrainTo; shakeDrainStarted = 0L; }
         } else if (options[4] && rainVisible()) {
             addLiquid(dt * .024f * (rainIntensity / 100f));
         }
@@ -1065,7 +1114,6 @@ public final class OriGramFloodEngine implements SensorEventListener {
         if (waterHost == null || waterHost.get() != host) waterHost = new java.lang.ref.WeakReference<>(host);
         surfaceReady = true;
         final float tx = ny, ty = -nx;
-        if(advance)emitSplashes(plane,tx,ty,w,h);
         final float span = (float) Math.hypot(w, h) + AndroidUtilities.dp(20);
         if (dt > 0f) {
             for (int i = 0; i < rippleAge.length; i++) rippleAge[i] += dt;
