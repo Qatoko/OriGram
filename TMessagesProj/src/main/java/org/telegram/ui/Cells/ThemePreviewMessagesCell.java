@@ -347,7 +347,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 question.oriGramPreviewReactionAvatar = ContextCompat.getDrawable(context, R.drawable.origram_weather_preview_cat);
                 question.resetLayout();
                 TLRPC.Message ready = new TLRPC.TL_message();
-                ready.message = LocaleController.getString(R.string.OriGramPreviewReady);
+                ready.message = LocaleController.getString(R.string.OriGramPreviewReady) + " 😎";
                 ready.date = incomingDate - 120;
                 ready.dialog_id = 1;
                 ready.flags = 257;
@@ -357,6 +357,21 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 ready.id = 4;
                 ready.media = new TLRPC.TL_messageMediaEmpty();
                 ready.out = false;
+                // Local preview only: the account owner reacts to the incoming message.
+                TLRPC.TL_reactionEmoji fireworks = new TLRPC.TL_reactionEmoji();
+                fireworks.emoticon = "🎆";
+                TLRPC.TL_reactionCount fireworksCount = new TLRPC.TL_reactionCount();
+                fireworksCount.reaction = fireworks;
+                fireworksCount.count = 1;
+                fireworksCount.chosen = true;
+                ready.reactions = new TLRPC.TL_messageReactions();
+                ready.reactions.results.add(fireworksCount);
+                TLRPC.TL_messagePeerReaction myReaction = new TLRPC.TL_messagePeerReaction();
+                myReaction.peer_id = new TLRPC.TL_peerUser();
+                myReaction.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+                myReaction.reaction = fireworks;
+                ready.reactions.recent_reactions.add(myReaction);
+                ready.flags |= 1 << 20;
                 readiness = new MessageObject(currentAccount, ready, true, false);
                 readiness.eventId = 1;
                 readiness.resetLayout();
