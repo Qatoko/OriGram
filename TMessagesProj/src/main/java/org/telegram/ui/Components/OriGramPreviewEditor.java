@@ -453,12 +453,20 @@ public final class OriGramPreviewEditor {
                 .withEndAction(() -> finishHeaderButton(button, show)).start();
     }
 
-    /** Both title layers are independent of TextView's pending layout. Keep the
-     * actual text and size untouched until the transition has finished. */
+    /** Draw actual title glyphs on the hardware canvas. No bitmap or
+     * destination-alpha layer is needed for either the slide or its mask. */
     public static final class TitleView extends TextView {
-        private android.graphics.Bitmap outgoing, incoming;
-        private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint maskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private static final class TitleLayer {
+            final String text;
+            final float size, offset, alpha;
+            TitleLayer(String text, float size, float offset, float alpha) {
+                this.text = text; this.size = size; this.offset = offset; this.alpha = alpha;
+            }
+        }
+
+        private final android.text.TextPaint ink = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private final java.util.ArrayList<TitleLayer> outgoing = new java.util.ArrayList<>();
+        private TitleLayer incoming;
         private CharSequence pendingText;
         private int pendingSize;
         private float progress = 1f, travel;
@@ -468,51 +476,41 @@ public final class OriGramPreviewEditor {
             setSingleLine(true);
             setEllipsize(TextUtils.TruncateAt.END);
             setIncludeFontPadding(false);
-            maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
         }
 
-        private android.graphics.Bitmap renderTitle(CharSequence value, float sizePx) {
-            int w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return null;
-            int contentWidth = Math.max(1, w - getPaddingLeft() - getPaddingRight());
-            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h,
-                    android.graphics.Bitmap.Config.ARGB_8888);
-            android.text.TextPaint paint = new android.text.TextPaint(getPaint());
-            paint.setTextSize(sizePx);
-            paint.setColor(getCurrentTextColor());
-            CharSequence text = TextUtils.ellipsize(value, paint, contentWidth, TextUtils.TruncateAt.END);
-            android.text.StaticLayout layout = android.text.StaticLayout.Builder
-                    .obtain(text, 0, text.length(), paint, contentWidth)
-                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                    .setIncludePad(false).setMaxLines(1).build();
-            Canvas canvas = new Canvas(bitmap);
-            canvas.translate(getPaddingLeft(), (h - layout.getHeight()) / 2f);
-            layout.draw(canvas);
-            return bitmap;
+        private void prepareInk(float size) {
+            ink.set(getPaint());
+            ink.setShader(null);
+            ink.setXfermode(null);
+            ink.setColor(getCurrentTextColor());
+            ink.setTextSize(size);
+            ink.setTextAlign(Paint.Align.CENTER);
         }
 
         void begin(CharSequence next, int nextSize, int direction) {
-            android.graphics.Bitmap previous = null, following = null;
-            try {
-                if (outgoing != null && incoming != null && getWidth() > 0 && getHeight() > 0) {
-                    previous = android.graphics.Bitmap.createBitmap(getWidth(), getHeight(),
-                            android.graphics.Bitmap.Config.ARGB_8888);
-                    drawTitles(new Canvas(previous));
-                } else {
-                    previous = renderTitle(getText(), getTextSize());
+            java.util.ArrayList<TitleLayer> previous = new java.util.ArrayList<>();
+            if (incoming != null) {
+                for (TitleLayer item : outgoing) {
+                    float alpha = item.alpha * (1f - progress);
+                    if (alpha > .025f) previous.add(new TitleLayer(item.text, item.size,
+                            item.offset - travel * progress, alpha));
                 }
-                float px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                        nextSize, getResources().getDisplayMetrics());
-                if (previous != null) following = renderTitle(next, px);
-            } catch (RuntimeException | OutOfMemoryError ignored) {}
-            outgoing = previous;
-            incoming = following;
+                if (progress > .025f) previous.add(new TitleLayer(incoming.text, incoming.size,
+                        travel * (1f - progress), progress));
+            } else {
+                previous.add(new TitleLayer(getText().toString(), getTextSize(), 0f, 1f));
+            }
+            outgoing.clear();
+            // Rapid retargeting retains the visible layers, not a stale destination.
+            outgoing.addAll(previous.subList(Math.max(0, previous.size() - 5), previous.size()));
+            float px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    nextSize, getResources().getDisplayMetrics());
+            incoming = new TitleLayer(next.toString(), px, 0f, 1f);
             pendingText = next;
             pendingSize = nextSize;
-            travel = Math.min(dp(52), getWidth() * .30f) * direction;
+            travel = Math.min(dp(78), Math.max(dp(32), getWidth() * .36f)) * direction;
             progress = 0f;
-            if (outgoing == null || incoming == null) setMotionProgress(1f);
-            else invalidate();
+            postInvalidateOnAnimation();
         }
 
         void setMotionProgress(float value) {
@@ -523,38 +521,49 @@ public final class OriGramPreviewEditor {
                     setTextSize(pendingSize);
                     pendingText = null;
                 }
-                outgoing = null;
+                outgoing.clear();
                 incoming = null;
             }
             postInvalidateOnAnimation();
         }
 
-        private void drawTitles(Canvas canvas) {
-            float w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            int layer = canvas.saveLayer(0, 0, w, h, null);
-            imagePaint.setAlpha(Math.round(255f * (1f - progress)));
-            canvas.drawBitmap(outgoing, (w - outgoing.getWidth()) / 2f - travel * progress,
-                    (h - outgoing.getHeight()) / 2f, imagePaint);
-            imagePaint.setAlpha(Math.round(255f * progress));
-            canvas.drawBitmap(incoming, (w - incoming.getWidth()) / 2f + travel * (1f - progress),
-                    (h - incoming.getHeight()) / 2f, imagePaint);
-            // Feather both edges of the title viewport during the slide. At the
-            // endpoints the mask becomes fully opaque, avoiding a final snap.
-            float edge = Math.min(.25f, dp(22) / w);
-            int edgeAlpha = Math.round(255f * (1f - 4f * progress * (1f - progress)));
-            int edgeColor = (edgeAlpha << 24) | 0x00ffffff;
-            maskPaint.setShader(new android.graphics.LinearGradient(0f, 0f, w, 0f,
-                    new int[]{edgeColor, 0xffffffff, 0xffffffff, edgeColor},
+        private void drawTitle(Canvas canvas, TitleLayer item, float shift, float alpha) {
+            float left = getPaddingLeft(), right = getWidth() - getPaddingRight();
+            float width = right - left;
+            if (alpha <= 0f || width <= 0f) return;
+            prepareInk(item.size);
+            CharSequence shown = TextUtils.ellipsize(item.text, ink, width, TextUtils.TruncateAt.END);
+            int color = getCurrentTextColor();
+            int opacity = Math.round(android.graphics.Color.alpha(color) * Math.min(1f, alpha));
+            int full = (color & 0x00ffffff) | (opacity << 24);
+            float edge = Math.min(.25f, dp(24) / width);
+            // Fade only where glyphs approach the edges, directly in their paint.
+            // At rest the mask is opaque, matching the native title exactly.
+            int edgeOpacity = Math.round(opacity * (1f - 4f * progress * (1f - progress)));
+            int faded = (color & 0x00ffffff) | (edgeOpacity << 24);
+            ink.setAlpha(255);
+            ink.setShader(new android.graphics.LinearGradient(left, 0f, right, 0f,
+                    new int[]{faded, full, full, faded},
                     new float[]{0f, edge, 1f - edge, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, w, h, maskPaint);
-            maskPaint.setShader(null);
-            canvas.restoreToCount(layer);
+            Paint.FontMetrics fm = ink.getFontMetrics();
+            float baseline = (getHeight() + getPaddingTop() - getPaddingBottom()) / 2f
+                    - (fm.ascent + fm.descent) / 2f;
+            canvas.drawText(shown.toString(), (left + right) / 2f + item.offset + shift, baseline, ink);
+            ink.setShader(null);
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            if (outgoing == null || incoming == null) super.onDraw(canvas);
-            else drawTitles(canvas);
+            if (incoming == null) {
+                super.onDraw(canvas);
+                return;
+            }
+            int save = canvas.save();
+            canvas.clipRect(getPaddingLeft(), 0, getWidth() - getPaddingRight(), getHeight());
+            for (TitleLayer item : outgoing) {
+                drawTitle(canvas, item, -travel * progress, item.alpha * (1f - progress));
+            }
+            drawTitle(canvas, incoming, travel * (1f - progress), progress);
+            canvas.restoreToCount(save);
         }
     }
 

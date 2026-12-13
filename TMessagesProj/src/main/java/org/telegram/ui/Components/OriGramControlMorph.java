@@ -200,7 +200,25 @@ public final class OriGramControlMorph {
             child = parent;
         }
         Bitmap bitmap = Bitmap.createBitmap(text.getWidth(), text.getHeight(), Bitmap.Config.ARGB_8888);
-        text.draw(new Canvas(bitmap));
+        Canvas labelCanvas = new Canvas(bitmap);
+        // For ordinary one-line labels, capture glyphs directly. A newly laid
+        // out TextView can still have stale drawing state on the first pre-draw.
+        CharSequence value = text.getText();
+        if (!(value instanceof android.text.Spanned) && value.toString().indexOf('\n') < 0
+                && text.getLayout() != null && text.getLayout().getLineCount() == 1
+                && (text.getGravity() & android.view.Gravity.HORIZONTAL_GRAVITY_MASK) == android.view.Gravity.CENTER_HORIZONTAL) {
+            android.text.TextPaint ink = new android.text.TextPaint(text.getPaint());
+            ink.setShader(null);
+            ink.setXfermode(null);
+            ink.setColor(text.getCurrentTextColor());
+            ink.setTextAlign(Paint.Align.CENTER);
+            int left = text.getCompoundPaddingLeft(), right = text.getWidth() - text.getCompoundPaddingRight();
+            CharSequence shown = android.text.TextUtils.ellipsize(value, ink, Math.max(1, right - left),
+                    android.text.TextUtils.TruncateAt.END);
+            labelCanvas.drawText(shown.toString(), (left + right) / 2f, text.getBaseline(), ink);
+        } else {
+            text.draw(labelCanvas);
+        }
         return new Label(bitmap, x + text.getWidth() / 2f - root.getWidth() / 2f,
                 y + text.getHeight() / 2f - root.getHeight() / 2f, alpha);
     }
@@ -272,6 +290,8 @@ public final class OriGramControlMorph {
         final java.util.IdentityHashMap<Tile, Tile> unchangedArtwork = new java.util.IdentityHashMap<>();
         final java.util.IdentityHashMap<Label, Label> unchangedLabels = new java.util.IdentityHashMap<>();
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final RectF labelRect = new RectF();
         final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
         final RectF rect = new RectF();
         final RectF viewport = new RectF();
@@ -386,18 +406,13 @@ public final class OriGramControlMorph {
             float hh = label.image.getHeight() * scale / 2f;
             float cx = Math.max(bounds.left + hw, Math.min(bounds.right - hw, bounds.centerX() + x));
             float cy = Math.max(bounds.top + hh, Math.min(bounds.bottom - hh, bounds.centerY() + y));
-            // Explicit layer opacity avoids inheriting a transfer mode or a
-            // surface paint alpha from the preceding morph artwork.
+            // Explicit destination rectangle avoids density conversion and
+            // nested alpha layers, which can suppress fine subtitle glyphs.
             int alpha = Math.round(255f * opacity * label.alpha * tileAlpha);
             if (alpha <= 0) return;
-            int save = canvas.saveLayerAlpha(cx - hw, cy - hh, cx + hw, cy + hh, alpha);
-            canvas.translate(cx, cy);
-            canvas.scale(scale, scale);
-            paint.setXfermode(null);
-            paint.setAlpha(255);
-            canvas.drawBitmap(label.image, -label.image.getWidth() / 2f,
-                    -label.image.getHeight() / 2f, paint);
-            canvas.restoreToCount(save);
+            labelPaint.setAlpha(alpha);
+            labelRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+            canvas.drawBitmap(label.image, null, labelRect, labelPaint);
         }
 
         private void drawLabels(Canvas canvas, Tile old, Tile next, RectF bounds, float t) {
@@ -414,8 +429,12 @@ public final class OriGramControlMorph {
                 if (a != null && b != null && unchangedLabels.get(a) == b && a.alpha == b.alpha) {
                     drawLabel(canvas, a, bounds, x, y, 1f, mix(old.alpha, next.alpha, t));
                 } else {
-                    if (a != null) drawLabel(canvas, a, bounds, x, y, 1f - t, old.alpha);
-                    if (b != null) drawLabel(canvas, b, bounds, x, y, t, next.alpha);
+                    // Keep the new value visible before the live controls
+                    // return; the old glyphs leave slightly above the new ones.
+                    float shift = a != null && b != null ? dp(5) : 0f;
+                    if (a != null) drawLabel(canvas, a, bounds, x, y - shift * t, 1f - t, old.alpha);
+                    if (b != null) drawLabel(canvas, b, bounds, x, y + shift * (1f - t),
+                            (float) Math.sqrt(t), next.alpha);
                 }
             }
         }
