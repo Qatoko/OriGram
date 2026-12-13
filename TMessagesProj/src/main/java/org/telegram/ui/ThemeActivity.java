@@ -1151,8 +1151,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperSearchButton = panelIcon(context, R.drawable.outline_header_search, getString(R.string.Search));
             wallpaperSearchButton.setVisibility(INVISIBLE);
             wallpaperSearchButton.setAlpha(0f);
-            wallpaperSearchButton.setScaleX(.85f);
-            wallpaperSearchButton.setScaleY(.85f);
+            wallpaperSearchButton.setScaleX(.95f);
+            wallpaperSearchButton.setScaleY(.95f);
             wallpaperSearchButton.setEnabled(false);
             wallpaperSearchButton.setOnClickListener(v -> {
                 if (selectedTab != 1 || pendingTab >= 0 || closing || simpleActionBar == null) return;
@@ -1304,7 +1304,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void updatePanelTitle() {
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
-                    : getString(tabTitles[target]), resetMode ? 15 : 20);
+                    : getString(tabTitles[target]), resetMode ? 15 : 20,
+                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0, target == 1});
             resetButton.setColorFilter(Theme.getColor(resetMode ? Theme.key_featuredStickers_addButton
                     : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
         }
@@ -1364,15 +1365,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return index == 1 ? wallpaperHost : index == 2 ? colorsHost : settingsScroll;
         }
 
-        private void updateTabHeaderButtons(int index, boolean animate) {
-            OriGramPreviewEditor.headerButton(resetButton, index == 0, animate);
-            OriGramPreviewEditor.headerButton(wallpaperSearchButton, index == 1, animate);
-        }
-
         private void cancelTabTransition() {
             pendingTab = -1;
-            updateTabHeaderButtons(selectedTab, false);
             titleMotion.cancel(panelTitle);
+            updatePanelTitle();
             for (View host : new View[]{settingsScroll, wallpaperHost, colorsHost}) {
                 OriGramPreviewEditor.resetPage(host);
             }
@@ -1385,7 +1381,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (pendingTab >= 0) {
                     pendingTab = -1;
                     OriGramPreviewEditor.pageRestore(tabHost(selectedTab));
-                    updateTabHeaderButtons(selectedTab, true);
                 }
                 updatePanelTitle();
                 animateTabColors();
@@ -1395,7 +1390,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             boolean alreadyLeaving = pendingTab >= 0;
             resetMode = false;
             pendingTab = index;
-            updateTabHeaderButtons(index, true);
             updatePanelTitle();
             animateTabColors();
             if (alreadyLeaving) return;
@@ -1424,7 +1418,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             wallpaperHost.setVisibility(index == 1 ? VISIBLE : GONE);
             colorsHost.setVisibility(index == 2 ? VISIBLE : GONE);
             if (chatWallpaperSearch != null) chatWallpaperSearch.setVisibility(index == 1 ? VISIBLE : GONE);
-            if (!animate) updateTabHeaderButtons(index, false);
+            if (!animate) titleMotion.cancel(panelTitle);
             updatePanelTitle();
             updateHeaderVisibility();
             pages[previous].setVisibility(GONE);

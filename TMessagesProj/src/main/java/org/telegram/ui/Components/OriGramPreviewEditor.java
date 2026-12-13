@@ -362,40 +362,63 @@ public final class OriGramPreviewEditor {
         pageRestore(view);
     }
 
-    public static void headerButton(View button, boolean show, boolean animate) {
-        button.animate().cancel();
+    private static final float HEADER_SCALE = .95f;
+    private static final long HEADER_DURATION = 210;
+    private static final float HEADER_SWAP = 90f / HEADER_DURATION;
+
+    private static void headerButtonInteraction(View button, boolean show) {
         button.setEnabled(show);
         button.setClickable(show);
         button.setImportantForAccessibility(show ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    private static void finishHeaderButton(View button, boolean show) {
+        headerButtonInteraction(button, show);
+        button.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+        button.setAlpha(show ? 1f : 0f);
+        button.setScaleX(show ? 1f : HEADER_SCALE);
+        button.setScaleY(show ? 1f : HEADER_SCALE);
+    }
+
+    public static void headerButton(View button, boolean show, boolean animate) {
+        button.animate().cancel();
+        headerButtonInteraction(button, show);
         if (!animate || !button.isAttachedToWindow()) {
-            button.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
-            button.setAlpha(show ? 1f : 0f);
-            button.setScaleX(show ? 1f : .85f);
-            button.setScaleY(show ? 1f : .85f);
+            finishHeaderButton(button, show);
             return;
         }
         if (show) button.setVisibility(View.VISIBLE);
         if (button.getVisibility() != View.VISIBLE) return;
-        float scale = show ? 1f : .85f;
+        float scale = show ? 1f : HEADER_SCALE;
         button.animate().alpha(show ? 1f : 0f).scaleX(scale).scaleY(scale)
-                .setDuration(220).setInterpolator(CubicBezierInterpolator.DEFAULT)
-                .withEndAction(show ? null : () -> {
-                    if (!button.isEnabled()) button.setVisibility(View.INVISIBLE);
-                }).start();
+                .setStartDelay(show ? 90 : 0).setDuration(show ? 120 : 90)
+                .setInterpolator(CubicBezierInterpolator.DEFAULT)
+                .withEndAction(() -> finishHeaderButton(button, show)).start();
     }
 
-    /** Titles change in place: a short scale/fade, with no spring or travel. */
+    /** One frame clock for the title and optional changing header actions. */
     public static final class TitleMotion {
         private CharSequence target;
-        private int size, generation;
+        private int size;
+        private ValueAnimator motion;
 
         public void show(TextView view, CharSequence next, int nextSize) {
-            if (TextUtils.equals(target, next) && size == nextSize) return;
+            show(view, next, nextSize, new View[0], new boolean[0]);
+        }
+
+        public void show(TextView view, CharSequence next, int nextSize,
+                         View[] buttons, boolean[] visible) {
+            boolean same = TextUtils.equals(target, next) && size == nextSize;
+            for (int i = 0; i < buttons.length; i++) {
+                if (buttons[i].isEnabled() != visible[i]) same = false;
+            }
+            if (same) return;
             boolean first = target == null || !view.isAttachedToWindow();
+            boolean sizeChanged = size != nextSize;
             target = next;
             size = nextSize;
-            int request = ++generation;
+            stopMotion();
             view.animate().cancel();
             view.setTranslationX(0f);
             view.setTranslationY(0f);
@@ -403,33 +426,94 @@ public final class OriGramPreviewEditor {
                 view.setText(next);
                 view.setTextSize(nextSize);
                 resetPage(view);
-            } else if (TextUtils.equals(view.getText(), next)) {
-                view.setTextSize(nextSize);
-                restore(view);
-            } else {
-                view.animate().alpha(0f).scaleX(.95f).scaleY(.95f)
-                        .setDuration(90).setInterpolator(CubicBezierInterpolator.DEFAULT)
-                        .withEndAction(() -> {
-                            if (generation != request || !view.isAttachedToWindow()) return;
+                for (int i = 0; i < buttons.length; i++) {
+                    buttons[i].animate().cancel();
+                    finishHeaderButton(buttons[i], visible[i]);
+                }
+                return;
+            }
+
+            final boolean changeTitle = !TextUtils.equals(view.getText(), next)
+                    || sizeChanged;
+            final float titleAlpha = view.getAlpha(), titleScale = view.getScaleX();
+            final float[] buttonAlpha = new float[buttons.length], buttonScale = new float[buttons.length];
+            for (int i = 0; i < buttons.length; i++) {
+                View button = buttons[i];
+                button.animate().cancel();
+                buttonAlpha[i] = button.getVisibility() == View.VISIBLE ? button.getAlpha() : 0f;
+                buttonScale[i] = button.getVisibility() == View.VISIBLE ? button.getScaleX() : HEADER_SCALE;
+                headerButtonInteraction(button, visible[i]);
+                if (visible[i] || buttonAlpha[i] > 0f) button.setVisibility(View.VISIBLE);
+            }
+
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            motion = animator;
+            animator.setDuration(HEADER_DURATION);
+            animator.setInterpolator(new android.view.animation.LinearInterpolator());
+            final boolean[] swapped = {false};
+            animator.addUpdateListener(animation -> {
+                float t = (Float) animation.getAnimatedValue();
+                float out = ease(t / HEADER_SWAP);
+                float in = ease((t - HEADER_SWAP) / (1f - HEADER_SWAP));
+                if (changeTitle) {
+                    if (t < HEADER_SWAP) {
+                        frame(view, titleAlpha * (1f - out), mix(titleScale, HEADER_SCALE, out));
+                    } else {
+                        if (!swapped[0]) {
+                            swapped[0] = true;
                             view.setText(next);
                             view.setTextSize(nextSize);
-                            view.setScaleX(.95f);
-                            view.setScaleY(.95f);
-                            view.setAlpha(0f);
-                            restore(view);
-                        }).start();
-            }
+                        }
+                        frame(view, in, mix(HEADER_SCALE, 1f, in));
+                    }
+                } else {
+                    float p = ease(t);
+                    frame(view, mix(titleAlpha, 1f, p), mix(titleScale, 1f, p));
+                }
+                for (int i = 0; i < buttons.length; i++) {
+                    View button = buttons[i];
+                    if (visible[i]) {
+                        // An action that remains visible stays put. New actions enter with the title.
+                        frame(button, mix(buttonAlpha[i], 1f, in), mix(buttonScale[i], 1f, in));
+                    } else {
+                        frame(button, buttonAlpha[i] * (1f - out), mix(buttonScale[i], HEADER_SCALE, out));
+                        if (t >= HEADER_SWAP) button.setVisibility(View.INVISIBLE);
+                    }
+                }
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (motion != animator) return;
+                    motion = null;
+                    view.setText(next);
+                    view.setTextSize(nextSize);
+                    frame(view, 1f, 1f);
+                    for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
+                }
+            });
+            animator.start();
         }
 
-        private void restore(TextView view) {
-            view.animate().cancel();
-            view.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                    .setDuration(120).setInterpolator(CubicBezierInterpolator.DEFAULT)
-                    .start();
+        private static float ease(float t) {
+            return CubicBezierInterpolator.DEFAULT.getInterpolation(Math.max(0f, Math.min(1f, t)));
+        }
+
+        private static float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+        private static void frame(View view, float alpha, float scale) {
+            view.setAlpha(alpha);
+            view.setScaleX(scale);
+            view.setScaleY(scale);
+        }
+
+        private void stopMotion() {
+            ValueAnimator old = motion;
+            motion = null;
+            if (old != null) old.cancel();
         }
 
         public void cancel(TextView view) {
-            generation++;
+            stopMotion();
             target = null;
             resetPage(view);
         }
