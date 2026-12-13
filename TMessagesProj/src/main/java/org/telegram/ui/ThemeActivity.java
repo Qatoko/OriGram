@@ -3120,23 +3120,52 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 org.telegram.messenger.OriGramIconPacks.SOLAR
         };
         int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
-        CharSequence[] choices = new CharSequence[packs.length];
-        for (int i = 0; i < choices.length; i++) {
-            choices[i] = (packs[i] == requested ? "✓  " : "") + iconPackName(packs[i]);
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(12), dp(12), dp(8));
+        TextView title = new TextView(activity);
+        title.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_title"));
+        title.setTextSize(17);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
+        content.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        TextView subtitle = new TextView(activity);
+        subtitle.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_restart"));
+        subtitle.setTextSize(13);
+        subtitle.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(subtitle, Theme.key_dialogTextGray2, getResourceProvider());
+        content.addView(subtitle, LayoutHelper.createLinear(-1, -2, 4, 0, 4, 10));
+        BottomSheet sheet = new BottomSheet.Builder(activity, false, getResourceProvider())
+                .setCustomView(content).create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+        for (int pack : packs) {
+            TextView choice = new org.telegram.ui.Components.OriGramPressMotion.Text(activity);
+            boolean selected = pack == requested;
+            choice.setText(iconPackName(pack));
+            choice.setTextSize(15);
+            choice.setTypeface(AndroidUtilities.bold());
+            choice.setGravity(Gravity.CENTER);
+            choice.setMinimumHeight(dp(48));
+            choice.setPadding(dp(8), dp(8), dp(8), dp(8));
+            choice.setSelected(selected);
+            ThemeBind.textColor(choice, selected ? Theme.key_featuredStickers_buttonText
+                    : Theme.key_dialogTextBlack, getResourceProvider());
+            int normal = getThemedColor(selected ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundWhite);
+            if (!selected && normal == getThemedColor(Theme.key_dialogBackground))
+                normal = getThemedColor(Theme.key_windowBackgroundGray);
+            choice.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal,
+                    getThemedColor(selected ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector), 0xff000000));
+            content.addView(choice, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            choice.setOnClickListener(v -> {
+                sheet.dismiss();
+                if (pack == org.telegram.messenger.OriGramIconPacks.getRequestedPack()) return;
+                org.telegram.messenger.OriGramIconPacks.setSelectedPack(activity, pack);
+                if (listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
+            });
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_title"));
-        builder.setMessage(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_restart"));
-        builder.setItems(choices, (dialog, which) -> {
-            int pack = packs[which];
-            if (pack == org.telegram.messenger.OriGramIconPacks.getRequestedPack()) return;
-            org.telegram.messenger.OriGramIconPacks.setSelectedPack(activity, pack);
-            if (listAdapter != null && iconPackRow >= 0) {
-                listAdapter.notifyItemChanged(iconPackRow);
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        showDialog(sheet);
     }
 
     private void exportThemeFile(Theme.ThemeInfo themeInfo) {
@@ -4920,6 +4949,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             builder.setCustomView(scroll);
             sheet = builder.create();
             sheet.setOriGramDragHandle(true);
+            sheet.setOriGramModalHostRequested(true);
             sheet.setOriGramWindowHost(ThemeActivity.this, null);
             sheet.setCanDismissWithSwipe(false);
             sheet.setAllowNestedScroll(false);
@@ -5155,7 +5185,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void showGpsRequiredDialog() {
             Activity activity = getParentActivity();
             if (activity == null) return;
-            org.telegram.ui.Components.OriGramGpsRequiredSheet.show(activity, getResourceProvider(), () -> {
+            org.telegram.ui.Components.OriGramGpsRequiredSheet.show(activity, getResourceProvider(), ThemeActivity.this, sheet, () -> {
                 awaitingLocationSettings = true;
                 awaitingGpsSettings = true;
                 try {
@@ -5450,7 +5480,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 rebuildDetails(true);
                 saveAndApply();
             });
-            // Keep the auto-theme sheet underneath; outside touches dismiss only the top dialog.
+            // Keep the auto-theme sheet underneath; both share the Activity Back dispatcher
+            // on supported devices. Older devices retain the existing dialog behavior.
+            picker.attachOriGramModalChild(ThemeActivity.this, sheet);
             picker.show();
         }
 

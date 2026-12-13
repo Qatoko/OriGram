@@ -16,6 +16,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 
 /** A secondary sheet: keeps the location picker or auto-theme sheet underneath. */
@@ -23,6 +24,11 @@ public final class OriGramGpsRequiredSheet {
     private OriGramGpsRequiredSheet() {}
 
     public static void show(Activity activity, Theme.ResourcesProvider resources, Runnable enableAction) {
+        show(activity, resources, null, null, enableAction);
+    }
+
+    public static void show(Activity activity, Theme.ResourcesProvider resources, BaseFragment host,
+                            BottomSheet parent, Runnable enableAction) {
         if (activity == null || activity.isFinishing()) return;
 
         BottomSheet.Builder builder = new BottomSheet.Builder(activity, false, resources);
@@ -65,6 +71,7 @@ public final class OriGramGpsRequiredSheet {
                 }
             }
         });
+        if (host != null && parent != null) sheet.attachOriGramModalChild(host, parent);
         sheet.show();
     }
 

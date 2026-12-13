@@ -270,6 +270,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private boolean oriGramModalAttached;
+    private BottomSheet oriGramModalParent, oriGramModalChild;
     private boolean oriGramModalHostRequested;
     private BaseFragment oriGramWindowHost;
     private BottomSheet oriGramWindowParent;
@@ -2264,6 +2265,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             android.view.WindowInsets insets = container.getRootWindowInsets();
             if (insets != null) imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
         }
+        if (oriGramModalChild != null) return null;
         if (!keepsOriGramStateOnActivityPause() || dismissed || currentSheetAnimationType != 0
                 || startAnimationRunnable != null || transitionFromRight || imeVisible
                 || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
@@ -2559,9 +2561,26 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public boolean attachOriGramModal(BaseFragment host, OnDismissListener listener) {
+        return attachOriGramModal(host, null, listener);
+    }
+
+    /** Explicitly stack a non-input child over its Activity-hosted modal parent.
+     * Never attach over an unrelated or window-hosted sheet. */
+    public boolean attachOriGramModalChild(BaseFragment host, BottomSheet parent) {
+        return parent != null && attachOriGramModal(host, parent, null);
+    }
+
+    private boolean attachOriGramModal(BaseFragment host, BottomSheet parent, OnDismissListener listener) {
         if (Build.VERSION.SDK_INT < 34 || AndroidUtilities.isTablet() || focusable
                 || !oriGramDragHandle || oriGramInteractiveBackground || attachedFragment != null
-                || host == null || host.getLayoutContainer() == null || host.hasShownSheet()) return false;
+                || host == null || host.getLayoutContainer() == null) return false;
+        if (parent == null ? host.hasShownSheet() :
+                !parent.oriGramModalAttached || parent.attachedFragment != host || !parent.isShowing()
+                        || parent.oriGramModalChild != null || host.getLastSheet() != parent) return false;
+        if (parent != null) {
+            oriGramModalParent = parent;
+            parent.oriGramModalChild = this;
+        }
         attachedFragment = host;
         oriGramModalAttached = true;
         oriGramAttachedDismissListener = listener;
@@ -2975,6 +2994,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return;
         }
         dismissed = true;
+        if (oriGramModalChild != null) oriGramModalChild.dismiss();
         if (simpleMenuOverlay != null) {
             simpleMenuOverlay.close(false);
         }
@@ -3149,6 +3169,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void dismissInternal() {
+        if (oriGramModalParent != null) {
+            if (oriGramModalParent.oriGramModalChild == this) oriGramModalParent.oriGramModalChild = null;
+            oriGramModalParent = null;
+        }
         if (attachedFragment != null) {
             attachedFragment.removeSheet(this);
             AndroidUtilities.removeFromParent(container);
@@ -3467,6 +3491,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     @Override
     public boolean onAttachedBackPressed() {
+        if (oriGramModalChild != null) {
+            if (oriGramModalChild.isShowing()) oriGramModalChild.onBackPressed();
+            return true;
+        }
         onBackPressed();
         return true;
     }
