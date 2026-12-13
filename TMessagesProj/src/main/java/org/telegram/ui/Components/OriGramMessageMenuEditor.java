@@ -677,7 +677,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     pendingGroup = null;
                     groupReleased = false;
                     clearGroupHint();
-                    holder.itemView.animate().scaleX(.82f).scaleY(.82f).setDuration(140).start();
+                    ((PreviewRow) holder.itemView).setLifted(true, true);
                 }
             }
 
@@ -689,9 +689,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
             @Override public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
                 super.clearView(recycler, holder);
-                holder.itemView.animate().cancel();
-                holder.itemView.setScaleX(1f);
-                holder.itemView.setScaleY(1f);
+                ((PreviewRow) holder.itemView).setLifted(false, true);
                 if (groupingDrag != holder) return;
                 String source = keyAt(holder.getAdapterPosition()), target = pendingGroup;
                 boolean released = groupReleased;
@@ -1696,13 +1694,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return reactionInPreview() && position == (reactionsBelow(posts) ? active.size() : 0);
     }
     private void moveReaction() {
-        if (sectionChanging) return;
-        int from = reactionsBelow(posts) ? active.size() : 0;
-        prefs(posts).edit().putBoolean(REACTION_BOTTOM, !reactionsBelow(posts)).apply();
-        int to = reactionsBelow(posts) ? active.size() : 0;
-        adapter.notifyItemMoved(from, to);
-        adapter.notifyItemChanged(to);
-        preview.smoothScrollToPosition(to);
+        if (sectionChanging || modeChanging) return;
+        animateBodyMode(() -> {
+            if (previewMorph != null) previewMorph.setFlyingBehind("morph:action:" + GESTURE_REACTION);
+            prefs(posts).edit().putBoolean(REACTION_BOTTOM, !reactionsBelow(posts)).apply();
+            int to = reactionsBelow(posts) ? active.size() : 0;
+            adapter.notifyDataSetChanged();
+            preview.getLayoutManager().scrollToPosition(to);
+        });
     }
 
     /** Direct preview gestures share exactly the same slots as the settings panel. */
@@ -2093,8 +2092,37 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private final GradientDrawable surface = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
         private float topRadius, bottomRadius;
         private boolean artworkOnly, firstCell = true, lastCell = true;
+        private float liftProgress;
+        private ValueAnimator liftAnimator;
         private final Paint rowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         PreviewRow(Context context) { super(context); }
+
+        void setLifted(boolean lifted, boolean animate) {
+            if (liftAnimator != null) liftAnimator.cancel();
+            float target = lifted ? 1f : 0f;
+            if (!animate || !isAttachedToWindow() || liftProgress == target) {
+                applyLift(target);
+                return;
+            }
+            liftAnimator = ValueAnimator.ofFloat(liftProgress, target);
+            liftAnimator.setDuration(lifted ? 140L : 180L);
+            liftAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            liftAnimator.addUpdateListener(a -> applyLift((Float) a.getAnimatedValue()));
+            liftAnimator.start();
+        }
+
+        private void applyLift(float progress) {
+            liftProgress = progress;
+            float scale = 1f - .18f * progress;
+            setScaleX(scale);
+            setScaleY(scale);
+            invalidate();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            setLifted(false, false);
+            super.onDetachedFromWindow();
+        }
         void setHorizontalCell(boolean grouped, boolean first, boolean last, boolean stacked) {
             compact = grouped;
             twoLine = grouped && stacked;
@@ -2117,14 +2145,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void setMorphArtworkOnly(boolean value) { artworkOnly = value; }
         @Override protected void dispatchDraw(Canvas canvas) {
             if (!artworkOnly) {
-                if (groupingDrag != null && groupingDrag.itemView == this) {
-                    // The lifted row becomes its own rounded capsule.
-                    rowPaint.setColor(morphSurface());
-                    canvas.drawRoundRect(0, 0, getWidth(), getHeight(), dp(12), dp(12), rowPaint);
-                } else {
-                    surface.setBounds(0, 0, getWidth(), getHeight());
-                    surface.draw(canvas);
-                }
+                float radius = dp(20);
+                float tl = (firstCell ? topRadius : 0) * (1f - liftProgress) + radius * liftProgress;
+                float tr = (lastCell ? topRadius : 0) * (1f - liftProgress) + radius * liftProgress;
+                float bl = (firstCell ? bottomRadius : 0) * (1f - liftProgress) + radius * liftProgress;
+                float br = (lastCell ? bottomRadius : 0) * (1f - liftProgress) + radius * liftProgress;
+                surface.setCornerRadii(new float[]{tl, tl, tr, tr, br, br, bl, bl});
+                surface.setBounds(0, 0, getWidth(), getHeight());
+                surface.draw(canvas);
             }
             super.dispatchDraw(canvas);
             if (compact && !lastCell) {
@@ -2285,9 +2313,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void onViewRecycled(Holder holder) {
             if (holder.controlsAnimator != null) holder.controlsAnimator.cancel();
             holder.boundAction = null;
-            holder.itemView.animate().cancel();
-            holder.itemView.setScaleX(1f);
-            holder.itemView.setScaleY(1f);
+            ((PreviewRow) holder.itemView).setLifted(false, false);
             super.onViewRecycled(holder);
         }
         @Override public int getItemCount() { return active.size() + (reactionInPreview() ? 1 : 0); }
