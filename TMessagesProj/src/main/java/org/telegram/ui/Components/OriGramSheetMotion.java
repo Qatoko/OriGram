@@ -20,6 +20,28 @@ public final class OriGramSheetMotion {
 
     public static final int HEIGHT_DURATION = 240;
     public static final int NATIVE_SHEET_CORNER_DP = 24;
+    private static final float BACK_TRAVEL = .65f;
+    private static final int BACK_CLOSE_DURATION = 240;
+
+    /** Normalized travel for every sheet. Keep part of the panel visible until
+     * Android confirms the gesture; do not make a short panel move faster. */
+    private static float backTravel(float progress) {
+        return BACK_TRAVEL * clamp(progress, 0f, 1f);
+    }
+
+    /** Continue from the actual release position, using the same target as
+     * the interactive motion. A fully open sheet keeps its normal duration. */
+    public static int backCloseDuration(View panel, float targetY) {
+        if (panel == null || !Float.isFinite(targetY)) return BACK_CLOSE_DURATION;
+        float remaining = Math.max(0f, targetY - panel.getTranslationY());
+        if (remaining <= .5f) return 0;
+        float fraction = clamp(remaining / Math.max(1f, targetY), 0f, 1f);
+        return Math.round(clamp(BACK_CLOSE_DURATION * fraction, 90f, BACK_CLOSE_DURATION));
+    }
+
+    private static int backReturnDuration(float distance) {
+        return settleDuration(distance, 0f);
+    }
 
     /** One system-back gesture owns the panel's vertical translation until
      * cancellation or commit. Neither the host screen nor the system's
@@ -27,6 +49,19 @@ public final class OriGramSheetMotion {
     public static final class BackMotion {
         private static final java.util.WeakHashMap<View, java.lang.ref.WeakReference<BackMotion>> active =
                 new java.util.WeakHashMap<>();
+        // Value deliberately contains no View reference. Preserve the handle
+        // through the normal closing animation without keeping a sheet alive.
+        private static final java.util.WeakHashMap<View, ClosingHandle> closingHandles =
+                new java.util.WeakHashMap<>();
+
+        private static final class ClosingHandle {
+            final float releaseY, endY, progress;
+            ClosingHandle(float releaseY, float endY, float progress) {
+                this.releaseY = releaseY;
+                this.endY = endY;
+                this.progress = progress;
+            }
+        }
         private final View panel;
         private final float start, end;
         private final android.graphics.drawable.Drawable dim;
@@ -80,6 +115,7 @@ public final class OriGramSheetMotion {
                                        Runnable frame, java.util.function.BooleanSupplier commit) {
             if (panel == null || !panel.isAttachedToWindow() || !panel.isShown()
                     || panel.getHeight() <= 0 || !Float.isFinite(end)) return null;
+            closingHandles.remove(panel);
             java.lang.ref.WeakReference<BackMotion> ref = active.get(panel);
             BackMotion old = ref == null ? null : ref.get();
             if (old != null) old.restoreNow();
@@ -112,7 +148,7 @@ public final class OriGramSheetMotion {
             }
             maximumProgress = Math.max(maximumProgress, progress);
             // Keep the handle visible until Android confirms the dismissal.
-            float travel = progress * .65f;
+            float travel = backTravel(progress);
             panel.setTranslationY(start + (end - start) * travel);
             if (dim != null) dim.setAlpha(Math.round(dimStart * (1f - travel)));
             updateHint();
@@ -145,7 +181,7 @@ public final class OriGramSheetMotion {
             }
             ValueAnimator animator = ValueAnimator.ofFloat(progress, 0f);
             settle = animator;
-            animator.setDuration(settleDuration(Math.abs(panel.getTranslationY() - start), 0f));
+            animator.setDuration(backReturnDuration(Math.abs(panel.getTranslationY() - start)));
             animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             animator.addUpdateListener(a -> progress((Float) a.getAnimatedValue()));
             animator.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -167,8 +203,13 @@ public final class OriGramSheetMotion {
             // from it, including its listeners and confirmation rules.
             committed = true;
             updateHint();
-            if (commit.getAsBoolean()) forget();
-            else {
+            if (commit.getAsBoolean()) {
+                if (!consumeOnly) {
+                    closingHandles.put(panel, new ClosingHandle(panel.getTranslationY(), end, progress));
+                    panel.invalidate();
+                }
+                forget();
+            } else {
                 committed = false;
                 updateHint();
                 cancel();
@@ -360,7 +401,7 @@ public final class OriGramSheetMotion {
                         android.util.Log.d("OriGramBack", "dialog back progress=" + lastProgress
                                 + ", frames=" + progressFrames + ", fingerPx=" + maxFingerTravel
                                 + ", panelY=" + (motion == null ? "none" : motion.panel.getTranslationY())
-                                + ", expectedY=" + (motion == null ? "none" : motion.start + (motion.end - motion.start) * lastProgress * .65f));
+                                + ", expectedY=" + (motion == null ? "none" : motion.start + (motion.end - motion.start) * backTravel(lastProgress)));
                     }
                 }
 
@@ -427,10 +468,25 @@ public final class OriGramSheetMotion {
                                                int normalColor, int accentColor, int baseAlpha) {
         java.lang.ref.WeakReference<BackMotion> ref = BackMotion.active.get(panel);
         BackMotion motion = ref == null ? null : ref.get();
-        if (motion == null || motion.finished) return false;
-        float p = motion.progress;
-        int color = motion.committed ? accentColor : normalColor;
-        int alpha = motion.committed ? 255 : Math.round(baseAlpha + (255 - baseAlpha) * p * .75f);
+        final float p;
+        final boolean committed;
+        if (motion != null && !motion.finished) {
+            p = motion.progress;
+            committed = motion.committed;
+        } else {
+            BackMotion.ClosingHandle close = BackMotion.closingHandles.get(panel);
+            if (close == null) return false;
+            float y = panel.getTranslationY();
+            if (!panel.isAttachedToWindow() || y < close.releaseY - 1f || y >= close.endY - .5f) {
+                BackMotion.closingHandles.remove(panel);
+                return false;
+            }
+            float remaining = clamp((close.endY - y) / Math.max(1f, close.endY - close.releaseY), 0f, 1f);
+            p = close.progress * remaining;
+            committed = true;
+        }
+        int color = committed ? accentColor : normalColor;
+        int alpha = committed ? 255 : Math.round(baseAlpha + (255 - baseAlpha) * p * .75f);
         float half = AndroidUtilities.dpf2(16f + 24f * p);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);

@@ -969,7 +969,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (settingsPrepareDismiss != null) settingsPrepareDismiss.run();
         panel.animate().cancel();
         panel.animate().translationY(panel.getHeight())
-                .setDuration(OriGramSheetMotion.settleDuration(panel.getHeight() - panel.getTranslationY(), 0f))
+                .setDuration(OriGramSheetMotion.backCloseDuration(panel, panel.getHeight()))
                 .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
                 .withEndAction(this::dismiss).start();
     }

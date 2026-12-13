@@ -282,6 +282,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private float oriGramDismissVelocity;
     private Runnable oriGramBackCleanup;
     private boolean oriGramBackCommit;
+    private float oriGramBackCloseTarget = Float.NaN;
     private boolean oriGramPredictiveBackRequested;
     private float oriGramHandleAccentFrom, oriGramHandleAccentTo;
     private long oriGramHandleAccentStarted;
@@ -2299,11 +2300,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             onContainerViewTranslation();
         }, () -> {
             oriGramBackCommit = true;
+            oriGramBackCloseTarget = end;
             try {
                 onBackPressed();
                 return dismissed;
             } finally {
                 oriGramBackCommit = false;
+                oriGramBackCloseTarget = Float.NaN;
             }
         });
         return motion == null ? null : motion.withDismissHint(this::setOriGramDismissHint);
@@ -3052,11 +3055,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         animators.add(anim);
                         animators.add(ObjectAnimator.ofFloat(containerView, View.ALPHA, 0));
                     } else {
-                        final ObjectAnimator anim = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, getContainerViewHeight()
-                            + (forceKeyboardOnDismiss ? lastKeyboardHeight : keyboardHeight)
-                            + dp(10)
-                            + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()))
-                        );
+                        final float closeTarget = oriGramBackCommit && Float.isFinite(oriGramBackCloseTarget)
+                                ? oriGramBackCloseTarget : getContainerViewHeight()
+                                + (forceKeyboardOnDismiss ? lastKeyboardHeight : keyboardHeight)
+                                + dp(10) + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
+                        final ObjectAnimator anim = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, closeTarget);
                         anim.addUpdateListener(a -> onContainerViewTranslation());
                         animators.add(anim);
                     }
@@ -3071,13 +3074,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
                     currentSheetAnimation.setDuration(duration = oriGramBackCommit && containerView != null
-                            ? Math.max(80L, Math.min(250L, Math.round(250f *
-                                    Math.max(0f, getContainerViewHeight() - containerView.getTranslationY())
-                                    / Math.max(1f, getContainerViewHeight()))))
+                            ? OriGramSheetMotion.backCloseDuration(containerView, oriGramBackCloseTarget)
                             : oriGramDragHandle && oriGramDismissVelocity > 0f
                             ? OriGramSheetMotion.settleDuration(Math.max(0, getContainerViewHeight() - containerView.getTranslationY()), oriGramDismissVelocity)
                             : 250);
-                    currentSheetAnimation.setInterpolator(oriGramDragHandle ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
+                    currentSheetAnimation.setInterpolator(oriGramBackCommit || oriGramDragHandle
+                            ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
                 }
                 currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override

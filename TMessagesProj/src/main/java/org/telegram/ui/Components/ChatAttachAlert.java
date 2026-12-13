@@ -12380,14 +12380,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected long getCloseAnimationDuration() {
         if (!Float.isNaN(oriGramBackCloseTarget) && containerView != null) {
-            float remaining = Math.max(0f, oriGramBackCloseTarget - containerView.getTranslationY());
-            return Math.max(80L, Math.min(250L, Math.round(250f * remaining / Math.max(1f, oriGramBackCloseTarget))));
+            return OriGramSheetMotion.backCloseDuration(containerView, oriGramBackCloseTarget);
         }
         return closingBelowAttachmentMinimum ? 360 : super.getCloseAnimationDuration();
     }
 
     @Override
     protected android.view.animation.Interpolator getCloseAnimationInterpolator() {
+        if (Float.isFinite(oriGramBackCloseTarget)) return CubicBezierInterpolator.EASE_OUT_QUINT;
         return closingBelowAttachmentMinimum ? CubicBezierInterpolator.EASE_BOTH : super.getCloseAnimationInterpolator();
     }
 

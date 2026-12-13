@@ -861,7 +861,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (chatListEditor != editor) return true;
                 refreshChatListPreview();
                 refreshChatAppearancePreview();
-                if (background != null) background.animate(editor.getBackground().getAlpha(), 0, 240,
+                if (background != null) background.animate(editor.getBackground().getAlpha(), 0, editor.getCloseDuration(),
                         alpha -> editor.getBackground().setAlpha(alpha), null);
                 editor.animateClose(chatListPreviewY(root), finish);
                 return true;
@@ -1111,7 +1111,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 // If the row is no longer visible, fade instead of moving toward a stale coordinate.
                 final float previewEnd = ready ? target : previewStart;
                 editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
-                editor.backgroundAnimator.setDuration(240);
+                editor.backgroundAnimator.setDuration(OriGramSheetMotion.backCloseDuration(editor.panel, panelEnd));
                 editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 editor.backgroundAnimator.addUpdateListener(animation -> {
                     float progress = (Float) animation.getAnimatedValue();

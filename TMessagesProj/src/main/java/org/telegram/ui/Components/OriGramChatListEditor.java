@@ -443,20 +443,25 @@ public final class OriGramChatListEditor extends LinearLayout {
                 null, null, () -> { close.run(); return true; });
     }
 
+    public int getCloseDuration() {
+        return OriGramSheetMotion.backCloseDuration(panel, panel.getHeight());
+    }
+
     public void animateClose(int targetY, Runnable finish) {
         pendingTab = -1;
         cancelBodyMorph();
         resetMenuOverlay.close(false);
         panel.animate().cancel();
         preview.animate().cancel();
-        panel.animate().translationY(panel.getHeight()).alpha(0).setDuration(240)
+        final int duration = getCloseDuration();
+        panel.animate().translationY(panel.getHeight()).alpha(0).setDuration(duration)
                 .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
         int[] here = new int[2];
         int[] root = new int[2];
         preview.getLocationOnScreen(here);
         getLocationOnScreen(root);
         float destination = targetY < 0 ? preview.getTranslationY() : preview.getTranslationY() + targetY - here[1] + root[1];
-        preview.animate().translationY(destination).alpha(targetY < 0 ? 0f : 1f).setDuration(240)
+        preview.animate().translationY(destination).alpha(targetY < 0 ? 0f : 1f).setDuration(duration)
                 .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(finish).start();
     }
 
