@@ -1137,8 +1137,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override
                 protected void onDraw(Canvas canvas) {
-                    OriGramSheetMotion.drawHandle(canvas, paint, getWidth() / 2f, dp(5),
-                            Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()), 96);
+                    OriGramSheetMotion.drawPanelHandle(canvas, paint, (View) getParent(), getWidth() / 2f, dp(5),
+                            Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()),
+                            Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()));
                 }
             };
             handle.setContentDescription(getString(R.string.Close));
