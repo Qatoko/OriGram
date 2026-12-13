@@ -35,7 +35,22 @@ public final class OriGramSheetMotion {
         private final java.util.function.BooleanSupplier commit;
         private ValueAnimator settle;
         private float progress;
-        private boolean finished;
+        private boolean finished, committed;
+        private java.util.function.Consumer<Boolean> hint;
+
+        public BackMotion withDismissHint(java.util.function.Consumer<Boolean> hint) {
+            this.hint = hint;
+            updateHint();
+            return this;
+        }
+
+        private void updateHint() {
+            if (hint != null) hint.accept(committed || panel.getTranslationY() - start >= dismissThreshold(panel.getHeight()));
+            panel.invalidate();
+            if (panel instanceof ViewGroup && ((ViewGroup) panel).getChildCount() > 0) {
+                ((ViewGroup) panel).getChildAt(0).invalidate();
+            }
+        }
 
         private BackMotion(View panel, float end, android.graphics.drawable.Drawable dim,
                            Runnable frame, java.util.function.BooleanSupplier commit) {
@@ -67,6 +82,7 @@ public final class OriGramSheetMotion {
             progress = Math.max(0f, Math.min(1f, value));
             panel.setTranslationY(start + (end - start) * progress);
             if (dim != null) dim.setAlpha(Math.round(dimStart * (1f - progress)));
+            updateHint();
             if (frame != null) frame.run();
         }
 
@@ -81,6 +97,7 @@ public final class OriGramSheetMotion {
             ValueAnimator previous = settle;
             settle = null;
             if (previous != null) previous.cancel();
+            committed = false;
             progress(0f);
             forget();
         }
@@ -111,8 +128,14 @@ public final class OriGramSheetMotion {
             if (finished) return;
             // Keep the actual release offset. The normal dismissal continues
             // from it, including its listeners and confirmation rules.
+            committed = true;
+            updateHint();
             if (commit.getAsBoolean()) forget();
-            else cancel();
+            else {
+                committed = false;
+                updateHint();
+                cancel();
+            }
         }
     }
 
@@ -200,8 +223,8 @@ public final class OriGramSheetMotion {
 
                 private void connect() {
                     if (disposed || !decor.isAttachedToWindow()) return;
-                    android.window.OnBackInvokedDispatcher next = window.getOnBackInvokedDispatcher();
-                    if (next == null) next = decor.findOnBackInvokedDispatcher();
+                    android.window.OnBackInvokedDispatcher next = decor.findOnBackInvokedDispatcher();
+                    if (next == null) next = window.getOnBackInvokedDispatcher();
                     if (next == null) return;
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;
@@ -292,6 +315,24 @@ public final class OriGramSheetMotion {
             if (decor.isAttachedToWindow()) registration.onViewAttachedToWindow(decor);
             return registration::dispose;
         }
+    }
+
+    /** Handle feedback for standalone preview panels, including system Back. */
+    public static void drawPanelHandle(Canvas canvas, Paint paint, View panel, float center, float top,
+                                       int normalColor, int accentColor) {
+        float threshold = dismissThreshold(panel.getHeight());
+        float fraction = clamp((panel.getTranslationY() - threshold + AndroidUtilities.dp(8))
+                / AndroidUtilities.dp(8), 0f, 1f);
+        int color = androidx.core.graphics.ColorUtils.blendARGB(normalColor, accentColor, fraction);
+        drawHandle(canvas, paint, center, top, color, Math.round(96 + 159 * fraction));
+    }
+
+    public static boolean isImeVisible(View view, boolean fallback) {
+        if (android.os.Build.VERSION.SDK_INT >= 30 && view != null) {
+            android.view.WindowInsets insets = view.getRootWindowInsets();
+            if (insets != null) return insets.isVisible(android.view.WindowInsets.Type.ime());
+        }
+        return fallback;
     }
 
     public static void drawHandle(Canvas canvas, Paint paint, float center, float top, int color, int alpha) {
