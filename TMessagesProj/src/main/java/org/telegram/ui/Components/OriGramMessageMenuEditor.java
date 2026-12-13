@@ -1212,6 +1212,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         sectionChanging = true;
         beginPreviewMorph();
         beginBodyMorph();
+        if (previewMorph != null) previewMorph.setOrderedSlots(true);
+        if (bodyMorph != null) bodyMorph.setOrderedSlots(true);
         section = target;
         posts = section == POSTS;
         if (chatOverflow()) gestureMode = false;
