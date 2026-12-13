@@ -41,6 +41,10 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_help` | `circle-help` |
 | `msg_groups` | `users` |
 | `msg_message` | `message-circle` |
+| `msg_folders` | `folders` |
+| `msg_channel` | `megaphone` |
+| `msg_bot` | `bot` |
+| `msg_groups_create` | `users` + `plus` (adapted to 30 × 24 dp) |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
