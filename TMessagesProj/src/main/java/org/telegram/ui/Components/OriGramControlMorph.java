@@ -361,6 +361,7 @@ public final class OriGramControlMorph {
         final float[] radii = new float[8];
         private float progress;
         private String flyingKey;
+        private boolean flyingBehind;
         private boolean orderedSlots;
         private boolean menuRows;
         private final ArrayList<MenuSlot> menuSlots = new ArrayList<>();
@@ -372,6 +373,11 @@ public final class OriGramControlMorph {
         public void setOrderedSlots(boolean value) { orderedSlots = value; }
 
         public void setFlyingKey(String key) { flyingKey = key; }
+
+        public void setFlyingBehind(String key) {
+            flyingKey = key;
+            flyingBehind = true;
+        }
 
         public void setProgress(float value) { progress = Math.max(0f, Math.min(1f, value)); }
 
@@ -528,11 +534,14 @@ public final class OriGramControlMorph {
                 drawMenuSlots(canvas, t);
                 return;
             }
+            if (flyingBehind) {
+                for (Tile[] pair : pairs) if (isFlying(pair)) drawBehind(canvas, pair[0], pair[1], progress);
+            }
             for (Tile[] pair : pairs) if (pair[1] == null && !isFlying(pair)) drawPair(canvas, pair[0], null, t);
             for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null && !isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
             for (Tile[] pair : pairs) if (pair[0] == null && !isFlying(pair)) drawPair(canvas, null, pair[1], t);
             // The transferred row travels above both panels and never under its neighbors.
-            for (Tile[] pair : pairs) if (isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+            if (!flyingBehind) for (Tile[] pair : pairs) if (isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
         }
 
         private static final class MenuSlot {
@@ -784,6 +793,12 @@ public final class OriGramControlMorph {
             int layer = canvas.save();
             canvas.clipRect(bounds);
             canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
+            if (scale < 1f) {
+                clip.rewind();
+                float radius = Math.min(dp(16), Math.min(bounds.width(), bounds.height()) / 2f);
+                clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+                canvas.clipPath(clip);
+            }
             RectF natural = new RectF(bounds.centerX() - tile.bounds.width() / 2f,
                     bounds.centerY() - tile.bounds.height() / 2f,
                     bounds.centerX() + tile.bounds.width() / 2f,
@@ -1012,6 +1027,35 @@ public final class OriGramControlMorph {
             paint.setAlpha(Math.round(255f * alpha));
             canvas.drawPath(clip, paint);
             canvas.clipPath(clip);
+        }
+
+        /** Shrink first, travel underneath the other rows, then unfold in place. */
+        private void drawBehind(Canvas canvas, Tile old, Tile next, float p) {
+            float travel = ease((p - .14f) / .72f);
+            float lift = Math.min(ease(p / .18f), ease((1f - p) / .18f));
+            RectF bounds = new RectF(mix(old.bounds.left, next.bounds.left, travel),
+                    mix(old.bounds.top, next.bounds.top, travel),
+                    mix(old.bounds.right, next.bounds.right, travel),
+                    mix(old.bounds.bottom, next.bounds.bottom, travel));
+            int save = canvas.save();
+            float scale = 1f - .14f * lift;
+            canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
+            float radius = mix(mix(old.topRadius, next.topRadius, travel), dp(20), lift);
+            float bottom = mix(mix(old.bottomRadius, next.bottomRadius, travel), dp(20), lift);
+            rowSurface(canvas, bounds, radius, bottom,
+                    androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, travel), 1f);
+            if (unchangedArtwork.get(old) == next) {
+                image(canvas, old, bounds, 1f);
+            } else {
+                int blend = canvas.saveLayer(bounds, null);
+                image(canvas, old, bounds, 1f - travel);
+                paint.setXfermode(additive);
+                image(canvas, next, bounds, travel);
+                paint.setXfermode(null);
+                canvas.restoreToCount(blend);
+            }
+            drawMatchedMenuLabels(canvas, old, next, bounds, travel);
+            canvas.restoreToCount(save);
         }
 
         private boolean isFlying(Tile[] pair) {
