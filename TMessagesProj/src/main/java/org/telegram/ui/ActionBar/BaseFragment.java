@@ -1051,6 +1051,13 @@ public abstract class BaseFragment {
                     return sheet;
                 }
             }
+            if (sheet.wantsOriGramModalHost() && sheet.attachOriGramModal(this, dialog1 -> {
+                if (onDismissListener != null) onDismissListener.onDismiss(dialog1);
+                onDialogDismiss((Dialog) dialog1);
+            })) {
+                sheet.show();
+                return sheet;
+            }
         }
         try {
             visibleDialog = dialog;

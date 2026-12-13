@@ -1762,9 +1762,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             sheet.dismiss();
             Browser.openUrl(context, "https://t.me/kripimir404");
         });
-        // Pilot: keep this modal sheet in the Activity's working Back dispatcher.
-        if (sheet.attachOriGramModal(this)) sheet.show();
-        else showDialog(sheet);
+        sheet.setOriGramModalHostRequested(true);
+        showDialog(sheet);
     }
 
     private void openOrigramUpdate() {
@@ -1829,6 +1828,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         builder.setCustomView(scroll);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
         Runnable refresh = () -> {
             int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
             boolean available = state == OriGramSystemIconInstaller.UPDATE_AVAILABLE;
@@ -1893,6 +1893,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
         showDialog(sheet);
     }
 

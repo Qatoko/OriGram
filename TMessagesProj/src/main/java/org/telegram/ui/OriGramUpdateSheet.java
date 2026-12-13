@@ -57,6 +57,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         super(context, false, resources);
         this.resources = resources;
         setOriGramDragHandle(true);
+        setOriGramModalHostRequested(true);
         setApplyTopPadding(false);
         setApplyBottomPadding(true);
         // Completion drives the body's actual height on the same animator as the ring.

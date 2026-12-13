@@ -270,6 +270,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private boolean oriGramModalAttached;
+    private boolean oriGramModalHostRequested;
     private BaseFragment oriGramWindowHost;
     private BottomSheet oriGramWindowParent;
     private android.app.Activity oriGramWindowGestureActivity;
@@ -2378,8 +2379,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             oriGramWindowGestureParent = null;
             setCanceledOnTouchOutside(false);
         }
-        // Only explicitly nonmodal panels use a screen-attached host.
-        // Ordinary branded sheets retain the normal modal dialog lifecycle.
+        // Nonmodal panels may attach automatically. Modal attachment is
+        // explicitly selected by BaseFragment.showDialog before this call.
         if (wantsOriGramInteractiveBackground() && !oriGramInteractiveAttached) {
             BaseFragment host = attachedFragment != null ? attachedFragment : LaunchActivity.getSafeLastFragment();
             if (host != null && host.getParentActivity() == AndroidUtilities.findActivity(getContext())) {
@@ -2549,12 +2550,21 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     /** Opt-in modal host for a simple non-input OriGram panel. Unlike the
      * interactive host, this retains dimming and consumes outside touches. */
-    public boolean attachOriGramModal(BaseFragment host) {
+    public void setOriGramModalHostRequested(boolean requested) {
+        oriGramModalHostRequested = requested;
+    }
+
+    public boolean wantsOriGramModalHost() {
+        return oriGramModalHostRequested;
+    }
+
+    public boolean attachOriGramModal(BaseFragment host, OnDismissListener listener) {
         if (Build.VERSION.SDK_INT < 34 || AndroidUtilities.isTablet() || focusable
                 || !oriGramDragHandle || oriGramInteractiveBackground || attachedFragment != null
                 || host == null || host.getLayoutContainer() == null || host.hasShownSheet()) return false;
         attachedFragment = host;
         oriGramModalAttached = true;
+        oriGramAttachedDismissListener = listener;
         backDrawable.bgPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_OVER));
         return true;
     }
