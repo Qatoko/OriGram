@@ -362,7 +362,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
     private final ImageView[] tabs = new ImageView[SECTION_COUNT];
-    private static final int GROUP_CAPTION_HEIGHT = 18;
+    private static final int GROUP_CAPTION_HEIGHT = 14;
+    private int navigationInset;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private ValueAnimator tabAnimator, headerAnimator, gestureSelectionAnimator;
     private float tabProgress, headerProgress;
@@ -409,24 +410,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         loadActive();
 
         root = new LinearLayout(context) {
-            private final Paint systemBarPaint = new Paint();
-
-            @Override protected void dispatchDraw(Canvas canvas) {
-                super.dispatchDraw(canvas);
-                if (getPaddingBottom() > 0) {
-                    systemBarPaint.setColor(color(Theme.key_dialogBackground));
-                    canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), systemBarPaint);
-                }
-            }
-
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
-                int chrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + GROUP_CAPTION_HEIGHT + 6 + 8);
+                int chrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 8) + navigationInset;
                 // Five complete action rows on ordinary portrait screens; keep the preview usable
                 // on smaller windows rather than deriving the cap from a third of the screen.
                 int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
                 int limit = Math.max(0, available - chrome - reserve);
-                maxBodyHeight = Math.min(limit, dp(288));
+                maxBodyHeight = Math.min(limit + navigationInset, dp(288) + navigationInset);
                 super.onMeasure(widthSpec, heightSpec);
             }
 
@@ -437,7 +428,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                navigationInset = bars.bottom;
+                view.setPadding(bars.left, bars.top, bars.right, 0);
+                if (additionsScroll != null) additionsScroll.setPadding(0, 0, 0, navigationInset + dp(8));
+                view.requestLayout();
                 return WindowInsets.CONSUMED;
             });
         }
@@ -627,7 +621,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         panel = new OriGramPreviewEditor.Panel(context, this::dismissPanelFromDrag, () -> closingFromDrag);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);
-        panel.setPadding(dp(12), 0, dp(12), dp(8));
+        panel.setPadding(dp(12), 0, dp(12), 0);
         GradientDrawable surface = rounded(color(Theme.key_dialogBackground), OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         float radius = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
         surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
@@ -647,7 +641,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         FrameLayout header = new FrameLayout(context);
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-        heading = text(tr("Добавить пункты", "Add actions"), 17, color(Theme.key_dialogTextBlack));
+        heading = new OriGramPreviewEditor.TitleView(context);
+        heading.setText(tr("Добавить пункты", "Add actions"));
+        heading.setTextSize(20);
+        heading.setTextColor(color(Theme.key_dialogTextBlack));
         heading.setTypeface(AndroidUtilities.bold());
         heading.setGravity(Gravity.CENTER);
         header.addView(heading, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 48, 0, 48, 0));
@@ -690,8 +687,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 captionPaint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
                 captionPaint.setTextAlign(Paint.Align.CENTER);
                 float size = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                        12, getResources().getDisplayMetrics());
-                float centerY = getHeight() - dp(GROUP_CAPTION_HEIGHT) / 2f - dp(2);
+                        10, getResources().getDisplayMetrics());
+                float centerY = getHeight() - dp(GROUP_CAPTION_HEIGHT) / 2f - dp(1);
                 for (int group = 0; group < groupNames.length; group++) {
                     float left = getChildAt(group == 0 ? 0 : 2).getLeft() - dp(3);
                     float right = getChildAt(group == 0 ? 1 : 4).getRight() + dp(3);
@@ -710,14 +707,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabStrip.setTabGestures(this::setPreviewTab, this::selectSection);
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3 + GROUP_CAPTION_HEIGHT));
+        tabStrip.setPadding(dp(3), dp(1), dp(3), dp(3 + GROUP_CAPTION_HEIGHT));
         int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_edit, R.drawable.msg_addcontact,
                 R.drawable.news_chats, R.drawable.msg_channel};
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
             ImageView tab = new ImageView(context);
             tab.setImageResource(tabIcons[i]);
-            tab.setScaleType(ImageView.ScaleType.CENTER);
+            tab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             tab.setContentDescription(sectionTitle(i));
             tab.setFocusable(true);
             tab.setOnClickListener(v -> selectSection(target));
@@ -728,7 +725,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             tabStrip.addView(tab, lp);
         }
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1,
-                dp(OriGramPreviewEditor.TAB_HEIGHT + GROUP_CAPTION_HEIGHT));
+                dp(OriGramPreviewEditor.TAB_HEIGHT));
         tabParams.bottomMargin = dp(6);
         panel.addView(tabStrip, tabParams);
         updateTabs();
@@ -756,6 +753,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
         };
         additionsScroll.setVerticalScrollBarEnabled(false);
+        additionsScroll.setClipToPadding(false);
+        additionsScroll.setPadding(0, 0, 0, navigationInset);
         additionsScroll.setFillViewport(false);
         additions = new LinearLayout(context);
         additions.setOrientation(LinearLayout.VERTICAL);
@@ -1289,10 +1288,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateHeader() {
-        gestureButton.setVisibility(chatOverflow() ? View.INVISIBLE : View.VISIBLE);
-        gestureButton.setEnabled(!chatOverflow());
         titleMotion.show(heading, gestureMode ? selectedGesture >= 0 ? tr("Выберите пункт", "Choose action")
-                : tr("Жесты", "Gestures") + " · " + sectionTitle(section) : sectionTitle(section), 17, section);
+                : tr("Жесты", "Gestures") + " · " + sectionTitle(section) : sectionTitle(section), gestureMode ? 17 : 20, section,
+                new View[]{gestureButton}, new boolean[]{!chatOverflow()});
         float from = headerProgress, to = gestureMode ? 1f : 0f;
         if (from != to) {
             headerAnimator = OriGramPreviewEditor.selectionAnimator(headerAnimator, animator -> {
