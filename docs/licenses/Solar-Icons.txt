@@ -1,0 +1,6 @@
+Solar Icon Set by 480 Design
+Source: https://github.com/480-Design/Solar-Icon-Set
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Changes in OriGram: recoloring for theme tinting, conversion to Android VectorDrawable or PNG, resizing, and mapping to interface resources. No endorsement is implied.
+Mapping reference: https://github.com/exteraless/exteraless/tree/b6659fcb8ca165b7bd1d90f51cdd54429948ab5d

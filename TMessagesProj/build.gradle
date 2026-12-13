@@ -329,3 +329,32 @@ if (origramTablerArchive.isPresent()) {
     android.sourceSets.main.res.srcDir(generateTabler.map { output.get().dir("res").asFile })
     tasks.named("preBuild").configure { dependsOn(generateTabler) }
 }
+
+
+// Optional offline Solar generation, independent of the Tabler archive.
+def origramSolarArchive = providers.gradleProperty("origramSolarArchive")
+if (origramSolarArchive.isPresent()) {
+    def archive = rootProject.file(origramSolarArchive.get())
+    def generator = rootProject.file("Tools/icon-packs/generate_solar_pack.py")
+    def common = rootProject.file("Tools/icon-packs/generate_icon_pack.py")
+    def manifest = rootProject.file("Tools/icon-packs/solar-map.json")
+    def sourceRes = file("src/main/res")
+    def output = layout.buildDirectory.dir("generated/origramIconPacks/solar")
+    def generateSolar = tasks.register("generateOriGramSolarResources", Exec) {
+        inputs.files(archive, generator, common, manifest)
+        inputs.dir(sourceRes)
+        outputs.dir(output)
+        doFirst {
+            if (!archive.isFile()) {
+                throw new GradleException("Solar archive not found: " + archive)
+            }
+            project.delete(output.get().asFile)
+        }
+        commandLine(providers.gradleProperty("origramIconPython").getOrElse("python3"),
+                generator.absolutePath, "--archive", archive.absolutePath,
+                "--manifest", manifest.absolutePath, "--res", sourceRes.absolutePath,
+                "--out", output.get().asFile.absolutePath)
+    }
+    android.sourceSets.main.res.srcDir(generateSolar.map { output.get().dir("res").asFile })
+    tasks.named("preBuild").configure { dependsOn(generateSolar) }
+}

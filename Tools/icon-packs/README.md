@@ -24,3 +24,13 @@ Use -PorigramIconPython=/path/to/python if necessary. Without the archive proper
 Both mapping arrays are connected to OriGramIconPacks and OriGramIconResources. Tabler is the default selection. The generated Tabler map is optional; without it the app uses the existing checked-in artwork. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
 
 ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. The personalization screen now exposes Native and Tabler. Selection is persisted immediately but applies only after a full process restart to avoid mixing newly loaded and cached artwork. Review skipped.json and real-device rendering before shipping the generated pack.
+
+
+## Solar
+
+The supplied Solar archive contains six styles. The reference manifest contains 486 mappings using official Solar SVG paths, adapted from the pinned exteraless reference. Its 55 custom derivatives are excluded; they need equivalent native Solar artwork or an explicitly designed replacement. Solar artwork is CC BY 4.0 by 480 Design. Attribution is included in app assets and docs.
+
+    python3 Tools/icon-packs/generate_solar_pack.py --archive /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-solar
+    ./gradlew :TMessagesProj:generateOriGramSolarResources -PorigramSolarArchive=/path/to/Solar-Icon-Set-files.zip
+
+The generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json rather than substituted blindly. This stage does not activate Solar in the runtime settings. Actual APK size and full resource generation need verification.
