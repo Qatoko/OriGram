@@ -49,7 +49,7 @@ public final class OriGramChatListEditor extends LinearLayout {
     private final ScrollView controlsScroll;
     private final Runnable close;
     private final TabIcon[] icons = new TabIcon[4];
-    private final TextView title;
+    private final OriGramPreviewEditor.TitleView title;
     private final OriGramPreviewEditor.ResetButton reset;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;

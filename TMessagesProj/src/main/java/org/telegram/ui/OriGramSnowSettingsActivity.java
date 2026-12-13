@@ -408,7 +408,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             setOrientation(VERTICAL);
             setPadding(dp(12), 0, dp(12), 0);
             FrameLayout header = new FrameLayout(context);
-            TextView title = headerTitle = new OriGramPreviewEditor.TitleView(context);
+            OriGramPreviewEditor.TitleView title = headerTitle = new OriGramPreviewEditor.TitleView(context);
             title.setText(text("effects_title"));
             title.setTextSize(20);
             title.setGravity(Gravity.CENTER);

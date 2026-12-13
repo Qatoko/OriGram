@@ -1014,7 +1014,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout[] pages = new LinearLayout[4];
         final ImageView[] tabLabels = new ImageView[4];
         final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
-        final TextView panelTitle;
+        final OriGramPreviewEditor.TitleView panelTitle;
         final ImageView resetButton, wallpaperSearchButton;
         final ArrayList<TextView> auxiliaryButtons = new ArrayList<>();
         final FrameLayout editorContent;

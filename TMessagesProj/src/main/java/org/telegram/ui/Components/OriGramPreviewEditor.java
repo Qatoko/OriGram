@@ -453,149 +453,190 @@ public final class OriGramPreviewEditor {
                 .withEndAction(() -> finishHeaderButton(button, show)).start();
     }
 
-    /** Draw actual title glyphs on the hardware canvas. No bitmap or
-     * destination-alpha layer is needed for either the slide or its mask. */
-    public static final class TitleView extends TextView {
-        private static final class TitleLayer {
-            final String text;
-            final float size, offset, alpha;
-            TitleLayer(String text, float size, float offset, float alpha) {
-                this.text = text; this.size = size; this.offset = offset; this.alpha = alpha;
-            }
-        }
-
-        private final android.text.TextPaint ink = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-        private final java.util.ArrayList<TitleLayer> outgoing = new java.util.ArrayList<>();
-        private TitleLayer incoming;
-        private CharSequence pendingText;
-        private int pendingSize;
-        private float progress = 1f, travel;
+    /** Native text views keep their own layout and render nodes throughout a
+     * transition. Only their translation and opacity change, never their text. */
+    public static final class TitleView extends android.widget.FrameLayout {
+        private final java.util.ArrayList<TextView> outgoing = new java.util.ArrayList<>();
+        private TextView current, incoming;
+        private float[] startX, startAlpha;
+        private float travel, progress = 1f;
+        private int gravity = android.view.Gravity.CENTER;
+        private int textColor = android.graphics.Color.WHITE;
+        private float textSize = 20f;
+        private android.graphics.Typeface typeface;
+        private boolean singleLine = true;
+        private TextUtils.TruncateAt ellipsize = TextUtils.TruncateAt.END;
+        private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         public TitleView(android.content.Context context) {
             super(context);
-            setSingleLine(true);
-            setEllipsize(TextUtils.TruncateAt.END);
-            setIncludeFontPadding(false);
+            setClipChildren(false);
+            setClipToPadding(false);
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            current = newLabel("");
+            addView(current, labelParams());
         }
 
-        private void prepareInk(float size) {
-            ink.set(getPaint());
-            ink.setShader(null);
-            ink.setXfermode(null);
-            ink.setColor(getCurrentTextColor());
-            ink.setTextSize(size);
-            ink.setTextAlign(Paint.Align.CENTER);
+        private android.widget.FrameLayout.LayoutParams labelParams() {
+            return new android.widget.FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER);
+        }
+
+        private TextView newLabel(CharSequence text) {
+            TextView label = new TextView(getContext());
+            label.setIncludeFontPadding(false);
+            label.setGravity(gravity);
+            label.setSingleLine(singleLine);
+            label.setEllipsize(ellipsize);
+            label.setTextSize(textSize);
+            label.setTypeface(typeface);
+            label.setTextColor(textColor);
+            label.setText(text);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return label;
+        }
+
+        public void setText(CharSequence text) {
+            finish();
+            current.setText(text);
+            setContentDescription(text);
+        }
+
+        public CharSequence getText() { return incoming == null ? current.getText() : incoming.getText(); }
+        public void setTextSize(float size) {
+            textSize = size;
+            if (current != null) current.setTextSize(size);
+        }
+        public void setGravity(int value) {
+            gravity = value;
+            for (int i = 0; i < getChildCount(); i++) ((TextView) getChildAt(i)).setGravity(value);
+        }
+        public void setTypeface(android.graphics.Typeface value) {
+            typeface = value;
+            for (int i = 0; i < getChildCount(); i++) ((TextView) getChildAt(i)).setTypeface(value);
+        }
+        public void setTextColor(int value) {
+            textColor = value;
+            for (int i = 0; i < getChildCount(); i++) ((TextView) getChildAt(i)).setTextColor(value);
+        }
+        public void setSingleLine(boolean value) {
+            singleLine = value;
+            for (int i = 0; i < getChildCount(); i++) ((TextView) getChildAt(i)).setSingleLine(value);
+        }
+        public void setEllipsize(TextUtils.TruncateAt value) {
+            ellipsize = value;
+            for (int i = 0; i < getChildCount(); i++) ((TextView) getChildAt(i)).setEllipsize(value);
         }
 
         void begin(CharSequence next, int nextSize, int direction) {
-            java.util.ArrayList<TitleLayer> previous = new java.util.ArrayList<>();
-            if (incoming != null) {
-                for (TitleLayer item : outgoing) {
-                    float alpha = item.alpha * (1f - progress);
-                    if (alpha > .025f) previous.add(new TitleLayer(item.text, item.size,
-                            item.offset - travel * progress, alpha));
-                }
-                if (progress > .025f) previous.add(new TitleLayer(incoming.text, incoming.size,
-                        travel * (1f - progress), progress));
-            } else {
-                previous.add(new TitleLayer(getText().toString(), getTextSize(), 0f, 1f));
-            }
+            // Preserve the actual positions of all visible children when a
+            // running transition is interrupted, instead of snapping to its end.
             outgoing.clear();
-            // Rapid retargeting retains the visible layers, not a stale destination.
-            outgoing.addAll(previous.subList(Math.max(0, previous.size() - 5), previous.size()));
-            float px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                    nextSize, getResources().getDisplayMetrics());
-            incoming = new TitleLayer(next.toString(), px, 0f, 1f);
-            pendingText = next;
-            pendingSize = nextSize;
-            travel = Math.min(dp(78), Math.max(dp(32), getWidth() * .36f)) * direction;
+            for (int i = getChildCount() - 1; i >= 0; i--) {
+                TextView label = (TextView) getChildAt(i);
+                if (label.getAlpha() < .02f) removeViewAt(i);
+                else outgoing.add(0, label);
+            }
+            while (outgoing.size() > 5) removeView(outgoing.remove(0));
+            startX = new float[outgoing.size()];
+            startAlpha = new float[outgoing.size()];
+            for (int i = 0; i < outgoing.size(); i++) {
+                startX[i] = outgoing.get(i).getTranslationX();
+                startAlpha[i] = outgoing.get(i).getAlpha();
+            }
+
+            textSize = nextSize;
+            incoming = newLabel(next);
+            // Use a full title viewport, not a few pixels of translation.
+            travel = Math.min(dp(112), Math.max(dp(48), getWidth() * .48f)) * direction;
+            incoming.setTranslationX(travel);
+            incoming.setAlpha(0f);
+            addView(incoming, labelParams());
+            setContentDescription(next);
             progress = 0f;
-            postInvalidateOnAnimation();
+            invalidate();
         }
 
         void setMotionProgress(float value) {
             progress = Math.max(0f, Math.min(1f, value));
-            if (progress >= 1f) {
-                if (pendingText != null) {
-                    setText(pendingText);
-                    setTextSize(pendingSize);
-                    pendingText = null;
-                }
-                outgoing.clear();
-                incoming = null;
+            if (incoming == null) return;
+            // Opacity windows overlap, so the center does not flash empty.
+            float leave = Math.min(1f, progress / .85f);
+            float enter = Math.min(1f, progress / .85f);
+            for (int i = 0; i < outgoing.size(); i++) {
+                TextView label = outgoing.get(i);
+                label.setTranslationX(startX[i] - travel * progress);
+                label.setAlpha(startAlpha[i] * (1f - leave * leave));
             }
-            postInvalidateOnAnimation();
+            incoming.setTranslationX(travel * (1f - progress));
+            incoming.setAlpha(1f - (1f - enter) * (1f - enter));
+            if (progress >= 1f) finish();
+            else postInvalidateOnAnimation();
         }
 
-        private void drawTitle(Canvas canvas, TitleLayer item, float shift, float alpha) {
-            float left = getPaddingLeft(), right = getWidth() - getPaddingRight();
-            float width = right - left;
-            if (alpha <= 0f || width <= 0f) return;
-            prepareInk(item.size);
-            CharSequence shown = TextUtils.ellipsize(item.text, ink, width, TextUtils.TruncateAt.END);
-            int color = getCurrentTextColor();
-            int opacity = Math.round(android.graphics.Color.alpha(color) * Math.min(1f, alpha));
-            int full = (color & 0x00ffffff) | (opacity << 24);
-            float edge = Math.min(.25f, dp(24) / width);
-            // Fade only where glyphs approach the edges, directly in their paint.
-            // At rest the mask is opaque, matching the native title exactly.
-            int edgeOpacity = Math.round(opacity * (1f - 4f * progress * (1f - progress)));
-            int faded = (color & 0x00ffffff) | (edgeOpacity << 24);
-            ink.setAlpha(255);
-            ink.setShader(new android.graphics.LinearGradient(left, 0f, right, 0f,
-                    new int[]{faded, full, full, faded},
-                    new float[]{0f, edge, 1f - edge, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            Paint.FontMetrics fm = ink.getFontMetrics();
-            float baseline = (getHeight() + getPaddingTop() - getPaddingBottom()) / 2f
-                    - (fm.ascent + fm.descent) / 2f;
-            canvas.drawText(shown.toString(), (left + right) / 2f + item.offset + shift, baseline, ink);
-            ink.setShader(null);
+        void finish() {
+            if (incoming != null) current = incoming;
+            incoming = null;
+            outgoing.clear();
+            progress = 1f;
+            for (int i = getChildCount() - 1; i >= 0; i--) {
+                if (getChildAt(i) != current) removeViewAt(i);
+            }
+            if (current != null) {
+                current.setAlpha(1f);
+                current.setTranslationX(0f);
+            }
+            invalidate();
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            if (incoming == null) {
-                super.onDraw(canvas);
+        @Override protected void dispatchDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            if (incoming == null || w <= 0f || h <= 0f) {
+                super.dispatchDraw(canvas);
                 return;
             }
-            int save = canvas.save();
-            canvas.clipRect(getPaddingLeft(), 0, getWidth() - getPaddingRight(), getHeight());
-            for (TitleLayer item : outgoing) {
-                drawTitle(canvas, item, -travel * progress, item.alpha * (1f - progress));
-            }
-            drawTitle(canvas, incoming, travel * (1f - progress), progress);
+            // Apply one soft edge mask to the composed native labels only.
+            int save = canvas.saveLayer(0f, 0f, w, h, null);
+            canvas.clipRect(0f, 0f, w, h);
+            super.dispatchDraw(canvas);
+            float edge = Math.min(.25f, dp(24) / w);
+            int alpha = Math.round(255f * (1f - 4f * progress * (1f - progress)));
+            int border = (alpha << 24) | 0x00ffffff;
+            mask.setShader(new android.graphics.LinearGradient(0f, 0f, w, 0f,
+                    new int[]{border, 0xffffffff, 0xffffffff, border},
+                    new float[]{0f, edge, 1f - edge, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(0f, 0f, w, h, mask);
+            mask.setShader(null);
             canvas.restoreToCount(save);
         }
     }
 
-    /** One frame clock for the title and optional changing header actions. */
+    /** Frame-driven header motion. Do not start a wall-clock animator before
+     * the replacement page has been measured, or expensive capture work can
+     * consume the whole animation before a single title frame is presented. */
     public static final class TitleMotion {
         private CharSequence target;
         private int size, lastTab = -1;
-        private ValueAnimator motion;
+        private Runnable tick;
+        private TitleView owner;
 
-        public void show(TextView view, CharSequence next, int nextSize, int tab) {
+        public void show(TitleView view, CharSequence next, int nextSize, int tab) {
             show(view, next, nextSize, tab, new View[0], new boolean[0]);
         }
 
-        public void show(TextView view, CharSequence next, int nextSize, int tab,
+        public void show(TitleView view, CharSequence next, int nextSize, int tab,
                          View[] buttons, boolean[] visible) {
-            // Indices follow the actual left-to-right tab strip, including in RTL.
-            final int direction = lastTab >= 0 && tab < lastTab ? -1 : 1;
+            int direction = lastTab >= 0 && tab < lastTab ? -1 : 1;
             lastTab = tab;
-            boolean same = TextUtils.equals(target, next) && size == nextSize;
+            boolean change = !TextUtils.equals(target, next) || size != nextSize;
+            boolean same = !change;
             for (int i = 0; i < buttons.length; i++) {
                 if (buttons[i].isEnabled() != visible[i]) same = false;
             }
             if (same) return;
             boolean first = target == null || !view.isAttachedToWindow();
-            boolean sizeChanged = size != nextSize;
             target = next;
             size = nextSize;
             stopMotion();
-            view.animate().cancel();
-            view.setTranslationY(0f);
-            view.setScaleX(1f);
-            view.setScaleY(1f);
             if (first) {
                 view.setText(next);
                 view.setTextSize(nextSize);
@@ -606,16 +647,7 @@ public final class OriGramPreviewEditor {
                 }
                 return;
             }
-
-            final boolean changeTitle = !TextUtils.equals(view.getText(), next)
-                    || sizeChanged;
-            final TitleView sharedTitle = view instanceof TitleView ? (TitleView) view : null;
-            if (sharedTitle != null) {
-                titleFrame(view, 1f, 0f);
-                if (changeTitle) sharedTitle.begin(next, nextSize, direction);
-            }
-            final float titleAlpha = view.getAlpha(), titleOffset = view.getTranslationX();
-            final float titleTravel = dp(8) * direction;
+            if (change) view.begin(next, nextSize, direction);
             final float[] buttonAlpha = new float[buttons.length], buttonScale = new float[buttons.length];
             for (int i = 0; i < buttons.length; i++) {
                 View button = buttons[i];
@@ -625,89 +657,52 @@ public final class OriGramPreviewEditor {
                 headerButtonInteraction(button, visible[i]);
                 if (visible[i] || buttonAlpha[i] > 0f) button.setVisibility(View.VISIBLE);
             }
-
-            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-            motion = animator;
-            animator.setDuration(HEADER_DURATION);
-            animator.setInterpolator(new android.view.animation.LinearInterpolator());
-            final boolean[] swapped = {false};
-            animator.addUpdateListener(animation -> {
-                float t = (Float) animation.getAnimatedValue();
-                float out = ease(t / HEADER_SWAP);
-                float in = ease((t - HEADER_SWAP) / (1f - HEADER_SWAP));
-                if (sharedTitle != null) {
-                    sharedTitle.setMotionProgress(t * t * (3f - 2f * t));
-                } else if (changeTitle) {
-                    if (t < HEADER_SWAP) {
-                        titleFrame(view, titleAlpha * (1f - out), mix(titleOffset, -titleTravel, out));
-                    } else {
-                        if (!swapped[0]) {
-                            swapped[0] = true;
-                            view.setText(next);
-                            view.setTextSize(nextSize);
-                        }
-                        titleFrame(view, in, mix(titleTravel, 0f, in));
+            owner = view;
+            tick = new Runnable() {
+                long lastFrame;
+                float elapsed;
+                @Override public void run() {
+                    if (tick != this) return;
+                    if (!view.isAttachedToWindow()) {
+                        view.finish();
+                        stopMotion();
+                        return;
                     }
-                } else {
-                    float p = ease(t);
-                    titleFrame(view, mix(titleAlpha, 1f, p), mix(titleOffset, 0f, p));
-                }
-                for (int i = 0; i < buttons.length; i++) {
-                    View button = buttons[i];
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (lastFrame != 0L) elapsed += Math.min(32L, Math.max(0L, now - lastFrame));
+                    lastFrame = now;
+                    float t = Math.min(1f, elapsed / HEADER_DURATION);
                     float p = t * t * (3f - 2f * t);
-                    frame(button, mix(buttonAlpha[i], visible[i] ? 1f : 0f, p),
-                            mix(buttonScale[i], visible[i] ? 1f : HEADER_SCALE, p));
-                }
-            });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator animation) {
-                    if (motion != animator) return;
-                    motion = null;
-                    if (sharedTitle != null) sharedTitle.setMotionProgress(1f);
-                    else {
-                        view.setText(next);
-                        view.setTextSize(nextSize);
+                    view.setMotionProgress(p);
+                    for (int i = 0; i < buttons.length; i++) {
+                        View button = buttons[i];
+                        button.setAlpha(buttonAlpha[i] + ((visible[i] ? 1f : 0f) - buttonAlpha[i]) * p);
+                        float scale = buttonScale[i] + ((visible[i] ? 1f : HEADER_SCALE) - buttonScale[i]) * p;
+                        button.setScaleX(scale);
+                        button.setScaleY(scale);
                     }
-                    titleFrame(view, 1f, 0f);
-                    for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
+                    if (t < 1f) view.postOnAnimation(this);
+                    else {
+                        tick = null;
+                        owner = null;
+                        for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
+                    }
                 }
-            });
-            // A tab change also measures and snapshots its new body. Start the
-            // header clock after that traversal, not while the UI thread is busy.
-            androidx.core.view.OneShotPreDrawListener.add(view, () -> view.postOnAnimation(() -> {
-                if (motion == animator) animator.start();
-            }));
-            view.invalidate();
-        }
-
-        private static float ease(float t) {
-            return CubicBezierInterpolator.DEFAULT.getInterpolation(Math.max(0f, Math.min(1f, t)));
-        }
-
-        private static float mix(float a, float b, float t) { return a + (b - a) * t; }
-
-        private static void titleFrame(View view, float alpha, float offset) {
-            view.setAlpha(alpha);
-            view.setTranslationX(offset);
-        }
-
-        private static void frame(View view, float alpha, float scale) {
-            view.setAlpha(alpha);
-            view.setScaleX(scale);
-            view.setScaleY(scale);
+            };
+            view.postOnAnimation(tick);
         }
 
         private void stopMotion() {
-            ValueAnimator old = motion;
-            motion = null;
-            if (old != null) old.cancel();
+            if (tick != null && owner != null) owner.removeCallbacks(tick);
+            tick = null;
+            owner = null;
         }
 
-        public void cancel(TextView view) {
+        public void cancel(TitleView view) {
             stopMotion();
             target = null;
             lastTab = -1;
-            if (view instanceof TitleView) ((TitleView) view).setMotionProgress(1f);
+            view.finish();
             resetPage(view);
         }
     }

@@ -373,7 +373,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private int modeGeneration;
     private int sectionGeneration;
     private OriGramPreviewEditor.TabStrip tabSurface;
-    private final TextView heading;
+    private final OriGramPreviewEditor.TitleView heading;
     private final FrameLayout editorHost;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private final OriGramPreviewEditor.ResetButton reset;
