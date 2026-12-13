@@ -1042,6 +1042,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 navigationBarHeight = Math.min(inset, AndroidUtilities.navigationBarHeight);
             }
+            // A branded panel may paint its surface behind the navigation
+            // bar, but its actual content must fit above the safe bottom edge.
+            int safeBottom = getOriGramPanelSafeBottomInset();
+            if (safeBottom > 0) {
+                height = Math.min(height, Math.max(0, getMeasuredHeight() - safeBottom));
+            }
             if (lastInsets != null) {
                 width -= getRightInset() + getLeftInset();
             }
@@ -1111,6 +1117,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                             t -= getAdditionalMandatoryOffsets();
                         }
                     }
+                }
+                int safeBottom = getOriGramPanelSafeBottomInset();
+                if (safeBottom > 0 && !useSmoothKeyboard) {
+                    // The legacy drawNavigationBar path cancels the bottom
+                    // inset in the position calculation. Clamp the panel to
+                    // the physical safe edge instead, without counting an
+                    // inset already reserved by internalPaddingBottom twice.
+                    int safeEdge = bottom - top - Math.max(0, safeBottom - internalPaddingBottom);
+                    t = Math.min(t, safeEdge - containerView.getMeasuredHeight());
                 }
                 int l = ((right - left) - containerView.getMeasuredWidth()) / 2;
                 if (lastInsets != null) {
@@ -1295,7 +1310,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     canvas.drawRect(0, containerView.getTranslationY(), containerView.getLeft() + backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
                 if (containerView.getY() + containerView.getMeasuredHeight() < getMeasuredHeight()) {
-                    backgroundPaint.setColor(oriGramWeatherPreview != null ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
+                    backgroundPaint.setColor(oriGramWeatherPreview != null || getOriGramPanelSafeBottomInset() > 0
+                            ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                     canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
             } else {
@@ -1889,6 +1905,29 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean usesOriGramNavigationSurface() {
         return oriGramDragHandle && !oriGramInteractiveBackground && !occupyNavigationBar
                 && !occupyNavigationBarWithoutKeyboard && !doNotOverlayNavigationBar;
+    }
+
+    /** Bottom content edge for standard OriGram panels. Explicit edge-to-edge
+     * scroll hosts own their own content inset and must not be padded twice. */
+    private int getOriGramPanelSafeBottomInset() {
+        if (!keepsOriGramStateOnActivityPause() || oriGramContentUnderNavigation
+                || occupyNavigationBar || occupyNavigationBarWithoutKeyboard) return 0;
+        int inset;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsets insets = container == null ? null : container.getRootWindowInsets();
+            if (insets == null) insets = lastInsets;
+            if (insets != null) {
+                if (insets.isVisible(WindowInsets.Type.ime())) return 0;
+                inset = insets.getInsets(WindowInsets.Type.navigationBars()
+                        | WindowInsets.Type.displayCutout()).bottom;
+            } else {
+                inset = lastInsets == null ? 0 : lastInsets.getSystemWindowInsetBottom();
+            }
+        } else {
+            if (keyboardVisible) return 0;
+            inset = lastInsets == null ? 0 : lastInsets.getSystemWindowInsetBottom();
+        }
+        return Math.max(0, Math.round(inset * (1f - hideSystemVerticalInsetsProgress)));
     }
 
     /** Draw under the system gesture inset using the sheet's actual surface, not the host screen. */
