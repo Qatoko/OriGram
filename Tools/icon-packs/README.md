@@ -1,0 +1,15 @@
+# Icon pack generation
+
+Tabler 3.58.0 (MIT). Requires Python 3.9+, Pillow, CairoSVG and the OS Cairo library.
+Keep the upstream ZIP outside the repository. No network access is needed during generation.
+
+From the root of OriGram:
+    
+    python3 -m pip install Pillow CairoSVG
+    python3 Tools/icon-packs/generate_icon_pack.py --archive /path/to/tabler-icons-3.58.0.zip --res TMessagesProj/src/main/res --out /tmp/origram-tabler
+
+Use --validate-only to check without writing outputs. The generator produces a separate res tree, icon-map.json (stable source resource ID to pack resource), skipped.json and upstream LICENSE-Tabler.txt. It preserves drawable density qualifiers and intrinsic bitmap/vector sizes, skips non-square and unsupported resources for manual review, and never modifies the input tree.
+
+The initial table has 208 candidate resource mappings; SVG names were validated against the uploaded 3.58.0 archive. Visual semantics, particularly filled and context-specific icons, still require review. The exteraless Solar mapping resource names are a coverage checklist, not a direct Tabler mapping or a count of icons present in OriGram. Source: https://github.com/exteraless/exteraless/blob/main/TMessagesProj/src/main/java/app/exteraless/icons/BaseIconPacks.java
+
+No Gradle/build integration or runtime activation is performed by this tool. Review staged outputs, restore original resource IDs, and connect the generated mapping to the runtime resolver before enabling the pack.

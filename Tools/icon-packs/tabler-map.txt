@@ -1,0 +1,104 @@
+# Candidate matches; review UI semantics before enabling a resource.
+# source SVG | Telegram resource IDs
+arrow-back|ic_ab_back msg_arrow_back
+arrow-forward|msg_arrow_forward
+check|ic_ab_done msg_select
+x|msg_close msg_cancel ic_ab_close
+plus|msg_add
+user-plus|msg_addcontact msg_contact_add
+user-minus|msg_user_remove
+users|msg_groups outline_groups_24
+users-plus|msg_groups_create groups_create
+robot|msg_bot msg_folders_bots
+speakerphone|msg_channel msg_folders_channels
+archive|msg_archive chats_archive msg_folders_archive
+archive-off|msg_unarchive
+bookmark|msg_saved chats_saved outline_saved_24
+folder|msg_folders msg2_folder files_folder
+folder-plus|msg_addfolder menu_folder_add msg2_chats_add
+folder-minus|msg_removefolder
+lock|msg_secret list_secret msg2_secret ic_lock_header
+lock-open|msg2_permissions
+phone|msg_calls calls_menu_phone profile_phone menu_phone tabs_calls_24
+phone-off|calls_decline msg_endcall
+video|msg_videocall msg2_videocall calls_video profile_video chat_calls_video menu_videocall
+camera|msg_camera camera permissions_camera1 permissions_camera2
+photo|msg_gallery files_gallery qr_gallery permissions_gallery1 permissions_gallery2
+photo-plus|msg_addphoto filled_add_photo menu_album_add
+bell|msg_notifications msg2_notifications notifications_on
+bell-off|msg_mute list_mute input_notify_off
+bell-ringing|msg_unmute input_notify_on
+settings|msg_settings msg_settings_old filled_profile_settings outline_profile_settings
+search|msg_search outline_header_search smiles_inputsearch
+user-search|msg_usersearch
+info-circle|msg_info
+help-circle|msg_help msg2_help
+message-circle|msg_message profile_newmsg
+messages|menu_comments msg_discuss msg_discussion msg2_discussion profile_discuss
+mail|msg2_email
+pencil|msg_edit msg_origram_rename
+trash|msg_delete
+pin|msg_pin chats_pin list_pin msg_pin_mini
+pin-off|msg_unpin chats_unpin
+copy|msg_copy
+link|msg_link msg_link2 msg2_link2 menu_link_create menu_link_create2
+link-off|menu_link_revoke
+arrow-forward-up|msg_forward
+arrow-back-up|menu_reply input_reply
+share|msg_share share action_share
+download|msg_download
+send|msg_send ic_send attach_send
+paperclip|input_attach msg_input_attach2
+microphone|input_mic
+microphone-off|calls_mute_mini
+headphones|calls_headphones msg_voice_headphones calls_menu_headset
+bluetooth|calls_bluetooth msg_voice_bluetooth
+volume|calls_speaker msg_voice_speaker
+calendar|msg_calendar msg_calendar2 input_calendar1 input_calendar2
+clock|msg_recent msg_emoji_recent stickers_recent
+map-pin|msg_location bot_location
+current-location|msg_current_location
+map|msg_map
+qrcode|msg_qrcode msg_qr_mini msg_mini_qr header_qr_24
+fingerprint|fingerprint
+shield|menu_2sv outline_shield_plain_24
+shield-check|menu_2sv_on outline_shield_check
+key|menu_passkey_add
+sun|menu_day_mode_24
+moon-stars|menu_night_mode_24
+brightness-up|msg_brightness_high
+brightness-down|msg_brightness_low
+palette|msg_palette msg_colors msg_theme
+language|msg_language msg2_language msg_translate ic_translate
+battery|msg2_battery
+devices|menu_devices msg2_devices
+file|bot_file msg_view_file
+music|msg_filled_data_music
+heart|media_like
+star|msg_fave stickers_favorites emoji_tabs_faves
+star-off|msg_unfave
+mood-smile|input_smile msg_emoji_smiles
+sticker|input_sticker msg_sticker msg2_sticker
+keyboard|input_keyboard
+gift|gift menu_gift msg_input_gift
+player-play|ic_action_play
+player-pause|ic_action_pause
+player-skip-forward|ic_action_next
+player-skip-back|ic_action_previous
+zoom-in|msg_zoomin
+zoom-out|msg_zoomout
+crop|media_crop
+brush|media_draw photo_paint_brush
+rotate-clockwise|msg_photo_rotate
+flip-horizontal|media_flip msg_photo_flip
+chart-bar|msg_stats
+credit-card|msg_payment_card
+truck-delivery|msg_payment_delivery
+flag|msg_report report
+ban|msg_block msg_block2 msg2_block2
+logout|msg_leave leave
+repeat|msg_repeat
+refresh|msg_retry msg_reset
+home|msg_home
+briefcase|msg_work
+at|msg_mention
