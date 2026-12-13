@@ -40,4 +40,13 @@
     <item type="drawable" name="menu_rewrite">@drawable/origram_pack_lucide_wand_sparkles</item>
     <item type="drawable" name="menu_link_above">@drawable/origram_pack_lucide_list_start</item>
     <item type="drawable" name="menu_link_below">@drawable/origram_pack_lucide_list_end</item>
+    <item type="drawable" name="menu_passkey_add">@drawable/origram_pack_lucide_key_round</item>
+    <item type="drawable" name="menu_poll_order_24">@drawable/origram_pack_lucide_list_ordered</item>
+    <item type="drawable" name="menu_sort_date">@drawable/origram_pack_lucide_calendar_arrow_up</item>
+    <item type="drawable" name="menu_sort_number">@drawable/origram_pack_lucide_arrow_up_1_0</item>
+    <item type="drawable" name="menu_sort_value">@drawable/origram_pack_lucide_arrow_up_narrow_wide</item>
+    <item type="drawable" name="menu_verification">@drawable/origram_pack_lucide_badge_check</item>
+    <item type="drawable" name="menu_transfer">@drawable/origram_pack_lucide_repeat_2</item>
+    <item type="drawable" name="menu_hide_gift">@drawable/origram_pack_lucide_eye_off</item>
+    <item type="drawable" name="menu_add_stories">@drawable/origram_pack_lucide_circle_plus</item>
 </resources>
