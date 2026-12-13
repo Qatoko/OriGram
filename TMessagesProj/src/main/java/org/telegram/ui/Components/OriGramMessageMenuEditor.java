@@ -7,7 +7,6 @@ import androidx.core.graphics.ColorUtils;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -286,7 +285,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private boolean closingFromDrag;
     private final RecyclerView preview;
     private final FrameLayout previewHost, additionsHost;
-    private ImageView outgoingPreview;
+    private OriGramControlMorph.Motion previewMorph;
     private OriGramControlMorph.Motion bodyMorph;
     private boolean morphingBody;
     private ValueAnimator previewTransition;
@@ -500,7 +499,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int menuWidth = Math.max(dp(180), Math.min(dp(432), context.getResources().getDisplayMetrics().widthPixels - dp(8)));
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, 0, 1);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
-        previewHost = new FrameLayout(context);
+        previewHost = new FrameLayout(context) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                if (previewMorph == null) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+                int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                previewMorph.draw(canvas);
+                canvas.restoreToCount(save);
+            }
+        };
         previewHost.setClipChildren(true);
         previewHost.addView(preview, new FrameLayout.LayoutParams(-1, -1));
         upper.addView(previewHost, previewParams);
@@ -804,11 +814,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ValueAnimator motion = previewTransition;
         previewTransition = null;
         if (motion != null) motion.cancel();
-        if (outgoingPreview != null) {
-            previewHost.removeView(outgoingPreview);
-            outgoingPreview.setImageDrawable(null);
-            outgoingPreview = null;
-        }
+        previewMorph = null;
+        previewHost.invalidate();
         finishBodyMorph();
         if (suspendedItemAnimator != null) {
             preview.setItemAnimator(suspendedItemAnimator);
@@ -818,51 +825,28 @@ public final class OriGramMessageMenuEditor extends Dialog {
         OriGramPreviewEditor.resetPage(additionsScroll);
     }
 
-    private ImageView captureOutgoing(View source, FrameLayout host) {
-        if (source.getWidth() <= 0 || source.getHeight() <= 0) return null;
-        try {
-            Bitmap bitmap = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
-            source.draw(new Canvas(bitmap));
-            ImageView image = new ImageView(getContext());
-            image.setImageBitmap(bitmap);
-            image.setScaleType(ImageView.ScaleType.FIT_XY);
-            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            host.addView(image, 0, new FrameLayout.LayoutParams(source.getWidth(), source.getHeight()));
-            return image;
-        } catch (OutOfMemoryError | IllegalArgumentException ignored) {
-            return null;
-        }
+    private ArrayList<OriGramControlMorph.Tile> capturePreviewTiles() {
+        return OriGramControlMorph.capture(preview, previewHost, preview.getLeft(), preview.getTop(),
+                color(Theme.key_actionBarDefaultSubmenuBackground), view ->
+                        view == preview ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK);
     }
 
-    private static float smoothPart(float t, float start, float end) {
-        float p = Math.max(0f, Math.min(1f, (t - start) / (end - start)));
-        return p * p * (3f - 2f * p);
-    }
-
-    private void animateSection(int direction, int generation) {
-        final ImageView old = outgoingPreview;
-        final float incomingTravel = Math.min(dp(16), preview.getWidth() * .045f);
-        final float outgoingTravel = Math.min(dp(12), preview.getWidth() * .035f);
-        preview.setAlpha(old == null ? 1f : 0f);
-        preview.setTranslationX(old == null ? 0f : direction * incomingTravel);
+    private void animateSection(int generation) {
         androidx.core.view.OneShotPreDrawListener.add(root, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
+            if (previewMorph != null) {
+                ArrayList<OriGramControlMorph.Tile> to = capturePreviewTiles();
+                if (to == null) previewMorph = null;
+                else previewMorph.setTarget(to);
+            }
             prepareBodyMorph();
             ValueAnimator motion = OriGramControlMorph.animator();
             previewTransition = motion;
             motion.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
-                float movement = smoothPart(t, 0f, 1f);
-                // The old text is mostly gone before the new text becomes prominent.
-                float leave = smoothPart(t, 0f, .62f);
-                float enter = smoothPart(t, .18f, .94f);
-                if (old != null) {
-                    old.setTranslationX(-direction * outgoingTravel * movement);
-                    old.setScaleX(1f - .025f * movement);
-                    old.setScaleY(1f - .025f * movement);
-                    old.setAlpha(1f - leave);
-                    preview.setAlpha(enter);
-                    preview.setTranslationX(direction * incomingTravel * (1f - movement));
+                if (previewMorph != null) {
+                    previewMorph.setProgress(t);
+                    previewHost.invalidate();
                 }
                 bodyFrame(t);
             });
@@ -872,7 +856,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     clearPreviewTransition();
                     sectionChanging = false;
                     if (!gestureMode) drag.attachToRecyclerView(preview);
-                    // Coalesce rapid taps; never snap a partially animated page to full opacity.
                     if (sectionTarget != section && root.isAttachedToWindow()) {
                         startSectionTransition(sectionTarget);
                     }
@@ -901,8 +884,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         sectionChanging = true;
         drag.attachToRecyclerView(null);
         preview.stopScroll();
-        final int direction = target > section ? 1 : -1;
-        outgoingPreview = captureOutgoing(preview, previewHost);
+        ArrayList<OriGramControlMorph.Tile> from = capturePreviewTiles();
+        previewMorph = from == null ? null : new OriGramControlMorph.Motion(from);
+        previewHost.invalidate();
         beginBodyMorph();
         section = target;
         posts = section == POSTS;
@@ -917,7 +901,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         updateHeader();
         rebuildAdditions();
         additionsScroll.scrollTo(0, 0);
-        animateSection(direction, generation);
+        animateSection(generation);
     }
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
@@ -1214,6 +1198,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 button.setPadding(dp(8), 0, dp(8), 0);
                 button.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundGray)));
                 button.setSelected(selected);
+                button.setTag("morph:gesture:" + slot);
                 GestureMarkers icon = new GestureMarkers(getContext());
                 icon.bind(1 << gesture, own);
                 icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -1310,6 +1295,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         TextView heading = text(tr("Скрытые", "Hidden"), 13, color(Theme.key_dialogTextGray2));
         heading.setGravity(Gravity.CENTER);
         heading.setPadding(dp(12), 0, dp(12), 0);
+        heading.setTag("morph:hidden-heading");
         additions.addView(heading, new LinearLayout.LayoutParams(-1, dp(28)));
     }
 
@@ -1366,6 +1352,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (additions.getChildCount() == 0) {
             TextView empty = text(tr("Все пункты добавлены", "All actions added"), 14, color(Theme.key_dialogTextGray2));
             empty.setGravity(Gravity.CENTER);
+            empty.setTag("morph:empty");
             additions.addView(empty, new LinearLayout.LayoutParams(-1, dp(48)));
         }
         root.requestLayout();
@@ -1440,6 +1427,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         void bindGestures(String key, boolean animate) {
+            setTag("morph:action:" + key);
             int others = gestureMarkers(key, false), own = gestureMarkers(key, true);
             leftGesture.bind(others, own, animate);
             doubleGesture.bind(others, own, animate);
