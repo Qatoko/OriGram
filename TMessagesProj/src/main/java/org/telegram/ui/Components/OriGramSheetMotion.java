@@ -244,6 +244,9 @@ public final class OriGramSheetMotion {
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
                 private boolean disposed, loggedProgress;
+                private int progressFrames;
+                private float maxProgress, lastProgress, maxTravel, maxFingerTravel, startTouchX;
+                private long lastProgressLog;
                 private int registeredPriority = Integer.MIN_VALUE;
                 private final Runnable connect = this::connect;
 
@@ -295,8 +298,14 @@ public final class OriGramSheetMotion {
                 @Override public void onBackStarted(android.window.BackEvent event) {
                     if (motion != null) motion.restoreNow();
                     loggedProgress = false;
+                    progressFrames = 0;
+                    maxProgress = lastProgress = maxTravel = maxFingerTravel = 0f;
+                    startTouchX = event.getTouchX();
+                    lastProgressLog = 0;
                     motion = begin.get();
-                    android.util.Log.d("OriGramBack", "dialog back started, motion=" + (motion != null));
+                    android.util.Log.d("OriGramBack", "dialog back started, motion=" + (motion != null)
+                            + (motion == null ? "" : ", panel=" + motion.panel.getClass().getName()
+                            + ", startY=" + motion.start + ", endY=" + motion.end + ", height=" + motion.panel.getHeight()));
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
@@ -304,26 +313,44 @@ public final class OriGramSheetMotion {
                     // A gesture may start just before an opening/layout animation
                     // completes, or a device may deliver progress before start.
                     if (motion == null) motion = begin.get();
-                    if (!loggedProgress) {
-                        loggedProgress = true;
-                        android.util.Log.d("OriGramBack", "dialog back progress=" + event.getProgress()
-                                + ", motion=" + (motion != null));
+                    progressFrames++;
+                    lastProgress = event.getProgress();
+                    maxProgress = Math.max(maxProgress, lastProgress);
+                    maxFingerTravel = Math.max(maxFingerTravel, Math.abs(event.getTouchX() - startTouchX));
+                    if (motion != null) {
+                        motion.progress(lastProgress);
+                        maxTravel = Math.max(maxTravel, Math.abs(motion.panel.getTranslationY() - motion.start));
                     }
-                    if (motion != null) motion.progress(event.getProgress());
+                    final long now = android.os.SystemClock.uptimeMillis();
+                    if (!loggedProgress || now - lastProgressLog >= 250) {
+                        loggedProgress = true;
+                        lastProgressLog = now;
+                        android.util.Log.d("OriGramBack", "dialog back progress=" + lastProgress
+                                + ", frames=" + progressFrames + ", fingerPx=" + maxFingerTravel
+                                + ", panelY=" + (motion == null ? "none" : motion.panel.getTranslationY())
+                                + ", expectedY=" + (motion == null ? "none" : motion.start + (motion.end - motion.start) * lastProgress * .65f));
+                    }
                 }
 
                 @Override public void onBackCancelled() {
                     if (motion != null) motion.cancel();
                     motion = null;
-                    android.util.Log.d("OriGramBack", "dialog back cancelled, priority=" + registeredPriority);
+                    logGestureResult("cancelled");
                 }
 
                 @Override public void onBackInvoked() {
                     BackMotion old = motion;
                     motion = null;
-                    android.util.Log.d("OriGramBack", "dialog back invoked, motion=" + (old != null));
+                    logGestureResult("invoked, motion=" + (old != null));
                     if (old != null) old.invoke();
                     else fallback.run();
+                }
+
+                private void logGestureResult(String result) {
+                    android.util.Log.d("OriGramBack", "dialog back " + result + ", frames=" + progressFrames
+                            + ", maxProgress=" + maxProgress + ", lastProgress=" + lastProgress
+                            + ", maxFingerPx=" + maxFingerTravel + ", maxPanelTravelPx=" + maxTravel
+                            + ", priority=" + registeredPriority);
                 }
 
                 private void disconnect() {
