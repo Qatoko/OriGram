@@ -7569,9 +7569,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         listViews.moved();
     }
 
+    /** The chat list is a child of MainTabsActivity. Attach modal prompts
+     * to the outer fragment so the tabs cannot cover them and the root
+     * ActionBarLayout owns predictive Back. */
+    private BaseFragment lockscreenPermissionSheetHost() {
+        Activity activity = getParentActivity();
+        if (Build.VERSION.SDK_INT >= 34 && !AndroidUtilities.isTablet() && activity instanceof LaunchActivity) {
+            BaseFragment top = ((LaunchActivity) activity).getActionBarLayout().getLastFragment();
+            if (top instanceof MainTabsActivity && ((MainTabsActivity) top).getDialogsActivity() == this
+                    && top.getLayoutContainer() != null) {
+                return top;
+            }
+        }
+        return this;
+    }
+
     private boolean showLockscreenPermissionSheet(int messageRes, Runnable openSettings) {
         Activity activity = getParentActivity();
         if (activity == null) return false;
+        BaseFragment host = lockscreenPermissionSheetHost();
+        if (host.hasShownSheet() || host.getVisibleDialog() != null && host.getVisibleDialog().isShowing()) return false;
 
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -7595,9 +7612,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         BottomSheet sheet = new BottomSheet(activity, false, getResourceProvider()) {
             @Override
             public boolean wantsOriGramInteractiveBackground() {
-                // The prompt must remain above the main navigation tabs.
-                // Its window is non-focusable on predictive Back devices,
-                // leaving the Activity dispatcher in charge of the gesture.
+                // This is a modal prompt, never a nonmodal chat overlay.
                 return false;
             }
 
@@ -7640,15 +7655,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         sheet.setApplyTopPadding(false);
         sheet.setApplyBottomPadding(true);
         sheet.setOriGramDragHandle(true);
-        sheet.setOriGramActivityBackOwner(activity);
+        // Attach to the OUTER MainTabs fragment rather than its chat-list
+        // child. This places the prompt above all tabs in the same window.
+        sheet.setOriGramModalHostRequested(host != this || !hasMainTabs);
+        sheet.setOriGramActivityBackOwner(activity); // fallback for window-hosted configurations
         settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
         settings.setOnClickListener(v -> {
             if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
             sheet.dismiss();
             openSettings.run();
         });
-        if (showDialog(sheet) != null) {
-            actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
+        // Guard is initialized before showing and is also checked by the
+        // attached Back callback. Dialog cancelability is irrelevant when
+        // the panel is hosted by the Activity.
+        actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
+        if (host.showDialog(sheet) == null) return false;
+        actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
+        android.util.Log.d("OriGramBack", "call permission host=" + host.getClass().getSimpleName()
+                + ", attached=" + sheet.isOriGramModalAttached());
+        if (!sheet.isOriGramModalAttached()) {
             sheet.setCancelable(false);
             sheet.setCanceledOnTouchOutside(false);
             AndroidUtilities.runOnUIThread(() -> {
@@ -7657,9 +7682,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     sheet.setCanceledOnTouchOutside(true);
                 }
             }, 1500L);
-            return true;
         }
-        return false;
+        return true;
     }
 
     private void maybeShowLockscreenPermissionSheet() {
@@ -7669,6 +7693,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         Dialog visible = getVisibleDialog();
         if (visible != null && visible.isShowing()) return;
+        BaseFragment host = lockscreenPermissionSheetHost();
+        if (host.hasShownSheet() || host.getVisibleDialog() != null && host.getVisibleDialog().isShowing()) return;
 
         if (!miuiLockscreenWarningShown && XiaomiUtilities.isMIUI() &&
                 !XiaomiUtilities.isCustomPermissionGranted(XiaomiUtilities.OP_SHOW_WHEN_LOCKED)) {
