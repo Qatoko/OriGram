@@ -420,6 +420,88 @@ public class ActionBarPopupWindow extends PopupWindow {
             linearLayout.addView(child, layoutParams);
         }
 
+        private static final class OriGramHorizontalRow extends LinearLayout {
+            final ArrayList<LinearLayout.LayoutParams> originalParams = new ArrayList<>();
+            OriGramHorizontalRow(Context context) {
+                super(context);
+                setOrientation(HORIZONTAL);
+                setMinimumWidth(dp(200));
+                setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            }
+        }
+
+        private ArrayList<View> oriGramBeforeHorizontal;
+
+        /** Compact only consecutive, available ordinary actions. All click listeners,
+         * native availability and per-action accessibility remain on the original cells. */
+        public void applyOriGramHorizontalRows(java.util.Map<View, String> groups) {
+            restoreOriGramHorizontalRows();
+            if (groups.isEmpty()) return;
+            ArrayList<View> original = new ArrayList<>();
+            for (int i = 0; i < linearLayout.getChildCount(); i++) original.add(linearLayout.getChildAt(i));
+            ArrayList<ActionBarMenuSubItem> run = new ArrayList<>();
+            String current = null;
+            for (int i = 0; i <= original.size(); i++) {
+                View child = i < original.size() ? original.get(i) : null;
+                if (child != null && child.getVisibility() == GONE) continue;
+                String group = child instanceof ActionBarMenuSubItem
+                        && ((ActionBarMenuSubItem) child).canUseOriGramIconOnly() ? groups.get(child) : null;
+                if (group == null || !group.equals(current)) {
+                    if (run.size() >= 2 && run.size() <= 4) {
+                        if (oriGramBeforeHorizontal == null) oriGramBeforeHorizontal = original;
+                        int index = linearLayout.indexOfChild(run.get(0));
+                        OriGramHorizontalRow row = new OriGramHorizontalRow(getContext());
+                        for (ActionBarMenuSubItem cell : run) {
+                            row.originalParams.add((LinearLayout.LayoutParams) cell.getLayoutParams());
+                            linearLayout.removeView(cell);
+                            cell.setOriGramIconOnly(true);
+                            row.addView(cell, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+                        }
+                        linearLayout.addView(row, index, new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                    }
+                    run.clear();
+                    current = group;
+                }
+                if (group != null) run.add((ActionBarMenuSubItem) child);
+            }
+            if (oriGramBeforeHorizontal != null) updateRadialSelectors();
+        }
+
+        public void restoreOriGramHorizontalRows() {
+            if (oriGramBeforeHorizontal == null) return;
+            for (int i = linearLayout.getChildCount() - 1; i >= 0; i--) {
+                View child = linearLayout.getChildAt(i);
+                if (!(child instanceof OriGramHorizontalRow)) continue;
+                OriGramHorizontalRow row = (OriGramHorizontalRow) child;
+                linearLayout.removeViewAt(i);
+                int offset = 0;
+                while (row.getChildCount() > 0) {
+                    ActionBarMenuSubItem cell = (ActionBarMenuSubItem) row.getChildAt(0);
+                    row.removeViewAt(0);
+                    cell.setOriGramIconOnly(false);
+                    linearLayout.addView(cell, i + offset, row.originalParams.get(offset));
+                    offset++;
+                }
+            }
+            for (View child : oriGramBeforeHorizontal)
+                if (child.getParent() == linearLayout) linearLayout.bringChildToFront(child);
+            oriGramBeforeHorizontal = null;
+            updateRadialSelectors();
+        }
+
+        /** Hit-test cells individually when the menu was opened by a long press. */
+        public ArrayList<View> oriGramSelectableItems() {
+            ArrayList<View> result = new ArrayList<>();
+            for (int i = 0; i < linearLayout.getChildCount(); i++) {
+                View child = linearLayout.getChildAt(i);
+                if (child instanceof OriGramHorizontalRow) {
+                    OriGramHorizontalRow row = (OriGramHorizontalRow) child;
+                    for (int j = 0; j < row.getChildCount(); j++) result.add(row.getChildAt(j));
+                } else result.add(child);
+            }
+            return result;
+        }
+
         public int getViewsCount() {
             return linearLayout.getChildCount();
         }

@@ -553,8 +553,7 @@ public class ActionBarMenuItem extends FrameLayout {
         final float screenX = event.getX() + location[0];
         final float screenY = event.getY() + location[1];
         selectedMenuView = null;
-        for (int a = 0; a < popupLayout.getItemsCount(); a++) {
-            View child = popupLayout.getItemAt(a);
+        for (View child : popupLayout.oriGramSelectableItems()) {
             Object tag = child.getTag();
             // the items of the menu, and rows with an action of their own (a nested page)
             if (tag instanceof Integer ? (Integer) tag >= 100 : !child.hasOnClickListeners()) {
@@ -3105,6 +3104,13 @@ public class ActionBarMenuItem extends FrameLayout {
             }
             previous = key;
         }
+        java.util.HashMap<String, String> groups = org.telegram.ui.Components.OriGramMessageMenuEditor.chatHorizontalRows(oriGramOverflowType());
+        java.util.HashMap<View, String> members = new java.util.HashMap<>();
+        for (Item item : oriGramHeaderItems) {
+            String key = oriGramHeaderKey(item);
+            if (item.view != null && groups.containsKey(key)) members.put(item.view, groups.get(key));
+        }
+        popupLayout.applyOriGramHorizontalRows(members);
         popupLayout.updateRadialSelectors();
         measurePopup = true;
     }
@@ -3112,6 +3118,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private void restoreOriGramChatOverflow() {
         if (oriGramNativeOrder == null) return;
         if (popupLayout != null) {
+            popupLayout.restoreOriGramHorizontalRows();
             LinearLayout layout = popupLayout.linearLayout;
             for (View view : oriGramNativeOrder) if (view.getParent() == layout) layout.bringChildToFront(view);
             for (Item item : oriGramHeaderItems) item.setOriGramHidden(false);

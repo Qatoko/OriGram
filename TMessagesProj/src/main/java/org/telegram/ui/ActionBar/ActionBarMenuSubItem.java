@@ -131,6 +131,48 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         }
     }
 
+    // Only ordinary action cells can be compact. Keep nested pages, checks,
+    // explanatory subtitles and special right-hand controls in their native rows.
+    private FrameLayout.LayoutParams oriGramOriginalIconParams;
+    private int oriGramOriginalTextVisibility, oriGramOriginalMinimumWidth;
+    private int oriGramPaddingLeft, oriGramPaddingTop, oriGramPaddingRight, oriGramPaddingBottom;
+    private CharSequence oriGramOriginalDescription;
+
+    public boolean canUseOriGramIconOnly() {
+        return imageView.getVisibility() == VISIBLE && checkView == null
+                && backupImageView == null && (subtextView == null || subtextView.getVisibility() != VISIBLE)
+                && (rightIcon == null || rightIcon.getVisibility() != VISIBLE);
+    }
+
+    public void setOriGramIconOnly(boolean compact) {
+        if (compact == (oriGramOriginalIconParams != null)) return;
+        if (compact) {
+            oriGramOriginalIconParams = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) imageView.getLayoutParams());
+            oriGramOriginalTextVisibility = textView.getVisibility();
+            oriGramOriginalMinimumWidth = getMinimumWidth();
+            oriGramOriginalDescription = getContentDescription();
+            oriGramPaddingLeft = getPaddingLeft();
+            oriGramPaddingTop = getPaddingTop() - edgeInsetTop;
+            oriGramPaddingRight = getPaddingRight();
+            oriGramPaddingBottom = getPaddingBottom() - edgeInsetBottom;
+            setEdgeInsets(0, 0);
+            setPadding(0, 0, 0, 0);
+            setMinimumWidth(0);
+            imageView.setLayoutParams(LayoutHelper.createFrame(40, 40, Gravity.CENTER));
+            textView.setVisibility(GONE);
+            setContentDescription(textView.getText());
+            updateSelectorBackground(false, false);
+        } else {
+            imageView.setLayoutParams(oriGramOriginalIconParams);
+            oriGramOriginalIconParams = null;
+            textView.setVisibility(oriGramOriginalTextVisibility);
+            setMinimumWidth(oriGramOriginalMinimumWidth);
+            setPadding(oriGramPaddingLeft, oriGramPaddingTop, oriGramPaddingRight, oriGramPaddingBottom);
+            setContentDescription(oriGramOriginalDescription);
+        }
+        requestLayout();
+    }
+
     public void setEmojiCacheType(int cacheType) {
         textView.setCacheType(cacheType);
     }
@@ -139,7 +181,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int insets = edgeInsetTop + edgeInsetBottom;
         super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight) + insets, View.MeasureSpec.EXACTLY));
-        if (expandIfMultiline && textView.getLayout().getLineCount() > 1) {
+        if (oriGramOriginalIconParams == null && expandIfMultiline && textView.getLayout() != null && textView.getLayout().getLineCount() > 1) {
             super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + 8) + insets, View.MeasureSpec.EXACTLY));
         }
     }

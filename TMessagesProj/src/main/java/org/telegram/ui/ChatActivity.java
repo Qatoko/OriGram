@@ -34360,6 +34360,8 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
+                org.telegram.ui.Components.OriGramMessageMenuEditor.applyMessageHorizontalRows(
+                        popupLayout, scrimPopupWindowItems, options, oriGramPostMenu);
                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.video_processing_pending) {
                     popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     FrameLayout layout = new FrameLayout(getParentActivity());

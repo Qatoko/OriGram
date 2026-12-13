@@ -30,6 +30,7 @@ import android.widget.ImageView;
 
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -51,6 +52,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static final String PREFS = "origram_message_menu";
     private static final String ORDER = "order";
     private static final String HIDDEN = "hidden";
+    private static final String HORIZONTAL = "horizontal_rows";
+    private static final int MAX_HORIZONTAL = 4, GRID_SPANS = 12;
     private static final String REACTION_HIDDEN = "reaction_hidden", REACTION_BOTTOM = "reaction_bottom";
     public static boolean reactionsVisible(boolean posts) { return !prefs(posts).getBoolean(REACTION_HIDDEN, false); }
     public static boolean reactionsBelow(boolean posts) { return prefs(posts).getBoolean(REACTION_BOTTOM, false); }
@@ -89,7 +92,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static void clearPreferences(boolean posts) {
-        SharedPreferences.Editor editor = prefs(posts).edit().remove(ORDER).remove(HIDDEN).remove(REACTION_HIDDEN).remove(REACTION_BOTTOM);
+        SharedPreferences.Editor editor = prefs(posts).edit().remove(ORDER).remove(HIDDEN).remove(HORIZONTAL).remove(REACTION_HIDDEN).remove(REACTION_BOTTOM);
         for (int i = 0; i < 6; i++) editor.remove(gesturePreference(i));
         editor.apply();
     }
@@ -243,7 +246,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static void clearChatPreferences(int type) {
-        SharedPreferences.Editor editor = chatPrefs(type).edit().remove(ORDER).remove(HIDDEN);
+        SharedPreferences.Editor editor = chatPrefs(type).edit().remove(ORDER).remove(HIDDEN).remove(HORIZONTAL);
         for (int i = 0; i < 6; i++) editor.remove(gesturePreference(i));
         editor.apply();
     }
@@ -342,8 +345,45 @@ public final class OriGramMessageMenuEditor extends Dialog {
         labels.clear(); labels.addAll(newLabels);
     }
 
+    private static java.util.HashMap<String, String> readHorizontal(SharedPreferences preferences) {
+        java.util.HashMap<String, String> result = new java.util.HashMap<>();
+        for (String token : preferences.getString(HORIZONTAL, "").split(",")) {
+            int separator = token.indexOf(':');
+            if (separator > 0 && separator < token.length() - 1)
+                result.put(token.substring(0, separator), token.substring(separator + 1));
+        }
+        return result;
+    }
+
+    /** Group membership uses persistent action keys, never adapter or option positions. */
+    public static java.util.HashMap<String, String> chatHorizontalRows(int type) {
+        return readHorizontal(chatPrefs(type));
+    }
+
+    public static void applyMessageHorizontalRows(
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup,
+            org.telegram.ui.ActionBar.ActionBarMenuSubItem[] cells,
+            ArrayList<Integer> options, boolean posts) {
+        java.util.HashMap<String, String> groups = readHorizontal(prefs(posts));
+        if (groups.isEmpty() || cells == null) return;
+        java.util.HashMap<View, String> members = new java.util.HashMap<>();
+        for (int i = 0; i < Math.min(cells.length, options.size()); i++) {
+            Entry action = entry(options.get(i), posts);
+            if (action != null && cells[i] != null && groups.containsKey(action.key))
+                members.put(cells[i], groups.get(action.key));
+        }
+        popup.applyOriGramHorizontalRows(members);
+    }
+
     private final Theme.ResourcesProvider provider;
     private final ArrayList<Entry> active = new ArrayList<>();
+    private final java.util.HashMap<String, String> horizontal = new java.util.HashMap<>();
+    private RecyclerView.ViewHolder groupingDrag;
+    private String groupCandidate, pendingGroup;
+    private boolean groupReady, groupReleased;
+    private float dragTouchX, dragTouchY, groupStartX, groupStartY;
+    private int groupHoverGeneration;
+    private final Paint groupHintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final LinearLayout root, panel, additions;
     private final ScrollView additionsScroll;
     private int maxBodyHeight = Integer.MAX_VALUE;
@@ -483,6 +523,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if ((sectionChanging || modeChanging) && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
                 int type = event.getActionMasked();
                 float x = event.getX(), y = event.getY();
+                dragTouchX = x;
+                dragTouchY = y;
+                if (groupingDrag != null) {
+                    if (type == MotionEvent.ACTION_MOVE) updateGroupCandidate(groupingDrag);
+                    else if (type == MotionEvent.ACTION_UP) {
+                        pendingGroup = groupReady ? groupCandidate : null;
+                        groupReleased = true;
+                        clearGroupHint();
+                    } else if (type == MotionEvent.ACTION_CANCEL) {
+                        pendingGroup = null;
+                        groupReleased = false;
+                        clearGroupHint();
+                    }
+                }
                 if (type == MotionEvent.ACTION_DOWN) {
                     quickHorizontal = false;
                     quickSection = section;
@@ -560,7 +614,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 canvas.restoreToCount(save);
             }
         };
-        preview.setLayoutManager(new LinearLayoutManager(context));
+        GridLayoutManager grid = new GridLayoutManager(context, GRID_SPANS);
+        grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                String key = keyAt(position);
+                return key == null ? GRID_SPANS : GRID_SPANS / groupSize(key);
+            }
+        });
+        preview.setLayoutManager(grid);
         preview.setVerticalScrollBarEnabled(false);
         preview.setOverScrollMode(View.OVER_SCROLL_NEVER);
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
@@ -579,6 +640,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (transferMorph != null) return;
                 if (previewMorph == null) {
                     super.dispatchDraw(canvas);
+                    if (groupCandidate != null) {
+                        String hint = groupReady ? tr("Объединить", "Merge") : tr("Удерживайте для объединения", "Hold to merge");
+                        groupHintPaint.setTextSize(dp(13));
+                        groupHintPaint.setTextAlign(Paint.Align.CENTER);
+                        float hw = groupHintPaint.measureText(hint) / 2f + dp(12);
+                        groupHintPaint.setColor(color(Theme.key_dialogBackground));
+                        canvas.drawRoundRect(getWidth() / 2f - hw, dp(4), getWidth() / 2f + hw, dp(32), dp(14), dp(14), groupHintPaint);
+                        groupHintPaint.setColor(color(Theme.key_featuredStickers_addButton));
+                        canvas.drawText(hint, getWidth() / 2f, dp(22), groupHintPaint);
+                    }
                     return;
                 }
                 int save = canvas.save();
@@ -593,7 +664,61 @@ public final class OriGramMessageMenuEditor extends Dialog {
         adapter = new PreviewAdapter();
         adapter.setHasStableIds(true);
         preview.setAdapter(adapter);
-        drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+        drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
+            @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
+                super.onSelectedChanged(holder, state);
+                if (state == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
+                    groupingDrag = holder;
+                    groupStartX = dragTouchX;
+                    groupStartY = dragTouchY;
+                    pendingGroup = null;
+                    groupReleased = false;
+                    clearGroupHint();
+                    holder.itemView.animate().scaleX(.82f).scaleY(.82f).setDuration(140).start();
+                }
+            }
+
+            @Override public RecyclerView.ViewHolder chooseDropTarget(RecyclerView.ViewHolder selected,
+                    java.util.List<RecyclerView.ViewHolder> targets, int x, int y) {
+                if (findGroupCandidate(selected) != null) return null;
+                return super.chooseDropTarget(selected, targets, x, y);
+            }
+
+            @Override public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+                super.clearView(recycler, holder);
+                holder.itemView.animate().cancel();
+                holder.itemView.setScaleX(1f);
+                holder.itemView.setScaleY(1f);
+                if (groupingDrag != holder) return;
+                String source = keyAt(holder.getAdapterPosition()), target = pendingGroup;
+                boolean released = groupReleased;
+                boolean movedAbove = dragTouchY < groupStartY;
+                boolean detach = released && target == null && groupSize(source) > 1
+                        && Math.abs(dragTouchY - groupStartY) > dp(28);
+                boolean before = false;
+                if (target != null) {
+                    for (int i = 0; i < preview.getChildCount(); i++) {
+                        View child = preview.getChildAt(i);
+                        if (target.equals(keyAt(preview.getChildAdapterPosition(child)))) {
+                            before = dragTouchX < (child.getLeft() + child.getRight()) / 2f;
+                            break;
+                        }
+                    }
+                }
+                final boolean insertBefore = before;
+                final int selectedSection = section;
+                groupingDrag = null;
+                pendingGroup = null;
+                groupReleased = false;
+                clearGroupHint();
+                recycler.post(() -> {
+                    if (section != selectedSection || sectionChanging || modeChanging || groupingDrag != null) return;
+                    if (released && canGroup(source, target)) groupActions(source, target, insertBefore);
+                    else if (detach) ungroupAction(source, movedAbove);
+                    else adapter.notifyDataSetChanged();
+                });
+            }
             @Override public boolean isLongPressDragEnabled() { return !gestureMode; }
             @Override public int getMovementFlags(RecyclerView recycler, RecyclerView.ViewHolder holder) {
                 int position = holder.getAdapterPosition();
@@ -607,10 +732,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (a == RecyclerView.NO_POSITION || b == RecyclerView.NO_POSITION || isReactionPosition(a) || isReactionPosition(b)) return false;
                 int fromIndex = activeIndex(a), toIndex = activeIndex(b);
                 if (fromIndex < 0 || toIndex < 0 || fromIndex >= active.size() || toIndex >= active.size()) return false;
+                if (findGroupCandidate(from) != null) return false;
+                String source = active.get(fromIndex).key, target = active.get(toIndex).key;
+                String oldGroup = horizontal.get(source), newGroup = horizontal.get(target);
+                if (oldGroup == null || !oldGroup.equals(newGroup)) {
+                    // Inserting vertically before/after a horizontal row moves
+                    // outside that row, never through its middle.
+                    toIndex = fromIndex < toIndex ? groupEnd(toIndex) : groupStart(toIndex);
+                    horizontal.remove(source);
+                }
                 active.add(toIndex, active.remove(fromIndex));
-                adapter.notifyItemMoved(a, b);
+                int destination = toIndex + (reactionInPreview() && !reactionsBelow(posts) ? 1 : 0);
+                adapter.notifyItemMoved(a, destination);
                 adapter.notifyItemChanged(a);
-                adapter.notifyItemChanged(b);
+                adapter.notifyItemChanged(destination);
                 save();
                 return true;
             }
@@ -865,6 +1000,140 @@ public final class OriGramMessageMenuEditor extends Dialog {
         active.clear();
         active.addAll(visible(currentPrefs(), currentEntries()));
         if (active.isEmpty()) Collections.addAll(active, currentEntries());
+        horizontal.clear();
+        horizontal.putAll(readHorizontal(currentPrefs()));
+        normalizeHorizontal();
+    }
+
+    private String keyAt(int position) {
+        if (position == RecyclerView.NO_POSITION || isReactionPosition(position)) return null;
+        int index = activeIndex(position);
+        return index >= 0 && index < active.size() ? active.get(index).key : null;
+    }
+
+    private int indexOfAction(String key) {
+        if (key == null) return -1;
+        for (int i = 0; i < active.size(); i++) if (key.equals(active.get(i).key)) return i;
+        return -1;
+    }
+
+    private int groupSize(String key) {
+        String group = horizontal.get(key);
+        if (group == null) return 1;
+        int count = 0;
+        for (Entry entry : active) if (group.equals(horizontal.get(entry.key))) count++;
+        return Math.max(1, count);
+    }
+
+    private int groupStart(int index) {
+        String group = horizontal.get(active.get(index).key);
+        while (group != null && index > 0 && group.equals(horizontal.get(active.get(index - 1).key))) index--;
+        return index;
+    }
+
+    private int groupEnd(int index) {
+        String group = horizontal.get(active.get(index).key);
+        while (group != null && index + 1 < active.size() && group.equals(horizontal.get(active.get(index + 1).key))) index++;
+        return index;
+    }
+
+    private void normalizeHorizontal() {
+        java.util.HashMap<String, String> valid = new java.util.HashMap<>();
+        int start = 0;
+        while (start < active.size()) {
+            String id = horizontal.get(active.get(start).key);
+            int end = start + 1;
+            while (id != null && end < active.size() && id.equals(horizontal.get(active.get(end).key))) end++;
+            if (id != null && end - start >= 2 && end - start <= MAX_HORIZONTAL) {
+                // A disjoint run must not share an identity with an earlier run.
+                String runId = valid.containsValue(id) ? java.util.UUID.randomUUID().toString() : id;
+                for (int i = start; i < end; i++) valid.put(active.get(i).key, runId);
+            }
+            start = end;
+        }
+        horizontal.clear();
+        horizontal.putAll(valid);
+    }
+
+    private boolean canGroup(String source, String target) {
+        if (source == null || target == null || source.equals(target)
+                || "mute".equals(source) || "mute".equals(target)
+                || indexOfAction(source) < 0 || indexOfAction(target) < 0) return false;
+        String old = horizontal.get(source), next = horizontal.get(target);
+        return (old == null || !old.equals(next)) && groupSize(target) < MAX_HORIZONTAL;
+    }
+
+    private void groupActions(String source, String target, boolean before) {
+        if (!canGroup(source, target)) return;
+        animateBodyMode(() -> {
+            int index = indexOfAction(source);
+            Entry moved = active.remove(index);
+            horizontal.remove(source);
+            normalizeHorizontal();
+            int targetIndex = indexOfAction(target);
+            String group = horizontal.get(target);
+            if (group == null) group = java.util.UUID.randomUUID().toString();
+            horizontal.put(target, group);
+            active.add(before ? targetIndex : targetIndex + 1, moved);
+            horizontal.put(source, group);
+            save();
+            adapter.notifyDataSetChanged();
+        });
+    }
+
+    private void ungroupAction(String key, boolean above) {
+        int index = indexOfAction(key);
+        if (index < 0 || groupSize(key) < 2) return;
+        animateBodyMode(() -> {
+            int first = groupStart(index), last = groupEnd(index);
+            Entry moved = active.remove(index);
+            horizontal.remove(key);
+            active.add(above ? first : last, moved);
+            save();
+            adapter.notifyDataSetChanged();
+        });
+    }
+
+    private String findGroupCandidate(RecyclerView.ViewHolder source) {
+        String key = keyAt(source.getAdapterPosition());
+        for (int i = 0; i < preview.getChildCount(); i++) {
+            View child = preview.getChildAt(i);
+            if (child == source.itemView) continue;
+            float cx = (child.getLeft() + child.getRight()) / 2f;
+            float cy = (child.getTop() + child.getBottom()) / 2f;
+            if (Math.abs(dragTouchX - cx) > child.getWidth() * .46f
+                    || Math.abs(dragTouchY - cy) > child.getHeight() * .30f) continue;
+            String candidate = keyAt(preview.getChildAdapterPosition(child));
+            if (canGroup(key, candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private void updateGroupCandidate(RecyclerView.ViewHolder holder) {
+        String next = findGroupCandidate(holder);
+        if (java.util.Objects.equals(groupCandidate, next)) return;
+        groupCandidate = next;
+        groupReady = false;
+        int generation = ++groupHoverGeneration;
+        preview.invalidate();
+        previewHost.invalidate();
+        for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
+        if (next != null) preview.postDelayed(() -> {
+            if (generation != groupHoverGeneration || groupingDrag != holder
+                    || !next.equals(findGroupCandidate(holder))) return;
+            groupReady = true;
+            holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            previewHost.invalidate();
+            for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
+        }, 180);
+    }
+
+    private void clearGroupHint() {
+        groupHoverGeneration++;
+        groupCandidate = null;
+        groupReady = false;
+        previewHost.invalidate();
+        for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
     }
 
     private void updateTabs() {
@@ -1269,7 +1538,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
         Set<String> hidden = new HashSet<>();
         for (Entry e : active) order.add(e.key);
         for (Entry e : currentEntries()) if (!active.contains(e)) hidden.add(e.key);
-        currentPrefs().edit().putString(ORDER, android.text.TextUtils.join(",", order)).putStringSet(HIDDEN, hidden).apply();
+        normalizeHorizontal();
+        ArrayList<String> groups = new ArrayList<>();
+        for (Entry e : active) if (horizontal.containsKey(e.key)) groups.add(e.key + ":" + horizontal.get(e.key));
+        currentPrefs().edit().putString(ORDER, android.text.TextUtils.join(",", order))
+                .putStringSet(HIDDEN, hidden).putString(HORIZONTAL, android.text.TextUtils.join(",", groups)).apply();
     }
 
     private void toggleGestures() {
@@ -1718,6 +1991,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             setContentDescription(title);
         }
 
+        void setCompact(boolean compact) {
+            labelView.setVisibility(compact ? GONE : VISIBLE);
+            iconView.setContentDescription(compact ? labelView.getText() : null);
+        }
+
         void setColorKeys(int textKey, int iconKey) {
             labelView.setTextColor(color(textKey));
             iconView.setColorFilter(color(iconKey));
@@ -1729,6 +2007,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         final CenteredMenuItem item;
         final LinearLayout leftSide, rightSide;
         final InlineGesture leftGesture, doubleGesture, rightGesture;
+        boolean compact;
 
         CenteredRow(Context context) {
             super(context);
@@ -1766,21 +2045,51 @@ public final class OriGramMessageMenuEditor extends Dialog {
             super.onMeasure(widthSpec, heightSpec);
             int side = Math.max(leftSide.getMeasuredWidth(), rightSide.getMeasuredWidth());
             int available = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
-            int center = Math.max(0, available - side * 2 - dp(4));
+            int center = compact ? Math.max(0, available) : Math.max(0, available - side * 2 - dp(4));
             item.measure(MeasureSpec.makeMeasureSpec(center, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(dp(48), MeasureSpec.EXACTLY));
+                    MeasureSpec.makeMeasureSpec(dp(compact ? 30 : 48), MeasureSpec.EXACTLY));
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (!compact) {
+                leftSide.setScaleX(1f); leftSide.setScaleY(1f);
+                rightSide.setScaleX(1f); rightSide.setScaleY(1f);
+                return;
+            }
+            int width = getWidth(), height = getHeight(), w = item.getMeasuredWidth();
+            item.layout((width - w) / 2, dp(3), (width + w) / 2, dp(33));
+            int lw = leftSide.getMeasuredWidth(), rw = rightSide.getMeasuredWidth();
+            int y = height - dp(40);
+            float scale = Math.min(.82f, (width - dp(8)) / (float) Math.max(1, lw + rw));
+            leftSide.layout(dp(3), y, dp(3) + lw, y + dp(48));
+            rightSide.layout(width - dp(3) - rw, y, width - dp(3), y + dp(48));
+            leftSide.setPivotX(0); rightSide.setPivotX(rw);
+            leftSide.setPivotY(dp(24)); rightSide.setPivotY(dp(24));
+            leftSide.setScaleX(scale); leftSide.setScaleY(scale);
+            rightSide.setScaleX(scale); rightSide.setScaleY(scale);
         }
     }
 
     private final class PreviewRow extends CenteredRow implements OriGramControlMorph.ShapedRow {
         private final GradientDrawable surface = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
         private float topRadius, bottomRadius;
-        private boolean artworkOnly;
+        private boolean artworkOnly, firstCell = true, lastCell = true;
+        private final Paint rowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         PreviewRow(Context context) { super(context); }
+        void setHorizontalCell(boolean grouped, boolean first, boolean last) {
+            compact = grouped;
+            firstCell = first;
+            lastCell = last;
+            item.setCompact(grouped);
+            setPadding(dp(grouped ? 2 : 6), 0, dp(grouped ? 2 : 6), 0);
+        }
         void setCorners(float top, float bottom) {
             topRadius = top;
             bottomRadius = bottom;
-            surface.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
+            float tl = firstCell ? top : 0, tr = lastCell ? top : 0;
+            float bl = firstCell ? bottom : 0, br = lastCell ? bottom : 0;
+            surface.setCornerRadii(new float[]{tl, tl, tr, tr, br, br, bl, bl});
             invalidate();
         }
         @Override public float morphTopRadius() { return topRadius; }
@@ -1793,6 +2102,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 surface.draw(canvas);
             }
             super.dispatchDraw(canvas);
+            if (compact && !lastCell) {
+                rowPaint.setColor(ColorUtils.setAlphaComponent(color(Theme.key_dialogTextGray2), 85));
+                rowPaint.setStrokeWidth(dp(1));
+                canvas.drawLine(getWidth() - dp(1), dp(10), getWidth() - dp(1), getHeight() - dp(10), rowPaint);
+            }
+            if (!artworkOnly && groupCandidate != null && ("morph:action:" + groupCandidate).equals(getTag())) {
+                rowPaint.setColor(ColorUtils.setAlphaComponent(color(Theme.key_featuredStickers_addButton), groupReady ? 255 : 130));
+                rowPaint.setStyle(Paint.Style.STROKE);
+                rowPaint.setStrokeWidth(dp(2));
+                canvas.drawRoundRect(dp(2), dp(2), getWidth() - dp(2), getHeight() - dp(2), dp(10), dp(10), rowPaint);
+                rowPaint.setStyle(Paint.Style.FILL);
+            }
         }
     }
 
@@ -1939,6 +2260,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void onViewRecycled(Holder holder) {
             if (holder.controlsAnimator != null) holder.controlsAnimator.cancel();
             holder.boundAction = null;
+            holder.itemView.animate().cancel();
+            holder.itemView.setScaleX(1f);
+            holder.itemView.setScaleY(1f);
             super.onViewRecycled(holder);
         }
         @Override public int getItemCount() { return active.size() + (reactionInPreview() ? 1 : 0); }
@@ -2011,11 +2335,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     reaction ? R.drawable.smiles_tab_smiles : e.icon);
             int key = !reaction && (e.key.equals("delete") || e.key.equals("report")) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             holder.item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
+            int first = reaction ? index : groupStart(index), last = reaction ? index : groupEnd(index);
+            boolean compact = !reaction && first != last;
+            PreviewRow row = (PreviewRow) holder.itemView;
+            row.setHorizontalCell(compact, !compact || index == first, !compact || index == last);
             float corner = dp(12);
-            float top = reaction || index == 0 ? corner : 0;
-            float bottom = reaction || index == active.size() - 1 ? corner : 0;
-            ((PreviewRow) holder.itemView).setCorners(top, bottom);
+            float top = reaction || first == 0 ? corner : 0;
+            float bottom = reaction || last == active.size() - 1 ? corner : 0;
+            row.setCorners(top, bottom);
             RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
+            int height = dp(compact ? 64 : 48);
+            if (lp.height != height) { lp.height = height; holder.itemView.setLayoutParams(lp); }
             int topMargin = reaction && reactionsBelow(posts) ? dp(6) : 0;
             int bottomMargin = reaction && !reactionsBelow(posts) ? dp(6) : 0;
             if (lp.topMargin != topMargin || lp.bottomMargin != bottomMargin) {
