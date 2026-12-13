@@ -9,7 +9,6 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_add` | `plus` |
 | `msg_search` | `search` |
 | `msg_copy` | `copy` |
-
 | `msg_edit` | `pencil` |
 | `msg_delete` | `trash-2` |
 | `msg_forward` | `forward` |
@@ -40,6 +39,8 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_unarchive` | `archive-restore` |
 | `msg_saved` | `bookmark` |
 | `msg_help` | `circle-help` |
+| `msg_groups` | `users` |
+| `msg_message` | `message-circle` |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
