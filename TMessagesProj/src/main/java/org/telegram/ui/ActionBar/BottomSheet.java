@@ -2299,15 +2299,29 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             // Latch the keyboard as owner until this gesture commits or cancels.
             return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramInputIme);
         }
-        if (!supportsOriGramPredictiveBack() || dismissed || currentSheetAnimationType != 0
-                || startAnimationRunnable != null || transitionFromRight
-                || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
+        if (!supportsOriGramPredictiveBack() || dismissed || currentSheetAnimationType == 2
+                || transitionFromRight || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
             android.util.Log.d("OriGramBack", "BottomSheet motion deferred: branded=" + keepsOriGramStateOnActivityPause()
                     + ", dismissed=" + dismissed + ", animation=" + currentSheetAnimationType
                     + ", pendingOpen=" + (startAnimationRunnable != null) + ", horizontal=" + transitionFromRight
                     + ", ime=" + imeVisible + ", menu=" + (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()));
             return null;
         }
+        // No artificial Back delay: if the opening is already on screen,
+        // finish its lifecycle and let the finger take over its visible frame.
+        final boolean opening = currentSheetAnimationType == 1;
+        final float visibleY = containerView == null ? 0f : containerView.getTranslationY();
+        final int visibleDim = backDrawable.getAlpha();
+        if (startAnimationRunnable != null) {
+            if (containerView == null || containerView.getHeight() <= 0 || waitingKeyboard) return null;
+            Runnable pending = startAnimationRunnable;
+            AndroidUtilities.cancelRunOnUIThread(pending);
+            pending.run();
+        }
+        if (currentSheetAnimationType == 1 && currentSheetAnimation != null) {
+            currentSheetAnimation.end();
+        }
+        if (dismissed || currentSheetAnimationType != 0 || startAnimationRunnable != null) return null;
         float end = getContainerViewHeight() + dp(10)
                 + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
         // setTranslationY already invalidates the container via
@@ -2324,6 +2338,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 oriGramBackCloseTarget = Float.NaN;
             }
         });
+        if (motion != null && opening) motion.fromOpening(visibleY, visibleDim);
         return motion == null ? null : motion.withDismissHint(this::setOriGramDismissHint);
     }
 

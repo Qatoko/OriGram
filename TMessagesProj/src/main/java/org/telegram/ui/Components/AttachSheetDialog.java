@@ -1761,6 +1761,19 @@ public abstract class AttachSheetDialog extends Dialog {
         onDismissAnimationStart();
     }
 
+    /** Start a queued open only when geometry is ready. Back can then
+     * interrupt its animation using the attachment's normal open-end hook. */
+    protected final boolean prepareOpeningForOriGramBack() {
+        if (dismissed) return false;
+        if (startAnimationRunnable != null) {
+            if (!sheetInsets.valid || containerView == null || containerView.getHeight() <= 0) return false;
+            Runnable pending = startAnimationRunnable;
+            AndroidUtilities.cancelRunOnUIThread(pending);
+            pending.run();
+        }
+        return !openWaitsForInsets;
+    }
+
     /** From show() until the open animation ended (or the finger took the sheet over). */
     protected boolean isOpening() {
         return !dismissed && (startAnimationRunnable != null || openWaitsForInsets || currentSheetAnimationType == 1);

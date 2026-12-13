@@ -12558,7 +12558,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && (oriGramChatKeyboardMode || isOriGramAttachmentImeVisible())) {
             return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramAttachmentIme);
         }
-        if (!supportsOriGramAttachmentBack() || isDismissed() || currentSheetAnimationType != 0
+        if (!supportsOriGramAttachmentBack() || isDismissed() || currentSheetAnimationType == 2
                 || currentAttachLayout == null || nextAttachLayout != null
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
                 || passcodeView.getVisibility() == View.VISIBLE
@@ -12585,6 +12585,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!isDismissed() && currentAttachLayout == owner && nextAttachLayout == null) onBackPressed();
             });
         }
+        final boolean opening = currentSheetAnimationType == 1;
+        final float visibleY = containerView.getTranslationY();
+        final int visibleDim = backDrawable.getAlpha();
+        if (!prepareOpeningForOriGramBack()) return null;
+        if (currentSheetAnimationType == 1) {
+            finishOpenAnimationNow();
+            // The spring is no longer writing this translation. Its settled
+            // position is the cancellation destination of the Back motion.
+            containerView.setTranslationY(0f);
+        }
+        if (isDismissed() || currentSheetAnimationType != 0) return null;
         computeSheetMetrics();
         // Chat attachments use the live edge; standalone map keeps its
         // normal close geometry rather than borrowing a chat-specific height.
@@ -12603,6 +12614,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 oriGramBackCloseTarget = Float.NaN;
             }
         });
+        if (motion != null && opening) motion.fromOpening(visibleY, visibleDim);
         return motion == null ? null : motion.withDismissHint(value -> {
             oriGramPredictiveDismissHint = value;
             containerView.invalidate();

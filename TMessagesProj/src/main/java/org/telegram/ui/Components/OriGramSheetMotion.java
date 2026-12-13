@@ -63,9 +63,12 @@ public final class OriGramSheetMotion {
             }
         }
         private final View panel;
-        private final float start, end;
+        private float start;
+        private final float end, restY;
         private final android.graphics.drawable.Drawable dim;
-        private final int dimStart;
+        private int dimStart;
+        private final int restDim;
+        private boolean openingTakeover;
         private final Runnable frame;
         private final java.util.function.BooleanSupplier commit;
         private ValueAnimator settle;
@@ -105,10 +108,10 @@ public final class OriGramSheetMotion {
         private BackMotion(View panel, float end, android.graphics.drawable.Drawable dim,
                            Runnable frame, java.util.function.BooleanSupplier commit) {
             this.panel = panel;
-            this.start = panel.getTranslationY();
+            this.start = this.restY = panel.getTranslationY();
             this.end = Math.max(start, end);
             this.dim = dim;
-            this.dimStart = dim == null ? 0 : dim.getAlpha();
+            this.dimStart = this.restDim = dim == null ? 0 : dim.getAlpha();
             this.frame = frame;
             this.commit = commit;
         }
@@ -128,6 +131,25 @@ public final class OriGramSheetMotion {
             android.util.Log.d("OriGramBack", "panel motion begin: " + panel.getClass().getName()
                     + ", root=" + panel.getRootView().getClass().getName() + ", endY=" + motion.end);
             return motion;
+        }
+
+        /** The open animator has ended logically, but Back takes over from
+         * its last visible frame. Cancellation returns to the fully open state,
+         * not the half-open position at which the finger took control. */
+        public BackMotion fromOpening(float visibleY, int visibleDim) {
+            if (consumeOnly || finished || !Float.isFinite(visibleY)) return this;
+            start = clamp(visibleY, restY, end);
+            dimStart = Math.max(0, Math.min(255, visibleDim));
+            openingTakeover = true;
+            render(start, dimStart);
+            return this;
+        }
+
+        private void render(float translation, int alpha) {
+            if (Float.compare(panel.getTranslationY(), translation) != 0) panel.setTranslationY(translation);
+            if (dim != null && dim.getAlpha() != alpha) dim.setAlpha(alpha);
+            if (!(panel instanceof OriGramPreviewEditor.Panel)) panel.invalidate();
+            if (frame != null) frame.run();
         }
 
         /** Reserve the whole gesture for an input surface. No panel movement,
@@ -155,14 +177,7 @@ public final class OriGramSheetMotion {
             maximumProgress = Math.max(maximumProgress, progress);
             // Keep the handle visible until Android confirms the dismissal.
             float travel = backTravel(progress);
-            panel.setTranslationY(start + (end - start) * travel);
-            if (dim != null) {
-                int alpha = Math.round(dimStart * (1f - travel));
-                if (dim.getAlpha() != alpha) dim.setAlpha(alpha);
-            }
-            // Preview Panel.setTranslationY already invalidates its handle.
-            if (!(panel instanceof OriGramPreviewEditor.Panel)) panel.invalidate();
-            if (frame != null) frame.run();
+            render(start + (end - start) * travel, Math.round(dimStart * (1f - travel)));
             final long elapsed = System.nanoTime() - startedNs;
             frameCount++;
             totalCallbackNs += elapsed;
@@ -189,7 +204,12 @@ public final class OriGramSheetMotion {
             settle = null;
             if (previous != null) previous.cancel();
             committed = false;
-            progress(0f);
+            if (openingTakeover) {
+                progress = 0f;
+                render(restY, restDim);
+            } else {
+                progress(0f);
+            }
             updateHint();
             logFrameWork("restored");
             forget();
@@ -199,15 +219,25 @@ public final class OriGramSheetMotion {
         public void cancel() {
             if (finished || settle != null) return;
             android.util.Log.d("OriGramBack", "panel motion cancelled, maxProgress=" + maximumProgress);
-            if (consumeOnly || !panel.isAttachedToWindow() || progress <= .001f) {
+            if (consumeOnly || !panel.isAttachedToWindow() || !openingTakeover && progress <= .001f) {
                 restoreNow();
                 return;
             }
-            ValueAnimator animator = ValueAnimator.ofFloat(progress, 0f);
+            final float releaseY = panel.getTranslationY(), releaseProgress = progress;
+            final int releaseDim = dim == null ? 0 : dim.getAlpha();
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
             settle = animator;
-            animator.setDuration(backReturnDuration(Math.abs(panel.getTranslationY() - start)));
+            animator.setDuration(backReturnDuration(Math.abs(releaseY - restY)));
             animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            animator.addUpdateListener(a -> progress((Float) a.getAnimatedValue()));
+            animator.addUpdateListener(a -> {
+                float f = (Float) a.getAnimatedValue();
+                if (openingTakeover) {
+                    progress = releaseProgress * (1f - f);
+                    render(releaseY + (restY - releaseY) * f, Math.round(releaseDim + (restDim - releaseDim) * f));
+                } else {
+                    progress(releaseProgress * (1f - f));
+                }
+            });
             animator.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (settle == animator) {

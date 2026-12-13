@@ -7637,19 +7637,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return super.dispatchTouchEvent(event);
             }
 
-            @Override
-            public org.telegram.ui.Components.OriGramSheetMotion.BackMotion createOriGramBackMotion() {
-                if (guardActive()) {
-                    return org.telegram.ui.Components.OriGramSheetMotion.BackMotion.consume(getContainer(), () -> {});
-                }
-                return super.createOriGramBackMotion();
-            }
-
-            @Override
-            public void onBackPressed() {
-                if (guardActive()) return;
-                super.onBackPressed();
-            }
+            // The guard protects touches, not Android's system Back gesture.
         };
         sheet.setCustomView(content);
         sheet.setApplyTopPadding(false);
@@ -7665,24 +7653,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             sheet.dismiss();
             openSettings.run();
         });
-        // Guard is initialized before showing and is also checked by the
-        // attached Back callback. Dialog cancelability is irrelevant when
-        // the panel is hosted by the Activity.
+        // Start guarding touch input before the automatic panel appears.
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         if (host.showDialog(sheet) == null) return false;
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         android.util.Log.d("OriGramBack", "call permission host=" + host.getClass().getSimpleName()
                 + ", attached=" + sheet.isOriGramModalAttached());
-        if (!sheet.isOriGramModalAttached()) {
-            sheet.setCancelable(false);
-            sheet.setCanceledOnTouchOutside(false);
-            AndroidUtilities.runOnUIThread(() -> {
-                if (!sheet.isDismissed()) {
-                    sheet.setCancelable(true);
-                    sheet.setCanceledOnTouchOutside(true);
-                }
-            }, 1500L);
-        }
+        // Keep Dialog cancelable: setCancelable(false) also disables the
+        // system Back path. Outside taps/swipes are guarded by the overrides.
         return true;
     }
 
