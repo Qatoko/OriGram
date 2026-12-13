@@ -13,4 +13,11 @@
     <item type="drawable" name="menu_folder_add">@drawable/origram_pack_lucide_folder_plus</item>
     <item type="drawable" name="menu_reply">@drawable/origram_pack_lucide_reply</item>
     <item type="drawable" name="ic_ab_close">@drawable/origram_pack_lucide_x</item>
+    <item type="drawable" name="action_share">@drawable/origram_pack_lucide_share_2</item>
+    <item type="drawable" name="menu_add_tab_24">@drawable/origram_pack_lucide_square_plus</item>
+    <item type="drawable" name="menu_album_add">@drawable/origram_pack_lucide_image_plus</item>
+    <item type="drawable" name="menu_comments">@drawable/origram_pack_lucide_messages_square</item>
+    <item type="drawable" name="menu_feature_code">@drawable/origram_pack_lucide_code_xml</item>
+    <item type="drawable" name="menu_feature_hourglass">@drawable/origram_pack_lucide_hourglass</item>
+    <item type="drawable" name="menu_link_create2">@drawable/origram_pack_lucide_link_2</item>
 </resources>
