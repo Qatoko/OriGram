@@ -354,6 +354,11 @@ public final class OriGramPreviewEditor {
             setClickable(true);
         }
 
+        @Override public void setTranslationY(float translationY) {
+            super.setTranslationY(translationY);
+            if (getChildCount() > 0) getChildAt(0).invalidate();
+        }
+
         private void clearGesture() {
             tracking = dragging = false;
             scrollTarget = null;
