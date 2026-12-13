@@ -4698,6 +4698,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     buttonRow.addView(new View(context), new LinearLayout.LayoutParams(dp(6), 1));
                 }
                 AutoThemeModeButton row = modeRows[i] = new AutoThemeModeButton(context, mode, names[i]);
+                int modeIcon = mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED ? R.drawable.origram_weather_lucide_timer
+                        : mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC ? R.drawable.origram_weather_lucide_sun
+                        : mode == Theme.AUTO_NIGHT_TYPE_SYSTEM ? R.drawable.origram_weather_lucide_smartphone
+                        : R.drawable.menu_night_mode_24;
+                org.telegram.ui.Components.OriGramInlineLabelIcon.apply(row, modeIcon);
                 buttonRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
                 row.setOnClickListener(v -> {
                     if (Theme.selectedAutoNightType == mode) return;
@@ -5095,6 +5100,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             alternativeSection.addView(accentContainer, LayoutHelper.createLinear(-1, -2));
             AutoThemeModeButton wallpaper = new AutoThemeModeButton(context, -1,
                     getString(R.string.ChatBackground), false, false);
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(wallpaper, R.drawable.msg_background);
             alternativeSection.addView(wallpaper, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
             wallpaper.setOnClickListener(v -> {
                 if (openingAlternativeWallpaper || openingManualMap) return;
