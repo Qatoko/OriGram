@@ -754,7 +754,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         };
         additionsScroll.setVerticalScrollBarEnabled(false);
         additionsScroll.setClipToPadding(false);
-        additionsScroll.setPadding(0, 0, 0, navigationInset);
+        additionsScroll.setPadding(0, 0, 0, navigationInset + dp(8));
         additionsScroll.setFillViewport(false);
         additions = new LinearLayout(context);
         additions.setOrientation(LinearLayout.VERTICAL);
