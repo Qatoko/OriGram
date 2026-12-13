@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Stable UI resource names; the default pack is Lucide 0.456.0. Keep pack artwork separate from these aliases. -->
+    <item type="drawable" name="menu_day_mode_24">@drawable/origram_pack_lucide_sun</item>
+    <item type="drawable" name="menu_night_mode_24">@drawable/origram_pack_lucide_moon_star</item>
+    <item type="drawable" name="menu_phone">@drawable/origram_pack_lucide_phone</item>
+    <item type="drawable" name="menu_videocall">@drawable/origram_pack_lucide_video</item>
+    <item type="drawable" name="menu_website">@drawable/origram_pack_lucide_app_window</item>
+    <item type="drawable" name="menu_sidebar_left">@drawable/origram_pack_lucide_panel_left</item>
+    <item type="drawable" name="menu_sidebar_right">@drawable/origram_pack_lucide_panel_right</item>
+    <item type="drawable" name="menu_sidebar_top">@drawable/origram_pack_lucide_panel_top</item>
+    <item type="drawable" name="menu_sidebar_bottom">@drawable/origram_pack_lucide_panel_bottom</item>
+    <item type="drawable" name="menu_folder_add">@drawable/origram_pack_lucide_folder_plus</item>
+    <item type="drawable" name="menu_reply">@drawable/origram_pack_lucide_reply</item>
+    <item type="drawable" name="ic_ab_close">@drawable/origram_pack_lucide_x</item>
+</resources>
