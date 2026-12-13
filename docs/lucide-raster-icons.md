@@ -14,6 +14,10 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_delete` | `trash-2` |
 | `msg_forward` | `forward` |
 | `msg_pin` | `pin` |
+| `msg_unpin` | `pin-off` |
+| `msg_link` | `link-2` |
+| `msg_download` | `download` |
+| `msg_close` | `x` |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
