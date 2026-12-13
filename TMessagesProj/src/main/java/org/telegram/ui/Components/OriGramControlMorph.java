@@ -556,43 +556,109 @@ public final class OriGramControlMorph {
             addPair(a, b);
         }
 
+        /** Horizontal cells share a vertical band. Align bands before aligning
+         * their cells, so adding a single horizontal group cannot turn the
+         * entire menu into two fading snapshots. */
+        private ArrayList<ArrayList<Tile>> menuBands(ArrayList<Tile> tiles) {
+            ArrayList<ArrayList<Tile>> bands = new ArrayList<>();
+            float bottom = -Float.MAX_VALUE;
+            for (Tile tile : tiles) {
+                if (bands.isEmpty() || tile.bounds.top >= bottom - .01f) {
+                    bands.add(new ArrayList<>());
+                    bottom = tile.bounds.bottom;
+                } else {
+                    bottom = Math.max(bottom, tile.bounds.bottom);
+                }
+                bands.get(bands.size() - 1).add(tile);
+            }
+            for (ArrayList<Tile> band : bands)
+                band.sort((x, y) -> Float.compare(x.bounds.left, y.bounds.left));
+            return bands;
+        }
+
+        private int sharedBandActions(ArrayList<Tile> a, ArrayList<Tile> b) {
+            int shared = 0;
+            for (Tile tile : a) if (containsRow(b, tile)) shared++;
+            return shared;
+        }
+
+        private RectF collapsedBand(ArrayList<ArrayList<Tile>> bands, int index, Tile tile) {
+            float y = bands.isEmpty() ? 0f : index < bands.size()
+                    ? bands.get(index).get(0).bounds.top
+                    : bands.get(bands.size() - 1).get(0).bounds.bottom;
+            return new RectF(tile.bounds.left, y, tile.bounds.right, y);
+        }
+
+        private RectF collapsedCell(ArrayList<Tile> band, int index) {
+            Tile edge = band.get(Math.min(index, band.size() - 1));
+            float x = index < band.size() ? edge.bounds.left : edge.bounds.right;
+            return new RectF(x, edge.bounds.top, x, edge.bounds.bottom);
+        }
+
+        private void matchBandCells(ArrayList<Tile> old, ArrayList<Tile> next) {
+            int n = old.size(), k = next.size();
+            int[][] lcs = new int[n + 1][k + 1];
+            for (int i = n - 1; i >= 0; i--)
+                for (int j = k - 1; j >= 0; j--)
+                    lcs[i][j] = sameRow(old.get(i), next.get(j))
+                            ? 1 + lcs[i + 1][j + 1] : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+            int i = 0, j = 0;
+            while (i < n || j < k) {
+                Tile a = i < n ? old.get(i) : null, b = j < k ? next.get(j) : null;
+                if (a != null && b != null && sameRow(a, b)) {
+                    matchMenuSlot(a, b, false);
+                    i++; j++;
+                } else if (a != null && b != null && lcs[i + 1][j + 1] == lcs[i][j]
+                        && canReplaceMenuRow(a, b)) {
+                    matchMenuSlot(a, b, true);
+                    i++; j++;
+                } else if (a != null && (b == null || lcs[i + 1][j] >= lcs[i][j + 1])) {
+                    menuSlots.add(new MenuSlot(a, null, a.bounds, collapsedCell(next, j), containsRow(to, a)));
+                    i++;
+                } else {
+                    menuSlots.add(new MenuSlot(null, b, collapsedCell(old, i), b.bounds, containsRow(from, b)));
+                    j++;
+                }
+            }
+        }
+
+        private void buildBandedMenuSlots() {
+            ArrayList<ArrayList<Tile>> old = menuBands(from), next = menuBands(to);
+            int n = old.size(), k = next.size();
+            int[][] score = new int[n + 1][k + 1];
+            for (int i = n - 1; i >= 0; i--) {
+                for (int j = k - 1; j >= 0; j--) {
+                    int shared = sharedBandActions(old.get(i), next.get(j));
+                    score[i][j] = Math.max(score[i + 1][j], score[i][j + 1]);
+                    if (shared > 0) score[i][j] = Math.max(score[i][j], shared + score[i + 1][j + 1]);
+                }
+            }
+            int i = 0, j = 0;
+            while (i < n || j < k) {
+                ArrayList<Tile> a = i < n ? old.get(i) : null, b = j < k ? next.get(j) : null;
+                int shared = a != null && b != null ? sharedBandActions(a, b) : 0;
+                if (shared > 0 && score[i][j] == shared + score[i + 1][j + 1]) {
+                    matchBandCells(a, b);
+                    i++; j++;
+                } else if (a != null && b != null && a.size() == 1 && b.size() == 1
+                        && score[i + 1][j + 1] == score[i][j] && canReplaceMenuRow(a.get(0), b.get(0))) {
+                    matchMenuSlot(a.get(0), b.get(0), true);
+                    i++; j++;
+                } else if (a != null && (b == null || score[i + 1][j] >= score[i][j + 1])) {
+                    for (Tile tile : a)
+                        menuSlots.add(new MenuSlot(tile, null, tile.bounds, collapsedBand(next, j, tile), containsRow(to, tile)));
+                    i++;
+                } else {
+                    for (Tile tile : b)
+                        menuSlots.add(new MenuSlot(null, tile, collapsedBand(old, i, tile), tile.bounds, containsRow(from, tile)));
+                    j++;
+                }
+            }
+        }
+
         private void buildMenuSlots() {
             if (!singleColumn(from) || !singleColumn(to)) {
-                // Keep unchanged grid cells in place. Only cells whose geometry
-                // really changes need the sequential exit/entry fallback.
-                boolean[] used = new boolean[to.size()];
-                for (Tile a : from) {
-                    int match = -1;
-                    for (int j = 0; j < to.size(); j++) {
-                        Tile b = to.get(j);
-                        if (!used[j] && a.bounds.equals(b.bounds) && sameRow(a, b)) {
-                            match = j;
-                            break;
-                        }
-                    }
-                    if (match < 0) {
-                        for (int j = 0; j < to.size(); j++) {
-                            Tile b = to.get(j);
-                            if (!used[j] && a.bounds.equals(b.bounds) && canReplaceMenuRow(a, b)) {
-                                match = j;
-                                break;
-                            }
-                        }
-                    }
-                    if (match >= 0) {
-                        Tile b = to.get(match);
-                        used[match] = true;
-                        matchMenuSlot(a, b, !sameRow(a, b));
-                    } else {
-                        menuSlots.add(new MenuSlot(a, null, a.bounds, a.bounds, true));
-                    }
-                }
-                for (int j = 0; j < to.size(); j++) {
-                    if (!used[j]) {
-                        Tile b = to.get(j);
-                        menuSlots.add(new MenuSlot(null, b, b.bounds, b.bounds, true));
-                    }
-                }
+                buildBandedMenuSlots();
                 return;
             }
             int n = from.size(), k = to.size();
