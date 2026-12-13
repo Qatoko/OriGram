@@ -3,6 +3,8 @@ package org.telegram.ui.Components;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.Gravity;
@@ -58,7 +60,9 @@ public final class OriGramChatListEditor extends LinearLayout {
     private final String[] titles;
     private int selected = -1, pendingTab = -1;
     private final OriGramPreviewEditor.TabStrip tabStrip;
-    private ValueAnimator tabAnimator;
+    private ValueAnimator tabAnimator, bodyAnimator;
+    private BodyMorph bodyMorph;
+    private int bodyGeneration;
     private final Runnable refreshReal = () -> {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
@@ -166,7 +170,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         title.setTextColor(color(Theme.key_dialogTextBlack));
         header.addView(title, LayoutHelper.createFrame(-1, 48, Gravity.CENTER, 52, 0, 52, 0));
         reset = new OriGramPreviewEditor.ResetButton(context, provider);
-        reset.setOnClickListener(v -> { if (resetMode) setResetMode(false); else showResetOptions(); });
+        reset.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetOptions(); });
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
@@ -193,8 +197,16 @@ public final class OriGramChatListEditor extends LinearLayout {
         controls.setOrientation(VERTICAL);
         controls.setPadding(dp(12), 0, dp(12), dp(12));
         controlsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                if (bodyMorph != null) {
+                    bodyMorph.draw(canvas);
+                    return;
+                }
+                super.dispatchDraw(canvas);
+            }
+
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
+                if ((pendingTab >= 0 || bodyMorph != null) && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
                 if (!resetMode) return super.dispatchTouchEvent(event);
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -306,6 +318,8 @@ public final class OriGramChatListEditor extends LinearLayout {
     }
 
     public void animateClose(int targetY, Runnable finish) {
+        pendingTab = -1;
+        cancelBodyMorph();
         resetMenuOverlay.close(false);
         panel.animate().cancel();
         preview.animate().cancel();
@@ -416,9 +430,13 @@ public final class OriGramChatListEditor extends LinearLayout {
             }
         });
         tabAnimator.start();
+        if (bodyMorph != null) {
+            pendingTab = selected == tab ? -1 : tab;
+            updateResetHeader();
+            return;
+        }
         if (selected == tab) {
             pendingTab = -1;
-            OriGramPreviewEditor.pageRestore(controlsScroll);
             updateResetHeader();
             return;
         }
@@ -429,18 +447,151 @@ public final class OriGramChatListEditor extends LinearLayout {
             buildControls();
             return;
         }
-        boolean leaving = pendingTab >= 0;
-        pendingTab = tab;
+        startBodyMorph(tab);
+    }
+
+    private Bitmap captureControl(View view) {
+        if (view == null || view.getWidth() <= 0 || view.getHeight() <= 0) return null;
+        try {
+            Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            view.draw(new Canvas(bitmap));
+            return bitmap;
+        } catch (OutOfMemoryError | RuntimeException ignored) {
+            // Fall back to an immediate replacement rather than a blank frame.
+            return null;
+        }
+    }
+
+    private void startBodyMorph(int tab) {
+        View old = controls.getChildCount() == 0 ? null : controls.getChildAt(0);
+        Bitmap from = captureControl(old);
+        int generation = ++bodyGeneration;
+        if (from != null) {
+            bodyMorph = new BodyMorph(from, old.getLeft(), old.getTop() - controlsScroll.getScrollY());
+        }
+        selected = tab;
+        pendingTab = -1;
         updateResetHeader();
-        if (leaving) return;
-        OriGramPreviewEditor.pageLeave(controlsScroll, () -> {
-            if (pendingTab < 0 || !isAttachedToWindow()) return;
-            selected = pendingTab;
-            pendingTab = -1;
-            updateResetHeader();
-            buildControls();
-            OriGramPreviewEditor.pageEnter(controlsScroll);
+        buildControls();
+        if (bodyMorph == null) return;
+        BodyMorph morph = bodyMorph;
+        controlsScroll.invalidate();
+        androidx.core.view.OneShotPreDrawListener.add(controlsScroll, () -> {
+            if (generation != bodyGeneration || bodyMorph != morph || !isAttachedToWindow()) return;
+            View incoming = controls.getChildCount() == 0 ? null : controls.getChildAt(0);
+            morph.to = captureControl(incoming);
+            if (morph.to == null) {
+                finishBodyMorph(morph);
+                return;
+            }
+            morph.toX = incoming.getLeft();
+            morph.toY = incoming.getTop();
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            bodyAnimator = animator;
+            animator.setDuration(300);
+            animator.setInterpolator(new android.view.animation.LinearInterpolator());
+            animator.addUpdateListener(animation -> {
+                morph.progress = (Float) animation.getAnimatedValue();
+                controlsScroll.invalidate();
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (bodyAnimator != animator) return;
+                    bodyAnimator = null;
+                    finishBodyMorph(morph);
+                }
+            });
+            animator.start();
         });
+    }
+
+    private void finishBodyMorph(BodyMorph morph) {
+        if (bodyMorph != morph) return;
+        bodyMorph = null;
+        controlsScroll.invalidate();
+        int next = pendingTab;
+        pendingTab = -1;
+        if (next >= 0 && next != selected && isAttachedToWindow()) startBodyMorph(next);
+        else updateResetHeader();
+    }
+
+    private void cancelBodyMorph() {
+        bodyGeneration++;
+        ValueAnimator old = bodyAnimator;
+        bodyAnimator = null;
+        if (old != null) old.cancel();
+        bodyMorph = null;
+        controlsScroll.invalidate();
+    }
+
+    /** Morph the stable outer capsule independently of the changing control artwork.
+     * Text and icons fade through the solid surface rather than through an empty page. */
+    private final class BodyMorph {
+        final Bitmap from;
+        Bitmap to;
+        final float fromX, fromY;
+        float toX, toY, progress;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final RectF bounds = new RectF();
+        final Path clip = new Path();
+
+        BodyMorph(Bitmap from, float x, float y) {
+            this.from = from;
+            fromX = x;
+            fromY = y;
+        }
+
+        private float ease(float t) {
+            t = Math.max(0f, Math.min(1f, t));
+            return t * t * (3f - 2f * t);
+        }
+
+        private float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+        private int surface(Bitmap bitmap) {
+            int sample = bitmap.getPixel(bitmap.getWidth() / 2, Math.min(dp(2), bitmap.getHeight() - 1));
+            return android.graphics.Color.alpha(sample) == 255 ? sample : color(Theme.key_windowBackgroundWhite);
+        }
+
+        void draw(Canvas canvas) {
+            if (to == null || progress <= 0f) {
+                paint.setAlpha(255);
+                canvas.drawBitmap(from, fromX, fromY, paint);
+                return;
+            }
+            if (progress >= 1f) {
+                paint.setAlpha(255);
+                canvas.drawBitmap(to, toX, toY, paint);
+                return;
+            }
+            float t = ease(progress);
+            float x = mix(fromX, toX, t);
+            float y = mix(fromY, toY, t);
+            float w = mix(from.getWidth(), to.getWidth(), t);
+            float h = mix(from.getHeight(), to.getHeight(), t);
+            bounds.set(x, y, x + w, y + h);
+            float radius = Math.min(dp(16), h / 2f);
+            int save = canvas.save();
+            clip.rewind();
+            clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+            canvas.clipPath(clip);
+            paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(surface(from), surface(to), t));
+            // Where a control is a composite (seconds or gestures), let its
+            // actual artwork take over the temporary capsule at each endpoint.
+            float bridge = Math.min(1f, Math.min(progress / .18f, (1f - progress) / .18f));
+            paint.setAlpha(Math.round(255f * bridge));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            // Keep each control's text and icons at their natural size.
+            // Only the capsule geometry changes; there is no squashing.
+            paint.setAlpha(Math.round(255f * (1f - ease(progress / .5f))));
+            canvas.drawBitmap(from, x + (w - from.getWidth()) / 2f,
+                    y + (h - from.getHeight()) / 2f, paint);
+            paint.setAlpha(Math.round(255f * ease((progress - .5f) / .5f)));
+            canvas.drawBitmap(to, x + (w - to.getWidth()) / 2f,
+                    y + (h - to.getHeight()) / 2f, paint);
+            canvas.restoreToCount(save);
+            paint.setAlpha(255);
+        }
     }
 
     private void addControl(View child) {
@@ -537,6 +688,7 @@ public final class OriGramChatListEditor extends LinearLayout {
     @Override protected void onDetachedFromWindow() {
         resetMenuOverlay.dispose();
         pendingTab = -1;
+        cancelBodyMorph();
         OriGramPreviewEditor.resetPage(controlsScroll);
         if (tabAnimator != null) tabAnimator.cancel();
         titleMotion.cancel(title);
