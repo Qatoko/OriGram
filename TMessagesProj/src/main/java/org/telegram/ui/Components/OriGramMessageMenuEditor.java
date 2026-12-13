@@ -1971,6 +1971,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             setGravity(Gravity.CENTER);
             iconView = new ImageView(context);
+            iconView.setTag("morph:menu-icon");
             iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             iconView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(iconView, new LinearLayout.LayoutParams(dp(24), dp(24)));
