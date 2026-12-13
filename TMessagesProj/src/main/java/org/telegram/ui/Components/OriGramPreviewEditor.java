@@ -511,7 +511,8 @@ public final class OriGramPreviewEditor {
     public static final class TitleView extends android.widget.FrameLayout {
         private final java.util.ArrayList<TextView> outgoing = new java.util.ArrayList<>();
         private TextView current, incoming;
-        private float[] startX, startAlpha;
+        private static final float TITLE_EDGE_SCALE = .86f;
+        private float[] startX, startAlpha, startScale;
         private float travel, progress = 1f;
         private int gravity = android.view.Gravity.CENTER;
         private int textColor = android.graphics.Color.WHITE;
@@ -592,9 +593,11 @@ public final class OriGramPreviewEditor {
             while (outgoing.size() > 5) removeView(outgoing.remove(0));
             startX = new float[outgoing.size()];
             startAlpha = new float[outgoing.size()];
+            startScale = new float[outgoing.size()];
             for (int i = 0; i < outgoing.size(); i++) {
                 startX[i] = outgoing.get(i).getTranslationX();
                 startAlpha[i] = outgoing.get(i).getAlpha();
+                startScale[i] = outgoing.get(i).getScaleX();
             }
 
             textSize = nextSize;
@@ -603,6 +606,8 @@ public final class OriGramPreviewEditor {
             travel = Math.min(dp(112), Math.max(dp(48), getWidth() * .48f)) * direction;
             incoming.setTranslationX(travel);
             incoming.setAlpha(0f);
+            incoming.setScaleX(TITLE_EDGE_SCALE);
+            incoming.setScaleY(TITLE_EDGE_SCALE);
             addView(incoming, labelParams());
             setContentDescription(next);
             progress = 0f;
@@ -619,9 +624,15 @@ public final class OriGramPreviewEditor {
                 TextView label = outgoing.get(i);
                 label.setTranslationX(startX[i] - travel * progress);
                 label.setAlpha(startAlpha[i] * (1f - leave * leave));
+                float scale = startScale[i] + (TITLE_EDGE_SCALE - startScale[i]) * progress;
+                label.setScaleX(scale);
+                label.setScaleY(scale);
             }
             incoming.setTranslationX(travel * (1f - progress));
             incoming.setAlpha(1f - (1f - enter) * (1f - enter));
+            float scale = TITLE_EDGE_SCALE + (1f - TITLE_EDGE_SCALE) * progress;
+            incoming.setScaleX(scale);
+            incoming.setScaleY(scale);
             if (progress >= 1f) finish();
             else postInvalidateOnAnimation();
         }
@@ -637,6 +648,8 @@ public final class OriGramPreviewEditor {
             if (current != null) {
                 current.setAlpha(1f);
                 current.setTranslationX(0f);
+                current.setScaleX(1f);
+                current.setScaleY(1f);
             }
             invalidate();
         }
