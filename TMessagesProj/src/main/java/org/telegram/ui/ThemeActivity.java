@@ -1322,7 +1322,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private ImageView panelIcon(Context context, int icon, String description) {
-            ImageView view = new ImageView(context);
+            ImageView view = new org.telegram.ui.Components.OriGramPressMotion.Image(context);
             view.setImageResource(icon);
             view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             view.setPadding(dp(9), dp(9), dp(9), dp(9));
@@ -1540,7 +1540,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private TextView auxiliaryButton(Context context, String title, Runnable action) {
-            TextView button = new TextView(context);
+            TextView button = new org.telegram.ui.Components.OriGramPressMotion.Text(context);
             button.setText(title);
             button.setTextSize(15);
             button.setTypeface(AndroidUtilities.bold());
@@ -4723,7 +4723,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             rebuildDetails(false);
         }
 
-        private class AutoThemeModeButton extends TextView implements Theme.Colorable {
+        private class AutoThemeModeButton extends org.telegram.ui.Components.OriGramPressMotion.Text implements Theme.Colorable {
             private final int mode;
             private final boolean fixedChecked;
             private final boolean toggle;
@@ -5332,8 +5332,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             setPadding(dp(10), dp(4), dp(10), dp(8));
 
             // RecyclerListView only checks direct clickable children when dispatching taps.
-            editorButton = new FrameLayout(context);
-            autoButton = new FrameLayout(context);
+            editorButton = new org.telegram.ui.Components.OriGramPressMotion.Frame(context);
+            autoButton = new org.telegram.ui.Components.OriGramPressMotion.Frame(context);
             addView(editorButton, new LinearLayout.LayoutParams(0, -1, 1f));
             View gap = new View(context);
             addView(gap, new LinearLayout.LayoutParams(dp(6), -1));
