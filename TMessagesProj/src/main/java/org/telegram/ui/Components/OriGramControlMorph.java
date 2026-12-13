@@ -116,11 +116,28 @@ public final class OriGramControlMorph {
                 }
             }
         }
+        // Capture the labels independently, before the capsule surface is captured.
+        // INVISIBLE preserves the measured layout and keeps both text lines out of the body bitmap.
+        android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
+                ? ((OriGramCapsuleSlider) view).morphLabels()
+                : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels() : null;
+        Label[] labels = textViews == null ? null : new Label[textViews.length];
+        if (textViews != null) {
+            for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i]);
+        }
         if (shape != null) shape.setMorphArtworkOnly(true);
         if (solid != null) solid.setAlpha(0);
         try {
+            if (labels != null) {
+                for (int i = 0; i < labels.length; i++)
+                    if (labels[i] != null) textViews[i].setVisibility(View.INVISIBLE);
+            }
             view.draw(new Canvas(image));
         } finally {
+            if (labels != null) {
+                for (int i = 0; i < labels.length; i++)
+                    if (labels[i] != null) textViews[i].setVisibility(View.VISIBLE);
+            }
             if (solid != null) solid.setAlpha(solidAlpha);
             if (shape != null) shape.setMorphArtworkOnly(false);
         }
@@ -139,7 +156,38 @@ public final class OriGramControlMorph {
             tile.shaped = true;
             tile.topRadius = tile.bottomRadius = solidRadius;
         }
+        tile.labels = labels;
         tiles.add(tile);
+    }
+
+    private static Label captureLabel(View root, android.widget.TextView text) {
+        if (text.getVisibility() != View.VISIBLE || text.getWidth() <= 0 || text.getHeight() <= 0
+                || text.getText().length() == 0) return null;
+        float x = 0, y = 0, alpha = 1f;
+        View child = text;
+        while (child != root) {
+            if (!(child.getParent() instanceof View)) return null;
+            View parent = (View) child.getParent();
+            x += child.getX() - parent.getScrollX();
+            y += child.getY() - parent.getScrollY();
+            alpha *= child.getAlpha();
+            child = parent;
+        }
+        Bitmap bitmap = Bitmap.createBitmap(text.getWidth(), text.getHeight(), Bitmap.Config.ARGB_8888);
+        text.draw(new Canvas(bitmap));
+        return new Label(bitmap, x + text.getWidth() / 2f - root.getWidth() / 2f,
+                y + text.getHeight() / 2f - root.getHeight() / 2f, alpha);
+    }
+
+    private static final class Label {
+        final Bitmap image;
+        final float x, y, alpha;
+        Label(Bitmap image, float x, float y, float alpha) {
+            this.image = image;
+            this.x = x;
+            this.y = y;
+            this.alpha = alpha;
+        }
     }
 
     /** Draw a snapshot in stationary viewport coordinates, regardless of scroll position. */
@@ -160,6 +208,7 @@ public final class OriGramControlMorph {
             Tile copy = new Tile(tile.image, bounds, tile.capsule, tile.nativeViewport,
                     tile.surface, tile.alpha, tile.key);
             copy.viewport = new RectF(x, y, x + width, y + height);
+            copy.labels = tile.labels;
             copy.shaped = tile.shaped;
             copy.topRadius = tile.topRadius;
             copy.bottomRadius = tile.bottomRadius;
@@ -176,6 +225,7 @@ public final class OriGramControlMorph {
         final String key;
         RectF viewport;
         boolean shaped;
+        Label[] labels;
         float topRadius, bottomRadius;
 
         Tile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha, String key) {
@@ -284,6 +334,52 @@ public final class OriGramControlMorph {
                     bounds.centerY() - tile.image.getHeight() / 2f, paint);
         }
 
+        private Label labelAt(Tile tile, int i) {
+            return tile != null && tile.labels != null && i < tile.labels.length ? tile.labels[i] : null;
+        }
+
+        private void drawLabel(Canvas canvas, Label label, RectF bounds,
+                               float x, float y, float opacity, float tileAlpha) {
+            if (label == null || opacity <= 0f || bounds.isEmpty()) return;
+            // Keep the entire subtitle visible even when the new capsule is taller.
+            // Shrink only if it physically cannot fit, not for ordinary height changes.
+            float scale = Math.min(1f, Math.min(bounds.width() / label.image.getWidth(),
+                    bounds.height() / label.image.getHeight()));
+            float hw = label.image.getWidth() * scale / 2f;
+            float hh = label.image.getHeight() * scale / 2f;
+            float cx = Math.max(bounds.left + hw, Math.min(bounds.right - hw, bounds.centerX() + x));
+            float cy = Math.max(bounds.top + hh, Math.min(bounds.bottom - hh, bounds.centerY() + y));
+            paint.setAlpha(Math.round(255f * opacity * label.alpha * tileAlpha));
+            int save = canvas.save();
+            canvas.translate(cx, cy);
+            canvas.scale(scale, scale);
+            canvas.drawBitmap(label.image, -label.image.getWidth() / 2f,
+                    -label.image.getHeight() / 2f, paint);
+            canvas.restoreToCount(save);
+        }
+
+        private void drawLabels(Canvas canvas, Tile old, Tile next, RectF bounds, float t) {
+            if ((old == null || old.labels == null) && (next == null || next.labels == null)) return;
+            int count = Math.max(old == null || old.labels == null ? 0 : old.labels.length,
+                    next == null || next.labels == null ? 0 : next.labels.length);
+            for (int i = 0; i < count; i++) {
+                Label a = labelAt(old, i), b = labelAt(next, i);
+                if (a == null && b == null) continue;
+                float x = a == null ? b.x : b == null ? a.x : mix(a.x, b.x, t);
+                float y = a == null ? b.y : b == null ? a.y : mix(a.y, b.y, t);
+                // Blend the text separately on a transparent layer: identical glyphs
+                // remain opaque, while an incoming value starts fading in immediately.
+                int layer = canvas.saveLayer(bounds, null);
+                if (a != null) drawLabel(canvas, a, bounds, x, y, 1f - t, old.alpha);
+                if (b != null) {
+                    paint.setXfermode(additive);
+                    drawLabel(canvas, b, bounds, x, y, t, next.alpha);
+                    paint.setXfermode(null);
+                }
+                canvas.restoreToCount(layer);
+            }
+        }
+
         public void draw(Canvas canvas) {
             if (to == null || progress <= 0f || progress >= 1f) {
                 for (Tile tile : progress >= 1f && to != null ? to : from) {
@@ -291,6 +387,7 @@ public final class OriGramControlMorph {
                     if (tile.viewport != null) canvas.clipRect(tile.viewport);
                     if (tile.shaped) rowSurface(canvas, tile.bounds, tile.topRadius, tile.bottomRadius, tile.surface, tile.alpha);
                     image(canvas, tile, tile.bounds, 1f);
+                    drawLabels(canvas, tile, null, tile.bounds, 0f);
                     canvas.restoreToCount(save);
                 }
                 return;
@@ -393,6 +490,7 @@ public final class OriGramControlMorph {
             } else {
                 image(canvas, tile, rect, opacity);
             }
+            drawLabels(canvas, old, next, rect, t);
             canvas.restoreToCount(save);
         }
     }
