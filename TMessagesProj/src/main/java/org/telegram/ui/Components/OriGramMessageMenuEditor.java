@@ -769,8 +769,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         View handle = new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {
-                OriGramSheetMotion.drawHandle(canvas, paint, getWidth() / 2f, dp(5),
-                        color(Theme.key_dialogTextGray2), 96);
+                OriGramSheetMotion.drawPanelHandle(canvas, paint, (View) getParent(), getWidth() / 2f, dp(5),
+                        color(Theme.key_dialogTextGray2), color(Theme.key_featuredStickers_addButton));
             }
         };
         handle.setContentDescription(LocaleController.getString(R.string.Close));
