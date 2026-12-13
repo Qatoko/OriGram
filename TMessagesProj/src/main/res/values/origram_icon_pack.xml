@@ -59,4 +59,13 @@
     <item type="drawable" name="menu_feature_cover_24">@drawable/origram_pack_lucide_contact_round</item>
     <item type="drawable" name="menu_share_on_24">@drawable/origram_pack_lucide_forward_check</item>
     <item type="drawable" name="menu_share_off_24">@drawable/origram_pack_lucide_forward_off</item>
+    <item type="drawable" name="menu_face">@drawable/origram_pack_lucide_scan_face</item>
+    <item type="drawable" name="menu_feature_hands">@drawable/origram_pack_lucide_handshake</item>
+    <item type="drawable" name="menu_feature_tradable">@drawable/origram_pack_lucide_arrow_left_right</item>
+    <item type="drawable" name="menu_feature_unique">@drawable/origram_pack_lucide_sparkles</item>
+    <item type="drawable" name="menu_gift_add">@drawable/origram_pack_lucide_gift_plus</item>
+    <item type="drawable" name="menu_reaction_delete_24">@drawable/origram_pack_lucide_heart_off</item>
+    <item type="drawable" name="menu_wear">@drawable/origram_pack_lucide_shirt</item>
+    <item type="drawable" name="menu_takeoff">@drawable/origram_pack_lucide_shirt_off</item>
+    <item type="drawable" name="menu_download_off_24">@drawable/origram_pack_lucide_circle_arrow_down_off</item>
 </resources>
