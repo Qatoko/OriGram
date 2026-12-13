@@ -49,4 +49,14 @@
     <item type="drawable" name="menu_transfer">@drawable/origram_pack_lucide_repeat_2</item>
     <item type="drawable" name="menu_hide_gift">@drawable/origram_pack_lucide_eye_off</item>
     <item type="drawable" name="menu_add_stories">@drawable/origram_pack_lucide_circle_plus</item>
+    <item type="drawable" name="menu_bid_refund_24">@drawable/origram_pack_lucide_undo_2</item>
+    <item type="drawable" name="menu_refund">@drawable/origram_pack_lucide_undo_2</item>
+    <item type="drawable" name="menu_comments_arrow">@drawable/origram_pack_lucide_chevron_up</item>
+    <item type="drawable" name="menu_delete_paid">@drawable/origram_pack_lucide_trash_2</item>
+    <item type="drawable" name="menu_edit_price">@drawable/origram_pack_lucide_badge_dollar_sign</item>
+    <item type="drawable" name="menu_high_price">@drawable/origram_pack_lucide_trending_up</item>
+    <item type="drawable" name="menu_call_create">@drawable/origram_pack_lucide_phone_plus</item>
+    <item type="drawable" name="menu_feature_cover_24">@drawable/origram_pack_lucide_contact_round</item>
+    <item type="drawable" name="menu_share_on_24">@drawable/origram_pack_lucide_forward_check</item>
+    <item type="drawable" name="menu_share_off_24">@drawable/origram_pack_lucide_forward_off</item>
 </resources>
