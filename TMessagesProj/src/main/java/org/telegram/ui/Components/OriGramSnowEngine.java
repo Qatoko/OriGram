@@ -1022,19 +1022,21 @@ public final class OriGramSnowEngine {
         drawGarland(canvas, host, left, top, right, 1f, 0f, false, preview, false, null, 0f, 0f, null);
     }
 
-    /** Bottom sheets use a level string across their upper edge. */
+    /** Bottom sheets wear their decoration on the actual rounded upper rim.
+     * Keep the central handle gap and never wrap around the bottom edge. */
     public static void drawSheetGarland(Canvas canvas, View host, float left, float top, float right,
                                         float alpha, float centerGap) {
         final float span = right - left;
-        final float inset = Math.min(dp(12), span * .04f);
-        if (pineCapsulesEnabled()) {
-            drawGarland(canvas, host, left, top, right, alpha, centerGap, false,
-                    false, false, null, 0f, 0f, null, false, true, false);
-        }
-        // Keep the straight string and its bulbs above the foliage.
-        drawGarland(canvas, host, left + inset, top, right - inset, alpha, centerGap, false,
-                false, false, null,
-                0f, 0f, null, garlandCapsulesEnabled(), false, true);
+        if (span <= 0f || (!pineCapsulesEnabled() && !garlandCapsulesEnabled())) return;
+        final float radius = Math.min(dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), span / 2f);
+        final GarlandContour upperEdge = x -> {
+            float dx = Math.min(radius, Math.max(0f, Math.max(left + radius - x, x - (right - radius))));
+            return (float) Math.sqrt(Math.max(0f, radius * radius - dx * dx)) - radius;
+        };
+        // Same edge and spacing as capsule decor; pine is drawn before the lights.
+        drawGarland(canvas, host, left, top, right, alpha, centerGap, false,
+                false, false, upperEdge, 0f, 0f, null,
+                garlandCapsulesEnabled(), pineCapsulesEnabled(), false, true);
     }
 
     /** Optional height above the baseline for a morphing composer contour. */
@@ -1177,6 +1179,14 @@ public final class OriGramSnowEngine {
                                     float alpha, float centerGap, boolean compact, boolean preview,
                                     boolean frozen, GarlandContour contour, float bottom, float radius, Path outline,
                                     boolean lights, boolean pine, boolean content) {
+        drawGarland(canvas, host, left, top, right, alpha, centerGap, compact, preview, frozen,
+                contour, bottom, radius, outline, lights, pine, content, false);
+    }
+
+    private static void drawGarland(Canvas canvas, View host, float left, float top, float right,
+                                    float alpha, float centerGap, boolean compact, boolean preview,
+                                    boolean frozen, GarlandContour contour, float bottom, float radius, Path outline,
+                                    boolean lights, boolean pine, boolean content, boolean topEdgeOnly) {
         if (host == null) return;
         watch(host);
         if ((!lights && !pine) || cameraActive() || ApplicationLoader.mainInterfacePaused
@@ -1191,11 +1201,11 @@ public final class OriGramSnowEngine {
         final float scale = compact ? .65f : 1f;
         final long now = SystemClock.uptimeMillis();
         double seconds = frozen ? 2.4 : now / 1000.0;
-        // Known capsule/button bounds use the real rim even in top-only mode.
-        // Sheets and message strips keep their independent placement.
-        boolean edgeAligned = !content && bottom > top + dp(8);
-        boolean wrapPine = edgeAligned && pine && pineAround;
-        boolean wrapLights = edgeAligned && lights && garlandAround;
+        // Known capsule/button bounds and sheet upper rims use the real edge.
+        // Message strips retain their existing placement.
+        boolean edgeAligned = topEdgeOnly || !content && bottom > top + dp(8);
+        boolean wrapPine = !topEdgeOnly && edgeAligned && pine && pineAround;
+        boolean wrapLights = !topEdgeOnly && edgeAligned && lights && garlandAround;
         float perimeter = wrapPine || wrapLights ? prepareDecorPerimeter(left, top, right, bottom, radius, outline) : 0f;
         if (pine) {
             if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen,
