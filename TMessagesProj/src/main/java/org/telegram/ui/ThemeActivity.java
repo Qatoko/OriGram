@@ -410,6 +410,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             setOrientation(VERTICAL);
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), title,
                     this::formatValue, this::change, true, true);
+            slider.setLabelIcon(brightness ? R.drawable.origram_weather_lucide_sun : font ? R.drawable.origram_control_text : R.drawable.origram_control_roundness);
             addView(slider, new LinearLayout.LayoutParams(-1, -2));
             reload();
         }
@@ -5322,8 +5323,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final FrameLayout autoButton;
         private final TextView editorLabel;
         private final TextView autoLabel;
-        private final ImageView editorIcon;
-        private final ImageView autoIcon;
 
         ThemeEditorButtonCell(Context context) {
             super(context);
@@ -5340,8 +5339,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             addView(autoButton, new LinearLayout.LayoutParams(0, -1, 1f));
             editorLabel = addLabel(context, editorButton, R.string.OriGramEditorShort);
             autoLabel = addLabel(context, autoButton, R.string.OriGramAutoThemeShort);
-            editorIcon = addIcon(context, editorButton, R.drawable.msg_colors, true);
-            autoIcon = addIcon(context, autoButton, R.drawable.menu_night_mode_24, true);
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(editorLabel, R.drawable.msg_colors);
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(autoLabel, R.drawable.menu_night_mode_24);
             editorButton.setOnClickListener(v -> createNewTheme());
             autoButton.setOnClickListener(v -> showAutoThemeSheet());
             setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
@@ -5358,20 +5357,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             label.setGravity(Gravity.CENTER);
             label.setMaxLines(2);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 38, 0, 38, 0));
+            button.addView(label, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 8, 0, 8, 0));
             return label;
-        }
-
-        private ImageView addIcon(Context context, FrameLayout button, int resId, boolean start) {
-            ImageView icon = new ImageView(context);
-            icon.setImageResource(resId);
-            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            boolean left = start != LocaleController.isRTL;
-            button.addView(icon, LayoutHelper.createFrame(24, 24,
-                    (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL,
-                    left ? 10 : 0, 0, left ? 0 : 10, 0));
-            return icon;
         }
 
         void updateColors() {
@@ -5382,8 +5369,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             autoButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed, 0xFF000000));
             editorLabel.setTextColor(accent);
             autoLabel.setTextColor(accent);
-            editorIcon.setColorFilter(accent);
-            autoIcon.setColorFilter(accent);
             autoButton.setSelected(Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE);
             int mode = Theme.selectedAutoNightType;
             int modeName = mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED ? R.string.AutoNightScheduled
