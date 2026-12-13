@@ -1837,6 +1837,17 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         return root;
     }
 
+    public void setEmbeddedNameNavigationInset(int padding) {
+        if (!isEmbeddedName() || namePage == null || buttonContainer == null) return;
+        int bottom = Math.max(0, padding);
+        if (namePage.listView.getPaddingBottom() != dp(68) + bottom)
+            namePage.listView.setPadding(0, 0, 0, dp(68) + bottom);
+        namePage.listView.setClipToPadding(false);
+        if (buttonContainer.getPaddingBottom() != bottom)
+            buttonContainer.setPadding(buttonContainer.getPaddingLeft(), buttonContainer.getPaddingTop(),
+                    buttonContainer.getPaddingRight(), bottom);
+    }
+
     public void refreshEmbeddedNameColors() {
         if (!isEmbeddedName() || namePage == null || embeddedDestroyed) return;
         isDark = Theme.isCurrentThemeDark();
