@@ -3960,6 +3960,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramBackCleanup = null;
         }
         oriGramBackCloseTarget = Float.NaN;
+        oriGramPredictiveDismissHint = false;
         super.onStop();
 
         Context context = getContext();
@@ -4143,6 +4144,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture, oriGramMinimizedChipSwipe;
     private Runnable oriGramBackCleanup;
     private float oriGramBackCloseTarget = Float.NaN;
+    private boolean oriGramPredictiveDismissHint;
     private boolean oriGramGalleryMinimizing, oriGramGalleryExpanding, oriGramRestoringChatDraft;
     private static final java.util.HashMap<String, OriGramChatMediaDraft> oriGramChatMediaDrafts = new java.util.HashMap<>();
 
@@ -9078,7 +9080,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && m.sheetTop > m.insetTop + dp(1);
         // Shape follows the height mode; the collapse threshold only changes color.
         final float target = locked ? 1f : 0f;
-        final float accentTarget = beyondMinimum ? 1f : 0f;
+        final float accentTarget = beyondMinimum || oriGramPredictiveDismissHint ? 1f : 0f;
         final float accentT = Math.min(1f, (now - oriGramHandleAccentStarted) / 180f);
         final float accent = AndroidUtilities.lerp(oriGramHandleAccentFrom, oriGramHandleAccentTo,
                 accentT * accentT * (3f - 2f * accentT));
@@ -9088,7 +9090,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramHandleAccentStarted = now;
         }
         final int color = ColorUtils.blendARGB(getThemedColor(Theme.key_sheet_scrollUp),
-                getThemedColor(Theme.key_chat_attachCheckBoxBackground), gallery || location || contacts ? accent : 0f);
+                getThemedColor(Theme.key_chat_attachCheckBoxBackground), gallery || location || contacts || oriGramPredictiveDismissHint ? accent : 0f);
         if (accentT < 1f || accentTarget != accent) containerView.postInvalidateOnAnimation();
         final float t = Math.min(1f, (now - oriGramHandleWaveStarted) / 180f);
         final float wave = AndroidUtilities.lerp(oriGramHandleWaveFrom, oriGramHandleWaveTo,
@@ -12514,11 +12516,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    private OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+    public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
         if (!isOriGramChatAttachment() || isDismissed() || currentSheetAnimationType != 0
                 || currentAttachLayout == null || nextAttachLayout != null
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
-                || oriGramChatKeyboardMode || isKeyboardUp()
+                || oriGramChatKeyboardMode || OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp())
                 || passcodeView.getVisibility() == View.VISIBLE
                 || headerMenuOverlay != null && headerMenuOverlay.isOpened()
                 || simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()
@@ -12535,7 +12537,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // distance the panel must travel to leave the screen.
         final float end = Math.max(containerView.getTranslationY(),
                 sheetMetrics.containerHeight - sheetMetrics.sheetTop + dp(10));
-        return OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
+        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
             containerView.invalidate();
             container.invalidate();
         }, () -> {
@@ -12546,6 +12548,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } finally {
                 oriGramBackCloseTarget = Float.NaN;
             }
+        });
+        return motion == null ? null : motion.withDismissHint(value -> {
+            oriGramPredictiveDismissHint = value;
+            containerView.invalidate();
         });
     }
 
