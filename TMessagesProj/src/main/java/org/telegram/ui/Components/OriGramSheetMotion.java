@@ -372,7 +372,7 @@ public final class OriGramSheetMotion {
         float p = motion.progress;
         int color = motion.committed ? accentColor : normalColor;
         int alpha = motion.committed ? 255 : Math.round(baseAlpha + (255 - baseAlpha) * p * .75f);
-        float half = AndroidUtilities.dpf2(16f + 16f * p);
+        float half = AndroidUtilities.dpf2(16f + 24f * p);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
         paint.setAlpha(alpha);
