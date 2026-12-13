@@ -107,12 +107,15 @@ public final class OriGramControlMorph {
     }
 
     /** Move independently captured viewports into one overlay coordinate system. */
-    public static void appendOffset(ArrayList<Tile> destination, ArrayList<Tile> source, int x, int y) {
+    public static void appendOffset(ArrayList<Tile> destination, ArrayList<Tile> source,
+                                    int x, int y, int width, int height) {
         for (Tile tile : source) {
             RectF bounds = new RectF(tile.bounds);
             bounds.offset(x, y);
-            destination.add(new Tile(tile.image, bounds, tile.capsule, tile.nativeViewport,
-                    tile.surface, tile.alpha, tile.key));
+            Tile copy = new Tile(tile.image, bounds, tile.capsule, tile.nativeViewport,
+                    tile.surface, tile.alpha, tile.key);
+            copy.viewport = new RectF(x, y, x + width, y + height);
+            destination.add(copy);
         }
     }
 
@@ -123,6 +126,7 @@ public final class OriGramControlMorph {
         final int surface;
         final float alpha;
         final String key;
+        RectF viewport;
 
         Tile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha, String key) {
             this.image = image;
@@ -142,6 +146,7 @@ public final class OriGramControlMorph {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
         final RectF rect = new RectF();
+        final RectF viewport = new RectF();
         final Path clip = new Path();
         private float progress;
         private String flyingKey;
@@ -202,7 +207,10 @@ public final class OriGramControlMorph {
         public void draw(Canvas canvas) {
             if (to == null || progress <= 0f || progress >= 1f) {
                 for (Tile tile : progress >= 1f && to != null ? to : from) {
+                    int save = canvas.save();
+                    if (tile.viewport != null) canvas.clipRect(tile.viewport);
                     image(canvas, tile, tile.bounds, 1f);
+                    canvas.restoreToCount(save);
                 }
                 return;
             }
@@ -234,6 +242,16 @@ public final class OriGramControlMorph {
             }
             int save = canvas.save();
             boolean flying = old != null && next != null && flyingKey != null && flyingKey.equals(old.key);
+            if (!flying && tile.viewport != null) {
+                viewport.set(tile.viewport);
+                if (old != null && next != null && next.viewport != null) {
+                    viewport.set(mix(old.viewport.left, next.viewport.left, t),
+                            mix(old.viewport.top, next.viewport.top, t),
+                            mix(old.viewport.right, next.viewport.right, t),
+                            mix(old.viewport.bottom, next.viewport.bottom, t));
+                }
+                canvas.clipRect(viewport);
+            }
             if (flying) {
                 // A temporary floating capsule bridges the two row styles without scaling text.
                 float radius = Math.min(dp(16), rect.height() / 2f);
