@@ -300,6 +300,10 @@ public final class OriGramControlMorph {
         private float progress;
         private String flyingKey;
         private boolean orderedSlots;
+        private boolean menuRows;
+
+        /** Menu actions retain their identities while the card surface follows row slots. */
+        public void setMenuRows(boolean value) { menuRows = value; }
 
         /** Section switches change the list itself; do not send unrelated rows through one another. */
         public void setOrderedSlots(boolean value) { orderedSlots = value; }
@@ -452,11 +456,48 @@ public final class OriGramControlMorph {
                 return;
             }
             float t = ease(progress);
+            if (menuRows) {
+                drawMenuSurfaces(canvas, t);
+                // Keep persistent actions above the entering/leaving artwork.
+                for (Tile[] pair : pairs) if (pair[0] == null || pair[1] == null)
+                    drawPair(canvas, pair[0], pair[1], t);
+                for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null)
+                    drawPair(canvas, pair[0], pair[1], t);
+                return;
+            }
             for (Tile[] pair : pairs) if (pair[1] == null && !isFlying(pair)) drawPair(canvas, pair[0], null, t);
             for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null && !isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
             for (Tile[] pair : pairs) if (pair[0] == null && !isFlying(pair)) drawPair(canvas, null, pair[1], t);
             // The transferred row travels above both panels and never under its neighbors.
             for (Tile[] pair : pairs) if (isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+        }
+
+        private void drawMenuSurfaces(Canvas canvas, float t) {
+            // Surfaces follow visual slots, independently of moving action identities.
+            // Otherwise a row painted later can erase the text of a moving neighbor.
+            ArrayList<Tile> oldRows = new ArrayList<>(), newRows = new ArrayList<>();
+            for (Tile tile : from) if (tile.shaped) oldRows.add(tile);
+            for (Tile tile : to) if (tile.shaped) newRows.add(tile);
+            for (int i = 0; i < Math.max(oldRows.size(), newRows.size()); i++) {
+                Tile a = i < oldRows.size() ? oldRows.get(i) : null;
+                Tile b = i < newRows.size() ? newRows.get(i) : null;
+                Tile tile = a != null ? a : b;
+                int save = canvas.save();
+                if (a != null && b != null) {
+                    rect.set(mix(a.bounds.left, b.bounds.left, t),
+                            mix(a.bounds.top, b.bounds.top, t),
+                            mix(a.bounds.right, b.bounds.right, t),
+                            mix(a.bounds.bottom, b.bounds.bottom, t));
+                    rowSurface(canvas, rect, mix(a.topRadius, b.topRadius, t),
+                            mix(a.bottomRadius, b.bottomRadius, t),
+                            androidx.core.graphics.ColorUtils.blendARGB(a.surface, b.surface, t),
+                            mix(a.alpha, b.alpha, t));
+                } else {
+                    rowSurface(canvas, tile.bounds, tile.topRadius, tile.bottomRadius,
+                            tile.surface, tile.alpha * (a != null ? 1f - t : t));
+                }
+                canvas.restoreToCount(save);
+            }
         }
 
         private void rowSurface(Canvas canvas, RectF bounds, float top, float bottom, int color, float alpha) {
@@ -488,7 +529,14 @@ public final class OriGramControlMorph {
             } else {
                 opacity = old != null ? 1f - t : t;
                 rect.set(tile.bounds);
-                if (!orderedSlots && (tile.capsule || tile.shaped)) rect.inset(0, tile.bounds.height() * .12f * (1f - opacity));
+                if (menuRows) {
+                    // A small vertical drift, not a crop or a squeeze of the label.
+                    rect.offset(0, dp(4) * (old != null ? -t : 1f - t));
+                    opacity = old != null ? 1f - ease(Math.min(1f, t * 1.35f))
+                            : ease(Math.max(0f, (t - .12f) / .88f));
+                } else if (!orderedSlots && (tile.capsule || tile.shaped)) {
+                    rect.inset(0, tile.bounds.height() * .12f * (1f - opacity));
+                }
             }
             int save = canvas.save();
             boolean flying = old != null && next != null && flyingKey != null && flyingKey.equals(old.key);
@@ -512,6 +560,8 @@ public final class OriGramControlMorph {
                 clip.rewind();
                 clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
                 canvas.clipPath(clip);
+            } else if (menuRows && (tile.shaped || (next != null && next.shaped))) {
+                // The surface has already been painted behind all moving rows.
             } else if (tile.shaped || (next != null && next.shaped)) {
                 if (old != null && next != null) {
                     rowSurface(canvas, rect, mix(old.topRadius, next.topRadius, t),
