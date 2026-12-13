@@ -2263,7 +2263,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) return null;
         float end = getContainerViewHeight() + dp(10)
                 + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
-        return OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
+        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
             if (container != null) container.invalidate();
             onContainerViewTranslation();
         }, () -> {
@@ -2275,6 +2275,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 oriGramBackCommit = false;
             }
         });
+        return motion == null ? null : motion.withDismissHint(this::setOriGramDismissHint);
     }
 
     public void setUseLightStatusBar(boolean value) {
