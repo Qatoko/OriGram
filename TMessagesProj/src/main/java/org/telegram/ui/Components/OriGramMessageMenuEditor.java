@@ -665,7 +665,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
                 () -> color(Theme.key_windowBackgroundGray)) {
             private final Paint groupPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint captionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path groupClip = new Path();
+            private final String[] groupNames = {tr("Соо. и посты", "Messages & posts"),
+                    tr("Меню «Три точки»", "Three-dot menu")};
 
             @Override protected void dispatchDraw(Canvas canvas) {
                 if (getChildCount() != SECTION_COUNT) {
@@ -684,6 +687,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 int save = canvas.save();
                 canvas.clipPath(groupClip);
                 super.dispatchDraw(canvas);
+                captionPaint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
+                captionPaint.setTextAlign(Paint.Align.CENTER);
+                float size = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                        12, getResources().getDisplayMetrics());
+                float centerY = getHeight() - dp(GROUP_CAPTION_HEIGHT) / 2f - dp(2);
+                for (int group = 0; group < groupNames.length; group++) {
+                    float left = getChildAt(group == 0 ? 0 : 2).getLeft() - dp(3);
+                    float right = getChildAt(group == 0 ? 1 : 4).getRight() + dp(3);
+                    captionPaint.setTextSize(size);
+                    float width = captionPaint.measureText(groupNames[group]);
+                    float available = Math.max(1f, right - left - dp(12));
+                    if (width > available) captionPaint.setTextSize(size * available / width);
+                    Paint.FontMetrics fm = captionPaint.getFontMetrics();
+                    canvas.drawText(groupNames[group], (left + right) / 2f,
+                            centerY - (fm.ascent + fm.descent) / 2f, captionPaint);
+                }
                 canvas.restoreToCount(save);
             }
         };
@@ -691,7 +710,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabStrip.setTabGestures(this::setPreviewTab, this::selectSection);
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
+        tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3 + GROUP_CAPTION_HEIGHT));
         int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_edit, R.drawable.msg_addcontact,
                 R.drawable.news_chats, R.drawable.msg_channel};
         for (int i = 0; i < tabs.length; i++) {
@@ -708,31 +727,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (i == OVERFLOW_PRIVATE) lp.leftMargin = dp(12);
             tabStrip.addView(tab, lp);
         }
-        panel.addView(tabStrip, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT)));
-
-        // One quiet caption per capsule, not one label per icon.
-        // Match the two group widths (two and three tabs), independently of selection.
-        LinearLayout captions = new LinearLayout(context);
-        captions.setOrientation(LinearLayout.HORIZONTAL);
-        captions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        String[] groupNames = {tr("Соо. и посты", "Messages & posts"),
-                tr("Меню «Три точки»", "Three-dot menu")};
-        for (int group = 0; group < groupNames.length; group++) {
-            TextView caption = text(groupNames[group], 12, color(Theme.key_windowBackgroundWhiteGrayText));
-            caption.setGravity(Gravity.CENTER);
-            caption.setSingleLine(true);
-            caption.setIncludeFontPadding(false);
-            caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                caption.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, group == 0 ? 2 : 3);
-            if (group == 1) lp.leftMargin = dp(6);
-            captions.addView(caption, lp);
-        }
-        LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-1, dp(GROUP_CAPTION_HEIGHT));
-        captionParams.bottomMargin = dp(6);
-        panel.addView(captions, captionParams);
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1,
+                dp(OriGramPreviewEditor.TAB_HEIGHT + GROUP_CAPTION_HEIGHT));
+        tabParams.bottomMargin = dp(6);
+        panel.addView(tabStrip, tabParams);
         updateTabs();
         updateHeader();
 
