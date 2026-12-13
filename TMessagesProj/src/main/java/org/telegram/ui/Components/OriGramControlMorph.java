@@ -1,0 +1,232 @@
+package org.telegram.ui.Components;
+
+import android.animation.ValueAnimator;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ScrollView;
+
+import org.telegram.messenger.AndroidUtilities;
+import java.util.ArrayList;
+
+/** Shared, theme-aware control morph used by all OriGram preview editors.
+ * Hosts choose which views are individual controls and own their navigation lifecycle. */
+public final class OriGramControlMorph {
+    public static final long DURATION = 300L;
+    public static final int GROUP = 0, ARTWORK = 1, CAPSULE = 2, NATIVE_VIEWPORT = 3;
+    private static int dp(float value) { return AndroidUtilities.dp(value); }
+    private OriGramControlMorph() {}
+
+    public interface Classifier {
+        int classify(View view);
+    }
+
+    /** The same animation clock can also drive a host's preview transition. */
+    public static ValueAnimator animator() {
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(DURATION);
+        animator.setInterpolator(new android.view.animation.LinearInterpolator());
+        return animator;
+    }
+
+    public static ArrayList<Tile> captureScroll(ScrollView scroll, int fallback, Classifier classifier) {
+        return captureScroll(scroll, scroll, fallback, classifier);
+    }
+
+    /** The viewport may be the ScrollView itself or its direct containing frame. */
+    public static ArrayList<Tile> captureScroll(ScrollView scroll, View viewport, int fallback, Classifier classifier) {
+        if (scroll.getChildCount() == 0) return null;
+        View root = scroll.getChildAt(0);
+        int x = root.getLeft() - scroll.getScrollX();
+        int y = root.getTop() - scroll.getScrollY();
+        if (viewport != scroll) {
+            x += scroll.getLeft();
+            y += scroll.getTop();
+        }
+        return capture(root, viewport, x, y, fallback, classifier);
+    }
+
+    public static ArrayList<Tile> capture(View root, View viewport, int x, int y,
+                                           int fallback, Classifier classifier) {
+        if (viewport.getWidth() <= 0 || viewport.getHeight() <= 0) return null;
+        ArrayList<Tile> tiles = new ArrayList<>();
+        try {
+            collect(root, x, y, viewport.getWidth(), viewport.getHeight(), fallback, classifier, tiles);
+        } catch (OutOfMemoryError | RuntimeException ignored) {
+            // Keep the new live controls usable if a snapshot cannot be created.
+            return null;
+        }
+        tiles.sort((a, b) -> {
+            int row = Float.compare(a.bounds.top, b.bounds.top);
+            return row != 0 ? row : Float.compare(a.bounds.left, b.bounds.left);
+        });
+        return tiles;
+    }
+
+    private static void collect(View view, int x, int y, int width, int height,
+                                int fallback, Classifier classifier, ArrayList<Tile> tiles) {
+        int w = view.getWidth(), h = view.getHeight();
+        if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
+                || x >= width || x + w <= 0 || y >= height || y + h <= 0) return;
+        int kind = classifier.classify(view);
+        if (kind == GROUP && view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                collect(child, x + child.getLeft() - group.getScrollX(),
+                        y + child.getTop() - group.getScrollY(), width, height, fallback, classifier, tiles);
+            }
+            return;
+        }
+        if ((long) w * h > (kind == NATIVE_VIEWPORT ? 4_000_000L : 2_000_000L))
+            throw new IllegalStateException("Morph control too large");
+        Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(image));
+        int surface = image.getPixel(w / 2, Math.min(dp(2), h - 1));
+        if (Color.alpha(surface) != 255) surface = fallback;
+        tiles.add(new Tile(image, new RectF(x, y, x + w, y + h),
+                kind == CAPSULE, kind == NATIVE_VIEWPORT, surface, view.getAlpha()));
+    }
+
+    /** Draw a snapshot in stationary viewport coordinates, regardless of scroll position. */
+    public static void drawScroll(Canvas canvas, ScrollView scroll, Motion motion) {
+        int save = canvas.save();
+        canvas.translate(scroll.getScrollX(), scroll.getScrollY());
+        canvas.clipRect(0, 0, scroll.getWidth(), scroll.getHeight());
+        motion.draw(canvas);
+        canvas.restoreToCount(save);
+    }
+
+    public static final class Tile {
+        final Bitmap image;
+        final RectF bounds;
+        final boolean capsule, nativeViewport;
+        final int surface;
+        final float alpha;
+
+        Tile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha) {
+            this.image = image;
+            this.bounds = bounds;
+            this.capsule = capsule;
+            this.nativeViewport = nativeViewport;
+            this.surface = surface;
+            this.alpha = alpha;
+        }
+    }
+
+    public static final class Motion {
+        final ArrayList<Tile> from;
+        ArrayList<Tile> to;
+        final ArrayList<Tile[]> pairs = new ArrayList<>();
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
+        final RectF rect = new RectF();
+        final Path clip = new Path();
+        private float progress;
+
+        public void setProgress(float value) { progress = Math.max(0f, Math.min(1f, value)); }
+
+        public Motion(ArrayList<Tile> from) { this.from = from; }
+
+        public void setTarget(ArrayList<Tile> target) {
+            to = target;
+            pairs.clear();
+            boolean[] used = new boolean[to.size()];
+            // Match nearby visual positions. Section labels never morph into buttons.
+            for (Tile old : from) {
+                int best = -1;
+                float score = Float.MAX_VALUE;
+                for (int i = 0; i < to.size(); i++) {
+                    Tile next = to.get(i);
+                    if (used[i] || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport) continue;
+                    float dy = Math.abs(old.bounds.centerY() - next.bounds.centerY());
+                    float dx = Math.abs(old.bounds.centerX() - next.bounds.centerX());
+                    float cost = dy + dx * .55f + Math.abs(old.bounds.width() - next.bounds.width()) * .10f;
+                    if (dy <= dp(100) && cost < score) { best = i; score = cost; }
+                }
+                Tile next = best < 0 ? null : to.get(best);
+                if (best >= 0) used[best] = true;
+                pairs.add(new Tile[]{old, next});
+            }
+            for (int i = 0; i < to.size(); i++) {
+                if (!used[i]) pairs.add(new Tile[]{null, to.get(i)});
+            }
+        }
+
+        private float ease(float t) {
+            t = Math.max(0f, Math.min(1f, t));
+            return t * t * (3f - 2f * t);
+        }
+
+        private float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+        private void image(Canvas canvas, Tile tile, RectF bounds, float opacity) {
+            paint.setAlpha(Math.round(255f * tile.alpha * opacity));
+            // Keep text/icons at natural size while the capsule changes shape.
+            canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
+                    bounds.centerY() - tile.image.getHeight() / 2f, paint);
+        }
+
+        public void draw(Canvas canvas) {
+            if (to == null || progress <= 0f || progress >= 1f) {
+                for (Tile tile : progress >= 1f && to != null ? to : from) {
+                    image(canvas, tile, tile.bounds, 1f);
+                }
+                return;
+            }
+            float t = ease(progress);
+            for (Tile[] pair : pairs) if (pair[1] == null) drawPair(canvas, pair[0], null, t);
+            for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null) drawPair(canvas, pair[0], pair[1], t);
+            for (Tile[] pair : pairs) if (pair[0] == null) drawPair(canvas, null, pair[1], t);
+        }
+
+        private void drawPair(Canvas canvas, Tile old, Tile next, float t) {
+            Tile tile = old != null ? old : next;
+            float opacity = 1f;
+            if (old != null && next != null) {
+                rect.set(mix(old.bounds.left, next.bounds.left, t),
+                        mix(old.bounds.top, next.bounds.top, t),
+                        mix(old.bounds.right, next.bounds.right, t),
+                        mix(old.bounds.bottom, next.bounds.bottom, t));
+            } else {
+                opacity = old != null ? 1f - t : t;
+                rect.set(tile.bounds);
+                if (tile.capsule) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
+            }
+            int save = canvas.save();
+            if (tile.capsule) {
+                float radius = Math.min(dp(16), Math.min(rect.width(), rect.height()) / 2f);
+                clip.rewind();
+                clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
+                canvas.clipPath(clip);
+                if (old != null && next != null) {
+                    paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t));
+                    paint.setAlpha(Math.round(255f * mix(old.alpha, next.alpha, t)));
+                    canvas.drawRoundRect(rect, radius, radius, paint);
+                }
+            }
+            if (old != null && next != null) {
+                // Crossfade the artwork over the entire motion, without the near-empty
+                // midpoint of a sequential fade. Add premultiplied samples on an
+                // isolated layer so the incoming opaque capsule cannot erase the old text.
+                int artwork = canvas.saveLayer(rect, null);
+                image(canvas, old, rect, 1f - t);
+                paint.setXfermode(additive);
+                image(canvas, next, rect, t);
+                paint.setXfermode(null);
+                canvas.restoreToCount(artwork);
+            } else {
+                image(canvas, tile, rect, opacity);
+            }
+            canvas.restoreToCount(save);
+        }
+    }
+
+}
