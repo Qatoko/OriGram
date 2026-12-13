@@ -272,3 +272,33 @@ pin|pin
 file-search|search_files_filled
 filled:share-3|filled_button_share msg_share_filled
 gif|msg2_gif msg_gif smiles_tab_gif stickers_gifs_trending
+
+# Third batch: specialized menus and chat-list glyphs; review before activation.
+message-ai|ai_chat
+filled:chart-pie|filled_chatlist_poll
+filled:heart|filled_chatlist_reaction msg_reactions_filled
+filled:message-forward|filled_forward
+filled:bell-x|filled_profile_mute_24
+filled:ban|filled_profile_stop_24
+settings|filled_reply_settings
+folder-cog|filter_custom
+rss|ic_feed
+user-circle|left_status_profile
+mood-heart|menu_feature_reactions msg2_reactions2 reactionbutton
+info-circle|menu_intro
+badge-hd|menu_quality_hd
+badge-sd|menu_quality_sd
+share-off|menu_share_off_24
+share|menu_share_on_24
+bookmark-off|menu_unsave_story
+player-play|msg2_animations
+archive|msg2_archived_stickers
+dots|msg_emoji_other
+circle-dashed|msg_menu_stories
+volume-off|msg_noise_off
+pill|msg_report_drugs
+alert-triangle|msg_report_fake
+user-exclamation|msg_report_personal
+alert-octagon|msg_report_violence
+rating-18-plus|msg_report_xxx
+sticker|stickers_empty
