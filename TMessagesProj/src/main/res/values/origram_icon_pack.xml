@@ -20,4 +20,15 @@
     <item type="drawable" name="menu_feature_code">@drawable/origram_pack_lucide_code_xml</item>
     <item type="drawable" name="menu_feature_hourglass">@drawable/origram_pack_lucide_hourglass</item>
     <item type="drawable" name="menu_link_create2">@drawable/origram_pack_lucide_link_2</item>
+    <item type="drawable" name="menu_link_revoke">@drawable/origram_pack_lucide_unlink_2</item>
+    <item type="drawable" name="menu_photo_off_24">@drawable/origram_pack_lucide_image_off</item>
+    <item type="drawable" name="menu_poll_notify">@drawable/origram_pack_lucide_bell</item>
+    <item type="drawable" name="menu_smile_add">@drawable/origram_pack_lucide_smile_plus</item>
+    <item type="drawable" name="menu_stream_pip">@drawable/origram_pack_lucide_picture_in_picture_2</item>
+    <item type="drawable" name="menu_hide_from_profile">@drawable/origram_pack_lucide_eye_off</item>
+    <item type="drawable" name="menu_show_on_profile">@drawable/origram_pack_lucide_eye</item>
+    <item type="drawable" name="menu_topic_add">@drawable/origram_pack_lucide_message_square_plus</item>
+    <item type="drawable" name="menu_topic_add_30">@drawable/origram_pack_lucide_message_square_plus_30</item>
+    <item type="drawable" name="menu_welcome_messages">@drawable/origram_pack_lucide_message_circle_heart</item>
+    <item type="drawable" name="msg_origram_rename">@drawable/origram_pack_lucide_pencil</item>
 </resources>
