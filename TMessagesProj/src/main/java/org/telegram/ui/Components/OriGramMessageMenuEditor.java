@@ -896,8 +896,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void beginBodyMorph() {
+        beginBodyMorph(null);
+    }
+
+    private void beginBodyMorph(ArrayList<OriGramControlMorph.Tile> from) {
         morphingBody = true;
-        ArrayList<OriGramControlMorph.Tile> from = captureTiles();
+        if (from == null) from = captureTiles();
         bodyMorph = from == null ? null : new OriGramControlMorph.Motion(from);
         additionsScroll.invalidate();
     }
@@ -1127,9 +1131,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void beginPreviewMorph() {
+        beginPreviewMorph(null);
+    }
+
+    private void beginPreviewMorph(ArrayList<OriGramControlMorph.Tile> from) {
         drag.attachToRecyclerView(null);
         preview.stopScroll();
-        ArrayList<OriGramControlMorph.Tile> from = capturePreviewTiles();
+        if (from == null) from = capturePreviewTiles();
         previewMorph = from == null ? null : new OriGramControlMorph.Motion(from);
         previewHost.invalidate();
     }
@@ -1189,16 +1197,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         sectionTarget = target;
         updateTabs();
-        if (sectionChanging || section == target) return;
+        if (section == target) return;
         startSectionTransition(target);
     }
 
     private void startSectionTransition(int target) {
         int generation = ++sectionGeneration;
+        // A new tab can be selected before the previous morph ends. Preserve
+        // the frame currently on screen, not the already rebuilt live target.
+        ArrayList<OriGramControlMorph.Tile> previewFrom = sectionChanging && previewMorph != null
+                ? previewMorph.snapshotMenuRows() : null;
+        ArrayList<OriGramControlMorph.Tile> bodyFrom = sectionChanging && bodyMorph != null
+                ? bodyMorph.snapshotMenuRows() : null;
         clearPreviewTransition();
         sectionChanging = true;
-        beginPreviewMorph();
-        beginBodyMorph();
+        beginPreviewMorph(previewFrom);
+        beginBodyMorph(bodyFrom);
         if (previewMorph != null) previewMorph.setMenuRows(true);
         if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
