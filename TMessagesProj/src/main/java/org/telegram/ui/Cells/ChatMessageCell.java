@@ -19227,7 +19227,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (drawSideButton == 1 && !fromQuickShare && !hideSideButtonByQuickShare) {
                 final boolean live = !(getParent() instanceof ThemePreviewMessagesCell)
                         || !((ThemePreviewMessagesCell) getParent()).usesFrozenWeatherDecorations();
-                org.telegram.ui.Components.OriGramSnowEngine.drawRoundControlDecoration(
+                org.telegram.ui.Components.OriGramSnowEngine.drawRoundControlSnow(
                         canvas, this, sideStartX, sideStartY, dp(32), 1f, live);
             }
         }

@@ -897,14 +897,20 @@ public final class OriGramSnowEngine {
     /** Shared circular control decoration, including canvas-drawn chat controls. */
     public static void drawRoundControlDecoration(Canvas canvas, View host, float left, float top,
                                                   float size, float alpha, boolean live) {
+        drawRoundControlSnow(canvas, host, left, top, size, alpha, live);
         if (host == null || size < dp(20) || alpha <= .01f) return;
-        // Round button snow stays behind the evergreen rim and lights.
+        drawPineWreath(canvas, host, left, top, size, alpha, !live, false);
+    }
+
+    /** Snow-only decoration for circular controls that do not wear a festive rim. */
+    public static void drawRoundControlSnow(Canvas canvas, View host, float left, float top,
+                                            float size, float alpha, boolean live) {
+        if (host == null || size < dp(20) || alpha <= .01f) return;
         if (live) {
             drawSurfaceCap(canvas, host, left, top, left + size, top + size, size / 2f, alpha);
         } else {
             drawFrozenSurfaceCap(canvas, left, top, size, size, size / 2f);
         }
-        drawPineWreath(canvas, host, left, top, size, alpha, !live, false);
     }
 
     /** A recycled message cell must not retain an invisible button's snow hit target. */
