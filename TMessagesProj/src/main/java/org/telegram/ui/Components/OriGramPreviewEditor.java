@@ -420,8 +420,9 @@ public final class OriGramPreviewEditor {
             size = nextSize;
             stopMotion();
             view.animate().cancel();
-            view.setTranslationX(0f);
             view.setTranslationY(0f);
+            view.setScaleX(1f);
+            view.setScaleY(1f);
             if (first) {
                 view.setText(next);
                 view.setTextSize(nextSize);
@@ -435,7 +436,8 @@ public final class OriGramPreviewEditor {
 
             final boolean changeTitle = !TextUtils.equals(view.getText(), next)
                     || sizeChanged;
-            final float titleAlpha = view.getAlpha(), titleScale = view.getScaleX();
+            final float titleAlpha = view.getAlpha(), titleOffset = view.getTranslationX();
+            final float titleTravel = dp(8) * (view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1f : 1f);
             final float[] buttonAlpha = new float[buttons.length], buttonScale = new float[buttons.length];
             for (int i = 0; i < buttons.length; i++) {
                 View button = buttons[i];
@@ -457,18 +459,18 @@ public final class OriGramPreviewEditor {
                 float in = ease((t - HEADER_SWAP) / (1f - HEADER_SWAP));
                 if (changeTitle) {
                     if (t < HEADER_SWAP) {
-                        frame(view, titleAlpha * (1f - out), mix(titleScale, HEADER_SCALE, out));
+                        titleFrame(view, titleAlpha * (1f - out), mix(titleOffset, -titleTravel, out));
                     } else {
                         if (!swapped[0]) {
                             swapped[0] = true;
                             view.setText(next);
                             view.setTextSize(nextSize);
                         }
-                        frame(view, in, mix(HEADER_SCALE, 1f, in));
+                        titleFrame(view, in, mix(titleTravel, 0f, in));
                     }
                 } else {
                     float p = ease(t);
-                    frame(view, mix(titleAlpha, 1f, p), mix(titleScale, 1f, p));
+                    titleFrame(view, mix(titleAlpha, 1f, p), mix(titleOffset, 0f, p));
                 }
                 for (int i = 0; i < buttons.length; i++) {
                     View button = buttons[i];
@@ -487,7 +489,7 @@ public final class OriGramPreviewEditor {
                     motion = null;
                     view.setText(next);
                     view.setTextSize(nextSize);
-                    frame(view, 1f, 1f);
+                    titleFrame(view, 1f, 0f);
                     for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
                 }
             });
@@ -499,6 +501,11 @@ public final class OriGramPreviewEditor {
         }
 
         private static float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+        private static void titleFrame(View view, float alpha, float offset) {
+            view.setAlpha(alpha);
+            view.setTranslationX(offset);
+        }
 
         private static void frame(View view, float alpha, float scale) {
             view.setAlpha(alpha);
