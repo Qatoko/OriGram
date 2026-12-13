@@ -305,13 +305,89 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         info.setClassName("android.widget.Button");
     }
 
-    private void updateRows(TextView[] rows) {
-        for (int i = 0; i < rows.length; i++) {
-            boolean checked = selected.test(i);
-            rows[i].setText(checked && multiple ? "\u2713  " + choices[i] : choices[i]);
-            rows[i].setSelected(checked);
-            rows[i].setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_addButton
-                    : Theme.key_actionBarDefaultSubmenuItem, provider));
+    private void updateRows(ChoiceRow[] rows) {
+        for (int i = 0; i < rows.length; i++) rows[i].setChecked(selected.test(i));
+    }
+
+    private final class ChoiceRow extends OriGramPressMotion.Text {
+        private final Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path checkPath = new Path();
+        private android.animation.ValueAnimator selectionAnimator;
+        private float selectionProgress;
+        private boolean checked;
+
+        ChoiceRow(Context context, String title) {
+            super(context);
+            setGravity(Gravity.CENTER);
+            setTextSize(15);
+            setTypeface(AndroidUtilities.bold());
+            setText(title);
+            checkPaint.setStyle(Paint.Style.STROKE);
+            checkPaint.setStrokeWidth(dp(1.8f));
+            checkPaint.setStrokeCap(Paint.Cap.ROUND);
+            checkPaint.setStrokeJoin(Paint.Join.ROUND);
+            renderSelection();
+        }
+
+        void setChecked(boolean value) {
+            if (checked == value) return;
+            checked = value;
+            setSelected(value);
+            if (selectionAnimator != null) selectionAnimator.cancel();
+            float target = value ? 1f : 0f;
+            if (!isAttachedToWindow() || !isShown()) {
+                selectionProgress = target;
+                renderSelection();
+                return;
+            }
+            selectionAnimator = android.animation.ValueAnimator.ofFloat(selectionProgress, target);
+            selectionAnimator.setDuration(190L);
+            selectionAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            selectionAnimator.addUpdateListener(a -> {
+                selectionProgress = (Float) a.getAnimatedValue();
+                renderSelection();
+            });
+            selectionAnimator.start();
+        }
+
+        private void renderSelection() {
+            setTextColor(androidx.core.graphics.ColorUtils.blendARGB(
+                    Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider),
+                    Theme.getColor(Theme.key_featuredStickers_addButton, provider), selectionProgress));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!multiple || selectionProgress <= 0f) return;
+            float x = dp(15), y = getHeight() / 2f;
+            checkPaint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
+            checkPaint.setAlpha(Math.round(255f * selectionProgress));
+            int save = canvas.save();
+            float scale = .65f + .35f * selectionProgress;
+            canvas.scale(scale, scale, x, y);
+            checkPath.rewind();
+            checkPath.moveTo(x - dp(5), y);
+            checkPath.lineTo(x - dp(1), y + dp(4));
+            checkPath.lineTo(x + dp(6), y - dp(4));
+            canvas.drawPath(checkPath, checkPaint);
+            canvas.restoreToCount(save);
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (multiple) {
+                info.setCheckable(true);
+                info.setChecked(checked);
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (selectionAnimator != null) selectionAnimator.cancel();
+            selectionAnimator = null;
+            selectionProgress = checked ? 1f : 0f;
+            renderSelection();
+            super.onDetachedFromWindow();
         }
     }
 
@@ -342,13 +418,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         }
         ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                 new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
-        TextView[] rows = new TextView[choices.length];
+        ChoiceRow[] rows = new ChoiceRow[choices.length];
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
-            TextView row = rows[i] = label(getContext(), 15, true);
+            ChoiceRow row = rows[i] = new ChoiceRow(getContext(), choices[i]);
             row.setMinHeight(dp(46));
             row.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
-            row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            int sidePadding = dp(multiple ? 30 : 16);
+            row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
             row.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(
                     Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), Theme.RIPPLE_MASK_ALL));
             row.setFocusable(true);
