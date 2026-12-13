@@ -106,6 +106,16 @@ public final class OriGramControlMorph {
         canvas.restoreToCount(save);
     }
 
+    /** Move independently captured viewports into one overlay coordinate system. */
+    public static void appendOffset(ArrayList<Tile> destination, ArrayList<Tile> source, int x, int y) {
+        for (Tile tile : source) {
+            RectF bounds = new RectF(tile.bounds);
+            bounds.offset(x, y);
+            destination.add(new Tile(tile.image, bounds, tile.capsule, tile.nativeViewport,
+                    tile.surface, tile.alpha, tile.key));
+        }
+    }
+
     public static final class Tile {
         final Bitmap image;
         final RectF bounds;
@@ -134,6 +144,9 @@ public final class OriGramControlMorph {
         final RectF rect = new RectF();
         final Path clip = new Path();
         private float progress;
+        private String flyingKey;
+
+        public void setFlyingKey(String key) { flyingKey = key; }
 
         public void setProgress(float value) { progress = Math.max(0f, Math.min(1f, value)); }
 
@@ -194,9 +207,16 @@ public final class OriGramControlMorph {
                 return;
             }
             float t = ease(progress);
-            for (Tile[] pair : pairs) if (pair[1] == null) drawPair(canvas, pair[0], null, t);
-            for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null) drawPair(canvas, pair[0], pair[1], t);
-            for (Tile[] pair : pairs) if (pair[0] == null) drawPair(canvas, null, pair[1], t);
+            for (Tile[] pair : pairs) if (pair[1] == null && !isFlying(pair)) drawPair(canvas, pair[0], null, t);
+            for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null && !isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+            for (Tile[] pair : pairs) if (pair[0] == null && !isFlying(pair)) drawPair(canvas, null, pair[1], t);
+            // The transferred row travels above both panels and never under its neighbors.
+            for (Tile[] pair : pairs) if (isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+        }
+
+        private boolean isFlying(Tile[] pair) {
+            return flyingKey != null && pair[0] != null && pair[1] != null
+                    && flyingKey.equals(pair[0].key) && flyingKey.equals(pair[1].key);
         }
 
         private void drawPair(Canvas canvas, Tile old, Tile next, float t) {
@@ -213,7 +233,18 @@ public final class OriGramControlMorph {
                 if (tile.capsule) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
             }
             int save = canvas.save();
-            if (tile.capsule) {
+            boolean flying = old != null && next != null && flyingKey != null && flyingKey.equals(old.key);
+            if (flying) {
+                // A temporary floating capsule bridges the two row styles without scaling text.
+                float radius = Math.min(dp(16), rect.height() / 2f);
+                float bridge = Math.min(1f, Math.min(t / .12f, (1f - t) / .12f));
+                paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t));
+                paint.setAlpha(Math.round(255f * bridge));
+                canvas.drawRoundRect(rect, radius, radius, paint);
+                clip.rewind();
+                clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
+                canvas.clipPath(clip);
+            } else if (tile.capsule) {
                 float radius = Math.min(dp(16), Math.min(rect.width(), rect.height()) / 2f);
                 clip.rewind();
                 clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
