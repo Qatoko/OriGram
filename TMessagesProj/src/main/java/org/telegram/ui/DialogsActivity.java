@@ -2645,7 +2645,38 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
 
-                if (!getMessagesController().isPromoDialog(dialogId, false) && folderId == 0 && SharedConfig.getChatSwipeAction(currentAccount, direction == ItemTouchHelper.RIGHT) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
+                int chosenAction = SharedConfig.getChatSwipeAction(currentAccount, direction == ItemTouchHelper.RIGHT);
+                if (chosenAction == SharedConfig.CHAT_SWIPE_NONE || chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
+                    dialogCell.setTranslationX(0);
+                    if (viewHolder.getAdapterPosition() != RecyclerView.NO_POSITION)
+                        parentPage.dialogsAdapter.notifyItemChanged(viewHolder.getAdapterPosition());
+                    return;
+                }
+                // A release may be delivered straight to ItemTouchHelper. Never let a
+                // non-archive gesture accidentally fall through to the archive operation.
+                if (folderId == 0 && !getMessagesController().isPromoDialog(dialogId, false)
+                        && !ChatObject.isCommunity(currentAccount, dialogId)
+                        && (chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_PIN
+                        || chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_MUTE
+                        || chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_DELETE)) {
+                    dialogCell.setTranslationX(0);
+                    if (viewHolder.getAdapterPosition() != RecyclerView.NO_POSITION)
+                        parentPage.dialogsAdapter.notifyItemChanged(viewHolder.getAdapterPosition());
+                    ArrayList<Long> selectedDialogs = new ArrayList<>();
+                    selectedDialogs.add(dialogId);
+                    if (chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_PIN) {
+                        canPinCount = isDialogPinned(dialog) ? 0 : 1;
+                        performSelectedDialogsAction(selectedDialogs, pin, true, false);
+                    } else if (chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_MUTE) {
+                        canMuteCount = getMessagesController().isDialogMuted(dialogId, 0) ? 0 : 1;
+                        canUnmuteCount = canMuteCount > 0 ? 0 : 1;
+                        performSelectedDialogsAction(selectedDialogs, mute, true, false);
+                    } else {
+                        performSelectedDialogsAction(selectedDialogs, delete, true, false);
+                    }
+                    return;
+                }
+                if (!getMessagesController().isPromoDialog(dialogId, false) && folderId == 0 && chosenAction == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
                     ArrayList<Long> selectedDialogs = new ArrayList<>();
                     selectedDialogs.add(dialogId);
                     canReadCount = dialog.unread_count > 0 || dialog.unread_mark ? 1 : 0;
