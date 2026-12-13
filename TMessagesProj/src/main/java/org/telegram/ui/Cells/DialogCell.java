@@ -3860,6 +3860,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (value == translationX) {
             return;
         }
+        if (value != 0f) oriGramSwipeRight = value > 0f;
         translationX = value;
         if (translationDrawable != null && translationX == 0) {
             translationDrawable.setProgress(0.0f);
@@ -3891,6 +3892,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         return drawArchive && (currentDialogFolderId != 0 || isTopic && forumTopic != null && forumTopic.id == 1) && translationX == 0 && archivedChatsDrawable != null;
     }
 
+    private boolean oriGramSwipeRight;
     private GradientDrawable archiveFadeGradientDrawable;
     private int archiveFadeGradientDrawableColor;
 
@@ -3974,7 +3976,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         swipeMessage = getString(swipeMessageStringId = R.string.SwipeUngroupCommunity);
                         backgroundColor = revealBackgroundColor = Theme.getColor(Theme.key_dialogSwipeRemove, resourcesProvider);
                         translationDrawable = Theme.dialogs_swipeCommunityUngroup;
-                    } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_MUTE) {
+                    } else if (SharedConfig.getChatSwipeAction(currentAccount, oriGramSwipeRight) == SwipeGestureSettingsView.SWIPE_GESTURE_MUTE) {
                         if (dialogMuted) {
                             swipeMessage = getString(swipeMessageStringId = R.string.SwipeUnmute);
                             translationDrawable = Theme.dialogs_swipeUnmuteDrawable;
@@ -3982,11 +3984,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             swipeMessage = getString(swipeMessageStringId = R.string.SwipeMute);
                             translationDrawable = Theme.dialogs_swipeMuteDrawable;
                         }
-                    } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_DELETE) {
+                    } else if (SharedConfig.getChatSwipeAction(currentAccount, oriGramSwipeRight) == SwipeGestureSettingsView.SWIPE_GESTURE_DELETE) {
                         swipeMessage = getString(swipeMessageStringId = R.string.SwipeDeleteChat);
                         backgroundColor = Theme.getColor(Theme.key_dialogSwipeRemove, resourcesProvider);
                         translationDrawable = Theme.dialogs_swipeDeleteDrawable;
-                    } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
+                    } else if (SharedConfig.getChatSwipeAction(currentAccount, oriGramSwipeRight) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
                         if (unreadCount > 0 || markUnread) {
                             swipeMessage = getString(swipeMessageStringId = R.string.SwipeMarkAsRead);
                             translationDrawable = Theme.dialogs_swipeReadDrawable;
@@ -3994,7 +3996,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             swipeMessage = getString(swipeMessageStringId = R.string.SwipeMarkAsUnread);
                             translationDrawable = Theme.dialogs_swipeUnreadDrawable;
                         }
-                    } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_PIN) {
+                    } else if (SharedConfig.getChatSwipeAction(currentAccount, oriGramSwipeRight) == SwipeGestureSettingsView.SWIPE_GESTURE_PIN) {
                         if (getIsPinned()) {
                             swipeMessage = getString(swipeMessageStringId = R.string.SwipeUnpin);
                             translationDrawable = Theme.dialogs_swipeUnpinDrawable;
@@ -4029,10 +4031,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 translationDrawable.start();
             }
 
-            float tx = getMeasuredWidth() + translationX;
+            boolean rightSwipe = oriGramSwipeRight;
+            float tx = rightSwipe ? Math.max(0, translationX) : getMeasuredWidth() + translationX;
             if (currentRevealProgress < 1.0f) {
                 Theme.dialogs_pinnedPaint.setColor(backgroundColor);
-                canvas.drawRect(tx - dp(8), 0, getMeasuredWidth(), getMeasuredHeight(), Theme.dialogs_pinnedPaint);
+                canvas.drawRect(rightSwipe ? 0 : tx - dp(8), 0, rightSwipe ? tx + dp(8) : getMeasuredWidth(), getMeasuredHeight(), Theme.dialogs_pinnedPaint);
                 if (currentRevealProgress == 0) {
                     if (Theme.dialogs_archiveDrawableRecolored) {
                         Theme.dialogs_archiveDrawable.setLayerColor("Arrow", Theme.getNonAnimatedColor(Theme.key_chats_archiveBackground));
@@ -4048,17 +4051,18 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
             }
-            int drawableX = getMeasuredWidth() - dp(43) - translationDrawable.getIntrinsicWidth() / 2;
+            int drawableX = (rightSwipe ? dp(43) : getMeasuredWidth() - dp(43)) - translationDrawable.getIntrinsicWidth() / 2;
             int drawableY = (getMeasuredHeight() - dp(52)) / 2;
             int drawableCx = drawableX + translationDrawable.getIntrinsicWidth() / 2;
             int drawableCy = drawableY + translationDrawable.getIntrinsicHeight() / 2;
 
             if (currentRevealProgress > 0.0f) {
                 canvas.save();
-                canvas.clipRect(tx - dp(8), 0, getMeasuredWidth(), getMeasuredHeight());
+                canvas.clipRect(rightSwipe ? 0 : tx - dp(8), 0, rightSwipe ? tx + dp(8) : getMeasuredWidth(), getMeasuredHeight());
                 Theme.dialogs_pinnedPaint.setColor(revealBackgroundColor);
 
-                float rad = (float) Math.sqrt(drawableCx * drawableCx + (drawableCy - getMeasuredHeight()) * (drawableCy - getMeasuredHeight()));
+                float farX = rightSwipe ? getMeasuredWidth() - drawableCx : drawableCx;
+                float rad = (float) Math.sqrt(farX * farX + (drawableCy - getMeasuredHeight()) * (drawableCy - getMeasuredHeight()));
                 canvas.drawCircle(drawableCx, drawableCy, rad * AndroidUtilities.accelerateInterpolator.getInterpolation(currentRevealProgress), Theme.dialogs_pinnedPaint);
                 canvas.restore();
 
@@ -4086,7 +4090,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             translationDrawable.draw(canvas);
             canvas.restore();
 
-            canvas.clipRect(tx, 0, getMeasuredWidth(), getMeasuredHeight());
+            canvas.clipRect(rightSwipe ? 0 : tx, 0, rightSwipe ? tx : getMeasuredWidth(), getMeasuredHeight());
 
             int width = (int) Math.ceil(Theme.dialogs_countTextPaint2.measureText(swipeMessage));
 
@@ -4103,7 +4107,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (swipeMessageTextLayout != null) {
                 canvas.save();
                 float yOffset = swipeMessageTextLayout.getLineCount() > 1 ? -dp(4) : 0;
-                canvas.translate(getMeasuredWidth() - dp(43) - swipeMessageTextLayout.getWidth() / 2f, drawableY + dp(52 - 16) + yOffset);
+                canvas.translate((rightSwipe ? dp(43) : getMeasuredWidth() - dp(43)) - swipeMessageTextLayout.getWidth() / 2f, drawableY + dp(52 - 16) + yOffset);
                 swipeMessageTextLayout.draw(canvas);
                 canvas.restore();
             }
@@ -4168,7 +4172,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 canvas.save();
 
                 Theme.dialogs_pinnedPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-                rect.set(getMeasuredWidth() - dp(64), 0, getMeasuredWidth(), getMeasuredHeight());
+                rect.set(oriGramSwipeRight ? 0 : getMeasuredWidth() - dp(64), 0,
+                        oriGramSwipeRight ? dp(64) : getMeasuredWidth(), getMeasuredHeight());
                 rect.offset(0, -translateY);
                 canvas.drawRoundRect(rect, cornersRadius, cornersRadius, Theme.dialogs_pinnedPaint);
 
