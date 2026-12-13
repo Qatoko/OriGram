@@ -238,9 +238,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     public static String chatOverflowGestureAction(int type, int gesture) {
-        String key = chatPrefs(type).getString(gesturePreference(gesture * 2), GESTURE_NATIVE);
-        if (GESTURE_NATIVE.equals(key) || GESTURE_NONE.equals(key)) return key;
-        for (Entry entry : chatEntries(type)) if (entry.key.equals(key)) return key;
+        // Header overflow menus retain native touch behavior in every dialog type.
         return GESTURE_NATIVE;
     }
 
@@ -363,7 +361,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private RecyclerView.ItemAnimator suspendedItemAnimator;
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
-    private final ImageView[] tabs = new ImageView[SECTION_COUNT];
+    private final LinearLayout[] tabs = new LinearLayout[SECTION_COUNT];
+    private final ImageView[] tabImages = new ImageView[SECTION_COUNT];
+    private final TextView[] tabCaptions = new TextView[SECTION_COUNT];
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private ValueAnimator tabAnimator, headerAnimator, gestureSelectionAnimator;
     private float tabProgress, headerProgress;
@@ -493,7 +493,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (type == MotionEvent.ACTION_DOWN) {
                     quickHorizontal = false;
                     quickSection = section;
-                    quickKey = !sectionChanging && !modeChanging && selectedGesture < 0
+                    quickKey = !chatOverflow() && !sectionChanging && !modeChanging && selectedGesture < 0
                             && getScrollState() == RecyclerView.SCROLL_STATE_IDLE ? actionUnder(event) : null;
                     quickX = x;
                     quickY = y;
@@ -695,15 +695,34 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
         int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_edit, R.drawable.msg_addcontact,
                 R.drawable.news_chats, R.drawable.msg_channel};
+        String[] tabNames = {tr("Соо.", "Msgs"), tr("Посты", "Posts"), tr("ЛС", "DMs"),
+                tr("Чаты", "Groups"), tr("Каналы", "Channels")};
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
-            ImageView tab = new ImageView(context);
-            tab.setImageResource(tabIcons[i]);
-            tab.setScaleType(ImageView.ScaleType.CENTER);
+            LinearLayout tab = new LinearLayout(context);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER);
+            ImageView image = new ImageView(context);
+            image.setImageResource(tabIcons[i]);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tab.addView(image, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            TextView caption = text(tabNames[i], 10, color(Theme.key_dialogTextBlack));
+            caption.setGravity(Gravity.CENTER);
+            caption.setIncludeFontPadding(false);
+            caption.setSingleLine(true);
+            caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                caption.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            }
+            tab.addView(caption, new LinearLayout.LayoutParams(-1, dp(13)));
             tab.setContentDescription(sectionTitle(i));
             tab.setFocusable(true);
             tab.setOnClickListener(v -> selectSection(target));
             tabs[i] = tab;
+            tabImages[i] = image;
+            tabCaptions[i] = caption;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
             // Both groups share one touch/selection strip; the separation is purely visual.
             if (i == OVERFLOW_PRIVATE) lp.leftMargin = dp(12);
@@ -879,7 +898,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int normal = color(Theme.key_windowBackgroundWhiteGrayText);
         int accent = color(Theme.key_featuredStickers_addButton);
         for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setColorFilter(ColorUtils.blendARGB(normal, accent, Math.max(0f, 1f - Math.abs(tabProgress - i))));
+            int tint = ColorUtils.blendARGB(normal, accent, Math.max(0f, 1f - Math.abs(tabProgress - i)));
+            tabImages[i].setColorFilter(tint);
+            tabCaptions[i].setTextColor(tint);
         }
         tabSurface.invalidate();
     }
@@ -1191,6 +1212,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         beginBodyMorph();
         section = target;
         posts = section == POSTS;
+        if (chatOverflow()) gestureMode = false;
         selectedGesture = -1;
         renderedGestureSlot = -1;
         loadActive();
@@ -1246,7 +1268,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void toggleGestures() {
-        if (sectionChanging || modeChanging) return;
+        if (chatOverflow() || sectionChanging || modeChanging) return;
         animateBodyMode(() -> {
             gestureMode = !gestureMode;
             selectedGesture = -1;
@@ -1268,7 +1290,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateHeader() {
-        gestureButton.setVisibility(View.VISIBLE);
+        gestureButton.setVisibility(chatOverflow() ? View.INVISIBLE : View.VISIBLE);
+        gestureButton.setEnabled(!chatOverflow());
         titleMotion.show(heading, gestureMode ? selectedGesture >= 0 ? tr("Выберите пункт", "Choose action")
                 : tr("Жесты", "Gestures") + " · " + sectionTitle(section) : sectionTitle(section), 17, section);
         float from = headerProgress, to = gestureMode ? 1f : 0f;
@@ -1309,12 +1332,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private String slotAction(int slot) { return chatOverflow() ? chatOverflowGestureAction(section, slot / 2) : gestureAction(posts, slot % 2 == 1, slot / 2); }
 
     private int gestureMarkers(String key, boolean own) {
-        if (chatOverflow()) {
-            if (own) return 0;
-            int mask = 0;
-            for (int gesture = 0; gesture < 3; gesture++) if (key.equals(chatOverflowGestureAction(section, gesture))) mask |= 1 << gesture;
-            return mask;
-        }
+        if (chatOverflow()) return 0;
         int mask = 0;
         for (int gesture = 0; gesture < 3; gesture++) {
             String action = gestureAction(posts, own, gesture);
@@ -1406,7 +1424,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     /** Direct preview gestures share exactly the same slots as the settings panel. */
     private void cycleQuickGesture(String key, int gesture) {
-        if (sectionChanging || modeChanging || selectedGesture >= 0) return;
+        if (chatOverflow() || sectionChanging || modeChanging || selectedGesture >= 0) return;
         if (!(GESTURE_REACTION.equals(key) && !chatOverflow()) && !canAssignCurrent(currentEntry(key))) return;
         SharedPreferences.Editor editor = currentPrefs().edit();
         int bit = 1 << gesture;
@@ -1436,7 +1454,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void assignGesture(String key) {
-        if (sectionChanging || modeChanging || !gestureMode || selectedGesture < 0) return;
+        if (chatOverflow() || sectionChanging || modeChanging || !gestureMode || selectedGesture < 0) return;
         if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssignCurrent(currentEntry(key))) return;
         currentPrefs().edit().putString(gesturePreference(selectedGesture), key).apply();
         selectGestureSlot(-1);
