@@ -92,7 +92,8 @@ public final class OriGramControlMorph {
         int surface = image.getPixel(w / 2, Math.min(dp(2), h - 1));
         if (Color.alpha(surface) != 255) surface = fallback;
         tiles.add(new Tile(image, new RectF(x, y, x + w, y + h),
-                kind == CAPSULE, kind == NATIVE_VIEWPORT, surface, view.getAlpha()));
+                kind == CAPSULE, kind == NATIVE_VIEWPORT, surface, view.getAlpha(),
+                view.getTag() instanceof String ? (String) view.getTag() : null));
     }
 
     /** Draw a snapshot in stationary viewport coordinates, regardless of scroll position. */
@@ -110,14 +111,16 @@ public final class OriGramControlMorph {
         final boolean capsule, nativeViewport;
         final int surface;
         final float alpha;
+        final String key;
 
-        Tile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha) {
+        Tile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha, String key) {
             this.image = image;
             this.bounds = bounds;
             this.capsule = capsule;
             this.nativeViewport = nativeViewport;
             this.surface = surface;
             this.alpha = alpha;
+            this.key = key;
         }
     }
 
@@ -146,6 +149,14 @@ public final class OriGramControlMorph {
                 for (int i = 0; i < to.size(); i++) {
                     Tile next = to.get(i);
                     if (used[i] || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport) continue;
+                    // Explicit identity wins over proximity, even across a long reorder.
+                    if (old.key != null || next.key != null) {
+                        if (old.key != null && old.key.equals(next.key)) {
+                            best = i;
+                            break;
+                        }
+                        continue;
+                    }
                     float dy = Math.abs(old.bounds.centerY() - next.bounds.centerY());
                     float dx = Math.abs(old.bounds.centerX() - next.bounds.centerX());
                     float cost = dy + dx * .55f + Math.abs(old.bounds.width() - next.bounds.width()) * .10f;
