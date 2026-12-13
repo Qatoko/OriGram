@@ -809,6 +809,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
+        editor.resetMenuOverlay.dispose();
         editor.cancelTabTransition();
         editor.destroyWallpaperBrowser();
         editor.destroyNameColorEditor();
@@ -985,7 +986,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
         if (chatAppearanceEditor != null) {
             ChatAppearanceEditor editor = chatAppearanceEditor;
-            if (editor.closing || editor.resetMode
+            if (editor.closing || editor.resetMode || editor.resetMenuOverlay.isOpen()
                     || simpleActionBar != null && simpleActionBar.hasBackAction()) return null;
             return OriGramSheetMotion.BackMotion.begin(editor.panel, editor.panel.getHeight(),
                     null, null, () -> {
@@ -1004,6 +1005,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return false;
         }
         if (chatAppearanceEditor != null) {
+            if (chatAppearanceEditor.resetMenuOverlay.isOpen()) {
+                if (invoked) chatAppearanceEditor.resetMenuOverlay.close(true);
+                return false;
+            }
             if (invoked) {
                 if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
                 else if (chatAppearanceEditor.resetMode) chatAppearanceEditor.setResetMode(false);
@@ -1037,7 +1042,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final ImageView[] tabLabels = new ImageView[4];
         final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
         final OriGramPreviewEditor.TitleView panelTitle;
-        final ImageView resetButton, wallpaperSearchButton;
+        final OriGramPreviewEditor.ResetButton resetButton;
+        final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
+        final ImageView wallpaperSearchButton;
         final ArrayList<TextView> auxiliaryButtons = new ArrayList<>();
         final FrameLayout editorContent;
         final FrameLayout wallpaperHost;
@@ -1074,6 +1081,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         @Override protected void onDetachedFromWindow() {
+            resetMenuOverlay.dispose();
             cancelTabTransition();
             if (tabColorAnimator != null) {
                 tabColorAnimator.cancel();
@@ -1161,7 +1169,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panelTitle.setSingleLine(true);
             panelTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             panelHeader.addView(panelTitle, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 52, 0, 52, 0));
-            resetButton = panelIcon(context, R.drawable.msg_reset, getString(R.string.Reset));
+            resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> showChatAppearanceReset());
             panelHeader.addView(resetButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
             wallpaperSearchButton = panelIcon(context, R.drawable.outline_header_search, getString(R.string.Search));
@@ -1338,8 +1346,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
                     : getString(tabTitles[target]), resetMode ? 15 : 20, target,
                     new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0, target == 1});
-            resetButton.setColorFilter(Theme.getColor(resetMode ? Theme.key_featuredStickers_addButton
-                    : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            resetButton.setActive(resetMode);
         }
 
         private void setResetMode(boolean value) {
@@ -1383,15 +1390,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 setResetMode(false);
                 return;
             }
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            builder.setTitle(getString(R.string.Reset));
-            builder.setItems(new CharSequence[]{resetText("effects_reset_all"), resetText("effects_reset_one")},
-                    (dialog, which) -> {
+            if (!(getParent() instanceof FrameLayout)) return;
+            resetMenuOverlay.show((FrameLayout) getParent(), resetButton, getResourceProvider(),
+                    new String[]{"effects_reset_all", "effects_reset_one"}, which -> {
                         if (which == 0) resetChatControl(-1);
                         else if (which == 1) setResetMode(true);
                     });
-            builder.setNegativeButton(getString(R.string.Cancel), null);
-            showDialog(builder.create());
         }
 
         private View tabHost(int index) {
@@ -1671,6 +1675,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void updateEditorColors() {
+            resetButton.updateColors();
             int alpha = editorBackground.getAlpha();
             editorBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
             editorBackground.setAlpha(alpha);

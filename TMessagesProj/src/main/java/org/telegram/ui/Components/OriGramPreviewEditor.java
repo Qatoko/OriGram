@@ -861,14 +861,18 @@ public final class OriGramPreviewEditor {
             super(context);
             this.provider = provider;
             icon = context.getDrawable(org.telegram.messenger.R.drawable.msg_reset).mutate();
-            setBackground(org.telegram.ui.ActionBar.Theme.createSimpleSelectorRoundRectDrawable(dp(16),
-                    android.graphics.Color.TRANSPARENT, color(org.telegram.ui.ActionBar.Theme.key_listSelector), 0xff000000));
+            updateColors();
             setFocusable(true);
             setClickable(true);
             setContentDescription(org.telegram.messenger.OriGramSettingsStrings.ogText("effects_reset"));
         }
         private int color(int key) { return org.telegram.ui.ActionBar.Theme.getColor(key, provider); }
         public void setActive(boolean active) { this.active = active; invalidate(); }
+        public void updateColors() {
+            setBackground(org.telegram.ui.ActionBar.Theme.createSimpleSelectorRoundRectDrawable(dp(16),
+                    android.graphics.Color.TRANSPARENT, color(org.telegram.ui.ActionBar.Theme.key_listSelector), 0xff000000));
+            invalidate();
+        }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             int size = dp(24), x = (getWidth() - size) / 2, y = (getHeight() - size) / 2;
@@ -891,7 +895,14 @@ public final class OriGramPreviewEditor {
                 overlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(button.getContext());
                 parent.addView(overlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
             }
-            org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu = overlay;
+            showOnOverlay(overlay, button, provider, keys, onSelect);
+        }
+
+        /** Shared reset presentation for embedded editors and bottom sheets. */
+        public static void showOnOverlay(org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menu, View button,
+                         org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, String[] keys,
+                         java.util.function.IntConsumer onSelect) {
+            if (menu == null || menu.getVisibility() == View.VISIBLE) return;
             org.telegram.ui.ActionBar.SimpleButtonMenuHost host = new org.telegram.ui.ActionBar.SimpleButtonMenuHost(menu, null, provider) {
                 @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) { return null; }
                 @Override public void setMenuGlassFrostedProgress(float progress) {}

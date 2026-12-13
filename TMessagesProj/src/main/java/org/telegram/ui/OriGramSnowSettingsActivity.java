@@ -39,9 +39,6 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
-import org.telegram.ui.ActionBar.ActionBarPopupWindow;
-import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
-import org.telegram.ui.ActionBar.SimpleButtonMenuHost;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -380,7 +377,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private ValueAnimator tabColorAnimator;
         private float commonFill;
         private final ScrollView scroll;
-        private final View commonButton, resetButton;
+        private final View commonButton;
+        private final OriGramPreviewEditor.ResetButton resetButton;
         private final OriGramPreviewEditor.TitleView headerTitle;
         private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         private boolean resetMode;
@@ -442,20 +440,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             commonButton.setOnClickListener(v -> switchEffect((pendingEffect >= 0 ? pendingEffect : current) == COMMON ? selectedEffect : COMMON));
             FrameLayout.LayoutParams commonParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             header.addView(commonButton, commonParams);
-            resetButton = new View(context) {
-                private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_reset).mutate();
-                @Override protected void onDraw(Canvas canvas) {
-                    super.onDraw(canvas);
-                    int size = dp(24), left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;
-                    drawable.setBounds(left, top, left + size, top + size);
-                    drawable.setTint(getThemedColor(resetMode ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundWhiteBlackText));
-                    drawable.draw(canvas);
-                }
-            };
-            resetButton.setContentDescription(text("effects_reset"));
-            resetButton.setFocusable(true);
-            resetButton.setClickable(true);
-            updateResetBackground();
+            resetButton = new OriGramPreviewEditor.ResetButton(context, getResourceProvider());
             resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
             header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -581,12 +566,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (target < 0) return;
             titleMotion.show(headerTitle, resetMode ? text("effects_reset_hint") :
                     text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]), resetMode ? 15 : 20, target);
-            resetButton.invalidate();
-        }
-
-        private void updateResetBackground() {
-            resetButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
-                    android.graphics.Color.TRANSPARENT, getThemedColor(Theme.key_listSelector), 0xff000000));
+            resetButton.setActive(resetMode);
         }
 
         private int tabSurfaceColor() {
@@ -598,8 +578,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         @Override public void updateColors() {
             stripSurface.setColor(tabSurfaceColor());
             headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            updateResetBackground();
-            resetButton.invalidate();
+            resetButton.updateColors();
             applyTabColorFrame();
         }
 
@@ -622,29 +601,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         private void showResetMenu() {
             if (sheet.isSimpleMenuShown()) return;
-            SimpleActionBarMenuOverlay overlay = sheet.getSimpleMenuOverlay();
-            SimpleButtonMenuHost host = new SimpleButtonMenuHost(overlay, sheet.getSimpleMenuGlass(), getResourceProvider()) {
-                @Override public boolean isMenuCentered() { return false; }
-                @Override public int getMenuAnchorTint() { return getThemedColor(Theme.key_dialogBackground); }
-            };
-            host.setButton(resetButton);
-            ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
-                    new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), getResourceProvider());
-            String[] options = {"effects_reset_tab", "effects_reset_all", "effects_reset_one"};
-            for (int i=0;i<options.length;i++) {
-                final int action = i;
-                TextView row = centered(getContext(), text(options[i]), 15, true, Theme.key_windowBackgroundWhiteBlackText);
-                row.setMinHeight(dp(48)); row.setMinWidth(dp(190)); row.setPadding(dp(14),dp(8),dp(14),dp(8));
-                row.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
-                row.setOnClickListener(v -> {
-                    overlay.close(true);
-                    if (action == 0) { setResetMode(false); resetTabSettings(current); rebuildCurrent(); }
-                    else if (action == 1) { setResetMode(false); resetAllSettings(); rebuildCurrent(); }
-                    else setResetMode(true);
-                });
-                popup.addView(row,new LinearLayout.LayoutParams(-1,-2));
-            }
-            overlay.open(host,popup);
+            OriGramPreviewEditor.ResetMenu.showOnOverlay(sheet.getSimpleMenuOverlay(), resetButton,
+                    getResourceProvider(), new String[]{"effects_reset_tab", "effects_reset_all", "effects_reset_one"}, action -> {
+                        if (action == 0) { setResetMode(false); resetTabSettings(current); rebuildCurrent(); }
+                        else if (action == 1) { setResetMode(false); resetAllSettings(); rebuildCurrent(); }
+                        else setResetMode(true);
+                    });
         }
 
         private void rebuildCurrent() {
