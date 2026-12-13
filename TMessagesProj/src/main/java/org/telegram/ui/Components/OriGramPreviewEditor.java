@@ -69,6 +69,9 @@ public final class OriGramPreviewEditor {
         private final java.util.function.IntSupplier tint;
         private float position, opacity;
         private float desiredPosition, desiredOpacity, stretch, direction;
+        // Signed compression: negative at the left stop, positive at the right.
+        private float desiredCompression, compression;
+        private static final float MAX_EDGE_COMPRESSION = .32f;
         private boolean frameScheduled;
         private long lastFrame;
         private final Runnable selectionFrame = this::advanceSelection;
@@ -107,6 +110,21 @@ public final class OriGramPreviewEditor {
             // approaches it on its own frame clock, even after the finger stops.
             desiredPosition = positionAt(x);
             desiredOpacity = 1f;
+            int last = getChildCount() - 1;
+            desiredCompression = 0f;
+            if (last > 0) {
+                float left = center(0), right = center(last);
+                float over = x < left ? x - left : x > right ? x - right : 0f;
+                if (over != 0f) {
+                    View edge = getChildAt(over < 0f ? 0 : last);
+                    float distance = Math.max(dp(12), edge.getWidth() * .5f);
+                    // A rubber stop with diminishing response to additional
+                    // pressure. A small motion past the center barely deforms it.
+                    float push = Math.max(0f, Math.abs(over) - dp(3));
+                    desiredCompression = Math.signum(over) * MAX_EDGE_COMPRESSION
+                            * (1f - (float) Math.exp(-2f * push / distance));
+                }
+            }
             scheduleSelection();
         }
 
@@ -146,7 +164,16 @@ public final class OriGramPreviewEditor {
             float speed = Math.abs(dx) / Math.max(1f, dp(1)) * 1000f / dt;
             // Motion stretches the capsule horizontally, proportionally to its
             // rendered speed, capped at 65% of one tab's natural width.
-            float wantedStretch = Math.min(.65f, speed / 1800f);
+            // Only compress as the capsule itself reaches the stop, so a
+            // fast jump from the opposite end still stretches on the way.
+            float edgeDistance = desiredCompression < 0f ? position : getChildCount() - 1 - position;
+            float contact = Math.max(0f, Math.min(1f, 1f - edgeDistance / .65f));
+            float wantedCompression = selecting ? desiredCompression * contact : 0f;
+            float compressionFollow = 1f - (float) Math.exp(-dt /
+                    (Math.abs(wantedCompression) > Math.abs(compression) ? 48f : 85f));
+            compression += (wantedCompression - compression) * compressionFollow;
+            float squeeze = Math.min(1f, Math.abs(compression) / MAX_EDGE_COMPRESSION);
+            float wantedStretch = Math.min(.65f, speed / 1800f) * (1f - squeeze);
             float shapeFollow = 1f - (float) Math.exp(-dt / (wantedStretch > stretch ? 42f : 90f));
             stretch += (wantedStretch - stretch) * shapeFollow;
             if (Math.abs(dx) > .05f) {
@@ -154,11 +181,13 @@ public final class OriGramPreviewEditor {
             }
             opacity += (desiredOpacity - opacity) * (1f - (float) Math.exp(-dt / 48f));
             boolean settled = Math.abs(position - desiredPosition) < .001f
-                    && Math.abs(opacity - desiredOpacity) < .004f && stretch < .004f;
+                    && Math.abs(opacity - desiredOpacity) < .004f && stretch < .004f
+                    && Math.abs(compression - (selecting ? desiredCompression : 0f)) < .004f;
             if (settled) {
                 position = desiredPosition;
                 opacity = desiredOpacity;
                 stretch = direction = 0f;
+                compression = selecting ? desiredCompression : 0f;
                 stopSelection();
                 invalidate();
             } else {
@@ -181,6 +210,7 @@ public final class OriGramPreviewEditor {
         private void finishGesture(boolean apply, float x) {
             boolean wasSelecting = selecting;
             selecting = vertical = false;
+            desiredCompression = 0f;
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             if (apply && getChildCount() > 0) commit.accept(Math.round(positionAt(x)));
             if (wasSelecting) select(target, true);
@@ -245,13 +275,14 @@ public final class OriGramPreviewEditor {
             float alpha = index < 0 ? 0f : 1f;
             target = index;
             if (selecting && animate) return;
+            desiredCompression = 0f;
             desiredPosition = end;
             desiredOpacity = alpha;
             if (!animate || !isLaidOut()) {
                 stopSelection();
                 position = end;
                 opacity = alpha;
-                stretch = direction = 0f;
+                stretch = direction = compression = 0f;
                 invalidate();
                 return;
             }
@@ -276,10 +307,16 @@ public final class OriGramPreviewEditor {
                 paint.setAlpha(Math.round(paint.getAlpha() * opacity));
                 float top = selectionTop(a) + (selectionTop(b) - selectionTop(a)) * t;
                 float bottom = selectionBottom(a) + (selectionBottom(b) - selectionBottom(a)) * t;
-                float extra = (right - left) * stretch;
+                float naturalWidth = right - left;
+                float extra = naturalWidth * stretch * (1f - Math.min(1f, Math.abs(compression) / MAX_EDGE_COMPRESSION));
                 // The trailing edge lags a bit more than the leading edge.
                 left = Math.max(getPaddingLeft(), left - extra * (.5f + .22f * direction));
                 right = Math.min(getWidth() - getPaddingRight(), right + extra * (.5f - .22f * direction));
+                // Keep the outside edge against the stop and bring the inside
+                // edge inward. Height and the caption area remain unchanged.
+                float inset = naturalWidth * Math.abs(compression);
+                if (compression < 0f) right -= inset;
+                else if (compression > 0f) left += inset;
                 float radius = Math.min(dp(18), Math.min(right - left, bottom - top) / 2f);
                 canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
             }
@@ -292,7 +329,7 @@ public final class OriGramPreviewEditor {
             opacity = target >= 0 ? 1f : 0f;
             desiredPosition = position;
             desiredOpacity = opacity;
-            stretch = direction = 0f;
+            stretch = direction = compression = desiredCompression = 0f;
             super.onDetachedFromWindow();
         }
     }
