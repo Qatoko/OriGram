@@ -18,6 +18,10 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_link` | `link-2` |
 | `msg_download` | `download` |
 | `msg_close` | `x` |
+| `msg_share` | `share-2` |
+| `msg_report` | `flag` |
+| `msg_arrow_back` | `arrow-left` |
+| `msg_arrow_forward` | `arrow-right` |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
