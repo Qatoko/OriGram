@@ -300,3 +300,32 @@ task checkVisibility {
 }
 
 preBuild.dependsOn checkVisibility
+
+
+// Optional offline Tabler staging. Ordinary builds are unchanged unless a local archive
+// is explicitly provided. The generated tree uses a distinct resource namespace prefix.
+def origramTablerArchive = providers.gradleProperty("origramTablerArchive")
+if (origramTablerArchive.isPresent()) {
+    def archive = rootProject.file(origramTablerArchive.get())
+    def generator = rootProject.file("Tools/icon-packs/generate_icon_pack.py")
+    def manifest = rootProject.file("Tools/icon-packs/tabler-map.txt")
+    def sourceRes = file("src/main/res")
+    def output = layout.buildDirectory.dir("generated/origramIconPacks/tabler")
+    def generateTabler = tasks.register("generateOriGramTablerResources", Exec) {
+        inputs.files(archive, generator, manifest)
+        inputs.dir(sourceRes)
+        outputs.dir(output)
+        doFirst {
+            if (!archive.isFile()) {
+                throw new GradleException("Tabler archive not found: " + archive)
+            }
+            project.delete(output.get().asFile)
+        }
+        commandLine(providers.gradleProperty("origramIconPython").getOrElse("python3"),
+                generator.absolutePath, "--archive", archive.absolutePath,
+                "--manifest", manifest.absolutePath, "--res", sourceRes.absolutePath,
+                "--out", output.get().asFile.absolutePath)
+    }
+    android.sourceSets.main.res.srcDir(generateTabler.map { output.get().dir("res").asFile })
+    tasks.named("preBuild").configure { dependsOn(generateTabler) }
+}

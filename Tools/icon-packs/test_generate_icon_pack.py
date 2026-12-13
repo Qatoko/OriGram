@@ -26,8 +26,12 @@ class GeneratorTest(unittest.TestCase):
             result = generate(archive,manifest,res,out)
             self.assertEqual(result['mapped'],3)
             self.assertEqual(result['skipped'],{'missing':'resource absent'})
-            self.assertTrue((out/'res'/'drawable'/'origram_pack_tabler_call.xml').exists())
-            with Image.open(out/'res'/'drawable-hdpi'/'origram_pack_tabler_delete.png') as im:
+            self.assertTrue((out/'res'/'drawable'/'origram_generated_tabler_call.xml').exists())
+            from xml.etree import ElementTree as ET
+            array = ET.parse(out/'res'/'values'/'origram_generated_tabler_map.xml').getroot().find('array')
+            self.assertEqual(len(array), 6)
+            self.assertEqual(array.get('name'), 'origram_icon_pack_tabler_map')
+            with Image.open(out/'res'/'drawable-hdpi'/'origram_generated_tabler_delete.png') as im:
                 self.assertEqual(im.size,(36,36))
                 self.assertEqual(im.mode,'RGBA')
                 self.assertIsNotNone(im.getbbox())

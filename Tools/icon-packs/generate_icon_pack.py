@@ -79,6 +79,10 @@ def generate(archive, manifest, res, out, validate_only=False):
     entries = mapping(manifest)
     files, aliases = existing(res)
     def lookup(name):
+        # Prefer preserved stock geometry over previously replaced artwork.
+        native = files.get('origram_pack_native_' + name)
+        if native:
+            return native
         seen = set()
         while name not in files and name in aliases and name not in seen:
             seen.add(name); name = aliases[name]
@@ -95,7 +99,7 @@ def generate(archive, manifest, res, out, validate_only=False):
             old = lookup(name)
             if not old:
                 skipped[name] = 'resource absent'; continue
-            target = 'origram_pack_tabler_' + name
+            target = 'origram_generated_tabler_' + name
             output = []
             for p in old:
                 folder = p.parent.name
@@ -128,6 +132,15 @@ def generate(archive, manifest, res, out, validate_only=False):
             out.mkdir(parents=True,exist_ok=True)
             (out/'LICENSE-Tabler.txt').write_bytes(z.read(license_names[0]))
             (out/'icon-map.json').write_text(json.dumps(plan,indent=2,sort_keys=True)+'\n')
+            values = out/'res'/'values'
+            values.mkdir(parents=True, exist_ok=True)
+            xml = ET.Element('resources')
+            array = ET.SubElement(xml, 'array', {'name': 'origram_icon_pack_tabler_map'})
+            for source, target in sorted(plan.items()):
+                ET.SubElement(array, 'item').text = '@drawable/' + source
+                ET.SubElement(array, 'item').text = '@drawable/' + target
+            ET.indent(xml, space='    ')
+            (values/'origram_generated_tabler_map.xml').write_bytes(ET.tostring(xml, encoding='utf-8', xml_declaration=True))
             (out/'skipped.json').write_text(json.dumps(skipped,indent=2,sort_keys=True)+'\n')
     return {'mapped':len(plan),'files':made,'skipped':skipped,'manifest':len(entries)}
 

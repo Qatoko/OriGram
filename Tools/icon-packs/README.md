@@ -12,4 +12,13 @@ Use --validate-only to check without writing outputs. The generator produces a s
 
 The table has 537 candidate resource mappings (234 distinct SVG sources). The new batch's SVG names and VectorDrawable conversion were validated against the uploaded 3.58.0 archive. 523 of 541 reference resource names have a candidate; remaining names are listed in review-remaining.txt. Keep those original resources unchanged until a semantically equivalent replacement is ready. Visual semantics, particularly filled and context-specific icons, still require review. The exteraless Solar mapping resource names are a coverage checklist, not a direct Tabler mapping or a count of icons present in OriGram. Source: https://github.com/exteraless/exteraless/blob/main/TMessagesProj/src/main/java/app/exteraless/icons/BaseIconPacks.java
 
-No Gradle/build integration or runtime activation is performed by this tool. Review staged outputs, restore original resource IDs, and connect the generated mapping to the runtime resolver before enabling the pack.
+Generation also writes res/values/origram_generated_tabler_map.xml, a typed array of source and replacement drawable ID pairs. The generated resource prefix is origram_generated_tabler_ to avoid collisions with previous hand-authored icons. When a preserved origram_pack_native_ resource exists, its dimensions are used as the source geometry.
+
+An opt-in Gradle integration is available. Provide the archive already downloaded to your machine:
+
+    ./gradlew :TMessagesProj:generateOriGramTablerResources -PorigramTablerArchive=/path/to/tabler-icons-3.58.0.zip
+    ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug -PorigramTablerArchive=/path/to/tabler-icons-3.58.0.zip
+
+Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds are unchanged. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
+
+The native mapping array is already checked into the app resources. Neither map is connected to runtime selection yet; generating or compiling the assets does not change the current interface. Review skipped.json and real-device rendering before enabling the generated pack.
