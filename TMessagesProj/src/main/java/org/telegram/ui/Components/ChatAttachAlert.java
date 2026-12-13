@@ -1549,6 +1549,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private Object viewChangeAnimator;
 
     private boolean enterCommentEventSent;
+    private int attachmentFocusGeneration;
+    private AttachAlertLayout sharedSearchOwner;
+    private float sharedSearchHighestTop = -1f;
+    private float sharedSearchShift;
 
 
     protected FrameLayout buttonsRecyclerViewWrapper;
@@ -1924,6 +1928,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     } else {
                         layout.listPaddingBottom = getSafeInsetBottom();
                         layout.listKeyboardRoom = 0;
+                    }
+                    if (layout == sharedSearchOwner) {
+                        // The search list is translated as a unit; keep its last row scrollable above the IME.
+                        layout.listPaddingBottom += Math.round(sharedSearchShift);
                     }
                     if (layout == photoLayout && layout.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                         // The grid no longer moves by an extra header-sized distance
@@ -6240,7 +6248,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (isFullscreenGalleryOwner() || oriGramCaptionGalleryLift != 0f) {
             computeSheetMetrics();
         }
-        if (currentAttachLayout == locationLayout && locationSearchTop >= 0f) {
+        if (currentAttachLayout == locationLayout && locationSearchTop >= 0f
+                || sharedSearchOwner != null) {
             // Follow every IME animation frame, not only its final inset.
             computeSheetMetrics();
             containerView.invalidate();
@@ -6434,6 +6443,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (isFullscreenGalleryOwner()) {
             // No IME-driven scrollBy/smoothScrollBy on the same list that
             // determines sheet height. Its visual lift follows the IME inset.
+            if (keyboardPinList != null || keyboardFlingGuardList != null) cancelKeyboardPin();
+            return;
+        }
+        if (layout == sharedSearchOwner) {
+            // Header search owns the edge; never scroll the results to the native fullscreen pin.
             if (keyboardPinList != null || keyboardFlingGuardList != null) cancelKeyboardPin();
             return;
         }
@@ -8176,41 +8190,69 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return currentAttachLayout.onContainerViewTouchEvent(event);
     }
 
-    public void makeFocusable(EditTextBoldCursor editText, boolean showKeyboard) {
-        if (delegate == null) {
-            return;
-        }
-        if (!enterCommentEventSent) {
-            boolean keyboardVisible = delegate.needEnterComment();
-            enterCommentEventSent = true;
-            AndroidUtilities.runOnUIThread(() -> focusWhenShown(editText, showKeyboard, 10), keyboardVisible ? 200 : 0);
+    private boolean isAttachmentHeaderSearch(EditTextBoldCursor field) {
+        return simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
+                && simpleActionBar.getSearchField() == field;
+    }
+
+    private void clearSharedSearchHeight() {
+        if (sharedSearchOwner == null) return;
+        final AttachAlertLayout owner = sharedSearchOwner;
+        sharedSearchOwner = null;
+        sharedSearchHighestTop = -1f;
+        sharedSearchShift = 0f;
+        setLayoutTranslationY(owner, 0f);
+        if (containerView != null) {
+            containerView.requestLayout();
+            containerView.invalidate();
         }
     }
 
-    /**
-     * The field may not be shown yet (the header's search field appears with an animation): waits for it a little, and
-     * if it never shows, lets the next {@link #makeFocusable} try again instead of leaving the sheet without a keyboard.
-     */
-    private void focusWhenShown(EditTextBoldCursor editText, boolean showKeyboard, int attempts) {
-        if (isDismissed()) {
-            return;
+    public void makeFocusable(EditTextBoldCursor editText, boolean showKeyboard) {
+        final boolean headerSearch = isAttachmentHeaderSearch(editText);
+        if (headerSearch && isOriGramChatAttachment() && isSharedListAttachment(currentAttachLayout)
+                && nextAttachLayout == null && sharedSearchOwner != currentAttachLayout) {
+            // Capture the displayed edge before the searching list replaces its native opening anchor.
+            clearSharedSearchHeight();
+            stopMediaHeaderFling();
+            cancelKeyboardPin();
+            final RecyclerView list = currentAttachLayout.getKeyboardList();
+            if (list != null) list.stopScroll();
+            sharedSearchOwner = currentAttachLayout;
+            sharedSearchHighestTop = Math.max(sheetMetrics.insetTop, sheetMetrics.sheetTop);
+            updateLayout(currentAttachLayout, false, 0);
+            computeSheetMetrics();
+            containerView.requestLayout();
         }
-        if (!editText.isFocusable() || !editText.isShown()) {
-            if (attempts > 0) {
-                AndroidUtilities.runOnUIThread(() -> focusWhenShown(editText, showKeyboard, attempts - 1), 50);
-            } else {
-                enterCommentEventSent = false;
+        if (delegate == null && !headerSearch) return;
+        if (!enterCommentEventSent || headerSearch) {
+            final boolean composerKeyboard = !enterCommentEventSent && delegate != null && delegate.needEnterComment();
+            enterCommentEventSent = true;
+            final int generation = ++attachmentFocusGeneration;
+            AndroidUtilities.runOnUIThread(() -> focusWhenShown(editText, showKeyboard, headerSearch, generation, 30),
+                    composerKeyboard && !headerSearch ? 200 : 0);
+        }
+    }
+
+    /** The dialog's window gains focus asynchronously after FLAG_NOT_FOCUSABLE is removed. */
+    private void focusWhenShown(EditTextBoldCursor editText, boolean showKeyboard, boolean headerSearch,
+                                int generation, int attempts) {
+        if (isDismissed() || generation != attachmentFocusGeneration
+                || headerSearch && !isAttachmentHeaderSearch(editText)) return;
+        if (editText.isFocusable() && editText.isShown()) {
+            setFocusable(true);
+            editText.requestFocus();
+            if (editText.hasFocus() && (!showKeyboard
+                    || editText.hasWindowFocus() && editText.getWindowToken() != null)) {
+                if (showKeyboard) showSoftInput(editText);
+                return;
             }
-            return;
         }
-        setFocusable(true);
-        editText.requestFocus();
-        if (showKeyboard) {
-            AndroidUtilities.runOnUIThread(() -> {
-                if (!isDismissed() && editText.isFocusable() && editText.hasFocus() && editText.isShown()) {
-                    showSoftInput(editText);
-                }
-            });
+        if (attempts > 0) {
+            AndroidUtilities.runOnUIThread(() -> focusWhenShown(editText, showKeyboard, headerSearch,
+                    generation, attempts - 1), 32);
+        } else {
+            enterCommentEventSent = false;
         }
     }
 
@@ -8499,6 +8541,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.put(manualLocationTop);
         m.put(locationSearchTop);
         m.put(locationSearchReturnTop);
+        if (sharedSearchOwner != null && (sharedSearchOwner != currentAttachLayout || nextAttachLayout != null
+                || simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())) {
+            clearSharedSearchHeight();
+        }
         for (int i = 0; i < 2; i++) {
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
             final AttachAlertLayout layout = i == 0 ? currentAttachLayout : nextAttachLayout;
@@ -8552,6 +8598,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // Like the gallery, the actual edge owns the pin, not a second
             // independently animated legacy ActionBar.
             m.sheetTop = Math.max(m.insetTop, base - m.openOvershoot);
+            if (sharedSearchOwner == currentAttachLayout) {
+                final float obstruction = Math.max(m.insetBottom, getLastKeyboardObstruction());
+                final float keyboardTop = m.containerHeight - obstruction - m.headerRowHeight - dp(11);
+                final float lifted = Math.max(m.insetTop, Math.min(sharedSearchHighestTop, keyboardTop));
+                // As with location search, hiding the IME does not lower the results.
+                sharedSearchHighestTop = lifted;
+                sharedSearchShift = Math.max(0f, lifted - m.sheetTop);
+                m.sheetTop = lifted;
+            }
             m.round = 1f;
             final float full = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
                     / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
@@ -8560,6 +8615,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 m.pin = header.getAlpha();
             }
         }
+        m.put(sharedSearchShift);
         // The location picker remains a rounded sheet even at its upper stop.
         if (currentAttachLayout == locationLayout && locationLayout != null && !m.switching && !m.sliding) {
             // The first row drives the sheet in both directions, without full-screen pinning.
@@ -8807,6 +8863,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 setLayoutTranslationY(nextAttachLayout, manualMediaTop >= 0f ? manualMediaTop - anchor : 0f);
             }
         }
+        if (sharedSearchOwner == currentAttachLayout && nextAttachLayout == null) {
+            setLayoutTranslationY(currentAttachLayout, sharedSearchShift);
+        }
         updateGalleryFullscreenBottomPadding(m);
         // The scroll thumb uses the translated grid's coordinates, not the sheet's absolute top.
         if (photoLayout != null && (currentAttachLayout == photoLayout || nextAttachLayout == photoLayout)) {
@@ -8975,6 +9034,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void closeHeaderSearch() {
+        if (sharedSearchOwner != null) clearSharedSearchHeight();
         if (actionBar.isSearchFieldVisible()) {
             actionBar.closeSearchField();
         }
@@ -11325,6 +11385,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
+        ++attachmentFocusGeneration;
+        clearSharedSearchHeight();
         oriGramComposerTapTarget = oriGramDeferredComposerTarget = null;
         oriGramRestoringChatDraft = false;
         cancelGalleryListFling();
