@@ -401,7 +401,7 @@ public final class OriGramPreviewEditor {
     /** Shared title renderer: the outgoing and incoming titles coexist on the same frame.
      * Capture the actual composite when interrupted, not the previous destination. */
     public static final class TitleView extends TextView {
-        private android.graphics.Bitmap outgoing;
+        private android.graphics.Bitmap outgoing, incoming;
         private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private float progress = 1f, travel;
 
@@ -412,43 +412,70 @@ public final class OriGramPreviewEditor {
             setIncludeFontPadding(false);
         }
 
+        // TextView clears its internal Layout when setText/setTextSize is called.
+        // Build both title layers independently so there is no empty frame during relayout.
+        private android.graphics.Bitmap renderTitle() {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return null;
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h,
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            android.text.TextPaint paint = new android.text.TextPaint(getPaint());
+            paint.setColor(getCurrentTextColor());
+            CharSequence text = TextUtils.ellipsize(getText(), paint, w, TextUtils.TruncateAt.END);
+            android.text.StaticLayout layout = android.text.StaticLayout.Builder
+                    .obtain(text, 0, text.length(), paint, w)
+                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setIncludePad(false).setMaxLines(1).build();
+            Canvas canvas = new Canvas(bitmap);
+            canvas.translate(0, (h - layout.getHeight()) / 2f);
+            layout.draw(canvas);
+            return bitmap;
+        }
+
         void begin(CharSequence next, int nextSize, int direction) {
             android.graphics.Bitmap previous = null;
-            if (getWidth() > 0 && getHeight() > 0) {
-                try {
+            try {
+                if (outgoing != null && incoming != null && getWidth() > 0 && getHeight() > 0) {
                     previous = android.graphics.Bitmap.createBitmap(getWidth(), getHeight(),
                             android.graphics.Bitmap.Config.ARGB_8888);
-                    draw(new Canvas(previous));
-                } catch (RuntimeException | OutOfMemoryError ignored) {}
-            }
-            outgoing = previous;
-            travel = dp(18) * direction;
-            progress = previous == null ? 1f : 0f;
+                    drawTitles(new Canvas(previous));
+                } else {
+                    previous = renderTitle();
+                }
+            } catch (RuntimeException | OutOfMemoryError ignored) {}
             setText(next);
             setTextSize(nextSize);
+            outgoing = previous;
+            incoming = null;
+            if (previous != null) {
+                try { incoming = renderTitle(); }
+                catch (RuntimeException | OutOfMemoryError ignored) {}
+            }
+            travel = dp(14) * direction;
+            progress = incoming == null ? 1f : 0f;
+            if (incoming == null) outgoing = null;
             invalidate();
         }
 
         void setMotionProgress(float value) {
             progress = value;
-            if (value >= 1f) outgoing = null;
+            if (value >= 1f) { outgoing = null; incoming = null; }
             invalidate();
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            if (outgoing == null) {
-                super.onDraw(canvas);
-                return;
-            }
+        private void drawTitles(Canvas canvas) {
             int save = canvas.save();
             canvas.clipRect(0, 0, getWidth(), getHeight());
             imagePaint.setAlpha(Math.round(255f * (1f - progress)));
             canvas.drawBitmap(outgoing, (getWidth() - outgoing.getWidth()) / 2f - travel * progress, 0, imagePaint);
-            int layer = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * progress));
-            canvas.translate(travel * (1f - progress), 0);
-            super.onDraw(canvas);
-            canvas.restoreToCount(layer);
+            imagePaint.setAlpha(Math.round(255f * progress));
+            canvas.drawBitmap(incoming, (getWidth() - incoming.getWidth()) / 2f + travel * (1f - progress), 0, imagePaint);
             canvas.restoreToCount(save);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (outgoing == null || incoming == null) super.onDraw(canvas);
+            else drawTitles(canvas);
         }
     }
 
