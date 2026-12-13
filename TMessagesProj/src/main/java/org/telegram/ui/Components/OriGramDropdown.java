@@ -90,6 +90,8 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         refresh();
     }
 
+    TextView[] morphLabels() { return new TextView[]{titleView, valueView}; }
+
     private View createArrow(Context context) {
         return new View(context) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
