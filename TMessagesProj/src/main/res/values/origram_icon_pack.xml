@@ -68,4 +68,12 @@
     <item type="drawable" name="menu_wear">@drawable/origram_pack_lucide_shirt</item>
     <item type="drawable" name="menu_takeoff">@drawable/origram_pack_lucide_shirt_off</item>
     <item type="drawable" name="menu_download_off_24">@drawable/origram_pack_lucide_circle_arrow_down_off</item>
+    <item type="drawable" name="ic_action_next">@drawable/origram_pack_lucide_skip_forward_36</item>
+    <item type="drawable" name="ic_action_previous">@drawable/origram_pack_lucide_skip_back_36</item>
+    <item type="drawable" name="ic_action_play">@drawable/origram_pack_lucide_play_36</item>
+    <item type="drawable" name="ic_action_pause">@drawable/origram_pack_lucide_pause_36</item>
+    <item type="drawable" name="menu_feature_affect">@drawable/origram_pack_lucide_badge_percent</item>
+    <item type="drawable" name="menu_paid_off">@drawable/origram_pack_lucide_circle_dollar_sign_off</item>
+    <item type="drawable" name="menu_top_bidders_24">@drawable/origram_pack_lucide_trophy</item>
+    <item type="drawable" name="menu_carryover_24">@drawable/origram_pack_lucide_star_carryover</item>
 </resources>
