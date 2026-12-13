@@ -162,7 +162,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         handle.setOnClickListener(v -> {});
         panel.addView(handle, new LayoutParams(-1, dp(12)));
         FrameLayout header = new FrameLayout(context);
-        title = new TextView(context);
+        title = new OriGramPreviewEditor.TitleView(context);
         title.setGravity(Gravity.CENTER);
         title.setSingleLine(true);
         title.setTypeface(AndroidUtilities.bold());
@@ -233,6 +233,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         };
         controlsScroll.setVerticalScrollBarEnabled(false);
         controlsScroll.setFillViewport(false);
+        controlsScroll.setClipToPadding(false);
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
         panel.addView(controlsScroll, new LayoutParams(-1, -2));
         select(0);
@@ -279,7 +280,8 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     public void updateInsets(int top, int bottom) {
         setPadding(0, Math.max(0, top), 0, 0);
-        panel.setPadding(0, 0, 0, Math.max(dp(8), bottom));
+        controlsScroll.setPadding(0, 0, 0, Math.max(dp(8), bottom));
+        controlsScroll.setClipToPadding(false);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
