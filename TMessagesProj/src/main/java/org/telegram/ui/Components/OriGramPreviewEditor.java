@@ -857,6 +857,9 @@ public final class OriGramPreviewEditor {
         private final android.graphics.drawable.Drawable icon;
         private final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider;
         private boolean active;
+        private float activeProgress;
+        private android.animation.ValueAnimator activeAnimator;
+        private final OriGramPressMotion pressMotion = new OriGramPressMotion(this);
         public ResetButton(android.content.Context context, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
             super(context);
             this.provider = provider;
@@ -867,7 +870,36 @@ public final class OriGramPreviewEditor {
             setContentDescription(org.telegram.messenger.OriGramSettingsStrings.ogText("effects_reset"));
         }
         private int color(int key) { return org.telegram.ui.ActionBar.Theme.getColor(key, provider); }
-        public void setActive(boolean active) { this.active = active; invalidate(); }
+        public void setActive(boolean active) {
+            if (this.active == active) return;
+            this.active = active;
+            if (activeAnimator != null) activeAnimator.cancel();
+            float target = active ? 1f : 0f;
+            if (!isAttachedToWindow() || !isShown()) {
+                activeProgress = target;
+                invalidate();
+                return;
+            }
+            activeAnimator = android.animation.ValueAnimator.ofFloat(activeProgress, target);
+            activeAnimator.setDuration(220L);
+            activeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            activeAnimator.addUpdateListener(a -> {
+                activeProgress = (Float) a.getAnimatedValue();
+                invalidate();
+            });
+            activeAnimator.start();
+        }
+        @Override public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            if (pressMotion != null) pressMotion.setPressed(pressed && isEnabled());
+        }
+        @Override protected void onDetachedFromWindow() {
+            if (activeAnimator != null) activeAnimator.cancel();
+            activeAnimator = null;
+            activeProgress = active ? 1f : 0f;
+            pressMotion.reset();
+            super.onDetachedFromWindow();
+        }
         public void updateColors() {
             setBackground(org.telegram.ui.ActionBar.Theme.createSimpleSelectorRoundRectDrawable(dp(16),
                     android.graphics.Color.TRANSPARENT, color(org.telegram.ui.ActionBar.Theme.key_listSelector), 0xff000000));
@@ -877,9 +909,13 @@ public final class OriGramPreviewEditor {
             super.onDraw(canvas);
             int size = dp(24), x = (getWidth() - size) / 2, y = (getHeight() - size) / 2;
             icon.setBounds(x, y, x + size, y + size);
-            icon.setTint(color(active ? org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton
-                    : org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlackText));
+            icon.setTint(androidx.core.graphics.ColorUtils.blendARGB(
+                    color(org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlackText),
+                    color(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton), activeProgress));
+            int save = pressMotion.begin(canvas, .12f);
+            canvas.rotate(-30f * activeProgress, getWidth() / 2f, getHeight() / 2f);
             icon.draw(canvas);
+            canvas.restoreToCount(save);
         }
     }
 
