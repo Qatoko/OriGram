@@ -306,8 +306,22 @@ public class ActionBarMenuItem extends FrameLayout {
     private float oriGramDownX, oriGramDownY, oriGramTapX, oriGramTapY;
     private Runnable oriGramPendingTap;
 
+    private int oriGramOverflowType() {
+        if (parentMenu != null && parentMenu.parentActionBar != null
+                && parentMenu.parentActionBar.parentFragment instanceof org.telegram.ui.ChatActivity) {
+            org.telegram.ui.ChatActivity chat = (org.telegram.ui.ChatActivity) parentMenu.parentActionBar.parentFragment;
+            org.telegram.tgnet.TLRPC.Chat peer = chat.getCurrentChat();
+            if (peer != null) {
+                return org.telegram.messenger.ChatObject.isChannelAndNotMegaGroup(peer) && !org.telegram.messenger.ChatObject.isMonoForum(peer)
+                        ? org.telegram.ui.Components.OriGramMessageMenuEditor.OVERFLOW_CHANNEL
+                        : org.telegram.ui.Components.OriGramMessageMenuEditor.OVERFLOW_GROUP;
+            }
+        }
+        return org.telegram.ui.Components.OriGramMessageMenuEditor.OVERFLOW_PRIVATE;
+    }
+
     private String oriGramOverflowAction(int gesture) {
-        return org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowGestureAction(gesture);
+        return org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowGestureAction(oriGramOverflowType(), gesture);
     }
 
     private boolean oriGramCustomGesture(int gesture) {
@@ -3047,7 +3061,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private void applyOriGramChatOverflow() {
         if (!isOriGramChatOverflow() || popupLayout == null || oriGramHeaderItems.isEmpty()) return;
         restoreOriGramChatOverflow();
-        ArrayList<String> order = org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowOrder();
+        ArrayList<String> order = org.telegram.ui.Components.OriGramMessageMenuEditor.chatOverflowOrder(oriGramOverflowType());
         if (order == null) return;
         LinearLayout layout = popupLayout.linearLayout;
         HashMap<View, Item> known = new HashMap<>();
