@@ -45,7 +45,9 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private boolean accentForActiveAction;
     private boolean mutedAccent;
     private boolean accentBySelectedFraction;
-    private float accentProgress;
+    private float accentProgress, accentTarget;
+    private android.animation.ValueAnimator accentAnimator;
+    private android.graphics.drawable.GradientDrawable animatedSurface;
     private float[] choiceAccents;
     private java.util.function.IntFunction<String> multipleSummary;
 
@@ -186,11 +188,18 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     }
 
     @Override public void updateColors() {
+        cancelAccentAnimation();
+        accentProgress = accentTarget;
+        renderColors();
+    }
+
+    private void renderColors() {
         int normal = surface();
         int pressed = mutedAccent && accentProgress > 0f
                 ? androidx.core.graphics.ColorUtils.blendARGB(normal, baseSurface(), .14f)
                 : Theme.getColor(accentProgress >= .5f ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider);
-        setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xff000000));
+        if (animatedSurface != null) animatedSurface.setColor(normal);
+        else setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xff000000));
         int titleColor = androidx.core.graphics.ColorUtils.blendARGB(
                 Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
                 Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress);
@@ -231,7 +240,7 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         if (multiple && accentBySelectedFraction) {
             nextAccent = choices.length == 0 ? 0f : selectedCount / (float) choices.length;
         }
-        if (accentProgress != nextAccent) { accentProgress = nextAccent; updateColors(); }
+        setAccentTarget(nextAccent);
         String text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) : value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
             valueView.setText(text);
@@ -240,6 +249,47 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
         if (multiple && multipleSummary != null) {
             setContentDescription(title + ": " + (selectedCount == 0 ? text : value.toString()));
         }
+    }
+
+    private void cancelAccentAnimation() {
+        android.animation.ValueAnimator previous = accentAnimator;
+        accentAnimator = null;
+        if (previous != null) previous.cancel();
+        animatedSurface = null;
+    }
+
+    private void setAccentTarget(float target) {
+        if (accentTarget == target) return;
+        accentTarget = target;
+        cancelAccentAnimation();
+        // While the anchor is hidden the menu overlay owns its transition.
+        if (!isAttachedToWindow() || !isShown() || accentProgress == target) {
+            updateColors();
+            return;
+        }
+        animatedSurface = new android.graphics.drawable.GradientDrawable();
+        animatedSurface.setCornerRadius(dp(16));
+        animatedSurface.setColor(surface());
+        setBackground(animatedSurface);
+        accentAnimator = android.animation.ValueAnimator.ofFloat(accentProgress, target);
+        accentAnimator.setDuration(220L);
+        accentAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        accentAnimator.addUpdateListener(a -> {
+            accentProgress = (Float) a.getAnimatedValue();
+            renderColors();
+        });
+        accentAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (accentAnimator != animation) return;
+                updateColors();
+            }
+        });
+        accentAnimator.start();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        updateColors();
+        super.onDetachedFromWindow();
     }
 
     @Override public void setEnabled(boolean enabled) {
