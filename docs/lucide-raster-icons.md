@@ -2,13 +2,20 @@
 
 Some Telegram drawable IDs may be decoded directly as bitmaps. Keep these assets as white, antialiased raster masks with the original intrinsic dimensions and density qualifiers, rather than replacing them with vector XML aliases. PNG replaces WebP without changing the Android drawable resource names.
 
-Lucide version: 0.456.0. Geometry from upstream plus.svg, search.svg and copy.svg.
+Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 
 | Drawable | Lucide icon |
 | --- | --- |
 | `msg_add` | `plus` |
 | `msg_search` | `search` |
 | `msg_copy` | `copy` |
+
+| `msg_edit` | `pencil` |
+| `msg_delete` | `trash-2` |
+| `msg_forward` | `forward` |
+| `msg_pin` | `pin` |
+
+New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
 ## License
 
