@@ -70,73 +70,111 @@ public final class OriGramPreviewEditor {
         private ValueAnimator animator;
         private float position, opacity;
         private int target = -2;
-        private java.util.function.IntConsumer preview, commit;
+        private java.util.function.IntConsumer commit;
         private float downX, downY;
         private boolean selecting, vertical;
 
-        public void setTabGestures(java.util.function.IntConsumer preview, java.util.function.IntConsumer commit) {
-            this.preview = preview;
+        public void setTabGestures(java.util.function.IntConsumer commit) {
             this.commit = commit;
         }
 
-        private int indexAt(float x) {
-            for (int i = 0; i < getChildCount() - 1; i++) {
-                if (x < (getChildAt(i).getRight() + getChildAt(i + 1).getLeft()) * .5f) return i;
+        // Preserve the old signature for any other caller. Preview is now owned
+        // by the strip, so hosts cannot run competing selection animations.
+        public void setTabGestures(java.util.function.IntConsumer preview, java.util.function.IntConsumer commit) {
+            setTabGestures(commit);
+        }
+
+        private float center(int index) {
+            View tab = getChildAt(index);
+            return (tab.getLeft() + tab.getRight()) * .5f;
+        }
+
+        private float positionAt(float x) {
+            int count = getChildCount();
+            if (count < 2 || x <= center(0)) return 0f;
+            for (int i = 0; i < count - 1; i++) {
+                float a = center(i), b = center(i + 1);
+                if (x <= b) return i + (x - a) / Math.max(1f, b - a);
             }
-            return getChildCount() - 1;
+            return count - 1;
+        }
+
+        private void dragTo(float x) {
+            if (animator != null) {
+                animator.cancel();
+                animator = null;
+            }
+            position = positionAt(x);
+            opacity = 1f;
+            postInvalidateOnAnimation();
         }
 
         private boolean detectTabGesture(android.view.MotionEvent e) {
-            if (vertical) return false;
+            if (vertical || getChildCount() == 0) return false;
             float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
             if (Math.max(Math.abs(dx), Math.abs(dy)) <= android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) return false;
             if (Math.abs(dx) <= Math.abs(dy)) { vertical = true; return false; }
             selecting = true;
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-            preview.accept(indexAt(e.getX()));
+            dragTo(e.getX());
             return true;
         }
 
+        private void finishGesture(boolean apply, float x) {
+            boolean wasSelecting = selecting;
+            selecting = vertical = false;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            if (apply && getChildCount() > 0) commit.accept(Math.round(positionAt(x)));
+            if (wasSelecting) select(target, true);
+        }
+
         @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
-            if (preview == null || commit == null) return super.onInterceptTouchEvent(e);
+            if (commit == null) return super.onInterceptTouchEvent(e);
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     downX = e.getRawX(); downY = e.getRawY();
                     selecting = vertical = false;
-                    preview.accept(-1);
                     break;
                 case android.view.MotionEvent.ACTION_MOVE:
-                    if (detectTabGesture(e)) return true;
+                    if (selecting || detectTabGesture(e)) return true;
                     break;
-                case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL:
-                    selecting = vertical = false;
-                    preview.accept(-1);
+                case android.view.MotionEvent.ACTION_UP:
+                    if (selecting) finishGesture(false, e.getX());
+                    vertical = false;
                     break;
             }
             return super.onInterceptTouchEvent(e);
         }
 
         @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-            if (preview == null || commit == null) return super.onTouchEvent(e);
+            if (commit == null) return super.onTouchEvent(e);
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN: return true;
                 case android.view.MotionEvent.ACTION_MOVE:
-                    if (selecting || detectTabGesture(e)) preview.accept(indexAt(e.getX()));
+                    if (selecting || detectTabGesture(e)) dragTo(e.getX());
                     return true;
                 case android.view.MotionEvent.ACTION_UP:
-                    if (selecting) commit.accept(indexAt(e.getX()));
-                    preview.accept(-1);
+                    // Taps on a caption or on the strip padding also select the
+                    // nearest tab; ordinary icon taps still go to the child.
+                    boolean apply = selecting || !vertical;
+                    if (apply && !selecting) performClick();
+                    finishGesture(apply, e.getX());
                     break;
                 case android.view.MotionEvent.ACTION_CANCEL:
                 case android.view.MotionEvent.ACTION_POINTER_DOWN:
-                    preview.accept(-1);
+                    finishGesture(false, e.getX());
+                    vertical = true;
                     break;
             }
-            selecting = vertical = false;
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             return true;
         }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+
         public TabStrip(android.content.Context context, java.util.function.IntSupplier tint) {
             super(context);
             this.tint = tint;
@@ -145,11 +183,21 @@ public final class OriGramPreviewEditor {
             setPadding(dp(3), dp(3), dp(3), dp(3));
         }
         public void select(int index, boolean animate) {
-            if (index == target && animate) return;
-            target = index;
-            if (animator != null) animator.cancel();
             float end = index < 0 ? position : index;
             float alpha = index < 0 ? 0f : 1f;
+            if (selecting && animate) {
+                // A previous page morph may finish while the finger is down.
+                // Remember its committed target without pulling the capsule away.
+                target = index;
+                return;
+            }
+            if (index == target && animate && ((animator != null && animator.isRunning())
+                    || (Math.abs(position - end) < .001f && Math.abs(opacity - alpha) < .001f))) return;
+            target = index;
+            if (animator != null) {
+                animator.cancel();
+                animator = null;
+            }
             if (!animate || !isLaidOut() || (opacity == 0f && index >= 0)) {
                 if (!animate || !isLaidOut()) {
                     position = end; opacity = alpha; invalidate(); return;
@@ -165,6 +213,10 @@ public final class OriGramPreviewEditor {
             });
             animator.start();
         }
+        /** Grouped strips can extend the selection beneath their shared captions. */
+        protected float selectionTop(View tab) { return tab.getTop(); }
+        protected float selectionBottom(View tab) { return tab.getBottom(); }
+
         @Override protected void dispatchDraw(Canvas canvas) {
             int count = getChildCount();
             if (count > 0 && opacity > 0f) {
@@ -176,13 +228,16 @@ public final class OriGramPreviewEditor {
                 float right = a.getRight() + (b.getRight() - a.getRight()) * t;
                 paint.setColor(tint.getAsInt());
                 paint.setAlpha(Math.round(paint.getAlpha() * opacity));
-                float radius = Math.min(dp(18), (a.getBottom() - a.getTop()) / 2f);
-                canvas.drawRoundRect(left, a.getTop(), right, a.getBottom(), radius, radius, paint);
+                float top = selectionTop(a) + (selectionTop(b) - selectionTop(a)) * t;
+                float bottom = selectionBottom(a) + (selectionBottom(b) - selectionBottom(a)) * t;
+                float radius = Math.min(dp(18), Math.min(right - left, bottom - top) / 2f);
+                canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
             }
             super.dispatchDraw(canvas);
         }
         @Override protected void onDetachedFromWindow() {
-            if (animator != null) animator.cancel();
+            if (animator != null) { animator.cancel(); animator = null; }
+            selecting = vertical = false;
             if (target >= 0) position = target;
             opacity = target >= 0 ? 1f : 0f;
             super.onDetachedFromWindow();

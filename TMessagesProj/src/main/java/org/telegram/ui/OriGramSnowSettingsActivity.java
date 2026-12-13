@@ -379,7 +379,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final GradientDrawable stripSurface = new GradientDrawable();
         private ValueAnimator tabColorAnimator;
         private float commonFill;
-        private int previewTab = -1;
         private final ScrollView scroll;
         private final View commonButton, resetButton;
         private final OriGramPreviewEditor.TitleView headerTitle;
@@ -462,7 +461,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
                     () -> getThemedColor(Theme.key_windowBackgroundGray));
-            strip.setTabGestures(this::setPreviewTab, this::switchEffect);
+            strip.setTabGestures(this::switchEffect);
             tabStrip = strip;
             strip.setOrientation(HORIZONTAL);
             strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -714,13 +713,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
         }
 
-        private void setPreviewTab(int index) {
-            int next = index == (pendingEffect >= 0 ? pendingEffect : current) ? -1 : index;
-            if (previewTab == next) return;
-            previewTab = next;
-            animateTabColors(false);
-        }
-
         private void animateTabColors(boolean immediate) {
             if (tabColorAnimator != null) {
                 tabColorAnimator.cancel();
@@ -733,8 +725,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             // During a tab drag only the capsule follows the finger. Keep the
             // committed tab's accent until the new selection is released.
             int target = pendingEffect >= 0 ? pendingEffect : current;
-            int capsuleTarget = previewTab >= 0 ? previewTab : target;
-            tabStrip.select(capsuleTarget == COMMON ? -1 : capsuleTarget, !immediate);
+            tabStrip.select(target == COMMON ? -1 : target, !immediate);
             final float commonTo = target == COMMON ? 1f : 0f;
             final float[] selectionFrom = selectionFill.clone();
             final float[] selectionTo = new float[selectionFill.length];
@@ -760,7 +751,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         void switchEffect(int kind) {
             if (disposed || kind < 0 || kind > COMMON) return;
-            previewTab = -1;
             if (bodyMorph != null) {
                 pendingEffect = kind == current ? -1 : kind;
                 updateHeader();
@@ -850,7 +840,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         private void replaceEffect(int kind) {
             boolean first = current < 0;
-            previewTab = -1;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             current = kind;
             OriGramSnowEngine.rememberWeatherTab(kind);

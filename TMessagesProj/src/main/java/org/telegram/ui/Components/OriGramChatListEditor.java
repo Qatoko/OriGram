@@ -198,7 +198,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         OriGramPreviewEditor.TabStrip tabs = new OriGramPreviewEditor.TabStrip(context,
                 () -> color(Theme.key_windowBackgroundGray));
         tabStrip = tabs;
-        tabs.setTabGestures(i -> tabs.select(i < 0 ? (pendingTab >= 0 ? pendingTab : selected) : i, true), this::select);
+        tabs.setTabGestures(this::select);
         tabs.setOrientation(HORIZONTAL);
         tabs.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         tabs.setPadding(dp(3), dp(3), dp(3), dp(3));

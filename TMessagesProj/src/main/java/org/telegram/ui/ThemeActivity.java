@@ -1022,7 +1022,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         WallpapersListActivity wallpaperBrowser;
         int selectedTab;
         int pendingTab = -1;
-        int previewTab = -1;
         OriGramControlMorph.Motion bodyMorph;
         ValueAnimator bodyAnimator;
         int bodyGeneration;
@@ -1059,14 +1058,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 tabColorAnimator = null;
             }
             super.onDetachedFromWindow();
-        }
-
-        private void setPreviewTab(int index) {
-            final int next = index == (pendingTab >= 0 ? pendingTab : selectedTab) ? -1 : index;
-            if (previewTab != next) {
-                previewTab = next;
-                animateTabColors();
-            }
         }
 
         ChatAppearanceEditor(Context context) {
@@ -1167,7 +1158,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             tabs = new OriGramPreviewEditor.TabStrip(context,
                     () -> Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
-            tabs.setTabGestures(this::setPreviewTab, this::selectEditorTab);
+            tabs.setTabGestures(this::selectEditorTab);
             tabs.setOrientation(HORIZONTAL);
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);
@@ -1396,7 +1387,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void selectEditorTab(int index) {
             if (closing || index < 0 || index >= pages.length) return;
-            previewTab = -1;
             if (bodyMorph != null) {
                 pendingTab = index == selectedTab ? -1 : index;
                 updatePanelTitle();
@@ -1610,11 +1600,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void animateTabColors() {
-            tabs.select(previewTab >= 0 ? previewTab : pendingTab >= 0 ? pendingTab : selectedTab, true);
+            tabs.select(pendingTab >= 0 ? pendingTab : selectedTab, true);
             final float[] from = tabFill.clone();
             final float[] to = new float[tabFill.length];
             to[pendingTab >= 0 ? pendingTab : selectedTab] = 1f;
-            if (previewTab >= 0) to[previewTab] = OriGramSliderStyle.FILL_ACCENT_FRACTION;
             tabColorAnimator = OriGramPreviewEditor.selectionAnimator(tabColorAnimator, animation -> {
                 float t = (Float) animation.getAnimatedValue();
                 for (int i = 0; i < tabFill.length; i++) tabFill[i] = from[i] + (to[i] - from[i]) * t;
