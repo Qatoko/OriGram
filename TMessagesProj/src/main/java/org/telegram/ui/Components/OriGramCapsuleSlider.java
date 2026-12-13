@@ -88,6 +88,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         updateColors();
     }
 
+    TextView[] morphLabels() { return new TextView[]{label, value}; }
+
     /** Compact paired settings keep the same track and step controls. */
     public void setCompact(boolean compact) {
         for (View step : new View[]{previous, next}) {
