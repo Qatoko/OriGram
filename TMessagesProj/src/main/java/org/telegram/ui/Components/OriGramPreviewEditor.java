@@ -512,8 +512,9 @@ public final class OriGramPreviewEditor {
         private final java.util.ArrayList<TextView> outgoing = new java.util.ArrayList<>();
         private TextView current, incoming;
         private static final float TITLE_EDGE_SCALE = .86f;
-        private float[] startX, startAlpha, startScale;
-        private float travel, progress = 1f;
+        private float[] startX, endX, startScale;
+        private float entryX, apertureHalf, progress = 1f;
+        private static final float TITLE_FEATHER_DP = 18f;
         private int gravity = android.view.Gravity.CENTER;
         private int textColor = android.graphics.Color.WHITE;
         private float textSize = 20f;
@@ -538,6 +539,8 @@ public final class OriGramPreviewEditor {
         private TextView newLabel(CharSequence text) {
             TextView label = new TextView(getContext());
             label.setIncludeFontPadding(false);
+            // Reserve space for the feather, even for an ellipsized title.
+            label.setPadding(dp(TITLE_FEATHER_DP), 0, dp(TITLE_FEATHER_DP), 0);
             label.setGravity(gravity);
             label.setSingleLine(singleLine);
             label.setEllipsize(ellipsize);
@@ -581,31 +584,51 @@ public final class OriGramPreviewEditor {
             for (int i = 0; i < getChildCount(); i++) ((TextView) getChildAt(i)).setEllipsize(value);
         }
 
+        private float titleHalfWidth(TextView label, float width) {
+            float available = Math.max(1f, width - label.getPaddingLeft() - label.getPaddingRight());
+            CharSequence shown = TextUtils.ellipsize(label.getText(), label.getPaint(),
+                    available, TextUtils.TruncateAt.END);
+            return Math.min(available, label.getPaint().measureText(shown.toString())) / 2f;
+        }
+
         void begin(CharSequence next, int nextSize, int direction) {
             // Preserve the actual positions of all visible children when a
             // running transition is interrupted, instead of snapping to its end.
             outgoing.clear();
             for (int i = getChildCount() - 1; i >= 0; i--) {
                 TextView label = (TextView) getChildAt(i);
-                if (label.getAlpha() < .02f) removeViewAt(i);
+                float half = titleHalfWidth(label, Math.max(1f, getWidth())) * label.getScaleX();
+                if (incoming != null && Math.abs(label.getTranslationX()) - half >= apertureHalf)
+                    removeViewAt(i);
                 else outgoing.add(0, label);
             }
             while (outgoing.size() > 5) removeView(outgoing.remove(0));
             startX = new float[outgoing.size()];
-            startAlpha = new float[outgoing.size()];
+            endX = new float[outgoing.size()];
             startScale = new float[outgoing.size()];
             for (int i = 0; i < outgoing.size(); i++) {
                 startX[i] = outgoing.get(i).getTranslationX();
-                startAlpha[i] = outgoing.get(i).getAlpha();
                 startScale[i] = outgoing.get(i).getScaleX();
             }
 
             textSize = nextSize;
             incoming = newLabel(next);
-            // Use a full title viewport, not a few pixels of translation.
-            travel = Math.min(dp(112), Math.max(dp(48), getWidth() * .48f)) * direction;
-            incoming.setTranslationX(travel);
-            incoming.setAlpha(0f);
+            // A stationary aperture encloses the wider of the two titles.
+            // Move each entire word beyond its edge, including the last glyph.
+            // The mask, not the layer alpha, determines what remains visible.
+            float width = Math.max(dp(48), getWidth());
+            float widest = titleHalfWidth(incoming, width);
+            for (TextView label : outgoing) widest = Math.max(widest, titleHalfWidth(label, width));
+            float oldAperture = apertureHalf;
+            apertureHalf = Math.min(width / 2f, Math.max(dp(24), widest + dp(TITLE_FEATHER_DP)));
+            if (progress < 1f) apertureHalf = Math.min(width / 2f, Math.max(oldAperture, apertureHalf));
+            for (int i = 0; i < outgoing.size(); i++) {
+                float half = titleHalfWidth(outgoing.get(i), width) * TITLE_EDGE_SCALE;
+                endX[i] = -direction * (apertureHalf + half + dp(1));
+            }
+            entryX = direction * (apertureHalf + titleHalfWidth(incoming, width) * TITLE_EDGE_SCALE + dp(1));
+            incoming.setTranslationX(entryX);
+            incoming.setAlpha(1f);
             incoming.setScaleX(TITLE_EDGE_SCALE);
             incoming.setScaleY(TITLE_EDGE_SCALE);
             addView(incoming, labelParams());
@@ -617,19 +640,18 @@ public final class OriGramPreviewEditor {
         void setMotionProgress(float value) {
             progress = Math.max(0f, Math.min(1f, value));
             if (incoming == null) return;
-            // Opacity windows overlap, so the center does not flash empty.
-            float leave = Math.min(1f, progress / .85f);
-            float enter = Math.min(1f, progress / .85f);
+            // Never fade the whole word. Each glyph becomes transparent only
+            // when its position crosses the stationary gradient.
             for (int i = 0; i < outgoing.size(); i++) {
                 TextView label = outgoing.get(i);
-                label.setTranslationX(startX[i] - travel * progress);
-                label.setAlpha(startAlpha[i] * (1f - leave * leave));
+                label.setTranslationX(startX[i] + (endX[i] - startX[i]) * progress);
+                label.setAlpha(1f);
                 float scale = startScale[i] + (TITLE_EDGE_SCALE - startScale[i]) * progress;
                 label.setScaleX(scale);
                 label.setScaleY(scale);
             }
-            incoming.setTranslationX(travel * (1f - progress));
-            incoming.setAlpha(1f - (1f - enter) * (1f - enter));
+            incoming.setTranslationX(entryX * (1f - progress));
+            incoming.setAlpha(1f);
             float scale = TITLE_EDGE_SCALE + (1f - TITLE_EDGE_SCALE) * progress;
             incoming.setScaleX(scale);
             incoming.setScaleY(scale);
@@ -660,17 +682,22 @@ public final class OriGramPreviewEditor {
                 super.dispatchDraw(canvas);
                 return;
             }
-            // Apply one soft edge mask to the composed native labels only.
-            int save = canvas.saveLayer(0f, 0f, w, h, null);
-            canvas.clipRect(0f, 0f, w, h);
+            // Fixed spatial alpha mask: transparent outside, opaque inside.
+            // Its opacity never depends on the animation's elapsed time.
+            float half = Math.min(w / 2f, apertureHalf);
+            if (half <= 0f) {
+                super.dispatchDraw(canvas);
+                return;
+            }
+            float left = w / 2f - half, right = w / 2f + half;
+            float edge = Math.min(.45f, dp(TITLE_FEATHER_DP) / (right - left));
+            int save = canvas.saveLayer(left, 0f, right, h, null);
+            canvas.clipRect(left, 0f, right, h);
             super.dispatchDraw(canvas);
-            float edge = Math.min(.25f, dp(24) / w);
-            int alpha = Math.round(255f * (1f - 4f * progress * (1f - progress)));
-            int border = (alpha << 24) | 0x00ffffff;
-            mask.setShader(new android.graphics.LinearGradient(0f, 0f, w, 0f,
-                    new int[]{border, 0xffffffff, 0xffffffff, border},
+            mask.setShader(new android.graphics.LinearGradient(left, 0f, right, 0f,
+                    new int[]{0x00ffffff, 0xffffffff, 0xffffffff, 0x00ffffff},
                     new float[]{0f, edge, 1f - edge, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRect(0f, 0f, w, h, mask);
+            canvas.drawRect(left, 0f, right, h, mask);
             mask.setShader(null);
             canvas.restoreToCount(save);
         }
