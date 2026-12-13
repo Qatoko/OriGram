@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Stable UI resource names; the default pack is Lucide 0.456.0. Keep pack artwork separate from these aliases. -->
-    <item type="drawable" name="menu_day_mode_24">@drawable/origram_pack_lucide_sun</item>
-    <item type="drawable" name="menu_night_mode_24">@drawable/origram_pack_lucide_moon_star</item>
-    <item type="drawable" name="menu_phone">@drawable/origram_pack_lucide_phone</item>
-    <item type="drawable" name="menu_videocall">@drawable/origram_pack_lucide_video</item>
-    <item type="drawable" name="menu_website">@drawable/origram_pack_lucide_app_window</item>
-    <item type="drawable" name="menu_sidebar_left">@drawable/origram_pack_lucide_panel_left</item>
-    <item type="drawable" name="menu_sidebar_right">@drawable/origram_pack_lucide_panel_right</item>
-    <item type="drawable" name="menu_sidebar_top">@drawable/origram_pack_lucide_panel_top</item>
-    <item type="drawable" name="menu_sidebar_bottom">@drawable/origram_pack_lucide_panel_bottom</item>
-    <item type="drawable" name="menu_folder_add">@drawable/origram_pack_lucide_folder_plus</item>
-    <item type="drawable" name="menu_reply">@drawable/origram_pack_lucide_reply</item>
-    <item type="drawable" name="ic_ab_close">@drawable/origram_pack_lucide_x</item>
-    <item type="drawable" name="action_share">@drawable/origram_pack_lucide_share_2</item>
-    <item type="drawable" name="menu_add_tab_24">@drawable/origram_pack_lucide_square_plus</item>
-    <item type="drawable" name="menu_album_add">@drawable/origram_pack_lucide_image_plus</item>
-    <item type="drawable" name="menu_comments">@drawable/origram_pack_lucide_messages_square</item>
+    <!-- Stable UI resource names; Tabler 3.58.0 migration in progress; unmatched entries retain existing artwork. Keep pack artwork separate from these aliases. -->
+    <item type="drawable" name="menu_day_mode_24">@drawable/origram_pack_tabler_sun</item>
+    <item type="drawable" name="menu_night_mode_24">@drawable/origram_pack_tabler_moon_stars</item>
+    <item type="drawable" name="menu_phone">@drawable/origram_pack_tabler_phone</item>
+    <item type="drawable" name="menu_videocall">@drawable/origram_pack_tabler_video</item>
+    <item type="drawable" name="menu_website">@drawable/origram_pack_tabler_app_window</item>
+    <item type="drawable" name="menu_sidebar_left">@drawable/origram_pack_tabler_layout_sidebar</item>
+    <item type="drawable" name="menu_sidebar_right">@drawable/origram_pack_tabler_layout_sidebar_right</item>
+    <item type="drawable" name="menu_sidebar_top">@drawable/origram_pack_tabler_layout_navbar</item>
+    <item type="drawable" name="menu_sidebar_bottom">@drawable/origram_pack_tabler_layout_bottombar</item>
+    <item type="drawable" name="menu_folder_add">@drawable/origram_pack_tabler_folder_plus</item>
+    <item type="drawable" name="menu_reply">@drawable/origram_pack_tabler_arrow_back_up</item>
+    <item type="drawable" name="ic_ab_close">@drawable/origram_pack_tabler_x</item>
+    <item type="drawable" name="action_share">@drawable/origram_pack_tabler_share</item>
+    <item type="drawable" name="menu_add_tab_24">@drawable/origram_pack_tabler_square_plus</item>
+    <item type="drawable" name="menu_album_add">@drawable/origram_pack_tabler_photo_plus</item>
+    <item type="drawable" name="menu_comments">@drawable/origram_pack_tabler_messages</item>
     <item type="drawable" name="menu_feature_code">@drawable/origram_pack_lucide_code_xml</item>
     <item type="drawable" name="menu_feature_hourglass">@drawable/origram_pack_lucide_hourglass</item>
     <item type="drawable" name="menu_link_create2">@drawable/origram_pack_lucide_link_2</item>
@@ -33,9 +33,9 @@
     <item type="drawable" name="msg_origram_rename">@drawable/origram_pack_lucide_pencil</item>
     <item type="drawable" name="menu_2sv">@drawable/origram_pack_lucide_shield</item>
     <item type="drawable" name="menu_2sv_on">@drawable/origram_pack_lucide_shield_check</item>
-    <item type="drawable" name="menu_call_create_2_24">@drawable/origram_pack_lucide_phone</item>
+    <item type="drawable" name="menu_call_create_2_24">@drawable/origram_pack_tabler_phone</item>
     <item type="drawable" name="menu_feature_transfer">@drawable/origram_pack_lucide_repeat_2</item>
-    <item type="drawable" name="menu_stream_comments_24">@drawable/origram_pack_lucide_messages_square</item>
+    <item type="drawable" name="menu_stream_comments_24">@drawable/origram_pack_tabler_messages</item>
     <item type="drawable" name="menu_proofread">@drawable/origram_pack_lucide_spell_check</item>
     <item type="drawable" name="menu_rewrite">@drawable/origram_pack_lucide_wand_sparkles</item>
     <item type="drawable" name="menu_link_above">@drawable/origram_pack_lucide_list_start</item>
