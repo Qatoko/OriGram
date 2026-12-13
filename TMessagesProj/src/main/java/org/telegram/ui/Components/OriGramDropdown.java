@@ -27,7 +27,7 @@ import java.util.function.IntPredicate;
 /** A single centered setting that morphs into the same overlay menu as the gallery title.
  * The anchor remains measured (INVISIBLE while open), so surrounding settings never move.
  * Multiple selections stay open, single selections fold immediately. */
-public final class OriGramDropdown extends FrameLayout implements Theme.Colorable {
+public final class OriGramDropdown extends OriGramPressMotion.Frame implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
     private final BottomSheet sheet;
     private final String title;
