@@ -73,9 +73,9 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
         int oldText = getCurrentTextColor();
         int oldSurface = animatedSurface != null ? animatedSurface.getColor().getDefaultColor() : surface(checked);
         float oldIndicator = indicatorProgress;
-        if (colorAnimator != null) colorAnimator.cancel();
+        cancelColorAnimation();
         checked = value;
-        if (leadingIcon == null || !isAttachedToWindow() || !isShown()) {
+        if (!isAttachedToWindow() || !isShown()) {
             indicatorProgress = checked ? 1f : 0f;
             updateColors();
             return;
@@ -109,13 +109,27 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
         colorAnimator.start();
     }
 
+    private void cancelColorAnimation() {
+        android.animation.ValueAnimator previous = colorAnimator;
+        colorAnimator = null;
+        if (previous != null) previous.cancel();
+        animatedSurface = null;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelColorAnimation();
+        indicatorProgress = checked ? 1f : 0f;
+        updateColors();
+        super.onDetachedFromWindow();
+    }
+
     public boolean isChecked() { return checked; }
 
     /** Settings may use the same accent fill as a fully filled capsule slider. */
     public void setMutedAccent(boolean muted) {
         if (mutedAccent == muted) return;
         mutedAccent = muted;
-        if (colorAnimator != null) colorAnimator.cancel();
+        cancelColorAnimation();
         indicatorProgress = checked ? 1f : 0f;
         updateColors();
     }
@@ -136,6 +150,8 @@ public class OriGramToggleButton extends TextView implements Theme.Colorable {
     }
 
     @Override public void updateColors() {
+        cancelColorAnimation();
+        indicatorProgress = checked ? 1f : 0f;
         int normal = surface(checked);
         int pressed = checked && mutedAccent
                 ? androidx.core.graphics.ColorUtils.blendARGB(normal, surface(false), .14f)
