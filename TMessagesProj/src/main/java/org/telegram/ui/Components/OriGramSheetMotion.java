@@ -116,6 +116,56 @@ public final class OriGramSheetMotion {
         }
     }
 
+    // Some OEMs deliver the Activity callback while a dialog window is on
+    // top. Keep a window-scoped route so that callback still reaches the
+    // visible panel instead of starting navigation on the screen beneath it.
+    private static final java.util.ArrayList<WindowBackRoute> windowBackRoutes = new java.util.ArrayList<>();
+
+    private static final class WindowBackRoute {
+        final android.view.Window window;
+        final java.util.function.Supplier<BackMotion> begin;
+        final Runnable fallback;
+
+        WindowBackRoute(android.view.Window window, java.util.function.Supplier<BackMotion> begin,
+                        Runnable fallback) {
+            this.window = window;
+            this.begin = begin;
+            this.fallback = fallback;
+        }
+    }
+
+    private static WindowBackRoute activityWindowRoute(android.app.Activity activity) {
+        if (activity == null) return null;
+        for (int i = windowBackRoutes.size() - 1; i >= 0; i--) {
+            WindowBackRoute route = windowBackRoutes.get(i);
+            View decor = route.window.peekDecorView();
+            if (decor != null && decor.isAttachedToWindow() && decor.isShown()
+                    && AndroidUtilities.findActivity(decor.getContext()) == activity) {
+                return route;
+            }
+        }
+        return null;
+    }
+
+    public static boolean hasWindowBackRoute(android.app.Activity activity) {
+        return activityWindowRoute(activity) != null;
+    }
+
+    public static BackMotion beginWindowBack(android.app.Activity activity) {
+        WindowBackRoute route = activityWindowRoute(activity);
+        if (route == null) return null;
+        android.util.Log.d("OriGramBack", "activity route begin");
+        return route.begin.get();
+    }
+
+    public static boolean invokeWindowBack(android.app.Activity activity) {
+        WindowBackRoute route = activityWindowRoute(activity);
+        if (route == null) return false;
+        android.util.Log.d("OriGramBack", "activity route invoke fallback");
+        route.fallback.run();
+        return true;
+    }
+
     /** Dialog windows have a separate Android back dispatcher. Use the same
      * motion as attached panels, falling back to ordinary back for menus,
      * keyboards and older Android versions. The returned cleanup is paired
@@ -123,7 +173,13 @@ public final class OriGramSheetMotion {
     public static Runnable registerPredictiveBack(android.view.Window window,
             java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
         if (android.os.Build.VERSION.SDK_INT < 34 || window == null) return () -> {};
-        return PredictiveBackApi34.register(window, begin, fallback);
+        WindowBackRoute route = new WindowBackRoute(window, begin, fallback);
+        windowBackRoutes.add(route);
+        Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback);
+        return () -> {
+            windowBackRoutes.remove(route);
+            cleanup.run();
+        };
     }
 
     @androidx.annotation.RequiresApi(34)
@@ -139,19 +195,20 @@ public final class OriGramSheetMotion {
                 private android.window.OnBackInvokedDispatcher dispatcher;
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
-                private boolean disposed;
+                private boolean disposed, loggedProgress;
                 private final Runnable connect = this::connect;
 
                 private void connect() {
                     if (disposed || !decor.isAttachedToWindow()) return;
-                    android.window.OnBackInvokedDispatcher next = decor.findOnBackInvokedDispatcher();
-                    if (next == null) next = window.getOnBackInvokedDispatcher();
+                    android.window.OnBackInvokedDispatcher next = window.getOnBackInvokedDispatcher();
+                    if (next == null) next = decor.findOnBackInvokedDispatcher();
                     if (next == null) return;
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;
                     // Keep the normal priority so the IME can still consume Back.
                     dispatcher.registerOnBackInvokedCallback(
                             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this);
+                    android.util.Log.d("OriGramBack", "dialog callback registered, focus=" + decor.hasWindowFocus());
                 }
 
                 private void watchFocus() {
@@ -180,7 +237,9 @@ public final class OriGramSheetMotion {
 
                 @Override public void onBackStarted(android.window.BackEvent event) {
                     if (motion != null) motion.restoreNow();
+                    loggedProgress = false;
                     motion = begin.get();
+                    android.util.Log.d("OriGramBack", "dialog back started, motion=" + (motion != null));
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
@@ -188,6 +247,11 @@ public final class OriGramSheetMotion {
                     // A gesture may start just before an opening/layout animation
                     // completes, or a device may deliver progress before start.
                     if (motion == null) motion = begin.get();
+                    if (!loggedProgress) {
+                        loggedProgress = true;
+                        android.util.Log.d("OriGramBack", "dialog back progress=" + event.getProgress()
+                                + ", motion=" + (motion != null));
+                    }
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
@@ -199,6 +263,7 @@ public final class OriGramSheetMotion {
                 @Override public void onBackInvoked() {
                     BackMotion old = motion;
                     motion = null;
+                    android.util.Log.d("OriGramBack", "dialog back invoked, motion=" + (old != null));
                     if (old != null) old.invoke();
                     else fallback.run();
                 }
