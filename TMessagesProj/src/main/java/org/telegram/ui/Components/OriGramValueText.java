@@ -1,0 +1,97 @@
+package org.telegram.ui.Components;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.widget.TextView;
+
+/** Short local value transitions; the real TextView always owns measurement and accessibility. */
+public final class OriGramValueText extends TextView {
+    private ValueAnimator animator;
+    private CharSequence outgoing;
+    private float progress = 1f;
+    private int direction;
+
+    public OriGramValueText(Context context) {
+        super(context);
+    }
+
+    public void setValue(CharSequence value, int direction, boolean animate) {
+        if (TextUtils.equals(getText(), value)) return;
+        CharSequence previous = getText();
+        // On rapid taps keep the more visible layer, rather than fading from a blank frame.
+        if (outgoing != null && progress < .5f) previous = outgoing;
+        finish();
+        if (!animate || !isAttachedToWindow() || !isShown()
+                || getWidth() <= 0 || getHeight() <= 0 || TextUtils.isEmpty(previous)) {
+            setText(value);
+            return;
+        }
+        outgoing = TextUtils.stringOrSpannedString(previous);
+        this.direction = Integer.signum(direction);
+        progress = 0f;
+        setText(value);
+        animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(160L);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator.addUpdateListener(a -> {
+            progress = (Float) a.getAnimatedValue();
+            if (progress >= 1f) outgoing = null;
+            invalidate();
+        });
+        animator.start();
+    }
+
+    private void finish() {
+        if (animator != null) animator.cancel();
+        animator = null;
+        outgoing = null;
+        progress = 1f;
+        invalidate();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        finish();
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        // Software captures used by the shared tab morph must see the final,
+        // clean label, not a local intermediate animation.
+        if (outgoing == null || !canvas.isHardwareAccelerated() || getLayout() == null) {
+            super.onDraw(canvas);
+            return;
+        }
+        int width = getWidth(), height = getHeight();
+        int left = getCompoundPaddingLeft();
+        int available = Math.max(1, width - left - getCompoundPaddingRight());
+        TextPaint ink = new TextPaint(getPaint());
+        ink.setColor(getCurrentTextColor());
+        StaticLayout old = StaticLayout.Builder.obtain(outgoing, 0, outgoing.length(), ink, available)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(getIncludeFontPadding())
+                .setMaxLines(Math.max(1, getMaxLines()))
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build();
+        float travel = org.telegram.messenger.AndroidUtilities.dp(4) * direction;
+        int clip = canvas.save();
+        canvas.clipRect(0, 0, width, height);
+        if (progress < 1f) {
+            int layer = canvas.saveLayerAlpha(0, 0, width, height, Math.round(255f * (1f - progress)));
+            canvas.translate(left, (height - old.getHeight()) / 2f - travel * progress);
+            old.draw(canvas);
+            canvas.restoreToCount(layer);
+        }
+        if (progress > 0f) {
+            int layer = canvas.saveLayerAlpha(0, 0, width, height, Math.round(255f * progress));
+            canvas.translate(0, travel * (1f - progress));
+            super.onDraw(canvas);
+            canvas.restoreToCount(layer);
+        }
+        canvas.restoreToCount(clip);
+    }
+}
