@@ -130,33 +130,102 @@ public final class OriGramSheetMotion {
     private static final class PredictiveBackApi34 {
         static Runnable register(android.view.Window window,
                 java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
-            android.window.OnBackInvokedDispatcher dispatcher = window.getOnBackInvokedDispatcher();
-            android.window.OnBackAnimationCallback callback = new android.window.OnBackAnimationCallback() {
+            // Dialog.onStart can run before the window is added to ViewRoot.
+            // Register against the attached decor's dispatcher, not a stale
+            // pre-attachment window dispatcher. Reassert on window focus.
+            final View decor = window.getDecorView();
+            final class Registration implements android.window.OnBackAnimationCallback,
+                    View.OnAttachStateChangeListener, android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+                private android.window.OnBackInvokedDispatcher dispatcher;
+                private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
+                private boolean disposed;
+                private final Runnable connect = this::connect;
+
+                private void connect() {
+                    if (disposed || !decor.isAttachedToWindow()) return;
+                    android.window.OnBackInvokedDispatcher next = decor.findOnBackInvokedDispatcher();
+                    if (next == null) next = window.getOnBackInvokedDispatcher();
+                    if (next == null) return;
+                    if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
+                    dispatcher = next;
+                    // Keep the normal priority so the IME can still consume Back.
+                    dispatcher.registerOnBackInvokedCallback(
+                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this);
+                }
+
+                private void watchFocus() {
+                    if (observer != null && observer.isAlive())
+                        observer.removeOnWindowFocusChangeListener(this);
+                    observer = decor.getViewTreeObserver();
+                    observer.addOnWindowFocusChangeListener(this);
+                }
+
+                @Override public void onViewAttachedToWindow(View view) {
+                    watchFocus();
+                    decor.removeCallbacks(connect);
+                    decor.post(connect);
+                }
+
+                @Override public void onViewDetachedFromWindow(View view) {
+                    disconnect();
+                }
+
+                @Override public void onWindowFocusChanged(boolean hasFocus) {
+                    if (hasFocus && !disposed && motion == null) {
+                        decor.removeCallbacks(connect);
+                        decor.post(connect);
+                    }
+                }
+
                 @Override public void onBackStarted(android.window.BackEvent event) {
                     if (motion != null) motion.restoreNow();
                     motion = begin.get();
-                }
-                @Override public void onBackProgressed(android.window.BackEvent event) {
                     if (motion != null) motion.progress(event.getProgress());
                 }
+
+                @Override public void onBackProgressed(android.window.BackEvent event) {
+                    // A gesture may start just before an opening/layout animation
+                    // completes, or a device may deliver progress before start.
+                    if (motion == null) motion = begin.get();
+                    if (motion != null) motion.progress(event.getProgress());
+                }
+
                 @Override public void onBackCancelled() {
                     if (motion != null) motion.cancel();
                     motion = null;
                 }
+
                 @Override public void onBackInvoked() {
                     BackMotion old = motion;
                     motion = null;
                     if (old != null) old.invoke();
                     else fallback.run();
                 }
-            };
-            dispatcher.registerOnBackInvokedCallback(
-                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
-            return () -> {
-                callback.onBackCancelled();
-                dispatcher.unregisterOnBackInvokedCallback(callback);
-            };
+
+                private void disconnect() {
+                    decor.removeCallbacks(connect);
+                    if (motion != null) motion.restoreNow();
+                    motion = null;
+                    if (dispatcher != null) {
+                        dispatcher.unregisterOnBackInvokedCallback(this);
+                        dispatcher = null;
+                    }
+                    if (observer != null && observer.isAlive())
+                        observer.removeOnWindowFocusChangeListener(this);
+                    observer = null;
+                }
+
+                void dispose() {
+                    disposed = true;
+                    decor.removeOnAttachStateChangeListener(this);
+                    disconnect();
+                }
+            }
+            Registration registration = new Registration();
+            decor.addOnAttachStateChangeListener(registration);
+            if (decor.isAttachedToWindow()) registration.onViewAttachedToWindow(decor);
+            return registration::dispose;
         }
     }
 
