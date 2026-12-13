@@ -4,6 +4,8 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -386,6 +388,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private ValueAnimator weatherScreenFade;
         private int current = -1;
         private int pendingEffect = -1;
+        private ValueAnimator bodyAnimator;
+        private WeatherMorph bodyMorph;
+        private int bodyGeneration;
         private Runnable rainRefresh;
         private boolean listening, disposed;
         private final Runnable floodListener = () -> {
@@ -442,7 +447,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             resetButton.setFocusable(true);
             resetButton.setClickable(true);
             updateResetBackground();
-            resetButton.setOnClickListener(v -> { if (resetMode) setResetMode(false); else showResetMenu(); });
+            resetButton.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetMenu(); });
             header.addView(resetButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
             OriGramPreviewEditor.TabStrip strip = new OriGramPreviewEditor.TabStrip(context,
@@ -467,7 +472,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             for (int i = 0; i < tabs.length; i++) {
                 final int kind = i;
                 tabs[i] = weatherButton(context, i, () -> {
-                    if (pendingEffect >= 0) {
+                    if (pendingEffect >= 0 || bodyMorph != null) {
                         switchEffect(kind);
                     } else if (current == kind) {
                         if (resetMode) {
@@ -490,8 +495,19 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     if (getPaddingBottom() != bottom) setPadding(0, 0, 0, bottom);
                     super.onMeasure(widthSpec, heightSpec);
                 }
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    if (bodyMorph == null) {
+                        super.dispatchDraw(canvas);
+                        return;
+                    }
+                    int save = canvas.save();
+                    canvas.translate(getScrollX(), getScrollY());
+                    canvas.clipRect(0, 0, getWidth(), getHeight());
+                    bodyMorph.draw(canvas);
+                    canvas.restoreToCount(save);
+                }
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                    if (pendingEffect >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
+                    if ((pendingEffect >= 0 || bodyMorph != null) && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
                     if (!resetMode) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
@@ -630,6 +646,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (disposed || current < 0) return;
             int kind=current;
             pendingEffect = -1;
+            cancelBodyMorph();
             OriGramPreviewEditor.resetPage(scroll);
             effectScrollY[kind]=scroll.getScrollY();
             current=-1;
@@ -737,42 +754,244 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         void switchEffect(int kind) {
             if (disposed || kind < 0 || kind > COMMON) return;
-            if (pendingEffect == kind) {
-                setPreviewTab(-1);
+            previewTab = -1;
+            if (bodyMorph != null) {
+                pendingEffect = kind == current ? -1 : kind;
+                updateHeader();
+                animateTabColors(false);
                 return;
             }
-            View oldContent = scroll.getChildCount() > 0 ? scroll.getChildAt(0) : null;
             if (kind == current) {
-                if (pendingEffect >= 0) {
-                    pendingEffect = -1;
-                    previewTab = -1;
-                    if (oldContent != null) OriGramPreviewEditor.pageRestore(scroll);
-                    updateHeader();
-                    animateTabColors(false);
+                pendingEffect = -1;
+                updateHeader();
+                animateTabColors(false);
+                return;
+            }
+            if (current < 0 || scroll.getChildCount() == 0 || !isAttachedToWindow()) {
+                pendingEffect = -1;
+                replaceEffect(kind);
+                return;
+            }
+            startBodyMorph(kind);
+        }
+
+        // Capture visible control artwork individually, not a full-page screenshot.
+        private ArrayList<WeatherTile> captureTiles() {
+            if (scroll.getChildCount() == 0 || scroll.getWidth() == 0 || scroll.getHeight() == 0) return null;
+            ArrayList<WeatherTile> tiles = new ArrayList<>();
+            View root = scroll.getChildAt(0);
+            try {
+                collectTiles(root, root.getLeft() - scroll.getScrollX(),
+                        root.getTop() - scroll.getScrollY(), tiles);
+            } catch (OutOfMemoryError | RuntimeException ignored) {
+                return null;
+            }
+            tiles.sort((a, b) -> {
+                int row = Float.compare(a.bounds.top, b.bounds.top);
+                return row != 0 ? row : Float.compare(a.bounds.left, b.bounds.left);
+            });
+            return tiles;
+        }
+
+        private void collectTiles(View view, int x, int y, ArrayList<WeatherTile> result) {
+            int w = view.getWidth(), h = view.getHeight();
+            if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
+                    || x >= scroll.getWidth() || x + w <= 0
+                    || y >= scroll.getHeight() || y + h <= 0) return;
+            boolean capsule = view instanceof OriGramToggleButton
+                    || view instanceof OriGramCapsuleSlider || view instanceof OriGramDropdown;
+            // Flatten layout rows and columns, but keep compound sliders intact.
+            if (!capsule && view instanceof ViewGroup && !(view.getTag() instanceof String)) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    collectTiles(child, x + child.getLeft() - group.getScrollX(),
+                            y + child.getTop() - group.getScrollY(), result);
                 }
                 return;
             }
-            if (current < 0 || oldContent == null || !isAttachedToWindow()) {
-                pendingEffect = -1;
-                replaceEffect(kind, false);
-                return;
-            }
-            boolean alreadyLeaving = pendingEffect >= 0;
-            pendingEffect = kind;
-            previewTab = -1;
-            updateHeader();
-            animateTabColors(false);
-            if (alreadyLeaving) return;
-            OriGramPreviewEditor.pageLeave(scroll, () -> {
-                        if (disposed || pendingEffect < 0 || scroll.getChildCount() == 0
-                                || scroll.getChildAt(0) != oldContent) return;
-                        int next = pendingEffect;
-                        pendingEffect = -1;
-                        replaceEffect(next, true);
-                    });
+            if ((long) w * h > 2_000_000L) throw new IllegalStateException("Weather control too large");
+            Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            view.draw(new Canvas(image));
+            int surface = image.getPixel(w / 2, Math.min(dp(2), h - 1));
+            if (Color.alpha(surface) != 255) surface = tabSurfaceColor();
+            result.add(new WeatherTile(image, new RectF(x, y, x + w, y + h),
+                    capsule, surface, view.getAlpha()));
         }
 
-        private void replaceEffect(int kind, boolean animate) {
+        private void startBodyMorph(int kind) {
+            ArrayList<WeatherTile> from = captureTiles();
+            int generation = ++bodyGeneration;
+            pendingEffect = -1;
+            if (from != null && !from.isEmpty()) bodyMorph = new WeatherMorph(from);
+            replaceEffect(kind);
+            if (bodyMorph == null) return;
+            WeatherMorph morph = bodyMorph;
+            scroll.invalidate();
+            androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
+                if (disposed || generation != bodyGeneration || bodyMorph != morph) return;
+                ArrayList<WeatherTile> to = captureTiles();
+                if (to == null) {
+                    finishBodyMorph(morph);
+                    return;
+                }
+                morph.setTarget(to);
+                ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+                bodyAnimator = animator;
+                animator.setDuration(300L);
+                animator.setInterpolator(new android.view.animation.LinearInterpolator());
+                animator.addUpdateListener(a -> {
+                    morph.progress = (Float) a.getAnimatedValue();
+                    scroll.invalidate();
+                });
+                animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator animation) {
+                        if (bodyAnimator != animator) return;
+                        bodyAnimator = null;
+                        finishBodyMorph(morph);
+                    }
+                });
+                animator.start();
+            });
+        }
+
+        private void finishBodyMorph(WeatherMorph morph) {
+            if (bodyMorph != morph) return;
+            bodyMorph = null;
+            scroll.invalidate();
+            int next = pendingEffect;
+            pendingEffect = -1;
+            if (!disposed && next >= 0 && next != current && isAttachedToWindow()) {
+                startBodyMorph(next);
+            } else if (!disposed) {
+                updateHeader();
+                animateTabColors(false);
+            }
+        }
+
+        private void cancelBodyMorph() {
+            bodyGeneration++;
+            ValueAnimator previous = bodyAnimator;
+            bodyAnimator = null;
+            bodyMorph = null;
+            if (previous != null) previous.cancel();
+            scroll.invalidate();
+        }
+
+        private final class WeatherTile {
+            final Bitmap image;
+            final RectF bounds;
+            final boolean capsule;
+            final int surface;
+            final float alpha;
+
+            WeatherTile(Bitmap image, RectF bounds, boolean capsule, int surface, float alpha) {
+                this.image = image;
+                this.bounds = bounds;
+                this.capsule = capsule;
+                this.surface = surface;
+                this.alpha = alpha;
+            }
+        }
+
+        private final class WeatherMorph {
+            final ArrayList<WeatherTile> from;
+            ArrayList<WeatherTile> to;
+            final ArrayList<WeatherTile[]> pairs = new ArrayList<>();
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            final RectF rect = new RectF();
+            final Path clip = new Path();
+            float progress;
+
+            WeatherMorph(ArrayList<WeatherTile> from) { this.from = from; }
+
+            void setTarget(ArrayList<WeatherTile> target) {
+                to = target;
+                boolean[] used = new boolean[to.size()];
+                // Match nearby visual positions. Section labels never morph into buttons.
+                for (WeatherTile old : from) {
+                    int best = -1;
+                    float score = Float.MAX_VALUE;
+                    for (int i = 0; i < to.size(); i++) {
+                        WeatherTile next = to.get(i);
+                        if (used[i] || old.capsule != next.capsule) continue;
+                        float dy = Math.abs(old.bounds.centerY() - next.bounds.centerY());
+                        float dx = Math.abs(old.bounds.centerX() - next.bounds.centerX());
+                        float cost = dy + dx * .55f + Math.abs(old.bounds.width() - next.bounds.width()) * .10f;
+                        if (dy <= dp(100) && cost < score) { best = i; score = cost; }
+                    }
+                    WeatherTile next = best < 0 ? null : to.get(best);
+                    if (best >= 0) used[best] = true;
+                    pairs.add(new WeatherTile[]{old, next});
+                }
+                for (int i = 0; i < to.size(); i++) {
+                    if (!used[i]) pairs.add(new WeatherTile[]{null, to.get(i)});
+                }
+            }
+
+            private float ease(float t) {
+                t = Math.max(0f, Math.min(1f, t));
+                return t * t * (3f - 2f * t);
+            }
+
+            private float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+            private void image(Canvas canvas, WeatherTile tile, RectF bounds, float opacity) {
+                paint.setAlpha(Math.round(255f * tile.alpha * opacity));
+                // Keep text/icons at natural size while the capsule changes shape.
+                canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
+                        bounds.centerY() - tile.image.getHeight() / 2f, paint);
+            }
+
+            void draw(Canvas canvas) {
+                if (to == null || progress <= 0f || progress >= 1f) {
+                    for (WeatherTile tile : progress >= 1f && to != null ? to : from) {
+                        image(canvas, tile, tile.bounds, 1f);
+                    }
+                    return;
+                }
+                float t = ease(progress);
+                for (WeatherTile[] pair : pairs) if (pair[1] == null) drawPair(canvas, pair[0], null, t);
+                for (WeatherTile[] pair : pairs) if (pair[0] != null && pair[1] != null) drawPair(canvas, pair[0], pair[1], t);
+                for (WeatherTile[] pair : pairs) if (pair[0] == null) drawPair(canvas, null, pair[1], t);
+            }
+
+            private void drawPair(Canvas canvas, WeatherTile old, WeatherTile next, float t) {
+                WeatherTile tile = old != null ? old : next;
+                float opacity = 1f;
+                if (old != null && next != null) {
+                    rect.set(mix(old.bounds.left, next.bounds.left, t),
+                            mix(old.bounds.top, next.bounds.top, t),
+                            mix(old.bounds.right, next.bounds.right, t),
+                            mix(old.bounds.bottom, next.bounds.bottom, t));
+                } else {
+                    opacity = old != null ? 1f - t : t;
+                    rect.set(tile.bounds);
+                    if (tile.capsule) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
+                }
+                int save = canvas.save();
+                if (tile.capsule) {
+                    float radius = Math.min(dp(16), Math.min(rect.width(), rect.height()) / 2f);
+                    clip.rewind();
+                    clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
+                    canvas.clipPath(clip);
+                    if (old != null && next != null) {
+                        paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t));
+                        paint.setAlpha(Math.round(255f * mix(old.alpha, next.alpha, t)));
+                        canvas.drawRoundRect(rect, radius, radius, paint);
+                    }
+                }
+                if (old != null && next != null) {
+                    image(canvas, old, rect, 1f - ease(progress / .62f));
+                    image(canvas, next, rect, ease((progress - .38f) / .62f));
+                } else {
+                    image(canvas, tile, rect, opacity);
+                }
+                canvas.restoreToCount(save);
+            }
+        }
+
+        private void replaceEffect(int kind) {
             boolean first = current < 0;
             previewTab = -1;
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
@@ -807,12 +1026,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             refreshTabs();
             updateHeader();
-            if (first || !animate) animateTabColors(first);
-            if (animate) {
-                OriGramPreviewEditor.pageEnter(scroll);
-            } else {
-                OriGramPreviewEditor.resetPage(scroll);
-            }
+            animateTabColors(first);
+            OriGramPreviewEditor.resetPage(scroll);
             final int savedY = effectScrollY[kind];
             if (savedY > 0) {
                 scroll.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
@@ -873,6 +1088,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (sheet != null) sheet.setOriGramWeatherPreview(null);
             disposed = true;
             pendingEffect = -1;
+            cancelBodyMorph();
             OriGramPreviewEditor.resetPage(scroll);
             titleMotion.cancel(headerTitle);
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
