@@ -363,7 +363,7 @@ public final class OriGramPreviewEditor {
     }
 
     private static final float HEADER_SCALE = .95f;
-    private static final long HEADER_DURATION = 240;
+    private static final long HEADER_DURATION = OriGramControlMorph.DURATION;
     private static final long HEADER_LEAVE = 105;
     private static final float HEADER_SWAP = (float) HEADER_LEAVE / HEADER_DURATION;
 
@@ -396,6 +396,60 @@ public final class OriGramPreviewEditor {
                 .setStartDelay(show ? HEADER_LEAVE : 0).setDuration(show ? HEADER_DURATION - HEADER_LEAVE : HEADER_LEAVE)
                 .setInterpolator(CubicBezierInterpolator.DEFAULT)
                 .withEndAction(() -> finishHeaderButton(button, show)).start();
+    }
+
+    /** Shared title renderer: the outgoing and incoming titles coexist on the same frame.
+     * Capture the actual composite when interrupted, not the previous destination. */
+    public static final class TitleView extends TextView {
+        private android.graphics.Bitmap outgoing;
+        private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private float progress = 1f, travel;
+
+        public TitleView(android.content.Context context) {
+            super(context);
+            setSingleLine(true);
+            setEllipsize(TextUtils.TruncateAt.END);
+            setIncludeFontPadding(false);
+        }
+
+        void begin(CharSequence next, int nextSize, int direction) {
+            android.graphics.Bitmap previous = null;
+            if (getWidth() > 0 && getHeight() > 0) {
+                try {
+                    previous = android.graphics.Bitmap.createBitmap(getWidth(), getHeight(),
+                            android.graphics.Bitmap.Config.ARGB_8888);
+                    draw(new Canvas(previous));
+                } catch (RuntimeException | OutOfMemoryError ignored) {}
+            }
+            outgoing = previous;
+            travel = dp(18) * direction;
+            progress = previous == null ? 1f : 0f;
+            setText(next);
+            setTextSize(nextSize);
+            invalidate();
+        }
+
+        void setMotionProgress(float value) {
+            progress = value;
+            if (value >= 1f) outgoing = null;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (outgoing == null) {
+                super.onDraw(canvas);
+                return;
+            }
+            int save = canvas.save();
+            canvas.clipRect(0, 0, getWidth(), getHeight());
+            imagePaint.setAlpha(Math.round(255f * (1f - progress)));
+            canvas.drawBitmap(outgoing, (getWidth() - outgoing.getWidth()) / 2f - travel * progress, 0, imagePaint);
+            int layer = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * progress));
+            canvas.translate(travel * (1f - progress), 0);
+            super.onDraw(canvas);
+            canvas.restoreToCount(layer);
+            canvas.restoreToCount(save);
+        }
     }
 
     /** One frame clock for the title and optional changing header actions. */
@@ -440,6 +494,8 @@ public final class OriGramPreviewEditor {
 
             final boolean changeTitle = !TextUtils.equals(view.getText(), next)
                     || sizeChanged;
+            final TitleView sharedTitle = view instanceof TitleView ? (TitleView) view : null;
+            if (sharedTitle != null && changeTitle) sharedTitle.begin(next, nextSize, direction);
             final float titleAlpha = view.getAlpha(), titleOffset = view.getTranslationX();
             final float titleTravel = dp(8) * direction;
             final float[] buttonAlpha = new float[buttons.length], buttonScale = new float[buttons.length];
@@ -461,7 +517,9 @@ public final class OriGramPreviewEditor {
                 float t = (Float) animation.getAnimatedValue();
                 float out = ease(t / HEADER_SWAP);
                 float in = ease((t - HEADER_SWAP) / (1f - HEADER_SWAP));
-                if (changeTitle) {
+                if (sharedTitle != null) {
+                    sharedTitle.setMotionProgress(ease(t));
+                } else if (changeTitle) {
                     if (t < HEADER_SWAP) {
                         titleFrame(view, titleAlpha * (1f - out), mix(titleOffset, -titleTravel, out));
                     } else {
@@ -478,13 +536,9 @@ public final class OriGramPreviewEditor {
                 }
                 for (int i = 0; i < buttons.length; i++) {
                     View button = buttons[i];
-                    if (visible[i]) {
-                        // An action that remains visible stays put. New actions enter with the title.
-                        frame(button, mix(buttonAlpha[i], 1f, in), mix(buttonScale[i], 1f, in));
-                    } else {
-                        frame(button, buttonAlpha[i] * (1f - out), mix(buttonScale[i], HEADER_SCALE, out));
-                        if (t >= HEADER_SWAP) button.setVisibility(View.INVISIBLE);
-                    }
+                    float p = ease(t);
+                    frame(button, mix(buttonAlpha[i], visible[i] ? 1f : 0f, p),
+                            mix(buttonScale[i], visible[i] ? 1f : HEADER_SCALE, p));
                 }
             });
             animator.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -494,6 +548,7 @@ public final class OriGramPreviewEditor {
                     view.setText(next);
                     view.setTextSize(nextSize);
                     titleFrame(view, 1f, 0f);
+                    if (sharedTitle != null) sharedTitle.setMotionProgress(1f);
                     for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
                 }
             });
@@ -527,6 +582,7 @@ public final class OriGramPreviewEditor {
             stopMotion();
             target = null;
             lastTab = -1;
+            if (view instanceof TitleView) ((TitleView) view).setMotionProgress(1f);
             resetPage(view);
         }
     }
