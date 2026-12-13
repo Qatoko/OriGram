@@ -97,13 +97,35 @@ public final class OriGramControlMorph {
             throw new IllegalStateException("Morph control too large");
         Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         ShapedRow shape = view instanceof ShapedRow ? (ShapedRow) view : null;
+        // A plain solid capsule can expose its surface independently of the artwork.
+        // Never strip ripples, gradients, or custom-drawn controls.
+        android.graphics.drawable.GradientDrawable solid = null;
+        int solidColor = 0, solidAlpha = 255;
+        float solidRadius = 0f;
+        if (shape == null && kind == CAPSULE && android.os.Build.VERSION.SDK_INT >= 24
+                && view.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+            android.graphics.drawable.GradientDrawable candidate =
+                    (android.graphics.drawable.GradientDrawable) view.getBackground();
+            android.content.res.ColorStateList fill = candidate.getColor();
+            if (fill != null && candidate.getCornerRadii() == null && candidate.getAlpha() == 255) {
+                solidColor = fill.getColorForState(view.getDrawableState(), fill.getDefaultColor());
+                if (Color.alpha(solidColor) == 255) {
+                    solid = candidate;
+                    solidAlpha = solid.getAlpha();
+                    solidRadius = solid.getCornerRadius();
+                }
+            }
+        }
         if (shape != null) shape.setMorphArtworkOnly(true);
+        if (solid != null) solid.setAlpha(0);
         try {
             view.draw(new Canvas(image));
         } finally {
+            if (solid != null) solid.setAlpha(solidAlpha);
             if (shape != null) shape.setMorphArtworkOnly(false);
         }
-        int surface = shape != null ? shape.morphSurface() : image.getPixel(w / 2, Math.min(dp(2), h - 1));
+        int surface = shape != null ? shape.morphSurface()
+                : solid != null ? solidColor : image.getPixel(w / 2, Math.min(dp(2), h - 1));
         if (Color.alpha(surface) != 255) surface = fallback;
         Tile tile = new Tile(image, new RectF(x, y, x + w, y + h),
                 kind == CAPSULE, kind == NATIVE_VIEWPORT, surface, view.getAlpha(),
@@ -113,6 +135,9 @@ public final class OriGramControlMorph {
             tile.shaped = true;
             tile.topRadius = shape.morphTopRadius();
             tile.bottomRadius = shape.morphBottomRadius();
+        } else if (solid != null) {
+            tile.shaped = true;
+            tile.topRadius = tile.bottomRadius = solidRadius;
         }
         tiles.add(tile);
     }
@@ -168,6 +193,7 @@ public final class OriGramControlMorph {
         final ArrayList<Tile> from;
         ArrayList<Tile> to;
         final ArrayList<Tile[]> pairs = new ArrayList<>();
+        final java.util.IdentityHashMap<Tile, Tile> unchangedArtwork = new java.util.IdentityHashMap<>();
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
         final RectF rect = new RectF();
@@ -186,6 +212,7 @@ public final class OriGramControlMorph {
         public void setTarget(ArrayList<Tile> target) {
             to = target;
             pairs.clear();
+            unchangedArtwork.clear();
             boolean[] used = new boolean[to.size()];
             // Match nearby visual positions. Section labels never morph into buttons.
             for (Tile old : from) {
@@ -208,7 +235,13 @@ public final class OriGramControlMorph {
                     if (dy <= dp(100) && cost < score) { best = i; score = cost; }
                 }
                 Tile next = best < 0 ? null : to.get(best);
-                if (best >= 0) used[best] = true;
+                if (best >= 0) {
+                    used[best] = true;
+                    if (!old.nativeViewport && old.alpha == next.alpha
+                            && old.image.getWidth() == next.image.getWidth()
+                            && old.image.getHeight() == next.image.getHeight()
+                            && old.image.sameAs(next.image)) unchangedArtwork.put(old, next);
+                }
                 pairs.add(new Tile[]{old, next});
             }
             for (int i = 0; i < to.size(); i++) {
@@ -278,7 +311,7 @@ public final class OriGramControlMorph {
             } else {
                 opacity = old != null ? 1f - t : t;
                 rect.set(tile.bounds);
-                if (tile.capsule || tile.shaped) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
+                if (tile.capsule || tile.shaped) rect.inset(0, tile.bounds.height() * .12f * (1f - opacity));
             }
             int save = canvas.save();
             boolean flying = old != null && next != null && flyingKey != null && flyingKey.equals(old.key);
@@ -322,7 +355,10 @@ public final class OriGramControlMorph {
                     canvas.drawRoundRect(rect, radius, radius, paint);
                 }
             }
-            if (old != null && next != null) {
+            if (old != null && next != null && unchangedArtwork.get(old) == next) {
+                // Stable labels and icons travel as one opaque element rather than double-exposing.
+                image(canvas, old, rect, 1f);
+            } else if (old != null && next != null) {
                 // Crossfade the artwork over the entire motion, without the near-empty
                 // midpoint of a sequential fade. Add premultiplied samples on an
                 // isolated layer so the incoming opaque capsule cannot erase the old text.
