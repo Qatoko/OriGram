@@ -28,6 +28,14 @@ public final class OriGramControlMorph {
         int classify(View view);
     }
 
+    /** Optional row surface independent of its text and icon artwork. */
+    public interface ShapedRow {
+        float morphTopRadius();
+        float morphBottomRadius();
+        int morphSurface();
+        void setMorphArtworkOnly(boolean artworkOnly);
+    }
+
     /** The same animation clock can also drive a host's preview transition. */
     public static ValueAnimator animator() {
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
@@ -88,13 +96,25 @@ public final class OriGramControlMorph {
         if ((long) w * h > (kind == NATIVE_VIEWPORT ? 4_000_000L : 2_000_000L))
             throw new IllegalStateException("Morph control too large");
         Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        view.draw(new Canvas(image));
-        int surface = image.getPixel(w / 2, Math.min(dp(2), h - 1));
+        ShapedRow shape = view instanceof ShapedRow ? (ShapedRow) view : null;
+        if (shape != null) shape.setMorphArtworkOnly(true);
+        try {
+            view.draw(new Canvas(image));
+        } finally {
+            if (shape != null) shape.setMorphArtworkOnly(false);
+        }
+        int surface = shape != null ? shape.morphSurface() : image.getPixel(w / 2, Math.min(dp(2), h - 1));
         if (Color.alpha(surface) != 255) surface = fallback;
-        tiles.add(new Tile(image, new RectF(x, y, x + w, y + h),
+        Tile tile = new Tile(image, new RectF(x, y, x + w, y + h),
                 kind == CAPSULE, kind == NATIVE_VIEWPORT, surface, view.getAlpha(),
                 view.getTag() instanceof String && ((String) view.getTag()).startsWith("morph:")
-                        ? (String) view.getTag() : null));
+                        ? (String) view.getTag() : null);
+        if (shape != null) {
+            tile.shaped = true;
+            tile.topRadius = shape.morphTopRadius();
+            tile.bottomRadius = shape.morphBottomRadius();
+        }
+        tiles.add(tile);
     }
 
     /** Draw a snapshot in stationary viewport coordinates, regardless of scroll position. */
@@ -115,6 +135,9 @@ public final class OriGramControlMorph {
             Tile copy = new Tile(tile.image, bounds, tile.capsule, tile.nativeViewport,
                     tile.surface, tile.alpha, tile.key);
             copy.viewport = new RectF(x, y, x + width, y + height);
+            copy.shaped = tile.shaped;
+            copy.topRadius = tile.topRadius;
+            copy.bottomRadius = tile.bottomRadius;
             destination.add(copy);
         }
     }
@@ -127,6 +150,8 @@ public final class OriGramControlMorph {
         final float alpha;
         final String key;
         RectF viewport;
+        boolean shaped;
+        float topRadius, bottomRadius;
 
         Tile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha, String key) {
             this.image = image;
@@ -148,6 +173,7 @@ public final class OriGramControlMorph {
         final RectF rect = new RectF();
         final RectF viewport = new RectF();
         final Path clip = new Path();
+        final float[] radii = new float[8];
         private float progress;
         private String flyingKey;
 
@@ -209,6 +235,7 @@ public final class OriGramControlMorph {
                 for (Tile tile : progress >= 1f && to != null ? to : from) {
                     int save = canvas.save();
                     if (tile.viewport != null) canvas.clipRect(tile.viewport);
+                    if (tile.shaped) rowSurface(canvas, tile.bounds, tile.topRadius, tile.bottomRadius, tile.surface, tile.alpha);
                     image(canvas, tile, tile.bounds, 1f);
                     canvas.restoreToCount(save);
                 }
@@ -220,6 +247,19 @@ public final class OriGramControlMorph {
             for (Tile[] pair : pairs) if (pair[0] == null && !isFlying(pair)) drawPair(canvas, null, pair[1], t);
             // The transferred row travels above both panels and never under its neighbors.
             for (Tile[] pair : pairs) if (isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+        }
+
+        private void rowSurface(Canvas canvas, RectF bounds, float top, float bottom, int color, float alpha) {
+            float cap = Math.min(bounds.width(), bounds.height()) / 2f;
+            top = Math.min(cap, Math.max(0f, top));
+            bottom = Math.min(cap, Math.max(0f, bottom));
+            for (int i = 0; i < 8; i++) radii[i] = i < 4 ? top : bottom;
+            clip.rewind();
+            clip.addRoundRect(bounds, radii, Path.Direction.CW);
+            paint.setColor(color);
+            paint.setAlpha(Math.round(255f * alpha));
+            canvas.drawPath(clip, paint);
+            canvas.clipPath(clip);
         }
 
         private boolean isFlying(Tile[] pair) {
@@ -238,7 +278,7 @@ public final class OriGramControlMorph {
             } else {
                 opacity = old != null ? 1f - t : t;
                 rect.set(tile.bounds);
-                if (tile.capsule) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
+                if (tile.capsule || tile.shaped) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
             }
             int save = canvas.save();
             boolean flying = old != null && next != null && flyingKey != null && flyingKey.equals(old.key);
@@ -262,6 +302,15 @@ public final class OriGramControlMorph {
                 clip.rewind();
                 clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
                 canvas.clipPath(clip);
+            } else if (tile.shaped || (next != null && next.shaped)) {
+                if (old != null && next != null) {
+                    rowSurface(canvas, rect, mix(old.topRadius, next.topRadius, t),
+                            mix(old.bottomRadius, next.bottomRadius, t),
+                            androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t),
+                            mix(old.alpha, next.alpha, t));
+                } else {
+                    rowSurface(canvas, rect, tile.topRadius, tile.bottomRadius, tile.surface, tile.alpha * opacity);
+                }
             } else if (tile.capsule) {
                 float radius = Math.min(dp(16), Math.min(rect.width(), rect.height()) / 2f);
                 clip.rewind();
