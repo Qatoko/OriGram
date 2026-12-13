@@ -202,6 +202,10 @@ public final class OriGramControlMorph {
         final float[] radii = new float[8];
         private float progress;
         private String flyingKey;
+        private boolean orderedSlots;
+
+        /** Section switches change the list itself; do not send unrelated rows through one another. */
+        public void setOrderedSlots(boolean value) { orderedSlots = value; }
 
         public void setFlyingKey(String key) { flyingKey = key; }
 
@@ -213,6 +217,21 @@ public final class OriGramControlMorph {
             to = target;
             pairs.clear();
             unchangedArtwork.clear();
+            if (orderedSlots && flyingKey == null) {
+                // Both snapshots are already sorted by visual position. Interpolate each
+                // row slot, not the identity of an action in a different section.
+                int count = Math.max(from.size(), to.size());
+                for (int i = 0; i < count; i++) {
+                    Tile old = i < from.size() ? from.get(i) : null;
+                    Tile next = i < to.size() ? to.get(i) : null;
+                    if (old != null && next != null && (old.capsule != next.capsule
+                            || old.nativeViewport != next.nativeViewport || old.shaped != next.shaped)) {
+                        addPair(old, null);
+                        addPair(null, next);
+                    } else addPair(old, next);
+                }
+                return;
+            }
             boolean[] used = new boolean[to.size()];
             // Match nearby visual positions. Section labels never morph into buttons.
             for (Tile old : from) {
@@ -235,18 +254,20 @@ public final class OriGramControlMorph {
                     if (dy <= dp(100) && cost < score) { best = i; score = cost; }
                 }
                 Tile next = best < 0 ? null : to.get(best);
-                if (best >= 0) {
-                    used[best] = true;
-                    if (!old.nativeViewport && old.alpha == next.alpha
-                            && old.image.getWidth() == next.image.getWidth()
-                            && old.image.getHeight() == next.image.getHeight()
-                            && old.image.sameAs(next.image)) unchangedArtwork.put(old, next);
-                }
-                pairs.add(new Tile[]{old, next});
+                if (best >= 0) used[best] = true;
+                addPair(old, next);
             }
             for (int i = 0; i < to.size(); i++) {
-                if (!used[i]) pairs.add(new Tile[]{null, to.get(i)});
+                if (!used[i]) addPair(null, to.get(i));
             }
+        }
+
+        private void addPair(Tile old, Tile next) {
+            if (old != null && next != null && !old.nativeViewport && old.alpha == next.alpha
+                    && old.image.getWidth() == next.image.getWidth()
+                    && old.image.getHeight() == next.image.getHeight()
+                    && old.image.sameAs(next.image)) unchangedArtwork.put(old, next);
+            pairs.add(new Tile[]{old, next});
         }
 
         private float ease(float t) {
@@ -311,7 +332,7 @@ public final class OriGramControlMorph {
             } else {
                 opacity = old != null ? 1f - t : t;
                 rect.set(tile.bounds);
-                if (tile.capsule || tile.shaped) rect.inset(0, tile.bounds.height() * .12f * (1f - opacity));
+                if (!orderedSlots && (tile.capsule || tile.shaped)) rect.inset(0, tile.bounds.height() * .12f * (1f - opacity));
             }
             int save = canvas.save();
             boolean flying = old != null && next != null && flyingKey != null && flyingKey.equals(old.key);
@@ -355,6 +376,7 @@ public final class OriGramControlMorph {
                     canvas.drawRoundRect(rect, radius, radius, paint);
                 }
             }
+            if (orderedSlots) canvas.clipRect(rect);
             if (old != null && next != null && unchangedArtwork.get(old) == next) {
                 // Stable labels and icons travel as one opaque element rather than double-exposing.
                 image(canvas, old, rect, 1f);
