@@ -340,7 +340,7 @@ public final class OriGramPreviewEditor {
         private final Runnable dismiss;
         private final java.util.function.BooleanSupplier blocked;
         private final int slop;
-        private boolean tracking, dragging;
+        private boolean tracking, dragging, dismissHint;
         private float x, y, lastY, offset;
         private View scrollTarget;
         private android.view.VelocityTracker velocity;
@@ -357,6 +357,19 @@ public final class OriGramPreviewEditor {
         @Override public void setTranslationY(float translationY) {
             super.setTranslationY(translationY);
             if (getChildCount() > 0) getChildAt(0).invalidate();
+        }
+
+        public void setBackDismissHint(boolean value) {
+            dismissHint = value;
+            if (getChildCount() > 0) getChildAt(0).invalidate();
+        }
+
+        public float getDragDismissFraction() {
+            if (dismissHint) return 1f;
+            if (!dragging) return 0f;
+            float fade = Math.max(1f, dp(8));
+            return Math.max(0f, Math.min(1f, (getTranslationY()
+                    - OriGramSheetMotion.dismissThreshold(getHeight()) + fade) / fade));
         }
 
         private void clearGesture() {
@@ -386,6 +399,7 @@ public final class OriGramPreviewEditor {
             float rawX = event.getRawX(), rawY = event.getRawY();
             if (type == android.view.MotionEvent.ACTION_DOWN) {
                 clearGesture();
+                setBackDismissHint(false);
                 tracking = true;
                 x = rawX; y = lastY = rawY;
                 scrollTarget = OriGramSheetMotion.scrollTargetAt(this, x, y);
@@ -432,8 +446,12 @@ public final class OriGramPreviewEditor {
                 clearGesture();
                 if (moved && type == android.view.MotionEvent.ACTION_UP && OriGramSheetMotion.shouldDismiss(
                         getTranslationY(), vx, vy, OriGramSheetMotion.dismissThreshold(getHeight()))) {
+                    setBackDismissHint(true);
                     dismiss.run();
-                } else if (moved || getTranslationY() > 0f) settle(vy);
+                } else {
+                    setBackDismissHint(false);
+                    if (moved || getTranslationY() > 0f) settle(vy);
+                }
                 if (moved) return true;
             }
             return super.dispatchTouchEvent(event);
@@ -441,6 +459,7 @@ public final class OriGramPreviewEditor {
 
         @Override protected void onDetachedFromWindow() {
             clearGesture();
+            dismissHint = false;
             super.onDetachedFromWindow();
         }
     }

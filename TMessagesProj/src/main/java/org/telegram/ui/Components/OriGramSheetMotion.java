@@ -45,7 +45,11 @@ public final class OriGramSheetMotion {
         }
 
         private void updateHint() {
-            if (hint != null) hint.accept(committed || panel.getTranslationY() - start >= dismissThreshold(panel.getHeight()));
+            // Android alone decides whether an edge gesture commits.
+            if (panel instanceof OriGramPreviewEditor.Panel) {
+                ((OriGramPreviewEditor.Panel) panel).setBackDismissHint(committed);
+            }
+            if (hint != null) hint.accept(committed);
             panel.invalidate();
             if (panel instanceof ViewGroup && ((ViewGroup) panel).getChildCount() > 0) {
                 ((ViewGroup) panel).getChildAt(0).invalidate();
@@ -80,8 +84,10 @@ public final class OriGramSheetMotion {
         public void progress(float value) {
             if (finished) return;
             progress = Math.max(0f, Math.min(1f, value));
-            panel.setTranslationY(start + (end - start) * progress);
-            if (dim != null) dim.setAlpha(Math.round(dimStart * (1f - progress)));
+            // Keep the handle visible until Android confirms the dismissal.
+            float travel = progress * .65f;
+            panel.setTranslationY(start + (end - start) * travel);
+            if (dim != null) dim.setAlpha(Math.round(dimStart * (1f - travel)));
             updateHint();
             if (frame != null) frame.run();
         }
@@ -229,9 +235,8 @@ public final class OriGramSheetMotion {
     private static final class PredictiveBackApi34 {
         static Runnable register(android.view.Window window,
                 java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
-            // Dialog.onStart can run before the window is added to ViewRoot.
-            // Register against the attached decor's dispatcher, not a stale
-            // pre-attachment window dispatcher. Reassert on window focus.
+            // Register on the dialog window itself, including before ViewRoot
+            // attachment, then reassert after attachment and window focus.
             final View decor = window.getDecorView();
             final class Registration implements android.window.OnBackAnimationCallback,
                     View.OnAttachStateChangeListener, android.view.ViewTreeObserver.OnWindowFocusChangeListener {
@@ -242,9 +247,9 @@ public final class OriGramSheetMotion {
                 private final Runnable connect = this::connect;
 
                 private void connect() {
-                    if (disposed || !decor.isAttachedToWindow()) return;
-                    android.window.OnBackInvokedDispatcher next = decor.findOnBackInvokedDispatcher();
-                    if (next == null) next = window.getOnBackInvokedDispatcher();
+                    if (disposed) return;
+                    android.window.OnBackInvokedDispatcher next = window.getOnBackInvokedDispatcher();
+                    if (next == null && decor.isAttachedToWindow()) next = decor.findOnBackInvokedDispatcher();
                     if (next == null) return;
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;
@@ -263,6 +268,7 @@ public final class OriGramSheetMotion {
 
                 @Override public void onViewAttachedToWindow(View view) {
                     watchFocus();
+                    connect();
                     decor.removeCallbacks(connect);
                     decor.post(connect);
                 }
@@ -333,6 +339,7 @@ public final class OriGramSheetMotion {
             Registration registration = new Registration();
             decor.addOnAttachStateChangeListener(registration);
             if (decor.isAttachedToWindow()) registration.onViewAttachedToWindow(decor);
+            else registration.connect();
             return registration::dispose;
         }
     }
@@ -340,11 +347,29 @@ public final class OriGramSheetMotion {
     /** Handle feedback for standalone preview panels, including system Back. */
     public static void drawPanelHandle(Canvas canvas, Paint paint, View panel, float center, float top,
                                        int normalColor, int accentColor) {
-        float threshold = dismissThreshold(panel.getHeight());
-        float fraction = clamp((panel.getTranslationY() - threshold + AndroidUtilities.dp(8))
-                / AndroidUtilities.dp(8), 0f, 1f);
+        if (drawPredictiveHandle(canvas, paint, panel, center, top, normalColor, accentColor, 96)) return;
+        float fraction = panel instanceof OriGramPreviewEditor.Panel
+                ? ((OriGramPreviewEditor.Panel) panel).getDragDismissFraction() : 0f;
         int color = androidx.core.graphics.ColorUtils.blendARGB(normalColor, accentColor, fraction);
         drawHandle(canvas, paint, center, top, color, Math.round(96 + 159 * fraction));
+    }
+
+    /** During system Back, show progress without predicting the system's decision. */
+    public static boolean drawPredictiveHandle(Canvas canvas, Paint paint, View panel, float center, float top,
+                                               int normalColor, int accentColor, int baseAlpha) {
+        java.lang.ref.WeakReference<BackMotion> ref = BackMotion.active.get(panel);
+        BackMotion motion = ref == null ? null : ref.get();
+        if (motion == null || motion.finished) return false;
+        float p = motion.progress;
+        int color = motion.committed ? accentColor : normalColor;
+        int alpha = motion.committed ? 255 : Math.round(baseAlpha + (255 - baseAlpha) * p * .75f);
+        float half = AndroidUtilities.dpf2(16f + 6f * p);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        paint.setAlpha(alpha);
+        float radius = AndroidUtilities.dpf2(2f);
+        canvas.drawRoundRect(center - half, top, center + half, top + AndroidUtilities.dp(4), radius, radius, paint);
+        return true;
     }
 
     public static boolean isImeVisible(View view, boolean fallback) {

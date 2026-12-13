@@ -9074,6 +9074,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && locationLayout != null && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean contacts = isSharedListAttachment(currentAttachLayout) && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean beyondMinimum = (gallery || location || contacts) && isAttachmentPastCollapseThreshold(m, location);
+        final int normalHandle = getThemedColor(Theme.key_sheet_scrollUp);
+        if (OriGramSheetMotion.drawPredictiveHandle(canvas, oriGramWaveHandlePaint, containerView,
+                (m.columnLeft + m.columnRight) / 2f, m.sheetTop - backgroundPaddingTop + dp(20),
+                normalHandle, getThemedColor(Theme.key_chat_attachCheckBoxBackground),
+                Math.round(Color.alpha(normalHandle) * alpha))) return;
         final boolean locked = (gallery && manualMediaTop >= 0f && !galleryListControlsHeight
                 || contacts && ((SharedListHeight) currentAttachLayout).isHeightLocked()
                 || location && locationHeightLocked)

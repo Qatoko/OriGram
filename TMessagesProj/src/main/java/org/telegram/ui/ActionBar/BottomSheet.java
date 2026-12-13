@@ -2088,8 +2088,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         float accent = oriGramHandleAccent();
                         int tint = ColorUtils.blendARGB(getThemedColor(Theme.key_dialogTextGray2),
                                 getThemedColor(Theme.key_featuredStickers_addButton), accent);
-                        OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
-                                backgroundPaddingTop + dp(5), tint, Math.round(96 + 159 * accent));
+                        if (!OriGramSheetMotion.drawPredictiveHandle(canvas, dragHandlePaint, containerView,
+                                getWidth() / 2f, backgroundPaddingTop + dp(5), getThemedColor(Theme.key_dialogTextGray2),
+                                getThemedColor(Theme.key_featuredStickers_addButton), 96)) {
+                            OriGramSheetMotion.drawHandle(canvas, dragHandlePaint, getWidth() / 2f,
+                                    backgroundPaddingTop + dp(5), tint, Math.round(96 + 159 * accent));
+                        }
                         if (accent != oriGramHandleAccentTo) postInvalidateOnAnimation();
                     }
                 }
@@ -2259,7 +2263,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (insets != null) imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
         }
         if (!keepsOriGramStateOnActivityPause() || dismissed || currentSheetAnimationType != 0
-                || transitionFromRight || imeVisible
+                || startAnimationRunnable != null || transitionFromRight || imeVisible
                 || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) return null;
         float end = getContainerViewHeight() + dp(10)
                 + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
