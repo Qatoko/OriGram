@@ -740,6 +740,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     private boolean started = false;
                     private boolean invoked = false;
+                    private boolean panelOwnsBack;
+                    private org.telegram.ui.Components.OriGramSheetMotion.BackMotion panelBack;
 
                     @Override
                     public void onBackInvoked() {
@@ -749,6 +751,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             locked = false;
                         }
 
+                        if (panelOwnsBack) {
+                            panelOwnsBack = false;
+                            org.telegram.ui.Components.OriGramSheetMotion.BackMotion motion = panelBack;
+                            panelBack = null;
+                            if (motion != null) motion.invoke();
+                            else org.telegram.ui.Components.OriGramSheetMotion.invokeWindowBack(LaunchActivity.this);
+                            return;
+                        }
+                        if (!predictiveBackStarted && org.telegram.ui.Components.OriGramSheetMotion.invokeWindowBack(LaunchActivity.this)) return;
                         if (AndroidUtilities.isTablet()) {
                             onBackPressed();
                             return;
@@ -767,6 +778,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         started = true;
                         invoked = false;
                         predictiveBackStarted = false;
+                        if (panelBack != null) panelBack.cancel();
+                        panelBack = null;
+                        panelOwnsBack = org.telegram.ui.Components.OriGramSheetMotion.hasWindowBackRoute(LaunchActivity.this);
+                        if (panelOwnsBack) panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
                     }
 
                     private void onBackStartedInternal(BackEvent backEvent) {
@@ -790,6 +805,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         if (started && invoked) return;
 
                         final float progress = backEvent.getProgress();
+                        if (panelOwnsBack || (!predictiveBackStarted
+                                && org.telegram.ui.Components.OriGramSheetMotion.hasWindowBackRoute(LaunchActivity.this))) {
+                            panelOwnsBack = true;
+                            if (panelBack == null) panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
+                            if (panelBack != null) panelBack.progress(progress);
+                            return;
+                        }
                         if (!predictiveBackStarted && progress > LAZY_START) {
                             predictiveBackStarted = true;
                             onBackStartedInternal(backEvent);
@@ -807,6 +829,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     public void onBackCancelled() {
                         started = false;
                         invoked = false;
+                        if (panelOwnsBack) {
+                            panelOwnsBack = false;
+                            if (panelBack != null) panelBack.cancel();
+                            panelBack = null;
+                            return;
+                        }
                         if (locked) {
                             locker.unlock();
                             locked = false;
