@@ -1280,10 +1280,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             } else {
                 backgroundPaint.setColor(0xff000000);
             }
-            if (drawDoubleNavigationBar && !shouldOverlayCameraViewOverNavBar()) {
+            // A navigation surface is a background, not a mask. When a
+            // branded panel travels downward, its controls can pass behind
+            // the system gesture indicator without being painted over.
+            boolean contentOverNavigation = drawsOriGramContentOverNavigation();
+            if (contentOverNavigation && !doNotOverlayNavigationBar
+                    && !shouldOverlayCameraViewOverNavBar()) {
+                drawNavigationBar(canvas, 1f);
+            } else if (drawDoubleNavigationBar && !shouldOverlayCameraViewOverNavBar()) {
                 drawNavigationBar(canvas, 1f);
             }
-            if (backgroundPaint.getAlpha() < 255 && drawNavigationBar) {
+            if (!contentOverNavigation && backgroundPaint.getAlpha() < 255 && drawNavigationBar) {
                 float translation = 0;
                 if (scrollNavBar || Build.VERSION.SDK_INT >= 29 && getAdditionalMandatoryOffsets() > 0) {
                     float dist = containerView.getMeasuredHeight() - containerView.getTranslationY();
@@ -1299,7 +1306,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             }
 
             if (!doNotOverlayNavigationBar) {
-                if (!shouldOverlayCameraViewOverNavBar()) {
+                if (!contentOverNavigation && !shouldOverlayCameraViewOverNavBar()) {
                     drawNavigationBar(canvas, (drawDoubleNavigationBar ? 0.7f * navigationBarAlpha : 1f));
                 }
                 if (drawNavigationBar && rightInset != 0 && rightInset > leftInset && fullWidth && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
@@ -1336,7 +1343,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         @Override
         protected void onDraw(Canvas canvas) {
             boolean restore = false;
-            if (backgroundPaint.getAlpha() < 255 && drawNavigationBar) {
+            if (!drawsOriGramContentOverNavigation() && backgroundPaint.getAlpha() < 255 && drawNavigationBar) {
                 float translation = 0;
                 if (scrollNavBar || Build.VERSION.SDK_INT >= 29 && getAdditionalMandatoryOffsets() > 0) {
                     float dist = containerView.getMeasuredHeight() - containerView.getTranslationY();
@@ -1928,6 +1935,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             inset = lastInsets == null ? 0 : lastInsets.getSystemWindowInsetBottom();
         }
         return Math.max(0, Math.round(inset * (1f - hideSystemVerticalInsetsProgress)));
+    }
+
+    /** The system gesture indicator stays above the app, but the app must
+     * not mask translating panel content with a second navigation surface. */
+    private boolean drawsOriGramContentOverNavigation() {
+        return Build.VERSION.SDK_INT >= 30 && getOriGramPanelSafeBottomInset() > 0;
     }
 
     /** Draw under the system gesture inset using the sheet's actual surface, not the host screen. */
