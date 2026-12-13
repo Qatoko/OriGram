@@ -559,7 +559,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             int target = pendingEffect >= 0 ? pendingEffect : current;
             if (target < 0) return;
             titleMotion.show(headerTitle, resetMode ? text("effects_reset_hint") :
-                    text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]), resetMode ? 15 : 20);
+                    text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]), resetMode ? 15 : 20, target);
             resetButton.invalidate();
         }
 

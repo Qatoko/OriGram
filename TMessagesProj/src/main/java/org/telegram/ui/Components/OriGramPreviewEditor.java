@@ -363,8 +363,9 @@ public final class OriGramPreviewEditor {
     }
 
     private static final float HEADER_SCALE = .95f;
-    private static final long HEADER_DURATION = 210;
-    private static final float HEADER_SWAP = 90f / HEADER_DURATION;
+    private static final long HEADER_DURATION = 240;
+    private static final long HEADER_LEAVE = 105;
+    private static final float HEADER_SWAP = (float) HEADER_LEAVE / HEADER_DURATION;
 
     private static void headerButtonInteraction(View button, boolean show) {
         button.setEnabled(show);
@@ -392,7 +393,7 @@ public final class OriGramPreviewEditor {
         if (button.getVisibility() != View.VISIBLE) return;
         float scale = show ? 1f : HEADER_SCALE;
         button.animate().alpha(show ? 1f : 0f).scaleX(scale).scaleY(scale)
-                .setStartDelay(show ? 90 : 0).setDuration(show ? 120 : 90)
+                .setStartDelay(show ? HEADER_LEAVE : 0).setDuration(show ? HEADER_DURATION - HEADER_LEAVE : HEADER_LEAVE)
                 .setInterpolator(CubicBezierInterpolator.DEFAULT)
                 .withEndAction(() -> finishHeaderButton(button, show)).start();
     }
@@ -400,15 +401,18 @@ public final class OriGramPreviewEditor {
     /** One frame clock for the title and optional changing header actions. */
     public static final class TitleMotion {
         private CharSequence target;
-        private int size;
+        private int size, lastTab = -1;
         private ValueAnimator motion;
 
-        public void show(TextView view, CharSequence next, int nextSize) {
-            show(view, next, nextSize, new View[0], new boolean[0]);
+        public void show(TextView view, CharSequence next, int nextSize, int tab) {
+            show(view, next, nextSize, tab, new View[0], new boolean[0]);
         }
 
-        public void show(TextView view, CharSequence next, int nextSize,
+        public void show(TextView view, CharSequence next, int nextSize, int tab,
                          View[] buttons, boolean[] visible) {
+            // Indices follow the actual left-to-right tab strip, including in RTL.
+            final int direction = lastTab >= 0 && tab < lastTab ? -1 : 1;
+            lastTab = tab;
             boolean same = TextUtils.equals(target, next) && size == nextSize;
             for (int i = 0; i < buttons.length; i++) {
                 if (buttons[i].isEnabled() != visible[i]) same = false;
@@ -437,7 +441,7 @@ public final class OriGramPreviewEditor {
             final boolean changeTitle = !TextUtils.equals(view.getText(), next)
                     || sizeChanged;
             final float titleAlpha = view.getAlpha(), titleOffset = view.getTranslationX();
-            final float titleTravel = dp(8) * (view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1f : 1f);
+            final float titleTravel = dp(8) * direction;
             final float[] buttonAlpha = new float[buttons.length], buttonScale = new float[buttons.length];
             for (int i = 0; i < buttons.length; i++) {
                 View button = buttons[i];
@@ -522,6 +526,7 @@ public final class OriGramPreviewEditor {
         public void cancel(TextView view) {
             stopMotion();
             target = null;
+            lastTab = -1;
             resetPage(view);
         }
     }

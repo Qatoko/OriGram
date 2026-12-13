@@ -1304,7 +1304,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void updatePanelTitle() {
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
-                    : getString(tabTitles[target]), resetMode ? 15 : 20,
+                    : getString(tabTitles[target]), resetMode ? 15 : 20, target,
                     new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0, target == 1});
             resetButton.setColorFilter(Theme.getColor(resetMode ? Theme.key_featuredStickers_addButton
                     : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));

@@ -641,8 +641,9 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     private void updateResetHeader() {
         if (selected < 0) return;
-        titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[pendingTab >= 0 ? pendingTab : selected],
-                resetMode ? 15 : 20);
+        int target = pendingTab >= 0 ? pendingTab : selected;
+        titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[target],
+                resetMode ? 15 : 20, target);
         reset.setActive(resetMode);
     }
 
