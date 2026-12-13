@@ -93,7 +93,8 @@ public final class OriGramControlMorph {
         if (Color.alpha(surface) != 255) surface = fallback;
         tiles.add(new Tile(image, new RectF(x, y, x + w, y + h),
                 kind == CAPSULE, kind == NATIVE_VIEWPORT, surface, view.getAlpha(),
-                view.getTag() instanceof String ? (String) view.getTag() : null));
+                view.getTag() instanceof String && ((String) view.getTag()).startsWith("morph:")
+                        ? (String) view.getTag() : null));
     }
 
     /** Draw a snapshot in stationary viewport coordinates, regardless of scroll position. */
