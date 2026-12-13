@@ -995,7 +995,8 @@ public abstract class BaseFragment {
         if (sheetsStack == null) return;
         // A callback can remove a sheet while closing it; iterate a snapshot.
         for (AttachedSheet attached : new ArrayList<>(sheetsStack)) {
-            if (attached instanceof BottomSheet && ((BottomSheet) attached).isOriGramInteractiveAttached()) {
+            if (attached instanceof BottomSheet && (((BottomSheet) attached).isOriGramInteractiveAttached()
+                    || ((BottomSheet) attached).isOriGramModalAttached())) {
                 attached.dismiss(true);
             }
         }

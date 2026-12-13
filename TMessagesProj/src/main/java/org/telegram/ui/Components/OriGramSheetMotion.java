@@ -34,7 +34,7 @@ public final class OriGramSheetMotion {
         private final Runnable frame;
         private final java.util.function.BooleanSupplier commit;
         private ValueAnimator settle;
-        private float progress;
+        private float progress, maximumProgress;
         private boolean finished, committed;
         private java.util.function.Consumer<Boolean> hint;
 
@@ -78,12 +78,18 @@ public final class OriGramSheetMotion {
             panel.animate().cancel();
             BackMotion motion = new BackMotion(panel, end, dim, frame, commit);
             active.put(panel, new java.lang.ref.WeakReference<>(motion));
+            android.util.Log.d("OriGramBack", "panel motion begin: " + panel.getClass().getName()
+                    + ", root=" + panel.getRootView().getClass().getName() + ", endY=" + motion.end);
             return motion;
         }
 
         public void progress(float value) {
             if (finished) return;
             progress = Math.max(0f, Math.min(1f, value));
+            if (maximumProgress == 0f && progress > 0f) {
+                android.util.Log.d("OriGramBack", "panel motion first nonzero progress=" + progress);
+            }
+            maximumProgress = Math.max(maximumProgress, progress);
             // Keep the handle visible until Android confirms the dismissal.
             float travel = progress * .65f;
             panel.setTranslationY(start + (end - start) * travel);
@@ -110,6 +116,7 @@ public final class OriGramSheetMotion {
 
         public void cancel() {
             if (finished || settle != null) return;
+            android.util.Log.d("OriGramBack", "panel motion cancelled, maxProgress=" + maximumProgress);
             if (!panel.isAttachedToWindow() || progress <= .001f) {
                 restoreNow();
                 return;
@@ -132,6 +139,8 @@ public final class OriGramSheetMotion {
 
         public void invoke() {
             if (finished) return;
+            android.util.Log.d("OriGramBack", "panel motion invoked, maxProgress=" + maximumProgress
+                    + ", translationY=" + panel.getTranslationY());
             // Keep the actual release offset. The normal dismissal continues
             // from it, including its listeners and confirmation rules.
             committed = true;

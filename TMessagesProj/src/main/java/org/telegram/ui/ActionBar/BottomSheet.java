@@ -269,6 +269,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramContentUnderNavigation;
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
+    private boolean oriGramModalAttached;
     private BaseFragment oriGramWindowHost;
     private BottomSheet oriGramWindowParent;
     private android.app.Activity oriGramWindowGestureActivity;
@@ -2029,7 +2030,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (attachedFragment.getLayoutContainer() == null) return;
 
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (oriGramInteractiveAttached) {
+            if (oriGramInteractiveAttached || oriGramModalAttached) {
                 AndroidUtilities.removeFromParent(container);
                 attachedFragment.getLayoutContainer().addView(container, new FrameLayout.LayoutParams(-1, -1));
                 container.requestApplyInsets();
@@ -2546,9 +2547,25 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         return true;
     }
 
+    /** Opt-in modal host for a simple non-input OriGram panel. Unlike the
+     * interactive host, this retains dimming and consumes outside touches. */
+    public boolean attachOriGramModal(BaseFragment host) {
+        if (Build.VERSION.SDK_INT < 34 || AndroidUtilities.isTablet() || focusable
+                || !oriGramDragHandle || oriGramInteractiveBackground || attachedFragment != null
+                || host == null || host.getLayoutContainer() == null || host.hasShownSheet()) return false;
+        attachedFragment = host;
+        oriGramModalAttached = true;
+        backDrawable.bgPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_OVER));
+        return true;
+    }
+
+    public boolean isOriGramModalAttached() {
+        return oriGramModalAttached;
+    }
+
     @Override
     public boolean isShowing() {
-        return oriGramInteractiveAttached ? showing && !dismissed : super.isShowing();
+        return oriGramInteractiveAttached || oriGramModalAttached ? showing && !dismissed : super.isShowing();
     }
 
     public void setApplyTopPadding(boolean value) {
@@ -3125,7 +3142,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (attachedFragment != null) {
             attachedFragment.removeSheet(this);
             AndroidUtilities.removeFromParent(container);
-            if (oriGramInteractiveAttached) {
+            if (oriGramInteractiveAttached || oriGramModalAttached) {
                 setShowing(false);
                 OnDismissListener listener = oriGramAttachedDismissListener != null
                         ? oriGramAttachedDismissListener : oriGramDirectDismissListener;
