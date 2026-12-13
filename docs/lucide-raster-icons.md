@@ -51,6 +51,10 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_folders_groups` | `users` (same bitmap as `msg_groups`) |
 | `msg_folders_muted` | `bell-off` (same bitmap as `msg_mute`) |
 | `msg_folders_read` | `check` (same bitmap as `ic_ab_done`) |
+| `msg_folders_private` | `user-round` |
+| `msg_folders_requests` | `user-round-check` |
+| `msg_admins` | `shield-check` |
+| `msg_user_remove` | `user-round-minus` |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
