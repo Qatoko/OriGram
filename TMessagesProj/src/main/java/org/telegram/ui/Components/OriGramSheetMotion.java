@@ -163,8 +163,28 @@ public final class OriGramSheetMotion {
             WindowBackRoute route = windowBackRoutes.get(i);
             View decor = route.window.peekDecorView();
             if (decor != null && decor.isAttachedToWindow() && decor.isShown()
-                    && AndroidUtilities.findActivity(decor.getContext()) == activity) {
+                    && (AndroidUtilities.findActivity(decor.getContext()) == activity
+                    || AndroidUtilities.findActivity(route.window.getContext()) == activity)) {
                 return route;
+            }
+        }
+        // Some dialogs are constructed with a themed context that cannot be
+        // unwrapped to the Activity. LaunchActivity also tracks shown dialogs.
+        if (activity instanceof org.telegram.ui.LaunchActivity) {
+            org.telegram.ui.LaunchActivity launch = (org.telegram.ui.LaunchActivity) activity;
+            for (int i = launch.visibleDialogs.size() - 1; i >= 0; i--) {
+                android.app.Dialog dialog = launch.visibleDialogs.get(i);
+                if (!dialog.isShowing()) continue;
+                if (dialog instanceof org.telegram.ui.ActionBar.BottomSheet) {
+                    org.telegram.ui.ActionBar.BottomSheet sheet = (org.telegram.ui.ActionBar.BottomSheet) dialog;
+                    if (sheet.keepsOriGramStateOnActivityPause())
+                        return new WindowBackRoute(sheet.getWindow(), sheet::createOriGramBackMotion, sheet::onBackPressed);
+                } else if (dialog instanceof ChatAttachAlert) {
+                    ChatAttachAlert sheet = (ChatAttachAlert) dialog;
+                    return new WindowBackRoute(sheet.getWindow(), sheet::createOriGramBackMotion, sheet::onBackPressed);
+                }
+                // Do not navigate an underlying branded sheet through a native dialog.
+                break;
             }
         }
         return null;
