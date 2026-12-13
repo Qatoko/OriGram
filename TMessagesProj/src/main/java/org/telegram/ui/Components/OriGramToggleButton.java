@@ -62,10 +62,13 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         int inset = AndroidUtilities.dp(16);
         int color = getCurrentTextColor();
         drawWeatherIcon(canvas, leadingIcon, inset, AndroidUtilities.dp(18), color, 255);
+        int iconSize = AndroidUtilities.dp(16);
         drawWeatherIcon(canvas, uncheckedIcon, getWidth() - inset,
-                AndroidUtilities.dp(16), color, Math.round(135f * (1f - indicatorProgress)));
+                Math.round(iconSize * (1f - .28f * indicatorProgress)),
+                color, Math.round(135f * (1f - indicatorProgress)));
         drawWeatherIcon(canvas, checkedIcon, getWidth() - inset,
-                AndroidUtilities.dp(16), color, Math.round(255f * indicatorProgress));
+                Math.round(iconSize * (.72f + .28f * indicatorProgress)),
+                color, Math.round(255f * indicatorProgress));
     }
 
     public void setChecked(boolean value) {
