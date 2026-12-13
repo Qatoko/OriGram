@@ -53,6 +53,12 @@ public final class OriGramChatListEditor extends LinearLayout {
     private final OriGramPreviewEditor.ResetButton reset;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;
+    private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay gestureOverlay;
+    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown;
+    private DialogCell swipeRow;
+    private float swipeDownX, swipeDownY, folderOffset;
+    private boolean previewSwiping, previewVertical, folderSwipe;
+    private ValueAnimator previewSwipeAnimator;
     private float resetDownX, resetDownY;
     private boolean resetTap;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
@@ -91,6 +97,20 @@ public final class OriGramChatListEditor extends LinearLayout {
         addView(previewArea, new LayoutParams(-1, 0, 1f));
 
         preview = new RecyclerView(context) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                if (folderOffset == 0f) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+                int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                canvas.translate(folderOffset, 0);
+                super.dispatchDraw(canvas);
+                canvas.translate(folderOffset < 0 ? getWidth() : -getWidth(), 0);
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
+            }
+
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
                 if (getParent() != null) {
                     int action = event.getActionMasked();
@@ -98,6 +118,7 @@ public final class OriGramChatListEditor extends LinearLayout {
                     else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
                         getParent().requestDisallowInterceptTouchEvent(false);
                 }
+                if (handlePreviewSwipe(this, event)) return true;
                 return super.dispatchTouchEvent(event);
             }
         };
@@ -120,6 +141,7 @@ public final class OriGramChatListEditor extends LinearLayout {
             @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
                 DialogCell cell = (DialogCell) holder.itemView;
                 DialogCell.CustomDialog dialog = sample(position % CYCLE_COUNT, russian);
+                cell.setTranslationX(0f);
                 cell.setDialog(dialog);
                 cell.setContentDescription(dialog.name + ", " + dialog.message);
                 cell.requestLayout();
@@ -237,6 +259,91 @@ public final class OriGramChatListEditor extends LinearLayout {
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
         panel.addView(controlsScroll, new LayoutParams(-1, -2));
         select(0);
+    }
+
+    private boolean handlePreviewSwipe(RecyclerView list, MotionEvent event) {
+        int type = event.getActionMasked();
+        if (type == MotionEvent.ACTION_DOWN) {
+            clearPreviewSwipe();
+            swipeDownX = event.getX();
+            swipeDownY = event.getY();
+            View child = list.findChildViewUnder(swipeDownX, swipeDownY);
+            swipeRow = child instanceof DialogCell ? (DialogCell) child : null;
+            previewSwiping = previewVertical = false;
+            return false;
+        }
+        if (type == MotionEvent.ACTION_MOVE && !previewVertical) {
+            float dx = event.getX() - swipeDownX, dy = event.getY() - swipeDownY;
+            if (!previewSwiping) {
+                int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (Math.max(Math.abs(dx), Math.abs(dy)) <= slop) return false;
+                if (Math.abs(dx) <= Math.abs(dy)) { previewVertical = true; return false; }
+                int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
+                if (action == SharedConfig.CHAT_SWIPE_NONE || swipeRow == null) {
+                    previewVertical = true;
+                    return false;
+                }
+                previewSwiping = true;
+                folderSwipe = action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                // Cancel native vertical scrolling without dispatching through this override.
+                list.onTouchEvent(cancel);
+                cancel.recycle();
+                list.stopScroll();
+            }
+            if (folderSwipe) {
+                folderOffset = Math.max(-list.getWidth(), Math.min(list.getWidth(), dx));
+                list.invalidate();
+            } else if (swipeRow != null) {
+                int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
+                swipeRow.setTranslationX(action == SharedConfig.CHAT_SWIPE_NONE ? 0f
+                        : Math.max(-list.getWidth(), Math.min(list.getWidth(), dx)));
+            }
+            return true;
+        }
+        if (type == MotionEvent.ACTION_UP || type == MotionEvent.ACTION_CANCEL
+                || type == MotionEvent.ACTION_POINTER_DOWN) {
+            if (!previewSwiping) { swipeRow = null; return false; }
+            previewSwiping = false;
+            final boolean folder = folderSwipe;
+            final DialogCell row = swipeRow;
+            final float from = folder ? folderOffset : row == null ? 0f : row.getTranslationX();
+            final float to = folder && type == MotionEvent.ACTION_UP && Math.abs(from) > list.getWidth() * .28f
+                    ? Math.copySign((float) list.getWidth(), from) : 0f;
+            previewSwipeAnimator = ValueAnimator.ofFloat(from, to);
+            previewSwipeAnimator.setDuration(240);
+            previewSwipeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            previewSwipeAnimator.addUpdateListener(a -> {
+                float value = (Float) a.getAnimatedValue();
+                if (folder) { folderOffset = value; list.invalidate(); }
+                else if (row != null) row.setTranslationX(value);
+            });
+            previewSwipeAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (previewSwipeAnimator != animation) return;
+                    previewSwipeAnimator = null;
+                    folderOffset = 0f;
+                    if (row != null) row.setTranslationX(0f);
+                    swipeRow = null;
+                    list.invalidate();
+                }
+            });
+            previewSwipeAnimator.start();
+            return true;
+        }
+        return previewSwiping;
+    }
+
+    private void clearPreviewSwipe() {
+        ValueAnimator old = previewSwipeAnimator;
+        previewSwipeAnimator = null;
+        if (old != null) old.cancel();
+        if (swipeRow != null) swipeRow.setTranslationX(0f);
+        swipeRow = null;
+        folderOffset = 0f;
+        previewSwiping = false;
+        preview.invalidate();
     }
 
     private static GradientDrawable rounded(int color, int radius) {
@@ -531,6 +638,7 @@ public final class OriGramChatListEditor extends LinearLayout {
     }
 
     private void buildControls() {
+        leftSwipeDropdown = rightSwipeDropdown = null;
         controls.removeAllViews();
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
@@ -563,10 +671,40 @@ public final class OriGramChatListEditor extends LinearLayout {
             });
             addControl(seconds);
         } else {
-            addControl(new SwipeGestureSettingsView(getContext(), account));
+            String[] actions = {
+                    LocaleController.getString(R.string.SwipeSettingsPin),
+                    LocaleController.getString(R.string.SwipeSettingsRead),
+                    LocaleController.getString(R.string.SwipeSettingsArchive),
+                    LocaleController.getString(R.string.SwipeSettingsMute),
+                    LocaleController.getString(R.string.SwipeSettingsDelete),
+                    LocaleController.getString(R.string.SwipeSettingsFolders),
+                    tr("Нет действия", "No action")
+            };
+            leftSwipeDropdown = gestureDropdown(false, actions);
+            rightSwipeDropdown = gestureDropdown(true, actions);
+            addControl(leftSwipeDropdown);
+            addControl(rightSwipeDropdown);
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
+    }
+
+    private OriGramDropdown gestureDropdown(boolean right, String[] actions) {
+        if (gestureOverlay == null && getParent() instanceof FrameLayout) {
+            gestureOverlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(getContext());
+            ((FrameLayout) getParent()).addView(gestureOverlay, new FrameLayout.LayoutParams(-1, -1));
+        }
+        OriGramDropdown dropdown = new OriGramDropdown(getContext(), provider,
+                right ? tr("Свайп вправо", "Swipe right") : tr("Свайп влево", "Swipe left"), actions,
+                i -> SharedConfig.getConfiguredChatSwipeAction(account, right) == i, i -> {
+                    clearPreviewSwipe();
+                    SharedConfig.updateChatListSwipeSetting(right, i);
+                    if (leftSwipeDropdown != null) leftSwipeDropdown.refresh();
+                    if (rightSwipeDropdown != null) rightSwipeDropdown.refresh();
+                    queueRefreshReal();
+                }, false, null);
+        dropdown.setStandaloneOverlay(gestureOverlay);
+        return dropdown;
     }
 
     private void updateResetHeader() {
@@ -618,6 +756,13 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         resetMenuOverlay.dispose();
+        clearPreviewSwipe();
+        if (gestureOverlay != null) {
+            gestureOverlay.close(false);
+            if (gestureOverlay.getParent() instanceof ViewGroup)
+                ((ViewGroup) gestureOverlay.getParent()).removeView(gestureOverlay);
+            gestureOverlay = null;
+        }
         pendingTab = -1;
         cancelBodyMorph();
         OriGramPreviewEditor.resetPage(controlsScroll);
