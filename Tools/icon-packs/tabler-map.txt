@@ -102,3 +102,173 @@ refresh|msg_retry msg_reset
 home|msg_home
 briefcase|msg_work
 at|msg_mention
+
+# Second batch: navigation, chat actions, filters, media, storage and profile.
+dots|arrow_more msg_report_other
+video|calls_camera_mini input_video input_video_pressed
+microphone|calls_unmute input_mic_pressed msg_filled_data_voice
+camera-rotate|camera_revert1 camera_revert2 msg_photo_switch2
+phone|chat_calls_voice msg_calls_regular msg_voice_phone
+message-reply|chats_replies
+file|files_internal msg_round_file_s msg_sendfile msg_filled_data_files
+device-sd-card|files_storage msg_filled_sdcard
+filled:flame|filled_fire
+filled:heart|media_like_active
+filled:link|filled_link
+filled:phone|filled_profile_call_24 tabs_calls_active_24
+filled:pencil|filled_profile_edit_24
+filled:user|filled_profile_member_24 msg_filled_menu_users tabs_contact_active_24
+filled:message-circle|filled_profile_message_24 msg_filled_data_messages tabs_chats_active_24
+filled:bell|filled_profile_unmute_24
+filled:photo|filled_profile_photo msg_filled_data_photos
+filled:video|filled_profile_video_24 msg_filled_data_videos
+filled:trash|msg_delete_filled
+filled:copy|msg_copy_filled
+plane|filter_airplane filter_travel
+messages|filter_all msg_viewchats tabs_chats_24 msg_msgbubble2 msg_msgbubble3
+book|filter_book
+robot|filter_bots input_bot1 input_bot2 msg_addbot
+cat|filter_cat msg_emoji_cat
+speakerphone|filter_channels msg_psa
+crown|filter_crown
+star|filter_favorite photo_star
+flower|filter_flower
+device-gamepad-2|filter_game
+users|filter_group msg_folders_groups msg_contacts
+home|filter_home
+bulb|filter_light
+thumb-up|filter_like msg_rate_up
+thumb-down|msg_rate_down
+heart|filter_love msg_reactions msg_reactions2
+mask|filter_mask msg_mask ic_masks_msk1
+coin|filter_money menu_feature_paid
+note|filter_note msg_addbio
+palette|filter_palette menu_profile_colors theme_picker
+confetti|filter_party msg_emoji_activities
+user|filter_private msg_folders_private msg_openprofile tabs_contacts_24
+settings|filter_setup media_settings msg_photo_settings msg_mini_customize smiles_tab_settings
+ball-football|filter_sport
+school|filter_study
+chart-line|filter_trade msg2_trending
+bell|filter_unmuted
+message-circle|filter_unread msg_msgbubble input_message
+briefcase|filter_work msg_jobtitle
+bolt|flash_on media_photo_flash_on2 qr_flashlight
+bolt-off|flash_off media_photo_flash_off2
+edit|group_edit group_edit_profile msg_header_draw
+chevron-down|ic_arrow_drop_down
+message-plus|ic_chatlist_add_2 msg_topic_create msg_viewintopic
+arrow-up|ic_upward
+arrow-forward-up|input_forward msg_forward_noquote
+calendar-time|input_schedule
+currency-dollar|input_suggest_paid_24
+grip-horizontal|list_reorder tabs_reorder
+broadcast|live_stream msg_voicechat msg_voicechat2
+share|media_share msg_header_share share_arrow msg_shareout
+square-plus|menu_add_tab_24
+cake|menu_birthday
+bookmarks|menu_browser_bookmarks
+trash|menu_clear_cache menu_clear_recent msg_clearcache msg_clear_recent
+cookie-off|menu_clear_cookies
+circle-arrow-down|menu_download_round
+palette|menu_edit_appearance
+rosette-discount|menu_edit_price
+wallpaper|menu_feature_wallpaper msg_background
+eye-off|menu_hide_gift msg_archive_hide
+bolt|menu_instant_view msg_instant
+brand-telegram|menu_invit_telegram
+clock|menu_premium_clock menu_recent menu_views_recent msg_contacts_time
+clock-plus|menu_premium_clock_add
+shield-lock|menu_privacy_policy msg2_policy msg_policy
+quote-off|menu_quote_delete
+quote|menu_quote_specific menu_select_quote mini_quote filled_reply_quote outline_caption_24
+bookmark|menu_saved
+shopping-cart|menu_shop
+sticker|menu_sticker_add msg_photo_sticker smiles_tab_stickers
+folder|menu_storage_path
+tag-off|menu_tag_delete
+tag|menu_tag_edit menu_tag_rename navbar_search_tag
+tag-plus|menu_tag_plus
+filter|menu_tag_filter
+at|menu_username_change menu_username_set
+picture-in-picture|menu_video_pip msg_voice_pip
+question-mark|msg2_ask_question msg_emoji_question
+clock-off|msg2_autodelete msg_autodelete msg_mini_autodelete msg_mini_autodelete_empty
+device-mobile|msg2_call_earpiece msg_newphone
+chart-pie|msg2_data msg_filled_datausage
+mood-smile|msg2_smile_status msg_smile_status smiles_tab_smiles
+user-plus|msg_admin_add msg_invited outline_add_account
+user-star|msg_admins
+microphone|msg_allowspeak
+archive|msg_archive_stories msg_stories_archive
+phone-calling|msg_callback
+message-off|msg_chats_remove
+eraser|msg_clear msg_clear_input smiles_tab_clear
+id|msg_contacts_name
+photo|msg_copy_photo msg_media msg_photos
+adjustments|msg_customize
+trash-x|msg_delete_auto
+flag|msg_emoji_flags
+apple|msg_emoji_food
+bulb|msg_emoji_objects
+world|msg_emoji_travel
+sticker|msg_emoji_stickers
+file-certificate|msg_filehq
+ban|msg_filled_blocked
+phone|msg_filled_data_calls
+arrow-down|msg_filled_data_received
+arrow-up|msg_filled_data_sent
+speakerphone|msg_filled_menu_channels
+share-3|msg_filled_shareout
+database|msg_filled_storageusage
+bell-off|msg_folders_muted msg_silent msg_tone_off
+check|msg_folders_read
+user-question|msg_folders_requests msg_requests
+arrows-exchange|msg_forward_replace msg_replace
+file-plus|msg_gif_add
+gift|msg_gift_premium input_gift_s
+external-link|msg_instant_link msg_openin filled_open_message
+link|msg_link_1 msg_link_2 msg_link_folder
+list|msg_list msg_topics
+map-pin-exclamation|msg_location_alert msg_location_alert2
+file-text|msg_log
+map|msg_map_type
+checks|msg_markread
+mail-opened|msg_markunread
+clock|msg_mute_1h msg_mute_period notifications_mute1h notifications_mute2d
+wave-sine|msg_noise_on
+shield-check|msg_notspam
+circle-check|msg_online
+map-pin|msg_payment_address
+wallet|msg_payment_provider
+shield|msg_permissions
+blur|msg_photo_blur
+chart-line|msg_photo_curve
+text-size|msg_photo_text2
+photo-edit|msg_photoeditor
+password|msg_pin_code
+list-details|msg_pinnedlist
+player-play|msg_played
+plug|msg_plugins
+hand-stop|msg_pollstop
+circle-x|msg_remove msg_unvote
+arrow-back-up|msg_reply_small photo_undo filled_button_reply
+satellite|msg_satellite
+bookmark|msg_save_story msg_stories_save msg_stories_saved
+cast|msg_screencast screencast_big
+cast-off|msg_screencast_off
+gauge|msg_speed
+circle-plus|msg_stories_add
+users|msg_stories_closefriends
+ghost|msg_stories_stealth2 ghost ayu_ghost
+bell-plus|msg_tone_add
+bell-ringing|msg_tone_on
+lock|msg_topic_close
+layout-distribute-horizontal|msg_ungroup
+messages|msg_viewreplies
+eye|msg_views
+color-picker|picker
+pin|pin
+file-search|search_files_filled
+filled:share-3|filled_button_share msg_share_filled
+gif|msg2_gif msg_gif smiles_tab_gif stickers_gifs_trending
