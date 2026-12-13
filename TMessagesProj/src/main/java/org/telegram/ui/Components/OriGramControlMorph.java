@@ -124,25 +124,33 @@ public final class OriGramControlMorph {
                 ? ((OriGramCapsuleSlider) view).morphLabels()
                 : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
                 : menuAction || kind == CAPSULE && shape == null ? findLabels(view) : null;
-        Label[] labels = textViews == null ? null : new Label[textViews.length];
+        // Keep the main action icon as an independent layer. Its horizontal
+        // position changes with the centered title's width, not its identity.
+        View menuIcon = menuAction ? view.findViewWithTag("morph:menu-icon") : null;
+        Label iconLabel = menuIcon == null ? null : captureMenuIcon(view, menuIcon);
+        Label[] labels = textViews == null && !menuAction ? null
+                : new Label[(textViews == null ? 0 : textViews.length) + (menuAction ? 1 : 0)];
+        if (menuAction) labels[labels.length - 1] = iconLabel;
         if (textViews != null) {
             for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i], menuAction);
         }
         if (shape != null) shape.setMorphArtworkOnly(true);
         if (solid != null) solid.setAlpha(0);
         try {
-            if (labels != null) {
-                for (int i = 0; i < labels.length; i++)
+            if (textViews != null) {
+                for (int i = 0; i < textViews.length; i++)
                     if (labels[i] != null) textViews[i].setVisibility(View.INVISIBLE);
             }
+            if (iconLabel != null) menuIcon.setVisibility(View.INVISIBLE);
             view.draw(new Canvas(image));
         } finally {
             // Restore only views that were visible when captured. No live label
             // is allowed to be substituted for an animated snapshot.
-            if (labels != null) {
-                for (int i = 0; i < labels.length; i++)
+            if (textViews != null) {
+                for (int i = 0; i < textViews.length; i++)
                     if (labels[i] != null) textViews[i].setVisibility(View.VISIBLE);
             }
+            if (iconLabel != null) menuIcon.setVisibility(View.VISIBLE);
             if (solid != null) solid.setAlpha(solidAlpha);
             if (shape != null) shape.setMorphArtworkOnly(false);
         }
@@ -185,6 +193,25 @@ public final class OriGramControlMorph {
                 collectLabels(child, result);
             }
         }
+    }
+
+    private static Label captureMenuIcon(View root, View icon) {
+        if (icon.getVisibility() != View.VISIBLE || icon.getWidth() <= 0 || icon.getHeight() <= 0) return null;
+        float x = 0, y = 0, alpha = 1f;
+        View child = icon;
+        while (child != root) {
+            if (!(child.getParent() instanceof View)) return null;
+            View parent = (View) child.getParent();
+            if (parent.getVisibility() != View.VISIBLE) return null;
+            x += child.getX() - parent.getScrollX();
+            y += child.getY() - parent.getScrollY();
+            alpha *= child.getAlpha();
+            child = parent;
+        }
+        Bitmap bitmap = Bitmap.createBitmap(icon.getWidth(), icon.getHeight(), Bitmap.Config.ARGB_8888);
+        icon.draw(new Canvas(bitmap));
+        return new Label(bitmap, x + icon.getWidth() / 2f - root.getWidth() / 2f,
+                y + icon.getHeight() / 2f - root.getHeight() / 2f, alpha, null);
     }
 
     private static Label captureLabel(View root, android.widget.TextView text, boolean menuAction) {
