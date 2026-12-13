@@ -642,8 +642,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (transferMorph != null) return;
                 if (previewMorph == null) {
                     super.dispatchDraw(canvas);
-                    if (groupCandidate != null) {
-                        String hint = groupReady ? tr("Объединить", "Merge") : tr("Удерживайте для объединения", "Hold to merge");
+                    if (groupCandidate != null && groupReady) {
+                        String hint = tr("Объединить", "Merge");
                         groupHintPaint.setTextSize(dp(13));
                         groupHintPaint.setTextAlign(Paint.Align.CENTER);
                         float hw = groupHintPaint.measureText(hint) / 2f + dp(12);
