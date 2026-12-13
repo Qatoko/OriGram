@@ -31,4 +31,13 @@
     <item type="drawable" name="menu_topic_add_30">@drawable/origram_pack_lucide_message_square_plus_30</item>
     <item type="drawable" name="menu_welcome_messages">@drawable/origram_pack_lucide_message_circle_heart</item>
     <item type="drawable" name="msg_origram_rename">@drawable/origram_pack_lucide_pencil</item>
+    <item type="drawable" name="menu_2sv">@drawable/origram_pack_lucide_shield</item>
+    <item type="drawable" name="menu_2sv_on">@drawable/origram_pack_lucide_shield_check</item>
+    <item type="drawable" name="menu_call_create_2_24">@drawable/origram_pack_lucide_phone</item>
+    <item type="drawable" name="menu_feature_transfer">@drawable/origram_pack_lucide_repeat_2</item>
+    <item type="drawable" name="menu_stream_comments_24">@drawable/origram_pack_lucide_messages_square</item>
+    <item type="drawable" name="menu_proofread">@drawable/origram_pack_lucide_spell_check</item>
+    <item type="drawable" name="menu_rewrite">@drawable/origram_pack_lucide_wand_sparkles</item>
+    <item type="drawable" name="menu_link_above">@drawable/origram_pack_lucide_list_start</item>
+    <item type="drawable" name="menu_link_below">@drawable/origram_pack_lucide_list_end</item>
 </resources>
