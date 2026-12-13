@@ -23,13 +23,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
-import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
 import android.view.VelocityTracker;
@@ -118,6 +113,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
+import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
@@ -1027,7 +1023,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         int selectedTab;
         int pendingTab = -1;
         int previewTab = -1;
-        ControlMorph bodyMorph;
+        OriGramControlMorph.Motion bodyMorph;
         ValueAnimator bodyAnimator;
         int bodyGeneration;
         final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
@@ -1421,91 +1417,47 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             startBodyMorph(index);
         }
 
-        private ArrayList<ControlTile> captureTiles() {
-            if (editorContent.getWidth() <= 0 || editorContent.getHeight() <= 0) return null;
-            ArrayList<ControlTile> tiles = new ArrayList<>();
-            try {
+        private ArrayList<OriGramControlMorph.Tile> captureTiles() {
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+            if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider()))
+                surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            if (selectedTab == 1 || selectedTab == 2) {
                 View host = tabHost(selectedTab);
-                if (selectedTab == 1 || selectedTab == 2) {
-                    // A native wallpaper/color grid is one viewport, not a resizable capsule.
-                    captureTile(host, host.getLeft(), host.getTop(), false, true, tiles);
-                } else {
-                    View root = settingsScroll.getChildAt(0);
-                    collectTiles(root, settingsScroll.getLeft() + root.getLeft() - settingsScroll.getScrollX(),
-                            settingsScroll.getTop() + root.getTop() - settingsScroll.getScrollY(), tiles);
-                }
-            } catch (OutOfMemoryError | RuntimeException ignored) {
-                return null;
+                return OriGramControlMorph.capture(host, editorContent, host.getLeft(), host.getTop(),
+                        surface, view -> OriGramControlMorph.NATIVE_VIEWPORT);
             }
-            tiles.sort((x, y) -> {
-                int row = Float.compare(x.bounds.top, y.bounds.top);
-                return row != 0 ? row : Float.compare(x.bounds.left, y.bounds.left);
+            return OriGramControlMorph.captureScroll(settingsScroll, editorContent, surface, view -> {
+                if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
+                        || view == quickReactionCell
+                        || (view instanceof LinearLayout && view.getBackground() != null && view.getParent() == seconds))
+                    return OriGramControlMorph.CAPSULE;
+                return view instanceof ViewGroup && !(view instanceof TextCheckCell)
+                        ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
             });
-            return tiles;
-        }
-
-        private void collectTiles(View view, int x, int y, ArrayList<ControlTile> tiles) {
-            int w = view.getWidth(), h = view.getHeight();
-            if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
-                    || x >= editorContent.getWidth() || x + w <= 0
-                    || y >= editorContent.getHeight() || y + h <= 0) return;
-            boolean capsule = view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
-                    || view == quickReactionCell
-                    || (view instanceof LinearLayout && view.getBackground() != null
-                            && view.getParent() == seconds);
-            if (!capsule && view instanceof ViewGroup && !(view instanceof TextCheckCell)) {
-                ViewGroup group = (ViewGroup) view;
-                for (int i = 0; i < group.getChildCount(); i++) {
-                    View child = group.getChildAt(i);
-                    collectTiles(child, x + child.getLeft() - group.getScrollX(),
-                            y + child.getTop() - group.getScrollY(), tiles);
-                }
-                return;
-            }
-            captureTile(view, x, y, capsule, false, tiles);
-        }
-
-        private void captureTile(View view, int x, int y, boolean capsule, boolean nativeViewport,
-                                 ArrayList<ControlTile> tiles) {
-            int w = view.getWidth(), h = view.getHeight();
-            if (w <= 0 || h <= 0) return;
-            if ((long) w * h > 4_000_000L) throw new IllegalStateException("Editor viewport too large");
-            Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            view.draw(new Canvas(image));
-            int surface = image.getPixel(w / 2, Math.min(dp(2), h - 1));
-            if (Color.alpha(surface) != 255) {
-                surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-                if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider()))
-                    surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-            }
-            tiles.add(new ControlTile(image, new RectF(x, y, x + w, y + h),
-                    capsule, nativeViewport, surface, view.getAlpha()));
         }
 
         private void startBodyMorph(int index) {
-            ArrayList<ControlTile> from = captureTiles();
+            ArrayList<OriGramControlMorph.Tile> from = captureTiles();
             int generation = ++bodyGeneration;
             pendingTab = -1;
-            if (from != null && !from.isEmpty()) bodyMorph = new ControlMorph(from);
+            if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
             replaceEditorTab(index, true);
             if (bodyMorph == null) return;
-            ControlMorph morph = bodyMorph;
+            OriGramControlMorph.Motion morph = bodyMorph;
             editorContent.invalidate();
             androidx.core.view.OneShotPreDrawListener.add(editorContent, () -> {
                 if (closing || generation != bodyGeneration || bodyMorph != morph || !isAttachedToWindow()) return;
                 if (selectedTab == 0 || selectedTab == 3) settingsScroll.scrollTo(0, savedScrollY[selectedTab]);
-                ArrayList<ControlTile> to = captureTiles();
+                ArrayList<OriGramControlMorph.Tile> to = captureTiles();
                 if (to == null) {
                     finishBodyMorph(morph);
                     return;
                 }
                 morph.setTarget(to);
-                ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+                ValueAnimator animator = OriGramControlMorph.animator();
                 bodyAnimator = animator;
-                animator.setDuration(300L);
-                animator.setInterpolator(new android.view.animation.LinearInterpolator());
                 animator.addUpdateListener(animation -> {
-                    morph.progress = (Float) animation.getAnimatedValue();
+                    morph.setProgress((Float) animation.getAnimatedValue());
                     editorContent.invalidate();
                 });
                 animator.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -1519,7 +1471,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
         }
 
-        private void finishBodyMorph(ControlMorph morph) {
+        private void finishBodyMorph(OriGramControlMorph.Motion morph) {
             if (bodyMorph != morph) return;
             bodyMorph = null;
             editorContent.invalidate();
@@ -1539,128 +1491,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bodyMorph = null;
             if (old != null) old.cancel();
             editorContent.invalidate();
-        }
-
-        private final class ControlTile {
-            final Bitmap image;
-            final RectF bounds;
-            final boolean capsule, nativeViewport;
-            final int surface;
-            final float alpha;
-
-            ControlTile(Bitmap image, RectF bounds, boolean capsule, boolean nativeViewport, int surface, float alpha) {
-                this.image = image;
-                this.bounds = bounds;
-                this.capsule = capsule;
-                this.nativeViewport = nativeViewport;
-                this.surface = surface;
-                this.alpha = alpha;
-            }
-        }
-
-        private final class ControlMorph {
-            final ArrayList<ControlTile> from;
-            ArrayList<ControlTile> to;
-            final ArrayList<ControlTile[]> pairs = new ArrayList<>();
-            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
-            final RectF rect = new RectF();
-            final Path clip = new Path();
-            float progress;
-
-            ControlMorph(ArrayList<ControlTile> from) { this.from = from; }
-
-            void setTarget(ArrayList<ControlTile> target) {
-                to = target;
-                boolean[] used = new boolean[to.size()];
-                // Match nearby visual positions. Section labels never morph into buttons.
-                for (ControlTile old : from) {
-                    int best = -1;
-                    float score = Float.MAX_VALUE;
-                    for (int i = 0; i < to.size(); i++) {
-                        ControlTile next = to.get(i);
-                        if (used[i] || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport) continue;
-                        float dy = Math.abs(old.bounds.centerY() - next.bounds.centerY());
-                        float dx = Math.abs(old.bounds.centerX() - next.bounds.centerX());
-                        float cost = dy + dx * .55f + Math.abs(old.bounds.width() - next.bounds.width()) * .10f;
-                        if (dy <= dp(100) && cost < score) { best = i; score = cost; }
-                    }
-                    ControlTile next = best < 0 ? null : to.get(best);
-                    if (best >= 0) used[best] = true;
-                    pairs.add(new ControlTile[]{old, next});
-                }
-                for (int i = 0; i < to.size(); i++) {
-                    if (!used[i]) pairs.add(new ControlTile[]{null, to.get(i)});
-                }
-            }
-
-            private float ease(float t) {
-                t = Math.max(0f, Math.min(1f, t));
-                return t * t * (3f - 2f * t);
-            }
-
-            private float mix(float a, float b, float t) { return a + (b - a) * t; }
-
-            private void image(Canvas canvas, ControlTile tile, RectF bounds, float opacity) {
-                paint.setAlpha(Math.round(255f * tile.alpha * opacity));
-                // Keep text/icons at natural size while the capsule changes shape.
-                canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
-                        bounds.centerY() - tile.image.getHeight() / 2f, paint);
-            }
-
-            void draw(Canvas canvas) {
-                if (to == null || progress <= 0f || progress >= 1f) {
-                    for (ControlTile tile : progress >= 1f && to != null ? to : from) {
-                        image(canvas, tile, tile.bounds, 1f);
-                    }
-                    return;
-                }
-                float t = ease(progress);
-                for (ControlTile[] pair : pairs) if (pair[1] == null) drawPair(canvas, pair[0], null, t);
-                for (ControlTile[] pair : pairs) if (pair[0] != null && pair[1] != null) drawPair(canvas, pair[0], pair[1], t);
-                for (ControlTile[] pair : pairs) if (pair[0] == null) drawPair(canvas, null, pair[1], t);
-            }
-
-            private void drawPair(Canvas canvas, ControlTile old, ControlTile next, float t) {
-                ControlTile tile = old != null ? old : next;
-                float opacity = 1f;
-                if (old != null && next != null) {
-                    rect.set(mix(old.bounds.left, next.bounds.left, t),
-                            mix(old.bounds.top, next.bounds.top, t),
-                            mix(old.bounds.right, next.bounds.right, t),
-                            mix(old.bounds.bottom, next.bounds.bottom, t));
-                } else {
-                    opacity = old != null ? 1f - t : t;
-                    rect.set(tile.bounds);
-                    if (tile.capsule) rect.inset(0, tile.bounds.height() * .30f * (1f - opacity));
-                }
-                int save = canvas.save();
-                if (tile.capsule) {
-                    float radius = Math.min(dp(16), Math.min(rect.width(), rect.height()) / 2f);
-                    clip.rewind();
-                    clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
-                    canvas.clipPath(clip);
-                    if (old != null && next != null) {
-                        paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t));
-                        paint.setAlpha(Math.round(255f * mix(old.alpha, next.alpha, t)));
-                        canvas.drawRoundRect(rect, radius, radius, paint);
-                    }
-                }
-                if (old != null && next != null) {
-                    // Crossfade the artwork over the entire motion, without the near-empty
-                    // midpoint of a sequential fade. Add premultiplied samples on an
-                    // isolated layer so the incoming opaque capsule cannot erase the old text.
-                    int artwork = canvas.saveLayer(rect, null);
-                    image(canvas, old, rect, 1f - t);
-                    paint.setXfermode(additive);
-                    image(canvas, next, rect, t);
-                    paint.setXfermode(null);
-                    canvas.restoreToCount(artwork);
-                } else {
-                    image(canvas, tile, rect, opacity);
-                }
-                canvas.restoreToCount(save);
-            }
         }
 
         private void replaceEditorTab(int index, boolean animate) {
