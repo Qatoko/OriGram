@@ -12525,7 +12525,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!isOriGramChatAttachment() || isDismissed() || currentSheetAnimationType != 0
                 || currentAttachLayout == null || nextAttachLayout != null
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
-                || oriGramChatKeyboardMode || OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp())
+                || oriGramChatKeyboardMode || isFocusable() && OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp())
                 || passcodeView.getVisibility() == View.VISIBLE
                 || headerMenuOverlay != null && headerMenuOverlay.isOpened()
                 || simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()
@@ -12535,7 +12535,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || currentAttachLayout instanceof ChatAttachAlertDocumentLayout
                     && ((ChatAttachAlertDocumentLayout) currentAttachLayout).hasSharedFolderBack()
                 || currentAttachLayout.getSelectedItemsCount() > 0
-                || currentAttachLayout == gramLayout) return null;
+                || currentAttachLayout == gramLayout) {
+            android.util.Log.d("OriGramBack", "Attachment motion deferred: branded=" + isOriGramChatAttachment()
+                    + ", dismissed=" + isDismissed() + ", animation=" + currentSheetAnimationType
+                    + ", layout=" + (currentAttachLayout == null ? "none" : currentAttachLayout.getClass().getSimpleName())
+                    + ", switching=" + (nextAttachLayout != null) + ", focusable=" + isFocusable()
+                    + ", ime=" + OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp())
+                    + ", chatKeyboard=" + oriGramChatKeyboardMode + ", minimized=" + oriGramAttachmentMinimized);
+            return null;
+        }
         computeSheetMetrics();
         // The attachment window is full-screen even for a short sheet.
         // Its live top edge, not its measured window height, defines the

@@ -2258,13 +2258,19 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         // insets for an IME, especially on non-input OriGram panels. Predictive
         // Back must only defer to a keyboard that is actually visible.
         boolean imeVisible = focusable && isKeyboardVisible();
-        if (Build.VERSION.SDK_INT >= 30 && container != null) {
+        if (focusable && Build.VERSION.SDK_INT >= 30 && container != null) {
             android.view.WindowInsets insets = container.getRootWindowInsets();
             if (insets != null) imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
         }
         if (!keepsOriGramStateOnActivityPause() || dismissed || currentSheetAnimationType != 0
                 || startAnimationRunnable != null || transitionFromRight || imeVisible
-                || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) return null;
+                || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
+            android.util.Log.d("OriGramBack", "BottomSheet motion deferred: branded=" + keepsOriGramStateOnActivityPause()
+                    + ", dismissed=" + dismissed + ", animation=" + currentSheetAnimationType
+                    + ", pendingOpen=" + (startAnimationRunnable != null) + ", horizontal=" + transitionFromRight
+                    + ", ime=" + imeVisible + ", menu=" + (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()));
+            return null;
+        }
         float end = getContainerViewHeight() + dp(10)
                 + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
         OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {

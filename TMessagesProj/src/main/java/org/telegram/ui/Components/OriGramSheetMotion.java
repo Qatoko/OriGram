@@ -244,6 +244,7 @@ public final class OriGramSheetMotion {
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
                 private boolean disposed, loggedProgress;
+                private int registeredPriority = Integer.MIN_VALUE;
                 private final Runnable connect = this::connect;
 
                 private void connect() {
@@ -251,12 +252,19 @@ public final class OriGramSheetMotion {
                     android.window.OnBackInvokedDispatcher next = window.getOnBackInvokedDispatcher();
                     if (next == null && decor.isAttachedToWindow()) next = decor.findOnBackInvokedDispatcher();
                     if (next == null) return;
+                    final int flags = window.getAttributes().flags;
+                    // A focusable non-input dialog is placed above the IME. It must
+                    // receive Back before the IME's callback from the screen below.
+                    final boolean aboveIme = (flags & android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) != 0
+                            && (flags & android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0;
+                    final int priority = aboveIme ? android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY
+                            : android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT;
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;
-                    // Keep the normal priority so the IME can still consume Back.
-                    dispatcher.registerOnBackInvokedCallback(
-                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this);
-                    android.util.Log.d("OriGramBack", "dialog callback registered, focus=" + decor.hasWindowFocus());
+                    registeredPriority = priority;
+                    dispatcher.registerOnBackInvokedCallback(priority, this);
+                    android.util.Log.d("OriGramBack", "dialog callback registered, focus=" + decor.hasWindowFocus()
+                            + ", priority=" + priority + ", floating=" + window.isFloating());
                 }
 
                 private void watchFocus() {
@@ -307,6 +315,7 @@ public final class OriGramSheetMotion {
                 @Override public void onBackCancelled() {
                     if (motion != null) motion.cancel();
                     motion = null;
+                    android.util.Log.d("OriGramBack", "dialog back cancelled, priority=" + registeredPriority);
                 }
 
                 @Override public void onBackInvoked() {
@@ -363,7 +372,7 @@ public final class OriGramSheetMotion {
         float p = motion.progress;
         int color = motion.committed ? accentColor : normalColor;
         int alpha = motion.committed ? 255 : Math.round(baseAlpha + (255 - baseAlpha) * p * .75f);
-        float half = AndroidUtilities.dpf2(16f + 6f * p);
+        float half = AndroidUtilities.dpf2(16f + 16f * p);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
         paint.setAlpha(alpha);
