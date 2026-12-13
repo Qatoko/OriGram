@@ -37,6 +37,13 @@ public final class OriGramLeafEngine {
         {0xff477d3c,0xff72a64a,0xff4b9959,0xff93ad45,0xff619044}
     };
     private static long lastTick, lastFrameSerial = Long.MIN_VALUE;
+    private static long fadeStart, fadeDuration = 500L;
+    private static float fadeFrom, fadeTo;
+    private static boolean seedOnDraw;
+    private static final long FADE_IN_MS = 500L, FADE_OUT_MS = 350L;
+    // Keep the shared clock alive briefly at zero alpha so the final clear
+    // frame reaches every host, even with a reduced weather frame rate.
+    private static final long CLEAR_FRAME_MS = 250L;
     private static float elapsed, tiltX, tiltY = 1f, impulseX, impulseY;
     private static final int LEFT=0, RIGHT=1, TOP=2, BOTTOM=3;
     private static float spawnCredit;
@@ -55,12 +62,56 @@ public final class OriGramLeafEngine {
         types=p.getInt("types",1)&63; if(types==0)types=1;
         palette=Math.max(0,Math.min(3,p.getInt("palette",3)));
         loaded=true;
+        if (options[0]) {
+            fadeTo=1f;
+            fadeStart=SystemClock.uptimeMillis();
+            seedOnDraw=true;
+        }
     }
     public static boolean enabled(){return getOption(0);}
+
+    private static float visibility(long now) {
+        float t=Math.max(0f,Math.min(1f,(now-fadeStart)/(float)Math.max(1L,fadeDuration)));
+        return fadeFrom+(fadeTo-fadeFrom)*t*t*(3f-2f*t);
+    }
+
+    /** Actual drawing lifetime, distinct from the user's saved toggle. */
+    public static boolean visible() {
+        load();
+        long now=SystemClock.uptimeMillis();
+        return options[0] || fadeFrom>0f && now-fadeStart<fadeDuration+CLEAR_FRAME_MS;
+    }
+
+    private static void clearLeaves() {
+        count=0;
+        spawnCredit=0f;
+        seedOnDraw=false;
+        pause();
+    }
     public static boolean getOption(int i){load();return options[i];}
     public static void setOption(int i,boolean value){
-        load(); if (i == 2) return; options[i]=value; prefs().edit().putBoolean(KEYS[i],value).apply();
-        if(i==0){count=0;spawnCredit=0;pause();}
+        load(); if (i == 2 || options[i]==value) return;
+        long now=SystemClock.uptimeMillis();
+        if(i==0){
+            float current=visibility(now);
+            // Reverse from the currently displayed opacity without replacing
+            // particles when toggled again during the fade.
+            if(value && current<=0f) {
+                clearLeaves();
+                seedOnDraw=true;
+            }
+            fadeFrom=current;
+            fadeTo=value?1f:0f;
+            fadeDuration=Math.max(1L,Math.round((value?FADE_IN_MS:FADE_OUT_MS)*Math.abs(fadeTo-fadeFrom)));
+            fadeStart=now;
+            if(!value) {
+                spawnCredit=0f;
+                seedOnDraw=false;
+                OriGramWeatherAudio.leafMotion(0f);
+                if(current<=0f) clearLeaves();
+            }
+        }
+        options[i]=value; prefs().edit().putBoolean(KEYS[i],value).apply();
         if(i==1&&!value) for(int j=0;j<count;j++) leaves[j].rest=false;
         if(i==4&&!value){tiltX=0;tiltY=1;}
         OriGramSnowEngine.invalidateWeatherHosts();
@@ -191,8 +242,10 @@ public final class OriGramLeafEngine {
         int target=values[0]==0?0:4+values[0]*52/100;
         if(target==0){count=0;spawnCredit=0;OriGramWeatherAudio.leafMotion(0f);return;}
         int flying=0;for(int i=0;i<count;i++)if(!leaves[i].rest&&!leaves[i].floating&&!leaves[i].frozen)flying++;
-        spawnCredit=Math.min(3f,spawnCredit+dt*(2+values[0]*.15f));
-        while(spawnCredit>=1&&flying<target&&count<MAX){spawn(false);spawnCredit--;flying++;}
+        if(options[0]){
+            spawnCredit=Math.min(3f,spawnCredit+dt*(2+values[0]*.15f));
+            while(spawnCredit>=1&&flying<target&&count<MAX){spawn(false);spawnCredit--;flying++;}
+        }
         for(int i=count-1;i>=0;i--){
             Leaf l=leaves[i];l.age+=dt;
             float radius=l.size*(.55f+values[2]/100f);
@@ -298,7 +351,7 @@ public final class OriGramLeafEngine {
                     Math.max(0f,Math.abs(l.vx)-dp(28)) + Math.max(0f,Math.abs(l.vy-naturalY)-dp(16));
             movement+=Math.min(1f,extra/Math.max(1f,dp(100)))*(l.type==4?.45f:1f)*(1f-.85f*l.immersion);
         }
-        OriGramWeatherAudio.leafMotion(Math.min(1f,movement/Math.max(4f,count*.38f)));
+        OriGramWeatherAudio.leafMotion(options[0]?Math.min(1f,movement/Math.max(4f,count*.38f)):0f);
         impulseX*=Math.max(0,1-dt*4);impulseY*=Math.max(0,1-dt*4);
         // A lower density limits future spawns; already visible leaves finish their flight.
     }
@@ -338,24 +391,34 @@ public final class OriGramLeafEngine {
         draw(canvas,host,top,bottom,waterVisible,frostVisible,true);
     }
     static void draw(Canvas canvas, View host, float top,float bottom, boolean waterVisible, boolean frostVisible, boolean advanceSimulation){
-        if(!enabled()||host.getWidth()<=0||bottom<=top)return;
-        OriGramFloodEngine.ensureLeafSensor(host);
+        if(!visible()||host.getWidth()<=0||bottom<=top)return;
+        long now=SystemClock.uptimeMillis();
+        float effectAlpha=visibility(now);
+        if(!options[0] && effectAlpha<=0f){
+            if(count>0)clearLeaves();
+            return;
+        }
+        if(options[0])OriGramFloodEngine.ensureLeafSensor(host);
         OriGramSnowEngine.weatherScreenSize(host, screen);
         int w=screen.x,h=screen.y;
         if(width==0||height==0){
             width=w;height=h;originX=originY=0;count=0;spawnCredit=0;lastTick=0;
-            if(values[0]>0)for(int i=0;i<Math.min(12,4+values[0]*52/100);i++)spawn(true);
+            if(options[0])seedOnDraw=true;
         } else if(w!=width||h!=height){
             float sx=w/(float)width,sy=h/(float)height;
             for(int i=0;i<count;i++){Leaf l=leaves[i];l.x*=sx;l.y*=sy;}
             width=w;height=h;
+        }
+        if(seedOnDraw && options[0]){
+            seedOnDraw=false;
+            if(values[0]>0)for(int i=0;i<Math.min(12,4+values[0]*52/100);i++)spawn(true);
         }
         OriGramSnowEngine.weatherLocation(host, location);
         initShapes();
         long serial = OriGramSnowEngine.weatherFrameSerial();
         if (advanceSimulation && (lastFrameSerial != serial || lastTick == 0)) {
             lastFrameSerial = serial;
-            advance(SystemClock.uptimeMillis(), host, originX-location[0], originY-location[1], waterVisible, frostVisible);
+            advance(now, host, originX-location[0], originY-location[1], waterVisible, frostVisible);
         }
         int save=canvas.save();canvas.clipRect(0,top,host.getWidth(),bottom);canvas.translate(originX-location[0],originY-location[1]);
         final float sizeScale = .55f + values[2]/100f;
@@ -365,7 +428,7 @@ public final class OriGramLeafEngine {
             float flip=l.frozen?.85f:l.floating?.85f-.20f*l.immersion+.10f*l.immersion*(float)Math.sin(elapsed*1.2f+l.phase):l.rest?1f:.22f+.78f*Math.abs((float)Math.cos(elapsed*(1.3f+l.depth)+l.phase));
             int alpha=l.rest?Math.min(220,Math.max(0,(int)((20-l.restAge)*100))):235;
             float fade=Math.min(1f,Math.min(Math.max(0f,(4f-l.bottomAge)/1.8f),Math.max(0f,(22f-l.sinkAge)/3f)));
-            alpha = Math.round(alpha * values[3] / 100f * l.opacityFactor * (1f-.47f*l.immersion) * fade);
+            alpha = Math.round(alpha * values[3] / 100f * l.opacityFactor * (1f-.47f*l.immersion) * fade * effectAlpha);
             if (alpha <= 0) continue;
             int leafSave=canvas.save();canvas.translate(l.x,l.y);canvas.rotate(l.angle);canvas.scale(scale*flip*.64f,scale*.64f);
             float lit=flashing ? OriGramStormEngine.lightAt(l.x+originX,l.y+originY)*(1f-.52f*l.immersion) : 0f;
