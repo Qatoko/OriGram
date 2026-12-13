@@ -361,9 +361,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private RecyclerView.ItemAnimator suspendedItemAnimator;
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
-    private final LinearLayout[] tabs = new LinearLayout[SECTION_COUNT];
-    private final ImageView[] tabImages = new ImageView[SECTION_COUNT];
-    private final TextView[] tabCaptions = new TextView[SECTION_COUNT];
+    private final ImageView[] tabs = new ImageView[SECTION_COUNT];
+    private static final int GROUP_CAPTION_HEIGHT = 18;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private ValueAnimator tabAnimator, headerAnimator, gestureSelectionAnimator;
     private float tabProgress, headerProgress;
@@ -422,7 +421,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
-                int chrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 8);
+                int chrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + GROUP_CAPTION_HEIGHT + 6 + 8);
                 // Five complete action rows on ordinary portrait screens; keep the preview usable
                 // on smaller windows rather than deriving the cap from a third of the screen.
                 int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
@@ -695,42 +694,45 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
         int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_edit, R.drawable.msg_addcontact,
                 R.drawable.news_chats, R.drawable.msg_channel};
-        String[] tabNames = {tr("Соо.", "Msgs"), tr("Посты", "Posts"), tr("ЛС", "DMs"),
-                tr("Чаты", "Groups"), tr("Каналы", "Channels")};
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
-            LinearLayout tab = new LinearLayout(context);
-            tab.setOrientation(LinearLayout.VERTICAL);
-            tab.setGravity(Gravity.CENTER);
-            ImageView image = new ImageView(context);
-            image.setImageResource(tabIcons[i]);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            tab.addView(image, new LinearLayout.LayoutParams(dp(20), dp(20)));
-            TextView caption = text(tabNames[i], 10, color(Theme.key_dialogTextBlack));
-            caption.setGravity(Gravity.CENTER);
-            caption.setIncludeFontPadding(false);
-            caption.setSingleLine(true);
-            caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                caption.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-            }
-            tab.addView(caption, new LinearLayout.LayoutParams(-1, dp(13)));
+            ImageView tab = new ImageView(context);
+            tab.setImageResource(tabIcons[i]);
+            tab.setScaleType(ImageView.ScaleType.CENTER);
             tab.setContentDescription(sectionTitle(i));
             tab.setFocusable(true);
             tab.setOnClickListener(v -> selectSection(target));
             tabs[i] = tab;
-            tabImages[i] = image;
-            tabCaptions[i] = caption;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
             // Both groups share one touch/selection strip; the separation is purely visual.
             if (i == OVERFLOW_PRIVATE) lp.leftMargin = dp(12);
             tabStrip.addView(tab, lp);
         }
-        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
-        tabParams.bottomMargin = dp(6);
-        panel.addView(tabStrip, tabParams);
+        panel.addView(tabStrip, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT)));
+
+        // One quiet caption per capsule, not one label per icon.
+        // Match the two group widths (two and three tabs), independently of selection.
+        LinearLayout captions = new LinearLayout(context);
+        captions.setOrientation(LinearLayout.HORIZONTAL);
+        captions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        String[] groupNames = {tr("Соо. и посты", "Messages & posts"),
+                tr("Меню «Три точки»", "Three-dot menu")};
+        for (int group = 0; group < groupNames.length; group++) {
+            TextView caption = text(groupNames[group], 12, color(Theme.key_windowBackgroundWhiteGrayText));
+            caption.setGravity(Gravity.CENTER);
+            caption.setSingleLine(true);
+            caption.setIncludeFontPadding(false);
+            caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                caption.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, group == 0 ? 2 : 3);
+            if (group == 1) lp.leftMargin = dp(6);
+            captions.addView(caption, lp);
+        }
+        LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-1, dp(GROUP_CAPTION_HEIGHT));
+        captionParams.bottomMargin = dp(6);
+        panel.addView(captions, captionParams);
         updateTabs();
         updateHeader();
 
@@ -899,8 +901,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int accent = color(Theme.key_featuredStickers_addButton);
         for (int i = 0; i < tabs.length; i++) {
             int tint = ColorUtils.blendARGB(normal, accent, Math.max(0f, 1f - Math.abs(tabProgress - i)));
-            tabImages[i].setColorFilter(tint);
-            tabCaptions[i].setTextColor(tint);
+            tabs[i].setColorFilter(tint);
         }
         tabSurface.invalidate();
     }
