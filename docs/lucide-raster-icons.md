@@ -45,6 +45,12 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_channel` | `megaphone` |
 | `msg_bot` | `bot` |
 | `msg_groups_create` | `users` + `plus` (adapted to 30 × 24 dp) |
+| `msg_folders_archive` | `archive` (same bitmap as `msg_archive`) |
+| `msg_folders_bots` | `bot` (same bitmap as `msg_bot`) |
+| `msg_folders_channels` | `megaphone` (same bitmap as `msg_channel`) |
+| `msg_folders_groups` | `users` (same bitmap as `msg_groups`) |
+| `msg_folders_muted` | `bell-off` (same bitmap as `msg_mute`) |
+| `msg_folders_read` | `check` (same bitmap as `ic_ab_done`) |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
