@@ -285,7 +285,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private boolean closingFromDrag;
     private final RecyclerView preview;
     private final FrameLayout previewHost, additionsHost;
-    private OriGramControlMorph.Motion previewMorph;
+    private OriGramControlMorph.Motion previewMorph, transferMorph;
+    private final Paint transferGlyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF transferGlyphFrom = new RectF(), transferGlyphTo = new RectF();
+    private float transferProgress;
+    private boolean transferToHidden, transferGlyphReady;
     private OriGramControlMorph.Motion bodyMorph;
     private boolean morphingBody;
     private ValueAnimator previewTransition;
@@ -501,6 +505,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         previewHost = new FrameLayout(context) {
             @Override protected void dispatchDraw(Canvas canvas) {
+                if (transferMorph != null) return;
                 if (previewMorph == null) {
                     super.dispatchDraw(canvas);
                     return;
@@ -606,6 +611,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         additionsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
             @Override protected void dispatchDraw(Canvas canvas) {
+                if (transferMorph != null) return;
                 if (bodyMorph == null) {
                     super.dispatchDraw(canvas);
                     return;
@@ -634,7 +640,24 @@ public final class OriGramMessageMenuEditor extends Dialog {
         additionsHost.addView(additionsScroll, new FrameLayout.LayoutParams(-1, -2));
         panel.addView(additionsHost, new LinearLayout.LayoutParams(-1, -2));
         rebuildAdditions();
-        editorHost = new FrameLayout(context);
+        editorHost = new FrameLayout(context) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                if (transferMorph != null) {
+                    int save = canvas.save();
+                    canvas.clipRect(root.getPaddingLeft(), root.getPaddingTop(),
+                            getWidth() - root.getPaddingRight(), getHeight() - root.getPaddingBottom());
+                    transferMorph.draw(canvas);
+                    drawTransferGlyph(canvas);
+                    canvas.restoreToCount(save);
+                }
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (transferMorph != null && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
+                return super.dispatchTouchEvent(event);
+            }
+        };
         editorHost.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(editorHost);
     }
@@ -815,7 +838,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         previewTransition = null;
         if (motion != null) motion.cancel();
         previewMorph = null;
+        transferMorph = null;
+        transferGlyphReady = false;
         previewHost.invalidate();
+        editorHost.invalidate();
         finishBodyMorph();
         if (suspendedItemAnimator != null) {
             preview.setItemAnimator(suspendedItemAnimator);
@@ -823,6 +849,150 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         OriGramPreviewEditor.resetPage(preview);
         OriGramPreviewEditor.resetPage(additionsScroll);
+    }
+
+    private static final String TRANSFER_GLYPH = "morph:transfer-glyph";
+
+    private RectF positionInEditor(View view) {
+        int[] point = new int[2], host = new int[2];
+        view.getLocationInWindow(point);
+        editorHost.getLocationInWindow(host);
+        int x = point[0] - host[0], y = point[1] - host[1];
+        return new RectF(x, y, x + view.getWidth(), y + view.getHeight());
+    }
+
+    private View findTransferRow(String action, boolean hidden) {
+        return (hidden ? additions : preview).findViewWithTag("morph:action:" + action);
+    }
+
+    private ArrayList<OriGramControlMorph.Tile> captureTransfer(String action, boolean hidden, RectF glyphPosition) {
+        View row = findTransferRow(action, hidden);
+        if (row == null) return null;
+        View glyph = row.findViewWithTag(TRANSFER_GLYPH);
+        if (glyph == null || glyph.getWidth() == 0 || glyph.getHeight() == 0
+                || glyph.getVisibility() != View.VISIBLE) return null;
+        glyphPosition.set(positionInEditor(glyph));
+        ArrayList<OriGramControlMorph.Tile> upper, lower;
+        // The travelling right-hand symbol is rendered once, by the overlay.
+        // Leave the actual control in the layout so the centered title doesn't jump.
+        glyph.setVisibility(View.INVISIBLE);
+        try {
+            upper = capturePreviewTiles();
+            lower = captureTiles();
+        } finally {
+            glyph.setVisibility(View.VISIBLE);
+        }
+        if (upper == null || lower == null) return null;
+        ArrayList<OriGramControlMorph.Tile> tiles = new ArrayList<>();
+        RectF up = positionInEditor(previewHost), down = positionInEditor(additionsScroll);
+        OriGramControlMorph.appendOffset(tiles, upper, (int) up.left, (int) up.top,
+                previewHost.getWidth(), previewHost.getHeight());
+        OriGramControlMorph.appendOffset(tiles, lower, (int) down.left, (int) down.top,
+                additionsScroll.getWidth(), additionsScroll.getHeight());
+        return tiles;
+    }
+
+    private void drawTransferGlyph(Canvas canvas) {
+        float t = Math.max(0f, Math.min(1f, transferProgress));
+        t = t * t * (3f - 2f * t);
+        RectF end = transferGlyphReady ? transferGlyphTo : transferGlyphFrom;
+        float x = transferGlyphFrom.centerX() + (end.centerX() - transferGlyphFrom.centerX()) * t;
+        float y = transferGlyphFrom.centerY() + (end.centerY() - transferGlyphFrom.centerY()) * t;
+        float plus = transferToHidden ? t : 1f - t;
+        int red = color(Theme.key_text_RedRegular), blue = color(Theme.key_windowBackgroundWhiteBlueText);
+        transferGlyphPaint.setColor(ColorUtils.blendARGB(red, blue, plus));
+        transferGlyphPaint.setStrokeWidth(dp(2));
+        transferGlyphPaint.setStrokeCap(Paint.Cap.ROUND);
+        float arm = dp(6) + dp(1) * plus;
+        int save = canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(45f * (1f - plus));
+        canvas.drawLine(-arm, 0, arm, 0, transferGlyphPaint);
+        canvas.drawLine(0, -arm, 0, arm, transferGlyphPaint);
+        canvas.restoreToCount(save);
+    }
+
+    private void animateActionTransfer(String action, boolean toHidden, int targetPosition, Runnable change) {
+        if (sectionChanging || modeChanging) return;
+        clearPreviewTransition();
+        preview.stopScroll();
+        additionsScroll.fling(0);
+        ArrayList<OriGramControlMorph.Tile> from = captureTransfer(action, !toHidden, transferGlyphFrom);
+        if (from == null) {
+            change.run();
+            return;
+        }
+
+        modeChanging = true;
+        int generation = ++modeGeneration;
+        drag.attachToRecyclerView(null);
+        suspendedItemAnimator = preview.getItemAnimator();
+        if (suspendedItemAnimator != null) suspendedItemAnimator.endAnimations();
+        preview.setItemAnimator(null);
+        transferToHidden = toHidden;
+        transferGlyphReady = false;
+        transferProgress = 0f;
+        transferMorph = new OriGramControlMorph.Motion(from);
+        transferMorph.setFlyingKey("morph:action:" + action);
+        previewHost.invalidate();
+        additionsScroll.invalidate();
+        editorHost.invalidate();
+        change.run();
+
+        // Reveal an offscreen destination behind the captured frame before the flight.
+        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
+            if (generation != modeGeneration || transferMorph == null || !root.isAttachedToWindow()) return;
+            View target = findTransferRow(action, toHidden);
+            if (toHidden && target != null) {
+                RectF row = positionInEditor(target), visible = positionInEditor(additionsScroll);
+                int delta = row.top < visible.top ? (int) (row.top - visible.top)
+                        : row.bottom > visible.bottom ? (int) (row.bottom - visible.bottom) : 0;
+                if (delta != 0) additionsScroll.scrollBy(0, delta);
+            } else if (!toHidden) {
+                if (target == null) {
+                    ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(targetPosition, 0);
+                    androidx.core.view.OneShotPreDrawListener.add(root,
+                            () -> startActionFlight(action, toHidden, generation));
+                    return;
+                }
+                RectF row = positionInEditor(target), visible = positionInEditor(previewHost);
+                int delta = row.top < visible.top ? (int) (row.top - visible.top)
+                        : row.bottom > visible.bottom ? (int) (row.bottom - visible.bottom) : 0;
+                if (delta != 0) preview.scrollBy(0, delta);
+            }
+            startActionFlight(action, toHidden, generation);
+        });
+    }
+
+    private void startActionFlight(String action, boolean toHidden, int generation) {
+        if (generation != modeGeneration || transferMorph == null || !root.isAttachedToWindow()) return;
+        ArrayList<OriGramControlMorph.Tile> to = captureTransfer(action, toHidden, transferGlyphTo);
+        if (to == null) {
+            finishActionTransfer();
+            return;
+        }
+        transferGlyphReady = true;
+        transferMorph.setTarget(to);
+        ValueAnimator motion = OriGramControlMorph.animator();
+        previewTransition = motion;
+        motion.addUpdateListener(a -> {
+            transferProgress = (Float) a.getAnimatedValue();
+            if (transferMorph != null) transferMorph.setProgress(transferProgress);
+            editorHost.invalidate();
+        });
+        motion.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (previewTransition != motion) return;
+                finishActionTransfer();
+            }
+        });
+        motion.start();
+    }
+
+    private void finishActionTransfer() {
+        clearPreviewTransition();
+        modeChanging = false;
+        if (!gestureMode) drag.attachToRecyclerView(preview);
     }
 
     private ArrayList<OriGramControlMorph.Tile> capturePreviewTiles() {
@@ -1314,12 +1484,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
             row.bindGestures(GESTURE_REACTION, false);
             TextView plus = text("+", 26, color(Theme.key_windowBackgroundWhiteBlueText));
             plus.setGravity(Gravity.CENTER);
+            plus.setTag(TRANSFER_GLYPH);
             row.addRight(plus, 28);
             View.OnClickListener restore = v -> {
-                if (sectionChanging) return;
-                prefs(posts).edit().putBoolean(REACTION_HIDDEN, false).apply();
-                adapter.notifyItemInserted(reactionsBelow(posts) ? active.size() : 0);
-                rebuildAdditions();
+                if (sectionChanging || modeChanging) return;
+                int position = reactionsBelow(posts) ? active.size() : 0;
+                animateActionTransfer(GESTURE_REACTION, false, position, () -> {
+                    prefs(posts).edit().putBoolean(REACTION_HIDDEN, false).apply();
+                    adapter.notifyItemInserted(position);
+                    rebuildAdditions();
+                });
             };
             row.setOnClickListener(restore);
             item.setOnClickListener(restore);
@@ -1334,15 +1508,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
             row.bindGestures(e.key, false);
             TextView plus = text("+", 26, color(Theme.key_windowBackgroundWhiteBlueText));
             plus.setGravity(Gravity.CENTER);
+            plus.setTag(TRANSFER_GLYPH);
             row.addRight(plus, 28);
             View.OnClickListener add = v -> {
-                if (sectionChanging || active.contains(e)) return;
+                if (sectionChanging || modeChanging || active.contains(e)) return;
                 int position = active.size() + (reactionInPreview() && !reactionsBelow(posts) ? 1 : 0);
-                active.add(e);
-                save();
-                adapter.notifyItemInserted(position);
-                if (position > 0) adapter.notifyItemChanged(position - 1);
-                rebuildAdditions();
+                animateActionTransfer(e.key, false, position, () -> {
+                    active.add(e);
+                    save();
+                    adapter.notifyItemInserted(position);
+                    if (position > 0) adapter.notifyItemChanged(position - 1);
+                    rebuildAdditions();
+                });
             };
             row.setOnClickListener(add);
             item.setOnClickListener(add);
@@ -1621,6 +1798,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             remove.setScaleType(ImageView.ScaleType.CENTER);
             remove.setColorFilter(color(Theme.key_text_RedRegular));
             remove.setContentDescription(tr("Убрать из меню", "Hide action"));
+            remove.setTag(TRANSFER_GLYPH);
             row.addRight(remove, 28);
             Holder holder = new Holder(row, item, grip, remove, row.leftGesture, row.doubleGesture, row.rightGesture);
             grip.setOnClickListener(v -> {
@@ -1645,18 +1823,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
             remove.setOnClickListener(v -> {
                 int pos = holder.getAdapterPosition();
                 if (sectionChanging || modeChanging || gestureMode || pos == RecyclerView.NO_POSITION) return;
-                if (isReactionPosition(pos)) {
-                    prefs(posts).edit().putBoolean(REACTION_HIDDEN, true).apply();
-                } else {
-                    int index = activeIndex(pos);
-                    if (index < 0 || index >= active.size() || active.size() <= 1) return;
-                    active.remove(index);
-                    save();
-                }
-                notifyItemRemoved(pos);
-                if (pos > 0) notifyItemChanged(pos - 1);
-                if (pos < getItemCount()) notifyItemChanged(pos);
-                rebuildAdditions();
+                boolean reaction = isReactionPosition(pos);
+                int index = activeIndex(pos);
+                if (!reaction && (index < 0 || index >= active.size() || active.size() <= 1)) return;
+                String action = reaction ? GESTURE_REACTION : active.get(index).key;
+                animateActionTransfer(action, true, -1, () -> {
+                    if (reaction) {
+                        prefs(posts).edit().putBoolean(REACTION_HIDDEN, true).apply();
+                    } else {
+                        active.remove(index);
+                        save();
+                    }
+                    notifyItemRemoved(pos);
+                    if (pos > 0) notifyItemChanged(pos - 1);
+                    if (pos < getItemCount()) notifyItemChanged(pos);
+                    rebuildAdditions();
+                });
             });
             return holder;
         }
@@ -1680,7 +1862,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 holder.itemView.setLayoutParams(lp);
             }
             holder.grip.bind(reaction, reaction && reactionsBelow(posts));
-            boolean sameAction = !sectionChanging && holder.boundSection == section
+            boolean sameAction = !sectionChanging && !modeChanging && holder.boundSection == section
                     && (reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction) && holder.itemView.isAttachedToWindow();
             animateRowControls(holder, sameAction, reaction || active.size() > 1);
             holder.remove.setEnabled(!gestureMode && (reaction || active.size() > 1));
