@@ -17,8 +17,6 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     private boolean mutedAccent;
     private android.animation.ValueAnimator colorAnimator;
     private android.graphics.drawable.GradientDrawable animatedSurface;
-    private float indicatorProgress;
-    private android.graphics.drawable.Drawable leadingIcon, checkedIcon, uncheckedIcon;
 
     public OriGramToggleButton(Context context, Theme.ResourcesProvider provider, CharSequence title) {
         super(context);
@@ -35,57 +33,31 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         updateColors();
     }
 
-    /** Weather buttons use symmetric side slots, so the label itself stays centered. */
+    /** The icon and title form one centered label, without state glyphs. */
+    public void setLabelIcon(int resId) {
+        OriGramInlineLabelIcon.apply(this, resId);
+    }
+
+    /** Compatibility for existing weather control bindings. */
     public void setWeatherIcons(int resId) {
-        leadingIcon = getContext().getDrawable(resId).mutate();
-        checkedIcon = getContext().getDrawable(org.telegram.messenger.R.drawable.origram_weather_lucide_check).mutate();
-        uncheckedIcon = getContext().getDrawable(org.telegram.messenger.R.drawable.origram_weather_lucide_x).mutate();
-        int horizontal = AndroidUtilities.dp(30);
-        setPadding(horizontal, getPaddingTop(), horizontal, getPaddingBottom());
-        indicatorProgress = checked ? 1f : 0f;
-        invalidate();
-    }
-
-    private void drawWeatherIcon(android.graphics.Canvas canvas, android.graphics.drawable.Drawable drawable,
-                                 int centerX, int size, int color, int alpha) {
-        if (drawable == null) return;
-        int left = centerX - size / 2, top = (getHeight() - size) / 2;
-        drawable.setBounds(left, top, left + size, top + size);
-        drawable.setTint(color);
-        drawable.setAlpha(alpha);
-        drawable.draw(canvas);
-    }
-
-    @Override protected void onDraw(android.graphics.Canvas canvas) {
-        super.onDraw(canvas);
-        if (leadingIcon == null) return;
-        int inset = AndroidUtilities.dp(16);
-        int color = getCurrentTextColor();
-        drawWeatherIcon(canvas, leadingIcon, inset, AndroidUtilities.dp(18), color, 255);
-        int iconSize = AndroidUtilities.dp(16);
-        drawWeatherIcon(canvas, uncheckedIcon, getWidth() - inset,
-                Math.round(iconSize * (1f - .28f * indicatorProgress)),
-                color, Math.round(135f * (1f - indicatorProgress)));
-        drawWeatherIcon(canvas, checkedIcon, getWidth() - inset,
-                Math.round(iconSize * (.72f + .28f * indicatorProgress)),
-                color, Math.round(255f * indicatorProgress));
+        setLabelIcon(resId);
     }
 
     public void setChecked(boolean value) {
         if (checked == value) return;
         int oldText = getCurrentTextColor();
         int oldSurface = animatedSurface != null ? animatedSurface.getColor().getDefaultColor() : surface(checked);
-        float oldIndicator = indicatorProgress;
+
         cancelColorAnimation();
         checked = value;
         if (!isAttachedToWindow() || !isShown()) {
-            indicatorProgress = checked ? 1f : 0f;
+
             updateColors();
             return;
         }
         final int targetSurface = surface(checked);
         final int targetText = textColor(checked);
-        final float targetIndicator = checked ? 1f : 0f;
+
         animatedSurface = new android.graphics.drawable.GradientDrawable();
         animatedSurface.setCornerRadius(AndroidUtilities.dp(16));
         animatedSurface.setColor(oldSurface);
@@ -98,14 +70,14 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
             float t = (Float) anim.getAnimatedValue();
             animatedSurface.setColor(androidx.core.graphics.ColorUtils.blendARGB(oldSurface,targetSurface,t));
             setTextColor(androidx.core.graphics.ColorUtils.blendARGB(oldText,targetText,t));
-            indicatorProgress = oldIndicator + (targetIndicator-oldIndicator)*t;
+
             invalidate();
         });
         colorAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(android.animation.Animator animation) {
                 if (colorAnimator != animation) return;
                 colorAnimator = null; animatedSurface = null;
-                indicatorProgress = checked ? 1f : 0f;
+
                 updateColors();
             }
         });
@@ -121,7 +93,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
 
     @Override protected void onDetachedFromWindow() {
         cancelColorAnimation();
-        indicatorProgress = checked ? 1f : 0f;
+
         updateColors();
         super.onDetachedFromWindow();
     }
@@ -133,7 +105,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         if (mutedAccent == muted) return;
         mutedAccent = muted;
         cancelColorAnimation();
-        indicatorProgress = checked ? 1f : 0f;
+
         updateColors();
     }
 
@@ -154,7 +126,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
 
     @Override public void updateColors() {
         cancelColorAnimation();
-        indicatorProgress = checked ? 1f : 0f;
+
         int normal = surface(checked);
         int pressed = checked && mutedAccent
                 ? androidx.core.graphics.ColorUtils.blendARGB(normal, surface(false), .14f)
