@@ -156,7 +156,7 @@ public abstract class AttachSheetDialog extends Dialog {
     private WindowVisibilityManager windowVisibilityManager;
 
     public AttachSheetDialog(Context context, Theme.ResourcesProvider resourcesProvider) {
-        super(context, R.style.TransparentDialog);
+        super(context, Build.VERSION.SDK_INT >= 34 ? R.style.OriGramPredictiveSheetDialog : R.style.TransparentDialog);
         this.resourcesProvider = resourcesProvider;
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
             LeakDetector.getInstance().add(this);
