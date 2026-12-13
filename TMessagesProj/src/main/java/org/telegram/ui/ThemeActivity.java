@@ -222,6 +222,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int chatAppearanceHeaderRow;
     private int chatAppearancePreviewRow;
     private int messageMenuEditorRow;
+    private int iconPackRow;
     private int showSecondsRow;
     private ChatAppearanceEditor chatAppearanceEditor;
     private org.telegram.ui.Components.OriGramChatListEditor chatListEditor;
@@ -1851,6 +1852,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         chatAppearanceHeaderRow = -1;
         chatAppearancePreviewRow = -1;
         messageMenuEditorRow = -1;
+        iconPackRow = -1;
         showSecondsRow = -1;
         backgroundRow = -1;
         changeUserColor = -1;
@@ -1923,6 +1925,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         } else if (currentType == THEME_TYPE_BASIC) {
             appIconHeaderRow = rowCount++;
             appIconSelectorRow = rowCount++;
+            iconPackRow = rowCount++;
             appIconShadowRow = rowCount++;
 
             // Keep the theme builder directly accessible without the duplicate emoji preset carousel.
@@ -2418,6 +2421,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == chatAppearanceHeaderRow || position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
+            } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
+                showIconPackChoices();
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
                 if (getParentActivity() != null) {
                     showDialog(new org.telegram.ui.Components.OriGramMessageMenuEditor(getParentActivity(), getResourceProvider()));
@@ -2898,6 +2903,33 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             showDialog(builder.create());
         }
+    }
+
+    private static String iconPackName(int pack) {
+        return pack == org.telegram.messenger.OriGramIconPacks.NATIVE
+                ? org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_native") : "Tabler";
+    }
+
+    private void showIconPackChoices() {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
+        CharSequence[] choices = new CharSequence[2];
+        for (int i = 0; i < choices.length; i++) {
+            choices[i] = (i == requested ? "✓  " : "") + iconPackName(i);
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_title"));
+        builder.setMessage(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_restart"));
+        builder.setItems(choices, (dialog, which) -> {
+            if (which == org.telegram.messenger.OriGramIconPacks.getRequestedPack()) return;
+            org.telegram.messenger.OriGramIconPacks.setSelectedPack(activity, which);
+            if (listAdapter != null && iconPackRow >= 0) {
+                listAdapter.notifyItemChanged(iconPackRow);
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
     }
 
     private void exportThemeFile(Theme.ThemeInfo themeInfo) {
@@ -4197,7 +4229,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
+                    if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
+                        int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
+                        String value = iconPackName(requested);
+                        if (requested != org.telegram.messenger.OriGramIconPacks.getSelectedPack()) {
+                            value += " · " + org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_pending");
+                        }
+                        cell.setTextAndValue(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_title"), value, false);
+                    } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
                         cell.setText(org.telegram.ui.Components.OriGramMessageMenuEditor.title(), false);
                     } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
                         cell.setText(getString(R.string.ChatList), false);

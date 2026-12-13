@@ -13,27 +13,32 @@ public final class OriGramIconPacks {
     private static final String PREFS = "origram_icon_packs";
     private static final String KEY = "selected_pack";
     private static volatile int selectedPack = TABLER;
+    private static volatile int requestedPack = TABLER;
     private static volatile Maps maps;
 
     private OriGramIconPacks() {}
 
     public static void initialize(Context context) {
         int value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, TABLER);
-        selectedPack = value == NATIVE ? NATIVE : TABLER;
+        selectedPack = requestedPack = value == NATIVE ? NATIVE : TABLER;
     }
 
     public static int getSelectedPack() {
         return selectedPack;
     }
 
-    /** Persist the choice. Existing views and caches must be rebuilt by the caller. */
+    public static int getRequestedPack() {
+        return requestedPack;
+    }
+
+    /** Apply on next process launch, not to an already populated Drawable cache. */
     public static void setSelectedPack(Context context, int pack) {
         if (pack != NATIVE && pack != TABLER) {
             throw new IllegalArgumentException("Unknown icon pack: " + pack);
         }
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit().putInt(KEY, pack).apply();
-        selectedPack = pack;
+        requestedPack = pack;
     }
 
     static int resolve(Resources base, int id) {

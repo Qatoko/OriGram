@@ -1,0 +1,98 @@
+{
+  "en": {
+    "icon_pack_title": "Icon pack",
+    "icon_pack_native": "Native",
+    "icon_pack_pending": "Restart required",
+    "icon_pack_restart": "The selected icon pack will apply the next time you fully restart the app."
+  },
+  "ru": {
+    "icon_pack_title": "Набор иконок",
+    "icon_pack_native": "Нативный",
+    "icon_pack_pending": "После перезапуска",
+    "icon_pack_restart": "Набор иконок изменится после полного перезапуска приложения."
+  },
+  "uk": {
+    "icon_pack_title": "Набір іконок",
+    "icon_pack_native": "Нативний",
+    "icon_pack_pending": "Після перезапуску",
+    "icon_pack_restart": "Набір іконок зміниться після повного перезапуску застосунку."
+  },
+  "de": {
+    "icon_pack_title": "Symbolpaket",
+    "icon_pack_native": "Original",
+    "icon_pack_pending": "Neustart nötig",
+    "icon_pack_restart": "Das Symbolpaket wird nach einem vollständigen Neustart der App angewendet."
+  },
+  "es": {
+    "icon_pack_title": "Paquete de iconos",
+    "icon_pack_native": "Nativo",
+    "icon_pack_pending": "Reinicio necesario",
+    "icon_pack_restart": "El paquete de iconos se aplicará al reiniciar por completo la aplicación."
+  },
+  "fr": {
+    "icon_pack_title": "Pack d’icônes",
+    "icon_pack_native": "Natif",
+    "icon_pack_pending": "Redémarrage requis",
+    "icon_pack_restart": "Le pack d’icônes sera appliqué après un redémarrage complet de l’application."
+  },
+  "fi": {
+    "icon_pack_title": "Kuvakepaketti",
+    "icon_pack_native": "Alkuperäinen",
+    "icon_pack_pending": "Käynnistä uudelleen",
+    "icon_pack_restart": "Kuvakepaketti vaihtuu, kun sovellus käynnistetään kokonaan uudelleen."
+  },
+  "tr": {
+    "icon_pack_title": "Simge paketi",
+    "icon_pack_native": "Orijinal",
+    "icon_pack_pending": "Yeniden başlatın",
+    "icon_pack_restart": "Simge paketi uygulama tamamen yeniden başlatıldığında değişir."
+  },
+  "pt": {
+    "icon_pack_title": "Pacote de ícones",
+    "icon_pack_native": "Nativo",
+    "icon_pack_pending": "Reinício necessário",
+    "icon_pack_restart": "O pacote será aplicado após reiniciar completamente a aplicação."
+  },
+  "it": {
+    "icon_pack_title": "Pacchetto icone",
+    "icon_pack_native": "Nativo",
+    "icon_pack_pending": "Riavvio necessario",
+    "icon_pack_restart": "Il pacchetto verrà applicato al riavvio completo dell’app."
+  },
+  "nl": {
+    "icon_pack_title": "Pictogrampakket",
+    "icon_pack_native": "Origineel",
+    "icon_pack_pending": "Herstart vereist",
+    "icon_pack_restart": "Het pictogrampakket wordt toegepast nadat de app volledig opnieuw is gestart."
+  },
+  "pl": {
+    "icon_pack_title": "Pakiet ikon",
+    "icon_pack_native": "Oryginalny",
+    "icon_pack_pending": "Wymagany restart",
+    "icon_pack_restart": "Pakiet ikon zostanie zastosowany po pełnym ponownym uruchomieniu aplikacji."
+  },
+  "ja": {
+    "icon_pack_title": "アイコンパック",
+    "icon_pack_native": "標準",
+    "icon_pack_pending": "再起動が必要",
+    "icon_pack_restart": "アプリを完全に再起動すると選択したアイコンパックが適用されます。"
+  },
+  "ko": {
+    "icon_pack_title": "아이콘 팩",
+    "icon_pack_native": "기본",
+    "icon_pack_pending": "재시작 필요",
+    "icon_pack_restart": "앱을 완전히 다시 시작하면 선택한 아이콘 팩이 적용됩니다."
+  },
+  "zh": {
+    "icon_pack_title": "图标包",
+    "icon_pack_native": "原生",
+    "icon_pack_pending": "需要重启",
+    "icon_pack_restart": "完全重启应用后将应用所选图标包。"
+  },
+  "zh_tw": {
+    "icon_pack_title": "圖示包",
+    "icon_pack_native": "原生",
+    "icon_pack_pending": "需要重新啟動",
+    "icon_pack_restart": "完整重新啟動應用程式後將套用所選圖示包。"
+  }
+}
