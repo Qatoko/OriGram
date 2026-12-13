@@ -362,6 +362,8 @@ public class SharedConfig {
     public static boolean archiveHidden;
 
     private static int chatSwipeAction;
+    private static int oriGramRightSwipeAction = -1;
+    public static final int CHAT_SWIPE_NONE = 6;
 
     public static int distanceSystemType;
     public static int mediaColumnsCount = 3;
@@ -681,6 +683,7 @@ public class SharedConfig {
             disableVoiceAudioEffects = preferences.getBoolean("disableVoiceAudioEffects", false);
             noiseSupression = preferences.getBoolean("noiseSupression", false);
             chatSwipeAction = preferences.getInt("ChatSwipeAction", -1);
+            oriGramRightSwipeAction = preferences.getInt("OriGramRightSwipeAction", -1);
             messageSeenHintCount = preferences.getInt("messageSeenCount", 3);
             emojiInteractionsHintCount = preferences.getInt("emojiInteractionsHintCount", 3);
             dayNightThemeSwitchHintCount = preferences.getInt("dayNightThemeSwitchHintCount", 3);
@@ -1629,23 +1632,47 @@ public class SharedConfig {
         });
     }
 
-    public static int getChatSwipeAction(int currentAccount) {
-        if (chatSwipeAction >= 0) {
-            if (chatSwipeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS && MessagesController.getInstance(currentAccount).dialogFilters.isEmpty()) {
-                return SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE;
-            }
-            return chatSwipeAction;
-        } else if (!MessagesController.getInstance(currentAccount).dialogFilters.isEmpty()) {
-            return SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
+    public static int getConfiguredChatSwipeAction(int currentAccount, boolean right) {
+        final int folders = SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
+        if (chatSwipeAction == folders || oriGramRightSwipeAction == folders
+                || chatSwipeAction < 0 && oriGramRightSwipeAction < 0
+                && !MessagesController.getInstance(currentAccount).dialogFilters.isEmpty()) return folders;
+        if (right) return oriGramRightSwipeAction < 0 ? CHAT_SWIPE_NONE : oriGramRightSwipeAction;
+        return chatSwipeAction < 0 ? SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE : chatSwipeAction;
+    }
 
+    public static int getChatSwipeAction(int currentAccount) {
+        return getChatSwipeAction(currentAccount, false);
+    }
+
+    public static int getChatSwipeAction(int currentAccount, boolean right) {
+        int action = getConfiguredChatSwipeAction(currentAccount, right);
+        if (action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
+                && MessagesController.getInstance(currentAccount).dialogFilters.isEmpty()) {
+            return right ? CHAT_SWIPE_NONE : SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE;
         }
-        return SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE;
+        return action;
     }
 
     public static void updateChatListSwipeSetting(int newAction) {
-        chatSwipeAction = newAction;
+        updateChatListSwipeSetting(false, newAction);
+    }
+
+    public static void updateChatListSwipeSetting(boolean right, int newAction) {
+        final int folders = SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
+        if (newAction < 0) {
+            chatSwipeAction = oriGramRightSwipeAction = -1;
+        } else if (newAction == folders) {
+            chatSwipeAction = oriGramRightSwipeAction = folders;
+        } else {
+            if (chatSwipeAction == folders) chatSwipeAction = SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE;
+            if (oriGramRightSwipeAction == folders) oriGramRightSwipeAction = CHAT_SWIPE_NONE;
+            if (right) oriGramRightSwipeAction = newAction;
+            else chatSwipeAction = newAction;
+        }
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putInt("ChatSwipeAction", chatSwipeAction).apply();
+        preferences.edit().putInt("ChatSwipeAction", chatSwipeAction)
+                .putInt("OriGramRightSwipeAction", oriGramRightSwipeAction).apply();
     }
 
     public static void updateMessageSeenHintCount(int count) {
