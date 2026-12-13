@@ -20,6 +20,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -79,9 +80,23 @@ public class ApplicationLoader extends Application {
     private static IMapsProvider mapsProvider;
     private static ILocationServiceProvider locationServiceProvider;
 
+    private volatile OriGramIconResources iconResources;
+
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        OriGramIconPacks.initialize(base);
+    }
+
+    @Override
+    public Resources getResources() {
+        Resources base = super.getResources();
+        if (base == null) {
+            return null;
+        }
+        OriGramIconResources wrapper = OriGramIconResources.wrap(base, iconResources);
+        iconResources = wrapper;
+        return wrapper;
     }
 
     public static ILocationServiceProvider getLocationServiceProvider() {

@@ -137,7 +137,7 @@ def generate(archive, manifest, res, out, validate_only=False):
             xml = ET.Element('resources')
             array = ET.SubElement(xml, 'array', {'name': 'origram_icon_pack_tabler_map'})
             for source, target in sorted(plan.items()):
-                ET.SubElement(array, 'item').text = '@drawable/' + source
+                ET.SubElement(array, 'item').text = source
                 ET.SubElement(array, 'item').text = '@drawable/' + target
             ET.indent(xml, space='    ')
             (values/'origram_generated_tabler_map.xml').write_bytes(ET.tostring(xml, encoding='utf-8', xml_declaration=True))

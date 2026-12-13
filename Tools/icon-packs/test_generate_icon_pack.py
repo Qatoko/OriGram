@@ -31,6 +31,8 @@ class GeneratorTest(unittest.TestCase):
             array = ET.parse(out/'res'/'values'/'origram_generated_tabler_map.xml').getroot().find('array')
             self.assertEqual(len(array), 6)
             self.assertEqual(array.get('name'), 'origram_icon_pack_tabler_map')
+            self.assertEqual(array[0].text, 'call')
+            self.assertEqual(array[1].text, '@drawable/origram_generated_tabler_call')
             with Image.open(out/'res'/'drawable-hdpi'/'origram_generated_tabler_delete.png') as im:
                 self.assertEqual(im.size,(36,36))
                 self.assertEqual(im.mode,'RGBA')

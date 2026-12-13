@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.net.Uri;
 
 import androidx.annotation.RawRes;
@@ -16,6 +17,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.OriGramIconResources;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.camera.CameraController;
@@ -24,6 +26,19 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AlertsCreator;
 
 public class BasePermissionsActivity extends FragmentActivity {
+    private volatile OriGramIconResources iconResources;
+
+    @Override
+    public Resources getResources() {
+        Resources base = super.getResources();
+        if (base == null) {
+            return null;
+        }
+        OriGramIconResources wrapper = OriGramIconResources.wrap(base, iconResources);
+        iconResources = wrapper;
+        return wrapper;
+    }
+
     public final static int REQUEST_CODE_GEOLOCATION = 2,
             REQUEST_CODE_EXTERNAL_STORAGE = 4,
             REQUEST_CODE_ATTACH_CONTACT = 5,

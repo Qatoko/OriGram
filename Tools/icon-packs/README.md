@@ -12,7 +12,7 @@ Use --validate-only to check without writing outputs. The generator produces a s
 
 The table has 537 candidate resource mappings (234 distinct SVG sources). The new batch's SVG names and VectorDrawable conversion were validated against the uploaded 3.58.0 archive. 523 of 541 reference resource names have a candidate; remaining names are listed in review-remaining.txt. Keep those original resources unchanged until a semantically equivalent replacement is ready. Visual semantics, particularly filled and context-specific icons, still require review. The exteraless Solar mapping resource names are a coverage checklist, not a direct Tabler mapping or a count of icons present in OriGram. Source: https://github.com/exteraless/exteraless/blob/main/TMessagesProj/src/main/java/app/exteraless/icons/BaseIconPacks.java
 
-Generation also writes res/values/origram_generated_tabler_map.xml, a typed array of source and replacement drawable ID pairs. The generated resource prefix is origram_generated_tabler_ to avoid collisions with previous hand-authored icons. When a preserved origram_pack_native_ resource exists, its dimensions are used as the source geometry.
+Generation also writes res/values/origram_generated_tabler_map.xml, a typed array of stable source drawable names and replacement drawable IDs. The generated resource prefix is origram_generated_tabler_ to avoid collisions with previous hand-authored icons. When a preserved origram_pack_native_ resource exists, its dimensions are used as the source geometry.
 
 An opt-in Gradle integration is available. Provide the archive already downloaded to your machine:
 
@@ -21,4 +21,6 @@ An opt-in Gradle integration is available. Provide the archive already downloade
 
 Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds are unchanged. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
 
-The native mapping array is already checked into the app resources. Neither map is connected to runtime selection yet; generating or compiling the assets does not change the current interface. Review skipped.json and real-device rendering before enabling the generated pack.
+Both mapping arrays are connected to OriGramIconPacks and OriGramIconResources. Tabler is the default selection. The generated Tabler map is optional; without it the app uses the existing checked-in artwork. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
+
+ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. Use the persisted selection API before recreating the UI; a process restart is safest until cache invalidation is implemented. No settings UI is included yet. Review skipped.json and real-device rendering before shipping the generated pack.

@@ -1,254 +1,254 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Original artwork from before the icon migration. Pairs are source and replacement IDs. -->
+    <!-- Original artwork from before the icon migration. Pairs are stable source names and replacement IDs. -->
     <array name="origram_icon_pack_native_map">
-        <item>@drawable/action_share</item>
+        <item>action_share</item>
         <item>@drawable/origram_pack_native_action_share</item>
-        <item>@drawable/ic_ab_back</item>
+        <item>ic_ab_back</item>
         <item>@drawable/origram_pack_native_ic_ab_back</item>
-        <item>@drawable/ic_ab_close</item>
+        <item>ic_ab_close</item>
         <item>@drawable/origram_pack_native_ic_ab_close</item>
-        <item>@drawable/ic_ab_done</item>
+        <item>ic_ab_done</item>
         <item>@drawable/origram_pack_native_ic_ab_done</item>
-        <item>@drawable/ic_ab_other</item>
+        <item>ic_ab_other</item>
         <item>@drawable/origram_pack_native_ic_ab_other</item>
-        <item>@drawable/ic_action_next</item>
+        <item>ic_action_next</item>
         <item>@drawable/origram_pack_native_ic_action_next</item>
-        <item>@drawable/ic_action_pause</item>
+        <item>ic_action_pause</item>
         <item>@drawable/origram_pack_native_ic_action_pause</item>
-        <item>@drawable/ic_action_play</item>
+        <item>ic_action_play</item>
         <item>@drawable/origram_pack_native_ic_action_play</item>
-        <item>@drawable/ic_action_previous</item>
+        <item>ic_action_previous</item>
         <item>@drawable/origram_pack_native_ic_action_previous</item>
-        <item>@drawable/menu_2sv</item>
+        <item>menu_2sv</item>
         <item>@drawable/origram_pack_native_menu_2sv</item>
-        <item>@drawable/menu_2sv_on</item>
+        <item>menu_2sv_on</item>
         <item>@drawable/origram_pack_native_menu_2sv_on</item>
-        <item>@drawable/menu_add_stories</item>
+        <item>menu_add_stories</item>
         <item>@drawable/origram_pack_native_menu_add_stories</item>
-        <item>@drawable/menu_add_tab_24</item>
+        <item>menu_add_tab_24</item>
         <item>@drawable/origram_pack_native_menu_add_tab_24</item>
-        <item>@drawable/menu_album_add</item>
+        <item>menu_album_add</item>
         <item>@drawable/origram_pack_native_menu_album_add</item>
-        <item>@drawable/menu_bid_refund_24</item>
+        <item>menu_bid_refund_24</item>
         <item>@drawable/origram_pack_native_menu_bid_refund_24</item>
-        <item>@drawable/menu_call_create</item>
+        <item>menu_call_create</item>
         <item>@drawable/origram_pack_native_menu_call_create</item>
-        <item>@drawable/menu_call_create_2_24</item>
+        <item>menu_call_create_2_24</item>
         <item>@drawable/origram_pack_native_menu_call_create_2_24</item>
-        <item>@drawable/menu_carryover_24</item>
+        <item>menu_carryover_24</item>
         <item>@drawable/origram_pack_native_menu_carryover_24</item>
-        <item>@drawable/menu_comments</item>
+        <item>menu_comments</item>
         <item>@drawable/origram_pack_native_menu_comments</item>
-        <item>@drawable/menu_comments_arrow</item>
+        <item>menu_comments_arrow</item>
         <item>@drawable/origram_pack_native_menu_comments_arrow</item>
-        <item>@drawable/menu_day_mode_24</item>
+        <item>menu_day_mode_24</item>
         <item>@drawable/origram_pack_native_menu_day_mode_24</item>
-        <item>@drawable/menu_delete_paid</item>
+        <item>menu_delete_paid</item>
         <item>@drawable/origram_pack_native_menu_delete_paid</item>
-        <item>@drawable/menu_download_off_24</item>
+        <item>menu_download_off_24</item>
         <item>@drawable/origram_pack_native_menu_download_off_24</item>
-        <item>@drawable/menu_edit_price</item>
+        <item>menu_edit_price</item>
         <item>@drawable/origram_pack_native_menu_edit_price</item>
-        <item>@drawable/menu_face</item>
+        <item>menu_face</item>
         <item>@drawable/origram_pack_native_menu_face</item>
-        <item>@drawable/menu_feature_affect</item>
+        <item>menu_feature_affect</item>
         <item>@drawable/origram_pack_native_menu_feature_affect</item>
-        <item>@drawable/menu_feature_code</item>
+        <item>menu_feature_code</item>
         <item>@drawable/origram_pack_native_menu_feature_code</item>
-        <item>@drawable/menu_feature_cover_24</item>
+        <item>menu_feature_cover_24</item>
         <item>@drawable/origram_pack_native_menu_feature_cover_24</item>
-        <item>@drawable/menu_feature_hands</item>
+        <item>menu_feature_hands</item>
         <item>@drawable/origram_pack_native_menu_feature_hands</item>
-        <item>@drawable/menu_feature_hourglass</item>
+        <item>menu_feature_hourglass</item>
         <item>@drawable/origram_pack_native_menu_feature_hourglass</item>
-        <item>@drawable/menu_feature_tradable</item>
+        <item>menu_feature_tradable</item>
         <item>@drawable/origram_pack_native_menu_feature_tradable</item>
-        <item>@drawable/menu_feature_transfer</item>
+        <item>menu_feature_transfer</item>
         <item>@drawable/origram_pack_native_menu_feature_transfer</item>
-        <item>@drawable/menu_feature_unique</item>
+        <item>menu_feature_unique</item>
         <item>@drawable/origram_pack_native_menu_feature_unique</item>
-        <item>@drawable/menu_folder_add</item>
+        <item>menu_folder_add</item>
         <item>@drawable/origram_pack_native_menu_folder_add</item>
-        <item>@drawable/menu_gift_add</item>
+        <item>menu_gift_add</item>
         <item>@drawable/origram_pack_native_menu_gift_add</item>
-        <item>@drawable/menu_hide_from_profile</item>
+        <item>menu_hide_from_profile</item>
         <item>@drawable/origram_pack_native_menu_hide_from_profile</item>
-        <item>@drawable/menu_hide_gift</item>
+        <item>menu_hide_gift</item>
         <item>@drawable/origram_pack_native_menu_hide_gift</item>
-        <item>@drawable/menu_high_price</item>
+        <item>menu_high_price</item>
         <item>@drawable/origram_pack_native_menu_high_price</item>
-        <item>@drawable/menu_link_above</item>
+        <item>menu_link_above</item>
         <item>@drawable/origram_pack_native_menu_link_above</item>
-        <item>@drawable/menu_link_below</item>
+        <item>menu_link_below</item>
         <item>@drawable/origram_pack_native_menu_link_below</item>
-        <item>@drawable/menu_link_create2</item>
+        <item>menu_link_create2</item>
         <item>@drawable/origram_pack_native_menu_link_create2</item>
-        <item>@drawable/menu_link_revoke</item>
+        <item>menu_link_revoke</item>
         <item>@drawable/origram_pack_native_menu_link_revoke</item>
-        <item>@drawable/menu_night_mode_24</item>
+        <item>menu_night_mode_24</item>
         <item>@drawable/origram_pack_native_menu_night_mode_24</item>
-        <item>@drawable/menu_paid_off</item>
+        <item>menu_paid_off</item>
         <item>@drawable/origram_pack_native_menu_paid_off</item>
-        <item>@drawable/menu_passkey_add</item>
+        <item>menu_passkey_add</item>
         <item>@drawable/origram_pack_native_menu_passkey_add</item>
-        <item>@drawable/menu_phone</item>
+        <item>menu_phone</item>
         <item>@drawable/origram_pack_native_menu_phone</item>
-        <item>@drawable/menu_photo_off_24</item>
+        <item>menu_photo_off_24</item>
         <item>@drawable/origram_pack_native_menu_photo_off_24</item>
-        <item>@drawable/menu_poll_notify</item>
+        <item>menu_poll_notify</item>
         <item>@drawable/origram_pack_native_menu_poll_notify</item>
-        <item>@drawable/menu_poll_order_24</item>
+        <item>menu_poll_order_24</item>
         <item>@drawable/origram_pack_native_menu_poll_order_24</item>
-        <item>@drawable/menu_proofread</item>
+        <item>menu_proofread</item>
         <item>@drawable/origram_pack_native_menu_proofread</item>
-        <item>@drawable/menu_reaction_delete_24</item>
+        <item>menu_reaction_delete_24</item>
         <item>@drawable/origram_pack_native_menu_reaction_delete_24</item>
-        <item>@drawable/menu_refund</item>
+        <item>menu_refund</item>
         <item>@drawable/origram_pack_native_menu_refund</item>
-        <item>@drawable/menu_reply</item>
+        <item>menu_reply</item>
         <item>@drawable/origram_pack_native_menu_reply</item>
-        <item>@drawable/menu_rewrite</item>
+        <item>menu_rewrite</item>
         <item>@drawable/origram_pack_native_menu_rewrite</item>
-        <item>@drawable/menu_share_off_24</item>
+        <item>menu_share_off_24</item>
         <item>@drawable/origram_pack_native_menu_share_off_24</item>
-        <item>@drawable/menu_share_on_24</item>
+        <item>menu_share_on_24</item>
         <item>@drawable/origram_pack_native_menu_share_on_24</item>
-        <item>@drawable/menu_show_on_profile</item>
+        <item>menu_show_on_profile</item>
         <item>@drawable/origram_pack_native_menu_show_on_profile</item>
-        <item>@drawable/menu_sidebar_bottom</item>
+        <item>menu_sidebar_bottom</item>
         <item>@drawable/origram_pack_native_menu_sidebar_bottom</item>
-        <item>@drawable/menu_sidebar_left</item>
+        <item>menu_sidebar_left</item>
         <item>@drawable/origram_pack_native_menu_sidebar_left</item>
-        <item>@drawable/menu_sidebar_right</item>
+        <item>menu_sidebar_right</item>
         <item>@drawable/origram_pack_native_menu_sidebar_right</item>
-        <item>@drawable/menu_sidebar_top</item>
+        <item>menu_sidebar_top</item>
         <item>@drawable/origram_pack_native_menu_sidebar_top</item>
-        <item>@drawable/menu_smile_add</item>
+        <item>menu_smile_add</item>
         <item>@drawable/origram_pack_native_menu_smile_add</item>
-        <item>@drawable/menu_sort_date</item>
+        <item>menu_sort_date</item>
         <item>@drawable/origram_pack_native_menu_sort_date</item>
-        <item>@drawable/menu_sort_number</item>
+        <item>menu_sort_number</item>
         <item>@drawable/origram_pack_native_menu_sort_number</item>
-        <item>@drawable/menu_sort_value</item>
+        <item>menu_sort_value</item>
         <item>@drawable/origram_pack_native_menu_sort_value</item>
-        <item>@drawable/menu_stream_comments_24</item>
+        <item>menu_stream_comments_24</item>
         <item>@drawable/origram_pack_native_menu_stream_comments_24</item>
-        <item>@drawable/menu_stream_pip</item>
+        <item>menu_stream_pip</item>
         <item>@drawable/origram_pack_native_menu_stream_pip</item>
-        <item>@drawable/menu_takeoff</item>
+        <item>menu_takeoff</item>
         <item>@drawable/origram_pack_native_menu_takeoff</item>
-        <item>@drawable/menu_top_bidders_24</item>
+        <item>menu_top_bidders_24</item>
         <item>@drawable/origram_pack_native_menu_top_bidders_24</item>
-        <item>@drawable/menu_topic_add</item>
+        <item>menu_topic_add</item>
         <item>@drawable/origram_pack_native_menu_topic_add</item>
-        <item>@drawable/menu_topic_add_30</item>
+        <item>menu_topic_add_30</item>
         <item>@drawable/origram_pack_native_menu_topic_add_30</item>
-        <item>@drawable/menu_transfer</item>
+        <item>menu_transfer</item>
         <item>@drawable/origram_pack_native_menu_transfer</item>
-        <item>@drawable/menu_verification</item>
+        <item>menu_verification</item>
         <item>@drawable/origram_pack_native_menu_verification</item>
-        <item>@drawable/menu_videocall</item>
+        <item>menu_videocall</item>
         <item>@drawable/origram_pack_native_menu_videocall</item>
-        <item>@drawable/menu_wear</item>
+        <item>menu_wear</item>
         <item>@drawable/origram_pack_native_menu_wear</item>
-        <item>@drawable/menu_website</item>
+        <item>menu_website</item>
         <item>@drawable/origram_pack_native_menu_website</item>
-        <item>@drawable/menu_welcome_messages</item>
+        <item>menu_welcome_messages</item>
         <item>@drawable/origram_pack_native_menu_welcome_messages</item>
-        <item>@drawable/msg_add</item>
+        <item>msg_add</item>
         <item>@drawable/origram_pack_native_msg_add</item>
-        <item>@drawable/msg_addcontact</item>
+        <item>msg_addcontact</item>
         <item>@drawable/origram_pack_native_msg_addcontact</item>
-        <item>@drawable/msg_admins</item>
+        <item>msg_admins</item>
         <item>@drawable/origram_pack_native_msg_admins</item>
-        <item>@drawable/msg_archive</item>
+        <item>msg_archive</item>
         <item>@drawable/origram_pack_native_msg_archive</item>
-        <item>@drawable/msg_arrow_back</item>
+        <item>msg_arrow_back</item>
         <item>@drawable/origram_pack_native_msg_arrow_back</item>
-        <item>@drawable/msg_arrow_forward</item>
+        <item>msg_arrow_forward</item>
         <item>@drawable/origram_pack_native_msg_arrow_forward</item>
-        <item>@drawable/msg_block</item>
+        <item>msg_block</item>
         <item>@drawable/origram_pack_native_msg_block</item>
-        <item>@drawable/msg_bot</item>
+        <item>msg_bot</item>
         <item>@drawable/origram_pack_native_msg_bot</item>
-        <item>@drawable/msg_calls</item>
+        <item>msg_calls</item>
         <item>@drawable/origram_pack_native_msg_calls</item>
-        <item>@drawable/msg_camera</item>
+        <item>msg_camera</item>
         <item>@drawable/origram_pack_native_msg_camera</item>
-        <item>@drawable/msg_channel</item>
+        <item>msg_channel</item>
         <item>@drawable/origram_pack_native_msg_channel</item>
-        <item>@drawable/msg_close</item>
+        <item>msg_close</item>
         <item>@drawable/origram_pack_native_msg_close</item>
-        <item>@drawable/msg_contacts</item>
+        <item>msg_contacts</item>
         <item>@drawable/origram_pack_native_msg_contacts</item>
-        <item>@drawable/msg_copy</item>
+        <item>msg_copy</item>
         <item>@drawable/origram_pack_native_msg_copy</item>
-        <item>@drawable/msg_delete</item>
+        <item>msg_delete</item>
         <item>@drawable/origram_pack_native_msg_delete</item>
-        <item>@drawable/msg_download</item>
+        <item>msg_download</item>
         <item>@drawable/origram_pack_native_msg_download</item>
-        <item>@drawable/msg_edit</item>
+        <item>msg_edit</item>
         <item>@drawable/origram_pack_native_msg_edit</item>
-        <item>@drawable/msg_folders</item>
+        <item>msg_folders</item>
         <item>@drawable/origram_pack_native_msg_folders</item>
-        <item>@drawable/msg_folders_archive</item>
+        <item>msg_folders_archive</item>
         <item>@drawable/origram_pack_native_msg_folders_archive</item>
-        <item>@drawable/msg_folders_bots</item>
+        <item>msg_folders_bots</item>
         <item>@drawable/origram_pack_native_msg_folders_bots</item>
-        <item>@drawable/msg_folders_channels</item>
+        <item>msg_folders_channels</item>
         <item>@drawable/origram_pack_native_msg_folders_channels</item>
-        <item>@drawable/msg_folders_groups</item>
+        <item>msg_folders_groups</item>
         <item>@drawable/origram_pack_native_msg_folders_groups</item>
-        <item>@drawable/msg_folders_muted</item>
+        <item>msg_folders_muted</item>
         <item>@drawable/origram_pack_native_msg_folders_muted</item>
-        <item>@drawable/msg_folders_private</item>
+        <item>msg_folders_private</item>
         <item>@drawable/origram_pack_native_msg_folders_private</item>
-        <item>@drawable/msg_folders_read</item>
+        <item>msg_folders_read</item>
         <item>@drawable/origram_pack_native_msg_folders_read</item>
-        <item>@drawable/msg_folders_requests</item>
+        <item>msg_folders_requests</item>
         <item>@drawable/origram_pack_native_msg_folders_requests</item>
-        <item>@drawable/msg_forward</item>
+        <item>msg_forward</item>
         <item>@drawable/origram_pack_native_msg_forward</item>
-        <item>@drawable/msg_gallery</item>
+        <item>msg_gallery</item>
         <item>@drawable/origram_pack_native_msg_gallery</item>
-        <item>@drawable/msg_groups</item>
+        <item>msg_groups</item>
         <item>@drawable/origram_pack_native_msg_groups</item>
-        <item>@drawable/msg_groups_create</item>
+        <item>msg_groups_create</item>
         <item>@drawable/origram_pack_native_msg_groups_create</item>
-        <item>@drawable/msg_help</item>
+        <item>msg_help</item>
         <item>@drawable/origram_pack_native_msg_help</item>
-        <item>@drawable/msg_info</item>
+        <item>msg_info</item>
         <item>@drawable/origram_pack_native_msg_info</item>
-        <item>@drawable/msg_link</item>
+        <item>msg_link</item>
         <item>@drawable/origram_pack_native_msg_link</item>
-        <item>@drawable/msg_message</item>
+        <item>msg_message</item>
         <item>@drawable/origram_pack_native_msg_message</item>
-        <item>@drawable/msg_mute</item>
+        <item>msg_mute</item>
         <item>@drawable/origram_pack_native_msg_mute</item>
-        <item>@drawable/msg_notifications</item>
+        <item>msg_notifications</item>
         <item>@drawable/origram_pack_native_msg_notifications</item>
-        <item>@drawable/msg_origram_rename</item>
+        <item>msg_origram_rename</item>
         <item>@drawable/origram_pack_native_msg_origram_rename</item>
-        <item>@drawable/msg_pin</item>
+        <item>msg_pin</item>
         <item>@drawable/origram_pack_native_msg_pin</item>
-        <item>@drawable/msg_report</item>
+        <item>msg_report</item>
         <item>@drawable/origram_pack_native_msg_report</item>
-        <item>@drawable/msg_saved</item>
+        <item>msg_saved</item>
         <item>@drawable/origram_pack_native_msg_saved</item>
-        <item>@drawable/msg_search</item>
+        <item>msg_search</item>
         <item>@drawable/origram_pack_native_msg_search</item>
-        <item>@drawable/msg_settings</item>
+        <item>msg_settings</item>
         <item>@drawable/origram_pack_native_msg_settings</item>
-        <item>@drawable/msg_share</item>
+        <item>msg_share</item>
         <item>@drawable/origram_pack_native_msg_share</item>
-        <item>@drawable/msg_unarchive</item>
+        <item>msg_unarchive</item>
         <item>@drawable/origram_pack_native_msg_unarchive</item>
-        <item>@drawable/msg_unmute</item>
+        <item>msg_unmute</item>
         <item>@drawable/origram_pack_native_msg_unmute</item>
-        <item>@drawable/msg_unpin</item>
+        <item>msg_unpin</item>
         <item>@drawable/origram_pack_native_msg_unpin</item>
-        <item>@drawable/msg_user_remove</item>
+        <item>msg_user_remove</item>
         <item>@drawable/origram_pack_native_msg_user_remove</item>
     </array>
 </resources>
