@@ -549,6 +549,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     quickKey = lastTapKey = null;
                     if (quickHorizontal) {
                         quickHorizontal = false;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                         return true;
                     }
                 } else if (quickKey != null) {
@@ -557,9 +558,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     if (quickSection != section || sectionChanging || modeChanging || selectedGesture >= 0) {
                         quickKey = lastTapKey = null;
                     } else if (type == MotionEvent.ACTION_MOVE && !quickHorizontal) {
-                        if (elapsed >= ViewConfiguration.getLongPressTimeout()
-                                || (Math.abs(dy) > quickSlop && Math.abs(dy) >= Math.abs(dx))) {
-                            // Native vertical scrolling and long-press reorder take priority.
+                        if (Math.abs(dy) > quickSlop && Math.abs(dy) >= Math.abs(dx)) {
+                            // Vertical scrolling takes priority; a slow horizontal
+                            // gesture still belongs to the action, not reorder.
                             quickKey = lastTapKey = null;
                         } else if (Math.abs(dx) > quickSlop && Math.abs(dx) > Math.abs(dy) * 1.3f) {
                             quickHorizontal = true;
@@ -573,6 +574,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         quickKey = null;
                         if (quickHorizontal) {
                             quickHorizontal = false;
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                             if (Math.abs(dx) >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.3f) {
                                 cycleQuickGesture(key, dx < 0 ? GESTURE_LEFT : GESTURE_RIGHT);
                             }
@@ -719,7 +721,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     else adapter.notifyDataSetChanged();
                 });
             }
-            @Override public boolean isLongPressDragEnabled() { return !gestureMode; }
+            @Override public boolean isLongPressDragEnabled() {
+                // In message/post editors the row body is the gesture surface.
+                // Reordering and horizontal grouping start from the grip.
+                return !gestureMode && chatOverflow();
+            }
             @Override public int getMovementFlags(RecyclerView recycler, RecyclerView.ViewHolder holder) {
                 int position = holder.getAdapterPosition();
                 return position == RecyclerView.NO_POSITION || isReactionPosition(position) ? 0 : super.getMovementFlags(recycler, holder);
@@ -2099,8 +2105,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public void setMorphArtworkOnly(boolean value) { artworkOnly = value; }
         @Override protected void dispatchDraw(Canvas canvas) {
             if (!artworkOnly) {
-                surface.setBounds(0, 0, getWidth(), getHeight());
-                surface.draw(canvas);
+                if (groupingDrag != null && groupingDrag.itemView == this) {
+                    // The lifted row becomes its own rounded capsule.
+                    rowPaint.setColor(morphSurface());
+                    canvas.drawRoundRect(0, 0, getWidth(), getHeight(), dp(12), dp(12), rowPaint);
+                } else {
+                    surface.setBounds(0, 0, getWidth(), getHeight());
+                    surface.draw(canvas);
+                }
             }
             super.dispatchDraw(canvas);
             if (compact && !lastCell) {
@@ -2298,7 +2310,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 drag.startDrag(holder);
                 return true;
             });
-            item.setOnLongClickListener(v -> { int pos = holder.getAdapterPosition(); if (!gestureMode && pos != RecyclerView.NO_POSITION && !isReactionPosition(pos)) drag.startDrag(holder); return true; });
+            item.setOnLongClickListener(v -> {
+                if (!chatOverflow()) return false;
+                int pos = holder.getAdapterPosition();
+                if (!gestureMode && pos != RecyclerView.NO_POSITION && !isReactionPosition(pos)) drag.startDrag(holder);
+                return true;
+            });
             item.setOnClickListener(v -> {
                 int pos = holder.getAdapterPosition();
                 if (gestureMode && selectedGesture >= 0 && pos != RecyclerView.NO_POSITION) {
