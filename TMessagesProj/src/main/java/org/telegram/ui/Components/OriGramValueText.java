@@ -15,6 +15,9 @@ public final class OriGramValueText extends TextView {
     private CharSequence outgoing;
     private float progress = 1f;
     private int direction;
+    private StaticLayout outgoingLayout;
+    private TextPaint outgoingPaint;
+    private int outgoingWidth;
 
     public OriGramValueText(Context context) {
         super(context);
@@ -40,7 +43,11 @@ public final class OriGramValueText extends TextView {
         animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         animator.addUpdateListener(a -> {
             progress = (Float) a.getAnimatedValue();
-            if (progress >= 1f) outgoing = null;
+            if (progress >= 1f) {
+                outgoing = null;
+                outgoingLayout = null;
+                outgoingPaint = null;
+            }
             invalidate();
         });
         animator.start();
@@ -50,6 +57,8 @@ public final class OriGramValueText extends TextView {
         if (animator != null) animator.cancel();
         animator = null;
         outgoing = null;
+        outgoingLayout = null;
+        outgoingPaint = null;
         progress = 1f;
         invalidate();
     }
@@ -69,14 +78,18 @@ public final class OriGramValueText extends TextView {
         int width = getWidth(), height = getHeight();
         int left = getCompoundPaddingLeft();
         int available = Math.max(1, width - left - getCompoundPaddingRight());
-        TextPaint ink = new TextPaint(getPaint());
-        ink.setColor(getCurrentTextColor());
-        StaticLayout old = StaticLayout.Builder.obtain(outgoing, 0, outgoing.length(), ink, available)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(getIncludeFontPadding())
-                .setMaxLines(Math.max(1, getMaxLines()))
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build();
+        if (outgoingLayout == null || outgoingWidth != available) {
+            outgoingWidth = available;
+            outgoingPaint = new TextPaint(getPaint());
+            outgoingLayout = StaticLayout.Builder.obtain(outgoing, 0, outgoing.length(), outgoingPaint, available)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setIncludePad(getIncludeFontPadding())
+                    .setMaxLines(Math.max(1, getMaxLines()))
+                    .setEllipsize(TextUtils.TruncateAt.END)
+                    .build();
+        }
+        outgoingPaint.setColor(getCurrentTextColor());
+        StaticLayout old = outgoingLayout;
         float travel = org.telegram.messenger.AndroidUtilities.dp(4) * direction;
         int clip = canvas.save();
         canvas.clipRect(0, 0, width, height);
