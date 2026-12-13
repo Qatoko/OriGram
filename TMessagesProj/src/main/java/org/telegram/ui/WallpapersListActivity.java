@@ -513,9 +513,17 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         // Keep the final row fully scrollable above the embedded editor's lower edge.
         listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(),
                 listView.getPaddingRight(), dp(12));
-        listView.setClipToPadding(true);
+        listView.setClipToPadding(false);
         searchEmptyView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         return content;
+    }
+
+    void setEmbeddedNavigationInset(int padding) {
+        if (embeddedHost == null || listView == null) return;
+        if (listView.getPaddingBottom() != padding)
+            listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(),
+                    listView.getPaddingRight(), padding);
+        listView.setClipToPadding(false);
     }
 
     void setEmbeddedSearching(boolean searching) {
