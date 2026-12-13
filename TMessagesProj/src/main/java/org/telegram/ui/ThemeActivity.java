@@ -1343,6 +1343,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 1) setBubbleRadius(17, true);
             if ((which == -1 || which == 2) && SharedConfig.oriGramChatSeconds) {
                 SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
                     if (UserConfig.getInstance(account).isClientActivated()) {
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
@@ -1420,7 +1421,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return OriGramControlMorph.captureScroll(settingsScroll, editorContent, surface, view -> {
                 if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
                         || view == quickReactionCell
-                        || (view instanceof LinearLayout && view.getBackground() != null && view.getParent() == seconds))
+                        || view == seconds)
                     return OriGramControlMorph.CAPSULE;
                 return view instanceof ViewGroup && !(view instanceof TextCheckCell)
                         ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
@@ -2430,6 +2431,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             } else if (position == showSecondsRow) {
                 SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, !SharedConfig.oriGramChatSeconds);
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(SharedConfig.oriGramChatSeconds);
                 }

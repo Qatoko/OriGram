@@ -647,8 +647,10 @@ public class SharedConfig {
             // compact mode is still in development: private beta only
             compactMode = preferences.getBoolean("compactMode", false);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
-            oriGramChatSeconds = preferences.getBoolean("oriGramChatSeconds", oriGramShowSeconds);
-            oriGramChatListSeconds = preferences.getBoolean("oriGramChatListSeconds", oriGramShowSeconds);
+            // Merge the former per-editor preferences without losing an enabled setting.
+            oriGramChatSeconds = oriGramChatListSeconds =
+                    preferences.getBoolean("oriGramChatSeconds", oriGramShowSeconds)
+                    || preferences.getBoolean("oriGramChatListSeconds", oriGramShowSeconds);
             forceDisableTabletMode = preferences.getBoolean("forceDisableTabletMode", false);
             streamAllVideo = preferences.getBoolean("streamAllVideo", BuildVars.DEBUG_VERSION);
             streamMkv = preferences.getBoolean("streamMkv", false);
@@ -1433,8 +1435,10 @@ public class SharedConfig {
 
     public static void setOriGramSeconds(int area, boolean enabled) {
         switch (area) {
-            case SECONDS_CHAT: oriGramChatSeconds = enabled; break;
-            case SECONDS_CHAT_LIST: oriGramChatListSeconds = enabled; break;
+            case SECONDS_CHAT:
+            case SECONDS_CHAT_LIST:
+                oriGramChatSeconds = oriGramChatListSeconds = enabled;
+                break;
             case SECONDS_OTHER: oriGramShowSeconds = enabled; break;
             default: throw new IllegalArgumentException("Unknown seconds area");
         }
