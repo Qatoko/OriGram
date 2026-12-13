@@ -310,8 +310,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     private final class ChoiceRow extends OriGramPressMotion.Text {
-        private final Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path checkPath = new Path();
         private android.animation.ValueAnimator selectionAnimator;
         private float selectionProgress;
         private boolean checked;
@@ -322,10 +320,10 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             setTextSize(15);
             setTypeface(AndroidUtilities.bold());
             setText(title);
-            checkPaint.setStyle(Paint.Style.STROKE);
-            checkPaint.setStrokeWidth(dp(1.8f));
-            checkPaint.setStrokeCap(Paint.Cap.ROUND);
-            checkPaint.setStrokeJoin(Paint.Join.ROUND);
+
+
+
+
             renderSelection();
         }
 
@@ -355,23 +353,6 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                     Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider),
                     Theme.getColor(Theme.key_featuredStickers_addButton, provider), selectionProgress));
             invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (!multiple || selectionProgress <= 0f) return;
-            float x = dp(15), y = getHeight() / 2f;
-            checkPaint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
-            checkPaint.setAlpha(Math.round(255f * selectionProgress));
-            int save = canvas.save();
-            float scale = .65f + .35f * selectionProgress;
-            canvas.scale(scale, scale, x, y);
-            checkPath.rewind();
-            checkPath.moveTo(x - dp(5), y);
-            checkPath.lineTo(x - dp(1), y + dp(4));
-            checkPath.lineTo(x + dp(6), y - dp(4));
-            canvas.drawPath(checkPath, checkPaint);
-            canvas.restoreToCount(save);
         }
 
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
@@ -424,7 +405,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             ChoiceRow row = rows[i] = new ChoiceRow(getContext(), choices[i]);
             row.setMinHeight(dp(46));
             row.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
-            int sidePadding = dp(multiple ? 30 : 16);
+            int sidePadding = dp(16);
             row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
             row.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(
                     Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), Theme.RIPPLE_MASK_ALL));
