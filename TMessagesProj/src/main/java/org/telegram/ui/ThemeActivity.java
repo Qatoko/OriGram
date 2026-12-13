@@ -227,6 +227,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private ChatAppearanceEditor chatAppearanceEditor;
     private org.telegram.ui.Components.OriGramChatListEditor chatListEditor;
     private boolean chatListEditorClosing;
+    private org.telegram.ui.Components.OriGramMessageMenuEditor messageMenuEditor;
+    private boolean messageMenuEditorClosing;
+    private PreviewSettingsBackground previewSettingsBackground;
     private Parcelable chatAppearanceListState;
     private int settingsRow;
     private int directShareRow;
@@ -720,54 +723,210 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         chatListEditor.updateInsets(top, getBottomInset());
     }
 
+    /** Preserve the actual list and its scroll anchor, but remove it from measure/draw
+     * while a fullscreen preview covers the settings screen. */
+    private final class PreviewSettingsBackground {
+        final FrameLayout root;
+        final RecyclerListView list;
+        final int index;
+        final ViewGroup.LayoutParams params;
+        final int headerVisibility, menuVisibility;
+        Parcelable state;
+        ValueAnimator fade;
+        boolean detached;
+
+        PreviewSettingsBackground(FrameLayout root) {
+            this.root = root;
+            list = listView;
+            index = root.indexOfChild(list);
+            params = list.getLayoutParams();
+            headerVisibility = simpleActionBar == null ? View.VISIBLE : simpleActionBar.getVisibility();
+            menuVisibility = menuItem == null ? View.VISIBLE : menuItem.getVisibility();
+            list.stopScroll();
+        }
+
+        void hideHeader() {
+            if (simpleActionBar != null) simpleActionBar.setVisibility(View.INVISIBLE);
+            if (menuItem != null) menuItem.setVisibility(View.GONE);
+        }
+
+        void cancelFade() {
+            if (fade != null) {
+                ValueAnimator old = fade;
+                fade = null;
+                old.cancel();
+            }
+        }
+
+        void animate(int from, int to, long duration, java.util.function.IntConsumer frame, Runnable end) {
+            cancelFade();
+            ValueAnimator animator = ValueAnimator.ofInt(from, to);
+            fade = animator;
+            animator.setDuration(duration);
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animator.addUpdateListener(a -> frame.accept((Integer) a.getAnimatedValue()));
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (fade != animator) return;
+                    fade = null;
+                    if (end != null) end.run();
+                }
+            });
+            animator.start();
+        }
+
+        void detach() {
+            if (previewSettingsBackground != this || detached || list.getParent() != root) return;
+            list.stopScroll();
+            if (list.getLayoutManager() != null) state = list.getLayoutManager().onSaveInstanceState();
+            root.removeView(list);
+            detached = true;
+        }
+
+        void restore() {
+            if (!detached) return;
+            detached = false;
+            if (list.getParent() == null) {
+                root.addView(list, Math.min(index, root.getChildCount()), params);
+                if (state != null && list.getLayoutManager() != null)
+                    list.getLayoutManager().onRestoreInstanceState(state);
+                list.requestLayout();
+            }
+            state = null;
+        }
+
+        void finish() {
+            cancelFade();
+            restore();
+            if (simpleActionBar != null) simpleActionBar.setVisibility(headerVisibility);
+            if (menuItem != null) menuItem.setVisibility(menuVisibility);
+            if (previewSettingsBackground == this) previewSettingsBackground = null;
+        }
+    }
+
     private void openChatListEditor() {
-        if (chatListEditor != null || chatAppearanceEditor != null || getParentActivity() == null
+        if (chatListEditor != null || chatAppearanceEditor != null || messageMenuEditor != null || getParentActivity() == null
                 || !(fragmentView instanceof FrameLayout) || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
         int startY = chatListPreviewY(root);
-        listView.stopScroll();
+        PreviewSettingsBackground background = new PreviewSettingsBackground(root);
+        previewSettingsBackground = background;
         chatListEditorClosing = false;
         chatListEditor = new org.telegram.ui.Components.OriGramChatListEditor(root.getContext(), currentAccount,
                 getResourceProvider(), () -> closeChatListEditor(true));
-        root.addView(chatListEditor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
-        if (simpleActionBar != null) simpleActionBar.setVisibility(View.INVISIBLE);
-        if (menuItem != null) menuItem.setVisibility(View.GONE);
+        org.telegram.ui.Components.OriGramChatListEditor editor = chatListEditor;
+        editor.getBackground().setAlpha(0);
+        root.addView(editor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
+        background.hideHeader();
         updateChatListEditorInsets();
-        chatListEditor.animateOpen(startY);
-        listView.setVisibility(View.INVISIBLE);
+        editor.animateOpen(startY);
+        background.animate(0, 255, 300, alpha -> editor.getBackground().setAlpha(alpha), () -> {
+            if (chatListEditor == editor && !chatListEditorClosing) background.detach();
+        });
     }
 
     private void closeChatListEditor(boolean animated) {
         org.telegram.ui.Components.OriGramChatListEditor editor = chatListEditor;
-        if (editor == null || (chatListEditorClosing && animated)) return;
+        if (editor == null || chatListEditorClosing && animated) return;
         chatListEditorClosing = true;
-        if (!(editor.getParent() instanceof FrameLayout)) {
-            chatListEditor = null;
-            chatListEditorClosing = false;
-            return;
+        PreviewSettingsBackground background = previewSettingsBackground;
+        if (background != null) {
+            background.cancelFade();
+            background.restore();
         }
-        FrameLayout root = (FrameLayout) editor.getParent();
-        listView.setVisibility(View.VISIBLE);
-        refreshChatListPreview();
-        refreshChatAppearancePreview();
         Runnable finish = () -> {
             if (chatListEditor != editor) return;
             editor.animate().cancel();
-            root.removeView(editor);
+            if (editor.getParent() instanceof ViewGroup) ((ViewGroup) editor.getParent()).removeView(editor);
             chatListEditor = null;
             chatListEditorClosing = false;
-            if (simpleActionBar != null) {
-                simpleActionBar.setVisibility(View.VISIBLE);
-                simpleActionBar.setTitle(getPersonalizationTitle());
-            }
-            if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
+            if (background != null) background.finish();
+            if (simpleActionBar != null) simpleActionBar.setTitle(getPersonalizationTitle());
+            refreshChatListPreview();
+            refreshChatAppearancePreview();
         };
-        if (animated && root.isAttachedToWindow()) editor.animateClose(chatListPreviewY(root), finish);
-        else finish.run();
+        if (!animated || !(editor.getParent() instanceof FrameLayout) || !editor.isAttachedToWindow()) {
+            finish.run();
+            return;
+        }
+        FrameLayout root = (FrameLayout) editor.getParent();
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            int passes;
+            @Override public boolean onPreDraw() {
+                if (chatListEditor == editor && listView.isLayoutRequested() && ++passes < 4) {
+                    root.postInvalidateOnAnimation();
+                    return true;
+                }
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (chatListEditor != editor) return true;
+                refreshChatListPreview();
+                refreshChatAppearancePreview();
+                if (background != null) background.animate(editor.getBackground().getAlpha(), 0, 240,
+                        alpha -> editor.getBackground().setAlpha(alpha), null);
+                editor.animateClose(chatListPreviewY(root), finish);
+                return true;
+            }
+        });
+        root.postInvalidateOnAnimation();
+    }
+
+    private void openMessageMenuEditor() {
+        if (messageMenuEditor != null || chatAppearanceEditor != null || chatListEditor != null
+                || getParentActivity() == null || !(fragmentView instanceof FrameLayout)
+                || listView == null || listView.getParent() != fragmentView) return;
+        FrameLayout root = (FrameLayout) fragmentView;
+        PreviewSettingsBackground background = new PreviewSettingsBackground(root);
+        org.telegram.ui.Components.OriGramMessageMenuEditor editor =
+                new org.telegram.ui.Components.OriGramMessageMenuEditor(getParentActivity(), getResourceProvider(), true);
+        messageMenuEditor = editor;
+        messageMenuEditorClosing = false;
+        previewSettingsBackground = background;
+        View content = editor.attachToSettings(() -> {
+            background.cancelFade();
+            background.restore();
+        }, () -> closeMessageMenuEditor(true));
+        content.setAlpha(0f);
+        root.addView(content, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
+        background.hideHeader();
+        updateMessageMenuEditorInsets();
+        background.animate(0, 255, 300, alpha -> content.setAlpha(alpha / 255f), () -> {
+            if (messageMenuEditor == editor && !messageMenuEditorClosing) background.detach();
+        });
+    }
+
+    private void updateMessageMenuEditorInsets() {
+        if (messageMenuEditor == null) return;
+        int top = listView == null ? 0 : listView.getPaddingTop();
+        if (simpleActionBar != null) top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
+        messageMenuEditor.updateSettingsInsets(listView == null ? 0 : listView.getPaddingLeft(),
+                top, listView == null ? 0 : listView.getPaddingRight(), getBottomInset());
+    }
+
+    private void closeMessageMenuEditor(boolean animated) {
+        org.telegram.ui.Components.OriGramMessageMenuEditor editor = messageMenuEditor;
+        if (editor == null || messageMenuEditorClosing && animated) return;
+        messageMenuEditorClosing = true;
+        PreviewSettingsBackground background = previewSettingsBackground;
+        if (background != null) {
+            background.cancelFade();
+            background.restore();
+        }
+        View content = editor.getSettingsView();
+        Runnable finish = () -> {
+            if (messageMenuEditor != editor) return;
+            editor.disposeSettingsView();
+            if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
+            messageMenuEditor = null;
+            messageMenuEditorClosing = false;
+            if (background != null) background.finish();
+        };
+        if (!animated || background == null || !content.isAttachedToWindow()) finish.run();
+        else background.animate(Math.round(content.getAlpha() * 255f), 0, 240,
+                alpha -> content.setAlpha(alpha / 255f), finish);
     }
 
     private void toggleChatAppearance() {
-        if (getParentActivity() == null || chatAppearanceEditor != null || chatListEditor != null
+        if (getParentActivity() == null || chatAppearanceEditor != null || chatListEditor != null || messageMenuEditor != null
                 || !(fragmentView instanceof FrameLayout) || listView == null
                 || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
@@ -807,6 +966,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.backgroundAnimator.start();
     }
 
+    private void restoreChatAppearanceBackground(ChatAppearanceEditor editor) {
+        if (!(editor.getParent() instanceof FrameLayout) || listView.getParent() != null) return;
+        FrameLayout root = (FrameLayout) editor.getParent();
+        listView.setAlpha(1f);
+        root.addView(listView, root.indexOfChild(editor), LayoutHelper.createFrame(-1, -1));
+        if (chatAppearanceListState != null) layoutManager.onRestoreInstanceState(chatAppearanceListState);
+        listAdapter.notifyDataSetChanged();
+    }
+
     private void closeChatAppearance(boolean animated) {
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing && animated) return;
@@ -834,16 +1002,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return;
         }
         FrameLayout root = (FrameLayout) editor.getParent();
-        Runnable restoreList = () -> {
-            if (listView.getParent() == null) {
-                listView.setAlpha(1f);
-                root.addView(listView, root.indexOfChild(editor), LayoutHelper.createFrame(-1, -1));
-                if (chatAppearanceListState != null) {
-                    layoutManager.onRestoreInstanceState(chatAppearanceListState);
-                }
-                listAdapter.notifyDataSetChanged();
-            }
-        };
+        Runnable restoreList = () -> restoreChatAppearanceBackground(editor);
         Runnable finish = () -> {
             listView.setAlpha(1f);
             if (editor.getParent() == root) root.removeView(editor);
@@ -982,25 +1141,58 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
         if (hasShownSheet()) return super.createOriGramBackMotion();
         if (closeOpenMenuOverlay(false)) return null;
+        if (messageMenuEditor != null) {
+            if (messageMenuEditorClosing) return null;
+            OriGramSheetMotion.BackMotion motion = messageMenuEditor.createSettingsBackMotion();
+            if (motion != null) preparePreviewSettingsBack(motion);
+            return motion;
+        }
         if (chatListEditor != null) {
             if (chatListEditorClosing) return null;
-            return chatListEditor.createOriGramBackMotion(() -> closeChatListEditor(true));
+            OriGramSheetMotion.BackMotion motion = chatListEditor.createOriGramBackMotion(() -> closeChatListEditor(true));
+            if (motion != null) preparePreviewSettingsBack(motion);
+            return motion;
         }
         if (chatAppearanceEditor != null) {
             ChatAppearanceEditor editor = chatAppearanceEditor;
             if (editor.closing || editor.resetMode || editor.resetMenuOverlay.isOpen()
                     || simpleActionBar != null && simpleActionBar.hasBackAction()) return null;
-            return OriGramSheetMotion.BackMotion.begin(editor.panel, editor.panel.getHeight(),
+            OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(editor.panel, editor.panel.getHeight(),
                     null, null, () -> {
                         closeChatAppearance(true);
                         return true;
                     });
+            if (motion != null && listView.getParent() == null) {
+                restoreChatAppearanceBackground(editor);
+                motion.withRestoredCallback(() -> {
+                    if (chatAppearanceEditor == editor && !editor.closing && editor.editorBackground.getAlpha() == 255
+                            && editor.getParent() instanceof ViewGroup && listView.getParent() == editor.getParent()) {
+                        chatAppearanceListState = layoutManager.onSaveInstanceState();
+                        ((ViewGroup) editor.getParent()).removeView(listView);
+                    }
+                });
+            }
+            return motion;
         }
         return super.createOriGramBackMotion();
     }
 
+    private void preparePreviewSettingsBack(OriGramSheetMotion.BackMotion motion) {
+        PreviewSettingsBackground background = previewSettingsBackground;
+        if (background == null || !background.detached) return;
+        background.restore();
+        motion.withRestoredCallback(() -> {
+            if (previewSettingsBackground == background && !chatListEditorClosing && !messageMenuEditorClosing)
+                background.detach();
+        });
+    }
+
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (messageMenuEditor != null) {
+            if (invoked && !messageMenuEditorClosing) messageMenuEditor.onBackPressed();
+            return false;
+        }
         if (chatListEditor != null) {
             if (chatListEditor.handleBackOverlay(invoked)) return false;
             if (invoked) closeChatListEditor(true);
@@ -1023,7 +1215,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
-        return chatAppearanceEditor == null && chatListEditor == null && super.isSwipeBackEnabled(event);
+        return chatAppearanceEditor == null && chatListEditor == null && messageMenuEditor == null && super.isSwipeBackEnabled(event);
     }
 
     @Override
@@ -1031,6 +1223,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         super.onInsets(left, top, right, bottom);
         if (chatAppearanceEditor != null) chatAppearanceEditor.updateInsets();
         updateChatListEditorInsets();
+        updateMessageMenuEditorInsets();
     }
 
     private class ChatAppearanceEditor extends LinearLayout {
@@ -2132,6 +2325,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void onFragmentDestroy() {
+        closeMessageMenuEditor(false);
         closeChatListEditor(false);
         closeChatAppearance(false);
         super.onFragmentDestroy();
@@ -2424,9 +2618,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
                 showIconPackChoices();
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
-                if (getParentActivity() != null) {
-                    showDialog(new org.telegram.ui.Components.OriGramMessageMenuEditor(getParentActivity(), getResourceProvider()));
-                }
+                openMessageMenuEditor();
             } else if ((position == chatListRow || position == chatListHeaderRow) && currentType == THEME_TYPE_BASIC) {
                 openChatListEditor();
             } else if (position == headerColorAccentRow || position == headerColorGlassRow) {

@@ -388,6 +388,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final ScrollView additionsScroll;
     private int maxBodyHeight = Integer.MAX_VALUE;
     private boolean closingFromDrag;
+    private Runnable settingsDismiss, settingsPrepareDismiss;
     private Runnable oriGramBackCleanup;
     private final RecyclerView preview;
     private final FrameLayout previewHost, additionsHost;
@@ -444,9 +445,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     public OriGramMessageMenuEditor(Context context, Theme.ResourcesProvider provider) {
+        this(context, provider, false);
+    }
+
+    public OriGramMessageMenuEditor(Context context, Theme.ResourcesProvider provider, boolean embedded) {
         super(context, android.R.style.Theme_Material_NoActionBar);
         this.provider = provider;
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (!embedded) requestWindowFeature(Window.FEATURE_NO_TITLE);
         loadActive();
 
         root = new LinearLayout(context) {
@@ -906,7 +911,52 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
         };
         editorHost.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(editorHost);
+        if (!embedded) setContentView(editorHost);
+    }
+
+    /** Reuse the full editor surface inside the Activity's predictive Back host.
+     * Keep the Dialog implementation as a compatibility fallback for other callers. */
+    public View attachToSettings(Runnable prepareDismiss, Runnable dismiss) {
+        settingsPrepareDismiss = prepareDismiss;
+        settingsDismiss = dismiss;
+        if (editorHost.getParent() instanceof ViewGroup)
+            ((ViewGroup) editorHost.getParent()).removeView(editorHost);
+        root.setFitsSystemWindows(false);
+        if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener(null);
+        editorHost.setClickable(true);
+        return editorHost;
+    }
+
+    public View getSettingsView() { return editorHost; }
+
+    public void updateSettingsInsets(int left, int top, int right, int bottom) {
+        navigationInset = bottom;
+        root.setPadding(left, top, right, 0);
+        applyNavigationInsetToContent();
+        root.requestLayout();
+    }
+
+    public OriGramSheetMotion.BackMotion createSettingsBackMotion() {
+        if (closingFromDrag || modeChanging || sectionChanging || gestureMode || resetMenuOverlay.isOpen()) return null;
+        return OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, null, () -> {
+            dismissPanelFromDrag();
+            return true;
+        });
+    }
+
+    public void disposeSettingsView() {
+        settingsDismiss = null;
+        settingsPrepareDismiss = null;
+        panel.animate().cancel();
+        cleanupEditor();
+    }
+
+    @Override public void dismiss() {
+        if (settingsDismiss != null) {
+            settingsDismiss.run();
+            return;
+        }
+        super.dismiss();
     }
 
     private void applyNavigationInsetToContent() {
@@ -914,7 +964,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void dismissPanelFromDrag() {
+        if (closingFromDrag) return;
         closingFromDrag = true;
+        if (settingsPrepareDismiss != null) settingsPrepareDismiss.run();
         panel.animate().cancel();
         panel.animate().translationY(panel.getHeight())
                 .setDuration(OriGramSheetMotion.settleDuration(panel.getHeight() - panel.getTranslationY(), 0f))
@@ -922,7 +974,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 .withEndAction(this::dismiss).start();
     }
 
-    @Override protected void onStop() {
+    private void cleanupEditor() {
         if (oriGramBackCleanup != null) {
             oriGramBackCleanup.run();
             oriGramBackCleanup = null;
@@ -941,6 +993,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         OriGramPreviewEditor.resetPage(preview);
         OriGramPreviewEditor.resetPage(additionsScroll);
         updateTabs();
+    }
+
+    @Override protected void onStop() {
+        cleanupEditor();
         super.onStop();
     }
 
@@ -1568,7 +1624,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (gestureMode && selectedGesture >= 0) {
             selectGestureSlot(-1);
         } else if (gestureMode) toggleGestures();
-        else super.onBackPressed();
+        else if (settingsDismiss != null) {
+            if (!closingFromDrag) dismissPanelFromDrag();
+        } else super.onBackPressed();
     }
 
     private void updateHeader() {
