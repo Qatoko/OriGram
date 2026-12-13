@@ -1543,6 +1543,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             View content = wallpaperBrowser.createEmbeddedView(getContext(), ThemeActivity.this,
                     chatWallpaperSearch, this::openEditorSheet);
             wallpaperHost.addView(content, LayoutHelper.createFrame(-1, -1));
+            updatePanelNavigationInset();
         }
 
         private void ensureNameColorEditor() {
@@ -1553,6 +1554,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             View content = nameColorEditor.createEmbeddedNameView(getContext(), ThemeActivity.this, preview,
                     () -> openEditorSheet(new PeerColorActivity(0).startOnProfile().setOnApplied(ThemeActivity.this)));
             colorsHost.addView(content, LayoutHelper.createFrame(-1, -1));
+            updatePanelNavigationInset();
         }
 
         private void destroyQuickReactionEditor() {
@@ -1702,9 +1704,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // entire viewport above the navigation bar, plus the normal sheet gap.
             int padding = Math.max(0, bottom) + dp(12);
             if (settingsScroll.getPaddingBottom() != padding) settingsScroll.setPadding(0, 0, 0, padding);
-            // Native embedded grids keep their safe bottom inset until their own scrolling viewport owns it.
-            if (wallpaperHost.getPaddingBottom() != padding) wallpaperHost.setPadding(0, 0, 0, padding);
-            if (colorsHost.getPaddingBottom() != padding) colorsHost.setPadding(0, 0, 0, padding);
+            if (wallpaperBrowser != null) wallpaperBrowser.setEmbeddedNavigationInset(padding);
+            if (nameColorEditor != null) nameColorEditor.setEmbeddedNameNavigationInset(Math.max(0, bottom));
         }
 
         @Override
