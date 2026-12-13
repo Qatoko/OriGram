@@ -168,7 +168,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             if (progressAnimator != null) progressAnimator.cancel();
             target = fraction;
             progressAnimator = ValueAnimator.ofFloat(displayed, fraction);
-            progressAnimator.setDuration(dragging ? 85 : 180);
+            progressAnimator.setDuration(dragging ? 65 : 220);
             progressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             progressAnimator.addUpdateListener(a -> {
                 displayed = (Float) a.getAnimatedValue();
@@ -234,6 +234,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final int direction;
+        private float pressProgress;
+        private ValueAnimator pressAnimator;
         StepButton(Context context, int direction) {
             super(context);
             this.direction = direction;
@@ -257,12 +259,40 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
             invalidate();
         }
+        @Override public void setPressed(boolean pressed) {
+            boolean changed = pressed != isPressed();
+            super.setPressed(pressed);
+            if (!changed) return;
+            if (pressAnimator != null) pressAnimator.cancel();
+            float target = pressed ? 1f : 0f;
+            if (!isAttachedToWindow()) {
+                pressProgress = target;
+                invalidate();
+                return;
+            }
+            pressAnimator = ValueAnimator.ofFloat(pressProgress, target);
+            pressAnimator.setDuration(pressed ? 100L : 180L);
+            pressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            pressAnimator.addUpdateListener(a -> {
+                pressProgress = (Float) a.getAnimatedValue();
+                invalidate();
+            });
+            pressAnimator.start();
+        }
+        @Override protected void onDetachedFromWindow() {
+            if (pressAnimator != null) pressAnimator.cancel();
+            pressAnimator = null;
+            pressProgress = 0f;
+            super.onDetachedFromWindow();
+        }
         @Override protected void onDraw(Canvas canvas) {
-            float x = getWidth() / 2f, y = getHeight() / 2f;
+            float x = getWidth() / 2f + direction * dp(2) * pressProgress;
+            float y = getHeight() / 2f;
+            float scale = 1f - .14f * pressProgress;
             path.rewind();
-            path.moveTo(x - direction * dp(3), y - dp(5));
-            path.lineTo(x + direction * dp(2), y);
-            path.lineTo(x - direction * dp(3), y + dp(5));
+            path.moveTo(x - direction * dp(3) * scale, y - dp(5) * scale);
+            path.lineTo(x + direction * dp(2) * scale, y);
+            path.lineTo(x - direction * dp(3) * scale, y + dp(5) * scale);
             canvas.drawPath(path, paint);
         }
     }
