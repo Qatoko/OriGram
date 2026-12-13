@@ -233,10 +233,15 @@ public final class OriGramControlMorph {
         // For ordinary one-line labels, capture glyphs directly. A newly laid
         // out TextView can still have stale drawing state on the first pre-draw.
         CharSequence value = text.getText();
-        if (menuAction && value.toString().indexOf('\n') < 0) {
-            // The recycled/new TextView can have a stale drawing layout on the
-            // first pre-draw. Rebuild the single line from its current text and
-            // paint instead of capturing a clipped or invisible display list.
+        if (menuAction && text.getLayout() != null
+                && android.text.TextUtils.equals(text.getLayout().getText(), value)) {
+            // A valid native layout is the source of truth for both ends of a
+            // morph. Rebuilding an already laid-out one-line caption can round
+            // its centered glyph origin differently by one physical pixel.
+            text.draw(labelCanvas);
+        } else if (menuAction && value.toString().indexOf('\n') < 0) {
+            // Only rebuild when a recycled/new TextView still has a stale
+            // drawing layout. Use the actual text and baseline in that case.
             android.text.TextPaint ink = new android.text.TextPaint(text.getPaint());
             ink.setShader(null);
             ink.setXfermode(null);
