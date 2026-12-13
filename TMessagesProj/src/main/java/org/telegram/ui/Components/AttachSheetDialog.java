@@ -136,6 +136,17 @@ public abstract class AttachSheetDialog extends Dialog {
 
     private boolean focusable;
     private boolean oriGramChatKeyboardPassthrough;
+    private boolean oriGramActivityBackRouting;
+
+    /** Keep an idle full-screen attachment overlay touchable but leave
+     * key/window focus with LaunchActivity so Android delivers Back progress
+     * to the same dispatcher as the Activity-hosted settings panels. */
+    protected final void setOriGramActivityBackRouting(boolean enabled) {
+        enabled = enabled && Build.VERSION.SDK_INT >= 34;
+        if (oriGramActivityBackRouting == enabled) return;
+        oriGramActivityBackRouting = enabled;
+        writeSoftInputParams();
+    }
 
     protected final void setOriGramChatKeyboardPassthrough(boolean enabled) {
         if (oriGramChatKeyboardPassthrough == enabled) return;
@@ -1485,6 +1496,11 @@ public abstract class AttachSheetDialog extends Dialog {
             // IME, which receives touches directly while the chat owns focus.
             flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         } else if (focusable) {
+            flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+        } else if (oriGramActivityBackRouting) {
+            // NOT_FOCUSABLE alone keeps this overlay above the host IME.
+            // The existing passthrough branch deliberately places it below.
+            flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         } else {
             flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;

@@ -3947,7 +3947,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (supportsOriGramAttachmentBack()) {
             if (oriGramBackCleanup != null) oriGramBackCleanup.run();
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
-                    getWindow(), this::createOriGramBackMotion, this::onBackPressed);
+                    getWindow(), baseFragment == null ? null : baseFragment.getParentActivity(),
+                    this::createOriGramBackMotion, this::onBackPressed);
         }
 
         Context context = getContext();
@@ -5207,6 +5208,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // AttachSheetDialog starts its open after layout/insets. Latch the
         // request here, because the caller resets it as soon as show returns.
         oriGramSkipCurrentOpenAnimation = oriGramShowWithoutAnimation;
+        // A separate floating, focusable Dialog may receive only Back invoked
+        // (no progress) on OEM firmware. Keep the Activity focused until an
+        // attachment editor explicitly requests input focus.
+        setOriGramActivityBackRouting(supportsOriGramAttachmentBack() && baseFragment != null
+                && baseFragment.getParentActivity() instanceof LaunchActivity);
         if (isOriGramChatAttachment()) {
             dimBehind = false;
             final ChatActivityEnterView input = getOriGramChatInput();

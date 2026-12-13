@@ -7595,9 +7595,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         BottomSheet sheet = new BottomSheet(activity, false, getResourceProvider()) {
             @Override
             public boolean wantsOriGramInteractiveBackground() {
-                // The main navigation is drawn above the fragment container.
-                // This guarded permission prompt needs its own dialog window
-                // so its settings button is above those tabs, not behind them.
+                // The prompt must remain above the main navigation tabs.
+                // Its window is non-focusable on predictive Back devices,
+                // leaving the Activity dispatcher in charge of the gesture.
                 return false;
             }
 
@@ -7623,6 +7623,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             @Override
+            public org.telegram.ui.Components.OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+                if (guardActive()) {
+                    return org.telegram.ui.Components.OriGramSheetMotion.BackMotion.consume(getContainer(), () -> {});
+                }
+                return super.createOriGramBackMotion();
+            }
+
+            @Override
             public void onBackPressed() {
                 if (guardActive()) return;
                 super.onBackPressed();
@@ -7632,6 +7640,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         sheet.setApplyTopPadding(false);
         sheet.setApplyBottomPadding(true);
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramActivityBackOwner(activity);
         settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
         settings.setOnClickListener(v -> {
             if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;

@@ -15,6 +15,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -284,6 +285,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramBackCommit;
     private float oriGramBackCloseTarget = Float.NaN;
     private boolean oriGramPredictiveBackRequested;
+    private Activity oriGramActivityBackOwner;
     private float oriGramHandleAccentFrom, oriGramHandleAccentTo;
     private long oriGramHandleAccentStarted;
     private boolean applyBottomPadding = true;
@@ -2222,6 +2224,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             params.flags &= ~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
             if (focusable) {
                 params.softInputMode = focusableSoftInputMode;
+            } else if (oriGramActivityBackOwner != null) {
+                params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+                params.flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
             } else {
                 params.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
             }
@@ -2245,7 +2250,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (supportsOriGramPredictiveBack() && attachedFragment == null) {
             if (oriGramBackCleanup != null) oriGramBackCleanup.run();
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
-                    getWindow(), this::createOriGramBackMotion, this::onBackPressed);
+                    getWindow(), oriGramActivityBackOwner, this::createOriGramBackMotion, this::onBackPressed);
         }
     }
 
@@ -2256,6 +2261,16 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             oriGramBackCleanup = null;
         }
         super.onStop();
+    }
+
+    /** Keep a non-input window above the Activity's navigation chrome while
+     * allowing the Activity to receive the actual predictive gesture. */
+    public void setOriGramActivityBackOwner(Activity owner) {
+        oriGramActivityBackOwner = Build.VERSION.SDK_INT >= 34 && owner instanceof LaunchActivity ? owner : null;
+        if (getWindow() != null && !focusable && oriGramActivityBackOwner != null) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        }
     }
 
     public void setOriGramPredictiveBackRequested(boolean requested) {
@@ -2347,10 +2362,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         WindowManager.LayoutParams params = window.getAttributes();
         if (focusable) {
             params.softInputMode = focusableSoftInputMode;
-            params.flags &=~ WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+            params.flags &= ~(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         } else {
             params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
-            params.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+            if (oriGramActivityBackOwner != null) {
+                params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+                params.flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+            } else {
+                params.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+            }
         }
         window.setAttributes(params);
     }

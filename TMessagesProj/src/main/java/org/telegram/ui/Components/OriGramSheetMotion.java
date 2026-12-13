@@ -249,12 +249,19 @@ public final class OriGramSheetMotion {
 
     private static final class WindowBackRoute {
         final android.view.Window window;
+        final android.app.Activity owner;
         final java.util.function.Supplier<BackMotion> begin;
         final Runnable fallback;
 
         WindowBackRoute(android.view.Window window, java.util.function.Supplier<BackMotion> begin,
                         Runnable fallback) {
+            this(window, null, begin, fallback);
+        }
+
+        WindowBackRoute(android.view.Window window, android.app.Activity owner,
+                        java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
             this.window = window;
+            this.owner = owner;
             this.begin = begin;
             this.fallback = fallback;
         }
@@ -266,7 +273,7 @@ public final class OriGramSheetMotion {
             WindowBackRoute route = windowBackRoutes.get(i);
             View decor = route.window.peekDecorView();
             if (decor != null && decor.isAttachedToWindow() && decor.isShown()
-                    && (AndroidUtilities.findActivity(decor.getContext()) == activity
+                    && (route.owner == activity || AndroidUtilities.findActivity(decor.getContext()) == activity
                     || AndroidUtilities.findActivity(route.window.getContext()) == activity)) {
                 return route;
             }
@@ -301,7 +308,9 @@ public final class OriGramSheetMotion {
     public static BackMotion beginWindowBack(android.app.Activity activity) {
         WindowBackRoute route = activityWindowRoute(activity);
         if (route == null) return null;
-        android.util.Log.d("OriGramBack", "activity route begin");
+        android.util.Log.d("OriGramBack", "activity route begin, dialogFlags=0x"
+                + Integer.toHexString(route.window.getAttributes().flags)
+                + ", dialogFocus=" + route.window.getDecorView().hasWindowFocus());
         BackMotion motion = route.begin.get();
         if (motion != null) return motion;
         // A gesture begun while a menu or an opening animation owns Back
@@ -327,8 +336,15 @@ public final class OriGramSheetMotion {
      * with the window's onStop. */
     public static Runnable registerPredictiveBack(android.view.Window window,
             java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+        return registerPredictiveBack(window, null, begin, fallback);
+    }
+
+    /** Explicit Activity owner for overlay windows whose themed context or
+     * focus state cannot reliably identify the Activity dispatcher. */
+    public static Runnable registerPredictiveBack(android.view.Window window, android.app.Activity owner,
+            java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
         if (android.os.Build.VERSION.SDK_INT < 34 || window == null) return () -> {};
-        WindowBackRoute route = new WindowBackRoute(window, begin, fallback);
+        WindowBackRoute route = new WindowBackRoute(window, owner, begin, fallback);
         windowBackRoutes.add(route);
         Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback);
         return () -> {
