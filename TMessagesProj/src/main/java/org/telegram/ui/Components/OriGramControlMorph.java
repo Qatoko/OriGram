@@ -513,14 +513,58 @@ public final class OriGramControlMorph {
             return false;
         }
 
+        private boolean compatibleMenuRows(Tile a, Tile b) {
+            return a.capsule == b.capsule && a.nativeViewport == b.nativeViewport
+                    && a.shaped == b.shaped && a.key != null && b.key != null
+                    && a.key.startsWith("morph:action:") && b.key.startsWith("morph:action:");
+        }
+
+        private boolean canReplaceMenuRow(Tile a, Tile b) {
+            return compatibleMenuRows(a, b) && !containsRow(to, a) && !containsRow(from, b);
+        }
+
+        private void matchMenuSlot(Tile a, Tile b, boolean replacement) {
+            menuSlots.add(new MenuSlot(a, b, a.bounds, b.bounds, replacement));
+            addPair(a, b);
+        }
+
         private void buildMenuSlots() {
             if (!singleColumn(from) || !singleColumn(to)) {
-                // Gesture grids are not ordered vertical rows. Fade out their
-                // complete controls before showing the new grid; never cross them.
-                for (Tile tile : from)
-                    menuSlots.add(new MenuSlot(tile, null, tile.bounds, tile.bounds, true));
-                for (Tile tile : to)
-                    menuSlots.add(new MenuSlot(null, tile, tile.bounds, tile.bounds, true));
+                // Keep unchanged grid cells in place. Only cells whose geometry
+                // really changes need the sequential exit/entry fallback.
+                boolean[] used = new boolean[to.size()];
+                for (Tile a : from) {
+                    int match = -1;
+                    for (int j = 0; j < to.size(); j++) {
+                        Tile b = to.get(j);
+                        if (!used[j] && a.bounds.equals(b.bounds) && sameRow(a, b)) {
+                            match = j;
+                            break;
+                        }
+                    }
+                    if (match < 0) {
+                        for (int j = 0; j < to.size(); j++) {
+                            Tile b = to.get(j);
+                            if (!used[j] && a.bounds.equals(b.bounds) && canReplaceMenuRow(a, b)) {
+                                match = j;
+                                break;
+                            }
+                        }
+                    }
+                    if (match >= 0) {
+                        Tile b = to.get(match);
+                        used[match] = true;
+                        matchMenuSlot(a, b, !sameRow(a, b));
+                    } else {
+                        menuSlots.add(new MenuSlot(a, null, a.bounds, a.bounds, true));
+                    }
+                }
+                for (int j = 0; j < to.size(); j++) {
+                    if (!used[j]) {
+                        Tile b = to.get(j);
+                        menuSlots.add(new MenuSlot(null, b, b.bounds, b.bounds, true));
+                    }
+                }
                 return;
             }
             int n = from.size(), k = to.size();
@@ -535,8 +579,13 @@ public final class OriGramControlMorph {
             while (i < n || j < k) {
                 Tile a = i < n ? from.get(i) : null, b = j < k ? to.get(j) : null;
                 if (a != null && b != null && sameRow(a, b)) {
-                    menuSlots.add(new MenuSlot(a, b, a.bounds, b.bounds, false));
-                    addPair(a, b);
+                    matchMenuSlot(a, b, false);
+                    i++; j++;
+                } else if (a != null && b != null && lcs[i + 1][j + 1] == lcs[i][j]
+                        && canReplaceMenuRow(a, b)) {
+                    // A removed action and a new action in the same gap can
+                    // share a continuous surface without sharing artwork.
+                    matchMenuSlot(a, b, true);
                     i++; j++;
                 } else if (a != null && (b == null || lcs[i + 1][j] >= lcs[i][j + 1])) {
                     menuSlots.add(new MenuSlot(a, null, a.bounds, collapsed(to, j, a), containsRow(to, a)));
@@ -560,8 +609,10 @@ public final class OriGramControlMorph {
             // Reordered actions may occur in two slots, but never in the same
             // frame: their old instance disappears before the new one appears.
             if (slot.sequential)
-                return slot.old != null ? Math.max(0f, 1f - 2f * t) : Math.max(0f, 2f * t - 1f);
-            return slot.old != null ? 1f - t : t;
+                return slot.old != null ? ease(1f - 2f * t) : ease(2f * t - 1f);
+            // Fade early on exit and late on entry, before a narrow slot
+            // would clip the natural-size icon and title.
+            return slot.old != null ? ease(1f - t / .60f) : ease((t - .40f) / .60f);
         }
 
         private float surfaceAlpha(Tile tile) {
@@ -569,9 +620,15 @@ public final class OriGramControlMorph {
         }
 
         private float menuSurfaceOpacity(MenuSlot slot, float t, float opacity) {
-            return slot.old != null && slot.next != null
-                    ? mix(surfaceAlpha(slot.old), surfaceAlpha(slot.next), t)
-                    : surfaceAlpha(slot.old != null ? slot.old : slot.next) * opacity;
+            if (slot.old != null && slot.next != null)
+                return mix(surfaceAlpha(slot.old), surfaceAlpha(slot.next), t);
+            Tile tile = slot.old != null ? slot.old : slot.next;
+            // A collapsing vertical row is still part of the menu surface.
+            // Its geometry removes the surface, not the artwork's alpha.
+            if (!slot.start.equals(slot.end))
+                return surfaceAlpha(tile);
+            // Grid fallback has no collapsing geometry.
+            return surfaceAlpha(tile) * opacity;
         }
 
         private float menuRadius(MenuSlot slot, float t, boolean top) {
@@ -587,50 +644,67 @@ public final class OriGramControlMorph {
                     : (slot.old != null ? slot.old : slot.next).surface;
         }
 
+        private void drawMenuSingleArtwork(Canvas canvas, Tile tile, RectF bounds, float opacity) {
+            if (opacity <= 0f || bounds.isEmpty()) return;
+            // Keep the content at natural size. Only a modest scale change
+            // is allowed; the opacity hides it before the slot closes.
+            float fit = Math.min(1f, Math.min(bounds.width() / tile.bounds.width(),
+                    bounds.height() / tile.bounds.height()));
+            float scale = Math.max(.90f, fit);
+            float visible = opacity * ease((fit - .42f) / .38f);
+            if (visible <= 0f) return;
+            int layer = canvas.saveLayerAlpha(bounds, Math.round(255f * visible));
+            canvas.clipRect(bounds);
+            canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
+            RectF natural = new RectF(bounds.centerX() - tile.bounds.width() / 2f,
+                    bounds.centerY() - tile.bounds.height() / 2f,
+                    bounds.centerX() + tile.bounds.width() / 2f,
+                    bounds.centerY() + tile.bounds.height() / 2f);
+            image(canvas, tile, natural, 1f);
+            drawLabels(canvas, tile, null, natural, 0f);
+            canvas.restoreToCount(layer);
+        }
+
         private void drawMenuArtwork(Canvas canvas, MenuSlot slot, RectF bounds, float t, float opacity) {
             Tile a = slot.old, b = slot.next;
             if (a != null && b != null) {
-                if (unchangedArtwork.get(a) == b) {
+                if (unchangedArtwork.get(a) == b && !slot.sequential) {
                     image(canvas, a, bounds, 1f);
-                } else {
+                    drawLabels(canvas, a, b, bounds, t);
+                } else if (!slot.sequential && a.bounds.width() == b.bounds.width()
+                        && a.bounds.height() == b.bounds.height() && sameRow(a, b)) {
+                    // Same action, same layout: unchanged pixels keep their
+                    // opacity while differing details fade into one another.
                     int layer = canvas.saveLayer(bounds, null);
                     image(canvas, a, bounds, 1f - t);
                     paint.setXfermode(additive);
                     image(canvas, b, bounds, t);
                     paint.setXfermode(null);
                     canvas.restoreToCount(layer);
+                    drawLabels(canvas, a, b, bounds, t);
+                } else {
+                    // Different actions/layouts never paint two titles or
+                    // icons over one another on the same surface.
+                    if (t < .5f) drawMenuSingleArtwork(canvas, a, bounds, ease(1f - 2f * t));
+                    else drawMenuSingleArtwork(canvas, b, bounds, ease(2f * t - 1f));
                 }
-                drawLabels(canvas, a, b, bounds, t);
             } else {
-                Tile tile = a != null ? a : b;
-                // Scale the artwork uniformly as the slot closes/opens, so a
-                // collapsing row cannot crop away its label and leave just icons.
-                float scale = Math.min(1f, Math.min(bounds.width() / tile.bounds.width(),
-                        bounds.height() / tile.bounds.height()));
-                if (scale <= 0f) return;
-                int layer = canvas.saveLayerAlpha(bounds, Math.round(255f * opacity));
-                canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
-                RectF natural = new RectF(bounds.centerX() - tile.bounds.width() / 2f,
-                        bounds.centerY() - tile.bounds.height() / 2f,
-                        bounds.centerX() + tile.bounds.width() / 2f,
-                        bounds.centerY() + tile.bounds.height() / 2f);
-                image(canvas, tile, natural, 1f);
-                drawLabels(canvas, tile, null, natural, 0f);
-                canvas.restoreToCount(layer);
+                drawMenuSingleArtwork(canvas, a != null ? a : b, bounds, opacity);
             }
         }
 
         private void drawMenuSlot(Canvas canvas, MenuSlot slot, float t) {
             RectF bounds = menuBounds(slot, t);
             float opacity = menuOpacity(slot, t);
-            if (bounds.isEmpty() || opacity <= 0f) return;
+            if (bounds.isEmpty()) return;
             Tile tile = slot.old != null ? slot.old : slot.next;
             int save = canvas.save();
             canvas.clipRect(bounds);
-            if (tile.shaped)
+            float surfaceOpacity = menuSurfaceOpacity(slot, t, opacity);
+            if (tile.shaped && surfaceOpacity > 0f)
                 rowSurface(canvas, bounds, menuRadius(slot, t, true), menuRadius(slot, t, false),
-                        menuSurfaceColor(slot, t), menuSurfaceOpacity(slot, t, opacity));
-            drawMenuArtwork(canvas, slot, bounds, t, opacity);
+                        menuSurfaceColor(slot, t), surfaceOpacity);
+            if (opacity > 0f) drawMenuArtwork(canvas, slot, bounds, t, opacity);
             canvas.restoreToCount(save);
         }
 
@@ -645,8 +719,11 @@ public final class OriGramControlMorph {
                 for (MenuSlot slot : menuSlots) {
                     RectF bounds = menuBounds(slot, t);
                     float opacity = menuOpacity(slot, t);
-                    if (bounds.isEmpty() || opacity <= 0f) continue;
-                    Tile source = slot.old != null ? slot.old : slot.next;
+                    float surfaceOpacity = menuSurfaceOpacity(slot, t, opacity);
+                    if (bounds.isEmpty()) continue;
+                    Tile source = slot.old != null && (slot.next == null || !slot.sequential || t < .5f)
+                            ? slot.old : slot.next;
+                    if (opacity <= 0f && (!source.shaped || surfaceOpacity <= 0f)) continue;
                     int width = Math.max(1, Math.round(bounds.width()));
                     int height = Math.max(1, Math.round(bounds.height()));
                     if ((long) width * height > 2_000_000L) return null;
@@ -659,7 +736,7 @@ public final class OriGramControlMorph {
                     tile.shaped = source.shaped;
                     tile.topRadius = menuRadius(slot, t, true);
                     tile.bottomRadius = menuRadius(slot, t, false);
-                    tile.menuSurfaceAlpha = menuSurfaceOpacity(slot, t, opacity);
+                    tile.menuSurfaceAlpha = surfaceOpacity;
                     result.add(tile);
                 }
                 result.sort((a, b) -> {
