@@ -363,7 +363,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final PreviewAdapter adapter;
     private final ItemTouchHelper drag;
     private final ImageView[] tabs = new ImageView[SECTION_COUNT];
-    private static final int GROUP_CAPTION_HEIGHT = 14;
     private int navigationInset;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private ValueAnimator tabAnimator, headerAnimator, gestureSelectionAnimator;
@@ -663,10 +662,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
                 () -> color(Theme.key_windowBackgroundGray)) {
             private final Paint groupPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Paint captionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path groupClip = new Path();
-            private final String[] groupNames = {tr("Соо. и посты", "Messages & posts"),
-                    tr("Меню «Три точки»", "Three-dot menu")};
 
             @Override protected float selectionTop(View tab) { return dp(3); }
             @Override protected float selectionBottom(View tab) { return getHeight() - dp(3); }
@@ -688,22 +684,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 int save = canvas.save();
                 canvas.clipPath(groupClip);
                 super.dispatchDraw(canvas);
-                captionPaint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
-                captionPaint.setTextAlign(Paint.Align.CENTER);
-                float size = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                        10, getResources().getDisplayMetrics());
-                float centerY = getHeight() - dp(GROUP_CAPTION_HEIGHT) / 2f - dp(1);
-                for (int group = 0; group < groupNames.length; group++) {
-                    float left = getChildAt(group == 0 ? 0 : 2).getLeft() - dp(3);
-                    float right = getChildAt(group == 0 ? 1 : 4).getRight() + dp(3);
-                    captionPaint.setTextSize(size);
-                    float width = captionPaint.measureText(groupNames[group]);
-                    float available = Math.max(1f, right - left - dp(12));
-                    if (width > available) captionPaint.setTextSize(size * available / width);
-                    Paint.FontMetrics fm = captionPaint.getFontMetrics();
-                    canvas.drawText(groupNames[group], (left + right) / 2f,
-                            centerY - (fm.ascent + fm.descent) / 2f, captionPaint);
-                }
                 canvas.restoreToCount(save);
             }
         };
@@ -711,7 +691,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabStrip.setTabGestures(this::selectSection);
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(3), dp(1), dp(3), dp(3 + GROUP_CAPTION_HEIGHT));
+        tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
         int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_edit, R.drawable.msg_addcontact,
                 R.drawable.news_chats, R.drawable.msg_channel};
         for (int i = 0; i < tabs.length; i++) {
@@ -1219,8 +1199,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         sectionChanging = true;
         beginPreviewMorph();
         beginBodyMorph();
-        if (previewMorph != null) previewMorph.setOrderedSlots(true);
-        if (bodyMorph != null) bodyMorph.setOrderedSlots(true);
+        if (previewMorph != null) previewMorph.setMenuRows(true);
+        if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
         posts = section == POSTS;
         if (chatOverflow()) gestureMode = false;
