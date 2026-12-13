@@ -24,6 +24,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.OriGramUpdateDownloadService;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.UserConfig;
@@ -748,6 +749,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         setProgressMessage(text(R.string.OriGramSystemIconSearching));
         panel.showDownloading(downloadMessage, () -> close(true));
         notifyUpdateListeners();
+        if (update && !iconChange) OriGramUpdateDownloadService.begin(updateVersion);
         if (downloadIcon == LauncherIconController.LauncherIcon.DEFAULT) {
             load(offer.message, MessageObject.getDocument(offer.message));
         } else {
@@ -961,8 +963,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             downloadedBytes = -1;
             lastAdvanceTime = SystemClock.elapsedRealtime();
             totalBytes = document.size;
+            downloadAmount = formatFileSize(0) + " / " + formatFileSize(totalBytes);
+            publishDownloadNotification();
             if (updateSheet != null) {
-                downloadAmount = formatFileSize(0) + " / " + formatFileSize(totalBytes);
                 updateSheet.setDownloadAmount(downloadAmount);
                 updateSheet.setDownloadStats("—", "—");
             }
@@ -1001,10 +1004,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 downloadedBytes = loaded;
                 totalBytes = total;
                 setDownloadProgress((int) Math.min(100, loaded * 100.0 / total));
-                if (updateSheet != null) {
-                    downloadAmount = formatFileSize(loaded) + " / " + formatFileSize(total);
-                    updateSheet.setDownloadAmount(downloadAmount);
-                }
+                downloadAmount = formatFileSize(loaded) + " / " + formatFileSize(total);
+                if (updateSheet != null) updateSheet.setDownloadAmount(downloadAmount);
+                publishDownloadNotification();
             }
         }
     }
@@ -1031,14 +1033,22 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         String remaining = downloadSpeed >= 1
                 ? AndroidUtilities.formatDuration((int) Math.min(864000, Math.ceil((totalBytes - downloadedBytes) / downloadSpeed)), true)
                 : "—";
+        downloadSpeedText = speed;
+        downloadRemaining = "—".equals(remaining) ? remaining : "≈ " + remaining;
+        publishDownloadNotification();
         if (updateSheet != null) {
-            downloadSpeedText = speed;
-            downloadRemaining = "—".equals(remaining) ? remaining : "≈ " + remaining;
             updateSheet.setDownloadStats(downloadSpeedText, downloadRemaining);
         } else {
             setProgressMessage(text(R.string.OriGramSystemIconDownloading) + "\n"
                     + formatFileSize(downloadedBytes) + " / " + formatFileSize(totalBytes) + "\n"
                     + speed + "  •  " + String.format(text(R.string.OriGramDownloadRemaining), remaining));
+        }
+    }
+
+    private void publishDownloadNotification() {
+        if (update && !iconChange) {
+            OriGramUpdateDownloadService.update(downloadPercent, totalBytes > 0,
+                    downloadAmount + " · " + downloadSpeedText + " · " + downloadRemaining);
         }
     }
 
@@ -1048,7 +1058,19 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         AndroidUtilities.cancelRunOnUIThread(speedTick);
         removeObservers();
         setDownloadProgress(100);
-        setProgressMessage(text(R.string.OriGramSystemIconChecking));
+        if (update && !iconChange) {
+            // Keep the download UI at 100% while the existing security checks run silently.
+            setProgressMessage(text(R.string.OriGramUpdateDownloading));
+            downloadAmount = formatFileSize(document.size) + " / " + formatFileSize(document.size);
+            downloadSpeedText = downloadRemaining = "—";
+            if (updateSheet != null) {
+                updateSheet.setDownloadAmount(downloadAmount);
+                updateSheet.setDownloadStats(downloadSpeedText, downloadRemaining);
+            }
+            publishDownloadNotification();
+        } else {
+            setProgressMessage(text(R.string.OriGramSystemIconDownloading));
+        }
         Utilities.globalQueue.postRunnable(() -> {
             boolean valid = false;
             try {
@@ -1103,7 +1125,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 }
                 if (update) {
                     readyUpdateFile = file;
-                    if (!iconChange) showReadyUpdate();
+                    if (!iconChange) {
+                        OriGramUpdateDownloadService.finish(true);
+                        showReadyUpdate();
+                    }
                     notifyUpdateListeners();
                     return;
                 }
@@ -1159,6 +1184,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private void close(boolean cancel) {
         if (closed) return;
         closed = true;
+        if (update && !iconChange && filename != null) OriGramUpdateDownloadService.finish(false);
         AndroidUtilities.cancelRunOnUIThread(speedTick);
         AndroidUtilities.cancelRunOnUIThread(catalogTimeout);
         if (active == this) active = null;
