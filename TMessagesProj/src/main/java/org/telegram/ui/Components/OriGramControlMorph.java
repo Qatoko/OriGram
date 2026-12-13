@@ -118,13 +118,15 @@ public final class OriGramControlMorph {
         }
         // Capture text independently for both the named controls and other
         // composite capsules. Never split a native viewport or a custom text row.
+        boolean menuAction = view.getTag() instanceof String
+                && ((String) view.getTag()).startsWith("morph:action:");
         android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
                 : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
-                : kind == CAPSULE && shape == null ? findLabels(view) : null;
+                : menuAction || kind == CAPSULE && shape == null ? findLabels(view) : null;
         Label[] labels = textViews == null ? null : new Label[textViews.length];
         if (textViews != null) {
-            for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i]);
+            for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i], menuAction);
         }
         if (shape != null) shape.setMorphArtworkOnly(true);
         if (solid != null) solid.setAlpha(0);
@@ -185,7 +187,7 @@ public final class OriGramControlMorph {
         }
     }
 
-    private static Label captureLabel(View root, android.widget.TextView text) {
+    private static Label captureLabel(View root, android.widget.TextView text, boolean menuAction) {
         if (text.getVisibility() != View.VISIBLE || text.getWidth() <= 0 || text.getHeight() <= 0
                 || text.getText().length() == 0) return null;
         float x = 0, y = 0, alpha = 1f;
@@ -204,7 +206,30 @@ public final class OriGramControlMorph {
         // For ordinary one-line labels, capture glyphs directly. A newly laid
         // out TextView can still have stale drawing state on the first pre-draw.
         CharSequence value = text.getText();
-        if (!(value instanceof android.text.Spanned) && value.toString().indexOf('\n') < 0
+        if (menuAction && value.toString().indexOf('\n') < 0) {
+            // The recycled/new TextView can have a stale drawing layout on the
+            // first pre-draw. Rebuild the single line from its current text and
+            // paint instead of capturing a clipped or invisible display list.
+            android.text.TextPaint ink = new android.text.TextPaint(text.getPaint());
+            ink.setShader(null);
+            ink.setXfermode(null);
+            ink.setColor(text.getCurrentTextColor());
+            ink.setTextAlign(Paint.Align.LEFT);
+            int left = text.getCompoundPaddingLeft();
+            int available = Math.max(1, text.getWidth() - left - text.getCompoundPaddingRight());
+            android.text.StaticLayout line = android.text.StaticLayout.Builder
+                    .obtain(value, 0, value.length(), ink, available)
+                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setMaxLines(1)
+                    .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                    .setIncludePad(text.getIncludeFontPadding())
+                    .build();
+            int baseline = text.getBaseline();
+            if (baseline < 0) baseline = Math.round(text.getHeight() / 2f
+                    - (ink.ascent() + ink.descent()) / 2f);
+            labelCanvas.translate(left, baseline - line.getLineBaseline(0));
+            line.draw(labelCanvas);
+        } else if (!(value instanceof android.text.Spanned) && value.toString().indexOf('\n') < 0
                 && text.getLayout() != null && text.getLayout().getLineCount() == 1
                 && (text.getGravity() & android.view.Gravity.HORIZONTAL_GRAVITY_MASK) == android.view.Gravity.CENTER_HORIZONTAL) {
             android.text.TextPaint ink = new android.text.TextPaint(text.getPaint());
@@ -220,17 +245,20 @@ public final class OriGramControlMorph {
             text.draw(labelCanvas);
         }
         return new Label(bitmap, x + text.getWidth() / 2f - root.getWidth() / 2f,
-                y + text.getHeight() / 2f - root.getHeight() / 2f, alpha);
+                y + text.getHeight() / 2f - root.getHeight() / 2f, alpha,
+                menuAction ? value.toString() : null);
     }
 
     private static final class Label {
         final Bitmap image;
         final float x, y, alpha;
-        Label(Bitmap image, float x, float y, float alpha) {
+        final String menuText;
+        Label(Bitmap image, float x, float y, float alpha, String menuText) {
             this.image = image;
             this.x = x;
             this.y = y;
             this.alpha = alpha;
+            this.menuText = menuText;
         }
     }
 
@@ -653,35 +681,61 @@ public final class OriGramControlMorph {
             float scale = Math.max(.90f, fit);
             float visible = opacity * ease((fit - .42f) / .38f);
             if (visible <= 0f) return;
-            int layer = canvas.saveLayerAlpha(bounds, Math.round(255f * visible));
+            int layer = canvas.save();
             canvas.clipRect(bounds);
             canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
             RectF natural = new RectF(bounds.centerX() - tile.bounds.width() / 2f,
                     bounds.centerY() - tile.bounds.height() / 2f,
                     bounds.centerX() + tile.bounds.width() / 2f,
                     bounds.centerY() + tile.bounds.height() / 2f);
-            image(canvas, tile, natural, 1f);
-            drawLabels(canvas, tile, null, natural, 0f);
+            image(canvas, tile, natural, visible);
+            if (tile.labels != null) {
+                for (Label label : tile.labels) {
+                    if (label != null) drawLabel(canvas, label, natural, label.x, label.y,
+                            visible, tile.alpha);
+                }
+            }
             canvas.restoreToCount(layer);
+        }
+
+        private void drawMatchedMenuLabels(Canvas canvas, Tile a, Tile b, RectF bounds, float t) {
+            int count = Math.max(a.labels == null ? 0 : a.labels.length,
+                    b.labels == null ? 0 : b.labels.length);
+            for (int i = 0; i < count; i++) {
+                Label old = labelAt(a, i), next = labelAt(b, i);
+                if (old != null && next != null && old.menuText != null
+                        && old.menuText.equals(next.menuText)) {
+                    // One title, one position, one alpha. In particular do not
+                    // crossfade two rasterizations of an identical caption.
+                    Label label = t < .5f ? old : next;
+                    drawLabel(canvas, label, bounds, mix(old.x, next.x, t),
+                            mix(old.y, next.y, t), 1f, mix(a.alpha, b.alpha, t));
+                } else if (old != null && next != null && unchangedLabels.get(old) == next) {
+                    drawLabel(canvas, old, bounds, mix(old.x, next.x, t),
+                            mix(old.y, next.y, t), 1f, mix(a.alpha, b.alpha, t));
+                } else if (t < .5f && old != null) {
+                    drawLabel(canvas, old, bounds, old.x, old.y, ease(1f - 2f * t), a.alpha);
+                } else if (t >= .5f && next != null) {
+                    drawLabel(canvas, next, bounds, next.x, next.y, ease(2f * t - 1f), b.alpha);
+                }
+            }
         }
 
         private void drawMenuArtwork(Canvas canvas, MenuSlot slot, RectF bounds, float t, float opacity) {
             Tile a = slot.old, b = slot.next;
             if (a != null && b != null) {
-                if (unchangedArtwork.get(a) == b && !slot.sequential) {
-                    image(canvas, a, bounds, 1f);
-                    drawLabels(canvas, a, b, bounds, t);
-                } else if (!slot.sequential && a.bounds.width() == b.bounds.width()
+                if (!slot.sequential && a.bounds.width() == b.bounds.width()
                         && a.bounds.height() == b.bounds.height() && sameRow(a, b)) {
-                    // Same action, same layout: unchanged pixels keep their
-                    // opacity while differing details fade into one another.
-                    int layer = canvas.saveLayer(bounds, null);
-                    image(canvas, a, bounds, 1f - t);
-                    paint.setXfermode(additive);
-                    image(canvas, b, bounds, t);
-                    paint.setXfermode(null);
-                    canvas.restoreToCount(layer);
-                    drawLabels(canvas, a, b, bounds, t);
+                    // The row artwork is never blended with a second full row.
+                    // Interrupted snapshots already contain their label pixels;
+                    // draw that frame alone until handing over to the live target.
+                    Tile chosen = t < .5f ? a : b;
+                    if (a.menuSurfaceAlpha >= 0f || b.menuSurfaceAlpha >= 0f) {
+                        drawMenuSingleArtwork(canvas, chosen, bounds, 1f);
+                    } else {
+                        image(canvas, unchangedArtwork.get(a) == b ? a : chosen, bounds, 1f);
+                        drawMatchedMenuLabels(canvas, a, b, bounds, t);
+                    }
                 } else {
                     // Different actions/layouts never paint two titles or
                     // icons over one another on the same surface.
