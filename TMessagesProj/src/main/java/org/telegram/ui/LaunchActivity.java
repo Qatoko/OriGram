@@ -780,8 +780,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         predictiveBackStarted = false;
                         if (panelBack != null) panelBack.cancel();
                         panelBack = null;
-                        panelOwnsBack = org.telegram.ui.Components.OriGramSheetMotion.hasWindowBackRoute(LaunchActivity.this);
-                        if (panelOwnsBack) panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
+                        panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
+                        panelOwnsBack = panelBack != null;
                     }
 
                     private void onBackStartedInternal(BackEvent backEvent) {
@@ -805,12 +805,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         if (started && invoked) return;
 
                         final float progress = backEvent.getProgress();
-                        if (panelOwnsBack || (!predictiveBackStarted
-                                && org.telegram.ui.Components.OriGramSheetMotion.hasWindowBackRoute(LaunchActivity.this))) {
-                            panelOwnsBack = true;
-                            if (panelBack == null) panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
+                        if (panelOwnsBack) {
                             if (panelBack != null) panelBack.progress(progress);
                             return;
+                        }
+                        if (!predictiveBackStarted && !started) {
+                            panelBack = org.telegram.ui.Components.OriGramSheetMotion.beginWindowBack(LaunchActivity.this);
+                            if (panelBack != null) {
+                                panelOwnsBack = true;
+                                panelBack.progress(progress);
+                                return;
+                            }
                         }
                         if (!predictiveBackStarted && progress > LAZY_START) {
                             predictiveBackStarted = true;

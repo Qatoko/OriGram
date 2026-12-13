@@ -733,7 +733,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final int headerVisibility, menuVisibility;
         Parcelable state;
         ValueAnimator fade;
-        boolean detached;
+        boolean detached, backInProgress;
 
         PreviewSettingsBackground(FrameLayout root) {
             this.root = root;
@@ -776,7 +776,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void detach() {
-            if (previewSettingsBackground != this || detached || list.getParent() != root) return;
+            if (previewSettingsBackground != this || detached || backInProgress || list.getParent() != root) return;
             list.stopScroll();
             if (list.getLayoutManager() != null) state = list.getLayoutManager().onSaveInstanceState();
             root.removeView(list);
@@ -958,7 +958,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (chatAppearanceEditor == editor && !editor.closing) {
                 int alpha = (Integer) animation.getAnimatedValue();
                 editor.editorBackground.setAlpha(alpha);
-                if (alpha == 255 && listView.getParent() == root) {
+                if (alpha == 255 && !editor.backInProgress && listView.getParent() == root) {
                     root.removeView(listView);
                 }
             }
@@ -1162,9 +1162,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         closeChatAppearance(true);
                         return true;
                     });
-            if (motion != null && listView.getParent() == null) {
+            if (motion != null) {
+                editor.backInProgress = true;
                 restoreChatAppearanceBackground(editor);
                 motion.withRestoredCallback(() -> {
+                    editor.backInProgress = false;
                     if (chatAppearanceEditor == editor && !editor.closing && editor.editorBackground.getAlpha() == 255
                             && editor.getParent() instanceof ViewGroup && listView.getParent() == editor.getParent()) {
                         chatAppearanceListState = layoutManager.onSaveInstanceState();
@@ -1179,11 +1181,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void preparePreviewSettingsBack(OriGramSheetMotion.BackMotion motion) {
         PreviewSettingsBackground background = previewSettingsBackground;
-        if (background == null || !background.detached) return;
+        if (background == null) return;
+        background.backInProgress = true;
         background.restore();
         motion.withRestoredCallback(() -> {
-            if (previewSettingsBackground == background && !chatListEditorClosing && !messageMenuEditorClosing)
-                background.detach();
+            background.backInProgress = false;
+            if (previewSettingsBackground == background && background.fade == null
+                    && !chatListEditorClosing && !messageMenuEditorClosing) background.detach();
         });
     }
 
@@ -1262,6 +1266,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final BubbleRadiusCell bubbleRadius;
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final ColorDrawable editorBackground = new ColorDrawable();
+        boolean backInProgress;
         ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
         final GradientDrawable previewBackground = new GradientDrawable();

@@ -360,6 +360,7 @@ public final class OriGramPreviewEditor {
         }
 
         public void setBackDismissHint(boolean value) {
+            if (dismissHint == value) return;
             dismissHint = value;
             if (getChildCount() > 0) getChildAt(0).invalidate();
         }

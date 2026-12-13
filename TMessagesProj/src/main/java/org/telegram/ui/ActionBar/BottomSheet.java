@@ -2295,10 +2295,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
         float end = getContainerViewHeight() + dp(10)
                 + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
-        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
-            if (container != null) container.invalidate();
-            onContainerViewTranslation();
-        }, () -> {
+        // setTranslationY already invalidates the container via
+        // onContainerTranslationYChanged; retain only the translation hook.
+        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable,
+                this::onContainerViewTranslation, () -> {
             oriGramBackCommit = true;
             oriGramBackCloseTarget = end;
             try {

@@ -253,7 +253,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private void detachEffectsBackground(EffectsPanel panel) {
         if (effectsPanel != panel || panel.disposed || panel.sheet.isDismissed()
-                || effectsBackgroundDetached || !(fragmentView instanceof FrameLayout)
+                || panel.backInProgress || effectsBackgroundDetached || !(fragmentView instanceof FrameLayout)
                 || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
         listView.stopScroll();
@@ -312,11 +312,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 // Back closes the reset mode or a dropdown before moving the sheet.
                 if (panel.resetMode) return null;
                 OriGramSheetMotion.BackMotion motion = super.createOriGramBackMotion();
-                if (motion != null && isOriGramModalAttached() && effectsBackgroundDetached) {
-                    // The host list is normally unloaded while the live preview runs.
-                    // Restore it before the opaque dim fades during predictive Back.
+                if (motion != null && isOriGramModalAttached()) {
+                    // Opening may still be fading into the live preview. Never
+                    // unload the destination while a Back gesture exposes it.
+                    panel.backInProgress = true;
                     restoreEffectsBackground();
-                    motion.withRestoredCallback(() -> detachEffectsBackground(panel));
+                    motion.withRestoredCallback(() -> {
+                        panel.backInProgress = false;
+                        if (panel.weatherScreenFade == null) detachEffectsBackground(panel);
+                    });
                 }
                 return motion;
             }
@@ -394,7 +398,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final OriGramPreviewEditor.ResetButton resetButton;
         private final OriGramPreviewEditor.TitleView headerTitle;
         private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
-        private boolean resetMode;
+        private boolean resetMode, backInProgress;
         private View resetTarget;
         private float resetDownX, resetDownY;
         private boolean resetMoved;

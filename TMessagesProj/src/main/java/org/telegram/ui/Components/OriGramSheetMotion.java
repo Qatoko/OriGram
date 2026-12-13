@@ -71,6 +71,9 @@ public final class OriGramSheetMotion {
         private ValueAnimator settle;
         private float progress, maximumProgress;
         private boolean finished, committed, consumeOnly;
+        private boolean hintInitialized, lastHint;
+        private int frameCount, slowCallbacks;
+        private long totalCallbackNs, maxCallbackNs;
         private java.util.function.Consumer<Boolean> hint;
         private Runnable restored;
 
@@ -82,21 +85,21 @@ public final class OriGramSheetMotion {
 
         public BackMotion withDismissHint(java.util.function.Consumer<Boolean> hint) {
             this.hint = hint;
+            hintInitialized = false;
             updateHint();
             return this;
         }
 
         private void updateHint() {
-            if (consumeOnly) return;
-            // Android alone decides whether an edge gesture commits.
+            if (consumeOnly || hintInitialized && lastHint == committed) return;
+            hintInitialized = true;
+            lastHint = committed;
+            // A hint is a state change, not a per-frame animation.
             if (panel instanceof OriGramPreviewEditor.Panel) {
                 ((OriGramPreviewEditor.Panel) panel).setBackDismissHint(committed);
             }
             if (hint != null) hint.accept(committed);
             panel.invalidate();
-            if (panel instanceof ViewGroup && ((ViewGroup) panel).getChildCount() > 0) {
-                ((ViewGroup) panel).getChildAt(0).invalidate();
-            }
         }
 
         private BackMotion(View panel, float end, android.graphics.drawable.Drawable dim,
@@ -141,8 +144,11 @@ public final class OriGramSheetMotion {
 
         public void progress(float value) {
             if (finished) return;
-            progress = Math.max(0f, Math.min(1f, value));
-            if (consumeOnly) return;
+            float next = clamp(value, 0f, 1f);
+            if (consumeOnly) { progress = next; return; }
+            if (Float.compare(next, progress) == 0) return;
+            progress = next;
+            final long startedNs = System.nanoTime();
             if (maximumProgress == 0f && progress > 0f) {
                 android.util.Log.d("OriGramBack", "panel motion first nonzero progress=" + progress);
             }
@@ -150,9 +156,25 @@ public final class OriGramSheetMotion {
             // Keep the handle visible until Android confirms the dismissal.
             float travel = backTravel(progress);
             panel.setTranslationY(start + (end - start) * travel);
-            if (dim != null) dim.setAlpha(Math.round(dimStart * (1f - travel)));
-            updateHint();
+            if (dim != null) {
+                int alpha = Math.round(dimStart * (1f - travel));
+                if (dim.getAlpha() != alpha) dim.setAlpha(alpha);
+            }
+            // Preview Panel.setTranslationY already invalidates its handle.
+            if (!(panel instanceof OriGramPreviewEditor.Panel)) panel.invalidate();
             if (frame != null) frame.run();
+            final long elapsed = System.nanoTime() - startedNs;
+            frameCount++;
+            totalCallbackNs += elapsed;
+            maxCallbackNs = Math.max(maxCallbackNs, elapsed);
+            if (elapsed > 8_333_333L) slowCallbacks++;
+        }
+
+        private void logFrameWork(String result) {
+            if (consumeOnly || frameCount == 0) return;
+            android.util.Log.d("OriGramBack", "motion work " + result + ", samples=" + frameCount
+                    + ", avgUs=" + totalCallbackNs / frameCount / 1000L
+                    + ", maxUs=" + maxCallbackNs / 1000L + ", over8ms=" + slowCallbacks);
         }
 
         private void forget() {
@@ -168,6 +190,8 @@ public final class OriGramSheetMotion {
             if (previous != null) previous.cancel();
             committed = false;
             progress(0f);
+            updateHint();
+            logFrameWork("restored");
             forget();
             if (restored != null) restored.run();
         }
@@ -208,6 +232,7 @@ public final class OriGramSheetMotion {
                     closingHandles.put(panel, new ClosingHandle(panel.getTranslationY(), end, progress));
                     panel.invalidate();
                 }
+                logFrameWork("committed");
                 forget();
             } else {
                 committed = false;
@@ -277,7 +302,15 @@ public final class OriGramSheetMotion {
         WindowBackRoute route = activityWindowRoute(activity);
         if (route == null) return null;
         android.util.Log.d("OriGramBack", "activity route begin");
-        return route.begin.get();
+        BackMotion motion = route.begin.get();
+        if (motion != null) return motion;
+        // A gesture begun while a menu or an opening animation owns Back
+        // must not acquire a different panel halfway through its progress.
+        View decor = route.window.peekDecorView();
+        return BackMotion.consume(decor, () -> {
+            WindowBackRoute current = activityWindowRoute(activity);
+            if (current != null && current.window == route.window) route.fallback.run();
+        });
     }
 
     public static boolean invokeWindowBack(android.app.Activity activity) {
@@ -316,7 +349,7 @@ public final class OriGramSheetMotion {
                 private android.window.OnBackInvokedDispatcher dispatcher;
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
-                private boolean disposed, loggedProgress;
+                private boolean disposed, loggedProgress, gestureStarted;
                 private int progressFrames;
                 private float maxProgress, lastProgress, maxTravel, maxFingerTravel, startTouchX;
                 private long lastProgressLog;
@@ -370,6 +403,7 @@ public final class OriGramSheetMotion {
 
                 @Override public void onBackStarted(android.window.BackEvent event) {
                     if (motion != null) motion.restoreNow();
+                    gestureStarted = true;
                     loggedProgress = false;
                     progressFrames = 0;
                     maxProgress = lastProgress = maxTravel = maxFingerTravel = 0f;
@@ -383,9 +417,9 @@ public final class OriGramSheetMotion {
                 }
 
                 @Override public void onBackProgressed(android.window.BackEvent event) {
-                    // A gesture may start just before an opening/layout animation
-                    // completes, or a device may deliver progress before start.
-                    if (motion == null) motion = begin.get();
+                    // Some devices deliver progress before start. Initialize once,
+                    // but do not switch a local/fallback gesture into panel motion.
+                    if (!gestureStarted) onBackStarted(event);
                     progressFrames++;
                     lastProgress = event.getProgress();
                     maxProgress = Math.max(maxProgress, lastProgress);
@@ -408,12 +442,14 @@ public final class OriGramSheetMotion {
                 @Override public void onBackCancelled() {
                     if (motion != null) motion.cancel();
                     motion = null;
+                    gestureStarted = false;
                     logGestureResult("cancelled");
                 }
 
                 @Override public void onBackInvoked() {
                     BackMotion old = motion;
                     motion = null;
+                    gestureStarted = false;
                     logGestureResult("invoked, motion=" + (old != null));
                     if (old != null) old.invoke();
                     else fallback.run();
@@ -430,6 +466,7 @@ public final class OriGramSheetMotion {
                     decor.removeCallbacks(connect);
                     if (motion != null) motion.restoreNow();
                     motion = null;
+                    gestureStarted = false;
                     if (dispatcher != null) {
                         dispatcher.unregisterOnBackInvokedCallback(this);
                         dispatcher = null;

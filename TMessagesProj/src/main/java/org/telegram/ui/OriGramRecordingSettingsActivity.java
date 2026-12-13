@@ -17,7 +17,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -184,13 +184,17 @@ public class OriGramRecordingSettingsActivity extends BaseFragment {
     }
 
     private void showChoice(int titleResId, CharSequence[] choices, ChoiceHandler handler) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
         builder.setTitle(LocaleController.getString(titleResId));
         builder.setItems(choices, (dialog, index) -> {
             handler.onChoice(index);
             adapter.notifyDataSetChanged();
         });
-        showDialog(builder.create());
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+        showDialog(sheet);
     }
 
     private static String formatBitrate(int bitrate) {
