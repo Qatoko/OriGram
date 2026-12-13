@@ -1140,7 +1140,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             panel.addView(handle, LayoutHelper.createLinear(-1, 12));
             FrameLayout panelHeader = new FrameLayout(context);
-            panelTitle = new TextView(context);
+            panelTitle = new OriGramPreviewEditor.TitleView(context);
             panelTitle.setText(getString(tabTitles[0]));
             panelTitle.setTextSize(20);
             panelTitle.setTypeface(AndroidUtilities.bold());
@@ -1254,6 +1254,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             settingsScroll.setVerticalScrollBarEnabled(false);
             settingsScroll.setFillViewport(false);
+            settingsScroll.setClipToPadding(false);
             settingsScroll.setNestedScrollingEnabled(false);
             editorContent.addView(settingsScroll, LayoutHelper.createFrame(-1, -1));
             wallpaperHost = new FrameLayout(context);
@@ -1700,8 +1701,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // The embedded wallpaper grid does not own the window insets. Keep its
             // entire viewport above the navigation bar, plus the normal sheet gap.
             int padding = Math.max(0, bottom) + dp(12);
-            if (panel.getPaddingBottom() != padding) panel.setPadding(0, 0, 0, padding);
-            panel.setClipToPadding(true);
+            if (settingsScroll.getPaddingBottom() != padding) settingsScroll.setPadding(0, 0, 0, padding);
+            // Native embedded grids keep their safe bottom inset until their own scrolling viewport owns it.
+            if (wallpaperHost.getPaddingBottom() != padding) wallpaperHost.setPadding(0, 0, 0, padding);
+            if (colorsHost.getPaddingBottom() != padding) colorsHost.setPadding(0, 0, 0, padding);
         }
 
         @Override
