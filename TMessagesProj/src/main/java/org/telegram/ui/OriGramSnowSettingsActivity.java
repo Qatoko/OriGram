@@ -335,9 +335,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         sheet.setOriGramDragHandle(true);
         sheet.setApplyTopPadding(false);
         sheet.setOriGramCompactHandlePadding(true);
-        // Keep the native sheet transition, but fade the background all the
-        // way to opaque before unloading the old screen.
+        // Fade to the settings surface, not black, before unloading the old screen.
         sheet.setDimBehind(true);
+        sheet.setDimBehindColor(getThemedColor(Theme.key_windowBackgroundGray));
         sheet.setDimBehindAlpha(255);
         sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
             @Override public void onOpenAnimationEnd() {

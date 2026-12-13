@@ -146,6 +146,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             bgPaint.setColor(0xFF000000);
         }
 
+        public void setColor(int color) {
+            int alpha = bgPaint.getAlpha();
+            bgPaint.setColor(color | 0xff000000);
+            bgPaint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
         public final Rect insets = new Rect();
         public final Rect boundsWithInsets = new Rect();
 
@@ -2623,6 +2630,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public void setDimBehindAlpha(int value) {
         dimBehindAlpha = value;
+    }
+
+    /** Optional themed backdrop; ordinary sheets keep their default black scrim. */
+    public void setDimBehindColor(int color) {
+        backDrawable.setColor(color);
     }
 
     public void setItemText(int item, CharSequence text) {

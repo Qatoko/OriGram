@@ -157,7 +157,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         handle.setContentDescription(LocaleController.getString(R.string.Close));
         handle.setClickable(true);
         handle.setOnClickListener(v -> {});
-        panel.addView(handle, new LayoutParams(-1, dp(24)));
+        panel.addView(handle, new LayoutParams(-1, dp(12)));
         FrameLayout header = new FrameLayout(context);
         title = new TextView(context);
         title.setGravity(Gravity.CENTER);
@@ -273,7 +273,7 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int height = Math.max(0, MeasureSpec.getSize(heightSpec) - getPaddingTop());
-        int panelChrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6) + panel.getPaddingBottom();
+        int panelChrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6) + panel.getPaddingBottom();
         int reserve = Math.min(previewHeight() + dp(14), Math.max(0, height - panelChrome - dp(44)));
         int maxBody = Math.max(0, height - panelChrome - reserve);
         // Match the weather editor: 6 dp above the preview and 8 dp below.

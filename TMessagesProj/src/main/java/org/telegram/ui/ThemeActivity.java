@@ -1135,7 +1135,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     return super.performAccessibilityAction(host, action, args);
                 }
             });
-            panel.addView(handle, LayoutHelper.createLinear(-1, 24));
+            panel.addView(handle, LayoutHelper.createLinear(-1, 12));
             FrameLayout panelHeader = new FrameLayout(context);
             panelTitle = new TextView(context);
             panelTitle.setText(getString(tabTitles[0]));
@@ -1632,7 +1632,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             updatePanelNavigationInset();
             int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
-            minimumPanelHeight = dp(24 + 48 + 42 + 6) + panel.getPaddingBottom();
+            minimumPanelHeight = dp(12 + 48 + 42 + 6) + panel.getPaddingBottom();
             // Reserve the actual full preview height, including its vertical margins.
             // A large text size or a narrow screen can change that height.
             int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)

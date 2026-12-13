@@ -340,7 +340,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
-                int chrome = dp(24 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 8);
+                int chrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 8);
                 // Five complete action rows on ordinary portrait screens; keep the preview usable
                 // on smaller windows rather than deriving the cap from a third of the screen.
                 int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
@@ -549,7 +549,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         handle.setContentDescription(LocaleController.getString(R.string.Close));
         handle.setClickable(true);
         handle.setOnClickListener(v -> {});
-        panel.addView(handle, new LinearLayout.LayoutParams(-1, dp(24)));
+        panel.addView(handle, new LinearLayout.LayoutParams(-1, dp(12)));
 
         FrameLayout header = new FrameLayout(context);
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
