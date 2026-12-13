@@ -124,7 +124,8 @@ public class SwipeGestureSettingsView extends FrameLayout implements Theme.Color
             } catch (Exception ignored) {}
         });
         picker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        picker.setValue(SharedConfig.getChatSwipeAction(currentAccount));
+        int currentAction = SharedConfig.getChatSwipeAction(currentAccount);
+        picker.setValue(currentAction == SharedConfig.CHAT_SWIPE_NONE ? SWIPE_GESTURE_ARCHIVE : currentAction);
 
         addView(picker, LayoutHelper.createFrame(132, LayoutHelper.MATCH_PARENT, Gravity.RIGHT, 21, 0, 21, 0));
 
