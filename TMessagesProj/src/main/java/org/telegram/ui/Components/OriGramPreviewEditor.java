@@ -67,8 +67,11 @@ public final class OriGramPreviewEditor {
     public static class TabStrip extends android.widget.LinearLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final java.util.function.IntSupplier tint;
-        private ValueAnimator animator;
         private float position, opacity;
+        private float desiredPosition, desiredOpacity, stretch, direction;
+        private boolean frameScheduled;
+        private long lastFrame;
+        private final Runnable selectionFrame = this::advanceSelection;
         private int target = -2;
         private java.util.function.IntConsumer commit;
         private float downX, downY;
@@ -100,13 +103,68 @@ public final class OriGramPreviewEditor {
         }
 
         private void dragTo(float x) {
-            if (animator != null) {
-                animator.cancel();
-                animator = null;
+            // Touch events only move the destination. The rendered capsule
+            // approaches it on its own frame clock, even after the finger stops.
+            desiredPosition = positionAt(x);
+            desiredOpacity = 1f;
+            scheduleSelection();
+        }
+
+        private float centerAt(float value) {
+            int count = getChildCount();
+            if (count == 0) return 0f;
+            int a = Math.max(0, Math.min(count - 1, (int) value));
+            int b = Math.min(count - 1, a + 1);
+            float t = Math.max(0f, Math.min(1f, value - a));
+            return center(a) + (center(b) - center(a)) * t;
+        }
+
+        private void scheduleSelection() {
+            if (frameScheduled) return;
+            frameScheduled = true;
+            lastFrame = 0L;
+            postOnAnimation(selectionFrame);
+        }
+
+        private void stopSelection() {
+            removeCallbacks(selectionFrame);
+            frameScheduled = false;
+            lastFrame = 0L;
+        }
+
+        private void advanceSelection() {
+            if (!frameScheduled) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            float dt = lastFrame == 0L ? 8f : Math.max(1f, Math.min(32f, now - lastFrame));
+            lastFrame = now;
+            // Critically smooth pursuit, with a little more lag while dragging.
+            // Never copy the latest finger coordinate straight into position.
+            float follow = 1f - (float) Math.exp(-dt / (selecting ? 78f : 54f));
+            float oldCenter = centerAt(position);
+            position += (desiredPosition - position) * follow;
+            float dx = centerAt(position) - oldCenter;
+            float speed = Math.abs(dx) / Math.max(1f, dp(1)) * 1000f / dt;
+            // Motion stretches the capsule horizontally, proportionally to its
+            // rendered speed, capped at 65% of one tab's natural width.
+            float wantedStretch = Math.min(.65f, speed / 1800f);
+            float shapeFollow = 1f - (float) Math.exp(-dt / (wantedStretch > stretch ? 42f : 90f));
+            stretch += (wantedStretch - stretch) * shapeFollow;
+            if (Math.abs(dx) > .05f) {
+                direction += (Math.signum(dx) - direction) * shapeFollow;
             }
-            position = positionAt(x);
-            opacity = 1f;
-            postInvalidateOnAnimation();
+            opacity += (desiredOpacity - opacity) * (1f - (float) Math.exp(-dt / 48f));
+            boolean settled = Math.abs(position - desiredPosition) < .001f
+                    && Math.abs(opacity - desiredOpacity) < .004f && stretch < .004f;
+            if (settled) {
+                position = desiredPosition;
+                opacity = desiredOpacity;
+                stretch = direction = 0f;
+                stopSelection();
+                invalidate();
+            } else {
+                invalidate();
+                postOnAnimation(selectionFrame);
+            }
         }
 
         private boolean detectTabGesture(android.view.MotionEvent e) {
@@ -185,33 +243,21 @@ public final class OriGramPreviewEditor {
         public void select(int index, boolean animate) {
             float end = index < 0 ? position : index;
             float alpha = index < 0 ? 0f : 1f;
-            if (selecting && animate) {
-                // A previous page morph may finish while the finger is down.
-                // Remember its committed target without pulling the capsule away.
-                target = index;
+            target = index;
+            if (selecting && animate) return;
+            desiredPosition = end;
+            desiredOpacity = alpha;
+            if (!animate || !isLaidOut()) {
+                stopSelection();
+                position = end;
+                opacity = alpha;
+                stretch = direction = 0f;
+                invalidate();
                 return;
             }
-            if (index == target && animate && ((animator != null && animator.isRunning())
-                    || (Math.abs(position - end) < .001f && Math.abs(opacity - alpha) < .001f))) return;
-            target = index;
-            if (animator != null) {
-                animator.cancel();
-                animator = null;
-            }
-            if (!animate || !isLaidOut() || (opacity == 0f && index >= 0)) {
-                if (!animate || !isLaidOut()) {
-                    position = end; opacity = alpha; invalidate(); return;
-                }
-                position = end;
-            }
-            float from = position, fromAlpha = opacity;
-            animator = selectionAnimator(null, a -> {
-                float t = (Float) a.getAnimatedValue();
-                position = from + (end - from) * t;
-                opacity = fromAlpha + (alpha - fromAlpha) * t;
-                invalidate();
-            });
-            animator.start();
+            // On a tap, release or cancelled drag, continue from the current
+            // rendered position and width rather than restarting or snapping.
+            scheduleSelection();
         }
         /** Grouped strips can extend the selection beneath their shared captions. */
         protected float selectionTop(View tab) { return tab.getTop(); }
@@ -230,16 +276,23 @@ public final class OriGramPreviewEditor {
                 paint.setAlpha(Math.round(paint.getAlpha() * opacity));
                 float top = selectionTop(a) + (selectionTop(b) - selectionTop(a)) * t;
                 float bottom = selectionBottom(a) + (selectionBottom(b) - selectionBottom(a)) * t;
+                float extra = (right - left) * stretch;
+                // The trailing edge lags a bit more than the leading edge.
+                left = Math.max(getPaddingLeft(), left - extra * (.5f + .22f * direction));
+                right = Math.min(getWidth() - getPaddingRight(), right + extra * (.5f - .22f * direction));
                 float radius = Math.min(dp(18), Math.min(right - left, bottom - top) / 2f);
                 canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
             }
             super.dispatchDraw(canvas);
         }
         @Override protected void onDetachedFromWindow() {
-            if (animator != null) { animator.cancel(); animator = null; }
+            stopSelection();
             selecting = vertical = false;
             if (target >= 0) position = target;
             opacity = target >= 0 ? 1f : 0f;
+            desiredPosition = position;
+            desiredOpacity = opacity;
+            stretch = direction = 0f;
             super.onDetachedFromWindow();
         }
     }
