@@ -430,7 +430,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 navigationInset = bars.bottom;
                 view.setPadding(bars.left, bars.top, bars.right, 0);
-                if (additionsScroll != null) additionsScroll.setPadding(0, 0, 0, navigationInset + dp(8));
+                applyNavigationInsetToContent();
                 view.requestLayout();
                 return WindowInsets.CONSUMED;
             });
@@ -784,6 +784,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         };
         editorHost.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(editorHost);
+    }
+
+    private void applyNavigationInsetToContent() {
+        if (additionsScroll != null) additionsScroll.setPadding(0, 0, 0, navigationInset + dp(8));
     }
 
     private void dismissPanelFromDrag() {
