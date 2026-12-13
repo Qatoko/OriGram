@@ -116,11 +116,12 @@ public final class OriGramControlMorph {
                 }
             }
         }
-        // Capture the labels independently, before the capsule surface is captured.
-        // INVISIBLE preserves the measured layout and keeps both text lines out of the body bitmap.
+        // Capture text independently for both the named controls and other
+        // composite capsules. Never split a native viewport or a custom text row.
         android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
-                : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels() : null;
+                : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
+                : kind == CAPSULE && shape == null ? findLabels(view) : null;
         Label[] labels = textViews == null ? null : new Label[textViews.length];
         if (textViews != null) {
             for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i]);
@@ -134,6 +135,8 @@ public final class OriGramControlMorph {
             }
             view.draw(new Canvas(image));
         } finally {
+            // Restore only views that were visible when captured. No live label
+            // is allowed to be substituted for an animated snapshot.
             if (labels != null) {
                 for (int i = 0; i < labels.length; i++)
                     if (labels[i] != null) textViews[i].setVisibility(View.VISIBLE);
@@ -160,6 +163,28 @@ public final class OriGramControlMorph {
         tiles.add(tile);
     }
 
+    private static android.widget.TextView[] findLabels(View root) {
+        ArrayList<android.widget.TextView> result = new ArrayList<>();
+        collectLabels(root, result);
+        return result.isEmpty() ? null : result.toArray(new android.widget.TextView[0]);
+    }
+
+    private static void collectLabels(View parent, ArrayList<android.widget.TextView> result) {
+        if (!(parent instanceof ViewGroup) || parent.getVisibility() != View.VISIBLE) return;
+        ViewGroup group = (ViewGroup) parent;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            // A custom TextView can also draw its own button/icon/background;
+            // keep those intact instead of treating them as plain labels.
+            if (child.getClass() == android.widget.TextView.class && child.getBackground() == null
+                    && !child.isClickable()) {
+                result.add((android.widget.TextView) child);
+            } else if (child instanceof ViewGroup) {
+                collectLabels(child, result);
+            }
+        }
+    }
+
     private static Label captureLabel(View root, android.widget.TextView text) {
         if (text.getVisibility() != View.VISIBLE || text.getWidth() <= 0 || text.getHeight() <= 0
                 || text.getText().length() == 0) return null;
@@ -168,6 +193,7 @@ public final class OriGramControlMorph {
         while (child != root) {
             if (!(child.getParent() instanceof View)) return null;
             View parent = (View) child.getParent();
+            if (parent.getVisibility() != View.VISIBLE) return null;
             x += child.getX() - parent.getScrollX();
             y += child.getY() - parent.getScrollY();
             alpha *= child.getAlpha();
@@ -244,6 +270,7 @@ public final class OriGramControlMorph {
         ArrayList<Tile> to;
         final ArrayList<Tile[]> pairs = new ArrayList<>();
         final java.util.IdentityHashMap<Tile, Tile> unchangedArtwork = new java.util.IdentityHashMap<>();
+        final java.util.IdentityHashMap<Label, Label> unchangedLabels = new java.util.IdentityHashMap<>();
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
         final RectF rect = new RectF();
@@ -267,6 +294,7 @@ public final class OriGramControlMorph {
             to = target;
             pairs.clear();
             unchangedArtwork.clear();
+            unchangedLabels.clear();
             if (orderedSlots && flyingKey == null) {
                 // Both snapshots are already sorted by visual position. Interpolate each
                 // row slot, not the identity of an action in a different section.
@@ -317,6 +345,15 @@ public final class OriGramControlMorph {
                     && old.image.getWidth() == next.image.getWidth()
                     && old.image.getHeight() == next.image.getHeight()
                     && old.image.sameAs(next.image)) unchangedArtwork.put(old, next);
+            if (old != null && next != null && old.labels != null && next.labels != null) {
+                for (int i = 0; i < Math.min(old.labels.length, next.labels.length); i++) {
+                    Label a = old.labels[i], b = next.labels[i];
+                    if (a != null && b != null && a.image.getWidth() == b.image.getWidth()
+                            && a.image.getHeight() == b.image.getHeight() && a.image.sameAs(b.image)) {
+                        unchangedLabels.put(a, b);
+                    }
+                }
+            }
             pairs.add(new Tile[]{old, next});
         }
 
@@ -349,10 +386,15 @@ public final class OriGramControlMorph {
             float hh = label.image.getHeight() * scale / 2f;
             float cx = Math.max(bounds.left + hw, Math.min(bounds.right - hw, bounds.centerX() + x));
             float cy = Math.max(bounds.top + hh, Math.min(bounds.bottom - hh, bounds.centerY() + y));
-            paint.setAlpha(Math.round(255f * opacity * label.alpha * tileAlpha));
-            int save = canvas.save();
+            // Explicit layer opacity avoids inheriting a transfer mode or a
+            // surface paint alpha from the preceding morph artwork.
+            int alpha = Math.round(255f * opacity * label.alpha * tileAlpha);
+            if (alpha <= 0) return;
+            int save = canvas.saveLayerAlpha(cx - hw, cy - hh, cx + hw, cy + hh, alpha);
             canvas.translate(cx, cy);
             canvas.scale(scale, scale);
+            paint.setXfermode(null);
+            paint.setAlpha(255);
             canvas.drawBitmap(label.image, -label.image.getWidth() / 2f,
                     -label.image.getHeight() / 2f, paint);
             canvas.restoreToCount(save);
@@ -367,16 +409,14 @@ public final class OriGramControlMorph {
                 if (a == null && b == null) continue;
                 float x = a == null ? b.x : b == null ? a.x : mix(a.x, b.x, t);
                 float y = a == null ? b.y : b == null ? a.y : mix(a.y, b.y, t);
-                // Blend the text separately on a transparent layer: identical glyphs
-                // remain opaque, while an incoming value starts fading in immediately.
-                int layer = canvas.saveLayer(bounds, null);
-                if (a != null) drawLabel(canvas, a, bounds, x, y, 1f - t, old.alpha);
-                if (b != null) {
-                    paint.setXfermode(additive);
-                    drawLabel(canvas, b, bounds, x, y, t, next.alpha);
-                    paint.setXfermode(null);
+                // An unchanged label moves as one layer. Different text gets
+                // its own continuous opacity, independent of the surface.
+                if (a != null && b != null && unchangedLabels.get(a) == b && a.alpha == b.alpha) {
+                    drawLabel(canvas, a, bounds, x, y, 1f, mix(old.alpha, next.alpha, t));
+                } else {
+                    if (a != null) drawLabel(canvas, a, bounds, x, y, 1f - t, old.alpha);
+                    if (b != null) drawLabel(canvas, b, bounds, x, y, t, next.alpha);
                 }
-                canvas.restoreToCount(layer);
             }
         }
 

@@ -398,11 +398,14 @@ public final class OriGramPreviewEditor {
                 .withEndAction(() -> finishHeaderButton(button, show)).start();
     }
 
-    /** Shared title renderer: the outgoing and incoming titles coexist on the same frame.
-     * Capture the actual composite when interrupted, not the previous destination. */
+    /** Both title layers are independent of TextView's pending layout. Keep the
+     * actual text and size untouched until the transition has finished. */
     public static final class TitleView extends TextView {
         private android.graphics.Bitmap outgoing, incoming;
         private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint maskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private CharSequence pendingText;
+        private int pendingSize;
         private float progress = 1f, travel;
 
         public TitleView(android.content.Context context) {
@@ -410,67 +413,88 @@ public final class OriGramPreviewEditor {
             setSingleLine(true);
             setEllipsize(TextUtils.TruncateAt.END);
             setIncludeFontPadding(false);
+            maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
         }
 
-        // TextView clears its internal Layout when setText/setTextSize is called.
-        // Build both title layers independently so there is no empty frame during relayout.
-        private android.graphics.Bitmap renderTitle() {
+        private android.graphics.Bitmap renderTitle(CharSequence value, float sizePx) {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return null;
+            int contentWidth = Math.max(1, w - getPaddingLeft() - getPaddingRight());
             android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h,
                     android.graphics.Bitmap.Config.ARGB_8888);
             android.text.TextPaint paint = new android.text.TextPaint(getPaint());
+            paint.setTextSize(sizePx);
             paint.setColor(getCurrentTextColor());
-            CharSequence text = TextUtils.ellipsize(getText(), paint, w, TextUtils.TruncateAt.END);
+            CharSequence text = TextUtils.ellipsize(value, paint, contentWidth, TextUtils.TruncateAt.END);
             android.text.StaticLayout layout = android.text.StaticLayout.Builder
-                    .obtain(text, 0, text.length(), paint, w)
+                    .obtain(text, 0, text.length(), paint, contentWidth)
                     .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                     .setIncludePad(false).setMaxLines(1).build();
             Canvas canvas = new Canvas(bitmap);
-            canvas.translate(0, (h - layout.getHeight()) / 2f);
+            canvas.translate(getPaddingLeft(), (h - layout.getHeight()) / 2f);
             layout.draw(canvas);
             return bitmap;
         }
 
         void begin(CharSequence next, int nextSize, int direction) {
-            android.graphics.Bitmap previous = null;
+            android.graphics.Bitmap previous = null, following = null;
             try {
                 if (outgoing != null && incoming != null && getWidth() > 0 && getHeight() > 0) {
                     previous = android.graphics.Bitmap.createBitmap(getWidth(), getHeight(),
                             android.graphics.Bitmap.Config.ARGB_8888);
                     drawTitles(new Canvas(previous));
                 } else {
-                    previous = renderTitle();
+                    previous = renderTitle(getText(), getTextSize());
                 }
+                float px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                        nextSize, getResources().getDisplayMetrics());
+                if (previous != null) following = renderTitle(next, px);
             } catch (RuntimeException | OutOfMemoryError ignored) {}
-            setText(next);
-            setTextSize(nextSize);
             outgoing = previous;
-            incoming = null;
-            if (previous != null) {
-                try { incoming = renderTitle(); }
-                catch (RuntimeException | OutOfMemoryError ignored) {}
-            }
-            travel = dp(14) * direction;
-            progress = incoming == null ? 1f : 0f;
-            if (incoming == null) outgoing = null;
-            invalidate();
+            incoming = following;
+            pendingText = next;
+            pendingSize = nextSize;
+            travel = Math.min(dp(52), getWidth() * .30f) * direction;
+            progress = 0f;
+            if (outgoing == null || incoming == null) setMotionProgress(1f);
+            else invalidate();
         }
 
         void setMotionProgress(float value) {
-            progress = value;
-            if (value >= 1f) { outgoing = null; incoming = null; }
-            invalidate();
+            progress = Math.max(0f, Math.min(1f, value));
+            if (progress >= 1f) {
+                if (pendingText != null) {
+                    setText(pendingText);
+                    setTextSize(pendingSize);
+                    pendingText = null;
+                }
+                outgoing = null;
+                incoming = null;
+            }
+            postInvalidateOnAnimation();
         }
 
         private void drawTitles(Canvas canvas) {
-            int save = canvas.save();
-            canvas.clipRect(0, 0, getWidth(), getHeight());
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            int layer = canvas.saveLayer(0, 0, w, h, null);
             imagePaint.setAlpha(Math.round(255f * (1f - progress)));
-            canvas.drawBitmap(outgoing, (getWidth() - outgoing.getWidth()) / 2f - travel * progress, 0, imagePaint);
+            canvas.drawBitmap(outgoing, (w - outgoing.getWidth()) / 2f - travel * progress,
+                    (h - outgoing.getHeight()) / 2f, imagePaint);
             imagePaint.setAlpha(Math.round(255f * progress));
-            canvas.drawBitmap(incoming, (getWidth() - incoming.getWidth()) / 2f + travel * (1f - progress), 0, imagePaint);
-            canvas.restoreToCount(save);
+            canvas.drawBitmap(incoming, (w - incoming.getWidth()) / 2f + travel * (1f - progress),
+                    (h - incoming.getHeight()) / 2f, imagePaint);
+            // Feather both edges of the title viewport during the slide. At the
+            // endpoints the mask becomes fully opaque, avoiding a final snap.
+            float edge = Math.min(.25f, dp(22) / w);
+            int edgeAlpha = Math.round(255f * (1f - 4f * progress * (1f - progress)));
+            int edgeColor = (edgeAlpha << 24) | 0x00ffffff;
+            maskPaint.setShader(new android.graphics.LinearGradient(0f, 0f, w, 0f,
+                    new int[]{edgeColor, 0xffffffff, 0xffffffff, edgeColor},
+                    new float[]{0f, edge, 1f - edge, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, maskPaint);
+            maskPaint.setShader(null);
+            canvas.restoreToCount(layer);
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -522,7 +546,10 @@ public final class OriGramPreviewEditor {
             final boolean changeTitle = !TextUtils.equals(view.getText(), next)
                     || sizeChanged;
             final TitleView sharedTitle = view instanceof TitleView ? (TitleView) view : null;
-            if (sharedTitle != null && changeTitle) sharedTitle.begin(next, nextSize, direction);
+            if (sharedTitle != null) {
+                titleFrame(view, 1f, 0f);
+                if (changeTitle) sharedTitle.begin(next, nextSize, direction);
+            }
             final float titleAlpha = view.getAlpha(), titleOffset = view.getTranslationX();
             final float titleTravel = dp(8) * direction;
             final float[] buttonAlpha = new float[buttons.length], buttonScale = new float[buttons.length];
@@ -545,7 +572,7 @@ public final class OriGramPreviewEditor {
                 float out = ease(t / HEADER_SWAP);
                 float in = ease((t - HEADER_SWAP) / (1f - HEADER_SWAP));
                 if (sharedTitle != null) {
-                    sharedTitle.setMotionProgress(ease(t));
+                    sharedTitle.setMotionProgress(t * t * (3f - 2f * t));
                 } else if (changeTitle) {
                     if (t < HEADER_SWAP) {
                         titleFrame(view, titleAlpha * (1f - out), mix(titleOffset, -titleTravel, out));
@@ -563,7 +590,7 @@ public final class OriGramPreviewEditor {
                 }
                 for (int i = 0; i < buttons.length; i++) {
                     View button = buttons[i];
-                    float p = ease(t);
+                    float p = t * t * (3f - 2f * t);
                     frame(button, mix(buttonAlpha[i], visible[i] ? 1f : 0f, p),
                             mix(buttonScale[i], visible[i] ? 1f : HEADER_SCALE, p));
                 }
@@ -572,14 +599,21 @@ public final class OriGramPreviewEditor {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (motion != animator) return;
                     motion = null;
-                    view.setText(next);
-                    view.setTextSize(nextSize);
-                    titleFrame(view, 1f, 0f);
                     if (sharedTitle != null) sharedTitle.setMotionProgress(1f);
+                    else {
+                        view.setText(next);
+                        view.setTextSize(nextSize);
+                    }
+                    titleFrame(view, 1f, 0f);
                     for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
                 }
             });
-            animator.start();
+            // A tab change also measures and snapshots its new body. Start the
+            // header clock after that traversal, not while the UI thread is busy.
+            androidx.core.view.OneShotPreDrawListener.add(view, () -> view.postOnAnimation(() -> {
+                if (motion == animator) animator.start();
+            }));
+            view.invalidate();
         }
 
         private static float ease(float t) {
