@@ -2014,7 +2014,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         final CenteredMenuItem item;
         final LinearLayout leftSide, rightSide;
         final InlineGesture leftGesture, doubleGesture, rightGesture;
-        boolean compact;
+        boolean compact, twoLine;
 
         CenteredRow(Context context) {
             super(context);
@@ -2052,16 +2052,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
             super.onMeasure(widthSpec, heightSpec);
             int side = Math.max(leftSide.getMeasuredWidth(), rightSide.getMeasuredWidth());
             int available = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
-            int center = compact ? Math.max(0, available) : Math.max(0, available - side * 2 - dp(4));
+            int center = compact ? twoLine ? Math.max(0, available)
+                    : Math.max(0, available - leftSide.getMeasuredWidth() - rightSide.getMeasuredWidth() - dp(4))
+                    : Math.max(0, available - side * 2 - dp(4));
             item.measure(MeasureSpec.makeMeasureSpec(center, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(dp(compact ? 30 : 48), MeasureSpec.EXACTLY));
+                    MeasureSpec.makeMeasureSpec(dp(twoLine ? 30 : 48), MeasureSpec.EXACTLY));
         }
 
         @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);
-            if (!compact) {
+            if (!twoLine) {
                 leftSide.setScaleX(1f); leftSide.setScaleY(1f);
                 rightSide.setScaleX(1f); rightSide.setScaleY(1f);
+                if (compact) {
+                    // Center the action icon whenever possible; only move it
+                    // away from the center if the side controls require space.
+                    int l = leftSide.getRight() + dp(2);
+                    int r = rightSide.getLeft() - dp(2);
+                    int w = Math.min(item.getMeasuredWidth(), Math.max(0, r - l));
+                    int x = Math.max(l, Math.min(r - w, (getWidth() - w) / 2));
+                    item.layout(x, 0, x + w, getHeight());
+                }
                 return;
             }
             int width = getWidth(), height = getHeight(), w = item.getMeasuredWidth();
@@ -2084,8 +2095,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private boolean artworkOnly, firstCell = true, lastCell = true;
         private final Paint rowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         PreviewRow(Context context) { super(context); }
-        void setHorizontalCell(boolean grouped, boolean first, boolean last) {
+        void setHorizontalCell(boolean grouped, boolean first, boolean last, boolean stacked) {
             compact = grouped;
+            twoLine = grouped && stacked;
             firstCell = first;
             lastCell = last;
             item.setCompact(grouped);
@@ -2345,6 +2357,25 @@ public final class OriGramMessageMenuEditor extends Dialog {
             });
             return holder;
         }
+        private boolean needsTwoLines(int first, int last) {
+            int count = last - first + 1;
+            if (count < 2) return false;
+            int width = preview.getWidth();
+            if (width <= 0) width = Math.max(dp(180), Math.min(dp(432),
+                    getContext().getResources().getDisplayMetrics().widthPixels - dp(8)));
+            int cellWidth = width / count;
+            // All cells in a band share one height. Reserve the full-size
+            // primary icon, both functional controls, and active gesture slots.
+            for (int i = first; i <= last; i++) {
+                String action = active.get(i).key;
+                int markers = Integer.bitCount(gestureMarkers(action, false))
+                        + Integer.bitCount(gestureMarkers(action, true));
+                int controls = gestureMode ? 0 : dp(26) + dp(28);
+                if (cellWidth < dp(24) + controls + markers * dp(17) + dp(12)) return true;
+            }
+            return false;
+        }
+
         @Override public void onBindViewHolder(Holder holder, int position) {
             boolean reaction = isReactionPosition(position);
             int index = activeIndex(position);
@@ -2356,13 +2387,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             int first = reaction ? index : groupStart(index), last = reaction ? index : groupEnd(index);
             boolean compact = !reaction && first != last;
             PreviewRow row = (PreviewRow) holder.itemView;
-            row.setHorizontalCell(compact, !compact || index == first, !compact || index == last);
+            boolean stacked = compact && needsTwoLines(first, last);
+            row.setHorizontalCell(compact, !compact || index == first, !compact || index == last, stacked);
             float corner = dp(12);
             float top = reaction || first == 0 ? corner : 0;
             float bottom = reaction || last == active.size() - 1 ? corner : 0;
             row.setCorners(top, bottom);
             RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
-            int height = dp(compact ? 64 : 48);
+            int height = dp(stacked ? 64 : 48);
             if (lp.height != height) { lp.height = height; holder.itemView.setLayoutParams(lp); }
             int topMargin = reaction && reactionsBelow(posts) ? dp(6) : 0;
             int bottomMargin = reaction && !reactionsBelow(posts) ? dp(6) : 0;
