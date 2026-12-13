@@ -661,6 +661,7 @@ public final class OriGramChatListEditor extends LinearLayout {
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
                     LocaleController.getString(R.string.ChatListExpanded));
+            expanded.setLabelIcon(R.drawable.origram_control_list);
             expanded.setChecked(SharedConfig.useThreeLinesLayout);
             expanded.setOnClickListener(v -> {
                 SharedConfig.setUseThreeLinesLayout(!SharedConfig.useThreeLinesLayout);
@@ -679,6 +680,7 @@ public final class OriGramChatListEditor extends LinearLayout {
                 }
                 queueRefreshReal();
             }, true, true);
+            slider.setLabelIcon(R.drawable.origram_control_roundness);
             slider.setState(0, 28, DialogCell.getOriGramAvatarRadius());
             addControl(slider);
         } else if (selected == 2) {
@@ -721,6 +723,7 @@ public final class OriGramChatListEditor extends LinearLayout {
                     if (rightSwipeDropdown != null) rightSwipeDropdown.refresh();
                     queueRefreshReal();
                 }, false, null);
+        dropdown.setLabelIcon(right ? R.drawable.origram_control_swipe_right : R.drawable.origram_control_swipe_left);
         dropdown.setStandaloneOverlay(gestureOverlay);
         return dropdown;
     }
