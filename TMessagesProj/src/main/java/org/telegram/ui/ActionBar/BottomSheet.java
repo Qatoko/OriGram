@@ -282,6 +282,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private float oriGramDismissVelocity;
     private Runnable oriGramBackCleanup;
     private boolean oriGramBackCommit;
+    private boolean oriGramPredictiveBackRequested;
     private float oriGramHandleAccentFrom, oriGramHandleAccentTo;
     private long oriGramHandleAccentStarted;
     private boolean applyBottomPadding = true;
@@ -2240,7 +2241,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     protected void onStart() {
         super.onStart();
-        if (keepsOriGramStateOnActivityPause() && attachedFragment == null) {
+        if (supportsOriGramPredictiveBack() && attachedFragment == null) {
             if (oriGramBackCleanup != null) oriGramBackCleanup.run();
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
                     getWindow(), this::createOriGramBackMotion, this::onBackPressed);
@@ -2256,18 +2257,34 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         super.onStop();
     }
 
+    public void setOriGramPredictiveBackRequested(boolean requested) {
+        oriGramPredictiveBackRequested = requested;
+    }
+
+    public boolean supportsOriGramPredictiveBack() {
+        return oriGramPredictiveBackRequested || keepsOriGramStateOnActivityPause();
+    }
+
+    private boolean isOriGramInputImeVisible() {
+        return focusable && OriGramSheetMotion.isImeVisible(container, isKeyboardVisible());
+    }
+
+    private void hideOriGramInputIme() {
+        if (container == null) return;
+        View focus = container.findFocus();
+        AndroidUtilities.hideKeyboard(focus != null ? focus : container);
+    }
+
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
-        // The layout keyboard-height heuristic may mistake edge-to-edge system
-        // insets for an IME, especially on non-input OriGram panels. Predictive
-        // Back must only defer to a keyboard that is actually visible.
-        boolean imeVisible = focusable && isKeyboardVisible();
-        if (focusable && Build.VERSION.SDK_INT >= 30 && container != null) {
-            android.view.WindowInsets insets = container.getRootWindowInsets();
-            if (insets != null) imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
-        }
+        boolean imeVisible = isOriGramInputImeVisible();
         if (oriGramModalChild != null) return null;
-        if (!keepsOriGramStateOnActivityPause() || dismissed || currentSheetAnimationType != 0
-                || startAnimationRunnable != null || transitionFromRight || imeVisible
+        if (supportsOriGramPredictiveBack() && !dismissed && imeVisible) {
+            // On some devices the Activity/dialog receives Back instead of the IME.
+            // Latch the keyboard as owner until this gesture commits or cancels.
+            return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramInputIme);
+        }
+        if (!supportsOriGramPredictiveBack() || dismissed || currentSheetAnimationType != 0
+                || startAnimationRunnable != null || transitionFromRight
                 || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
             android.util.Log.d("OriGramBack", "BottomSheet motion deferred: branded=" + keepsOriGramStateOnActivityPause()
                     + ", dismissed=" + dismissed + ", animation=" + currentSheetAnimationType
@@ -3501,6 +3518,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     @Override
     public void onBackPressed() {
+        if (supportsOriGramPredictiveBack() && isOriGramInputImeVisible()) {
+            hideOriGramInputIme();
+            return;
+        }
         if (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
             simpleMenuOverlay.close(true);
             return;

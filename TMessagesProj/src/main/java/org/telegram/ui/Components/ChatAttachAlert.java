@@ -12521,7 +12521,25 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private boolean isOriGramAttachmentImeVisible() {
+        return isFocusable() && OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp());
+    }
+
+    private void hideOriGramAttachmentIme() {
+        if (oriGramChatKeyboardMode) {
+            hideOriGramChatKeyboard();
+            return;
+        }
+        if (containerView == null) return;
+        View focus = containerView.findFocus();
+        AndroidUtilities.hideKeyboard(focus != null ? focus : containerView);
+    }
+
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (isOriGramChatAttachment() && !isDismissed() && passcodeView.getVisibility() != View.VISIBLE
+                && (oriGramChatKeyboardMode || isOriGramAttachmentImeVisible())) {
+            return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramAttachmentIme);
+        }
         if (!isOriGramChatAttachment() || isDismissed() || currentSheetAnimationType != 0
                 || currentAttachLayout == null || nextAttachLayout != null
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
@@ -12577,8 +12595,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return;
         }
-        if (oriGramChatKeyboardMode) {
-            hideOriGramChatKeyboard();
+        if (oriGramChatKeyboardMode || isOriGramChatAttachment() && isOriGramAttachmentImeVisible()) {
+            hideOriGramAttachmentIme();
             return;
         }
         if (simpleHeader && simpleActionBar != null && simpleActionBar.onBackPressed()) {

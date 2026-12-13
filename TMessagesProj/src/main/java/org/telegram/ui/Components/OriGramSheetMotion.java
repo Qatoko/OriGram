@@ -35,7 +35,7 @@ public final class OriGramSheetMotion {
         private final java.util.function.BooleanSupplier commit;
         private ValueAnimator settle;
         private float progress, maximumProgress;
-        private boolean finished, committed;
+        private boolean finished, committed, consumeOnly;
         private java.util.function.Consumer<Boolean> hint;
         private Runnable restored;
 
@@ -52,6 +52,7 @@ public final class OriGramSheetMotion {
         }
 
         private void updateHint() {
+            if (consumeOnly) return;
             // Android alone decides whether an edge gesture commits.
             if (panel instanceof OriGramPreviewEditor.Panel) {
                 ((OriGramPreviewEditor.Panel) panel).setBackDismissHint(committed);
@@ -90,9 +91,22 @@ public final class OriGramSheetMotion {
             return motion;
         }
 
+        /** Reserve the whole gesture for an input surface. No panel movement,
+         * no dismiss hint and no action if Android cancels the gesture. */
+        public static BackMotion consume(View root, Runnable action) {
+            if (root == null || !root.isAttachedToWindow() || !root.isShown()) return null;
+            BackMotion motion = new BackMotion(root, root.getTranslationY(), null, null, () -> {
+                action.run();
+                return true;
+            });
+            motion.consumeOnly = true;
+            return motion;
+        }
+
         public void progress(float value) {
             if (finished) return;
             progress = Math.max(0f, Math.min(1f, value));
+            if (consumeOnly) return;
             if (maximumProgress == 0f && progress > 0f) {
                 android.util.Log.d("OriGramBack", "panel motion first nonzero progress=" + progress);
             }
@@ -125,7 +139,7 @@ public final class OriGramSheetMotion {
         public void cancel() {
             if (finished || settle != null) return;
             android.util.Log.d("OriGramBack", "panel motion cancelled, maxProgress=" + maximumProgress);
-            if (!panel.isAttachedToWindow() || progress <= .001f) {
+            if (consumeOnly || !panel.isAttachedToWindow() || progress <= .001f) {
                 restoreNow();
                 return;
             }
@@ -200,7 +214,7 @@ public final class OriGramSheetMotion {
                 if (!dialog.isShowing()) continue;
                 if (dialog instanceof org.telegram.ui.ActionBar.BottomSheet) {
                     org.telegram.ui.ActionBar.BottomSheet sheet = (org.telegram.ui.ActionBar.BottomSheet) dialog;
-                    if (sheet.keepsOriGramStateOnActivityPause())
+                    if (sheet.supportsOriGramPredictiveBack())
                         return new WindowBackRoute(sheet.getWindow(), sheet::createOriGramBackMotion, sheet::onBackPressed);
                 } else if (dialog instanceof ChatAttachAlert) {
                     ChatAttachAlert sheet = (ChatAttachAlert) dialog;
