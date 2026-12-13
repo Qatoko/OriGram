@@ -775,9 +775,20 @@ public final class OriGramControlMorph {
                         && old.menuText.equals(next.menuText)) {
                     // One title, one position, one alpha. In particular do not
                     // crossfade two rasterizations of an identical caption.
-                    Label label = t < .5f ? old : next;
-                    drawLabel(canvas, label, bounds, mix(old.x, next.x, t),
-                            mix(old.y, next.y, t), 1f, mix(a.alpha, b.alpha, t));
+                    // Keep the same glyph raster throughout whenever possible.
+                    // If the layout width changes, blend both at the same
+                    // interpolated center without a midpoint raster swap.
+                    float x = mix(old.x, next.x, t), y = mix(old.y, next.y, t);
+                    if (unchangedLabels.get(old) == next && old.alpha == next.alpha) {
+                        drawLabel(canvas, old, bounds, x, y, 1f, mix(a.alpha, b.alpha, t));
+                    } else {
+                        int layer = canvas.saveLayer(bounds, null);
+                        drawLabel(canvas, old, bounds, x, y, 1f - t, a.alpha);
+                        labelPaint.setXfermode(additive);
+                        drawLabel(canvas, next, bounds, x, y, t, b.alpha);
+                        labelPaint.setXfermode(null);
+                        canvas.restoreToCount(layer);
+                    }
                 } else if (old != null && next != null && unchangedLabels.get(old) == next) {
                     drawLabel(canvas, old, bounds, mix(old.x, next.x, t),
                             mix(old.y, next.y, t), 1f, mix(a.alpha, b.alpha, t));
@@ -794,16 +805,36 @@ public final class OriGramControlMorph {
             if (a != null && b != null) {
                 if (!slot.sequential && a.bounds.width() == b.bounds.width()
                         && a.bounds.height() == b.bounds.height() && sameRow(a, b)) {
-                    // The row artwork is never blended with a second full row.
-                    // Interrupted snapshots already contain their label pixels;
-                    // draw that frame alone until handing over to the live target.
-                    Tile chosen = t < .5f ? a : b;
+                    // Same action: keep identical pixels solid and interpolate
+                    // only the differing artwork (e.g. Saved Messages gesture
+                    // markers). Never switch the whole raster at the midpoint.
+                    int layer = canvas.save();
+                    canvas.clipRect(bounds);
                     if (a.menuSurfaceAlpha >= 0f || b.menuSurfaceAlpha >= 0f) {
-                        drawMenuSingleArtwork(canvas, chosen, bounds, 1f);
+                        // An interrupted frame has its captions baked in. Blend
+                        // complete artwork so it hands off without a sudden swap.
+                        int blend = canvas.saveLayer(bounds, null);
+                        drawMenuSingleArtwork(canvas, a, bounds, 1f - t);
+                        paint.setXfermode(additive);
+                        labelPaint.setXfermode(additive);
+                        drawMenuSingleArtwork(canvas, b, bounds, t);
+                        paint.setXfermode(null);
+                        labelPaint.setXfermode(null);
+                        canvas.restoreToCount(blend);
                     } else {
-                        image(canvas, unchangedArtwork.get(a) == b ? a : chosen, bounds, 1f);
+                        if (unchangedArtwork.get(a) == b) {
+                            image(canvas, a, bounds, 1f);
+                        } else {
+                            int blend = canvas.saveLayer(bounds, null);
+                            image(canvas, a, bounds, 1f - t);
+                            paint.setXfermode(additive);
+                            image(canvas, b, bounds, t);
+                            paint.setXfermode(null);
+                            canvas.restoreToCount(blend);
+                        }
                         drawMatchedMenuLabels(canvas, a, b, bounds, t);
                     }
+                    canvas.restoreToCount(layer);
                 } else {
                     // Different actions/layouts never paint two titles or
                     // icons over one another on the same surface.
