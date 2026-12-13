@@ -106,6 +106,14 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
         }
 
         @Override
+        public void draw(Canvas canvas) {
+            // Software snapshots (including OriGram's tab morph) do not
+            // automatically apply hardware outline clipping. Use the same
+            // outline provider as the live wallpaper grid.
+            ViewOutlineProviderImpl.drawViewWithOutline(canvas, this, super::draw);
+        }
+
+        @Override
         public boolean onTouchEvent(MotionEvent event) {
             if (Build.VERSION.SDK_INT >= 21) {
                 selector.drawableHotspotChanged(event.getX(), event.getY());

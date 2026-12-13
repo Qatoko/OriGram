@@ -514,7 +514,8 @@ public final class OriGramPreviewEditor {
         private static final float TITLE_EDGE_SCALE = .86f;
         private float[] startX, endX, startScale;
         private float entryX, apertureHalf, progress = 1f;
-        private static final float TITLE_FEATHER_DP = 18f;
+        private static final float TITLE_FEATHER_DP = 22f;
+        private static final float TITLE_MASK_MARGIN_DP = 3f;
         private int gravity = android.view.Gravity.CENTER;
         private int textColor = android.graphics.Color.WHITE;
         private float textSize = 20f;
@@ -540,7 +541,8 @@ public final class OriGramPreviewEditor {
             TextView label = new TextView(getContext());
             label.setIncludeFontPadding(false);
             // Reserve space for the feather, even for an ellipsized title.
-            label.setPadding(dp(TITLE_FEATHER_DP), 0, dp(TITLE_FEATHER_DP), 0);
+            int inset = dp(TITLE_FEATHER_DP + TITLE_MASK_MARGIN_DP);
+            label.setPadding(inset, 0, inset, 0);
             label.setGravity(gravity);
             label.setSingleLine(singleLine);
             label.setEllipsize(ellipsize);
@@ -620,7 +622,8 @@ public final class OriGramPreviewEditor {
             float widest = titleHalfWidth(incoming, width);
             for (TextView label : outgoing) widest = Math.max(widest, titleHalfWidth(label, width));
             float oldAperture = apertureHalf;
-            apertureHalf = Math.min(width / 2f, Math.max(dp(24), widest + dp(TITLE_FEATHER_DP)));
+            apertureHalf = Math.min(width / 2f, Math.max(dp(28),
+                    widest + dp(TITLE_FEATHER_DP + TITLE_MASK_MARGIN_DP)));
             if (progress < 1f) apertureHalf = Math.min(width / 2f, Math.max(oldAperture, apertureHalf));
             for (int i = 0; i < outgoing.size(); i++) {
                 float half = titleHalfWidth(outgoing.get(i), width) * TITLE_EDGE_SCALE;
@@ -690,14 +693,26 @@ public final class OriGramPreviewEditor {
                 return;
             }
             float left = w / 2f - half, right = w / 2f + half;
-            float edge = Math.min(.45f, dp(TITLE_FEATHER_DP) / (right - left));
-            int save = canvas.saveLayer(left, 0f, right, h, null);
-            canvas.clipRect(left, 0f, right, h);
+            float span = right - left;
+            float margin = Math.min(.06f, dp(TITLE_MASK_MARGIN_DP) / span);
+            float edge = Math.min(.5f - margin, dp(TITLE_FEATHER_DP) / span);
+            // Do not clip the glyphs against a hard fractional-pixel edge before
+            // masking. Keep a fully transparent guard band and a gentle alpha
+            // ramp so the last sliver of a glyph vanishes without a visible seam.
+            int save = canvas.saveLayer(0f, 0f, w, h, null);
             super.dispatchDraw(canvas);
             mask.setShader(new android.graphics.LinearGradient(left, 0f, right, 0f,
-                    new int[]{0x00ffffff, 0xffffffff, 0xffffffff, 0x00ffffff},
-                    new float[]{0f, edge, 1f - edge, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRect(left, 0f, right, h, mask);
+                    new int[]{0x00ffffff, 0x00ffffff, 0x10ffffff, 0x80ffffff,
+                            0xefffffff, 0xffffffff, 0xffffffff, 0xefffffff,
+                            0x80ffffff, 0x10ffffff, 0x00ffffff, 0x00ffffff},
+                    new float[]{0f, margin, margin + edge * .25f, margin + edge * .5f,
+                            margin + edge * .75f, margin + edge, 1f - margin - edge,
+                            1f - margin - edge * .75f, 1f - margin - edge * .5f,
+                            1f - margin - edge * .25f, 1f - margin, 1f},
+                    android.graphics.Shader.TileMode.CLAMP));
+            // DST_IN must also cover the area outside the aperture, not just
+            // its interior, so no unmasked glyph pixels survive at either edge.
+            canvas.drawRect(0f, 0f, w, h, mask);
             mask.setShader(null);
             canvas.restoreToCount(save);
         }
