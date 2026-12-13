@@ -1688,6 +1688,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             String action = reaction ? GESTURE_REACTION : e.key;
             int others = gestureMarkers(action, false), own = gestureMarkers(action, true);
             boolean animate = sameAction;
+            holder.itemView.setTag("morph:action:" + action);
             holder.boundAction = action;
             holder.boundSection = section;
             holder.leftGesture.bind(others, own, animate);
