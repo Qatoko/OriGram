@@ -37,6 +37,13 @@ public final class OriGramSheetMotion {
         private float progress, maximumProgress;
         private boolean finished, committed;
         private java.util.function.Consumer<Boolean> hint;
+        private Runnable restored;
+
+        /** Optional host cleanup when a cancelled gesture has settled. */
+        public BackMotion withRestoredCallback(Runnable callback) {
+            restored = callback;
+            return this;
+        }
 
         public BackMotion withDismissHint(java.util.function.Consumer<Boolean> hint) {
             this.hint = hint;
@@ -112,6 +119,7 @@ public final class OriGramSheetMotion {
             committed = false;
             progress(0f);
             forget();
+            if (restored != null) restored.run();
         }
 
         public void cancel() {

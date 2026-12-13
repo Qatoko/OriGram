@@ -308,6 +308,18 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         EffectsPanel panel = new EffectsPanel(context);
         final RectF anchor = effectsPreviewBounds();
         BottomSheet sheet = new BottomSheet(context, false, getResourceProvider()) {
+            @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+                // Back closes the reset mode or a dropdown before moving the sheet.
+                if (panel.resetMode) return null;
+                OriGramSheetMotion.BackMotion motion = super.createOriGramBackMotion();
+                if (motion != null && isOriGramModalAttached() && effectsBackgroundDetached) {
+                    // The host list is normally unloaded while the live preview runs.
+                    // Restore it before the opaque dim fades during predictive Back.
+                    restoreEffectsBackground();
+                    motion.withRestoredCallback(() -> detachEffectsBackground(panel));
+                }
+                return motion;
+            }
             @Override public void onBackPressed() {
                 if (panel.resetMode && !isSimpleMenuShown()) { panel.setResetMode(false); return; }
                 super.onBackPressed();
@@ -337,6 +349,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         if (android.os.Build.VERSION.SDK_INT >= 30) sheet.setApplyBottomPadding(false);
         if (anchor != null) sheet.beginOriGramPreviewMorph(anchor, true);
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
         sheet.setApplyTopPadding(false);
         sheet.setOriGramCompactHandlePadding(true);
         // Fade to the settings surface, not black, before unloading the old screen.
