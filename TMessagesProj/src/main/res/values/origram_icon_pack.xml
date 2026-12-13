@@ -17,24 +17,24 @@
     <item type="drawable" name="menu_add_tab_24">@drawable/origram_pack_tabler_square_plus</item>
     <item type="drawable" name="menu_album_add">@drawable/origram_pack_tabler_photo_plus</item>
     <item type="drawable" name="menu_comments">@drawable/origram_pack_tabler_messages</item>
-    <item type="drawable" name="menu_feature_code">@drawable/origram_pack_lucide_code_xml</item>
-    <item type="drawable" name="menu_feature_hourglass">@drawable/origram_pack_lucide_hourglass</item>
-    <item type="drawable" name="menu_link_create2">@drawable/origram_pack_lucide_link_2</item>
-    <item type="drawable" name="menu_link_revoke">@drawable/origram_pack_lucide_unlink_2</item>
-    <item type="drawable" name="menu_photo_off_24">@drawable/origram_pack_lucide_image_off</item>
-    <item type="drawable" name="menu_poll_notify">@drawable/origram_pack_lucide_bell</item>
-    <item type="drawable" name="menu_smile_add">@drawable/origram_pack_lucide_smile_plus</item>
-    <item type="drawable" name="menu_stream_pip">@drawable/origram_pack_lucide_picture_in_picture_2</item>
-    <item type="drawable" name="menu_hide_from_profile">@drawable/origram_pack_lucide_eye_off</item>
-    <item type="drawable" name="menu_show_on_profile">@drawable/origram_pack_lucide_eye</item>
-    <item type="drawable" name="menu_topic_add">@drawable/origram_pack_lucide_message_square_plus</item>
-    <item type="drawable" name="menu_topic_add_30">@drawable/origram_pack_lucide_message_square_plus_30</item>
-    <item type="drawable" name="menu_welcome_messages">@drawable/origram_pack_lucide_message_circle_heart</item>
-    <item type="drawable" name="msg_origram_rename">@drawable/origram_pack_lucide_pencil</item>
-    <item type="drawable" name="menu_2sv">@drawable/origram_pack_lucide_shield</item>
-    <item type="drawable" name="menu_2sv_on">@drawable/origram_pack_lucide_shield_check</item>
+    <item type="drawable" name="menu_feature_code">@drawable/origram_pack_tabler_code</item>
+    <item type="drawable" name="menu_feature_hourglass">@drawable/origram_pack_tabler_hourglass</item>
+    <item type="drawable" name="menu_link_create2">@drawable/origram_pack_tabler_link</item>
+    <item type="drawable" name="menu_link_revoke">@drawable/origram_pack_tabler_link_off</item>
+    <item type="drawable" name="menu_photo_off_24">@drawable/origram_pack_tabler_photo_off</item>
+    <item type="drawable" name="menu_poll_notify">@drawable/origram_pack_tabler_bell</item>
+    <item type="drawable" name="menu_smile_add">@drawable/origram_pack_tabler_mood_plus</item>
+    <item type="drawable" name="menu_stream_pip">@drawable/origram_pack_tabler_picture_in_picture</item>
+    <item type="drawable" name="menu_hide_from_profile">@drawable/origram_pack_tabler_eye_off</item>
+    <item type="drawable" name="menu_show_on_profile">@drawable/origram_pack_tabler_eye</item>
+    <item type="drawable" name="menu_topic_add">@drawable/origram_pack_tabler_message_plus</item>
+    <item type="drawable" name="menu_topic_add_30">@drawable/origram_pack_tabler_message_plus_30</item>
+    <item type="drawable" name="menu_welcome_messages">@drawable/origram_pack_tabler_message_circle_heart</item>
+    <item type="drawable" name="msg_origram_rename">@drawable/origram_pack_tabler_pencil</item>
+    <item type="drawable" name="menu_2sv">@drawable/origram_pack_tabler_shield</item>
+    <item type="drawable" name="menu_2sv_on">@drawable/origram_pack_tabler_shield_check</item>
     <item type="drawable" name="menu_call_create_2_24">@drawable/origram_pack_tabler_phone</item>
-    <item type="drawable" name="menu_feature_transfer">@drawable/origram_pack_lucide_repeat_2</item>
+    <item type="drawable" name="menu_feature_transfer">@drawable/origram_pack_tabler_repeat</item>
     <item type="drawable" name="menu_stream_comments_24">@drawable/origram_pack_tabler_messages</item>
     <item type="drawable" name="menu_proofread">@drawable/origram_pack_lucide_spell_check</item>
     <item type="drawable" name="menu_rewrite">@drawable/origram_pack_lucide_wand_sparkles</item>
@@ -46,8 +46,8 @@
     <item type="drawable" name="menu_sort_number">@drawable/origram_pack_lucide_arrow_up_1_0</item>
     <item type="drawable" name="menu_sort_value">@drawable/origram_pack_lucide_arrow_up_narrow_wide</item>
     <item type="drawable" name="menu_verification">@drawable/origram_pack_lucide_badge_check</item>
-    <item type="drawable" name="menu_transfer">@drawable/origram_pack_lucide_repeat_2</item>
-    <item type="drawable" name="menu_hide_gift">@drawable/origram_pack_lucide_eye_off</item>
+    <item type="drawable" name="menu_transfer">@drawable/origram_pack_tabler_repeat</item>
+    <item type="drawable" name="menu_hide_gift">@drawable/origram_pack_tabler_eye_off</item>
     <item type="drawable" name="menu_add_stories">@drawable/origram_pack_lucide_circle_plus</item>
     <item type="drawable" name="menu_bid_refund_24">@drawable/origram_pack_lucide_undo_2</item>
     <item type="drawable" name="menu_refund">@drawable/origram_pack_lucide_undo_2</item>
