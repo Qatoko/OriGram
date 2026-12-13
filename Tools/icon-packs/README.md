@@ -1,5 +1,19 @@
 # Icon pack generation
 
+## Bundled packs
+
+Ordinary APKs include the reviewed common batch for Lucide 0.456.0, Tabler 3.58.0 and Solar Linear. The Android drawable names in `bundled-map.txt` refer to the same actions in each pack. The generator keeps stock vector dimensions, density variants and bitmap dimensions. It skips a drawable for the whole batch when any replacement would discard resource behavior or require a different aspect ratio. Unmapped drawables use the base artwork, including the preserved originals in Native, Lucide and Solar and the previous Tabler artwork in Tabler.
+
+To regenerate, write to an empty staging directory, review the reported omissions, then replace the checked-in generated tree at `TMessagesProj/src/main/origramIconPacks/res` with that result.
+
+```sh
+python3 Tools/icon-packs/generate_bundled_packs.py --lucide /path/to/lucide-0.456.0.zip --tabler /path/to/tabler-icons-3.58.0.zip --solar /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-bundled-packs
+```
+
+Licenses are shipped in `TMessagesProj/src/main/assets/origram/licenses`. The app uses the checked-in resources directly. The broader generators below remain useful when evaluating future batches.
+
+## Tabler candidate batch
+
 Tabler 3.58.0 (MIT). Requires Python 3.9+, Pillow, CairoSVG and the OS Cairo library.
 Keep the upstream ZIP outside the repository. No network access is needed during generation.
 
@@ -21,9 +35,9 @@ An opt-in Gradle integration is available. Provide the archive already downloade
 
 Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds are unchanged. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
 
-Both mapping arrays are connected to OriGramIconPacks and OriGramIconResources. Tabler is the default selection. The generated Tabler map is optional; without it the app uses the existing checked-in artwork. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
+The optional generated Tabler map can override the bundled batch in a development build. Tabler is the default selection. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
 
-ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. The personalization screen now exposes Native and Tabler. Selection is persisted immediately but applies only after a full process restart to avoid mixing newly loaded and cached artwork. Review skipped.json and real-device rendering before shipping the generated pack.
+ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. The personalization screen offers Native, Lucide, Tabler and Solar. Selection is persisted immediately and applies after a full process restart to avoid mixing newly loaded and cached artwork. Review skipped.json and real-device rendering before activating additional candidates.
 
 
 ## Solar
@@ -33,4 +47,4 @@ The supplied Solar archive contains six styles. The reference manifest contains 
     python3 Tools/icon-packs/generate_solar_pack.py --archive /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-solar
     ./gradlew :TMessagesProj:generateOriGramSolarResources -PorigramSolarArchive=/path/to/Solar-Icon-Set-files.zip
 
-The generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json rather than substituted blindly. This stage does not activate Solar in the runtime settings. Actual APK size and full resource generation need verification.
+The candidate generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json. The runtime Solar selection uses the separately reviewed bundled Linear batch.

@@ -6,10 +6,12 @@ import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.util.SparseIntArray;
 
-/** Built-in packs only. Stable source IDs are resolved once; absent mappings are identity. */
+/** Resolve stable drawable IDs for the pack active in this process. */
 public final class OriGramIconPacks {
     public static final int NATIVE = 0;
     public static final int TABLER = 1;
+    public static final int LUCIDE = 2;
+    public static final int SOLAR = 3;
     private static final String PREFS = "origram_icon_packs";
     private static final String KEY = "selected_pack";
     private static volatile int selectedPack = TABLER;
@@ -20,7 +22,11 @@ public final class OriGramIconPacks {
 
     public static void initialize(Context context) {
         int value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, TABLER);
-        selectedPack = requestedPack = value == NATIVE ? NATIVE : TABLER;
+        selectedPack = requestedPack = validPack(value) ? value : TABLER;
+    }
+
+    private static boolean validPack(int pack) {
+        return pack == NATIVE || pack == TABLER || pack == LUCIDE || pack == SOLAR;
     }
 
     public static int getSelectedPack() {
@@ -33,7 +39,7 @@ public final class OriGramIconPacks {
 
     /** Apply on next process launch, not to an already populated Drawable cache. */
     public static void setSelectedPack(Context context, int pack) {
-        if (pack != NATIVE && pack != TABLER) {
+        if (!validPack(pack)) {
             throw new IllegalArgumentException("Unknown icon pack: " + pack);
         }
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -53,24 +59,36 @@ public final class OriGramIconPacks {
                 }
             }
         }
-        return (selectedPack == NATIVE ? current.nativeMap : current.tablerMap).get(id, id);
+        return current.replacements.get(id, id);
     }
 
     private static final class Maps {
-        final SparseIntArray nativeMap;
-        final SparseIntArray tablerMap;
+        final SparseIntArray replacements = new SparseIntArray();
 
         Maps(Resources res) {
             String packageName = res.getResourcePackageName(R.array.origram_icon_pack_native_map);
-            nativeMap = read(res, packageName, R.array.origram_icon_pack_native_map);
-            int generated = res.getIdentifier("origram_icon_pack_tabler_map", "array", packageName);
-            tablerMap = read(res, packageName, generated);
+            if (selectedPack != TABLER) {
+                read(res, packageName, R.array.origram_icon_pack_native_map, replacements);
+            }
+            switch (selectedPack) {
+                case TABLER:
+                    read(res, packageName, R.array.origram_icon_pack_builtin_tabler_map, replacements);
+                    // Preserve explicit development overrides using the optional archive.
+                    int generated = res.getIdentifier("origram_icon_pack_tabler_map", "array", packageName);
+                    read(res, packageName, generated, replacements);
+                    break;
+                case LUCIDE:
+                    read(res, packageName, R.array.origram_icon_pack_builtin_lucide_map, replacements);
+                    break;
+                case SOLAR:
+                    read(res, packageName, R.array.origram_icon_pack_builtin_solar_map, replacements);
+                    break;
+            }
         }
     }
 
-    private static SparseIntArray read(Resources res, String packageName, int arrayId) {
-        SparseIntArray result = new SparseIntArray();
-        if (arrayId == 0) return result;
+    private static void read(Resources res, String packageName, int arrayId, SparseIntArray result) {
+        if (arrayId == 0) return;
         TypedArray array = res.obtainTypedArray(arrayId);
         try {
             for (int i = 0; i + 1 < array.length(); i += 2) {
@@ -85,6 +103,5 @@ public final class OriGramIconPacks {
         } finally {
             array.recycle();
         }
-        return result;
     }
 }

@@ -2906,24 +2906,39 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private static String iconPackName(int pack) {
-        return pack == org.telegram.messenger.OriGramIconPacks.NATIVE
-                ? org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_native") : "Tabler";
+        switch (pack) {
+            case org.telegram.messenger.OriGramIconPacks.NATIVE:
+                return org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_native");
+            case org.telegram.messenger.OriGramIconPacks.LUCIDE:
+                return "Lucide";
+            case org.telegram.messenger.OriGramIconPacks.SOLAR:
+                return "Solar";
+            default:
+                return "Tabler";
+        }
     }
 
     private void showIconPackChoices() {
         Activity activity = getParentActivity();
         if (activity == null) return;
+        int[] packs = {
+                org.telegram.messenger.OriGramIconPacks.NATIVE,
+                org.telegram.messenger.OriGramIconPacks.LUCIDE,
+                org.telegram.messenger.OriGramIconPacks.TABLER,
+                org.telegram.messenger.OriGramIconPacks.SOLAR
+        };
         int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
-        CharSequence[] choices = new CharSequence[2];
+        CharSequence[] choices = new CharSequence[packs.length];
         for (int i = 0; i < choices.length; i++) {
-            choices[i] = (i == requested ? "✓  " : "") + iconPackName(i);
+            choices[i] = (packs[i] == requested ? "✓  " : "") + iconPackName(packs[i]);
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
         builder.setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_title"));
         builder.setMessage(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_restart"));
         builder.setItems(choices, (dialog, which) -> {
-            if (which == org.telegram.messenger.OriGramIconPacks.getRequestedPack()) return;
-            org.telegram.messenger.OriGramIconPacks.setSelectedPack(activity, which);
+            int pack = packs[which];
+            if (pack == org.telegram.messenger.OriGramIconPacks.getRequestedPack()) return;
+            org.telegram.messenger.OriGramIconPacks.setSelectedPack(activity, pack);
             if (listAdapter != null && iconPackRow >= 0) {
                 listAdapter.notifyItemChanged(iconPackRow);
             }

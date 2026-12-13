@@ -301,6 +301,8 @@ task checkVisibility {
 
 preBuild.dependsOn checkVisibility
 
+// The normal APK ships the reviewed icon batch without local archives or Python.
+android.sourceSets.main.res.srcDir("src/main/origramIconPacks/res")
 
 // Optional offline Tabler staging. Ordinary builds are unchanged unless a local archive
 // is explicitly provided. The generated tree uses a distinct resource namespace prefix.
