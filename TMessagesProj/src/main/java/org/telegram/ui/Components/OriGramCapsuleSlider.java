@@ -41,7 +41,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private final boolean dialogSurface;
     private final Track track;
     private final StepButton previous, next;
-    private final TextView label, value;
+    private final TextView label;
+    private final OriGramValueText value;
+    private int renderedIndex;
     private int min, max = 1, index, committed;
     private boolean dragging;
     private float downX, downY;
@@ -80,7 +82,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         label.setMaxLines(2);
         label.setText(title);
         labels.addView(label, new LinearLayout.LayoutParams(-1, -2));
-        value = new TextView(context);
+        value = new OriGramValueText(context);
         value.setGravity(Gravity.CENTER);
         value.setTextSize(13);
         value.setMaxLines(2);
@@ -158,7 +160,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     private void render() {
         CharSequence text = formatter.apply(index);
-        if (!android.text.TextUtils.equals(value.getText(), text)) value.setText(text);
+        value.setValue(text, Integer.compare(index, renderedIndex), !dragging);
+        renderedIndex = index;
         track.setContentDescription(title + ": " + text);
         float fraction = max == min ? 0f : (index - min) / (float) (max - min);
         if (Float.isNaN(displayed) || !isAttachedToWindow()) {
