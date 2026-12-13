@@ -255,12 +255,18 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void drawOriGramAvatarDecoration(Canvas canvas) {
+        drawOriGramAvatarDecoration(canvas, imageX, imageY, imageW, imageH, 1f);
+    }
+
+    /** Draw the same receiver's decoration at explicit coordinates, without
+     * touching the geometry or alpha of its independently recorded photograph. */
+    public void drawOriGramAvatarDecoration(Canvas canvas, float left, float top, float width, float height, float opacity) {
         if (isVisible && !suppressOriGramAvatarSnow
                 && (staticThumbDrawable instanceof AvatarDrawable
                     || currentImageLocation != null && currentImageLocation.photoPeer != null
                     || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
             org.telegram.ui.Components.OriGramSnowEngine.drawAvatarCap(canvas, this, parentView,
-                    imageX, imageY, imageW, imageH, roundRadius[0], overrideAlpha);
+                    left, top, width, height, roundRadius[0], overrideAlpha * opacity);
         }
     }
     private Runnable parentRunnable;

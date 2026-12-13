@@ -945,6 +945,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         ProfileGalleryView avatarsViewPager;
         public boolean hasStories;
         private float progressToInsets = 1f;
+        private boolean externalAvatarDecoration;
+
+        public void setExternalAvatarDecoration(boolean value) {
+            externalAvatarDecoration = value;
+            invalidate();
+        }
+
+        private void invalidateExternalAvatarDecoration() {
+            if (externalAvatarDecoration && getParent() instanceof View) {
+                ((View) getParent()).invalidate();
+            }
+        }
 
         public void setAvatarsViewPager(ProfileGalleryView avatarsViewPager) {
             this.avatarsViewPager = avatarsViewPager;
@@ -1062,6 +1074,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             blurSizeFraction = value;
             this.avatarScale = avatarScale;
             this.isPulledDown = isPulledDown;
+            invalidateExternalAvatarDecoration();
         }
 
         public void setRoundRadiusCollapse(int roundRadiusCollapse) {
@@ -1101,7 +1114,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             int r = /*isMetaballWorking && !hasStories ? roundRadiusCollapse : */roundRadiusExpand;
             final int photoClip = canvas.save();
-            final boolean deferDecoration = r > 0 && !shouldDrawBlur;
+            final boolean deferDecoration = externalAvatarDecoration || r > 0 && !shouldDrawBlur;
             boolean avatarDrawn = false;
             if (r > 0) {
                 clipPath.rewind();
@@ -1178,13 +1191,51 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             canvas.restore();
             canvas.restoreToCount(photoClip);
             // The portrait clip must not trim the hat or wreath above the round photo.
-            if (deferDecoration && imageReceiver != null && drawAvatar && (avatarDrawn || (drawForeground && foregroundAlpha > 0f))) {
+            if (!externalAvatarDecoration && deferDecoration && imageReceiver != null && drawAvatar && (avatarDrawn || (drawForeground && foregroundAlpha > 0f))) {
                 final int decorationSave = canvas.save();
                 canvas.scale(bounceScale, bounceScale, getMeasuredWidth() / 2f, getMeasuredHeight() / 2f);
                 imageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                 imageReceiver.drawOriGramAvatarDecoration(canvas);
                 canvas.restoreToCount(decorationSave);
             }
+        }
+
+        /**
+         * Draw only the weather artwork in the parent's unbounded recording.
+         * The photo/blur remain in the original hardware-backed AvatarImageView.
+         * Use the same geometry as onDraw without changing the receiver's state.
+         */
+        public void drawExternalAvatarDecoration(Canvas canvas, View recordingHost) {
+            if (!externalAvatarDecoration || !drawAvatar || roundRadiusExpand <= 0
+                    || getVisibility() != View.VISIBLE || getWidth() <= 0 || getHeight() <= 0) return;
+            final float fade = 1f - Math.max(0f, Math.min(1f, blurSizeFraction / .20f));
+            final float opacity = fade * getAlpha();
+            if (opacity <= .01f) return;
+            ImageReceiver receiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : imageReceiver;
+            if (receiver == null) return;
+
+            final int width = getMeasuredWidth();
+            final int originalHeight = getMeasuredHeight();
+            int height = originalHeight;
+            final boolean shouldDrawBlur = avatarsViewPager != null
+                    && avatarsViewPager.getVisibility() == View.VISIBLE && blurEnabled
+                    && blurSizeFraction > 0f && avatarsViewPager.getBlurDrawer() != null;
+            if (shouldDrawBlur) {
+                height = isPulledDown ? Math.min(height, width)
+                        : (int) (height - AndroidUtilities.lerp(0f, actionsSize / Math.max(.001f, avatarScale), blurSizeFraction));
+            }
+            float inset = hasStories ? (int) AndroidUtilities.dpf2(3.5f) : 0;
+            inset *= (1f - progressToExpand) * progressToInsets * (1f - foregroundAlpha);
+            if (width <= inset * 2f || height <= inset * 2f) return;
+
+            // Weather's independent redraw clock must invalidate the parent display
+            // list as well as the original receiver's host.
+            org.telegram.ui.Components.OriGramSnowEngine.watch(recordingHost);
+            final int save = canvas.save();
+            canvas.scale(bounceScale, bounceScale, width / 2f, originalHeight / 2f);
+            receiver.drawOriGramAvatarDecoration(canvas, inset, inset,
+                    width - inset * 2f, height - inset * 2f, opacity);
+            canvas.restoreToCount(save);
         }
 
         public void setProgressToStoriesInsets(float progressToInsets) {
@@ -1231,6 +1282,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void invalidate() {
             super.invalidate();
+            invalidateExternalAvatarDecoration();
             if (avatarsViewPager != null) {
                 avatarsViewPager.invalidate();
             }
@@ -1242,6 +1294,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void invalidate(Rect dirty) {
             super.invalidate(dirty);
+            invalidateExternalAvatarDecoration();
             if (invalidateCallback != null) {
                 invalidateCallback.run();
             }
@@ -1250,6 +1303,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void invalidate(int l, int t, int r, int b) {
             super.invalidate(l, t, r, b);
+            invalidateExternalAvatarDecoration();
             if (invalidateCallback != null) {
                 invalidateCallback.run();
             }
@@ -6165,6 +6219,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         avatarContainer = new FrameLayout(context) {
             @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                final boolean result = super.drawChild(canvas, child, drawingTime);
+                if (child == avatarImage && child.getVisibility() == View.VISIBLE) {
+                    // Same child matrix as the photograph, but outside its hardware texture.
+                    // Draw before the next sibling (the avatar upload progress indicator).
+                    final int save = canvas.save();
+                    canvas.translate(child.getLeft() - getScrollX(), child.getTop() - getScrollY());
+                    canvas.concat(child.getMatrix());
+                    avatarImage.drawExternalAvatarDecoration(canvas, this);
+                    canvas.restoreToCount(save);
+                }
+                return result;
+            }
+
+            @Override
             public void setScaleX(float scaleX) {
                 super.setScaleX(scaleX);
                 updateGooey();
@@ -6239,32 +6308,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                // The expanding photo and its blur are laid out independently from the list.
-                // Keep both inside the current header, even while a layout pass is pending.
-                final boolean clipExpandedPhoto = isPulledDown && !openAnimationInProgress &&
-                        (child == avatarGooey || child == avatarsViewPager || child == avatarsBlurView);
-                final int save = clipExpandedPhoto ? canvas.save() : -1;
-                if (clipExpandedPhoto) {
-                    final int top = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
-                    canvas.clipRect(0, 0, getWidth(), Math.max(0, top + extraHeight));
-                }
-                try {
-                    // the selection of the media hides the profile's titles, the buttons under them stay
-                    if (headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView) {
-                        if (headerTitlesAlpha <= 0f) {
-                            return false;
-                        }
-                        canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * headerTitlesAlpha), Canvas.ALL_SAVE_FLAG);
-                        final boolean result = super.drawChild(canvas, child, drawingTime);
-                        canvas.restore();
-                        return result;
+                // the selection of the media hides the profile's titles, the buttons under them stay
+                if (headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView) {
+                    if (headerTitlesAlpha <= 0f) {
+                        return false;
                     }
-                    return super.drawChild(canvas, child, drawingTime);
-                } finally {
-                    if (clipExpandedPhoto) {
-                        canvas.restoreToCount(save);
-                    }
+                    canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * headerTitlesAlpha), Canvas.ALL_SAVE_FLAG);
+                    final boolean result = super.drawChild(canvas, child, drawingTime);
+                    canvas.restore();
+                    return result;
                 }
+                return super.drawChild(canvas, child, drawingTime);
             }
 
             @Override
@@ -6332,11 +6386,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
-        // An explicit hardware layer is a texture limited to the photo's bounds.
-        // Keep normal GPU rendering, but let the hat and rim draw beyond that texture.
-        avatarImage.setLayerType(View.LAYER_TYPE_NONE, null);
+        // Keep the original hardware layer for the photo and blur. The parent
+        // draws seasonal artwork without the texture's rectangular bounds.
+        avatarImage.setExternalAvatarDecoration(true);
         avatarImage.setClipToOutline(false);
-        avatarContainer2.setClipToPadding(false);
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);
         avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());
@@ -9921,21 +9974,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 justFullyExpanded = false;
                                 listView.canStopFlinger = true;
                                 expandAnimator.removeListener(this);
-                                if (!isPulledDown) {
-                                    return;
-                                }
-                                // Switch only after the gallery has received the final layout.
-                                // INVISIBLE preserves the outgoing photo's geometry for reversals.
-                                AndroidUtilities.doOnPreDraw(avatarsViewPager, () -> {
-                                    if (!isPulledDown || expandAnimator.isRunning()) {
-                                        return;
-                                    }
-                                    topView.setBackgroundColor(Color.BLACK);
-                                    avatarsViewPager.setAlpha(1f);
-                                    avatarContainer.setVisibility(View.INVISIBLE);
-                                    glassEngine.invalidate();
-                                    avatarContainer2.invalidate();
-                                });
+                                topView.setBackgroundColor(Color.BLACK);
+                                avatarContainer.setVisibility(View.GONE);
+                                avatarsViewPager.setVisibility(View.VISIBLE);
+                                avatarsViewPager.setAlpha(1f);
                             }
 
                             @Override
@@ -9953,9 +9995,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         expandNameYStartedFrom = nameTextView.getTranslationY();
                         expandOnlineYStartedFrom = onlineTextView.getTranslationY();
+                        expandAnimator.start();
                         avatarsViewPager.setAlpha(0f);
                         avatarsViewPager.setVisibility(View.VISIBLE);
-                        expandAnimator.start();
 
                         try {
                             avatarContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
@@ -10031,11 +10073,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             @Override
                             public void onAnimationEnd(Animator animation) {
                                 expandAnimator.removeListener(this);
-                                if (!isPulledDown) {
-                                    avatarsViewPager.setVisibility(View.GONE);
-                                    avatarsViewPager.setAlpha(1f);
-                                    glassEngine.invalidate();
-                                }
+                                avatarsViewPager.setVisibility(View.GONE);
+                                avatarsViewPager.setAlpha(1f);
                             }
                         });
                         avatarImage.setForegroundAlpha(1f);
