@@ -31,6 +31,11 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `msg_calls` | `phone` |
 | `msg_camera` | `camera` |
 | `msg_gallery` | `image` |
+| `ic_ab_back` | `arrow-left` |
+| `ic_ab_done` | `check` |
+| `ic_ab_other` | `ellipsis-vertical` |
+| `msg_info` | `info` |
+| `msg_block` | `ban` |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
