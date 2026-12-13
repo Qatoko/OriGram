@@ -1430,6 +1430,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
+    public boolean hasLocalBackAction() {
+        return searching || listAdapter != null && !listAdapter.history.isEmpty();
+    }
+
+    @Override
     public boolean onBackPressed() {
         if (!canClosePicker()) {
             return true;

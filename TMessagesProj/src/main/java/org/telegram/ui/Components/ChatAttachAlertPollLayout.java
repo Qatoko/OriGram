@@ -1558,7 +1558,12 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         return super.onDismissWithTouchOutside();
     }
 
-    private boolean checkDiscard() {
+    @Override
+    public boolean hasLocalBackAction() {
+        return emojiViewVisible || discardPrompt != null || !isDraftEmptyForBack();
+    }
+
+    private boolean isDraftEmptyForBack() {
         boolean allowDiscard = TextUtils.isEmpty(getFixedString(questionString))
             && TextUtils.isEmpty(getFixedString(descriptionString))
             && TextUtils.isEmpty(getFixedString(solutionString))
@@ -1572,6 +1577,12 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 }
             }
         }
+        return allowDiscard;
+    }
+
+    private boolean checkDiscard() {
+        if (discardPrompt != null) return false;
+        boolean allowDiscard = isDraftEmptyForBack();
         if (!allowDiscard) {
             AlertDialog.Builder builder = new AlertDialog.Builder(parentAlert.baseFragment.getParentActivity());
             builder.setTitle(getString(todo ? R.string.CancelTodoAlertTitle : R.string.CancelPollAlertTitle));

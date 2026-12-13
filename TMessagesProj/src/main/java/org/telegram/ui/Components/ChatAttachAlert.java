@@ -1121,6 +1121,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         }
 
+        /** Pure query: Back is owned by a local page, search, or discard prompt,
+         * rather than by the sheet. Never open dialogs or change state here. */
+        public boolean hasLocalBackAction() {
+            return false;
+        }
+
         public boolean onBackPressed() {
             return false;
         }
@@ -3938,7 +3944,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected void onStart() {
         super.onStart();
-        if (isOriGramChatAttachment()) {
+        if (supportsOriGramAttachmentBack()) {
             if (oriGramBackCleanup != null) oriGramBackCleanup.run();
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
                     getWindow(), this::createOriGramBackMotion, this::onBackPressed);
@@ -12521,6 +12527,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    /** Standard chat attachments plus the standalone map used by auto-theme.
+     * Other specialized pickers retain their own window/navigation contracts. */
+    public boolean supportsOriGramAttachmentBack() {
+        return isOriGramChatAttachment() || isAutoThemeLocationPicker;
+    }
+
     private boolean isOriGramAttachmentImeVisible() {
         return isFocusable() && OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp());
     }
@@ -12536,24 +12548,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
-        if (isOriGramChatAttachment() && !isDismissed() && passcodeView.getVisibility() != View.VISIBLE
+        if (supportsOriGramAttachmentBack() && !isDismissed() && passcodeView.getVisibility() != View.VISIBLE
                 && (oriGramChatKeyboardMode || isOriGramAttachmentImeVisible())) {
             return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramAttachmentIme);
         }
-        if (!isOriGramChatAttachment() || isDismissed() || currentSheetAnimationType != 0
+        if (!supportsOriGramAttachmentBack() || isDismissed() || currentSheetAnimationType != 0
                 || currentAttachLayout == null || nextAttachLayout != null
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
-                || oriGramChatKeyboardMode || isFocusable() && OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp())
                 || passcodeView.getVisibility() == View.VISIBLE
-                || headerMenuOverlay != null && headerMenuOverlay.isOpened()
-                || simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()
-                || actionBar.isSearchFieldVisible()
-                || getCommentView() != null && getCommentView().isPopupShowing()
-                || currentAttachLayout == photoLayout && photoLayout.cameraOpened
-                || currentAttachLayout instanceof ChatAttachAlertDocumentLayout
-                    && ((ChatAttachAlertDocumentLayout) currentAttachLayout).hasSharedFolderBack()
-                || currentAttachLayout.getSelectedItemsCount() > 0
-                || currentAttachLayout == gramLayout) {
+                || currentAttachLayout == gramLayout || confirmationAlertShown) {
             android.util.Log.d("OriGramBack", "Attachment motion deferred: branded=" + isOriGramChatAttachment()
                     + ", dismissed=" + isDismissed() + ", animation=" + currentSheetAnimationType
                     + ", layout=" + (currentAttachLayout == null ? "none" : currentAttachLayout.getClass().getSimpleName())
@@ -12562,12 +12565,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     + ", chatKeyboard=" + oriGramChatKeyboardMode + ", minimized=" + oriGramAttachmentMinimized);
             return null;
         }
+        // Latch the local owner for the entire gesture, not only its first
+        // frame. Closing a search or a draft must not turn into sheet motion.
+        if (headerMenuOverlay != null && headerMenuOverlay.isOpened()
+                || simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()
+                || actionBar.isSearchFieldVisible()
+                || getCommentView() != null && getCommentView().isPopupShowing()
+                || currentAttachLayout == photoLayout && photoLayout.cameraOpened
+                || currentAttachLayout.hasLocalBackAction()
+                || currentAttachLayout.getSelectedItemsCount() > 0) {
+            final AttachAlertLayout owner = currentAttachLayout;
+            return OriGramSheetMotion.BackMotion.consume(container, () -> {
+                if (!isDismissed() && currentAttachLayout == owner && nextAttachLayout == null) onBackPressed();
+            });
+        }
         computeSheetMetrics();
-        // The attachment window is full-screen even for a short sheet.
-        // Its live top edge, not its measured window height, defines the
-        // distance the panel must travel to leave the screen.
-        final float end = Math.max(containerView.getTranslationY(),
-                sheetMetrics.containerHeight - sheetMetrics.sheetTop + dp(10));
+        // Chat attachments use the live edge; standalone map keeps its
+        // normal close geometry rather than borrowing a chat-specific height.
+        final float end = Math.max(containerView.getTranslationY(), isOriGramChatAttachment()
+                ? sheetMetrics.containerHeight - sheetMetrics.sheetTop + dp(10)
+                : super.getCloseAnimationTranslationY());
         OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
             containerView.invalidate();
             container.invalidate();
@@ -12595,7 +12612,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return;
         }
-        if (oriGramChatKeyboardMode || isOriGramChatAttachment() && isOriGramAttachmentImeVisible()) {
+        if (oriGramChatKeyboardMode || supportsOriGramAttachmentBack() && isOriGramAttachmentImeVisible()) {
             hideOriGramAttachmentIme();
             return;
         }
@@ -12606,11 +12623,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             actionBar.closeSearchField();
             return;
         }
-        if (currentAttachLayout.onBackPressed()) {
-            return;
-        }
         if (getCommentView() != null && getCommentView().isPopupShowing()) {
             getCommentView().hidePopup(true);
+            return;
+        }
+        if (currentAttachLayout == null || currentAttachLayout.onBackPressed()) {
             return;
         }
         if (minimizeOriGramGalleryOnBack()) {

@@ -218,7 +218,8 @@ public final class OriGramSheetMotion {
                         return new WindowBackRoute(sheet.getWindow(), sheet::createOriGramBackMotion, sheet::onBackPressed);
                 } else if (dialog instanceof ChatAttachAlert) {
                     ChatAttachAlert sheet = (ChatAttachAlert) dialog;
-                    return new WindowBackRoute(sheet.getWindow(), sheet::createOriGramBackMotion, sheet::onBackPressed);
+                    if (sheet.supportsOriGramAttachmentBack())
+                        return new WindowBackRoute(sheet.getWindow(), sheet::createOriGramBackMotion, sheet::onBackPressed);
                 }
                 // Do not navigate an underlying branded sheet through a native dialog.
                 break;

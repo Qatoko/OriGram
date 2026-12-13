@@ -921,6 +921,11 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
     }
 
     @Override
+    public boolean hasLocalBackAction() {
+        return true;
+    }
+
+    @Override
     public boolean onBackPressed() {
         parentAlert.updatePhotoPreview(false);
         return true;

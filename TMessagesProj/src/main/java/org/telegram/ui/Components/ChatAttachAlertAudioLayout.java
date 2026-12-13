@@ -1441,6 +1441,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     @Override
+    public boolean hasLocalBackAction() {
+        return headerSearching || !sharedSheet && searchField.editText.length() > 0;
+    }
+
+    @Override
     public boolean onBackPressed() {
         if (!sharedSheet && searchField.leaveSearch()) {
             return true;
