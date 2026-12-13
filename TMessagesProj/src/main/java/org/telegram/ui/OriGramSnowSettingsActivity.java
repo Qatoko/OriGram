@@ -418,6 +418,16 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             title.setEllipsize(TextUtils.TruncateAt.END);
             header.addView(title, titleParams);
             commonButton = new View(context) {
+                private final org.telegram.ui.Components.OriGramPressMotion pressMotion =
+                        new org.telegram.ui.Components.OriGramPressMotion(this);
+                @Override public void setPressed(boolean pressed) {
+                    super.setPressed(pressed);
+                    if (pressMotion != null) pressMotion.setPressed(pressed && isEnabled());
+                }
+                @Override protected void onDetachedFromWindow() {
+                    pressMotion.reset();
+                    super.onDetachedFromWindow();
+                }
                 private final android.graphics.drawable.Drawable drawable = context.getDrawable(R.drawable.msg_settings_old).mutate();
                 @Override protected void drawableStateChanged() {
                     super.drawableStateChanged();
@@ -430,8 +440,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     drawable.setBounds(left, top, left + size, top + size);
                     drawable.setTint(androidx.core.graphics.ColorUtils.blendARGB(
                             getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
-                            accent, Math.max(commonFill, isPressed() ? .35f : 0f)));
+                            accent, commonFill));
+                    int save = pressMotion.begin(canvas, .12f);
+                    canvas.rotate(30f * commonFill, getWidth() / 2f, getHeight() / 2f);
                     drawable.draw(canvas);
+                    canvas.restoreToCount(save);
                 }
             };
             commonButton.setContentDescription(text("effects_common"));
