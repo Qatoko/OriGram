@@ -772,6 +772,13 @@ public abstract class BaseFragment {
         return false;
     }
 
+    /** Panels attached to an activity have no dialog-window dispatcher. */
+    public org.telegram.ui.Components.OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (closeOpenMenuOverlay(false) || simpleActionBar != null && simpleActionBar.hasBackAction()) return null;
+        AttachedSheet sheet = getLastSheet();
+        return sheet instanceof BottomSheet ? ((BottomSheet) sheet).createOriGramBackMotion() : null;
+    }
+
     public boolean onBackPressed(boolean invoked) {
         if (closeOpenMenuOverlay(invoked)) {
             return false;

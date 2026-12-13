@@ -348,6 +348,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final ScrollView additionsScroll;
     private int maxBodyHeight = Integer.MAX_VALUE;
     private boolean closingFromDrag;
+    private Runnable oriGramBackCleanup;
     private final RecyclerView preview;
     private final FrameLayout previewHost, additionsHost;
     private OriGramControlMorph.Motion previewMorph, transferMorph;
@@ -803,6 +804,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     @Override protected void onStop() {
+        if (oriGramBackCleanup != null) {
+            oriGramBackCleanup.run();
+            oriGramBackCleanup = null;
+        }
         resetMenuOverlay.dispose();
         modeGeneration++;
         modeChanging = false;
@@ -822,6 +827,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     @Override protected void onStart() {
         super.onStart();
+        if (oriGramBackCleanup != null) oriGramBackCleanup.run();
+        oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(getWindow(), () -> {
+            if (closingFromDrag || modeChanging || gestureMode || resetMenuOverlay.isOpen()) return null;
+            return OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, null, () -> {
+                dismissPanelFromDrag();
+                return true;
+            });
+        }, this::onBackPressed);
         Window window = getWindow();
         if (window != null) {
             int statusColor = color(Theme.key_windowBackgroundGray);

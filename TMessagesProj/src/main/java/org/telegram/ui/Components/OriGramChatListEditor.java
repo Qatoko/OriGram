@@ -425,6 +425,24 @@ public final class OriGramChatListEditor extends LinearLayout {
         });
     }
 
+    public boolean handleBackOverlay(boolean invoked) {
+        if (resetMenuOverlay.isOpen()) {
+            if (invoked) resetMenuOverlay.close(true);
+            return true;
+        }
+        if (gestureOverlay != null && gestureOverlay.isOpened()) {
+            if (invoked) gestureOverlay.close(true);
+            return true;
+        }
+        return false;
+    }
+
+    public OriGramSheetMotion.BackMotion createOriGramBackMotion(Runnable close) {
+        if (handleBackOverlay(false)) return null;
+        return OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(),
+                null, null, () -> { close.run(); return true; });
+    }
+
     public void animateClose(int targetY, Runnable finish) {
         pendingTab = -1;
         cancelBodyMorph();

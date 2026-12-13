@@ -1649,6 +1649,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private boolean predictiveInput;
+    private org.telegram.ui.Components.OriGramSheetMotion.BackMotion oriGramBackMotion;
     private boolean predictiveBackInProgress;
     private boolean predictiveBackHasProgress;
     private float predictiveBackY;
@@ -1666,9 +1667,18 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (predictiveBackInProgress || predictiveInput) {
             return false;
         }
-        if (transitionAnimationPreviewMode || startedTracking || checkTransitionAnimation() || fragmentsStack.size() <= 1) {
+        if (transitionAnimationPreviewMode || startedTracking || checkTransitionAnimation()) {
             return false;
         }
+        // Give the topmost attached panel first refusal before the screen
+        // navigation checks (a panel can also exist on the root fragment).
+        BaseFragment panelOwner = sheetFragment != null && sheetFragment.hasShownSheet()
+                ? sheetFragment : getLastFragment();
+        if (panelOwner != null) {
+            oriGramBackMotion = panelOwner.createOriGramBackMotion();
+            if (oriGramBackMotion != null) return true;
+        }
+        if (fragmentsStack.size() <= 1) return false;
         if (isInPreviewMode()) {
             return false;
         }
@@ -1699,6 +1709,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     public void onBackProgress(float t) {
+        if (oriGramBackMotion != null) {
+            oriGramBackMotion.progress(t);
+            return;
+        }
         if (!predictiveInput) return;
         final float dx = dp(56) * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
         predictiveBackHasProgress = t > 0;
@@ -1707,12 +1721,23 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     public void onBackCancelled() {
+        if (oriGramBackMotion != null) {
+            oriGramBackMotion.cancel();
+            oriGramBackMotion = null;
+            return;
+        }
         if (!predictiveInput) return;
         predictiveInput = false;
         animateBackEndAnimation(true);
     }
 
     public void onBackInvoked() {
+        if (oriGramBackMotion != null) {
+            org.telegram.ui.Components.OriGramSheetMotion.BackMotion motion = oriGramBackMotion;
+            oriGramBackMotion = null;
+            motion.invoke();
+            return;
+        }
         if (!predictiveInput) {
             onBackPressed();
             return;

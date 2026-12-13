@@ -3938,6 +3938,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected void onStart() {
         super.onStart();
+        if (isOriGramChatAttachment()) {
+            if (oriGramBackCleanup != null) oriGramBackCleanup.run();
+            oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
+                    getWindow(), this::createOriGramBackMotion, this::onBackPressed);
+        }
 
         Context context = getContext();
         if (context instanceof ContextWrapper && !(context instanceof LaunchActivity)) {
@@ -3950,6 +3955,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected void onStop() {
+        if (oriGramBackCleanup != null) {
+            oriGramBackCleanup.run();
+            oriGramBackCleanup = null;
+        }
+        oriGramBackCloseTarget = Float.NaN;
         super.onStop();
 
         Context context = getContext();
@@ -4131,6 +4141,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
     private float oriGramComposerRestInset, oriGramRestClipBottom;
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture, oriGramMinimizedChipSwipe;
+    private Runnable oriGramBackCleanup;
+    private float oriGramBackCloseTarget = Float.NaN;
     private boolean oriGramGalleryMinimizing, oriGramGalleryExpanding, oriGramRestoringChatDraft;
     private static final java.util.HashMap<String, OriGramChatMediaDraft> oriGramChatMediaDrafts = new java.util.HashMap<>();
 
@@ -12354,6 +12366,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected long getCloseAnimationDuration() {
+        if (!Float.isNaN(oriGramBackCloseTarget) && containerView != null) {
+            float remaining = Math.max(0f, oriGramBackCloseTarget - containerView.getTranslationY());
+            return Math.max(80L, Math.min(250L, Math.round(250f * remaining / Math.max(1f, oriGramBackCloseTarget))));
+        }
         return closingBelowAttachmentMinimum ? 360 : super.getCloseAnimationDuration();
     }
 
@@ -12364,6 +12380,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected float getCloseAnimationTranslationY() {
+        if (!Float.isNaN(oriGramBackCloseTarget)) return oriGramBackCloseTarget;
         if (closingBelowAttachmentMinimum && containerView != null) {
             // The manually lowered sheet is already almost offscreen. Animate only the remaining visible distance.
             return containerView.getTranslationY() + Math.max(dp(8), sheetMetrics.containerHeight - sheetMetrics.sheetTop) + dp(10);
@@ -12495,6 +12512,41 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ViewCompat.requestApplyInsets(baseFragment.getFragmentView());
             }
         }
+    }
+
+    private OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (!isOriGramChatAttachment() || isDismissed() || currentSheetAnimationType != 0
+                || currentAttachLayout == null || nextAttachLayout != null
+                || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
+                || oriGramChatKeyboardMode || isKeyboardUp()
+                || passcodeView.getVisibility() == View.VISIBLE
+                || headerMenuOverlay != null && headerMenuOverlay.isOpened()
+                || simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()
+                || actionBar.isSearchFieldVisible()
+                || getCommentView() != null && getCommentView().isPopupShowing()
+                || currentAttachLayout == photoLayout && photoLayout.cameraOpened
+                || currentAttachLayout instanceof ChatAttachAlertDocumentLayout
+                    && ((ChatAttachAlertDocumentLayout) currentAttachLayout).hasSharedFolderBack()
+                || currentAttachLayout.getSelectedItemsCount() > 0
+                || currentAttachLayout == gramLayout) return null;
+        computeSheetMetrics();
+        // The attachment window is full-screen even for a short sheet.
+        // Its live top edge, not its measured window height, defines the
+        // distance the panel must travel to leave the screen.
+        final float end = Math.max(containerView.getTranslationY(),
+                sheetMetrics.containerHeight - sheetMetrics.sheetTop + dp(10));
+        return OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
+            containerView.invalidate();
+            container.invalidate();
+        }, () -> {
+            oriGramBackCloseTarget = end;
+            try {
+                onBackPressed();
+                return isDismissed();
+            } finally {
+                oriGramBackCloseTarget = Float.NaN;
+            }
+        });
     }
 
     @Override

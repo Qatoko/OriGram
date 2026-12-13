@@ -277,6 +277,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private OnDismissListener oriGramAttachedDismissListener;
     private OnDismissListener oriGramDirectDismissListener;
     private float oriGramDismissVelocity;
+    private Runnable oriGramBackCleanup;
+    private boolean oriGramBackCommit;
     private float oriGramHandleAccentFrom, oriGramHandleAccentTo;
     private long oriGramHandleAccentStarted;
     private boolean applyBottomPadding = true;
@@ -2179,6 +2181,40 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     protected void onStart() {
         super.onStart();
+        if (keepsOriGramStateOnActivityPause() && attachedFragment == null) {
+            if (oriGramBackCleanup != null) oriGramBackCleanup.run();
+            oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
+                    getWindow(), this::createOriGramBackMotion, this::onBackPressed);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (oriGramBackCleanup != null) {
+            oriGramBackCleanup.run();
+            oriGramBackCleanup = null;
+        }
+        super.onStop();
+    }
+
+    public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (!keepsOriGramStateOnActivityPause() || dismissed || currentSheetAnimationType != 0
+                || transitionFromRight || isKeyboardVisible()
+                || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) return null;
+        float end = getContainerViewHeight() + dp(10)
+                + Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset()));
+        return OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
+            if (container != null) container.invalidate();
+            onContainerViewTranslation();
+        }, () -> {
+            oriGramBackCommit = true;
+            try {
+                onBackPressed();
+                return dismissed;
+            } finally {
+                oriGramBackCommit = false;
+            }
+        });
     }
 
     public void setUseLightStatusBar(boolean value) {
@@ -2899,7 +2935,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentSheetAnimation.setDuration(200);
                     currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    currentSheetAnimation.setDuration(duration = oriGramDragHandle && oriGramDismissVelocity > 0f
+                    currentSheetAnimation.setDuration(duration = oriGramBackCommit && containerView != null
+                            ? Math.max(80L, Math.min(250L, Math.round(250f *
+                                    Math.max(0f, getContainerViewHeight() - containerView.getTranslationY())
+                                    / Math.max(1f, getContainerViewHeight()))))
+                            : oriGramDragHandle && oriGramDismissVelocity > 0f
                             ? OriGramSheetMotion.settleDuration(Math.max(0, getContainerViewHeight() - containerView.getTranslationY()), oriGramDismissVelocity)
                             : 250);
                     currentSheetAnimation.setInterpolator(oriGramDragHandle ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);

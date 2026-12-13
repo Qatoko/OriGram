@@ -976,8 +976,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     @Override
+    public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (hasShownSheet()) return super.createOriGramBackMotion();
+        if (closeOpenMenuOverlay(false)) return null;
+        if (chatListEditor != null) {
+            if (chatListEditorClosing) return null;
+            return chatListEditor.createOriGramBackMotion(() -> closeChatListEditor(true));
+        }
+        if (chatAppearanceEditor != null) {
+            ChatAppearanceEditor editor = chatAppearanceEditor;
+            if (editor.closing || editor.resetMode
+                    || simpleActionBar != null && simpleActionBar.hasBackAction()) return null;
+            return OriGramSheetMotion.BackMotion.begin(editor.panel, editor.panel.getHeight(),
+                    null, null, () -> {
+                        closeChatAppearance(true);
+                        return true;
+                    });
+        }
+        return super.createOriGramBackMotion();
+    }
+
+    @Override
     public boolean onBackPressed(boolean invoked) {
         if (chatListEditor != null) {
+            if (chatListEditor.handleBackOverlay(invoked)) return false;
             if (invoked) closeChatListEditor(true);
             return false;
         }

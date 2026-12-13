@@ -21,6 +21,145 @@ public final class OriGramSheetMotion {
     public static final int HEIGHT_DURATION = 240;
     public static final int NATIVE_SHEET_CORNER_DP = 24;
 
+    /** One system-back gesture owns the panel's vertical translation until
+     * cancellation or commit. Neither the host screen nor the system's
+     * horizontal page transition is moved along with it. */
+    public static final class BackMotion {
+        private static final java.util.WeakHashMap<View, java.lang.ref.WeakReference<BackMotion>> active =
+                new java.util.WeakHashMap<>();
+        private final View panel;
+        private final float start, end;
+        private final android.graphics.drawable.Drawable dim;
+        private final int dimStart;
+        private final Runnable frame;
+        private final java.util.function.BooleanSupplier commit;
+        private ValueAnimator settle;
+        private float progress;
+        private boolean finished;
+
+        private BackMotion(View panel, float end, android.graphics.drawable.Drawable dim,
+                           Runnable frame, java.util.function.BooleanSupplier commit) {
+            this.panel = panel;
+            this.start = panel.getTranslationY();
+            this.end = Math.max(start, end);
+            this.dim = dim;
+            this.dimStart = dim == null ? 0 : dim.getAlpha();
+            this.frame = frame;
+            this.commit = commit;
+        }
+
+        public static BackMotion begin(View panel, float end,
+                                       android.graphics.drawable.Drawable dim,
+                                       Runnable frame, java.util.function.BooleanSupplier commit) {
+            if (panel == null || !panel.isAttachedToWindow() || !panel.isShown()
+                    || panel.getHeight() <= 0 || !Float.isFinite(end)) return null;
+            java.lang.ref.WeakReference<BackMotion> ref = active.get(panel);
+            BackMotion old = ref == null ? null : ref.get();
+            if (old != null) old.restoreNow();
+            panel.animate().cancel();
+            BackMotion motion = new BackMotion(panel, end, dim, frame, commit);
+            active.put(panel, new java.lang.ref.WeakReference<>(motion));
+            return motion;
+        }
+
+        public void progress(float value) {
+            if (finished) return;
+            progress = Math.max(0f, Math.min(1f, value));
+            panel.setTranslationY(start + (end - start) * progress);
+            if (dim != null) dim.setAlpha(Math.round(dimStart * (1f - progress)));
+            if (frame != null) frame.run();
+        }
+
+        private void forget() {
+            java.lang.ref.WeakReference<BackMotion> ref = active.get(panel);
+            if (ref != null && ref.get() == this) active.remove(panel);
+            finished = true;
+        }
+
+        private void restoreNow() {
+            if (finished) return;
+            ValueAnimator previous = settle;
+            settle = null;
+            if (previous != null) previous.cancel();
+            progress(0f);
+            forget();
+        }
+
+        public void cancel() {
+            if (finished || settle != null) return;
+            if (!panel.isAttachedToWindow() || progress <= .001f) {
+                restoreNow();
+                return;
+            }
+            ValueAnimator animator = ValueAnimator.ofFloat(progress, 0f);
+            settle = animator;
+            animator.setDuration(settleDuration(Math.abs(panel.getTranslationY() - start), 0f));
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animator.addUpdateListener(a -> progress((Float) a.getAnimatedValue()));
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (settle == animator) {
+                        settle = null;
+                        restoreNow();
+                    }
+                }
+            });
+            animator.start();
+        }
+
+        public void invoke() {
+            if (finished) return;
+            // Keep the actual release offset. The normal dismissal continues
+            // from it, including its listeners and confirmation rules.
+            if (commit.getAsBoolean()) forget();
+            else cancel();
+        }
+    }
+
+    /** Dialog windows have a separate Android back dispatcher. Use the same
+     * motion as attached panels, falling back to ordinary back for menus,
+     * keyboards and older Android versions. The returned cleanup is paired
+     * with the window's onStop. */
+    public static Runnable registerPredictiveBack(android.view.Window window,
+            java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+        if (android.os.Build.VERSION.SDK_INT < 34 || window == null) return () -> {};
+        return PredictiveBackApi34.register(window, begin, fallback);
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private static final class PredictiveBackApi34 {
+        static Runnable register(android.view.Window window,
+                java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+            android.window.OnBackInvokedDispatcher dispatcher = window.getOnBackInvokedDispatcher();
+            android.window.OnBackAnimationCallback callback = new android.window.OnBackAnimationCallback() {
+                private BackMotion motion;
+                @Override public void onBackStarted(android.window.BackEvent event) {
+                    if (motion != null) motion.restoreNow();
+                    motion = begin.get();
+                }
+                @Override public void onBackProgressed(android.window.BackEvent event) {
+                    if (motion != null) motion.progress(event.getProgress());
+                }
+                @Override public void onBackCancelled() {
+                    if (motion != null) motion.cancel();
+                    motion = null;
+                }
+                @Override public void onBackInvoked() {
+                    BackMotion old = motion;
+                    motion = null;
+                    if (old != null) old.invoke();
+                    else fallback.run();
+                }
+            };
+            dispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> {
+                callback.onBackCancelled();
+                dispatcher.unregisterOnBackInvokedCallback(callback);
+            };
+        }
+    }
+
     public static void drawHandle(Canvas canvas, Paint paint, float center, float top, int color, int alpha) {
         final int half = AndroidUtilities.dp(16);
         final int radius = AndroidUtilities.dp(2);
