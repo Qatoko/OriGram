@@ -410,6 +410,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
 
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if ((sectionChanging || modeChanging) && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
                 int type = event.getActionMasked();
                 float x = event.getX(), y = event.getY();
                 if (type == MotionEvent.ACTION_DOWN) {
@@ -808,25 +809,33 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void animateBodyMode(Runnable change) {
         modeChanging = true;
         int generation = ++modeGeneration;
+        beginPreviewMorph();
         beginBodyMorph();
+        suspendPreviewAnimator();
         change.run();
         androidx.core.view.OneShotPreDrawListener.add(root, () -> {
             if (generation != modeGeneration || !root.isAttachedToWindow()) return;
+            preparePreviewMorph();
             prepareBodyMorph();
-            if (bodyMorph == null) {
-                finishBodyMorph();
+            if (bodyMorph == null && previewMorph == null) {
+                clearPreviewTransition();
                 modeChanging = false;
+                if (!gestureMode) drag.attachToRecyclerView(preview);
                 return;
             }
             ValueAnimator motion = OriGramControlMorph.animator();
             previewTransition = motion;
-            motion.addUpdateListener(a -> bodyFrame((Float) a.getAnimatedValue()));
+            motion.addUpdateListener(a -> {
+                float t = (Float) a.getAnimatedValue();
+                previewFrame(t);
+                bodyFrame(t);
+            });
             motion.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (previewTransition != motion) return;
-                    previewTransition = null;
-                    finishBodyMorph();
+                    clearPreviewTransition();
                     modeChanging = false;
+                    if (!gestureMode) drag.attachToRecyclerView(preview);
                 }
             });
             motion.start();
@@ -1001,23 +1010,44 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         view == preview ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK);
     }
 
+    private void beginPreviewMorph() {
+        drag.attachToRecyclerView(null);
+        preview.stopScroll();
+        ArrayList<OriGramControlMorph.Tile> from = capturePreviewTiles();
+        previewMorph = from == null ? null : new OriGramControlMorph.Motion(from);
+        previewHost.invalidate();
+    }
+
+    private void suspendPreviewAnimator() {
+        suspendedItemAnimator = preview.getItemAnimator();
+        if (suspendedItemAnimator != null) suspendedItemAnimator.endAnimations();
+        preview.setItemAnimator(null);
+    }
+
+    private void preparePreviewMorph() {
+        if (previewMorph == null) return;
+        ArrayList<OriGramControlMorph.Tile> to = capturePreviewTiles();
+        if (to == null) previewMorph = null;
+        else previewMorph.setTarget(to);
+    }
+
+    private void previewFrame(float progress) {
+        if (previewMorph != null) {
+            previewMorph.setProgress(progress);
+            previewHost.invalidate();
+        }
+    }
+
     private void animateSection(int generation) {
         androidx.core.view.OneShotPreDrawListener.add(root, () -> {
             if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
-            if (previewMorph != null) {
-                ArrayList<OriGramControlMorph.Tile> to = capturePreviewTiles();
-                if (to == null) previewMorph = null;
-                else previewMorph.setTarget(to);
-            }
+            preparePreviewMorph();
             prepareBodyMorph();
             ValueAnimator motion = OriGramControlMorph.animator();
             previewTransition = motion;
             motion.addUpdateListener(animation -> {
                 float t = (Float) animation.getAnimatedValue();
-                if (previewMorph != null) {
-                    previewMorph.setProgress(t);
-                    previewHost.invalidate();
-                }
+                previewFrame(t);
                 bodyFrame(t);
             });
             motion.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -1052,20 +1082,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int generation = ++sectionGeneration;
         clearPreviewTransition();
         sectionChanging = true;
-        drag.attachToRecyclerView(null);
-        preview.stopScroll();
-        ArrayList<OriGramControlMorph.Tile> from = capturePreviewTiles();
-        previewMorph = from == null ? null : new OriGramControlMorph.Motion(from);
-        previewHost.invalidate();
+        beginPreviewMorph();
         beginBodyMorph();
         section = target;
         posts = section == POSTS;
         selectedGesture = -1;
         renderedGestureSlot = -1;
         loadActive();
-        suspendedItemAnimator = preview.getItemAnimator();
-        if (suspendedItemAnimator != null) suspendedItemAnimator.endAnimations();
-        preview.setItemAnimator(null);
+        suspendPreviewAnimator();
         adapter.notifyDataSetChanged();
         ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
         updateHeader();
@@ -1121,7 +1145,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         animateBodyMode(() -> {
             gestureMode = !gestureMode;
             selectedGesture = -1;
-            drag.attachToRecyclerView(gestureMode ? null : preview);
             updateHeader();
             adapter.notifyItemRangeChanged(0, adapter.getItemCount());
             renderedGestureSlot = -1;
@@ -1621,16 +1644,26 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
     }
 
-    private final class PreviewRow extends CenteredRow {
+    private final class PreviewRow extends CenteredRow implements OriGramControlMorph.ShapedRow {
         private final GradientDrawable surface = rounded(color(Theme.key_actionBarDefaultSubmenuBackground), 0);
+        private float topRadius, bottomRadius;
+        private boolean artworkOnly;
         PreviewRow(Context context) { super(context); }
         void setCorners(float top, float bottom) {
+            topRadius = top;
+            bottomRadius = bottom;
             surface.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
             invalidate();
         }
+        @Override public float morphTopRadius() { return topRadius; }
+        @Override public float morphBottomRadius() { return bottomRadius; }
+        @Override public int morphSurface() { return color(Theme.key_actionBarDefaultSubmenuBackground); }
+        @Override public void setMorphArtworkOnly(boolean value) { artworkOnly = value; }
         @Override protected void dispatchDraw(Canvas canvas) {
-            surface.setBounds(0, 0, getWidth(), getHeight());
-            surface.draw(canvas);
+            if (!artworkOnly) {
+                surface.setBounds(0, 0, getWidth(), getHeight());
+                surface.draw(canvas);
+            }
             super.dispatchDraw(canvas);
         }
     }
