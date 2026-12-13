@@ -36,6 +36,10 @@ Lucide version: 0.456.0. Geometry from the matching upstream SVG icons.
 | `ic_ab_other` | `ellipsis-vertical` |
 | `msg_info` | `info` |
 | `msg_block` | `ban` |
+| `msg_addcontact` | `user-plus` |
+| `msg_unarchive` | `archive-restore` |
+| `msg_saved` | `bookmark` |
+| `msg_help` | `circle-help` |
 
 New assets use lossless DEFLATE-compressed indexed PNG with 16 antialiasing alpha levels. This document contains the license for all listed assets.
 
