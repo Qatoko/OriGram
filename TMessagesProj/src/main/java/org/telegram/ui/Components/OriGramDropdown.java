@@ -39,6 +39,9 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     private final TextView titleView, valueView;
     private final View arrow, leftArrow;
     private SimpleButtonMenuHost host;
+    private SimpleActionBarMenuOverlay standaloneOverlay;
+
+    public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) { standaloneOverlay = overlay; }
     private boolean accentForActiveAction;
     private boolean mutedAccent;
     private boolean accentBySelectedFraction;
@@ -260,10 +263,17 @@ public final class OriGramDropdown extends FrameLayout implements Theme.Colorabl
     }
 
     private void open() {
-        if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0 || sheet.isSimpleMenuShown()) return;
-        SimpleActionBarMenuOverlay overlay = sheet.getSimpleMenuOverlay();
+        if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0) return;
+        SimpleActionBarMenuOverlay overlay = sheet == null ? standaloneOverlay : sheet.getSimpleMenuOverlay();
+        if (overlay == null || overlay.getVisibility() == View.VISIBLE && overlay.isOpened()) return;
         if (host == null) {
-            host = new SimpleButtonMenuHost(overlay, sheet.getSimpleMenuGlass(), provider) {
+            host = new SimpleButtonMenuHost(overlay, sheet == null ? null : sheet.getSimpleMenuGlass(), provider) {
+                @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) {
+                    return sheet == null ? null : super.createMenuGlass(owner);
+                }
+                @Override public void setMenuGlassFrostedProgress(float progress) {
+                    if (sheet != null) super.setMenuGlassFrostedProgress(progress);
+                }
                 @Override public boolean isMenuCentered() { return true; }
                 @Override public boolean isMenuContentFadeByShape() { return true; }
                 @Override public float getMenuAnchorCornerRadius() { return dp(16); }
