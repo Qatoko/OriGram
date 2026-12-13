@@ -493,7 +493,7 @@ public final class OriGramControlMorph {
             }
             float t = ease(progress);
             if (menuRows && flyingKey == null) {
-                for (MenuSlot slot : menuSlots) drawMenuSlot(canvas, slot, t);
+                drawMenuSlots(canvas, t);
                 return;
             }
             for (Tile[] pair : pairs) if (pair[1] == null && !isFlying(pair)) drawPair(canvas, pair[0], null, t);
@@ -744,8 +744,10 @@ public final class OriGramControlMorph {
             // is allowed; the opacity hides it before the slot closes.
             float fit = Math.min(1f, Math.min(bounds.width() / tile.bounds.width(),
                     bounds.height() / tile.bounds.height()));
-            float scale = Math.max(.90f, fit);
-            float visible = opacity * ease((fit - .42f) / .38f);
+            float scale = Math.max(.95f, fit);
+            // Do not reveal clipped labels in a row that has not opened far
+            // enough to hold them. Keep the card surface moving independently.
+            float visible = opacity * ease((fit - .72f) / .23f);
             if (visible <= 0f) return;
             int layer = canvas.save();
             canvas.clipRect(bounds);
@@ -810,6 +812,73 @@ public final class OriGramControlMorph {
                 }
             } else {
                 drawMenuSingleArtwork(canvas, a != null ? a : b, bounds, opacity);
+            }
+        }
+
+        private boolean isContinuousMenuSurface(MenuSlot slot, float t) {
+            Tile tile = slot.old != null ? slot.old : slot.next;
+            return tile.shaped && tile.key != null && tile.key.startsWith("morph:action:")
+                    && menuSurfaceOpacity(slot, t, menuOpacity(slot, t)) >= .999f;
+        }
+
+        private float originalMenuRadius(MenuSlot slot, boolean top) {
+            float a = slot.old == null ? 0f : top ? slot.old.topRadius : slot.old.bottomRadius;
+            float b = slot.next == null ? 0f : top ? slot.next.topRadius : slot.next.bottomRadius;
+            return Math.max(a, b);
+        }
+
+        private void drawMenuSlots(Canvas canvas, float t) {
+            if (!singleColumn(from) || !singleColumn(to)) {
+                for (MenuSlot slot : menuSlots) drawMenuSlot(canvas, slot, t);
+                return;
+            }
+            // The preview card is one continuous surface, even when its last
+            // action is changing. Round the outline of each connected run,
+            // not the tiny individual rows inside the run.
+            int i = 0;
+            while (i < menuSlots.size()) {
+                MenuSlot first = menuSlots.get(i);
+                RectF bounds = menuBounds(first, t);
+                if (bounds.isEmpty() || !isContinuousMenuSurface(first, t)) {
+                    drawMenuSlot(canvas, first, t);
+                    i++;
+                    continue;
+                }
+                int color = menuSurfaceColor(first, t);
+                float top = originalMenuRadius(first, true);
+                float bottom = originalMenuRadius(first, false);
+                int j = i + 1;
+                while (j < menuSlots.size()) {
+                    MenuSlot next = menuSlots.get(j);
+                    RectF cell = menuBounds(next, t);
+                    if (cell.isEmpty()) { j++; continue; }
+                    if (!isContinuousMenuSurface(next, t) || menuSurfaceColor(next, t) != color
+                            || Math.abs(cell.left - bounds.left) > 1f
+                            || Math.abs(cell.right - bounds.right) > 1f
+                            || Math.abs(cell.top - bounds.bottom) > 1f) break;
+                    bounds.bottom = cell.bottom;
+                    top = Math.max(top, originalMenuRadius(next, true));
+                    bottom = Math.max(bottom, originalMenuRadius(next, false));
+                    j++;
+                }
+                if (j == i + 1) {
+                    drawMenuSlot(canvas, first, t);
+                } else {
+                    int save = canvas.save();
+                    rowSurface(canvas, bounds, top, bottom, color, 1f);
+                    for (int k = i; k < j; k++) {
+                        MenuSlot slot = menuSlots.get(k);
+                        RectF cell = menuBounds(slot, t);
+                        float opacity = menuOpacity(slot, t);
+                        if (cell.isEmpty() || opacity <= 0f) continue;
+                        int rowSave = canvas.save();
+                        canvas.clipRect(cell);
+                        drawMenuArtwork(canvas, slot, cell, t, opacity);
+                        canvas.restoreToCount(rowSave);
+                    }
+                    canvas.restoreToCount(save);
+                }
+                i = j;
             }
         }
 
