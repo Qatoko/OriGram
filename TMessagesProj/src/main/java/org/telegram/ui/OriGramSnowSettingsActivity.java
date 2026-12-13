@@ -382,7 +382,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private int previewTab = -1;
         private final ScrollView scroll;
         private final View commonButton, resetButton;
-        private final MaskedWeatherTitle headerTitle;
+        private final OriGramPreviewEditor.TitleView headerTitle;
+        private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         private boolean resetMode;
         private View resetTarget;
         private float resetDownX, resetDownY;
@@ -408,7 +409,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             setOrientation(VERTICAL);
             setPadding(dp(12), 0, dp(12), 0);
             FrameLayout header = new FrameLayout(context);
-            TextView title = headerTitle = new MaskedWeatherTitle(context);
+            TextView title = headerTitle = new OriGramPreviewEditor.TitleView(context);
             title.setText(text("effects_title"));
             title.setTextSize(20);
             title.setGravity(Gravity.CENTER);
@@ -579,7 +580,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private void updateHeader() {
             int target = pendingEffect >= 0 ? pendingEffect : current;
             if (target < 0) return;
-            headerTitle.show(resetMode ? text("effects_reset_hint") :
+            titleMotion.show(headerTitle, resetMode ? text("effects_reset_hint") :
                     text(target == COMMON ? "effects_common" : EFFECT_LABELS[target]), resetMode ? 15 : 20, target);
             resetButton.invalidate();
         }
@@ -946,7 +947,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             pendingEffect = -1;
             cancelBodyMorph();
             OriGramPreviewEditor.resetPage(scroll);
-            headerTitle.cancelMotion();
+            titleMotion.cancel(headerTitle);
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
             if (current >= 0) effectScrollY[current] = scroll.getScrollY();
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);
@@ -956,128 +957,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     /** A stationary, feathered viewport; the two title runs slide through it at full opacity. */
-    private static final class MaskedWeatherTitle extends TextView {
-        private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint maskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private ValueAnimator motion;
-        private Bitmap outgoing;
-        private float progress, oldWidth, newWidth, maskWidth;
-        private int lastTab = -1, direction = 1, targetSize;
-        private CharSequence target;
-
-        MaskedWeatherTitle(Context context) {
-            super(context);
-            maskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-        }
-
-        private float textWidth() {
-            if (getLayout() != null && getLayout().getLineCount() > 0) {
-                return Math.min(getWidth(), getLayout().getLineWidth(0));
-            }
-            return Math.min(getWidth(), getPaint().measureText(getText().toString()));
-        }
-
-        void show(CharSequence next, int nextSize, int tab) {
-            if (TextUtils.equals(target, next) && targetSize == nextSize) {
-                lastTab = tab;
-                return;
-            }
-            int nextDirection = lastTab >= 0 && tab < lastTab ? -1 : 1;
-            boolean first = target == null || !isAttachedToWindow() || getWidth() <= 0 || getHeight() <= 0;
-            lastTab = tab;
-            target = next;
-            targetSize = nextSize;
-            if (first) {
-                cancelMotion();
-                setText(next);
-                setTextSize(nextSize);
-                return;
-            }
-
-            // If another tab is selected mid-slide, capture the actually visible title,
-            // not a fully opaque copy of the previous destination.
-            Bitmap previous = null;
-            float previousWidth = outgoing == null ? textWidth() : maskWidth;
-            try {
-                previous = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
-                draw(new Canvas(previous));
-            } catch (OutOfMemoryError | RuntimeException ignored) {
-                previous = null;
-            }
-            cancelMotion();
-            setText(next);
-            setTextSize(nextSize);
-            if (previous == null) return;
-
-            outgoing = previous;
-            oldWidth = Math.max(1f, previousWidth);
-            newWidth = Math.min(getWidth(), getPaint().measureText(next.toString()));
-            maskWidth = Math.min(getWidth(), Math.max(oldWidth, newWidth) + dp(20));
-            direction = nextDirection;
-            progress = 0f;
-            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-            motion = animator;
-            animator.setDuration(240L);
-            animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            animator.addUpdateListener(a -> {
-                progress = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(Animator animation) {
-                    if (motion != animator) return;
-                    motion = null;
-                    outgoing = null;
-                    invalidate();
-                }
-            });
-            animator.start();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            if (outgoing == null || getWidth() <= 0 || getHeight() <= 0) {
-                super.onDraw(canvas);
-                return;
-            }
-            float width = Math.min(getWidth(), maskWidth);
-            if (width <= 0f) {
-                super.onDraw(canvas);
-                return;
-            }
-            float left = (getWidth() - width) / 2f, right = left + width;
-            float feather = Math.min(dp(10), width * .25f);
-            float oldTravel = (width + oldWidth) / 2f;
-            float newTravel = (width + newWidth) / 2f;
-            int layer = canvas.saveLayer(left, 0, right, getHeight(), null);
-            canvas.clipRect(left, 0, right, getHeight());
-            canvas.drawBitmap(outgoing, (getWidth() - outgoing.getWidth()) / 2f
-                    - direction * oldTravel * progress, 0, imagePaint);
-            int save = canvas.save();
-            canvas.translate(direction * newTravel * (1f - progress), 0);
-            super.onDraw(canvas);
-            canvas.restoreToCount(save);
-            // Mask only the edges, never animate the alpha of the whole title.
-            maskPaint.setShader(new LinearGradient(left, 0, right, 0,
-                    new int[]{Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT},
-                    new float[]{0f, feather / width, 1f - feather / width, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(left, 0, right, getHeight(), maskPaint);
-            canvas.restoreToCount(layer);
-        }
-
-        void cancelMotion() {
-            ValueAnimator previous = motion;
-            motion = null;
-            outgoing = null;
-            if (previous != null) previous.cancel();
-            invalidate();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            cancelMotion();
-            super.onDetachedFromWindow();
-        }
-    }
-
     private static final Object WEATHER_SECTION = new Object();
 
     // A single spacing rule for every weather control, regardless of type or order.
