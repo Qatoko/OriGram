@@ -36,7 +36,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final IntConsumer choose;
     private final boolean multiple;
     private final LinearLayout labels;
-    private final TextView titleView, valueView;
+    private final TextView titleView;
+    private final OriGramValueText valueView;
     private final View arrow, leftArrow;
     private SimpleButtonMenuHost host;
     private SimpleActionBarMenuOverlay standaloneOverlay;
@@ -73,7 +74,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         labels.setPadding(dp(36), dp(6), dp(36), dp(6));
         titleView = label(context, 15, true);
         titleView.setText(title);
-        valueView = label(context, 13, false);
+        valueView = new OriGramValueText(context);
+        valueView.setGravity(Gravity.CENTER);
+        valueView.setTextSize(13);
         valueView.setSingleLine(true);
         valueView.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
@@ -243,7 +246,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         setAccentTarget(nextAccent);
         String text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) : value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
-            valueView.setText(text);
+            valueView.setValue(text, 0, true);
             setContentDescription(title + ": " + text);
         }
         if (multiple && multipleSummary != null) {
