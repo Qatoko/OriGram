@@ -6239,17 +6239,32 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                // the selection of the media hides the profile's titles, the buttons under them stay
-                if (headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView) {
-                    if (headerTitlesAlpha <= 0f) {
-                        return false;
-                    }
-                    canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * headerTitlesAlpha), Canvas.ALL_SAVE_FLAG);
-                    final boolean result = super.drawChild(canvas, child, drawingTime);
-                    canvas.restore();
-                    return result;
+                // The expanding photo and its blur are laid out independently from the list.
+                // Keep both inside the current header, even while a layout pass is pending.
+                final boolean clipExpandedPhoto = isPulledDown && !openAnimationInProgress &&
+                        (child == avatarGooey || child == avatarsViewPager || child == avatarsBlurView);
+                final int save = clipExpandedPhoto ? canvas.save() : -1;
+                if (clipExpandedPhoto) {
+                    final int top = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
+                    canvas.clipRect(0, 0, getWidth(), Math.max(0, top + extraHeight));
                 }
-                return super.drawChild(canvas, child, drawingTime);
+                try {
+                    // the selection of the media hides the profile's titles, the buttons under them stay
+                    if (headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView) {
+                        if (headerTitlesAlpha <= 0f) {
+                            return false;
+                        }
+                        canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * headerTitlesAlpha), Canvas.ALL_SAVE_FLAG);
+                        final boolean result = super.drawChild(canvas, child, drawingTime);
+                        canvas.restore();
+                        return result;
+                    }
+                    return super.drawChild(canvas, child, drawingTime);
+                } finally {
+                    if (clipExpandedPhoto) {
+                        canvas.restoreToCount(save);
+                    }
+                }
             }
 
             @Override
@@ -9906,10 +9921,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 justFullyExpanded = false;
                                 listView.canStopFlinger = true;
                                 expandAnimator.removeListener(this);
-                                topView.setBackgroundColor(Color.BLACK);
-                                avatarContainer.setVisibility(View.GONE);
-                                avatarsViewPager.setVisibility(View.VISIBLE);
-                                avatarsViewPager.setAlpha(1f);
+                                if (!isPulledDown) {
+                                    return;
+                                }
+                                // Switch only after the gallery has received the final layout.
+                                // INVISIBLE preserves the outgoing photo's geometry for reversals.
+                                AndroidUtilities.doOnPreDraw(avatarsViewPager, () -> {
+                                    if (!isPulledDown || expandAnimator.isRunning()) {
+                                        return;
+                                    }
+                                    topView.setBackgroundColor(Color.BLACK);
+                                    avatarsViewPager.setAlpha(1f);
+                                    avatarContainer.setVisibility(View.INVISIBLE);
+                                    glassEngine.invalidate();
+                                    avatarContainer2.invalidate();
+                                });
                             }
 
                             @Override
@@ -9927,9 +9953,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         expandNameYStartedFrom = nameTextView.getTranslationY();
                         expandOnlineYStartedFrom = onlineTextView.getTranslationY();
-                        expandAnimator.start();
                         avatarsViewPager.setAlpha(0f);
                         avatarsViewPager.setVisibility(View.VISIBLE);
+                        expandAnimator.start();
 
                         try {
                             avatarContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
@@ -10005,8 +10031,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             @Override
                             public void onAnimationEnd(Animator animation) {
                                 expandAnimator.removeListener(this);
-                                avatarsViewPager.setVisibility(View.GONE);
-                                avatarsViewPager.setAlpha(1f);
+                                if (!isPulledDown) {
+                                    avatarsViewPager.setVisibility(View.GONE);
+                                    avatarsViewPager.setAlpha(1f);
+                                    glassEngine.invalidate();
+                                }
                             }
                         });
                         avatarImage.setForegroundAlpha(1f);
