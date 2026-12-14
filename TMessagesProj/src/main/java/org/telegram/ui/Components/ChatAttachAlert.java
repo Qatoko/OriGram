@@ -12625,12 +12625,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
                 || passcodeView.getVisibility() == View.VISIBLE
                 || currentAttachLayout == gramLayout || confirmationAlertShown) {
-            android.util.Log.d("OriGramBack", "Attachment motion deferred: branded=" + isOriGramChatAttachment()
-                    + ", dismissed=" + isDismissed() + ", animation=" + currentSheetAnimationType
-                    + ", layout=" + (currentAttachLayout == null ? "none" : currentAttachLayout.getClass().getSimpleName())
-                    + ", switching=" + (nextAttachLayout != null) + ", focusable=" + isFocusable()
-                    + ", ime=" + OriGramSheetMotion.isImeVisible(containerView, isKeyboardUp())
-                    + ", chatKeyboard=" + oriGramChatKeyboardMode + ", minimized=" + oriGramAttachmentMinimized);
             return null;
         }
         // Latch the local owner for the entire gesture, not only its first
