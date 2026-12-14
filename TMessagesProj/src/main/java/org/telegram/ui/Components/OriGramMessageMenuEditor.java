@@ -461,8 +461,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private int selected, palette;
         private int rasterWidth;
         private float slide, downX, downY;
-        private boolean dragging, vertical;
+        private boolean dragging, vertical, touching;
         private long lastFrame;
+        private float scrollVelocity;
         private ValueAnimator settle;
         private android.view.ViewTreeObserver observer;
 
@@ -498,6 +499,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             java.util.Arrays.fill(directions, 1);
             java.util.Arrays.fill(pauseUntil, 0L);
             lastFrame = 0;
+            scrollVelocity = 0f;
             updateDescription();
             invalidate();
         }
@@ -514,7 +516,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (settle != null) settle.cancel();
             settle = null;
             slide = 0f;
-            dragging = vertical = false;
+            dragging = vertical = touching = false;
+            scrollVelocity = 0f;
             java.util.Arrays.fill(cards, null);
             lastFrame = 0;
             super.onDetachedFromWindow();
@@ -672,19 +675,42 @@ public final class OriGramMessageMenuEditor extends Dialog {
             long now = android.os.SystemClock.uptimeMillis();
             boolean running = isAttachedToWindow() && isShown() && hasWindowFocus() && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty();
             float max = Math.max(0, card(selected).getHeight() * cardWidth() / card(selected).getWidth() - viewportHeight());
-            if (running && !dragging && settle == null && max > 0) {
+            if (running && !touching && !dragging && settle == null && max > 0) {
                 if (pauseUntil[selected] == 0) pauseUntil[selected] = now + 1400;
+                offsets[selected] = Math.max(0f, Math.min(max, offsets[selected]));
                 if (now >= pauseUntil[selected] && lastFrame != 0) {
-                    offsets[selected] += directions[selected] * Math.min(64, now - lastFrame) * dp(18) / 1000f;
-                    if (offsets[selected] >= max || offsets[selected] <= 0) {
-                        offsets[selected] = Math.max(0, Math.min(max, offsets[selected]));
-                        directions[selected] = offsets[selected] >= max ? -1 : 1;
+                    // Accelerate gently from rest, cruise, then brake according
+                    // to the remaining distance. Short lists naturally use a
+                    // lower peak speed rather than abruptly hitting an edge.
+                    float dt = Math.min(50L, Math.max(0L, now - Math.max(lastFrame, pauseUntil[selected]))) / 1000f;
+                    float speed = dp(18);
+                    float acceleration = speed / .85f;
+                    float remaining = directions[selected] > 0 ? max - offsets[selected] : offsets[selected];
+                    float targetSpeed = Math.min(speed, (float) Math.sqrt(2f * acceleration * remaining));
+                    float previousVelocity = scrollVelocity;
+                    scrollVelocity += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - scrollVelocity));
+                    float step = (previousVelocity + scrollVelocity) * .5f * dt;
+                    if (remaining <= Math.max(step, .1f)) {
+                        offsets[selected] = directions[selected] > 0 ? max : 0f;
+                        directions[selected] = -directions[selected];
+                        scrollVelocity = 0f;
                         pauseUntil[selected] = now + 1400;
+                    } else {
+                        offsets[selected] += directions[selected] * step;
                     }
+                } else {
+                    scrollVelocity = 0f;
                 }
-                postInvalidateDelayed(now < pauseUntil[selected] ? Math.min(1400, pauseUntil[selected] - now) : 33);
+                if (now < pauseUntil[selected]) {
+                    postInvalidateDelayed(Math.min(1400, pauseUntil[selected] - now));
+                } else {
+                    postInvalidateOnAnimation();
+                }
+                lastFrame = now;
+            } else {
+                lastFrame = 0;
+                scrollVelocity = 0f;
             }
-            lastFrame = running ? now : 0;
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             paint.setTextSize(dp(16));
             paint.setTextAlign(Paint.Align.CENTER);
@@ -728,6 +754,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         slide = 0;
                         pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + 1400;
                         lastFrame = 0;
+                        scrollVelocity = 0f;
                         updateDescription();
                         invalidate();
                     }
@@ -741,8 +768,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 case MotionEvent.ACTION_DOWN:
                     if (settle != null) { settle.cancel(); slide = 0; }
                     downX = event.getX(); downY = event.getY();
+                    touching = true;
                     dragging = vertical = false;
                     lastFrame = 0;
+                    scrollVelocity = 0f;
+                    invalidate();
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = event.getX() - downX, dy = event.getY() - downY;
@@ -764,13 +794,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
                             settleTo(event.getX() > getWidth() / 2f ? 1 : -1);
                         } else performClick();
                     }
-                    dragging = vertical = false;
+                    dragging = vertical = touching = false;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                     if (dragging) settleTo(0);
-                    dragging = vertical = false;
+                    dragging = vertical = touching = false;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     invalidate();
                     return true;
