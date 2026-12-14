@@ -58,6 +58,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 
 public class RichMediaCell extends RichBlockCell
     implements Theme.Colorable, TextSelectionHelper.ArticleSelectableView, RichCaptionHost {
@@ -68,6 +69,7 @@ public class RichMediaCell extends RichBlockCell
         default void onSwitchMode(BlockRow row) {}
         void onCancelUpload(BlockRow row, MediaUploadState media);
         default void onReplaceMedia(BlockRow row, MediaUploadState media) {}
+        default boolean onMoveMedia(BlockRow row, MediaUploadState media, int targetIndex) { return false; }
         default void onDeleteMedia(BlockRow row, MediaUploadState media) {}
         default void onToggleSpoiler(BlockRow row, MediaUploadState media) {}
         default ItemOptions makeMenu(View anchor) { return null; }
@@ -112,6 +114,20 @@ public class RichMediaCell extends RichBlockCell
     private int slideW;
     private int slideH;
     private int pressedItem = -1;
+
+    // A collage drag is a visual transaction: the model and other tile bounds
+    // are untouched until the finger is released over a valid destination.
+    private MediaUploadState reorderCandidate, reorderMedia;
+    private float reorderDownX, reorderDownY, reorderX, reorderY;
+    private final RectF reorderSource = new RectF();
+    private final RectF reorderFloating = new RectF();
+    private final RectF reorderInterpolated = new RectF();
+    private final IdentityHashMap<MediaUploadState, RectF> reorderFrom = new IdentityHashMap<>();
+    private final AnimatedFloat reorderScale = new AnimatedFloat(this, 0, 170, CubicBezierInterpolator.EASE_OUT_QUINT);
+    private ValueAnimator reorderAnimator;
+    private float reorderProgress = 1f;
+    private boolean reorderSuppressTap;
+    private final Runnable beginMediaReorder = this::beginMediaReorder;
 
     // mode transition: 0 = collage, 1 = slideshow
     private final AnimatedFloat modeProgress = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -249,6 +265,7 @@ public class RichMediaCell extends RichBlockCell
     }
 
     public void bind(BlockRow row, Delegate delegate) {
+        resetMediaReorder();
         this.currentRow = row;
         this.delegate = delegate;
         bindBlockInset(row);
@@ -267,6 +284,9 @@ public class RichMediaCell extends RichBlockCell
 
     public void refresh() {
         if (currentRow == null) return;
+        // Upload completion can refresh the cell while a finger is down. Keep
+        // the transaction only while the same media objects are still present.
+        if (reorderMedia != null && !medias().contains(reorderMedia)) cancelMediaReorder();
         rebuildItems();
         if (currentPage >= items.size()) currentPage = Math.max(0, items.size() - 1);
         updateSwitchButton(false);
@@ -303,6 +323,7 @@ public class RichMediaCell extends RichBlockCell
     }
 
     public void onModeChanged() {
+        resetMediaReorder();
         if (settleAnimator != null) { settleAnimator.cancel(); settleAnimator = null; }
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
         if (velocityTracker != null) {
@@ -418,6 +439,7 @@ public class RichMediaCell extends RichBlockCell
 
     @Override
     protected void onDetachedFromWindow() {
+        resetMediaReorder();
         super.onDetachedFromWindow();
         attached = false;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -690,6 +712,7 @@ public class RichMediaCell extends RichBlockCell
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (hideReorderMenu(child)) return true;
         if (menuButtons.contains(child) && RichBlockChrome.quoteDepth(currentRow) > 0) {
             canvas.save();
             clipPath.rewind();
@@ -731,7 +754,13 @@ public class RichMediaCell extends RichBlockCell
         }
         for (int i = 0; i < items.size() && i < itemRects.size(); i++) {
             final RichMediaItem item = items.get(i);
-            final RectF r = itemRects.get(i);
+            final RectF target = itemRects.get(i);
+            final MediaUploadState media = item.getMedia();
+            if (media == reorderMedia) {
+                canvas.drawRect(target, backgroundPaint);
+                continue;
+            }
+            final RectF r = animatedMediaBounds(media, target);
             if (slideshow) {
                 item.setRoundRadius(
                     i == 0 ? roundRadius : 0,
@@ -750,6 +779,19 @@ public class RichMediaCell extends RichBlockCell
             if (m != null && m.hasSpoiler && item.hasImage()) {
                 // overlay the blurred copy + particles on top of the just-drawn image to hide it
                 item.drawSpoiler(canvas, r, getSpoilerEffect(), this);
+            }
+        }
+        if (reorderMedia != null) {
+            final int index = medias().indexOf(reorderMedia);
+            if (index >= 0 && index < items.size()) {
+                final RichMediaItem item = items.get(index);
+                final RectF floating = floatingMediaBounds();
+                item.setRoundRadius(dp(8), dp(8), dp(8), dp(8));
+                canvas.drawRect(floating, backgroundPaint);
+                item.draw(canvas, floating);
+                if (reorderMedia.hasSpoiler && item.hasImage()) {
+                    item.drawSpoiler(canvas, floating, getSpoilerEffect(), this);
+                }
             }
         }
         canvas.restore();
@@ -779,7 +821,7 @@ public class RichMediaCell extends RichBlockCell
     }
 
     private void drawGlassButton(Canvas canvas, ImageView b) {
-        if (b.getVisibility() != VISIBLE) return;
+        if (b.getVisibility() != VISIBLE || hideReorderMenu(b)) return;
         final BlurredBackgroundDrawable bg = circleButtonBg.get(b);
         if (bg == null) return;
         bg.setBounds(b.getLeft(), b.getTop(), b.getRight(), b.getBottom());
@@ -822,6 +864,133 @@ public class RichMediaCell extends RichBlockCell
         canvas.restore();
     }
 
+    // The parent editor has its own block long-press recognizer. Media in a
+    // collage owns this gesture; captions and the other blocks stay native.
+    boolean ownsMediaReorderSurface(float x, float y) {
+        return currentRow != null && currentRow.block instanceof TL_iv.pageBlockCollage
+                && !modeProgress.isInProgress() && items.size() >= 2
+                && y >= getPaddingTop() && y < getPaddingTop() + imageH
+                && x >= getPaddingLeft() && x < getWidth() - getPaddingRight();
+    }
+
+    private boolean hideReorderMenu(View button) {
+        final int index = menuButtons.indexOf(button);
+        if (index < 0) return false;
+        return reorderAnimator != null || reorderMedia != null && index < items.size()
+                && items.get(index).getMedia() == reorderMedia;
+    }
+
+    private RectF animatedMediaBounds(MediaUploadState media, RectF target) {
+        final RectF from = reorderFrom.get(media);
+        if (from == null || reorderProgress >= 1f) return target;
+        reorderInterpolated.set(
+                AndroidUtilities.lerp(from.left, target.left, reorderProgress),
+                AndroidUtilities.lerp(from.top, target.top, reorderProgress),
+                AndroidUtilities.lerp(from.right, target.right, reorderProgress),
+                AndroidUtilities.lerp(from.bottom, target.bottom, reorderProgress));
+        return reorderInterpolated;
+    }
+
+    private RectF floatingMediaBounds() {
+        final float scale = reorderScale.set(.72f);
+        final float halfW = reorderSource.width() * scale / 2f;
+        final float halfH = reorderSource.height() * scale / 2f;
+        final float cx = reorderSource.centerX() + reorderX - reorderDownX;
+        final float cy = reorderSource.centerY() + reorderY - reorderDownY;
+        reorderFloating.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        return reorderFloating;
+    }
+
+    private void beginMediaReorder() {
+        final MediaUploadState candidate = reorderCandidate;
+        reorderCandidate = null;
+        if (candidate == null || !isAttachedToWindow() || !ownsMediaReorderSurface(reorderDownX, reorderDownY)
+                || delegate == null || delegate.getSelectionHelper() != null
+                && delegate.getSelectionHelper().isInSelectionMode()) return;
+        final int index = medias().indexOf(candidate);
+        if (index < 0 || index >= itemRects.size() || itemIndexAt(reorderDownX, reorderDownY) != index) return;
+        reorderMedia = candidate;
+        reorderSource.set(itemRects.get(index));
+        reorderX = reorderDownX;
+        reorderY = reorderDownY;
+        reorderScale.set(1f, true);
+        reorderSuppressTap = true;
+        pressedItem = -1;
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        invalidate();
+    }
+
+    private void cancelMediaReorder() {
+        removeCallbacks(beginMediaReorder);
+        reorderCandidate = null;
+        if (reorderMedia == null) return;
+        reorderMedia = null;
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        invalidate();
+    }
+
+    private void clearReorderAnimation() {
+        if (reorderAnimator != null) {
+            final ValueAnimator old = reorderAnimator;
+            reorderAnimator = null;
+            old.cancel();
+        }
+        reorderFrom.clear();
+        reorderProgress = 1f;
+    }
+
+    private void resetMediaReorder() {
+        cancelMediaReorder();
+        clearReorderAnimation();
+        reorderSuppressTap = false;
+    }
+
+    private void finishMediaReorder(float x, float y) {
+        final MediaUploadState media = reorderMedia;
+        if (media == null) return;
+        reorderX = x;
+        reorderY = y;
+        final int destination = itemIndexAt(x, y);
+        final List<MediaUploadState> states = medias();
+        final int source = states.indexOf(media);
+        clearReorderAnimation();
+        if (source < 0 || source >= itemRects.size() || !ownsMediaReorderSurface(x, y)
+                || destination < 0 || destination >= states.size()) {
+            cancelMediaReorder();
+            return;
+        }
+        for (int i = 0; i < states.size() && i < itemRects.size(); i++) {
+            reorderFrom.put(states.get(i), new RectF(i == source ? floatingMediaBounds() : itemRects.get(i)));
+        }
+        cancelMediaReorder();
+        if (source != destination && (delegate == null || !delegate.onMoveMedia(currentRow, media, destination))) {
+            clearReorderAnimation();
+            invalidate();
+            return;
+        }
+        reorderProgress = 0f;
+        final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        reorderAnimator = animator;
+        animator.setDuration(240);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator.addUpdateListener(a -> {
+            reorderProgress = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (reorderAnimator != animator) return;
+                reorderAnimator = null;
+                reorderFrom.clear();
+                reorderProgress = 1f;
+                invalidate();
+            }
+        });
+        animator.start();
+        if (source != destination) refresh();
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         final float x = event.getX();
@@ -829,6 +998,43 @@ public class RichMediaCell extends RichBlockCell
         final int act = event.getActionMasked();
         final boolean inImage = y >= getPaddingTop() && y < getPaddingTop() + imageH;
         final boolean slideMode = isSlideshow() && !modeProgress.isInProgress() && items.size() >= 2;
+
+        if (act == MotionEvent.ACTION_DOWN) {
+            resetMediaReorder();
+            if (ownsMediaReorderSurface(x, y)) {
+                final int index = itemIndexAt(x, y);
+                final List<MediaUploadState> states = medias();
+                if (index >= 0 && index < states.size() && states.get(index).state != MediaUploadState.STATE_EMPTY) {
+                    reorderCandidate = states.get(index);
+                    reorderDownX = x;
+                    reorderDownY = y;
+                    postDelayed(beginMediaReorder, ViewConfiguration.getLongPressTimeout());
+                }
+            }
+        } else if (reorderMedia != null) {
+            if (act == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                reorderX = x;
+                reorderY = y;
+                invalidate();
+            } else if (act == MotionEvent.ACTION_UP) {
+                finishMediaReorder(x, y);
+            } else if (act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) {
+                cancelMediaReorder();
+            }
+            return true;
+        } else if (reorderCandidate != null) {
+            final float dx = x - reorderDownX, dy = y - reorderDownY;
+            final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (act == MotionEvent.ACTION_MOVE && dx * dx + dy * dy > slop * slop
+                    || act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) {
+                cancelMediaReorder();
+                if (act == MotionEvent.ACTION_MOVE || act == MotionEvent.ACTION_POINTER_DOWN) {
+                    reorderSuppressTap = true;
+                    pressedItem = -1;
+                }
+            }
+        }
+        if (reorderSuppressTap) return true;
 
         if (slideMode) {
             if (act == MotionEvent.ACTION_DOWN) {
@@ -940,7 +1146,7 @@ public class RichMediaCell extends RichBlockCell
 
     private int itemIndexAt(float x, float y) {
         for (int i = 0; i < itemRects.size(); i++) {
-            if (itemRects.get(i).contains(x, y)) return i;
+            if (itemRects.get(i).contains(x - getPaddingLeft(), y)) return i;
         }
         return -1;
     }

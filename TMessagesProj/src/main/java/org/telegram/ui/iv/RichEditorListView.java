@@ -2336,6 +2336,10 @@ public class RichEditorListView extends UniversalRecyclerView {
                             } else {
                                 startBlockDrag(pressTarget);
                             }
+                        } else if (pressTarget instanceof RichMediaCell
+                                && ((RichMediaCell) pressTarget).ownsMediaReorderSurface(localX, localY)) {
+                            // Individual collage tiles handle their own hold. Do not start a parallel block drag.
+                            longPressConsumed = true;
                         } else if (isPressOnEmptyEditText(pressTarget, localX, localY)) {
                             longPressConsumed = true;
                         } else {
@@ -2892,6 +2896,20 @@ public class RichEditorListView extends UniversalRecyclerView {
             if (!rows.contains(row) || !mediasOf(row).contains(media) || replacements.containsValue(media)) return;
             pendingMediaRow = null;
             openAttach(1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO, 0, row, media);
+        }
+        @Override public boolean onMoveMedia(BlockRow row, MediaUploadState media, int targetIndex) {
+            if (!rows.contains(row) || !(row.block instanceof TL_iv.pageBlockCollage) || row.medias == null) return false;
+            final ArrayList<TL_iv.PageBlock> blocks = galleryItems(row.block);
+            final int sourceIndex = row.medias.indexOf(media);
+            if (blocks == null || blocks.size() != row.medias.size() || sourceIndex < 0
+                    || targetIndex < 0 || targetIndex >= blocks.size() || sourceIndex == targetIndex) return false;
+            if (history != null) history.flush();
+            // Preserve the exact page block, caption, upload/conversion state and identity.
+            blocks.add(targetIndex, blocks.remove(sourceIndex));
+            row.medias.add(targetIndex, row.medias.remove(sourceIndex));
+            if (history != null) history.record();
+            if (delegate != null) delegate.onContentChanged();
+            return true;
         }
         @Override public void onDeleteMedia(BlockRow row, MediaUploadState media) { cancelMediaUpload(row, media); }
         @Override public void onToggleSpoiler(BlockRow row, MediaUploadState media) { toggleMediaSpoiler(row, media); }
