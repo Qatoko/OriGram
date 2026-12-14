@@ -3039,10 +3039,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         subtitle.setGravity(Gravity.CENTER);
         ThemeBind.textColor(subtitle, Theme.key_dialogTextGray2, getResourceProvider());
         content.addView(subtitle, LayoutHelper.createLinear(-1, -2, 4, 0, 4, 10));
+        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setNestedScrollingEnabled(false);
+        scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
         BottomSheet sheet = new BottomSheet.Builder(activity, false, getResourceProvider())
-                .setCustomView(content).create();
+                .setCustomView(scroll).create();
         sheet.setOriGramDragHandle(true);
         sheet.setOriGramModalHostRequested(true);
+        sheet.setApplyBottomPadding(false);
+        sheet.setOriGramNavigationScroll(scroll);
         for (int pack : packs) {
             TextView choice = new org.telegram.ui.Components.OriGramPressMotion.Text(activity);
             boolean selected = pack == requested;
@@ -4830,6 +4837,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sheet = builder.create();
             sheet.setOriGramDragHandle(true);
             sheet.setOriGramModalHostRequested(true);
+            sheet.setApplyBottomPadding(false);
+            sheet.setOriGramNavigationScroll(scroll);
             sheet.setOriGramWindowHost(ThemeActivity.this, null);
             sheet.setCanDismissWithSwipe(false);
             sheet.setAllowNestedScroll(false);
