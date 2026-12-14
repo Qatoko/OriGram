@@ -3930,282 +3930,108 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         }
 
-        /*
-         * Lucide SVG artwork: https://github.com/lucide-icons/lucide
-         * ISC License
-         * 
-         * Copyright (c) 2026 Lucide Icons and Contributors
-         * 
-         * Permission to use, copy, modify, and/or distribute this software for any
-         * purpose with or without fee is hereby granted, provided that the above
-         * copyright notice and this permission notice appear in all copies.
-         * 
-         * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-         * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-         * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-         * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-         * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-         * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-         * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-         * 
-         * ---
-         * 
-         * The following Lucide icons are derived from the Feather project:
-         * 
-         * airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
-         * 
-         * The MIT License (MIT) (for the icons listed above)
-         * 
-         * Copyright (c) 2013-present Cole Bemis
-         * 
-         * Permission is hereby granted, free of charge, to any person obtaining a copy
-         * of this software and associated documentation files (the "Software"), to deal
-         * in the Software without restriction, including without limitation the rights
-         * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-         * copies of the Software, and to permit persons to whom the Software is
-         * furnished to do so, subject to the following conditions:
-         * 
-         * The above copyright notice and this permission notice shall be included in all
-         * copies or substantial portions of the Software.
-         * 
-         * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-         * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-         * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-         * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-         * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-         * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-         * SOFTWARE.
-         */
+        // Reuse original Telegram resources; only OriGram-only glyphs need custom vectors.
         private static final class Glyph extends View {
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Path outlines = new android.graphics.Path();
-            private final android.graphics.Path fills = new android.graphics.Path();
-            private Drawable crane;
+            private final Drawable artwork;
+            private final boolean isCrane;
+            private final boolean isBattery;
             private int batteryLevel = -1;
-
-            void setBatteryLevel(int level) {
-                batteryLevel = level;
-                fills.reset();
-                if (batteryLevel > 0) fills.addRoundRect(4.5f, 9.5f, 4.5f + 11f * Math.min(batteryLevel, 100) / 100f, 14.5f, 1f, 1f, android.graphics.Path.Direction.CW);
-                invalidate();
-            }
 
             Glyph(Context context, int type) {
                 super(context);
-                if (type == 13) {
-                    crane = context.getDrawable(R.drawable.origram_icon_sky_foreground);
-                    return;
-                }
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2f);
-                p.setStrokeCap(Paint.Cap.ROUND);
-                p.setStrokeJoin(Paint.Join.ROUND);
-                // Original SVG geometry from Lucide v0.456.0 (24x24, stroke-width 2).
-                // https://github.com/lucide-icons/lucide/tree/0.456.0/icons
+                isCrane = type == 13;
+                isBattery = type == 23;
+                int resource;
                 switch (type) {
-                    case 0: // palette
-                        addCircle(13.5f, 6.5f, .5f, true);
-                        addCircle(17.5f, 10.5f, .5f, true);
-                        addCircle(8.5f, 7.5f, .5f, true);
-                        addCircle(6.5f, 12.5f, .5f, true);
-                        addPath("M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z");
-                        break;
-                    case 1: // list
-                        addPath("M3 12h.01");
-                        addPath("M3 18h.01");
-                        addPath("M3 6h.01");
-                        addPath("M8 12h13");
-                        addPath("M8 18h13");
-                        addPath("M8 6h13");
-                        break;
-                    case 2: // volume-2
-                        addPath("M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z");
-                        addPath("M16 9a5 5 0 0 1 0 6");
-                        addPath("M19.364 18.364a9 9 0 0 0 0-12.728");
-                        break;
-                    case 3: // images
-                        addPath("M18 22H4a2 2 0 0 1-2-2V6");
-                        addPath("m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18");
-                        addCircle(12f, 8f, 2f, false);
-                        addRect(6f, 2f, 22f, 18f, 2f);
-                        break;
-                    case 4: // shield-check
-                        addPath("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z");
-                        addPath("m9 12 2 2 4-4");
-                        break;
-                    case 5: // workflow
-                        addRect(3f, 3f, 11f, 11f, 2f);
-                        addPath("M7 11v4a2 2 0 0 0 2 2h4");
-                        addRect(13f, 13f, 21f, 21f, 2f);
-                        break;
-                    case 6: // wrench
-                        addPath("M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z");
-                        break;
-                    case 7: // gauge
-                        addPath("m12 14 4-4");
-                        addPath("M3.34 19a10 10 0 1 1 17.32 0");
-                        break;
-                    case 8: // monitor-smartphone
-                        addPath("M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8");
-                        addPath("M10 19v-3.96 3.15");
-                        addPath("M7 19h5");
-                        addRect(16f, 12f, 22f, 22f, 2f);
-                        break;
-                    case 9: // hard-drive
-                        addPath("M22 12H2");
-                        addPath("M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z");
-                        addPath("M6 16h.01");
-                        addPath("M10 16h.01");
-                        break;
-                    case 10: // bell
-                        addPath("M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9");
-                        addPath("M10.3 21a1.94 1.94 0 0 0 3.4 0");
-                        break;
-                    case 11: // languages
-                        addPath("m5 8 6 6");
-                        addPath("m4 14 6-6 2-3");
-                        addPath("M2 5h12");
-                        addPath("M7 2h1");
-                        addPath("m22 22-5-10-5 10");
-                        addPath("M14 18h6");
-                        break;
-                    case 12: // compass
-                        addPath("m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z");
-                        addCircle(12f, 12f, 10f, false);
-                        break;
-                    case 14: // star
-                        addPath("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z");
-                        break;
-                    case 15: // circle-help
-                        addCircle(12f, 12f, 10f, false);
-                        addPath("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3");
-                        addPath("M12 17h.01");
-                        break;
-                    case 16: // folder
-                        addPath("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z");
-                        break;
-                    case 17: // briefcase-business
-                        addPath("M12 12h.01");
-                        addPath("M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2");
-                        addPath("M22 13a18.15 18.15 0 0 1-20 0");
-                        addRect(2f, 6f, 22f, 20f, 2f);
-                        break;
-                    case 18: // sparkles
-                        addPath("M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z");
-                        addPath("M20 3v4");
-                        addPath("M22 5h-4");
-                        addPath("M4 17v2");
-                        addPath("M5 18H3");
-                        break;
-                    case 19: // panels-top-left
-                        addRect(3f, 3f, 21f, 21f, 2f);
-                        addPath("M3 9h18");
-                        addPath("M9 21V9");
-                        break;
-                    case 20: // music
-                        addPath("M9 18V5l12-2v13");
-                        addCircle(6f, 18f, 3f, false);
-                        addCircle(18f, 16f, 3f, false);
-                        break;
-                    case 21: // laugh
-                        addCircle(12f, 12f, 10f, false);
-                        addPath("M18 13a6 6 0 0 1-6 5 6 6 0 0 1-6-5h12Z");
-                        addPath("M9 9h.01");
-                        addPath("M15 9h.01");
-                        break;
-                    case 22: // list-music
-                        addPath("M21 15V6");
-                        addPath("M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z");
-                        addPath("M12 12H3");
-                        addPath("M16 6H3");
-                        addPath("M12 18H3");
-                        break;
-                    case 23: // battery
-                        addRect(2f, 7f, 18f, 17f, 2f);
-                        addPath("M22 11v2");
-                        break;
-                    case 24: // gallery-horizontal-end
-                        addPath("M2 7v10");
-                        addPath("M6 5v14");
-                        addRect(10f, 3f, 22f, 21f, 2f);
-                        break;
-                    case 25: // refresh-cw
-                        addPath("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8");
-                        addPath("M21 3v5h-5");
-                        addPath("M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16");
-                        addPath("M8 16H3v5");
-                        break;
-                    case 26: // circle-dot (record)
-                        addCircle(12f, 12f, 10f, false);
-                        addCircle(12f, 12f, 1f, false);
-                        break;
-                    case 27: // user-round-x
-                        addCircle(10f, 7f, 4f, false);
-                        addPath("M2 21v-2a7 7 0 0 1 11-5.7 M17 15l5 5 M22 15l-5 5");
-                        break;
-                    case 28: // clipboard-list (Lucide v0.456.0)
-                        addRect(8f, 2f, 16f, 6f, 1f);
-                        addPath("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2");
-                        addPath("M12 11h4");
-                        addPath("M12 16h4");
-                        addPath("M8 11h.01");
-                        addPath("M8 16h.01");
-                        break;
-                    case 29: // smile
-                        addCircle(12f, 12f, 10f, false);
-                        addPath("M8 14s1.5 2 4 2 4-2 4-2 M9 9h.01 M15 9h.01");
-                        break;
-                    case 30: // sticker
-                        addPath("M15.5 22H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v10.5L15.5 22z M15 22v-4a3 3 0 0 1 3-3h4 M8 13s1.5 2 4 2 M8 8h.01 M16 8h.01");
-                        break;
-                    case 31: // film
-                        addRect(2f, 2f, 22f, 22f, 2f);
-                        addPath("M7 2v20 M17 2v20 M2 7h5 M2 12h20 M2 17h5 M17 7h5 M17 17h5");
-                        break;
+                    case 0: resource = R.drawable.msg_palette; break;
+                    case 1: resource = R.drawable.msg_list; break;
+                    case 2: resource = R.drawable.settings_sounds; break;
+                    case 3: resource = R.drawable.msg_photos; break;
+                    case 4: resource = R.drawable.settings_privacy; break;
+                    case 5: resource = R.drawable.ori_native_settings_logic; break;
+                    case 6: resource = R.drawable.menu_premium_tools; break;
+                    case 7: resource = R.drawable.msg_speed; break;
+                    case 8: resource = R.drawable.settings_devices; break;
+                    case 9: resource = R.drawable.settings_data; break;
+                    case 10: resource = R.drawable.origram_pack_native_msg_notifications; break;
+                    case 11: resource = R.drawable.settings_language; break;
+                    case 12: resource = R.drawable.msg_location; break;
+                    case 14: resource = R.drawable.settings_premium; break;
+                    case 15: resource = R.drawable.settings_ask; break;
+                    case 16: resource = R.drawable.settings_folders; break;
+                    case 17: resource = R.drawable.settings_business; break;
+                    case 18: resource = R.drawable.settings_stars; break;
+                    case 19: resource = R.drawable.msg_theme; break;
+                    case 20: resource = R.drawable.msg_filled_data_music; break;
+                    case 21: resource = R.drawable.msg_emoji_smiles; break;
+                    case 22: resource = R.drawable.ori_native_settings_playlist; break;
+                    case 24: resource = R.drawable.msg_photos; break;
+                    case 25: resource = R.drawable.msg_retry; break;
+                    case 26: resource = R.drawable.ori_native_settings_record; break;
+                    case 27: resource = R.drawable.origram_pack_native_msg_block; break;
+                    case 28: resource = R.drawable.msg_log; break;
+                    case 29: resource = R.drawable.msg_emoji_smiles; break;
+                    case 30: resource = R.drawable.msg_sticker; break;
+                    case 31: resource = R.drawable.msg_gif; break;
+                    case 13: resource = R.drawable.origram_icon_sky_foreground; break;
+                    case 23: resource = 0; break;
+                    default: resource = R.drawable.msg_settings_old; break;
+                }
+                artwork = resource == 0 ? null : context.getDrawable(resource).mutate();
+            }
+
+            void setBatteryLevel(int level) {
+                if (batteryLevel != level) {
+                    batteryLevel = level;
+                    invalidate();
                 }
             }
 
             void setColor(int color) {
                 p.setColor(color);
+                if (artwork != null && !isCrane) {
+                    artwork.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+                }
                 invalidate();
-            }
-
-            private void addPath(String data) {
-                android.graphics.Path path = androidx.core.graphics.PathParser.createPathFromPathData(data);
-                if (path != null) outlines.addPath(path);
-            }
-
-            private void addCircle(float x, float y, float radius, boolean filled) {
-                outlines.addCircle(x, y, radius, android.graphics.Path.Direction.CW);
-                if (filled) fills.addCircle(x, y, radius, android.graphics.Path.Direction.CW);
-            }
-
-            private void addRect(float l, float t, float r, float b, float radius) {
-                outlines.addRoundRect(l, t, r, b, radius, radius, android.graphics.Path.Direction.CW);
             }
 
             @Override
             protected void onDraw(Canvas c) {
                 super.onDraw(c);
                 float size = Math.min(getWidth(), getHeight());
-                if (crane != null) {
-                    // The launcher foreground has a transparent adaptive-icon safe zone.
-                    // Fit its visible artwork into the same box as the line glyphs.
+                if (isCrane && artwork != null) {
                     int half = Math.round(size * .90f);
                     int cx = Math.round(getWidth() / 2f - half * .057f);
                     int cy = Math.round(getHeight() / 2f + half * .019f);
-                    crane.setBounds(cx - half, cy - half, cx + half, cy + half);
-                    crane.draw(c);
+                    artwork.setBounds(cx - half, cy - half, cx + half, cy + half);
+                    artwork.draw(c);
                     return;
                 }
+                if (artwork != null) {
+                    int width = artwork.getIntrinsicWidth(), height = artwork.getIntrinsicHeight();
+                    float ratio = width > 0 && height > 0 ? (float) width / height : 1f;
+                    int w = Math.round(size * Math.min(1f, ratio));
+                    int h = Math.round(size * Math.min(1f, 1f / ratio));
+                    int left = (getWidth() - w) / 2, top = (getHeight() - h) / 2;
+                    artwork.setBounds(left, top, left + w, top + h);
+                    artwork.draw(c);
+                    return;
+                }
+                if (!isBattery) return;
                 c.save();
                 c.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
                 c.scale(size / 24f, size / 24f);
+                // Match the native settings_power silhouette, keeping the live charge fill.
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2f);
-                c.drawPath(outlines, p);
+                p.setStrokeWidth(1.45f);
+                c.drawRoundRect(3.5f, 6.7f, 18.2f, 17.3f, 2.4f, 2.4f, p);
                 p.setStyle(Paint.Style.FILL);
-                c.drawPath(fills, p);
+                c.drawRoundRect(19.8f, 9.4f, 21.3f, 14.6f, .75f, .75f, p);
+                if (batteryLevel > 0) {
+                    float right = 5.6f + 10.5f * Math.min(batteryLevel, 100) / 100f;
+                    c.drawRoundRect(5.6f, 8.8f, right, 15.2f, .9f, .9f, p);
+                }
                 c.restore();
             }
         }
