@@ -364,7 +364,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final java.util.function.IntConsumer open;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.RectF bitmapRect = new android.graphics.RectF();
-        private final Path cardClip = new Path();
         private android.graphics.Bitmap snapshot;
         private int nativeHeight, palette;
         private int selected = 1;
@@ -448,16 +447,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             snapshot = null;
             super.onDetachedFromWindow();
         }
-        private float cardScale() { return .82f; }
-        private float cardWidth() { return getWidth() * cardScale(); }
-        private float stride() { return cardWidth() + dp(8); }
+        private float stride() { return Math.max(1, getWidth()); }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int height = 0;
             for (DialogCell cell : cells) height += cell.getMeasuredHeight();
             if (nativeHeight != height) snapshot = null;
             nativeHeight = height;
-            setMeasuredDimension(getMeasuredWidth(), Math.round(nativeHeight * cardScale()) + dp(8));
+            setMeasuredDimension(getMeasuredWidth(), nativeHeight);
         }
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
@@ -493,26 +490,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             canvas.drawBitmap(bitmap, null, bitmapRect, paint);
         }
 
-        private void drawPage(Canvas canvas, android.graphics.Bitmap bitmap, float center, float emphasis) {
-            float scale = cardScale() * (.92f + .08f * emphasis);
-            float width = getWidth() * scale, height = nativeHeight * scale;
-            float top = dp(4) + (nativeHeight * cardScale() - height) / 2f;
-            canvas.save();
-            canvas.translate(center - width / 2f, top);
-            canvas.scale(scale, scale);
-            cardClip.rewind();
-            cardClip.addRoundRect(0, 0, getWidth(), nativeHeight, dp(12), dp(12), Path.Direction.CW);
-            canvas.clipPath(cardClip);
-            drawSnapshot(canvas, bitmap, 0);
-            if (emphasis < 1f) {
-                paint.setColor(color(Theme.key_windowBackgroundGray));
-                paint.setAlpha(Math.round((1f - emphasis) * 115));
-                canvas.drawRect(0, 0, getWidth(), nativeHeight, paint);
-                paint.setAlpha(255);
-            }
-            canvas.restore();
-        }
-
         @Override protected void dispatchDraw(Canvas canvas) {
             int currentPalette = java.util.Objects.hash(color(Theme.key_windowBackgroundWhite),
                     color(Theme.key_windowBackgroundWhiteBlackText), color(Theme.key_windowBackgroundWhiteGrayText),
@@ -523,14 +500,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             android.graphics.Bitmap bitmap = getSnapshot();
             if (bitmap == null) return;
-            float center = getWidth() / 2f;
-            int neighbor = slide > 0 ? -1 : slide < 0 ? 1 : 0;
-            for (int delta = Math.min(0, neighbor); delta <= Math.max(0, neighbor); delta++) {
-                float x = center + delta * stride() + slide;
-                if (x + cardWidth() / 2f < 0 || x - cardWidth() / 2f > getWidth()) continue;
-                float emphasis = 1f - Math.min(1f, Math.abs(x - center) / stride());
-                drawPage(canvas, bitmap, x, emphasis);
+            int save = canvas.save();
+            canvas.clipRect(0, 0, getWidth(), getHeight());
+            drawSnapshot(canvas, bitmap, slide);
+            if (slide != 0f) {
+                drawSnapshot(canvas, bitmap, slide + (slide > 0f ? -stride() : stride()));
             }
+            canvas.restoreToCount(save);
         }
 
         private void settleTo(int delta) {
