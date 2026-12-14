@@ -33,7 +33,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 
 /** A local, repeating list of real dialog cells. Never queries or mutates a real peer. */
-public final class OriGramChatListEditor extends LinearLayout {
+public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private static final int CYCLE_COUNT = 12;
     private static final int VIRTUAL_COUNT = CYCLE_COUNT * 100000;
     private static final int CENTER = VIRTUAL_COUNT / 2;

@@ -336,7 +336,7 @@ public final class OriGramPreviewEditor {
 
     /** Fixed-height standalone preview sheet. Only drag down when the inner
      * scrolling surface has reached its top. */
-    public static final class Panel extends android.widget.LinearLayout {
+    public static class Panel extends android.widget.LinearLayout {
         private final Runnable dismiss;
         private final java.util.function.BooleanSupplier blocked;
         private final int slop;

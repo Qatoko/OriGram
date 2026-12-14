@@ -1132,7 +1132,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         updateMessageMenuEditorInsets();
     }
 
-    private class ChatAppearanceEditor extends LinearLayout {
+    private class ChatAppearanceEditor extends OriGramPreviewLayout.Host {
         final ChatAppearancePreview preview;
         final FrameLayout previewArea;
         final ScrollView previewViewport;

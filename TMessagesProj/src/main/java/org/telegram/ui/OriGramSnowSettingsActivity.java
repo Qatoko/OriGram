@@ -13,7 +13,6 @@ import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.animation.Animator;
 import java.util.ArrayList;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -37,7 +36,8 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ActionBar.BottomSheet;
+import android.graphics.drawable.ColorDrawable;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -92,7 +92,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 R.drawable.origram_weather_lucide_cloud_lightning, text("effects_title"));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) {
-                if (id == -1) finishFragment();
+                if (id == -1) { if (effectsPanel != null) closeEffectsEditor(true); else finishFragment(); }
                 else if (id == 1) showEffectsSheet();
             }
         });
@@ -251,8 +251,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void detachEffectsBackground(EffectsPanel panel) {
-        if (effectsPanel != panel || panel.disposed || panel.sheet.isDismissed()) return;
-        if (panel.background.detach()) panel.background.hideHeader(null);
+        if (effectsPanel != panel || panel.disposed || panel.closing) return;
+        if (panel.background.detach()) panel.background.hideHeader(panel.host);
     }
 
     private void restoreEffectsBackground(EffectsPanel panel) {
@@ -284,93 +284,173 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private void showEffectsSheet() {
         if (getParentActivity() == null || effectsPanel != null || !(fragmentView instanceof FrameLayout)
                 || listView == null || listView.getParent() != fragmentView) return;
-        Context context = getParentActivity();
-        EffectsPanel panel = new EffectsPanel(context);
-        final RectF anchor = effectsPreviewBounds();
-        BottomSheet sheet = new BottomSheet(context, false, getResourceProvider()) {
-            @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
-                // Back closes the reset mode or a dropdown before moving the sheet.
-                if (panel.resetMode) return null;
-                OriGramSheetMotion.BackMotion motion = super.createOriGramBackMotion();
-                if (motion != null && isOriGramModalAttached()) {
-                    // Opening may still be fading into the live preview. Never
-                    // unload the destination while a Back gesture exposes it.
-                    panel.background.prepareBack(motion, () -> restoreEffectsBackground(panel), () -> {
-                        if (panel.weatherScreenFade == null) detachEffectsBackground(panel);
-                    });
-                }
-                return motion;
-            }
-            @Override public void onBackPressed() {
-                if (panel.resetMode && !isSimpleMenuShown()) { panel.setResetMode(false); return; }
-                super.onBackPressed();
-            }
-            @Override protected void appendOpenAnimator(boolean opening, ArrayList<Animator> animators) {
-                super.appendOpenAnimator(opening, animators);
-                if (!opening) {
-                    panel.setLivePreview(false);
-                    restoreEffectsBackground(panel);
-                }
-                RectF start = opening ? anchor : effectsPreviewBounds();
-                if (start == null) start = anchor;
-                if (start == null) return;
-                beginOriGramPreviewMorph(start, opening);
-                ValueAnimator morph = OriGramPreviewTransition.progressAnimator(opening ? 0f : 1f, opening ? 1f : 0f,
-                        opening ? OriGramPreviewTransition.OPEN_DURATION : OriGramPreviewTransition.CLOSE_DURATION);
-                morph.addUpdateListener(animation -> {
-                    RectF destination = opening ? anchor : effectsPreviewBounds();
-                    if (destination == null) destination = anchor;
-                    updateOriGramPreviewMorph(destination, (Float) animation.getAnimatedValue());
-                });
-                animators.add(morph);
-            }
-        };
-        sheet.openDuration = OriGramPreviewTransition.OPEN_DURATION;
-        sheet.openInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
-        sheet.setCustomView(panel);
-        sheet.fixNavigationBarKey(Theme.key_dialogBackground);
-        sheet.setOriGramContentUnderNavigation(true);
-        if (android.os.Build.VERSION.SDK_INT >= 30) sheet.setApplyBottomPadding(false);
-        if (anchor != null) sheet.beginOriGramPreviewMorph(anchor, true);
-        sheet.setOriGramDragHandle(true);
-        sheet.setOriGramModalHostRequested(true);
-        sheet.setApplyTopPadding(false);
-        sheet.setOriGramCompactHandlePadding(true);
-        // Fade to the settings surface, not black, before unloading the old screen.
-        sheet.setDimBehind(true);
-        sheet.setDimBehindColor(getThemedColor(Theme.key_windowBackgroundGray));
-        sheet.setDimBehindAlpha(255);
-        sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
-            @Override public void onOpenAnimationEnd() {
-                if (effectsPanel != panel || panel.disposed || sheet.isDismissed()) return;
-                panel.fadeIntoLivePreview();
-            }
-        });
-        sheet.setOnHideListener(dialog -> {
-            panel.setLivePreview(false);
-            restoreEffectsBackground(panel);
-        });
+        FrameLayout root = (FrameLayout) fragmentView;
+        RectF anchor = effectsPreviewBounds();
+        EffectsPanel panel = new EffectsPanel(root.getContext());
         effectsPanel = panel;
-        panel.sheet = sheet;
+        panel.host = new EffectsHost(root.getContext(), panel);
+        root.addView(panel.host, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
+        panel.background.coverHeader(panel.host);
+        panel.overlay = new SimpleActionBarMenuOverlay(root.getContext());
+        root.addView(panel.overlay, LayoutHelper.createFrame(-1, -1));
+        panel.overlay.setTranslationZ(panel.host.getZ() + 1f);
         panel.start();
-        if (showDialog(sheet, dialog -> {
-            restoreEffectsBackground(panel);
+        panel.host.updateInsets();
+        OriGramPreviewTransition.open(panel.host, panel, panel.chatPreview, panel.host.surface,
+                -1, anchor, panel.background, () -> effectsPanel == panel && !panel.closing,
+                panel::fadeIntoLivePreview);
+    }
+
+    private void closeEffectsEditor(boolean animated) {
+        EffectsPanel panel = effectsPanel;
+        if (panel == null || panel.closing && animated) return;
+        panel.closing = true;
+        panel.background.cancelFade();
+        if (panel.overlay != null) panel.overlay.close(false);
+        panel.setLivePreview(false);
+        panel.background.coverHeader(panel.host);
+        restoreEffectsBackground(panel);
+        Runnable finish = () -> {
+            if (effectsPanel != panel) return;
             panel.dispose();
-            if (effectsPanel == panel) {
-                panel.background.finish();
-                effectsPanel = null;
+            if (panel.overlay != null && panel.overlay.getParent() instanceof ViewGroup)
+                ((ViewGroup) panel.overlay.getParent()).removeView(panel.overlay);
+            if (panel.host.getParent() instanceof ViewGroup)
+                ((ViewGroup) panel.host.getParent()).removeView(panel.host);
+            panel.background.finish();
+            effectsPanel = null;
+        };
+        if (!animated || !panel.host.isAttachedToWindow() || panel.chatPreview == null) {
+            finish.run();
+            return;
+        }
+        FrameLayout root = (FrameLayout) fragmentView;
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            int passes;
+            @Override public boolean onPreDraw() {
+                if (effectsPanel == panel && listView.isLayoutRequested() && ++passes < 4) {
+                    root.postInvalidateOnAnimation();
+                    return true;
+                }
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (effectsPanel == panel && panel.host.getParent() == root) {
+                    OriGramPreviewTransition.close(panel.host, panel, panel.chatPreview, panel.host.surface,
+                            -1, effectsPreviewBounds(), panel.background, finish);
+                }
+                return true;
             }
-        }) == null) {
-            restoreEffectsBackground(panel);
-            panel.dispose();
-            if (effectsPanel == panel) {
-                panel.background.finish();
-                effectsPanel = null;
-            }
+        });
+        root.postInvalidateOnAnimation();
+    }
+
+    @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        EffectsPanel panel = effectsPanel;
+        if (panel == null || hasShownSheet()) return super.createOriGramBackMotion();
+        if (panel.closing || panel.resetMode || panel.isMenuOpen()) return null;
+        OriGramSheetMotion.BackMotion motion = OriGramPreviewTransition.beginBack(panel, panel.background, () -> {
+            closeEffectsEditor(true);
+            return true;
+        });
+        if (motion != null) {
+            panel.background.prepareBack(motion, () -> restoreEffectsBackground(panel), () -> {
+                if (panel.weatherScreenFade == null) detachEffectsBackground(panel);
+            });
+        }
+        return motion;
+    }
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        EffectsPanel panel = effectsPanel;
+        if (panel == null || hasShownSheet()) return super.onBackPressed(invoked);
+        if (invoked && !panel.closing) {
+            if (panel.isMenuOpen()) panel.overlay.close(true);
+            else if (panel.resetMode) panel.setResetMode(false);
+            else closeEffectsEditor(true);
+        }
+        return false;
+    }
+
+    @Override public boolean isSwipeBackEnabled(MotionEvent event) {
+        return effectsPanel == null && super.isSwipeBackEnabled(event);
+    }
+
+    @Override public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        if (effectsPanel != null) effectsPanel.host.updateInsets();
+    }
+
+    @Override public void onFragmentDestroy() {
+        closeEffectsEditor(false);
+        super.onFragmentDestroy();
+    }
+
+    /** Same vertical preview host as personalization. The live chat retains its
+     * own aspect ratio and is measured at its natural width before fitting. */
+    private final class EffectsHost extends OriGramPreviewLayout.Host {
+        final EffectsPanel panel;
+        final FrameLayout previewArea;
+        final ColorDrawable surface = new ColorDrawable();
+        int cap;
+
+        EffectsHost(Context context, EffectsPanel panel) {
+            super(context);
+            this.panel = panel;
+            setClickable(true);
+            setClipChildren(false);
+            setClipToPadding(false);
+            surface.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+            surface.setAlpha(0);
+            setBackground(surface);
+            previewArea = new FrameLayout(context) {
+                @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                    int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
+                    measurePreview(width);
+                    setMeasuredDimension(width, height);
+                }
+                @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                    View preview = panel.chatPreview;
+                    if (preview == null) return;
+                    int width = preview.getMeasuredWidth(), height = preview.getMeasuredHeight();
+                    int x = (getWidth() - width) / 2;
+                    int y = dp(OriGramPreviewLayout.PREVIEW_TOP_DP);
+                    preview.layout(x, y, x + width, y + height);
+                }
+            };
+            previewArea.setClipChildren(false);
+            previewArea.setClipToPadding(false);
+            previewArea.setOnClickListener(v -> closeEffectsEditor(true));
+            addView(previewArea, new LinearLayout.LayoutParams(-1, 0, 1f));
+            addView(panel, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void updateInsets() {
+            int top = OriGramPreviewLayout.topInset(listView, simpleActionBar != null);
+            if (getPaddingTop() != top) setPadding(0, top, 0, 0);
+            View decor = getParentActivity() == null ? null : getParentActivity().getWindow().getDecorView();
+            int bottom = OriGramPreviewLayout.bottomInset(this, decor, getBottomInset());
+            OriGramPreviewLayout.setBottomPadding(panel.scroll, OriGramPreviewLayout.contentBottom(bottom));
+        }
+
+        private void measurePreview(int width) {
+            if (panel.chatPreview == null) return;
+            int naturalWidth = Math.max(1, width - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
+            panel.chatPreview.measure(MeasureSpec.makeMeasureSpec(naturalWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            updateInsets();
+            int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
+            cap = OriGramPreviewLayout.fitPreview(height, Math.round(MeasureSpec.getSize(heightSpec) * .42f),
+                    OriGramPreviewLayout.panelChrome(0), panel.scroll.getPaddingBottom() + dp(44));
+            measurePreview(MeasureSpec.getSize(widthSpec));
+            int previewHeight = panel.chatPreview == null ? 0 : panel.chatPreview.getMeasuredHeight();
+            panel.getLayoutParams().height = OriGramPreviewLayout.panelHeight(height, previewHeight);
+            super.onMeasure(widthSpec, heightSpec);
         }
     }
 
-    private final class EffectsPanel extends LinearLayout implements Theme.Colorable {
+    private final class EffectsPanel extends OriGramPreviewEditor.Panel implements Theme.Colorable {
         private final LinearLayout[] tabs = new LinearLayout[EFFECT_LABELS.length];
         private final boolean[] activeStates = new boolean[EFFECT_LABELS.length];
         private final float[] effectFill = new float[EFFECT_LABELS.length];
@@ -389,7 +469,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private View resetTarget;
         private float resetDownX, resetDownY;
         private boolean resetMoved;
-        private BottomSheet sheet;
+        private EffectsHost host;
+        private SimpleActionBarMenuOverlay overlay;
+        private boolean closing;
+        private final GradientDrawable panelSurface = new GradientDrawable();
+        private final OriGramSheetMotion.TopRim topRim = new OriGramSheetMotion.TopRim();
         private OriGramWeatherPreview.ChatPreview chatPreview;
         private ValueAnimator weatherScreenFade;
         private int current = -1;
@@ -406,10 +490,25 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         };
 
         EffectsPanel(Context context) {
-            super(context);
+            super(context, () -> closeEffectsEditor(true), () -> effectsPanel != null && effectsPanel.closing);
             background = new OriGramPreviewBackground((FrameLayout) fragmentView, listView, simpleActionBar, null);
             setOrientation(VERTICAL);
             setPadding(dp(12), 0, dp(12), 0);
+            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+            panelSurface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+            panelSurface.setColor(getThemedColor(Theme.key_dialogBackground));
+            setBackground(panelSurface);
+            View handle = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    OriGramSheetMotion.drawPanelHandle(canvas, paint, EffectsPanel.this, getWidth() / 2f, dp(5),
+                            getThemedColor(Theme.key_dialogTextGray2), getThemedColor(Theme.key_featuredStickers_addButton));
+                }
+            };
+            handle.setContentDescription(org.telegram.messenger.LocaleController.getString(R.string.Close));
+            handle.setClickable(true);
+            handle.setOnClickListener(v -> {});
+            addView(handle, new LinearLayout.LayoutParams(-1, dp(OriGramPreviewLayout.HANDLE_DP)));
             FrameLayout header = new FrameLayout(context);
             OriGramPreviewEditor.TitleView title = headerTitle = new OriGramPreviewEditor.TitleView(context);
             title.setText(text("effects_title"));
@@ -502,11 +601,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 strip.addView(tabs[i], params);
             }
             scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
-                @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                    int bottom = sheet == null ? 0 : sheet.getOriGramContentNavigationInset();
-                    OriGramPreviewLayout.setBottomPadding(this, OriGramPreviewLayout.contentBottom(bottom));
-                    super.onMeasure(widthSpec, heightSpec);
-                }
                 @Override protected void dispatchDraw(Canvas canvas) {
                     if (bodyMorph == null) {
                         super.dispatchDraw(canvas);
@@ -555,12 +649,25 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
 
-        @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            // Fill the preview-aware height supplied by BottomSheet, even on short tabs.
-            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
-                heightSpec = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightSpec), MeasureSpec.EXACTLY);
-            }
-            super.onMeasure(widthSpec, heightSpec);
+        boolean isMenuOpen() {
+            return overlay != null && overlay.getVisibility() == View.VISIBLE;
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            if (OriGramSnowEngine.decorationsBelowSnow())
+                OriGramSnowEngine.drawSheetGarland(canvas, this, 0, 0, getWidth(), 1f, dp(28));
+            OriGramSnowEngine.drawSurfaceCap(canvas, this, 0, 0, getWidth(), getHeight(),
+                    dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), 1f);
+            if (!OriGramSnowEngine.decorationsBelowSnow())
+                OriGramSnowEngine.drawSheetGarland(canvas, this, 0, 0, getWidth(), 1f, dp(28));
+            topRim.drawNativeSheet(canvas, 0, 0, getWidth(), getThemedColor(Theme.key_dialogBackground));
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            OriGramSnowEngine.clearFallOccluder(this);
+            OriGramSnowEngine.releaseWeatherOverlay(this);
+            super.onDetachedFromWindow();
         }
 
         private View findResetTarget(View view, float x, float y) {
@@ -594,6 +701,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         @Override public void updateColors() {
+            panelSurface.setColor(getThemedColor(Theme.key_dialogBackground));
+            if (host != null) {
+                int alpha = host.surface.getAlpha();
+                host.surface.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                host.surface.setAlpha(alpha);
+            }
             stripSurface.setColor(tabSurfaceColor());
             headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
             resetButton.updateColors();
@@ -618,8 +731,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private void showResetMenu() {
-            if (sheet.isSimpleMenuShown()) return;
-            OriGramPreviewEditor.ResetMenu.showOnOverlay(sheet.getSimpleMenuOverlay(), resetButton,
+            if (isMenuOpen()) return;
+            OriGramPreviewEditor.ResetMenu.showOnOverlay(overlay, resetButton,
                     getResourceProvider(), new String[]{"effects_reset_tab", "effects_reset_all", "effects_reset_one"}, action -> {
                         if (action == 0) { setResetMode(false); resetTabSettings(current); rebuildCurrent(); }
                         else if (action == 1) { setResetMode(false); resetAllSettings(); rebuildCurrent(); }
@@ -845,7 +958,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (chatPreview == null) {
                 chatPreview = new OriGramWeatherPreview.ChatPreview(getContext(), parentLayout, getResourceProvider(),
                         selectedEffect, text("effects_preview"), text("effects_preview_hint"), text("effects_preview_lightning"));
-                sheet.setOriGramWeatherPreview(chatPreview);
+                host.previewArea.addView(chatPreview, new FrameLayout.LayoutParams(-2, -2));
             } else if (kind != COMMON) {
                 chatPreview.setEffect(kind);
             }
@@ -876,7 +989,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         void fadeIntoLivePreview() {
             if (weatherScreenFade != null) return;
-            if (sheet != null) OriGramSnowEngine.setEditorDecorationPanel(sheet.getContainerView());
+            if (closing || disposed) return;
+            OriGramSnowEngine.setEditorDecorationPanel(this);
             final ValueAnimator fade = ValueAnimator.ofFloat(1f, 0f);
             weatherScreenFade = fade;
             fade.setDuration(300L);
@@ -886,7 +1000,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 @Override public void onAnimationEnd(Animator animation) {
                     if (weatherScreenFade != fade) return;
                     weatherScreenFade = null;
-                    if (!disposed && effectsPanel == EffectsPanel.this && !sheet.isDismissed()) {
+                    if (!disposed && !closing && effectsPanel == EffectsPanel.this) {
                         setLivePreview(true);
                         detachEffectsBackground(EffectsPanel.this);
                     }
@@ -903,15 +1017,15 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 fade.cancel();
                 OriGramSnowEngine.setEditorScreenAlpha(1f);
             }
-            if (chatPreview != null) chatPreview.setLive(enabled,
-                    enabled && sheet != null ? sheet.getContainerView() : null);
+            if (chatPreview != null) chatPreview.setLive(enabled, enabled ? this : null);
             if (!enabled) OriGramSnowEngine.setEditorDecorationPanel(null);
         }
 
         void dispose() {
             if (disposed) return;
             setLivePreview(false);
-            if (sheet != null) sheet.setOriGramWeatherPreview(null);
+            if (chatPreview != null && chatPreview.getParent() instanceof ViewGroup)
+                ((ViewGroup) chatPreview.getParent()).removeView(chatPreview);
             disposed = true;
             pendingEffect = -1;
             cancelBodyMorph();
@@ -1124,7 +1238,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     private OriGramDropdown addSelector(Context context, LinearLayout panel, String label, String[] choices,
                                          java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
         OriGramDropdown selector = new OriGramDropdown(context, getResourceProvider(), text(label), choices,
-                i -> get.getAsInt() == i, set, false, effectsPanel.sheet);
+                i -> get.getAsInt() == i, set, false, null);
+        selector.setStandaloneOverlay(effectsPanel.overlay);
         selector.setTag(label);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         panel.addView(selector, lp);
@@ -1218,7 +1333,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         for (int i = 0; i < choices.length; i++) choices[i] = text(DECOR_TARGET_LABELS[i]);
         OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), text("pine_placement"), choices,
                 i -> (get.getAsInt() & DECOR_TARGET_BITS[i]) != 0,
-                i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i]), true, effectsPanel.sheet);
+                i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i]), true, null);
+        dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
         dropdown.setMutedAccent(true);
         dropdown.setAccentBySelectedFraction(true);
@@ -1294,7 +1410,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         String[] types = {text("leaf_maple"), text("leaf_oak"), text("leaf_birch"), text("leaf_ginkgo"),
                 text("leaf_sakura"), text("leaf_willow")};
         OriGramDropdown leafTypes = new OriGramDropdown(context, getResourceProvider(), text("leaf_types"), types,
-                OriGramLeafEngine::hasType, OriGramLeafEngine::toggleType, true, effectsPanel.sheet);
+                OriGramLeafEngine::hasType, OriGramLeafEngine::toggleType, true, null);
+        leafTypes.setStandaloneOverlay(effectsPanel.overlay);
         leafTypes.setTag("leaf_types");
         LinearLayout.LayoutParams typesParams = new LinearLayout.LayoutParams(-1, -2);
         panel.addView(leafTypes, typesParams);

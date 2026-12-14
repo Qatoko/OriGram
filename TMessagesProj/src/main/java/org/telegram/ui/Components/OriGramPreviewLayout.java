@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import android.content.Context;
+import android.widget.LinearLayout;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.core.view.ViewCompat;
@@ -10,6 +12,14 @@ import org.telegram.ui.ActionBar.ActionBar;
 /** Shared geometry for fullscreen preview editors, independent of their rendering host. */
 public final class OriGramPreviewLayout {
     private OriGramPreviewLayout() {}
+
+    /** Common in-fragment vertical container for a preview and its settings panel. */
+    public static class Host extends LinearLayout {
+        public Host(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+        }
+    }
 
     public static final int PREVIEW_SIDE_DP = 12;
     public static final int PREVIEW_TOP_DP = 6;

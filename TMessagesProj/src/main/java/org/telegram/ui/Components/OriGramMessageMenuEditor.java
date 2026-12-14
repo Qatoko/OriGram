@@ -837,7 +837,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (!embedded) requestWindowFeature(Window.FEATURE_NO_TITLE);
         loadActive();
 
-        root = new LinearLayout(context) {
+        root = new OriGramPreviewLayout.Host(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = OriGramPreviewLayout.availableHeight(heightSpec, this);
                 int chrome = OriGramPreviewLayout.panelChrome(0);

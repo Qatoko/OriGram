@@ -45,6 +45,12 @@ public final class OriGramPreviewTransition {
     public static void open(View host, View panel, View preview, Drawable surface,
                             int sourceY, OriGramPreviewBackground background,
                             BooleanSupplier valid, Runnable finish) {
+        open(host, panel, preview, surface, sourceY, null, background, valid, finish);
+    }
+
+    public static void open(View host, View panel, View preview, Drawable surface,
+                            int sourceY, RectF anchor, OriGramPreviewBackground background,
+                            BooleanSupplier valid, Runnable finish) {
         if (panel instanceof OriGramPreviewEditor.Panel) ((OriGramPreviewEditor.Panel) panel).setOpeningTransition(true);
         panel.setAlpha(0f);
         preview.setAlpha(0f);
@@ -58,14 +64,20 @@ public final class OriGramPreviewTransition {
                 final float previewStart = translationToRow(host, preview, sourceY);
                 panel.setTranslationY(panelStart);
                 preview.setTranslationY(previewStart);
+                final boolean anchored = anchor != null && !anchor.isEmpty() && preview.getParent() instanceof View;
+                final int[] origin = new int[2];
+                if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, 0f, 0f, origin);
                 // Touch cannot compete with the opening animator. System Back
                 // can still take it over via beginBack, even mid-transition.
                 background.animateProgress(OPEN_DURATION, p -> {
                     if (!valid.getAsBoolean()) return;
                     panel.setTranslationY(lerp(panelStart, 0f, p));
                     panel.setAlpha(p);
-                    preview.setTranslationY(lerp(previewStart, 0f, p));
-                    preview.setAlpha(p);
+                    if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, p, 0f, origin);
+                    else {
+                        preview.setTranslationY(lerp(previewStart, 0f, p));
+                        preview.setAlpha(p);
+                    }
                     surface.setAlpha(Math.round(255f * p));
                 }, () -> {
                     if (panel instanceof OriGramPreviewEditor.Panel) ((OriGramPreviewEditor.Panel) panel).setOpeningTransition(false);
@@ -77,11 +89,29 @@ public final class OriGramPreviewTransition {
 
     public static void close(View host, View panel, View preview, Drawable surface,
                              int targetY, OriGramPreviewBackground background, Runnable finish) {
+        close(host, panel, preview, surface, targetY, null, background, finish);
+    }
+
+    public static void close(View host, View panel, View preview, Drawable surface,
+                             int targetY, RectF anchor, OriGramPreviewBackground background, Runnable finish) {
         panel.animate().cancel();
         preview.animate().cancel();
         final float panelStart = panel.getTranslationY(), panelEnd = panel.getHeight();
         final float panelAlpha = panel.getAlpha(), previewAlpha = preview.getAlpha();
         final float previewStart = preview.getTranslationY(), previewEnd = translationToRow(host, preview, targetY);
+        final boolean anchored = anchor != null && !anchor.isEmpty() && preview.getParent() instanceof View
+                && preview.getWidth() > 0 && preview.getHeight() > 0;
+        final float startX = preview.getTranslationX(), startScaleX = preview.getScaleX(), startScaleY = preview.getScaleY();
+        final int[] origin = new int[2];
+        if (anchored) ((View) preview.getParent()).getLocationOnScreen(origin);
+        final float endX = anchored ? anchor.left - origin[0] - preview.getLeft() : startX;
+        final float endY = anchored ? anchor.top - origin[1] - preview.getTop() : previewEnd;
+        final float endScaleX = anchored ? anchor.width() / preview.getWidth() : startScaleX;
+        final float endScaleY = anchored ? anchor.height() / preview.getHeight() : startScaleY;
+        if (anchored) {
+            preview.setPivotX(0f);
+            preview.setPivotY(0f);
+        }
         final int surfaceAlpha = surface.getAlpha();
         int duration = OriGramSheetMotion.backCloseDuration(panel, panelEnd);
         // A dragged panel may already be outside the viewport, but the
@@ -90,8 +120,13 @@ public final class OriGramPreviewTransition {
         background.animateProgress(duration, p -> {
             panel.setTranslationY(lerp(panelStart, panelEnd, p));
             panel.setAlpha(panelAlpha * (1f - p));
-            preview.setTranslationY(lerp(previewStart, previewEnd, p));
-            preview.setAlpha(previewAlpha * (targetY < 0 ? 1f - p : returnAlpha(p)));
+            preview.setTranslationY(lerp(previewStart, endY, p));
+            if (anchored) {
+                preview.setTranslationX(lerp(startX, endX, p));
+                preview.setScaleX(lerp(startScaleX, endScaleX, p));
+                preview.setScaleY(lerp(startScaleY, endScaleY, p));
+            }
+            preview.setAlpha(previewAlpha * (targetY < 0 && !anchored ? 1f - p : returnAlpha(p)));
             surface.setAlpha(Math.round(surfaceAlpha * (1f - p)));
         }, finish);
     }
