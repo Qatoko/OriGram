@@ -313,6 +313,8 @@ public class SharedConfig {
     public static boolean pauseMusicOnMedia = false;
     public static boolean compactMode = false;
     // The legacy value covers other time labels until their editors exist.
+    private static volatile int oriGramUnreadPriority;
+    private static volatile boolean oriGramUnreadUnmutedOnly;
     public static volatile boolean oriGramShowSeconds = false;
     public static volatile boolean oriGramChatSeconds = false;
     public static volatile boolean oriGramChatListSeconds = false;
@@ -646,6 +648,8 @@ public class SharedConfig {
             pauseMusicOnMedia = preferences.getBoolean("pauseMusicOnMedia", false);
             // compact mode is still in development: private beta only
             compactMode = preferences.getBoolean("compactMode", false);
+            oriGramUnreadPriority = OriGramUnreadOrder.normalize(preferences.getInt("oriGramUnreadPriority", 0));
+            oriGramUnreadUnmutedOnly = preferences.getBoolean("oriGramUnreadUnmutedOnly", false);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
             // Merge the former per-editor preferences without losing an enabled setting.
             oriGramChatSeconds = oriGramChatListSeconds =
@@ -1422,6 +1426,26 @@ public class SharedConfig {
     public static int getOriGramSecondsState() {
         if (oriGramChatSeconds && oriGramChatListSeconds && oriGramShowSeconds) return 2;
         return oriGramChatSeconds || oriGramChatListSeconds || oriGramShowSeconds ? 1 : 0;
+    }
+
+    public static int getOriGramUnreadPriority() {
+        return oriGramUnreadPriority;
+    }
+
+    public static boolean isOriGramUnreadUnmutedOnly() {
+        return oriGramUnreadUnmutedOnly;
+    }
+
+    public static void setOriGramUnreadPriority(int mode) {
+        oriGramUnreadPriority = OriGramUnreadOrder.normalize(mode);
+        MessagesController.getGlobalMainSettings().edit()
+                .putInt("oriGramUnreadPriority", oriGramUnreadPriority).apply();
+    }
+
+    public static void setOriGramUnreadUnmutedOnly(boolean enabled) {
+        oriGramUnreadUnmutedOnly = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramUnreadUnmutedOnly", enabled).apply();
     }
 
     private static void saveOriGramSeconds() {

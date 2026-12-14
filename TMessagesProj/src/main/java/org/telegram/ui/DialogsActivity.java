@@ -2063,6 +2063,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 parentPage.origramFolderTouchActive = true;
+                if (parentPage.dialogsAdapter != null) parentPage.dialogsAdapter.setOriGramTouchActive(true);
                 final View first = parentPage.layoutManager == null ? null
                         : parentPage.layoutManager.findViewByPosition(origramFolderFirstRow(parentPage));
                 parentPage.origramFolderTopStop = origramCanStopAtFolders(parentPage)
@@ -2071,6 +2072,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 parentPage.origramFolderTouchActive = false;
             }
             final boolean handled = super.dispatchTouchEvent(ev);
+            if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_DOWN && !handled) && parentPage.dialogsAdapter != null) {
+                parentPage.dialogsAdapter.setOriGramTouchActive(false);
+            }
             if (!parentPage.origramFolderTouchActive && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
                 parentPage.origramFolderTopStop = false;
             }
@@ -2091,6 +2096,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         protected void onDetachedFromWindow() {
+            if (parentPage.dialogsAdapter != null) parentPage.dialogsAdapter.clearOriGramTouchHold();
             super.onDetachedFromWindow();
         }
 
@@ -7909,6 +7915,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public void onPause() {
         if (viewPages != null && viewPages.length > 0) {
             origramSaveScrollPosition(viewPages[0]);
+            for (ViewPage page : viewPages) {
+                if (page.dialogsAdapter != null) page.dialogsAdapter.clearOriGramTouchHold();
+            }
             // Wait for any already queued preference write before suspension.
             origramFolderScrollPreferences().edit().commit();
         }
@@ -9940,7 +9949,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             return pinnedCount;
         } else if (containsFilter) {
-            dialogs = getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, dialogsListFrozen);
+            dialogs = getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId,
+                    SharedConfig.getOriGramUnreadPriority() == 0 && dialogsListFrozen);
         } else {
             dialogs = getMessagesController().getDialogs(folderId);
         }
@@ -10526,7 +10536,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
                 scrollToTop(true, false);
             } else {
-                ArrayList<TLRPC.Dialog> currentDialogs = getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false);
+                ArrayList<TLRPC.Dialog> currentDialogs = getDisplayDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false);
                 for (int i = 0; i < currentDialogs.size(); i++) {
                     if (currentDialogs.get(i).id == selectedDialog) {
                         currentDialogIndex = i;
@@ -10539,7 +10549,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (!needScroll) {
             boolean animate = false;
             if (selectedDialogIndex >= 0) {
-                if (frozenDialogsList != null && currentDialogIndex >= 0 && selectedDialogIndex != currentDialogIndex) {
+                if (frozenDialogsList != null && currentDialogIndex >= 0 && currentDialogIndex < frozenDialogsList.size()
+                        && selectedDialogIndex != currentDialogIndex) {
                     frozenDialogsList.add(currentDialogIndex, frozenDialogsList.remove(selectedDialogIndex));
                     viewPages[0].dialogsItemAnimator.prepareForRemove();
                     viewPages[0].updateList(true);
@@ -11391,7 +11402,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             // a forum's unread state comes from its topics: lists hiding read dialogs may change once they load
             if (viewPages != null) {
                 for (ViewPage page : viewPages) {
-                    if (page.getVisibility() == View.VISIBLE && pageHidesRead(page)) {
+                    if (page.getVisibility() == View.VISIBLE && (pageHidesRead(page)
+                            || SharedConfig.getOriGramUnreadPriority() != 0 && isOriGramUnreadPriorityAvailable(page.dialogsType))) {
                         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
                         AndroidUtilities.runOnUIThread(resortAfterTopicsLoaded, 100);
                         break;
@@ -11444,6 +11456,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (id == NotificationCenter.updateInterfaces) {
             Integer mask = (Integer) args[0];
             updateVisibleRows(mask);
+            if ((mask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0
+                    && SharedConfig.getOriGramUnreadPriority() != 0 && !dialogsListFrozen && !isPaused && viewPages != null) {
+                for (ViewPage page : viewPages) {
+                    if (page.getVisibility() == View.VISIBLE && isOriGramUnreadPriorityAvailable(page.dialogsType)) {
+                        page.updateList(false);
+                    }
+                }
+            }
             if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && (mask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0) {
                 filterTabsView.checkTabsCounter();
             }
@@ -11805,7 +11825,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         if (frozen) {
-            frozenDialogsList = new ArrayList<>(getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false));
+            frozenDialogsList = viewPages[0].dialogsAdapter.getOriGramHeldDialogs();
+            if (frozenDialogsList == null) {
+                frozenDialogsList = new ArrayList<>(getDisplayDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false));
+            }
         } else {
             frozenDialogsList = null;
         }
@@ -11854,6 +11877,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public static final int DIALOGS_TYPE_BOT_SELECT_VERIFY = 16;
 
     private ArrayList<TLRPC.Dialog> botShareDialogs;
+
+    public boolean isOriGramUnreadPriorityAvailable(int type) {
+        return !onlySelect && initialDialogsType == DIALOGS_TYPE_DEFAULT && communityId == 0
+                && (type == DIALOGS_TYPE_DEFAULT || type == DIALOGS_TYPE_FOLDER1 || type == DIALOGS_TYPE_FOLDER2);
+    }
+
+    /** Local presentation order. The controller's date/pin order is not modified. */
+    public ArrayList<TLRPC.Dialog> getDisplayDialogsArray(int account, int type, int folder, boolean frozen) {
+        ArrayList<TLRPC.Dialog> source = getDialogsArray(account, type, folder, frozen);
+        int mode = SharedConfig.getOriGramUnreadPriority();
+        if (mode == 0 || !isOriGramUnreadPriorityAvailable(type) || frozen && frozenDialogsList != null) {
+            return source;
+        }
+        MessagesController controller = AccountInstance.getInstance(account).getMessagesController();
+        MessagesController.DialogFilter filter = type == DIALOGS_TYPE_FOLDER1 || type == DIALOGS_TYPE_FOLDER2
+                ? controller.selectedDialogFilter[type - DIALOGS_TYPE_FOLDER1] : null;
+        final boolean unmutedOnly = SharedConfig.isOriGramUnreadUnmutedOnly();
+        return org.telegram.messenger.OriGramUnreadOrder.partition(source, mode, d -> {
+            if (d instanceof TLRPC.TL_dialogFolder || controller.isPromoDialog(d.id, false)) return 0;
+            boolean pinned = filter == null ? d.pinned : filter.pinnedDialogs.indexOfKey(d.id) >= 0;
+            boolean unread = !pinned && (controller.getDialogUnreadCount(d) > 0 || d.unread_mark || d.unread_mentions_count > 0)
+                    && (!unmutedOnly || !controller.isDialogMuted(d.id, 0));
+            return org.telegram.messenger.OriGramUnreadOrder.rank(mode, false, pinned, unread);
+        });
+    }
 
     @NonNull
     public ArrayList<TLRPC.Dialog> getDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {

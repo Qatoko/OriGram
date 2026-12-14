@@ -26,6 +26,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.OriGramUnreadOrder;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -54,7 +55,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay gestureOverlay;
-    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown;
+    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown;
+    private ArrayList<Integer> previewOrder;
     private DialogCell swipeRow;
     private float swipeDownX, swipeDownY, folderOffset;
     private boolean previewSwiping, previewVertical, folderSwipe;
@@ -72,6 +74,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
             if (UserConfig.getInstance(i).isClientActivated()) {
+                NotificationCenter.getInstance(i).postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 NotificationCenter.getInstance(i).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
             }
         }
@@ -128,6 +131,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         preview.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
         manager = new LinearLayoutManager(context);
         preview.setLayoutManager(manager);
+        previewOrder = buildPreviewOrder(russian);
         adapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             @Override public int getItemCount() { return VIRTUAL_COUNT; }
             @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
@@ -140,7 +144,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
                 DialogCell cell = (DialogCell) holder.itemView;
-                DialogCell.CustomDialog dialog = sample(position % CYCLE_COUNT, russian);
+                DialogCell.CustomDialog dialog = sample(previewOrder.get(position % CYCLE_COUNT), russian);
                 cell.setTranslationX(0f);
                 cell.setDialog(dialog);
                 cell.setContentDescription(dialog.name + ", " + dialog.message);
@@ -246,6 +250,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         resetTap = false;
                         if (apply) {
                             if (selected == 1) resetAvatarAt(event.getRawX());
+                            else if (selected == 0) resetLayoutAt(event.getRawY());
                             else resetSettings(false);
                         }
                         return true;
@@ -431,8 +436,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
             // Keep the last complete frame until the replacement has been laid out.
             snapshotDirty = true;
+            ArrayList<Integer> order = buildPreviewOrder(russian);
             for (int i = 0; i < cells.length; i++) {
-                cells[i].setDialog(sample(i, russian));
+                cells[i].setDialog(sample(order.get(i), russian));
                 cells[i].refreshOriGramPreviewAvatarRadius();
                 cells[i].requestLayout();
                 cells[i].invalidate();
@@ -759,7 +765,19 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         return d;
     }
 
+    private static ArrayList<Integer> buildPreviewOrder(boolean russian) {
+        ArrayList<Integer> indices = new ArrayList<>(CYCLE_COUNT);
+        for (int i = 0; i < CYCLE_COUNT; i++) indices.add(i);
+        int mode = SharedConfig.getOriGramUnreadPriority();
+        return OriGramUnreadOrder.partition(indices, mode, i -> {
+            DialogCell.CustomDialog d = sample(i, russian);
+            return OriGramUnreadOrder.rank(mode, false, d.pinned,
+                    d.unread_count > 0 && (!SharedConfig.isOriGramUnreadUnmutedOnly() || !d.muted));
+        });
+    }
+
     private void refreshPreview() {
+        previewOrder = buildPreviewOrder(russian);
         int position = manager.findFirstVisibleItemPosition();
         View first = position < 0 ? null : manager.findViewByPosition(position);
         int offset = first == null ? 0 : first.getTop();
@@ -893,7 +911,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void buildControls() {
-        leftSwipeDropdown = rightSwipeDropdown = null;
+        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = null;
         controls.removeAllViews();
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
@@ -906,6 +924,28 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 refreshPreview();
             });
             addControl(expanded);
+            ensureGestureOverlay();
+            priorityDropdown = new OriGramDropdown(getContext(), provider,
+                    tr("Приоритет непрочитанных", "Unread priority"),
+                    new String[]{tr("Стандартный порядок", "Standard order"),
+                            tr("Под закреплёнными", "Below pinned"), tr("Над закреплёнными", "Above pinned")},
+                    i -> SharedConfig.getOriGramUnreadPriority() == i, i -> {
+                        SharedConfig.setOriGramUnreadPriority(i);
+                        refreshPreview();
+                        queueRefreshReal();
+                    }, false, null);
+            priorityDropdown.setStandaloneOverlay(gestureOverlay);
+            addControl(priorityDropdown);
+            OriGramToggleButton unmuted = new OriGramToggleButton(getContext(), provider,
+                    tr("Только с уведомлениями", "Unmuted chats only"));
+            unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
+            unmuted.setOnClickListener(v -> {
+                SharedConfig.setOriGramUnreadUnmutedOnly(!SharedConfig.isOriGramUnreadUnmutedOnly());
+                unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
+                refreshPreview();
+                queueRefreshReal();
+            });
+            addControl(unmuted);
         } else if (selected == 1) {
             LinearLayout pair = new LinearLayout(getContext());
             pair.setOrientation(HORIZONTAL);
@@ -957,11 +997,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         return slider;
     }
 
-    private OriGramDropdown gestureDropdown(boolean right, String[] actions) {
+    private void ensureGestureOverlay() {
         if (gestureOverlay == null && getParent() instanceof FrameLayout) {
             gestureOverlay = new org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay(getContext());
             ((FrameLayout) getParent()).addView(gestureOverlay, new FrameLayout.LayoutParams(-1, -1));
         }
+    }
+
+    private OriGramDropdown gestureDropdown(boolean right, String[] actions) {
+        ensureGestureOverlay();
         OriGramDropdown dropdown = new OriGramDropdown(getContext(), provider,
                 right ? tr("Свайп вправо", "Swipe right") : tr("Свайп влево", "Swipe left"), actions,
                 i -> SharedConfig.getConfiguredChatSwipeAction(account, right) == i, i -> {
@@ -1013,6 +1057,22 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 });
     }
 
+    private void resetLayoutAt(float y) {
+        int[] location = new int[2];
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            child.getLocationOnScreen(location);
+            if (y < location[1] || y >= location[1] + child.getHeight()) continue;
+            if (i == 0) SharedConfig.setUseThreeLinesLayout(false);
+            else if (i == 1) SharedConfig.setOriGramUnreadPriority(0);
+            else if (i == 2) SharedConfig.setOriGramUnreadUnmutedOnly(false);
+            refreshPreview();
+            queueRefreshReal();
+            buildControls();
+            break;
+        }
+    }
+
     private void resetAvatarAt(float x) {
         if (controls.getChildCount() == 0) return;
         View pair = controls.getChildAt(0);
@@ -1029,7 +1089,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void resetSettings(boolean all) {
-        if (all || selected == 0) SharedConfig.setUseThreeLinesLayout(false);
+        if (all || selected == 0) {
+            SharedConfig.setUseThreeLinesLayout(false);
+            SharedConfig.setOriGramUnreadPriority(0);
+            SharedConfig.setOriGramUnreadUnmutedOnly(false);
+        }
         if (all || selected == 1) {
             DialogCell.setOriGramAvatarRadius(28);
             DialogCell.setOriGramForumAvatarRadius(16);
@@ -1039,6 +1103,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         refreshPreview();
         queueRefreshReal();
         buildControls();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        ensureGestureOverlay();
+        if (priorityDropdown != null) priorityDropdown.setStandaloneOverlay(gestureOverlay);
+        if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
+        if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
     }
 
     @Override protected void onDetachedFromWindow() {

@@ -132,6 +132,49 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     private int currentAccount;
     private boolean dialogsListFrozen;
     private boolean isReordering;
+    private boolean oriGramTouchHeld, oriGramUpdateDeferred, oriGramFullRefreshDeferred;
+    private Runnable oriGramDeferredScroll;
+    private final Runnable oriGramReleaseTouch = () -> {
+        oriGramTouchHeld = false;
+        boolean full = oriGramFullRefreshDeferred;
+        boolean update = oriGramUpdateDeferred;
+        Runnable scroll = oriGramDeferredScroll;
+        oriGramFullRefreshDeferred = oriGramUpdateDeferred = false;
+        oriGramDeferredScroll = null;
+        if (full) notifyDataSetChanged();
+        else if (update) updateList(scroll);
+    };
+
+    private boolean shouldHoldOriGramUpdates() {
+        return oriGramTouchHeld && !dialogsListFrozen;
+    }
+
+    public void setOriGramTouchActive(boolean active) {
+        if (!oriGramTouchHeld && (SharedConfig.getOriGramUnreadPriority() == 0
+                || parentFragment == null || !parentFragment.isOriGramUnreadPriorityAvailable(dialogsType))) return;
+        AndroidUtilities.cancelRunOnUIThread(oriGramReleaseTouch);
+        if (active) {
+            oriGramTouchHeld = true;
+        } else if (oriGramTouchHeld) {
+            // Keep the order through RecyclerListView's delayed click callback.
+            AndroidUtilities.runOnUIThread(oriGramReleaseTouch, android.view.ViewConfiguration.getPressedStateDuration() + 32);
+        }
+    }
+
+    public void clearOriGramTouchHold() {
+        AndroidUtilities.cancelRunOnUIThread(oriGramReleaseTouch);
+        oriGramTouchHeld = oriGramUpdateDeferred = oriGramFullRefreshDeferred = false;
+        oriGramDeferredScroll = null;
+    }
+
+    public ArrayList<TLRPC.Dialog> getOriGramHeldDialogs() {
+        if (!oriGramTouchHeld || itemInternals.isEmpty()) return null;
+        ArrayList<TLRPC.Dialog> result = new ArrayList<>();
+        for (ItemInternal item : itemInternals) {
+            if (item.viewType == VIEW_TYPE_DIALOG && item.dialog != null) result.add(item.dialog);
+        }
+        return result;
+    }
     private long lastSortTime;
     private boolean collapsedView;
     private boolean firstUpdate = true;
@@ -205,6 +248,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
     public void setDialogsType(int type) {
+        clearOriGramTouchHold();
         dialogsType = type;
         notifyDataSetChanged();
     }
@@ -550,6 +594,15 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     private final static boolean ALLOW_UPDATE_IN_BACKGROUND = BuildVars.DEBUG_PRIVATE_VERSION;
 
     public void updateList(Runnable saveScrollPosition) {
+        updateList(saveScrollPosition, false);
+    }
+
+    private void updateList(Runnable saveScrollPosition, boolean explicitMove) {
+        if (!explicitMove && shouldHoldOriGramUpdates()) {
+            oriGramUpdateDeferred = true;
+            if (saveScrollPosition != null) oriGramDeferredScroll = saveScrollPosition;
+            return;
+        }
         if (isCalculatingDiff) {
             updateListPending = true;
             return;
@@ -598,6 +651,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                         return;
                     }
                     isCalculatingDiff = false;
+                    if (!explicitMove && shouldHoldOriGramUpdates()) {
+                        oriGramUpdateDeferred = true;
+                        if (saveScrollPosition != null) oriGramDeferredScroll = saveScrollPosition;
+                        updateListPending = false;
+                        return;
+                    }
                     if (saveScrollPosition != null) {
                         saveScrollPosition.run();
                     }
@@ -615,6 +674,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
     @Override
     public void notifyDataSetChanged() {
+        if (shouldHoldOriGramUpdates()) {
+            oriGramFullRefreshDeferred = true;
+            return;
+        }
         if (isCalculatingDiff) {
             itemInternals = new ArrayList<>();
         }
@@ -1261,8 +1324,18 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
     public void moveDialogs(RecyclerListView recyclerView, int fromPosition, int toPosition) {
         ArrayList<TLRPC.Dialog> dialogs = parentFragment.getDialogsArray(currentAccount, dialogsType, folderId, false);
-        int fromIndex = fixPosition(fromPosition);
-        int toIndex = fixPosition(toPosition);
+        Object fromItem = getItem(fromPosition);
+        Object toItem = getItem(toPosition);
+        if (!(fromItem instanceof TLRPC.Dialog) || !(toItem instanceof TLRPC.Dialog)) return;
+        long fromId = ((TLRPC.Dialog) fromItem).id;
+        long toId = ((TLRPC.Dialog) toItem).id;
+        int fromIndex = -1, toIndex = -1;
+        for (int i = 0; i < dialogs.size(); i++) {
+            if (dialogs.get(i).id == fromId) fromIndex = i;
+            if (dialogs.get(i).id == toId) toIndex = i;
+            if (fromIndex >= 0 && toIndex >= 0) break;
+        }
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return;
         TLRPC.Dialog fromDialog = dialogs.get(fromIndex);
         TLRPC.Dialog toDialog = dialogs.get(toIndex);
         if (dialogsType == 7 || dialogsType == 8) {
@@ -1277,7 +1350,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             toDialog.pinnedNum = oldNum;
         }
         Collections.swap(dialogs, fromIndex, toIndex);
-        updateList(null);
+        updateList(null, true);
     }
 
     @Override
@@ -1672,7 +1745,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         if (communityId != 0) {
             array = messagesController.getDialogsByCommunity(communityId);
         } else {
-            array = parentFragment.getDialogsArray(currentAccount, dialogsType, folderId, dialogsListFrozen);
+            array = parentFragment.getDisplayDialogsArray(currentAccount, dialogsType, folderId, dialogsListFrozen);
             if (array == null) {
                 array = new ArrayList<>();
             }
