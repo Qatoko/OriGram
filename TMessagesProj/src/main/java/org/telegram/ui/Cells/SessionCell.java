@@ -251,7 +251,7 @@ public class SessionCell extends FrameLayout {
             detailExTextView.setText(spannableStringBuilder);
 
             stringBuilder = new StringBuilder();
-            stringBuilder.append(session.app_name);
+            stringBuilder.append("OriGram".equalsIgnoreCase(session.app_name) ? "OriGram" : session.app_name);
             stringBuilder.append(" ").append(session.app_version);
 
             detailTextView.setText(stringBuilder);

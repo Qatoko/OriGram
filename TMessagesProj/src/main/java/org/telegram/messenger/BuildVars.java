@@ -28,6 +28,17 @@ public class BuildVars {
     public static final String ORIGRAM_VERSION = BuildConfig.ORIGRAM_VERSION;
     public static final String ORIGRAM_BUILD_COMMIT = BuildConfig.ORIGRAM_BUILD_COMMIT;
 
+    public static String getSessionAppVersion() {
+        String version = ORIGRAM_VERSION + " (TG " + BuildConfig.BUILD_VERSION_STRING + ")";
+        if (BuildConfig.DEBUG_PRIVATE_VERSION) {
+            return version + " dev";
+        }
+        if (BuildConfig.DEBUG_VERSION) {
+            return version + " beta";
+        }
+        return version;
+    }
+
     public static int APP_ID = BuildConfig.ORIGRAM_API_ID;
     public static String APP_HASH = BuildConfig.ORIGRAM_API_HASH;
 
