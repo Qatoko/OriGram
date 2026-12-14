@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the three bundled alternatives from reviewed, shared drawable mappings."""
+"""Build the two bundled alternatives from reviewed, shared drawable mappings."""
 
 import argparse
 import re
@@ -14,7 +14,7 @@ from generate_icon_pack import a, existing
 from generate_solar_pack import DENSITIES, raster, vector
 
 
-PACKS = ("lucide", "tabler", "solar")
+PACKS = ("tabler", "solar")
 BITMAPS = {".png", ".webp", ".jpeg", ".jpg"}
 
 
@@ -24,9 +24,7 @@ def catalog(archive, pack):
         parts = member.split("/")
         if not member.endswith(".svg"):
             continue
-        if pack == "lucide" and len(parts) == 3 and parts[1] == "icons":
-            key = Path(parts[-1]).stem
-        elif pack == "tabler" and len(parts) == 4 and parts[1:3] in (
+        if pack == "tabler" and len(parts) == 4 and parts[1:3] in (
                 ["icons", "outline"], ["icons", "filled"]):
             key = parts[2] + "/" + Path(parts[-1]).stem
         elif pack == "solar" and len(parts) == 6 and parts[1:3] == ["icons", "SVG"]:
@@ -51,13 +49,13 @@ def mappings(manifest):
     for number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        lucide, tabler, solar, names = (part.strip() for part in line.split("|"))
+        tabler, solar, names = (part.strip() for part in line.split("|"))
         if "/" not in solar:
             solar = "Linear/" + solar
         for name in names.split():
             if name in result or not re.fullmatch(r"[a-z][a-z0-9_]*", name):
                 raise ValueError(f"{manifest}:{number}: invalid or repeated drawable {name}")
-            result[name] = (lucide, tabler if "/" in tabler else "outline/" + tabler, solar)
+            result[name] = (tabler if "/" in tabler else "outline/" + tabler, solar)
     return result
 
 
@@ -215,7 +213,7 @@ def generate(archives, manifest, res, out, license_out):
 
         if license_out:
             license_out.mkdir(parents=True, exist_ok=True)
-            for pack in ("lucide", "tabler"):
+            for pack in ("tabler",):
                 name, = (n for n in opened[pack].namelist() if re.fullmatch(r"[^/]+/LICENSE", n))
                 (license_out / f"{pack}.txt").write_bytes(opened[pack].read(name))
 
@@ -238,7 +236,7 @@ def main():
     args = parser.parse_args()
     count, skipped = generate({pack: getattr(args, pack) for pack in PACKS},
                               args.manifest, args.res, args.out, args.license_out)
-    print(f"{count} drawable IDs in all three bundles")
+    print(f"{count} drawable IDs in both bundles")
     for name, reason in skipped.items():
         print(f"{name}: {reason}")
 

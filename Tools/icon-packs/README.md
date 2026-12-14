@@ -2,12 +2,12 @@
 
 ## Bundled packs
 
-Ordinary APKs include the reviewed common batch for Lucide 0.456.0, Tabler 3.58.0 and Solar Linear. The Android drawable names in `bundled-map.txt` refer to the same actions in each pack. The generator keeps stock vector dimensions, density variants and bitmap dimensions. It skips a drawable for the whole batch when any replacement would discard resource behavior or require a different aspect ratio. Unmapped drawables use the base artwork, including the preserved originals in Native, Lucide and Solar and the previous Tabler artwork in Tabler.
+Ordinary APKs include the reviewed common batch for Tabler 3.58.0 and Solar Linear. The Android drawable names in `bundled-map.txt` refer to the same actions in each pack. The generator keeps stock vector dimensions, density variants and bitmap dimensions. It skips a drawable for the whole batch when any replacement would discard resource behavior or require a different aspect ratio. Unmapped drawables use the base artwork, including the preserved originals in Native and Solar and the previous Tabler artwork in Tabler.
 
 To regenerate, write to an empty staging directory, review the reported omissions, then replace the checked-in generated tree at `TMessagesProj/src/main/origramIconPacks/res` with that result.
 
 ```sh
-python3 Tools/icon-packs/generate_bundled_packs.py --lucide /path/to/lucide-0.456.0.zip --tabler /path/to/tabler-icons-3.58.0.zip --solar /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-bundled-packs
+python3 Tools/icon-packs/generate_bundled_packs.py --tabler /path/to/tabler-icons-3.58.0.zip --solar /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-bundled-packs
 ```
 
 Licenses are shipped in `TMessagesProj/src/main/assets/origram/licenses`. The app uses the checked-in resources directly. The broader generators below remain useful when evaluating future batches.
@@ -35,9 +35,9 @@ An opt-in Gradle integration is available. Provide the archive already downloade
 
 Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds are unchanged. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
 
-The optional generated Tabler map can override the bundled batch in a development build. Tabler is the default selection. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
+The optional generated Tabler map can override the bundled batch in a development build. Native is the default selection. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
 
-ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. The personalization screen offers Native, Lucide, Tabler and Solar. Selection is persisted immediately and applies after a full process restart to avoid mixing newly loaded and cached artwork. Review skipped.json and real-device rendering before activating additional candidates.
+ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. The personalization screen offers Native, Tabler and Solar. Selection is persisted immediately and applies after a full process restart to avoid mixing newly loaded and cached artwork. Review skipped.json and real-device rendering before activating additional candidates.
 
 
 ## Solar

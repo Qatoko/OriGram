@@ -26,7 +26,6 @@ class BundledPacksTest(unittest.TestCase):
             Image.new("RGBA", (30, 30)).save(source / "drawable-hdpi/find.png")
             Image.new("RGBA", (30, 20)).save(source / "drawable-hdpi/wide.png")
             members = {
-                "lucide": "lucide/icons/test.svg",
                 "tabler": "tabler/icons/outline/test.svg",
                 "solar": "solar/icons/SVG/Linear/Arrows/Test.svg",
             }
@@ -34,12 +33,12 @@ class BundledPacksTest(unittest.TestCase):
             for pack, member in members.items():
                 archives[pack] = root / f"{pack}.zip"
                 with zipfile.ZipFile(archives[pack], "w") as archive:
-                    shape = '<circle cx="12" cy="12" r="7"/>' if pack == "lucide" else '<path d="M4 4L20 20"/>'
+                    shape = '<path d="M4 4L20 20"/>'
                     archive.writestr(member,
                                      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
                                      'fill="none" stroke="currentColor">' + shape + '</svg>')
             manifest = root / "map.txt"
-            manifest.write_text("test|test|Test|back find wide\n")
+            manifest.write_text("test|Test|back find wide\n")
             out = root / "out"
             count, skipped = generate(archives, manifest, source, out, license_out=None)
             self.assertEqual(count, 2)

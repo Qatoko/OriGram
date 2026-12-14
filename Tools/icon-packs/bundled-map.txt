@@ -1,135 +1,135 @@
-# Reviewed equivalents: Lucide | Tabler (outline by default) | Solar (Linear by default) | stable Android drawable IDs.
+# Reviewed equivalents: Tabler (outline by default) | Solar (Linear by default) | stable Android drawable IDs.
 # Distinguish navigation arrows, conversational reply/forward, generic share and outbound links.
-arrow-left | arrow-left | Arrow Left | ic_ab_back msg_arrow_back
-arrow-right | arrow-right | Arrow Right | msg_arrow_forward
-arrow-up | arrow-up | Arrow Up | ic_upward msg_filled_data_sent
-arrow-down | arrow-down | Arrow Down | msg_filled_data_received
-chevron-down | chevron-down | Alt Arrow Down | ic_arrow_drop_down
-ellipsis | dots | Menu Dots | ic_ab_other arrow_more msg_emoji_other msg_report_other
-check | check | Check Circle | ic_ab_done msg_select msg_folders_read
-check-check | checks | Check Read | msg_markread
-x | x | Close Circle | msg_cancel msg_close ic_ab_close
-plus | plus | Add Circle | msg_add
-circle-plus | circle-plus | Add Circle | msg_stories_add
-square-plus | square-plus | Add Square | menu_add_tab_24
-search | search | Magnifer | msg_search outline_header_search smiles_inputsearch
-reply | arrow-back-up | Reply | menu_reply input_reply msg_reply_small
-forward | arrow-forward-up | Linear/Arrows Action/Forward | msg_forward input_forward msg_forward_noquote
-share-2 | share | Share | action_share msg_share share media_share msg_header_share share_arrow msg_shareout
-external-link | external-link | Square Arrow Right Up | msg_openin filled_open_message msg_instant_link
-download | download | Download Minimalistic | msg_download
-circle-arrow-down | circle-arrow-down | Circle Bottom Down | menu_download_round
-paperclip | paperclip | Paperclip | input_attach msg_input_attach2
-send | send | Plain | msg_send ic_send attach_send
-copy | copy | Copy | msg_copy
-pencil | pencil | Pen | msg_edit msg_origram_rename group_edit group_edit_profile
-trash-2 | trash | Trash Bin Trash | msg_delete menu_clear_cache menu_clear_recent msg_clearcache msg_clear_recent
-pin | pin | Pin | msg_pin chats_pin list_pin msg_pin_mini
-link-2 | link | Link Minimalistic 2 | msg_link msg_link2 msg2_link2 menu_link_create menu_link_create2 msg_link_1 msg_link_2 msg_link_folder
-unlink-2 | link-off | Link Broken Minimalistic | menu_link_revoke
+arrow-left | Arrow Left | ic_ab_back msg_arrow_back
+arrow-right | Arrow Right | msg_arrow_forward
+arrow-up | Arrow Up | ic_upward msg_filled_data_sent
+arrow-down | Arrow Down | msg_filled_data_received
+chevron-down | Alt Arrow Down | ic_arrow_drop_down
+dots | Menu Dots | ic_ab_other arrow_more msg_emoji_other msg_report_other
+check | Check Circle | ic_ab_done msg_select msg_folders_read
+checks | Check Read | msg_markread
+x | Close Circle | msg_cancel msg_close ic_ab_close
+plus | Add Circle | msg_add
+circle-plus | Add Circle | msg_stories_add
+square-plus | Add Square | menu_add_tab_24
+search | Magnifer | msg_search outline_header_search smiles_inputsearch
+arrow-back-up | Reply | menu_reply input_reply msg_reply_small
+arrow-forward-up | Linear/Arrows Action/Forward | msg_forward input_forward msg_forward_noquote
+share | Share | action_share msg_share share media_share msg_header_share share_arrow msg_shareout
+external-link | Square Arrow Right Up | msg_openin filled_open_message msg_instant_link
+download | Download Minimalistic | msg_download
+circle-arrow-down | Circle Bottom Down | menu_download_round
+paperclip | Paperclip | input_attach msg_input_attach2
+send | Plain | msg_send ic_send attach_send
+copy | Copy | msg_copy
+pencil | Pen | msg_edit msg_origram_rename group_edit group_edit_profile
+trash | Trash Bin Trash | msg_delete menu_clear_cache menu_clear_recent msg_clearcache msg_clear_recent
+pin | Pin | msg_pin chats_pin list_pin msg_pin_mini
+link | Link Minimalistic 2 | msg_link msg_link2 msg2_link2 menu_link_create menu_link_create2 msg_link_1 msg_link_2 msg_link_folder
+link-off | Link Broken Minimalistic | menu_link_revoke
 
 # People, conversations and folders. Keep contacts distinct from a generic group.
-contact-round | address-book | User Id | msg_contacts msg_contacts_name
-user-plus | user-plus | User Plus Rounded | msg_addcontact msg_contact_add msg_admin_add msg_invited outline_add_account
-user-minus | user-minus | User Minus Rounded | msg_user_remove
-users-round | users | Users Group Rounded | msg_groups outline_groups_24 filter_group msg_folders_groups msg_stories_closefriends
-user-round | user | User Rounded | filter_private msg_openprofile tabs_contacts_24
-message-circle | message-circle | Chat Round | msg_message profile_newmsg msg_msgbubble input_message
-messages-square | messages | Dialog | menu_comments msg_discuss msg_discussion msg2_discussion profile_discuss msg_viewreplies msg_viewchats tabs_chats_24
-folder | folder | Folder | msg_folders msg2_folder files_folder menu_storage_path
-folder-plus | folder-plus | Add Folder | msg_addfolder menu_folder_add msg2_chats_add
-folder-minus | folder-minus | Remove Folder | msg_removefolder
-archive | archive | Archive | msg_archive chats_archive msg_folders_archive msg_archive_stories msg_stories_archive msg2_archived_stickers
-archive-restore | archive-restore | Archive Up | msg_unarchive
-bookmark | bookmark | Bookmark | msg_saved chats_saved outline_saved_24 menu_saved msg_save_story msg_stories_save msg_stories_saved
-list | list | List | msg_list msg_topics
-at-sign | at | Mention Circle | msg_mention menu_username_change menu_username_set
-mail | mail | Letter | msg2_email
-mail-open | mail-opened | Letter Opened | msg_markunread
-tag | tag | Tag | menu_tag_edit menu_tag_rename navbar_search_tag
-filter | filter | Filter | menu_tag_filter
+address-book | User Id | msg_contacts msg_contacts_name
+user-plus | User Plus Rounded | msg_addcontact msg_contact_add msg_admin_add msg_invited outline_add_account
+user-minus | User Minus Rounded | msg_user_remove
+users | Users Group Rounded | msg_groups outline_groups_24 filter_group msg_folders_groups msg_stories_closefriends
+user | User Rounded | filter_private msg_openprofile tabs_contacts_24
+message-circle | Chat Round | msg_message profile_newmsg msg_msgbubble input_message
+messages | Dialog | menu_comments msg_discuss msg_discussion msg2_discussion profile_discuss msg_viewreplies msg_viewchats tabs_chats_24
+folder | Folder | msg_folders msg2_folder files_folder menu_storage_path
+folder-plus | Add Folder | msg_addfolder menu_folder_add msg2_chats_add
+folder-minus | Remove Folder | msg_removefolder
+archive | Archive | msg_archive chats_archive msg_folders_archive msg_archive_stories msg_stories_archive msg2_archived_stickers
+archive-restore | Archive Up | msg_unarchive
+bookmark | Bookmark | msg_saved chats_saved outline_saved_24 menu_saved msg_save_story msg_stories_save msg_stories_saved
+list | List | msg_list msg_topics
+at | Mention Circle | msg_mention menu_username_change menu_username_set
+mail | Letter | msg2_email
+mail-opened | Letter Opened | msg_markunread
+tag | Tag | menu_tag_edit menu_tag_rename navbar_search_tag
+filter | Filter | menu_tag_filter
 
 # Calls, media, capture and system audio.
-phone | phone | Phone Rounded | msg_calls calls_menu_phone profile_phone menu_phone tabs_calls_24 chat_calls_voice msg_calls_regular msg_voice_phone msg_filled_data_calls
-video | video | Videocamera | msg_videocall msg2_videocall calls_video profile_video chat_calls_video menu_videocall calls_camera_mini input_video input_video_pressed
-camera | camera | Camera | msg_camera camera permissions_camera1 permissions_camera2
-switch-camera | camera-rotate | Camera Rotate | camera_revert1 camera_revert2 msg_photo_switch2
-image | photo | Gallery | msg_gallery files_gallery qr_gallery permissions_gallery1 permissions_gallery2 msg_copy_photo msg_media msg_photos
-image-plus | photo-plus | Gallery Add | msg_addphoto menu_album_add
-mic | microphone | Microphone 3 | input_mic calls_unmute input_mic_pressed msg_filled_data_voice msg_allowspeak
-headphones | headphones | Headphones Round | calls_headphones msg_voice_headphones calls_menu_headset
-bluetooth | bluetooth | Bluetooth | calls_bluetooth msg_voice_bluetooth
-volume-2 | volume | Volume Loud | calls_speaker msg_voice_speaker
-volume-x | volume-off | Volume Cross | msg_noise_off
-play | player-play | Play | ic_action_play msg_played msg2_animations
-pause | player-pause | Pause | ic_action_pause
-skip-forward | player-skip-forward | Skip Next | ic_action_next
-skip-back | player-skip-back | Skip Previous | ic_action_previous
-picture-in-picture-2 | picture-in-picture | PIP | menu_video_pip msg_voice_pip menu_stream_pip
-cast | cast | Screencast | msg_screencast screencast_big
-gauge | gauge | Playback Speed | msg_speed
-music-2 | music | Music Note 2 | msg_filled_data_music
-file | file | File | bot_file msg_view_file msg_round_file_s msg_sendfile msg_filled_data_files
-file-text | file-text | File Text | msg_log
-keyboard | keyboard | Keyboard | input_keyboard
-crop | crop | Crop | media_crop
-zoom-in | zoom-in | Magnifer Zoom In | msg_zoomin
-zoom-out | zoom-out | Magnifer Zoom Out | msg_zoomout
+phone | Phone Rounded | msg_calls calls_menu_phone profile_phone menu_phone tabs_calls_24 chat_calls_voice msg_calls_regular msg_voice_phone msg_filled_data_calls
+video | Videocamera | msg_videocall msg2_videocall calls_video profile_video chat_calls_video menu_videocall calls_camera_mini input_video input_video_pressed
+camera | Camera | msg_camera camera permissions_camera1 permissions_camera2
+camera-rotate | Camera Rotate | camera_revert1 camera_revert2 msg_photo_switch2
+photo | Gallery | msg_gallery files_gallery qr_gallery permissions_gallery1 permissions_gallery2 msg_copy_photo msg_media msg_photos
+photo-plus | Gallery Add | msg_addphoto menu_album_add
+microphone | Microphone 3 | input_mic calls_unmute input_mic_pressed msg_filled_data_voice msg_allowspeak
+headphones | Headphones Round | calls_headphones msg_voice_headphones calls_menu_headset
+bluetooth | Bluetooth | calls_bluetooth msg_voice_bluetooth
+volume | Volume Loud | calls_speaker msg_voice_speaker
+volume-off | Volume Cross | msg_noise_off
+player-play | Play | ic_action_play msg_played msg2_animations
+player-pause | Pause | ic_action_pause
+player-skip-forward | Skip Next | ic_action_next
+player-skip-back | Skip Previous | ic_action_previous
+picture-in-picture | PIP | menu_video_pip msg_voice_pip menu_stream_pip
+cast | Screencast | msg_screencast screencast_big
+gauge | Playback Speed | msg_speed
+music | Music Note 2 | msg_filled_data_music
+file | File | bot_file msg_view_file msg_round_file_s msg_sendfile msg_filled_data_files
+file-text | File Text | msg_log
+keyboard | Keyboard | input_keyboard
+crop | Crop | media_crop
+zoom-in | Magnifer Zoom In | msg_zoomin
+zoom-out | Magnifer Zoom Out | msg_zoomout
 
 # Notifications and settings. Keep mute, unmute and a plain bell distinguishable.
-bell | bell | Bell | msg_notifications msg2_notifications notifications_on filter_unmuted menu_poll_notify
-bell-off | bell-off | Bell Off | msg_mute list_mute input_notify_off msg_folders_muted msg_silent msg_tone_off
-bell-ring | bell-ringing | Bell Bing | msg_unmute input_notify_on msg_tone_on
-settings | settings | Settings | msg_settings msg_settings_old outline_profile_settings filter_setup media_settings msg_photo_settings msg_mini_customize smiles_tab_settings
-sliders-horizontal | adjustments-horizontal | Tuning 2 | msg_customize
-info | info-circle | Info Circle | msg_info menu_intro
-circle-help | help-circle | Question Circle | msg_help msg2_help
-triangle-alert | alert-triangle | Danger Triangle | msg_report_fake
-flag | flag | Flag | msg_report report msg_emoji_flags
-shield | shield | Shield | menu_2sv outline_shield_plain_24 msg_permissions
-shield-check | shield-check | Shield Check | menu_2sv_on outline_shield_check msg_notspam
-lock-keyhole | lock | Lock Keyhole Minimalistic | msg_secret list_secret msg2_secret ic_lock_header msg_topic_close
-lock-keyhole-open | lock-open | Lock Keyhole Minimalistic Unlocked | msg2_permissions
-eye | eye | Eye | msg_views menu_show_on_profile
-eye-off | eye-off | Eye Closed | menu_hide_gift msg_archive_hide menu_hide_from_profile
-key-round | key | Key Minimalistic | menu_passkey_add
-qr-code | qrcode | QR Code | msg_qrcode msg_qr_mini msg_mini_qr header_qr_24
-sun | sun | Sun | menu_day_mode_24
-moon-star | moon-stars | Moon Stars | menu_night_mode_24
-palette | palette | Palette | msg_palette msg_colors msg_theme filter_palette menu_profile_colors theme_picker menu_edit_appearance
-languages | language | Translation | msg_language msg2_language msg_translate ic_translate
-smartphone | device-mobile | Smartphone | msg2_call_earpiece msg_newphone
-battery | battery | Battery Half | msg2_battery
-clock | clock | Clock Circle | msg_recent msg_emoji_recent stickers_recent menu_premium_clock menu_recent menu_views_recent msg_contacts_time
-calendar-days | calendar | Calendar | msg_calendar msg_calendar2 input_calendar1 input_calendar2
-repeat-2 | repeat | Repeat | msg_repeat menu_feature_transfer menu_transfer
-refresh-cw | refresh | Refresh | msg_retry msg_reset
-log-out | logout | Logout | msg_leave leave
-ban | ban | Forbidden Circle | msg_block msg_block2 msg2_block2 msg_filled_blocked
+bell | Bell | msg_notifications msg2_notifications notifications_on filter_unmuted menu_poll_notify
+bell-off | Bell Off | msg_mute list_mute input_notify_off msg_folders_muted msg_silent msg_tone_off
+bell-ringing | Bell Bing | msg_unmute input_notify_on msg_tone_on
+settings | Settings | msg_settings msg_settings_old outline_profile_settings filter_setup media_settings msg_photo_settings msg_mini_customize smiles_tab_settings
+adjustments-horizontal | Tuning 2 | msg_customize
+info-circle | Info Circle | msg_info menu_intro
+help-circle | Question Circle | msg_help msg2_help
+alert-triangle | Danger Triangle | msg_report_fake
+flag | Flag | msg_report report msg_emoji_flags
+shield | Shield | menu_2sv outline_shield_plain_24 msg_permissions
+shield-check | Shield Check | menu_2sv_on outline_shield_check msg_notspam
+lock | Lock Keyhole Minimalistic | msg_secret list_secret msg2_secret ic_lock_header msg_topic_close
+lock-open | Lock Keyhole Minimalistic Unlocked | msg2_permissions
+eye | Eye | msg_views menu_show_on_profile
+eye-off | Eye Closed | menu_hide_gift msg_archive_hide menu_hide_from_profile
+key | Key Minimalistic | menu_passkey_add
+qrcode | QR Code | msg_qrcode msg_qr_mini msg_mini_qr header_qr_24
+sun | Sun | menu_day_mode_24
+moon-stars | Moon Stars | menu_night_mode_24
+palette | Palette | msg_palette msg_colors msg_theme filter_palette menu_profile_colors theme_picker menu_edit_appearance
+language | Translation | msg_language msg2_language msg_translate ic_translate
+device-mobile | Smartphone | msg2_call_earpiece msg_newphone
+battery | Battery Half | msg2_battery
+clock | Clock Circle | msg_recent msg_emoji_recent stickers_recent menu_premium_clock menu_recent menu_views_recent msg_contacts_time
+calendar | Calendar | msg_calendar msg_calendar2 input_calendar1 input_calendar2
+repeat | Repeat | msg_repeat menu_feature_transfer menu_transfer
+refresh | Refresh | msg_retry msg_reset
+logout | Logout | msg_leave leave
+ban | Forbidden Circle | msg_block msg_block2 msg2_block2 msg_filled_blocked
 
 # Location, emoji and other common actions.
-map-pin | map-pin | Map Point | msg_location bot_location msg_payment_address
-locate-fixed | current-location | GPS | msg_current_location
-map | map | Map | msg_map msg_map_type
-globe | world | Global | msg_emoji_travel
-house | home | Home 2 | msg_home filter_home
-briefcase-business | briefcase | Case | msg_work filter_work msg_jobtitle
-book-open | book | Book 2 | filter_book
-cat | cat | Cat | filter_cat msg_emoji_cat
-crown | crown | Crown | filter_crown
-gamepad-2 | device-gamepad-2 | Gamepad | filter_game
-lightbulb | bulb | Lightbulb | filter_light msg_emoji_objects
-heart | heart | Heart | filter_love media_like msg_reactions msg_reactions2
-star | star | Linear/Like/Star | filter_favorite msg_fave stickers_favorites emoji_tabs_faves photo_star
-thumbs-up | thumb-up | Like | filter_like msg_rate_up
-thumbs-down | thumb-down | Dislike | msg_rate_down
-smile | mood-smile | Smile Circle | input_smile msg_emoji_smiles msg2_smile_status msg_smile_status smiles_tab_smiles
-sticker | sticker | Sticker Smile Circle 2 | input_sticker msg_sticker msg2_sticker menu_sticker_add msg_photo_sticker smiles_tab_stickers msg_emoji_stickers
-gift | gift | Gift | gift menu_gift msg_input_gift msg_gift_premium input_gift_s
-party-popper | confetti | Confetti | filter_party msg_emoji_activities
-credit-card | credit-card | Card | msg_payment_card
-wallet | wallet | Wallet | msg_payment_provider
-shopping-cart | shopping-cart | Cart | menu_shop
-chart-no-axes-column | chart-bar | Chart | msg_stats
-chart-pie | chart-pie | Pie Chart 2 | msg2_data msg_filled_datausage
-database | database | Database | msg_filled_storageusage
+map-pin | Map Point | msg_location bot_location msg_payment_address
+current-location | GPS | msg_current_location
+map | Map | msg_map msg_map_type
+world | Global | msg_emoji_travel
+home | Home 2 | msg_home filter_home
+briefcase | Case | msg_work filter_work msg_jobtitle
+book | Book 2 | filter_book
+cat | Cat | filter_cat msg_emoji_cat
+crown | Crown | filter_crown
+device-gamepad-2 | Gamepad | filter_game
+bulb | Lightbulb | filter_light msg_emoji_objects
+heart | Heart | filter_love media_like msg_reactions msg_reactions2
+star | Linear/Like/Star | filter_favorite msg_fave stickers_favorites emoji_tabs_faves photo_star
+thumb-up | Like | filter_like msg_rate_up
+thumb-down | Dislike | msg_rate_down
+mood-smile | Smile Circle | input_smile msg_emoji_smiles msg2_smile_status msg_smile_status smiles_tab_smiles
+sticker | Sticker Smile Circle 2 | input_sticker msg_sticker msg2_sticker menu_sticker_add msg_photo_sticker smiles_tab_stickers msg_emoji_stickers
+gift | Gift | gift menu_gift msg_input_gift msg_gift_premium input_gift_s
+confetti | Confetti | filter_party msg_emoji_activities
+credit-card | Card | msg_payment_card
+wallet | Wallet | msg_payment_provider
+shopping-cart | Cart | menu_shop
+chart-bar | Chart | msg_stats
+chart-pie | Pie Chart 2 | msg2_data msg_filled_datausage
+database | Database | msg_filled_storageusage
