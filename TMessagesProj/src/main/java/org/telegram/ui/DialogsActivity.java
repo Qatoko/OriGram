@@ -7612,7 +7612,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         content.addView(settings, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
         final long[] actionsUnlockAt = {Long.MAX_VALUE};
-        BottomSheet sheet = new BottomSheet(activity, false, getResourceProvider()) {
+        BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
             @Override
             public boolean wantsOriGramInteractiveBackground() {
                 // This is a modal prompt, never a nonmodal chat overlay.
@@ -7647,11 +7647,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         sheet.setApplyBottomPadding(true);
         sheet.setOriGramDragHandle(true);
         sheet.setOriGramPredictiveBackRequested(true);
-        // Use the ordinary focusable dialog window for this automatic prompt.
-        // Its own dispatcher receives predictive Back even on the root chat tab.
-        // The false constructor argument keeps it above the IME without asking
-        // for text input; do not make the window FLAG_NOT_FOCUSABLE.
+        // Use the normal focusable dialog path, not ALT_FOCUSABLE_IM (which
+        // registers an overlay-priority callback on a floating window).
+        // There are no text editors here, so focus never opens the keyboard.
+        // Explicitly associate the Activity for OEMs which deliver Back there;
+        // the focusable constructor keeps the window from becoming non-focusable.
         sheet.setOriGramModalHostRequested(false);
+        sheet.setOriGramActivityBackOwner(activity);
         settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
         settings.setOnClickListener(v -> {
             if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
