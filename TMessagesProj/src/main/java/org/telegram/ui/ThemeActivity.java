@@ -425,7 +425,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             setOrientation(VERTICAL);
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), title,
                     this::formatValue, this::change, true, true);
-            slider.setLabelIcon(brightness ? R.drawable.origram_weather_lucide_sun : font ? R.drawable.origram_control_text : R.drawable.origram_control_roundness);
+            slider.setLabelIcon(brightness ? R.drawable.msg_brightness_high : font ? R.drawable.origram_control_text : R.drawable.origram_control_roundness);
             addView(slider, new LinearLayout.LayoutParams(-1, -2));
             reload();
         }
@@ -3005,8 +3005,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         switch (pack) {
             case org.telegram.messenger.OriGramIconPacks.NATIVE:
                 return org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_native");
-            case org.telegram.messenger.OriGramIconPacks.LUCIDE:
-                return "Lucide";
             case org.telegram.messenger.OriGramIconPacks.SOLAR:
                 return "Solar";
             default:
@@ -3019,7 +3017,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (activity == null) return;
         int[] packs = {
                 org.telegram.messenger.OriGramIconPacks.NATIVE,
-                org.telegram.messenger.OriGramIconPacks.LUCIDE,
                 org.telegram.messenger.OriGramIconPacks.TABLER,
                 org.telegram.messenger.OriGramIconPacks.SOLAR
         };
@@ -4848,10 +4845,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     buttonRow.addView(new View(context), new LinearLayout.LayoutParams(dp(6), 1));
                 }
                 AutoThemeModeButton row = modeRows[i] = new AutoThemeModeButton(context, mode, names[i]);
-                int modeIcon = mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED ? R.drawable.origram_weather_lucide_timer
-                        : mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC ? R.drawable.origram_weather_lucide_sun
-                        : mode == Theme.AUTO_NIGHT_TYPE_SYSTEM ? R.drawable.origram_weather_lucide_smartphone
-                        : R.drawable.menu_night_mode_24;
+                int modeIcon = mode == Theme.AUTO_NIGHT_TYPE_SCHEDULED ? R.drawable.msg_stories_timer
+                        : mode == Theme.AUTO_NIGHT_TYPE_AUTOMATIC ? R.drawable.msg_brightness_high
+                        : mode == Theme.AUTO_NIGHT_TYPE_SYSTEM ? R.drawable.msg_newphone
+                        : R.drawable.msg_disable;
                 org.telegram.ui.Components.OriGramInlineLabelIcon.apply(row, modeIcon);
                 buttonRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
                 row.setOnClickListener(v -> {

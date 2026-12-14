@@ -14,19 +14,25 @@ public final class OriGramIconPacks {
     public static final int SOLAR = 3;
     private static final String PREFS = "origram_icon_packs";
     private static final String KEY = "selected_pack";
-    private static volatile int selectedPack = TABLER;
-    private static volatile int requestedPack = TABLER;
+    private static volatile int selectedPack = NATIVE;
+    private static volatile int requestedPack = NATIVE;
     private static volatile Maps maps;
 
     private OriGramIconPacks() {}
 
     public static void initialize(Context context) {
-        int value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, TABLER);
-        selectedPack = requestedPack = validPack(value) ? value : TABLER;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int value = prefs.getInt(KEY, NATIVE);
+        // Keep the numeric ID reserved for old installations; migrate retired Lucide to Native.
+        if (!validPack(value)) {
+            value = NATIVE;
+            prefs.edit().putInt(KEY, value).apply();
+        }
+        selectedPack = requestedPack = value;
     }
 
     private static boolean validPack(int pack) {
-        return pack == NATIVE || pack == TABLER || pack == LUCIDE || pack == SOLAR;
+        return pack == NATIVE || pack == TABLER || pack == SOLAR;
     }
 
     public static int getSelectedPack() {
@@ -76,9 +82,6 @@ public final class OriGramIconPacks {
                     // Preserve explicit development overrides using the optional archive.
                     int generated = res.getIdentifier("origram_icon_pack_tabler_map", "array", packageName);
                     read(res, packageName, generated, replacements);
-                    break;
-                case LUCIDE:
-                    read(res, packageName, R.array.origram_icon_pack_builtin_lucide_map, replacements);
                     break;
                 case SOLAR:
                     read(res, packageName, R.array.origram_icon_pack_builtin_solar_map, replacements);
