@@ -2711,10 +2711,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     entry.editedInfo = videoEditedInfo;
                     AlertsCreator.ensurePaidMessageConfirmation(currentAccount, getDialogId(), 1 + getAdditionalMessagesCount(), payStars -> {
-                        ChatAttachAlertPhotoLayout.selectedPhotosOrder.clear();
-                        ChatAttachAlertPhotoLayout.selectedPhotos.clear();
-                        ChatAttachAlertPhotoLayout.selectedPhotosOrder.add(0);
-                        ChatAttachAlertPhotoLayout.selectedPhotos.put(0, entry);
+                        photoLayout.getSelectedPhotosOrder().clear();
+                        photoLayout.getSelectedPhotos().clear();
+                        photoLayout.getSelectedPhotosOrder().add(0);
+                        photoLayout.getSelectedPhotos().put(0, entry);
                         delegate.didPressedButton(7, true, notify, scheduleDate, 0, 0, isCaptionAbove(), forceDocument, payStars);
                     });
                 }
