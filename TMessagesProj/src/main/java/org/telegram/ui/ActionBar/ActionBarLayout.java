@@ -344,6 +344,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
             wasPortrait = isPortrait;
 
+            // A full-height attached sheet may extend into our bottom padding.
+            // Restore the ordinary clipping policy when that sheet goes away.
+            setClipToPadding(!hasTopOriGramNavigationOwner());
             int count = getChildCount();
             int actionBarHeight = 0;
 
