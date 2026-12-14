@@ -464,12 +464,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private android.graphics.Bitmap getSnapshot() {
             if (snapshot != null) return snapshot;
             if (getWidth() <= 0 || nativeHeight <= 0 || isLayoutRequested()) return null;
-            float scale = Math.min(1f, 720f / getWidth());
+            // The preview now fills the entire capsule. Cache at its actual
+            // pixel size so native dialog text and avatars are never upscaled.
             android.graphics.Bitmap result = android.graphics.Bitmap.createBitmap(
-                    Math.max(1, Math.round(getWidth() * scale)), Math.max(1, Math.round(nativeHeight * scale)),
-                    android.graphics.Bitmap.Config.ARGB_8888);
+                    getWidth(), nativeHeight, android.graphics.Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(result);
-            canvas.scale(result.getWidth() / (float) getWidth(), result.getHeight() / (float) nativeHeight);
             canvas.drawColor(color(Theme.key_windowBackgroundWhite));
             int y = 0;
             for (int i = 0; i < cells.length; i++) {
