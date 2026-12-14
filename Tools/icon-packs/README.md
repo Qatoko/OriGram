@@ -24,7 +24,7 @@ From the root of OriGram:
 
 Use --validate-only to check without writing outputs. The generator produces a separate res tree, icon-map.json (stable source resource ID to pack resource), skipped.json and upstream LICENSE-Tabler.txt. It preserves drawable density qualifiers and intrinsic bitmap/vector sizes, skips non-square and unsupported resources for manual review, and never modifies the input tree.
 
-The table has 537 candidate resource mappings (234 distinct SVG sources). The new batch's SVG names and VectorDrawable conversion were validated against the uploaded 3.58.0 archive. 523 of 541 reference resource names have a candidate; remaining names are listed in review-remaining.txt. Keep those original resources unchanged until a semantically equivalent replacement is ready. Visual semantics, particularly filled and context-specific icons, still require review. The exteraless Solar mapping resource names are a coverage checklist, not a direct Tabler mapping or a count of icons present in OriGram. Source: https://github.com/exteraless/exteraless/blob/main/TMessagesProj/src/main/java/app/exteraless/icons/BaseIconPacks.java
+The standalone Tabler manifest is the starting point for the combined audit. The coverage review also uses the [exteraGram Solar map](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/main/java/com/exteragram/messenger/icons/BaseIconPacks.kt) and [exteraless Solar map](https://github.com/exteraless/exteraless/blob/13ffa838d1cc8ac34a297913e44b6fd6c8cb8516/TMessagesProj/src/main/java/app/exteraless/icons/BaseIconPacks.java). Their resource names help identify candidates. Check the original OriGram drawable and its callers before assigning an SVG.
 
 Generation also writes res/values/origram_generated_tabler_map.xml, a typed array of stable source drawable names and replacement drawable IDs. The generated resource prefix is origram_generated_tabler_ to avoid collisions with previous hand-authored icons. When a preserved origram_pack_native_ resource exists, its dimensions are used as the source geometry.
 
@@ -33,7 +33,7 @@ An opt-in Gradle integration is available. Provide the archive already downloade
     ./gradlew :TMessagesProj:generateOriGramTablerResources -PorigramTablerArchive=/path/to/tabler-icons-3.58.0.zip
     ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug -PorigramTablerArchive=/path/to/tabler-icons-3.58.0.zip
 
-Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds are unchanged. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
+Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds use the checked-in extension. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
 
 The optional extended maps are additive: reviewed bundled replacements are preserved. Both Tabler and Solar are loaded by the application. Native is the default selection. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
 
@@ -47,17 +47,17 @@ The supplied Solar archive contains six styles. The reference manifest contains 
     python3 Tools/icon-packs/generate_solar_pack.py --archive /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-solar
     ./gradlew :TMessagesProj:generateOriGramSolarResources -PorigramSolarArchive=/path/to/Solar-Icon-Set-files.zip
 
-The candidate generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json. The runtime Solar selection uses the reviewed bundled batch plus an optional extended map. Filled candidates retain their filled style.
+The candidate generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json. The runtime Solar selection uses the reviewed bundled batch plus the extended map. Filled candidates retain their filled style.
 
 ## Extended coverage (Tabler and Solar)
 
-The shared baseline contains 321 IDs per pack. The larger candidate tables are evaluated independently by generate_extended_packs.py, including the additional settings and weather equivalents in extended-map.txt. A missing SVG, unsupported native geometry or incompatible XML leaves the original resource in place and is recorded in report.json. The renderer is shared with the bundled generator to preserve density, dimensions, tint and mirroring.
+The shared baseline contains 321 IDs per pack. The larger candidate tables are evaluated independently by generate_extended_packs.py, including the additional settings and weather equivalents in extended-map.txt. A missing SVG, unsupported native geometry or incompatible XML is recorded in `report.json`, and the existing drawable stays active. In `extended-map.txt`, a dash leaves that pack's mapping as it was, and a field starting with `!` records the reason for retaining native artwork. The renderer preserves resource qualifiers, dimensions, tint and mirroring. For rectangular bitmaps it fits the artwork proportionally within the original visible bounds, preserving its position on the original canvas at every supplied density.
 
 For a development build, pass either or both existing archive properties:
 
     ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug -PorigramTablerArchive=/path/to/tabler-icons-3.58.0.zip -PorigramSolarArchive=/path/to/Solar-Icon-Set-files.zip
 
-The expanded maps are now active in the generated build, without requiring the archives at runtime. Review both reports under TMessagesProj/build/generated/origramIconPacks. To ship without archives, generate each pack into an empty staging directory, review the reports and copy its res tree to TMessagesProj/src/main/origramIconPacksExtended/<pack>/res. Ordinary builds automatically include these checked-in extensions when present. Do not copy skipped resources or remove the reviewed baseline.
+Review the Gradle generation reports under `TMessagesProj/build/generated/origramIconPacks`. Ordinary builds ship the checked-in extensions in `TMessagesProj/src/main/origramIconPacksExtended/<pack>/res`. Update both with the sync command below.
 
     python3 Tools/icon-packs/generate_extended_packs.py --pack tabler --archive /path/to/tabler-icons-3.58.0.zip --out /tmp/ori-tabler
     python3 Tools/icon-packs/generate_extended_packs.py --pack solar --archive /path/to/Solar-Icon-Set-files.zip --out /tmp/ori-solar
@@ -70,4 +70,6 @@ Install Pillow and CairoSVG in the Python environment, then run:
 
     python3 Tools/icon-packs/sync_extended_packs.py --tabler /path/to/tabler-icons-3.58.0.zip --solar /path/to/Solar-Icon-Set-files.zip --apply
 
-Omit --apply for an audit without modifying tracked resources. Both trees are staged and verified before either is installed. Existing reviewed extensions are preserved, including when using the optional Gradle archive properties. Monochrome original paint, alpha and geometry are preserved; named, multicolored and unsupported resources remain native with a specific skip reason. The report distinguishes already shipped IDs from newly generated ones. The --apply command does not commit or publish; run the normal pre-commit build before committing the generated resources.
+Omit `--apply` to audit without writing tracked resources. The command writes a JSON report to stdout and validates both staged trees before installing either. Existing reviewed extensions are preserved, including when using the optional Gradle archive properties. The report distinguishes already shipped IDs, additions and skips. Camera overlays with multiple colors or baked shadows, named vectors and compound indicators remain native. Before committing, run the generator tests and the normal pre-commit build.
+
+    python3 -m unittest discover -s Tools/icon-packs

@@ -6,11 +6,28 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
-from generate_bundled_packs import PACKS, generate
+from generate_bundled_packs import PACKS, generate, render, svg_tree
 from generate_icon_pack import a
 
 
 class BundledPacksTest(unittest.TestCase):
+    def test_rotated_and_reflected_solar_circles_stay_vector_drawables(self):
+        svg = svg_tree(b'<svg viewBox="0 0 24 24" fill="none" stroke="black">'
+                       b'<circle r="1" transform="matrix(1 0 0 -1 12 8)"/>'
+                       b'<circle cx="8" cy="10" r="2" transform="rotate(-45 8 10)"/></svg>')
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / "drawable"
+            folder.mkdir()
+            source = folder / "info.xml"
+            source.write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" '
+                              'android:width="18dp" android:height="18dp" android:tint="#123456"/>')
+            (qualifier, extension, data), = render(svg, source)
+            self.assertEqual((qualifier, extension), ("drawable", ".xml"))
+            vector = ET.fromstring(data)
+            self.assertEqual(vector.get(a("tint")), "#123456")
+            self.assertEqual(vector[0].get(a("pathData")).split("a")[0], "M11 8")
+            self.assertEqual(vector[1].get(a("pathData")).split("a")[0], "M6 10")
+
     def test_packs_share_coverage_and_keep_geometry_and_mirroring(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

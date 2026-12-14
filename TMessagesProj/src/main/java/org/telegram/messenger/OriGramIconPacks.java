@@ -10,7 +10,7 @@ import android.util.SparseIntArray;
 public final class OriGramIconPacks {
     public static final int NATIVE = 0;
     public static final int TABLER = 1;
-    public static final int LUCIDE = 2;
+    // ID 2 is reserved for a retired pack.
     public static final int SOLAR = 3;
     private static final String PREFS = "origram_icon_packs";
     private static final String KEY = "selected_pack";
@@ -23,7 +23,6 @@ public final class OriGramIconPacks {
     public static void initialize(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int value = prefs.getInt(KEY, NATIVE);
-        // Keep the numeric ID reserved for old installations; migrate retired Lucide to Native.
         if (!validPack(value)) {
             value = NATIVE;
             prefs.edit().putInt(KEY, value).apply();

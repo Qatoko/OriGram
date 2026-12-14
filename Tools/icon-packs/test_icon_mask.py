@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from PIL import Image
-from icon_mask import a, original_mask, recolor_variant
+from icon_mask import a, original_mask, recolor_variant, render_preserving_mask
 
 
 class IconMaskTest(unittest.TestCase):
@@ -20,6 +20,32 @@ class IconMaskTest(unittest.TestCase):
             source.write_text(source.read_text().replace("#00000000", "#FF0000"))
             with self.assertRaises(ValueError):
                 original_mask(source)
+
+    def test_rectangular_bitmap_fits_native_ink_without_stretching(self):
+        svg = ET.fromstring('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+                            'viewBox="0 0 24 24"><path fill="white" d="M2 4H22V14H2Z"/></svg>')
+        with tempfile.TemporaryDirectory() as temp:
+            for density, factor in (("mdpi", 1), ("xhdpi", 2)):
+                with self.subTest(density=density):
+                    folder = Path(temp) / ("drawable-" + density)
+                    folder.mkdir()
+                    source = folder / "test.png"
+                    bitmap = Image.new("RGBA", (30 * factor, 20 * factor))
+                    bitmap.paste((12, 34, 56, 128),
+                                 (4 * factor, 6 * factor, 24 * factor, 18 * factor))
+                    bitmap.save(source)
+
+                    def vector_renderer(*args):
+                        self.fail("A fitted bitmap should bypass the vector renderer")
+
+                    (qualifier, extension, data), = render_preserving_mask(
+                        svg, source, vector_renderer, fit=True)
+                    self.assertEqual((qualifier, extension), (folder.name, ".png"))
+                    with Image.open(BytesIO(data)) as output:
+                        self.assertEqual(output.size, bitmap.size)
+                        self.assertEqual(output.getpixel((14 * factor, 12 * factor)), (12, 34, 56, 128))
+                        self.assertEqual(output.getchannel("A").getbbox(),
+                                         (4 * factor, 7 * factor, 24 * factor, 17 * factor))
 
     def test_raster_alpha_and_color(self):
         with tempfile.TemporaryDirectory() as temp:

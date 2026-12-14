@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -93,7 +94,7 @@ def main():
     reports = sync({pack: getattr(args, pack) for pack in PACKS}, apply=args.apply)
     print(json.dumps({"installed": args.apply, "packs": reports}, indent=2, ensure_ascii=False))
     if not args.apply:
-        print("Audit only: use --apply to install both validated extensions.")
+        print("Audit only: use --apply to install both validated extensions.", file=sys.stderr)
 
 
 if __name__ == "__main__":

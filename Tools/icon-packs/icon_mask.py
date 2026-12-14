@@ -5,6 +5,8 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
+from generate_solar_pack import raster
+
 ANDROID = "http://schemas.android.com/apk/res/android"
 ET.register_namespace("android", ANDROID)
 
@@ -94,7 +96,32 @@ def recolor_variant(extension, data, color):
     return buffer.getvalue()
 
 
-def render_preserving_mask(art, original, renderer):
+def fit_bitmap(art, source):
+    # Match the native ink bounds and alignment without stretching the SVG or
+    # changing the bitmap's intrinsic size at this density.
+    with Image.open(source) as image:
+        size = image.size
+        left, top, right, bottom = image.convert("RGBA").getchannel("A").getbbox()
+    with Image.open(BytesIO(raster(art, 96, 96))) as image:
+        mask = image.convert("RGBA").getchannel("A")
+    bounds = mask.getbbox()
+    if bounds is None:
+        raise ValueError("empty replacement SVG")
+    ink = mask.crop(bounds)
+    scale = min((right - left) / ink.width, (bottom - top) / ink.height)
+    width, height = max(1, round(ink.width * scale)), max(1, round(ink.height * scale))
+    mask = Image.new("L", size)
+    mask.paste(ink.resize((width, height), Image.Resampling.LANCZOS),
+               ((left + right - width) // 2, (top + bottom - height) // 2))
+    image = Image.new("RGBA", size, (255, 255, 255, 255))
+    image.putalpha(mask)
+    output = BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return [(source.parent.name, ".png", output.getvalue())]
+
+
+def render_preserving_mask(art, original, renderer, *, fit=False):
     color = original_mask(original)
+    variants = fit_bitmap(art, original) if fit and original.suffix != ".xml" else renderer(art, original)
     return [(folder, extension, recolor_variant(extension, data, color))
-            for folder, extension, data in renderer(art, original)]
+            for folder, extension, data in variants]

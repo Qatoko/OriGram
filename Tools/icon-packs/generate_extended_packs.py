@@ -8,8 +8,10 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from PIL import Image
+
+from generate_bundled_packs import BITMAPS, catalog, geometry, render, svg_tree
 from generate_icon_pack import existing, mapping
-from generate_bundled_packs import catalog, geometry, render, svg_tree
 from icon_mask import render_preserving_mask
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +39,7 @@ def candidate_map(pack, directory=HERE):
                 raise ValueError("Invalid resource: " + name)
             key = tabler if pack == "tabler" else solar
             if key != "-":
-                candidates[name] = tabler_key(key) if pack == "tabler" else key
+                candidates[name] = tabler_key(key) if pack == "tabler" and not key.startswith("!") else key
     return candidates
 
 
@@ -83,6 +85,13 @@ def seed_mappings(pack, seed):
     return mapped
 
 
+def rectangular_bitmap(path):
+    if path.suffix.lower() not in BITMAPS:
+        return False
+    with Image.open(path) as image:
+        return image.width != image.height
+
+
 def generate(pack, archive, res, baseline, out, directory=HERE, seed=None):
     out, res = out.resolve(), res.resolve()
     if out.is_relative_to(res) or res.is_relative_to(out):
@@ -102,6 +111,15 @@ def generate(pack, archive, res, baseline, out, directory=HERE, seed=None):
             raise ValueError("Seed and output overlap")
         shutil.copytree(seed, out / "res")
     skipped, targets = {}, {}
+    if seeded:
+        drawables = {}
+        for folder in sorted((out / "res").glob("drawable*")):
+            for path in folder.iterdir():
+                drawables.setdefault(path.stem, []).append((folder.name, path.suffix, path))
+        for target in sorted(set(mapped.values())):
+            variants = tuple((folder, extension, path.read_bytes())
+                             for folder, extension, path in drawables[target])
+            targets.setdefault(variants, target)
     with zipfile.ZipFile(archive) as source:
         icons = catalog(source, pack)
         if not icons:
@@ -113,14 +131,18 @@ def generate(pack, archive, res, baseline, out, directory=HERE, seed=None):
             if not sources:
                 skipped[name] = "resource absent"
                 continue
+            if key.startswith("!"):
+                skipped[name] = key[1:]
+                continue
             key = source_key(pack, key, icons)
             if key not in icons:
                 skipped[name] = "SVG absent: " + key
                 continue
             try:
                 art = svg_tree(source.read(icons[key]))
-                variants = tuple(item for original in sources
-                                 for item in render_preserving_mask(art, original, render))
+                fit = any(rectangular_bitmap(original) for original in sources)
+                variants = tuple(sorted(item for original in sources
+                                        for item in render_preserving_mask(art, original, render, fit=fit)))
                 if not variants or len({folder for folder, _, _ in variants}) != len(variants):
                     raise ValueError("repeated or missing resource configuration")
             except (ValueError, KeyError, ET.ParseError, OSError) as error:
@@ -139,7 +161,7 @@ def generate(pack, archive, res, baseline, out, directory=HERE, seed=None):
             mapped[name] = target
     root = ET.Element("resources")
     array = ET.SubElement(root, "array", {"name": "origram_icon_pack_extended_" + pack + "_map"})
-    for name, target in sorted(mapped.items()):
+    for name, target in mapped.items():
         ET.SubElement(array, "item").text = name
         ET.SubElement(array, "item").text = "@drawable/" + target
     values = out / "res" / "values"

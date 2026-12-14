@@ -2,6 +2,7 @@
 """Build the two bundled alternatives from reviewed, shared drawable mappings."""
 
 import argparse
+import math
 import re
 import zipfile
 from contextlib import ExitStack
@@ -75,6 +76,24 @@ def svg_tree(data):
     return root
 
 
+def transform_circle_center(x, y, transform):
+    # A circle and its stroke are unchanged by rotation or reflection.
+    rotation = re.fullmatch(r"rotate\(([^()]+)\)", transform)
+    if rotation:
+        angle, *pivot = map(float, re.split(r"[ ,]+", rotation[1].strip()))
+        cx, cy = pivot or (0, 0)
+        cos = math.cos(math.radians(angle))
+        sin = math.sin(math.radians(angle))
+        return cx + cos * (x - cx) - sin * (y - cy), cy + sin * (x - cx) + cos * (y - cy)
+    matrix = re.fullmatch(r"matrix\(([^()]+)\)", transform)
+    if matrix:
+        xx, yx, xy, yy, dx, dy = map(float, re.split(r"[ ,]+", matrix[1].strip()))
+        if (math.isclose(math.hypot(xx, yx), 1) and math.isclose(math.hypot(xy, yy), 1)
+                and math.isclose(xx * xy + yx * yy, 0, abs_tol=1e-9)):
+            return xx * x + xy * y + dx, yx * x + yy * y + dy
+    raise ValueError("unsupported SVG circle transform")
+
+
 def shape_path(node):
     tag = node.tag.rsplit("}", 1)[-1]
     if tag == "path":
@@ -96,6 +115,8 @@ def shape_path(node):
         x, y = float(geometry.get("cx", 0)), float(geometry.get("cy", 0))
         rx = float(geometry.get("r") or geometry["rx"])
         ry = float(geometry.get("r") or geometry["ry"])
+        if tag == "circle" and "transform" in node.attrib:
+            x, y = transform_circle_center(x, y, node.attrib.pop("transform"))
         path = f"M{x-rx:g} {y:g}a{rx:g} {ry:g} 0 1 0 {2*rx:g} 0a{rx:g} {ry:g} 0 1 0 {-2*rx:g} 0z"
     elif tag in ("polyline", "polygon"):
         path = "M" + geometry["points"] + ("z" if tag == "polygon" else "")

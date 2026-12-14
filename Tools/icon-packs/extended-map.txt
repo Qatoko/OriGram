@@ -79,3 +79,103 @@ box-shapes | - | ori_native_weather_targets
 baseline-density-medium | - | ori_native_weather_density
 opacity | - | ori_native_opacity
 christmas-tree | - | ori_native_pine
+
+# Correct tentative matches against the native assets and their callers.
+# A !reason keeps the candidate in the audit and leaves its native artwork active.
+device-mobile | Linear/Electronic, Devices/Smartphone.svg | files_internal
+filled:device-sd-card | Bold/Electronic, Devices/SD Card.svg | msg_filled_sdcard
+backspace | Bold/Text Formatting/Backspace.svg | msg_clear_input
+map-pin | Linear/Map & Location/Map Point.svg | pin
+- | Linear/Essentional, UI/Flashlight.svg | qr_flashlight
+apps | Linear/Settings, Fine Tuning/Widget.svg | wallet_apps
+wallet | Bold/Money/Wallet.svg | filled_wallet_move
+arrow-forward-up | Bold/Arrows Action/Forward.svg | share_arrow
+filled:lock | Bold/Security/Lock Keyhole Minimalistic.svg | ic_lock_header list_secret
+filled:bolt | Bold/Essentional, UI/Bolt.svg | msg_instant
+pencil | Linear/Messages, Conversation/Pen.svg | group_edit_profile
+arrow-forward-up | Linear/Arrows Action/Forward.svg | menu_share_on_24
+cake | Linear/Essentional, UI/Gift.svg | menu_birthday
+help-circle | Linear/Essentional, UI/Question Circle.svg | msg_emoji_question
+filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_fab_compose_32
+eraser | Linear/Text Formatting/Eraser.svg | msg_clear smiles_tab_clear
+message-circle-plus | !no semantic equivalent | ic_chatlist_add_2
+- | !no semantic equivalent | fingerprint input_bot1 input_bot2 msg_addbot msg_bot msg_bots msg_folders_bots menu_clear_cookies menu_invit_telegram msg_location_alert2 msg_menu_stories msg_groups_create msg_requests msg_folders_requests search_files_filled msg_tone_add msg_ungroup
+!no semantic equivalent | !no semantic equivalent | msg_mini_autodelete msg_mini_autodelete_empty filled_profile_story msg_viewintopic msg_report_violence
+!no semantic equivalent | - | msg_gif_add msg_topic_create msg_chats_remove
+!no semantic equivalent | - | msg_online msg_unvote msg_ungroup
+- | !no semantic equivalent | msg_unvote msg_psa msg_hybrid
+stopwatch | Linear/Time/Stopwatch.svg | msg2_autodelete msg_autodelete
+circle-x | Linear/Essentional, UI/Close Circle.svg | msg_remove
+!specialized states retain native artwork | !specialized states retain native artwork | verified_area verified_check verified_profile
+
+# Equivalents for resource IDs cross-checked with exteraGram and exteraless.
+clock | Linear/Time/Clock Circle.svg | emoji_tabs_new1
+mood-smile | Linear/Faces, Emotions, Stickers/Smile Circle.svg | emoji_tabs_new2
+sticker | Linear/Faces, Emotions, Stickers/Sticker Smile Circle 2.svg | emoji_tabs_new3
+at | Bold/Essentional, UI/Mention Circle.svg | filled_chatlist_mention
+phone-plus | - | filled_calls_plus
+users-group | Bold/Users/Users Group Rounded.svg | msg_filled_menu_groups
+picture-in-picture-on | Linear/Video, Audio, Sound/To PIP.svg | ic_goinline
+- | Linear/Video, Audio, Sound/Quit PIP.svg | ic_outinline
+arrows-sort | Linear/Arrows/Sort Vertical.svg | player_new_order
+photo | Linear/Video, Audio, Sound/Gallery.svg | ic_gallery_background
+filled:eye | Bold/Security/Eye.svg | filled_views
+filled:map-pin | Bold/Map & Location/Map Point.svg | filled_access_location filled_location
+fingerprint | - | filled_access_fingerprint
+filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_profile_photo_20
+camera-rotate | Linear/Video, Audio, Sound/Camera Rotate.svg | menu_camera_retake
+camera | Linear/Video, Audio, Sound/Camera.svg | outline_profile_photo
+pencil | Linear/Messages, Conversation/Pen.svg | outline_profile_edit_24
+user-plus | Linear/Users/User Plus Rounded.svg | outline_profile_member_24 filled_new_contact_24
+phone | Linear/Call/Phone.svg | outline_profile_call_24
+video | Linear/Video, Audio, Sound/Videocamera.svg | outline_profile_video_24
+message-circle | Linear/Messages, Conversation/Chat Round.svg | outline_profile_message_24
+bell-off | - | outline_profile_mute_24
+bell | Linear/Notifications/Bell.svg | outline_profile_unmute_24
+language | Linear/Network, IT, Programming/Translation.svg | outline_ai_translate2 menu_feature_translate
+qrcode | Linear/Security/QR Code.svg | outline_header_qr_24
+clock | Linear/Time/Clock Circle.svg | outline_message_time_24
+search | Linear/Search/Magnifer.svg | outline_search_1_24
+help-circle | Linear/Essentional, UI/Question Circle.svg | outline_question_mark
+arrow-back-up | Linear/Arrows Action/Undo Left Round.svg | outline_revert_24
+filled:player-play | Bold/Video, Audio, Sound/Play.svg | filled_gift_play_24
+filled:player-pause | Bold/Video, Audio, Sound/Pause.svg | filled_gift_pause_24
+music | Bold/Video, Audio, Sound/Music Note.svg | filled_widget_music
+filled:info-circle | Bold/Essentional, UI/Info Circle.svg | filled_info
+filled:help-circle | Bold/Essentional, UI/Question Circle.svg | filled_unknown
+filled:volume-4 | Bold/Video, Audio, Sound/Volume Loud.svg | filled_sound_on
+filled:share-3 | Bold/Essentional, UI/Share.svg | filled_share
+folder-plus | Bold/Folders/Add Folder.svg | filled_folder_new
+filled:folder | Bold/Folders/Folder.svg | filled_folder_existing
+filled:badge-hd | Bold/Essentional, UI/High Definition.svg | menu_quality_hd_filled
+badge-hd | Linear/Essentional, UI/High Definition.svg | menu_quality_hd2
+filled:badge-sd | - | menu_quality_sd_filled
+bulb | Linear/Electronic, Devices/Lightbulb.svg | menu_lightbulb
+hash | Linear/Network, IT, Programming/Hashtag.svg | menu_hashtag
+lock-open | Linear/Security/Lock Keyhole Unlocked.svg | menu_unlock
+shield-lock | Linear/Security/Shield Keyhole.svg | menu_privacy wallet_protect
+repeat | Linear/Video, Audio, Sound/Repeat.svg | menu_video_loop
+copy | Linear/Essentional, UI/Copy.svg | menu_copy_s wallet_copy
+palette | Linear/Design, Tools/Palette.svg | menu_feature_color_name menu_feature_color_profile
+link | Linear/Text Formatting/Link.svg | menu_premium_chatlink
+eye | Linear/Security/Eye.svg | menu_views_recent2 menu_views_recent3
+heart | Linear/Like/Heart.svg | menu_views_reactions menu_views_reactions2 menu_views_reactions3
+arrow-forward-up | Linear/Arrows Action/Forward.svg | menu_views_reposts menu_views_reposts3
+filled:gift | Bold/Essentional, UI/Gift.svg | filled_gift_simple filled_gift_premium
+diamond | - | wallet_card_diamond
+arrows-exchange | Linear/Arrows/Transfer Horizontal.svg | wallet_currency_exchange wallet_transaction_swap
+arrow-down-left | Linear/Arrows/Arrow Left Down.svg | wallet_transaction_in
+arrow-up-right | Linear/Arrows/Arrow Right Up.svg | wallet_transaction_out
+key | Linear/Security/Key Minimalistic.svg | wallet_transaction_key
+shield-check | Linear/Security/Shield Check.svg | wallet_learn_protected
+rosette-discount-check | Linear/Money/Verified Check.svg | wallet_learn_verified
+alert-triangle | Linear/Essentional, UI/Danger Triangle.svg | wallet_learn_warn
+bolt | Linear/Essentional, UI/Bolt.svg | wallet_learn_instant
+eye-off | Linear/Security/Eye Closed.svg | wallet_learn_hidden
+apps | Linear/Settings, Fine Tuning/Widget.svg | wallet_intro_options
+
+# Native OriGram controls with direct pack equivalents.
+device-mobile-vibration | Linear/Electronic, Devices/Smartphone Vibration.svg | ori_native_phone_shake
+device-mobile-rotated | Linear/Electronic, Devices/Smartphone Rotate Orientation.svg | ori_native_phone_flip
+snowflake | Linear/Weather/Snowflake.svg | ori_native_snow_types
+leaf | Linear/Nature, Travel/Leaf.svg | ori_native_leaf_types
