@@ -114,6 +114,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewTransition;
+import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.LayoutHelper;
@@ -726,11 +727,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return source[1] - parent[1];
     }
 
+    private int previewNavigationInset(View editor) {
+        View decor = getParentActivity() == null ? null : getParentActivity().getWindow().getDecorView();
+        return OriGramPreviewLayout.bottomInset(editor, decor, getBottomInset());
+    }
+
     private void updateChatListEditorInsets() {
         if (chatListEditor == null) return;
-        int top = listView == null ? 0 : listView.getPaddingTop();
-        if (simpleActionBar != null) top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
-        chatListEditor.updateInsets(top, getBottomInset());
+        int top = OriGramPreviewLayout.topInset(listView, simpleActionBar != null);
+        chatListEditor.updateInsets(top, previewNavigationInset(chatListEditor));
     }
 
     private final class PreviewSettingsBackground extends org.telegram.ui.Components.OriGramPreviewBackground {
@@ -855,10 +860,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void updateMessageMenuEditorInsets() {
         if (messageMenuEditor == null) return;
-        int top = listView == null ? 0 : listView.getPaddingTop();
-        if (simpleActionBar != null) top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
+        int top = OriGramPreviewLayout.topInset(listView, simpleActionBar != null);
         messageMenuEditor.updateSettingsInsets(listView == null ? 0 : listView.getPaddingLeft(),
-                top, listView == null ? 0 : listView.getPaddingRight(), getBottomInset());
+                top, listView == null ? 0 : listView.getPaddingRight(), previewNavigationInset(messageMenuEditor.getSettingsView()));
     }
 
     private void closeMessageMenuEditor(boolean animated) {
@@ -1217,7 +1221,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             };
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
-            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 6, 12, 8));
+            previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
+                    OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
+                    OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
 
             panel = new OriGramPreviewEditor.Panel(context, () -> closeChatAppearance(true),
                     () -> closing);
@@ -1791,53 +1797,34 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void updateInsets() {
-            int top = listView == null ? 0 : listView.getPaddingTop();
-            if (simpleActionBar != null && !simpleActionBar.isSearchFieldVisible()) {
-                top = Math.max(0, top - ActionBar.getCurrentActionBarHeight());
-            }
+            int top = OriGramPreviewLayout.topInset(listView,
+                    simpleActionBar != null && !simpleActionBar.isSearchFieldVisible());
             setPadding(0, top, 0, 0);
             updatePanelNavigationInset();
         }
 
         private void updatePanelNavigationInset() {
-            int bottom = getBottomInset();
-            androidx.core.view.WindowInsetsCompat insets =
-                    androidx.core.view.ViewCompat.getRootWindowInsets(this);
-            if (insets == null && getContext() != null && getParentActivity() != null) {
-                insets = androidx.core.view.ViewCompat.getRootWindowInsets(
-                        getParentActivity().getWindow().getDecorView());
-            }
-            if (insets != null) {
-                bottom = Math.max(bottom, insets.getInsetsIgnoringVisibility(
-                        androidx.core.view.WindowInsetsCompat.Type.navigationBars()
-                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout()).bottom);
-                bottom = Math.max(bottom, insets.getInsets(
-                        androidx.core.view.WindowInsetsCompat.Type.mandatorySystemGestures()).bottom);
-            }
-            // The embedded wallpaper grid does not own the window insets. Keep its
-            // entire viewport above the navigation bar, plus the normal sheet gap.
-            int padding = Math.max(0, bottom) + dp(12);
-            if (settingsScroll.getPaddingBottom() != padding) settingsScroll.setPadding(0, 0, 0, padding);
+            int bottom = previewNavigationInset(this);
+            int padding = OriGramPreviewLayout.contentBottom(bottom);
+            OriGramPreviewLayout.setBottomPadding(settingsScroll, padding);
             if (wallpaperBrowser != null) wallpaperBrowser.setEmbeddedNavigationInset(padding);
-            if (nameColorEditor != null) nameColorEditor.setEmbeddedNameNavigationInset(Math.max(0, bottom));
+            if (nameColorEditor != null) nameColorEditor.setEmbeddedNameNavigationInset(bottom);
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             updatePanelNavigationInset();
-            int height = Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop());
-            minimumPanelHeight = dp(12 + 48 + 42 + 6) + panel.getPaddingBottom();
-            // Reserve the actual full preview height, including its vertical margins.
-            // A large text size or a narrow screen can change that height.
-            int previewWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
-                    - getPaddingLeft() - getPaddingRight() - dp(24));
-            int previewSpace = preview.getNaturalHeight(previewWidth) + dp(14);
-            availablePanelHeight = Math.max(minimumPanelHeight, height - previewSpace);
-            // Start immediately below the preview with a small gap; never size to the tab.
-            int panelSpace = availablePanelHeight;
+            int height = OriGramPreviewLayout.availableHeight(heightMeasureSpec, this);
+            minimumPanelHeight = Math.min(height, OriGramPreviewLayout.panelChrome(panel.getPaddingBottom()));
+            int previewWidth = Math.max(1, MeasureSpec.getSize(widthMeasureSpec)
+                    - getPaddingLeft() - getPaddingRight() - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
+            int previewHeight = OriGramPreviewLayout.fitPreview(height, preview.getNaturalHeight(previewWidth),
+                    minimumPanelHeight, settingsScroll.getPaddingBottom() + dp(44));
+            previewViewport.getLayoutParams().height = previewHeight;
+            availablePanelHeight = OriGramPreviewLayout.panelHeight(height, previewHeight);
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
-            params.height = panelSpace;
-            maxSettingsHeight = Math.max(0, panelSpace - minimumPanelHeight);
+            params.height = availablePanelHeight;
+            maxSettingsHeight = Math.max(0, availablePanelHeight - minimumPanelHeight);
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 

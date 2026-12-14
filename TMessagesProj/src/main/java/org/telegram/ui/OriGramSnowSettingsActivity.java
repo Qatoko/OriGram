@@ -53,6 +53,7 @@ import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewBackground;
 import org.telegram.ui.Components.OriGramPreviewTransition;
+import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
@@ -478,7 +479,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             strip.setClipToOutline(true);
             strip.setPadding(dp(3), dp(3), dp(3), dp(3));
             LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
-            stripParams.bottomMargin = dp(4);
+            stripParams.bottomMargin = dp(OriGramPreviewLayout.TAB_BOTTOM_DP);
             addView(strip, stripParams);
             for (int i = 0; i < tabs.length; i++) {
                 final int kind = i;
@@ -503,7 +504,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
                 @Override protected void onMeasure(int widthSpec, int heightSpec) {
                     int bottom = sheet == null ? 0 : sheet.getOriGramContentNavigationInset();
-                    if (getPaddingBottom() != bottom) setPadding(0, 0, 0, bottom);
+                    OriGramPreviewLayout.setBottomPadding(this, OriGramPreviewLayout.contentBottom(bottom));
                     super.onMeasure(widthSpec, heightSpec);
                 }
                 @Override protected void dispatchDraw(Canvas canvas) {

@@ -82,6 +82,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewTransition;
+import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
@@ -1077,13 +1078,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             int reserve = 0;
             View preview = oriGramWeatherPreview;
             if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
-                int previewWidth = Math.max(1, MeasureSpec.getSize(widthSpec) - 2 * backgroundPaddingLeft - dp(24));
-                int cap = Math.max(dp(48), Math.min((int) (availableHeight * .42f),
-                        availableHeight - AndroidUtilities.statusBarHeight - dp(210)));
+                int previewWidth = Math.max(1, MeasureSpec.getSize(widthSpec) - 2 * backgroundPaddingLeft
+                        - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
+                int topInset = Math.max(AndroidUtilities.statusBarHeight,
+                        lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop());
+                int cap = OriGramPreviewLayout.weatherPreviewCap(Math.max(0, availableHeight - topInset), availableHeight);
                 preview.measure(MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
-                reserve = preview.getMeasuredHeight() + Math.max(AndroidUtilities.statusBarHeight,
-                        lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop()) + dp(14);
+                reserve = Math.min(availableHeight, preview.getMeasuredHeight() + topInset + OriGramPreviewLayout.previewGap());
             }
             containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight - reserve), MeasureSpec.AT_MOST));
         }
@@ -1154,7 +1156,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
                     int pw = preview.getMeasuredWidth(), ph = preview.getMeasuredHeight();
                     int pl = l + (containerView.getMeasuredWidth() - pw) / 2;
-                    int pt = Math.max(AndroidUtilities.statusBarHeight, lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop()) + dp(6);
+                    int pt = Math.max(AndroidUtilities.statusBarHeight, lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop())
+                            + dp(OriGramPreviewLayout.PREVIEW_TOP_DP);
                     preview.layout(pl, pt, pl + pw, pt + ph);
                     syncOriGramPreviewPosition();
                     org.telegram.ui.Components.OriGramSnowEngine.setSettingsPreviewPanel(containerView);
@@ -2532,8 +2535,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public int getOriGramContentNavigationInset() {
-        return oriGramContentUnderNavigation && !keyboardVisible
-                ? Math.max(0, Math.min(getBottomInset(), AndroidUtilities.navigationBarHeight)) : 0;
+        if (!oriGramContentUnderNavigation || keyboardVisible) return 0;
+        int fallback = Math.max(0, Math.min(getBottomInset(), AndroidUtilities.navigationBarHeight));
+        return oriGramWeatherPreview == null ? fallback : OriGramPreviewLayout.bottomInset(container, null, fallback);
     }
 
     public void setOriGramCompactHandlePadding(boolean value) {

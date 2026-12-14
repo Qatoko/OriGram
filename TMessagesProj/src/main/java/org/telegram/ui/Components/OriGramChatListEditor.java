@@ -150,7 +150,9 @@ public final class OriGramChatListEditor extends LinearLayout {
         preview.setAdapter(adapter);
         preview.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
         preview.setClipToOutline(true);
-        previewArea.addView(preview, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 6, 12, 8));
+        previewArea.addView(preview, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
         preview.getLayoutParams().height = previewHeight();
         manager.scrollToPositionWithOffset(CENTER, 0);
         preview.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -723,18 +725,17 @@ public final class OriGramChatListEditor extends LinearLayout {
 
     public void updateInsets(int top, int bottom) {
         setPadding(0, Math.max(0, top), 0, 0);
-        controlsScroll.setPadding(0, 0, 0, Math.max(dp(8), bottom));
+        OriGramPreviewLayout.setBottomPadding(controlsScroll, OriGramPreviewLayout.contentBottom(bottom));
         controlsScroll.setClipToPadding(false);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int height = Math.max(0, MeasureSpec.getSize(heightSpec) - getPaddingTop());
-        int panelChrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6) + panel.getPaddingBottom();
-        int reserve = Math.min(previewHeight() + dp(14), Math.max(0, height - panelChrome - dp(44)));
-        int maxBody = Math.max(0, height - panelChrome - reserve);
-        // Match the weather editor: 6 dp above the preview and 8 dp below.
-        controlsScroll.getLayoutParams().height = maxBody;
-        preview.getLayoutParams().height = Math.min(previewHeight(), Math.max(0, reserve - dp(14)));
+        int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
+        int panelChrome = OriGramPreviewLayout.panelChrome(panel.getPaddingBottom());
+        int previewSize = OriGramPreviewLayout.fitPreview(height, previewHeight(), panelChrome,
+                controlsScroll.getPaddingBottom() + dp(44));
+        controlsScroll.getLayoutParams().height = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
+        preview.getLayoutParams().height = previewSize;
         super.onMeasure(widthSpec, heightSpec);
     }
 

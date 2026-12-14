@@ -839,13 +839,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         root = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
-                int chrome = dp(12 + 48 + OriGramPreviewEditor.TAB_HEIGHT + 6 + 8) + navigationInset;
-                // Five complete action rows on ordinary portrait screens; keep the preview usable
-                // on smaller windows rather than deriving the cap from a third of the screen.
-                int reserve = Math.min(dp(128), Math.max(0, available - chrome - dp(48)));
-                int limit = Math.max(0, available - chrome - reserve);
-                maxBodyHeight = Math.min(limit + navigationInset, dp(288) + navigationInset);
+                int available = OriGramPreviewLayout.availableHeight(heightSpec, this);
+                int chrome = OriGramPreviewLayout.panelChrome(0);
+                int bottomPadding = OriGramPreviewLayout.contentBottom(navigationInset);
+                // Keep the editable menu's five-row body cap, but use the same
+                // space budget as the other fullscreen preview editors.
+                int reserve = OriGramPreviewLayout.fitPreview(available, dp(128), chrome, bottomPadding + dp(48));
+                maxBodyHeight = Math.min(OriGramPreviewLayout.bodyHeight(available, reserve, chrome),
+                        dp(288) + Math.max(0, navigationInset));
                 super.onMeasure(widthSpec, heightSpec);
             }
 
@@ -866,7 +867,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         LinearLayout upper = new LinearLayout(context);
         upper.setOrientation(LinearLayout.VERTICAL);
-        upper.setPadding(dp(4), dp(6), dp(4), dp(8));
+        upper.setPadding(dp(4), dp(OriGramPreviewLayout.PREVIEW_TOP_DP), dp(4), dp(OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
         root.addView(upper, new LinearLayout.LayoutParams(-1, 0, 1));
 
         preview = new RecyclerView(context) {
@@ -1265,7 +1266,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         };
         additionsScroll.setVerticalScrollBarEnabled(false);
         additionsScroll.setClipToPadding(false);
-        additionsScroll.setPadding(0, 0, 0, navigationInset + dp(8));
+        OriGramPreviewLayout.setBottomPadding(additionsScroll, OriGramPreviewLayout.contentBottom(navigationInset));
         additionsScroll.setFillViewport(false);
         additions = new LinearLayout(context);
         additions.setOrientation(LinearLayout.VERTICAL);
@@ -1355,7 +1356,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void applyNavigationInsetToContent() {
-        if (additionsScroll != null) additionsScroll.setPadding(0, 0, 0, navigationInset + dp(8));
+        OriGramPreviewLayout.setBottomPadding(additionsScroll, OriGramPreviewLayout.contentBottom(navigationInset));
     }
 
     private void dismissPanelFromDrag() {
