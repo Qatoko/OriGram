@@ -533,7 +533,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (visibility == VISIBLE) invalidate();
         }
         @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), dp(240));
+            setMeasuredDimension(MeasureSpec.getSize(w), dp(206));
         }
 
         private void icon(Canvas canvas, int resource, int tint, float x, float y, int size) {
@@ -642,7 +642,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             android.graphics.Bitmap bitmap = card(section);
             float width = cardWidth() * (.88f + .12f * emphasis);
             float viewHeight = viewportHeight() * (.92f + .08f * emphasis);
-            float y = dp(42) + (viewportHeight() - viewHeight) / 2f;
+            float y = dp(8) + (viewportHeight() - viewHeight) / 2f;
             float h = bitmap.getHeight() * width / bitmap.getWidth();
             float left = center - width / 2f;
             float max = Math.max(0, h - viewHeight);
@@ -711,11 +711,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 lastFrame = 0;
                 scrollVelocity = 0f;
             }
-            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            paint.setTextSize(dp(16));
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
-            canvas.drawText(title(), center, dp(23), paint);
             for (int delta = -2; delta <= 2; delta++) {
                 float x = center + delta * stride() + slide;
                 if (x + cardWidth() / 2f < 0 || x - cardWidth() / 2f > getWidth()) continue;
@@ -725,12 +721,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
             paint.setTypeface(android.graphics.Typeface.DEFAULT);
             paint.setTextSize(dp(12));
             paint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
-            canvas.drawText(name(selected), center, dp(218), paint);
+            canvas.drawText(name(selected), center, dp(184), paint);
+            // Interpolate the active dot from the same slide progress as the cards.
+            // Cyclic transitions (last <-> first) crossfade between the endpoints.
+            float progress = Math.min(1f, Math.abs(slide) / Math.max(1f, stride()));
+            int next = index(selected + (slide < 0f ? 1 : -1));
+            int inactive = ColorUtils.setAlphaComponent(color(Theme.key_windowBackgroundWhiteGrayText), 90);
+            int active = color(Theme.key_windowBackgroundWhiteBlueText);
             for (int i = 0; i < SECTION_COUNT; i++) {
                 float x = center + (i - 2) * dp(12);
-                paint.setColor(color(i == selected ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
-                paint.setAlpha(i == selected ? 255 : 90);
-                canvas.drawCircle(x, dp(231), dp(i == selected ? 3 : 2), paint);
+                float weight = i == selected ? 1f - progress : i == next ? progress : 0f;
+                paint.setColor(ColorUtils.blendARGB(inactive, active, weight));
+                canvas.drawCircle(x, dp(197), dp(2) + (dp(3) - dp(2)) * weight, paint);
             }
             paint.setAlpha(255);
             paint.setTextAlign(Paint.Align.LEFT);
@@ -790,7 +792,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 case MotionEvent.ACTION_UP:
                     if (dragging) settleTo(Math.abs(slide) > stride() * .22f ? (slide < 0 ? 1 : -1) : 0);
                     else if (!vertical) {
-                        if (event.getY() > dp(34) && event.getY() < dp(207) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
+                        if (event.getY() < dp(173) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
                             settleTo(event.getX() > getWidth() / 2f ? 1 : -1);
                         } else performClick();
                     }

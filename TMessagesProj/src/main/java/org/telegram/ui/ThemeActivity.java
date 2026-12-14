@@ -223,6 +223,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int textSizeRow;
     private int chatAppearanceHeaderRow;
     private int chatAppearancePreviewRow;
+    private int messageMenuHeaderRow;
     private int messageMenuEditorRow;
     private int messageMenuInfoRow;
     private int iconPackRow;
@@ -1906,6 +1907,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         textSizeRow = -1;
         chatAppearanceHeaderRow = -1;
         chatAppearancePreviewRow = -1;
+        messageMenuHeaderRow = -1;
         messageMenuEditorRow = -1;
         messageMenuInfoRow = -1;
         iconPackRow = -1;
@@ -2000,6 +2002,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatAppearanceHeaderRow = rowCount++;
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
+            messageMenuHeaderRow = rowCount++;
             messageMenuEditorRow = rowCount++;
             messageMenuInfoRow = rowCount++;
 
@@ -2481,8 +2484,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 toggleChatAppearance();
             } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
                 showIconPackChoices();
-            } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
-                openMessageMenuEditor();
+            } else if ((position == messageMenuEditorRow || position == messageMenuHeaderRow) && currentType == THEME_TYPE_BASIC) {
+                RecyclerView.ViewHolder previewHolder = listView.findViewHolderForAdapterPosition(messageMenuEditorRow);
+                if (position == messageMenuHeaderRow && previewHolder != null && previewHolder.itemView instanceof org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) {
+                    previewHolder.itemView.performClick();
+                } else {
+                    openMessageMenuEditor();
+                }
             } else if ((position == chatListRow || position == chatListHeaderRow) && currentType == THEME_TYPE_BASIC) {
                 openChatListEditor();
             } else if (position == headerColorAccentRow || position == headerColorGlassRow) {
@@ -4026,7 +4034,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_ORIGRAM_CHAT_LIST_HEADER: {
                     PersonalizationHeaderCell header = new PersonalizationHeaderCell(mContext);
-                    header.setText(getString(R.string.ChatList));
                     header.getTextView().setGravity(Gravity.CENTER);
                     view = header;
                     break;
@@ -4282,6 +4289,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     ((BubbleRadiusCell) holder.itemView).reload();
                     break;
                 case TYPE_ORIGRAM_CHAT_LIST_HEADER:
+                    ((PersonalizationHeaderCell) holder.itemView).setText(position == messageMenuHeaderRow
+                            ? org.telegram.ui.Components.OriGramMessageMenuEditor.title() : getString(R.string.ChatList));
                     break;
                 case TYPE_ORIGRAM_MENU_PREVIEW:
                     ((org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) holder.itemView).refresh();
@@ -4621,7 +4630,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_SHADOW;
             } else if (position == nightDisabledRow || position == nightScheduledRow || position == nightAutomaticRow || position == nightSystemDefaultRow) {
                 return TYPE_THEME_TYPE;
-            } else if (currentType == THEME_TYPE_BASIC && position == chatListHeaderRow) {
+            } else if (currentType == THEME_TYPE_BASIC && (position == chatListHeaderRow || position == messageMenuHeaderRow)) {
                 return TYPE_ORIGRAM_CHAT_LIST_HEADER;
             } else if (position == scheduleHeaderRow || position == automaticHeaderRow || position == preferedHeaderRow ||
                     position == settingsRow || position == themeHeaderRow || position == textSizeHeaderRow ||

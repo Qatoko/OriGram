@@ -355,7 +355,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         return background;
     }
 
-    /** A single frozen native list, reused by three local carousel demonstrations. */
+    /** A single frozen native list, with gesture-only carousel transitions. */
     public static final class PassivePreview extends LinearLayout {
         private final DialogCell[] cells = new DialogCell[4];
         private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
@@ -457,7 +457,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             for (DialogCell cell : cells) height += cell.getMeasuredHeight();
             if (nativeHeight != height) snapshot = null;
             nativeHeight = height;
-            setMeasuredDimension(getMeasuredWidth(), Math.round(nativeHeight * cardScale()) + dp(49));
+            setMeasuredDimension(getMeasuredWidth(), Math.round(nativeHeight * cardScale()) + dp(8));
         }
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
@@ -531,23 +531,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 float emphasis = 1f - Math.min(1f, Math.abs(x - center) / stride());
                 drawPage(canvas, bitmap, x, emphasis);
             }
-            float bottom = dp(4) + nativeHeight * cardScale();
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(dp(13));
-            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
-            canvas.drawText(pageTitle(selected), center, bottom + dp(16), paint);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
-            paint.setTextSize(dp(11));
-            paint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
-            if (selected != 1) canvas.drawText(actionName(action(selected)), center, bottom + dp(30), paint);
-            for (int i = 0; i < 3; i++) {
-                paint.setColor(color(i == selected ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
-                paint.setAlpha(i == selected ? 255 : 90);
-                canvas.drawCircle(center + (i - 1) * dp(12), bottom + dp(40), dp(i == selected ? 3 : 2), paint);
-            }
-            paint.setAlpha(255);
-            paint.setTextAlign(Paint.Align.LEFT);
         }
 
         private void settleTo(int delta) {
