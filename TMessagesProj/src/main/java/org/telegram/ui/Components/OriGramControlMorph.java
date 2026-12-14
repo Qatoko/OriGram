@@ -21,6 +21,7 @@ import java.util.ArrayList;
 public final class OriGramControlMorph {
     public static final long DURATION = 300L;
     public static final int GROUP = 0, ARTWORK = 1, CAPSULE = 2, NATIVE_VIEWPORT = 3;
+    public static final int MENU_ROW = 4, MENU_CAPSULE = 5;
     private static int dp(float value) { return AndroidUtilities.dp(value); }
     private OriGramControlMorph() {}
 
@@ -84,6 +85,8 @@ public final class OriGramControlMorph {
         if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
                 || x >= width || x + w <= 0 || y >= height || y + h <= 0) return;
         int kind = classifier.classify(view);
+        boolean wholeMenuRow = kind == MENU_ROW || kind == MENU_CAPSULE;
+        if (wholeMenuRow) kind = kind == MENU_CAPSULE ? CAPSULE : ARTWORK;
         if (kind == GROUP && view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
@@ -123,14 +126,14 @@ public final class OriGramControlMorph {
         android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
                 : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
-                : menuAction || kind == CAPSULE && shape == null ? findLabels(view) : null;
+                : !wholeMenuRow && (menuAction || kind == CAPSULE && shape == null) ? findLabels(view) : null;
         // Keep the main action icon as an independent layer. Its horizontal
         // position changes with the centered title's width, not its identity.
-        View menuIcon = menuAction ? view.findViewWithTag("morph:menu-icon") : null;
+        View menuIcon = menuAction && !wholeMenuRow ? view.findViewWithTag("morph:menu-icon") : null;
         Label iconLabel = menuIcon == null ? null : captureMenuIcon(view, menuIcon);
-        Label[] labels = textViews == null && !menuAction ? null
+        Label[] labels = wholeMenuRow || textViews == null && !menuAction ? null
                 : new Label[(textViews == null ? 0 : textViews.length) + (menuAction ? 1 : 0)];
-        if (menuAction) labels[labels.length - 1] = iconLabel;
+        if (menuAction && labels != null) labels[labels.length - 1] = iconLabel;
         if (textViews != null) {
             for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i], menuAction);
         }
@@ -365,6 +368,7 @@ public final class OriGramControlMorph {
         private boolean orderedSlots;
         private boolean menuRows;
         private final ArrayList<MenuSlot> menuSlots = new ArrayList<>();
+        private boolean reorderedMenuRows;
 
         /** Section rows move as indivisible surfaces and artwork. */
         public void setMenuRows(boolean value) { menuRows = value; }
@@ -389,8 +393,10 @@ public final class OriGramControlMorph {
             unchangedArtwork.clear();
             unchangedLabels.clear();
             menuSlots.clear();
+            reorderedMenuRows = false;
             if (menuRows && flyingKey == null) {
                 buildMenuSlots();
+                joinReorderedMenuRows();
                 return;
             }
             if (orderedSlots && flyingKey == null) {
@@ -732,6 +738,31 @@ public final class OriGramControlMorph {
             }
         }
 
+        // LCS reserves non-overlapping slots for insertions/removals. A shared
+        // action outside that subsequence is a reorder, not a disappearance.
+        private void joinReorderedMenuRows() {
+            ArrayList<MenuSlot> moving = new ArrayList<>();
+            for (int i = 0; i < menuSlots.size(); i++) {
+                MenuSlot leaving = menuSlots.get(i);
+                if (leaving.old == null || leaving.next != null) continue;
+                for (int j = 0; j < menuSlots.size(); j++) {
+                    MenuSlot arriving = menuSlots.get(j);
+                    if (arriving.old != null || arriving.next == null
+                            || !sameRow(leaving.old, arriving.next)) continue;
+                    moving.add(new MenuSlot(leaving.old, arriving.next,
+                            leaving.old.bounds, arriving.next.bounds, false));
+                    addPair(leaving.old, arriving.next);
+                    menuSlots.remove(Math.max(i, j));
+                    menuSlots.remove(Math.min(i, j));
+                    i = -1;
+                    break;
+                }
+            }
+            reorderedMenuRows = !moving.isEmpty();
+            // The moving rows travel beneath their stationary neighbors.
+            menuSlots.addAll(0, moving);
+        }
+
         private RectF menuBounds(MenuSlot slot, float t) {
             return new RectF(mix(slot.start.left, slot.end.left, t),
                     mix(slot.start.top, slot.end.top, t),
@@ -850,8 +881,7 @@ public final class OriGramControlMorph {
         private void drawMenuArtwork(Canvas canvas, MenuSlot slot, RectF bounds, float t, float opacity) {
             Tile a = slot.old, b = slot.next;
             if (a != null && b != null) {
-                if (!slot.sequential && a.bounds.width() == b.bounds.width()
-                        && a.bounds.height() == b.bounds.height() && sameRow(a, b)) {
+                if (!slot.sequential && sameRow(a, b)) {
                     // Same action: keep identical pixels solid and interpolate
                     // only the differing artwork (e.g. Saved Messages gesture
                     // markers). Never switch the whole raster at the midpoint.
@@ -861,10 +891,12 @@ public final class OriGramControlMorph {
                         // An interrupted frame has its captions baked in. Blend
                         // complete artwork so it hands off without a sudden swap.
                         int blend = canvas.saveLayer(bounds, null);
-                        drawMenuSingleArtwork(canvas, a, bounds, 1f - t);
+                        image(canvas, a, bounds, 1f - t);
+                        drawLabels(canvas, a, null, bounds, t);
                         paint.setXfermode(additive);
                         labelPaint.setXfermode(additive);
-                        drawMenuSingleArtwork(canvas, b, bounds, t);
+                        image(canvas, b, bounds, t);
+                        drawLabels(canvas, null, b, bounds, t);
                         paint.setXfermode(null);
                         labelPaint.setXfermode(null);
                         canvas.restoreToCount(blend);
@@ -906,7 +938,7 @@ public final class OriGramControlMorph {
         }
 
         private void drawMenuSlots(Canvas canvas, float t) {
-            if (!singleColumn(from) || !singleColumn(to)) {
+            if (reorderedMenuRows || !singleColumn(from) || !singleColumn(to)) {
                 for (MenuSlot slot : menuSlots) drawMenuSlot(canvas, slot, t);
                 return;
             }
