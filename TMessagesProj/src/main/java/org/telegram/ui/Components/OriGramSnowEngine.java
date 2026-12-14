@@ -252,12 +252,11 @@ public final class OriGramSnowEngine {
                                      float cornerRadius, float alpha) {
         if (host == null || width < dp(20) || height < dp(20) || width > dp(180)
                 || Math.abs(width - height) > Math.min(width, height) * .12f
-                || cornerRadius < Math.min(width, height) * .19f
                 || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
                 || !host.isAttachedToWindow()) return;
         watch(host);
         if (!allowsCapOwner(host) || cameraActive() || alpha <= .01f) return;
-        final boolean round = isRoundDecorTarget(width, height, cornerRadius);
+        final float r = Math.max(0f, Math.min(cornerRadius, Math.min(width, height) / 2f));
         final boolean compact = receiver.isCompactOriGramAvatarDecoration();
         final boolean inside = avatarInsideCapsule(host);
         final boolean allowHat = compact || !inside;
@@ -266,8 +265,8 @@ public final class OriGramSnowEngine {
         final boolean wreathAfter = decoration == 2 ? allowHat && decorOverHat
                 : decoration == 1 && allowSnow && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
         final float wreathAlpha = alpha;
-        if (round && !wreathAfter)
-            drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
+        if (!wreathAfter)
+            drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false);
         alpha *= editorScreenAlpha();
         // Compact portraits permit hats even in capsules but never collect snow.
         if (decoration == 0 || (decoration == 2 && !allowHat)
@@ -281,14 +280,13 @@ public final class OriGramSnowEngine {
             cap = new AvatarCap();
             avatarCaps.put(receiver, cap);
         }
-        final float r = Math.min(cornerRadius, Math.min(width, height) / 2f);
         final int save = canvas.save();
         if (decoration == 2) {
             // Hats replace avatar snow entirely, including the interactive snow mound.
             cap.local.registered = false;
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, alpha, false);
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, r, alpha, false);
             canvas.restoreToCount(save);
-            if (round && wreathAfter) drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
+            if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false);
             return;
         }
         cap.update(width, r);
@@ -299,12 +297,12 @@ public final class OriGramSnowEngine {
         deformCap(canvas, width);
         paintCap(canvas, cap.base, cap.snow, avatarPaint, cap.local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
         canvas.restoreToCount(save);
-        if (round && wreathAfter) drawPineWreath(canvas, host, left, top, Math.min(width, height), wreathAlpha, false, true);
+        if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false);
     }
 
     private static void drawFestiveAvatarHat(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
-                                             View host, AvatarCap cap, float left, float top, float w, float alpha, boolean frozen) {
-        cap.updateHat(w);
+                                             View host, AvatarCap cap, float left, float top, float w, float r, float alpha, boolean frozen) {
+        cap.updateHat(w, r);
         final String key = receiver.getImageKey();
         final int hash = key != null ? key.hashCode() : (int)(cap.seed * 1000f);
         final float direction = (hash & 1) == 0 ? 1f : -1f;
@@ -342,13 +340,13 @@ public final class OriGramSnowEngine {
         avatarPaint.setAlpha(opacity);
         canvas.drawPath(cap.hatCuff, avatarPaint);
         final int pom = canvas.save();
-        canvas.rotate(sway * direction, .79f*w, -.015f*w);
+        canvas.rotate(sway * direction, .79f*w, cap.hatY(w, r, .79f, -.015f));
         avatarPaint.setColor(OriGramStormEngine.litColor(0xffc3c6c3, flash*.65f));
         avatarPaint.setAlpha(opacity);
-        canvas.drawCircle(.87f*w, .055f*w, .067f*w, avatarPaint);
+        canvas.drawCircle(.87f*w, cap.hatY(w, r, .87f, .055f), .067f*w, avatarPaint);
         avatarPaint.setColor(OriGramStormEngine.litColor(0xffe6e3dd, flash*.75f));
         avatarPaint.setAlpha(opacity);
-        canvas.drawCircle(.86f*w, .040f*w, .061f*w, avatarPaint);
+        canvas.drawCircle(.86f*w, cap.hatY(w, r, .86f, .040f), .061f*w, avatarPaint);
         canvas.restoreToCount(pom);
 
     }
@@ -371,7 +369,7 @@ public final class OriGramSnowEngine {
         }
         if (decoration == 2) {
             int save = canvas.save();
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, 1f, true);
+            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, size / 2f, 1f, true);
             canvas.restoreToCount(save);
         } else {
             cap.update(size, size / 2f);
@@ -387,44 +385,49 @@ public final class OriGramSnowEngine {
         float width = -1, radius;
         final Path hatBody = new Path(), hatShadow = new Path();
         final Path hatCuff = new Path(), hatCuffShadow = new Path();
-        float hatWidth = -1f, hatSway;
+        float hatWidth = -1f, hatRadius = -1f, hatSway;
         long hatFrame;
-        void updateHat(float w) {
-            if (hatWidth == w) return;
+        void updateHat(float w, float r) {
+            if (hatWidth == w && hatRadius == r) return;
             hatWidth = w;
-            // A shallow crown wraps over the top of the circular avatar.
+            hatRadius = r;
+            // Keep the circular artwork, offsetting it onto the real upper rim.
             hatShadow.rewind();
-            hatShadow.moveTo(.115f*w,.15f*w);
-            hatShadow.cubicTo(.17f*w,-.03f*w,.28f*w,-.145f*w,.49f*w,-.145f*w);
-            hatShadow.cubicTo(.68f*w,-.145f*w,.80f*w,-.065f*w,.88f*w,.035f*w);
-            hatShadow.lineTo(.82f*w,.065f*w);
-            hatShadow.cubicTo(.79f*w,.035f*w,.76f*w,.02f*w,.735f*w,.025f*w);
-            hatShadow.lineTo(.885f*w,.15f*w);
-            hatShadow.quadTo(.50f*w,-.075f*w,.115f*w,.15f*w);
+            hatShadow.moveTo(.115f*w, hatY(w, r, .115f, .15f));
+            hatShadow.cubicTo(.17f*w, hatY(w, r, .17f, -.03f),.28f*w, hatY(w, r, .28f, -.145f),.49f*w, hatY(w, r, .49f, -.145f));
+            hatShadow.cubicTo(.68f*w, hatY(w, r, .68f, -.145f),.80f*w, hatY(w, r, .80f, -.065f),.88f*w, hatY(w, r, .88f, .035f));
+            hatShadow.lineTo(.82f*w, hatY(w, r, .82f, .065f));
+            hatShadow.cubicTo(.79f*w, hatY(w, r, .79f, .035f),.76f*w, hatY(w, r, .76f, .02f),.735f*w, hatY(w, r, .735f, .025f));
+            hatShadow.lineTo(.885f*w, hatY(w, r, .885f, .15f));
+            hatShadow.quadTo(.50f*w, hatY(w, r, .50f, -.075f),.115f*w, hatY(w, r, .115f, .15f));
             hatShadow.close();
             hatBody.rewind();
-            hatBody.moveTo(.135f*w,.125f*w);
-            hatBody.cubicTo(.19f*w,-.025f*w,.30f*w,-.132f*w,.49f*w,-.132f*w);
-            hatBody.cubicTo(.66f*w,-.132f*w,.79f*w,-.06f*w,.86f*w,.028f*w);
-            hatBody.lineTo(.82f*w,.045f*w);
-            hatBody.cubicTo(.77f*w,.005f*w,.725f*w,-.005f*w,.70f*w,.013f*w);
-            hatBody.lineTo(.86f*w,.125f*w);
-            hatBody.quadTo(.50f*w,-.09f*w,.135f*w,.125f*w);
+            hatBody.moveTo(.135f*w, hatY(w, r, .135f, .125f));
+            hatBody.cubicTo(.19f*w, hatY(w, r, .19f, -.025f),.30f*w, hatY(w, r, .30f, -.132f),.49f*w, hatY(w, r, .49f, -.132f));
+            hatBody.cubicTo(.66f*w, hatY(w, r, .66f, -.132f),.79f*w, hatY(w, r, .79f, -.06f),.86f*w, hatY(w, r, .86f, .028f));
+            hatBody.lineTo(.82f*w, hatY(w, r, .82f, .045f));
+            hatBody.cubicTo(.77f*w, hatY(w, r, .77f, .005f),.725f*w, hatY(w, r, .725f, -.005f),.70f*w, hatY(w, r, .70f, .013f));
+            hatBody.lineTo(.86f*w, hatY(w, r, .86f, .125f));
+            hatBody.quadTo(.50f*w, hatY(w, r, .50f, -.09f),.135f*w, hatY(w, r, .135f, .125f));
             hatBody.close();
             // The broad fur cuff follows the upper arc rather than a straight stripe.
-            buildHatCuff(hatCuffShadow, w, .026f);
-            buildHatCuff(hatCuff, w, 0f);
+            buildHatCuff(hatCuffShadow, w, r, .026f);
+            buildHatCuff(hatCuff, w, r, 0f);
         }
 
-        private void buildHatCuff(Path path, float w, float shadow) {
+        private float hatY(float w, float r, float x, float y) {
+            return y * w + edge(x * w, w, r) - edge(x * w, w, w / 2f);
+        }
+
+        private void buildHatCuff(Path path, float w, float r, float shadow) {
             path.rewind();
-            path.moveTo(.115f*w,.135f*w);
-            path.cubicTo(.23f*w,.015f*w,.36f*w,-.035f*w,.50f*w,-.035f*w);
-            path.cubicTo(.64f*w,-.035f*w,.77f*w,.015f*w,.885f*w,.135f*w);
-            path.quadTo(.92f*w,.18f*w,.865f*w,(.19f+shadow)*w);
-            path.cubicTo(.76f*w,(.095f+shadow)*w,.64f*w,(.045f+shadow)*w,.50f*w,(.045f+shadow)*w);
-            path.cubicTo(.36f*w,(.045f+shadow)*w,.24f*w,(.095f+shadow)*w,.135f*w,(.19f+shadow)*w);
-            path.quadTo(.08f*w,.18f*w,.115f*w,.135f*w);
+            path.moveTo(.115f*w, hatY(w, r, .115f, .135f));
+            path.cubicTo(.23f*w, hatY(w, r, .23f, .015f),.36f*w, hatY(w, r, .36f, -.035f),.50f*w, hatY(w, r, .50f, -.035f));
+            path.cubicTo(.64f*w, hatY(w, r, .64f, -.035f),.77f*w, hatY(w, r, .77f, .015f),.885f*w, hatY(w, r, .885f, .135f));
+            path.quadTo(.92f*w, hatY(w, r, .92f, .18f),.865f*w, hatY(w, r, .865f, (.19f+shadow)));
+            path.cubicTo(.76f*w, hatY(w, r, .76f, (.095f+shadow)),.64f*w, hatY(w, r, .64f, (.045f+shadow)),.50f*w, hatY(w, r, .50f, (.045f+shadow)));
+            path.cubicTo(.36f*w, hatY(w, r, .36f, (.045f+shadow)),.24f*w, hatY(w, r, .24f, (.095f+shadow)),.135f*w, hatY(w, r, .135f, (.19f+shadow)));
+            path.quadTo(.08f*w, hatY(w, r, .08f, .18f),.115f*w, hatY(w, r, .115f, .135f));
             path.close();
         }
         private float edge(float x, float w, float r) {
@@ -931,6 +934,38 @@ public final class OriGramSnowEngine {
         if (engine != null && engine.caps[0] != null) engine.caps[0].local.registered = false;
     }
 
+    /** Verified peer avatars retain their own placement setting at every corner radius. */
+    private static void drawAvatarWreath(Canvas canvas, View host, float left, float top,
+                                         float width, float height, float radius, float alpha, boolean frozen) {
+        final float size = Math.min(width, height);
+        if (Math.abs(width - height) < .5f && Math.abs(radius - size / 2f) < .5f) {
+            drawPineWreath(canvas, host, left, top, size, alpha, frozen, true);
+            return;
+        }
+        final boolean pine = pineAvatarsEnabled(), lights = garlandAvatarsEnabled();
+        if ((!pine && !lights) || host == null || size < dp(20) || alpha <= .01f
+                || cameraActive() || ApplicationLoader.mainInterfacePaused
+                || (!frozen && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())) return;
+        final float opacity = Math.max(0f, Math.min(1f, alpha)) * (frozen ? 1f : editorScreenAlpha());
+        if (opacity <= .002f) return;
+        watch(host);
+        final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
+        // Local coordinates keep identical avatars on the same cached geometry.
+        final PerimeterKey key = new PerimeterKey(0f, 0f, width, height, radius, scale, true);
+        final boolean needsPerimeter = (pine && perimeterPineCache.get(key) == null)
+                || (lights && perimeterLightCache.get(key) == null);
+        final float length = needsPerimeter ? prepareDecorPerimeter(0f, 0f, width, height, radius, null) : 0f;
+        final int save = canvas.save();
+        canvas.translate(left, top);
+        if (pine) drawPerimeterPine(canvas, length, scale, opacity, frozen, key);
+        if (lights) {
+            final long now = SystemClock.uptimeMillis();
+            drawPerimeterLights(canvas, length, scale, opacity, frozen ? 2.4 : now / 1000.0, key);
+            if (!frozen) scheduleGarlandFrame(host, now);
+        }
+        canvas.restoreToCount(save);
+    }
+
     private static float wreathRadius(float size) {
         return Math.max(dp(4), size / 2f);
     }
@@ -1184,7 +1219,12 @@ public final class OriGramSnowEngine {
     private static final class PerimeterKey {
         final float left, top, right, bottom, radius, scale, density;
         final int amount;
+        final boolean avatar;
         PerimeterKey(float left, float top, float right, float bottom, float radius, float scale) {
+            this(left, top, right, bottom, radius, scale, false);
+        }
+        PerimeterKey(float left, float top, float right, float bottom, float radius, float scale, boolean avatar) {
+            this.avatar=avatar;
             this.left=left; this.top=top; this.right=right; this.bottom=bottom;
             this.radius=radius; this.scale=scale;
             density=dp(1f); amount=pineDensity;
@@ -1195,14 +1235,14 @@ public final class OriGramSnowEngine {
             return Float.compare(left,k.left)==0 && Float.compare(top,k.top)==0
                     && Float.compare(right,k.right)==0 && Float.compare(bottom,k.bottom)==0
                     && Float.compare(radius,k.radius)==0 && Float.compare(scale,k.scale)==0
-                    && Float.compare(density,k.density)==0 && amount==k.amount;
+                    && Float.compare(density,k.density)==0 && amount==k.amount && avatar==k.avatar;
         }
         @Override public int hashCode() {
             int h=Float.floatToIntBits(left);
             h=31*h+Float.floatToIntBits(top); h=31*h+Float.floatToIntBits(right);
             h=31*h+Float.floatToIntBits(bottom); h=31*h+Float.floatToIntBits(radius);
             h=31*h+Float.floatToIntBits(scale); h=31*h+Float.floatToIntBits(density);
-            return 31*h+amount;
+            return 31*(31*h+amount)+(avatar ? 1 : 0);
         }
     }
     private static final android.util.LruCache<PerimeterKey, PineShape> perimeterPineCache =
@@ -1232,13 +1272,15 @@ public final class OriGramSnowEngine {
             if (length <= 0f) return;
             shape = key == null ? perimeterPine : new PineShape();
             shape.clear();
-            int count = Math.max(8, Math.min(300, Math.round(length / dp(5.5f) * pineDensity / 100f)));
+            boolean avatar = key != null && key.avatar;
+            int count = Math.max(avatar ? 12 : 8, Math.min(avatar ? 180 : 300, Math.round(length / dp(avatar ? 4.4f : 5.5f) * pineDensity / 100f)));
             for (int i = 0; i < count; i++) {
                 if (!decorMeasure.getPosTan(length * i / count, decorPoint, decorTangent)) continue;
                 float angle = (float) Math.atan2(decorTangent[1], decorTangent[0]) + (pineRandom(i + 17) - .5f) * .75f;
                 if ((i & 1) != 0) angle += (float) Math.PI;
                 pineSprig(shape, decorPoint[0], decorPoint[1], angle,
-                        dp(7.5f + 3f * pineRandom(i + 4)) * scale, dp(3f + 1.1f * pineRandom(i + 71)) * scale, i);
+                        dp((avatar ? 6f : 7.5f) + (avatar ? 2.5f : 3f) * pineRandom(i + 4)) * scale,
+                        dp((avatar ? 2.3f : 3f) + (avatar ? .8f : 1.1f) * pineRandom(i + 71)) * scale, i);
             }
             if (key != null) perimeterPineCache.put(key,shape);
         }
@@ -1250,7 +1292,8 @@ public final class OriGramSnowEngine {
         GarlandGeometry geometry = key == null ? null : perimeterLightCache.get(key);
         if (geometry == null) {
             if (length <= 0f) return;
-            int count = lightCount(length / dp(22), 2, 128);
+            final boolean avatar = key != null && key.avatar;
+            int count = lightCount(length / dp(avatar ? 11 : 22), 2, avatar ? 72 : 128);
             if (key == null) {
                 geometry = transientPerimeterLights[count];
                 if (geometry == null) transientPerimeterLights[count] = geometry = new GarlandGeometry(count);
@@ -1265,11 +1308,14 @@ public final class OriGramSnowEngine {
             }
             if (key != null) perimeterLightCache.put(key, geometry);
         }
-        garlandPaint.setStyle(Paint.Style.STROKE);
-        garlandPaint.setStrokeWidth(dp(.7f));
-        garlandPaint.setColor(0xff50634e);
-        garlandPaint.setAlpha(Math.round(180 * alpha));
-        canvas.drawPath(geometry.wire, garlandPaint);
+        final boolean avatar = key != null && key.avatar;
+        if (!avatar || !pineAvatarsEnabled()) {
+            garlandPaint.setStyle(Paint.Style.STROKE);
+            garlandPaint.setStrokeWidth(avatar ? dp(.65f) * Math.min(1f, scale) : dp(.7f));
+            garlandPaint.setColor(0xff50634e);
+            garlandPaint.setAlpha(Math.round(180 * alpha));
+            canvas.drawPath(geometry.wire, garlandPaint);
+        }
         garlandPaint.setStyle(Paint.Style.FILL);
         int count = geometry.positions.length / 2;
         int accent = garlandPalette == 1
@@ -1280,10 +1326,12 @@ public final class OriGramSnowEngine {
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
             int color = garlandColor(i, accent);
             garlandPaint.setColor(color);
-            garlandPaint.setAlpha(Math.round(22 * pulse * alpha));
-            canvas.drawCircle(x, y, dp(4.7f) * scale, garlandPaint);
-            garlandPaint.setAlpha(Math.round(42 * pulse * alpha));
-            canvas.drawCircle(x, y, dp(2.8f) * scale, garlandPaint);
+            if (!avatar) {
+                garlandPaint.setAlpha(Math.round(22 * pulse * alpha));
+                canvas.drawCircle(x, y, dp(4.7f) * scale, garlandPaint);
+            }
+            garlandPaint.setAlpha(Math.round((avatar ? 35 : 42) * pulse * alpha));
+            canvas.drawCircle(x, y, dp(2.8f) * (avatar ? Math.min(1f, scale) : scale), garlandPaint);
             garlandPaint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color, 0xffffffff, .30f));
             garlandPaint.setAlpha(Math.round((125 + 130 * pulse) * alpha));
             canvas.drawCircle(x, y, dp(1.45f) * scale, garlandPaint);
