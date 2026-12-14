@@ -220,9 +220,27 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     headerShadowDrawable.draw(canvas);
                     headerShadowDrawable.setAlpha(wasAlpha);
                 }
-                drawNavigationBarGradient(canvas, lastFragment);
+                if (!ownsOriGramNavigationInset(child)) {
+                    drawNavigationBarGradient(canvas, lastFragment);
+                }
                 return result;
             }
+        }
+
+        private boolean ownsOriGramNavigationInset(View child) {
+            return child instanceof BottomSheet.ContainerView
+                    && ((BottomSheet.ContainerView) child).ownsOriGramNavigationInset();
+        }
+
+        private boolean hasTopOriGramNavigationOwner() {
+            for (int i = getChildCount() - 1; i >= 0; i--) {
+                View child = getChildAt(i);
+                if (child.getVisibility() != VISIBLE) continue;
+                if (child instanceof BottomSheet.ContainerView || child instanceof BaseFragment.AttachedSheetWindow) {
+                    return ownsOriGramNavigationInset(child);
+                }
+            }
+            return false;
         }
 
         private void drawNavigationBarGradient(Canvas canvas, BaseFragment fragment) {
@@ -288,7 +306,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     }
 
                     drawInsets(canvas, color, drawNavbar);
-                    if (drawNavbar && isSupportEdgeToEdge && getBottomTabsHeight(false) <= 0 && systemAndDisplayInsets != null && systemAndDisplayInsets.bottom > 0) {
+                    if (drawNavbar && !hasTopOriGramNavigationOwner() && isSupportEdgeToEdge && getBottomTabsHeight(false) <= 0 && systemAndDisplayInsets != null && systemAndDisplayInsets.bottom > 0) {
                         // attached sheets are measured above the navigation bar, while an edge-to-edge fragment draws under it
                         super.dispatchDraw(canvas);
                         canvas.drawRect(0, getHeight() - systemAndDisplayInsets.bottom, getWidth(), getHeight(), Theme.fillingPaint(color));
@@ -348,7 +366,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             for (int a = 0; a < count; a++) {
                 View child = getChildAt(a);
                 if (!(child instanceof ActionBar)) {
-                    if (child instanceof BaseFragment.AttachedSheetWindow) {
+                    if (ownsOriGramNavigationInset(child) && getBottomTabsHeight(false) <= 0
+                            && systemAndDisplayInsets != null && systemAndDisplayAndImeInsets != null
+                            && systemAndDisplayAndImeInsets.bottom <= systemAndDisplayInsets.bottom) {
+                        // The sheet measures its own safe content inset. Reclaim only
+                        // the navigation portion of the parent's padding, never IME/tabs.
+                        measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec,
+                                -Math.min(getPaddingBottom(), systemAndDisplayInsets.bottom));
+                    } else if (child instanceof BaseFragment.AttachedSheetWindow) {
                         measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, getBottomTabsHeight(false) > 0 || !isSupportEdgeToEdge ? 0 : systemAndDisplayInsets.bottom);
                     } else if (child.getTag(R.id.sheet_attached_to_fragment_tag) != null || child.getFitsSystemWindows()) {
                         int addHeight = isSupportEdgeToEdge ? systemAndDisplayInsets.bottom : 0;
@@ -379,7 +404,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 View child = getChildAt(a);
                 if (!(child instanceof ActionBar)) {
                     FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) child.getLayoutParams();
-                    if (child.getTag(R.id.sheet_attached_to_fragment_tag) != null || child.getFitsSystemWindows() || child instanceof BaseFragment.AttachedSheetWindow) {
+                    if (ownsOriGramNavigationInset(child) || child.getTag(R.id.sheet_attached_to_fragment_tag) != null || child.getFitsSystemWindows() || child instanceof BaseFragment.AttachedSheetWindow) {
                         child.layout(
                             paddingLeft + layoutParams.leftMargin,
                             layoutParams.topMargin,
