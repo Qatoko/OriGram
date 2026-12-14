@@ -364,6 +364,8 @@ public final class OriGramChatListEditor extends LinearLayout {
         private final android.graphics.RectF bitmapRect = new android.graphics.RectF();
         private final android.graphics.Rect visibleRect = new android.graphics.Rect();
         private final android.graphics.Rect iconBounds = new android.graphics.Rect();
+        private final Path cardClip = new Path();
+        private final android.graphics.drawable.Drawable[] swipeIcons = new android.graphics.drawable.Drawable[2];
         private final android.view.ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
         private android.view.ViewTreeObserver observer;
         private android.graphics.Bitmap snapshot;
@@ -436,6 +438,11 @@ public final class OriGramChatListEditor extends LinearLayout {
         public void refresh() {
             actions[0] = SharedConfig.getConfiguredChatSwipeAction(account, false);
             actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
+            for (int i = 0; i < swipeIcons.length; i++) {
+                int res = actionIcon(actions[i]);
+                android.graphics.drawable.Drawable drawable = res == 0 ? null : getContext().getDrawable(res);
+                swipeIcons[i] = drawable == null ? null : drawable.mutate();
+            }
             snapshot = null;
             demoStart = 0;
             for (int i = 0; i < cells.length; i++) {
@@ -525,9 +532,9 @@ public final class OriGramChatListEditor extends LinearLayout {
             canvas.save();
             canvas.translate(center - width / 2f, top);
             canvas.scale(scale, scale);
-            Path clip = new Path();
-            clip.addRoundRect(0, 0, getWidth(), nativeHeight, dp(12), dp(12), Path.Direction.CW);
-            canvas.clipPath(clip);
+            cardClip.rewind();
+            cardClip.addRoundRect(0, 0, getWidth(), nativeHeight, dp(12), dp(12), Path.Direction.CW);
+            canvas.clipPath(cardClip);
             int action = page == 1 ? SharedConfig.CHAT_SWIPE_NONE : action(page);
             float sign = page == 2 ? 1f : -1f;
             if (action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS && demo > 0) {
@@ -543,18 +550,14 @@ public final class OriGramChatListEditor extends LinearLayout {
                     paint.setColor(color(action == SwipeGestureSettingsView.SWIPE_GESTURE_DELETE
                             ? Theme.key_dialogSwipeRemove : Theme.key_chats_archiveBackground));
                     canvas.drawRect(0, rowTop, getWidth(), rowBottom, paint);
-                    int res = actionIcon(action);
+                    android.graphics.drawable.Drawable icon = swipeIcons[page == 2 ? 1 : 0];
                     float x = dx > 0 ? dx / 2 : getWidth() + dx / 2;
-                    if (res != 0 && Math.abs(dx) > dp(25)) {
-                        android.graphics.drawable.Drawable icon = getContext().getDrawable(res);
-                        if (icon != null) {
-                            icon = icon.mutate();
-                            icon.setTint(color(Theme.key_chats_archiveIcon));
-                            int size = dp(24), cy = (rowTop + rowBottom) / 2;
-                            iconBounds.set(Math.round(x) - size / 2, cy - size / 2, Math.round(x) + size / 2, cy + size / 2);
-                            icon.setBounds(iconBounds);
-                            icon.draw(canvas);
-                        }
+                    if (icon != null && Math.abs(dx) > dp(25)) {
+                        icon.setTint(color(Theme.key_chats_archiveIcon));
+                        int size = dp(24), cy = (rowTop + rowBottom) / 2;
+                        iconBounds.set(Math.round(x) - size / 2, cy - size / 2, Math.round(x) + size / 2, cy + size / 2);
+                        icon.setBounds(iconBounds);
+                        icon.draw(canvas);
                     }
                     drawSnapshot(canvas, bitmap, dx);
                     canvas.restore();
@@ -621,7 +624,11 @@ public final class OriGramChatListEditor extends LinearLayout {
             paint.setAlpha(255);
             paint.setTextAlign(Paint.Align.LEFT);
             if (running && !touching && settle == null && selected != 1 && action(selected) != SharedConfig.CHAT_SWIPE_NONE) {
-                postInvalidateDelayed(33);
+                long phase = (now - demoStart) % 4200;
+                long delay = phase < 800 ? 800 - phase : phase < 1500 ? 33
+                        : action(selected) == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS ? 4200 - phase
+                        : phase < 2300 ? 2300 - phase : phase < 3000 ? 33 : 4200 - phase;
+                postInvalidateDelayed(Math.max(16, delay));
             }
             if (!running) demoStart = 0;
         }
