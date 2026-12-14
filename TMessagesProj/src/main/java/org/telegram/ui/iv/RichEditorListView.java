@@ -3663,6 +3663,18 @@ public class RichEditorListView extends UniversalRecyclerView {
         cancelReplacements(null);
         rows.clear();
         rows.addAll(newRows);
+        // History serializes blocks before asynchronous uploads may have assigned their IDs.
+        for (BlockRow row : rows) {
+            if (isGallery(row.block)) {
+                final ArrayList<TL_iv.PageBlock> items = galleryItems(row.block);
+                if (items == null || row.medias == null) continue;
+                for (int i = 0; i < items.size() && i < row.medias.size(); i++) {
+                    syncUploadedMedia(items.get(i), row.medias.get(i));
+                }
+            } else if (isMedia(row.block)) {
+                syncUploadedMedia(row.block, row.media);
+            }
+        }
         renumberAllRuns();
         adapter.update(false);
         if (focus != null && focus.rowId >= 0) {
@@ -5019,9 +5031,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             @Override
             public void onError() {
                 converters.remove(media);
-                media.state = MediaUploadState.STATE_ERROR;
-                if (replacements.remove(media) == null) removeMediaFromRow(row, media);
-                delegate.onContentChanged();
+                failMediaUpload(media);
             }
         });
         converters.put(media, converter);
@@ -5045,10 +5055,44 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
     }
 
-    private void finishMediaUpload(BlockRow row, MediaUploadState media) {
+    private static void syncUploadedMedia(TL_iv.PageBlock item, MediaUploadState media) {
+        if (media == null || !media.isReady()) return;
+        if (item instanceof TL_iv.pageBlockVideo && media.document != null) {
+            ((TL_iv.pageBlockVideo) item).video_id = media.document.id;
+        } else if (item instanceof TL_iv.pageBlockPhoto && media.photo != null) {
+            ((TL_iv.pageBlockPhoto) item).photo_id = media.photo.id;
+        }
+    }
+
+    // Undo/redo rebuilds rows but keeps upload state identity. Resolve only on completion.
+    private BlockRow mediaOwner(MediaUploadState media) {
+        for (int i = 0; i < rows.size(); i++) {
+            BlockRow row = rows.get(i);
+            if (row.media == media || row.medias != null && row.medias.contains(media)) return row;
+        }
+        return null;
+    }
+
+    private void failMediaUpload(MediaUploadState media) {
+        media.state = MediaUploadState.STATE_ERROR;
+        if (replacements.remove(media) == null) {
+            BlockRow owner = mediaOwner(media);
+            if (owner != null) removeMediaFromRow(owner, media);
+        }
+        delegate.onContentChanged();
+    }
+
+    private void finishMediaUpload(MediaUploadState media) {
         uploaders.remove(media);
         final MediaUploadState original = replacements.remove(media);
-        if (original != null && rows.contains(row) && mediasOf(row).contains(original)) {
+        final BlockRow row = mediaOwner(original != null ? original : media);
+        if (row == null) {
+            delegate.onContentChanged();
+            return;
+        }
+        if (original == null) {
+            syncUploadedMedia(itemBlockFor(row, media), media);
+        } else {
             final TL_iv.PageBlock previous = itemBlockFor(row, original);
             if (previous != null) {
                 if (history != null) history.flush();
@@ -5056,15 +5100,14 @@ public class RichEditorListView extends UniversalRecyclerView {
                 media.hasSpoiler = original.hasSpoiler;
                 if (media.isVideo) {
                     TL_iv.pageBlockVideo video = new TL_iv.pageBlockVideo();
-                    video.video_id = media.document.id;
                     video.spoiler = media.hasSpoiler;
                     item = video;
                 } else {
                     TL_iv.pageBlockPhoto photo = new TL_iv.pageBlockPhoto();
-                    photo.photo_id = media.photo.id;
                     photo.spoiler = media.hasSpoiler;
                     item = photo;
                 }
+                syncUploadedMedia(item, media);
                 item.caption = previous.caption;
                 if (isGallery(row.block)) {
                     int index = row.medias.indexOf(original);
@@ -5109,28 +5152,18 @@ public class RichEditorListView extends UniversalRecyclerView {
                     media.width = big.w;
                     media.height = big.h;
                 }
-                final TL_iv.PageBlock item = replacements.containsKey(media) ? null : itemBlockFor(row, media);
-                if (item instanceof TL_iv.pageBlockPhoto) {
-                    ((TL_iv.pageBlockPhoto) item).photo_id = photo.id;
-                }
-                finishMediaUpload(row, media);
+                finishMediaUpload(media);
             }
             @Override
             public void onVideoUploaded(TLRPC.Document doc) {
                 media.document = doc;
                 media.state = MediaUploadState.STATE_DONE;
-                final TL_iv.PageBlock item = replacements.containsKey(media) ? null : itemBlockFor(row, media);
-                if (item instanceof TL_iv.pageBlockVideo) {
-                    ((TL_iv.pageBlockVideo) item).video_id = doc.id;
-                }
-                finishMediaUpload(row, media);
+                finishMediaUpload(media);
             }
             @Override
             public void onError() {
-                media.state = MediaUploadState.STATE_ERROR;
                 uploaders.remove(media);
-                if (replacements.remove(media) == null) removeMediaFromRow(row, media);
-                delegate.onContentChanged();
+                failMediaUpload(media);
             }
         });
         uploaders.put(media, uploader);
