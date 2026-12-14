@@ -7672,9 +7672,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     });
         }
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
-        android.util.Log.d("OriGramBack", "call permission host=" + host.getClass().getSimpleName()
-                + ", attached=" + sheet.isOriGramModalAttached()
-                + ", explicitActivityRoute=" + (backRouteCleanup[0] != null));
         // Keep Dialog cancelable: setCancelable(false) also disables the
         // system Back path. Outside taps/swipes are guarded by the overrides.
         return true;
