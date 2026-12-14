@@ -368,6 +368,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public class ContainerView extends FrameLayout implements NestedScrollingParent, Theme.Colorable {
+        /** The Activity host must not reserve or paint over our own navigation inset. */
+        public boolean ownsOriGramNavigationInset() {
+            return oriGramContentUnderNavigation;
+        }
 
         @Override
         public void addColorKeys(HashSet<Integer> colors) {
@@ -961,6 +965,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             // The edge-to-edge panel owns the physical bottom of the window.
             // Only its content reserves the navigation inset, not its surface.
             if (oriGramContentUnderNavigation && !keyboardVisible) {
+                internalPaddingBottom = 0;
                 height = getMeasuredHeight();
             }
             updateOriGramNavigationContentPadding();
