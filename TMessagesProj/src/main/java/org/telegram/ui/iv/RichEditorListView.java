@@ -73,6 +73,7 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.BreakIterator;
@@ -594,6 +595,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public void destroy() {
+        externalDocumentGeneration++;
+        externalDocumentAwaiting = false;
+        externalDocumentCopying = false;
+        externalDocumentAnchor = null;
         cancelArticleMediaDrag();
         articleDragOwnsTouch = false;
         articleDragCancelChild = false;
@@ -4863,6 +4868,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private BlockRow prepareDocumentPathRow(String path) {
+        return prepareDocumentPathRow(path, null, null);
+    }
+
+    private BlockRow prepareDocumentPathRow(String path, String displayName, String contentMime) {
         if (TextUtils.isEmpty(path)) return null;
         final File file = new File(path);
         if (!file.isFile() || !file.canRead() || file.length() == 0) return null;
@@ -4870,10 +4879,10 @@ public class RichEditorListView extends UniversalRecyclerView {
         doc.id = 0;
         doc.dc_id = 0;
         doc.size = file.length();
-        String mime = null;
-        final String name = file.getName();
+        String mime = contentMime;
+        final String name = TextUtils.isEmpty(displayName) ? file.getName() : displayName;
         final int dot = name.lastIndexOf('.');
-        if (dot >= 0 && dot + 1 < name.length()) {
+        if ((TextUtils.isEmpty(mime) || "application/octet-stream".equals(mime)) && dot >= 0 && dot + 1 < name.length()) {
             mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
         }
         doc.mime_type = TextUtils.isEmpty(mime) ? "application/octet-stream" : mime;
@@ -4904,6 +4913,12 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private boolean attachPreparedFiles(ArrayList<BlockRow> prepared, CharSequence caption) {
+        BlockRow anchor = findFocusedRow();
+        if (anchor == null) anchor = pendingInsertRow;
+        return attachPreparedFiles(prepared, caption, anchor);
+    }
+
+    private boolean attachPreparedFiles(ArrayList<BlockRow> prepared, CharSequence caption, BlockRow anchor) {
         if (prepared.isEmpty()) return false;
         if (!TextUtils.isEmpty(caption)) {
             for (BlockRow row : prepared) {
@@ -4912,7 +4927,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             }
         }
         if (history != null) history.flush();
-        insertPreparedRows(prepared);
+        insertPreparedRows(prepared, anchor);
         if (history != null) history.record();
         for (BlockRow row : prepared) {
             final MediaUploadState media = row.media;
@@ -4924,43 +4939,173 @@ public class RichEditorListView extends UniversalRecyclerView {
         return true;
     }
 
-    void attachDocument(Uri uri) {
-        if (uri == null) return;
-        final Context context = getContext();
-        if (context == null) return;
+    // Only the active external request can edit the draft. Copy provider data off the UI
+    // thread and commit the entire batch in the original insertion position.
+    private volatile int externalDocumentGeneration;
+    private boolean externalDocumentAwaiting;
+    private boolean externalDocumentCopying;
+    private BlockRow externalDocumentAnchor;
+    private int externalDocumentLimit;
+
+    private int remainingArticleMedia() {
+        int remaining = MessagesController.getInstance(currentAccount).config.richMessageMaxMedia.get();
+        for (BlockRow row : rows) remaining -= mediasOf(row).size();
+        return Math.max(0, remaining);
+    }
+
+    private void showExternalDocumentError() {
+        android.widget.Toast.makeText(getContext(), getString(R.string.AccessError), android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void openExternalDocuments(BaseFragment host, ChatAttachAlert alert) {
+        if (externalDocumentCopying || externalDocumentAwaiting) return;
+        final int limit = remainingArticleMedia();
+        if (limit == 0) {
+            showExternalDocumentError();
+            return;
+        }
+        BlockRow anchor = findFocusedRow();
+        if (anchor == null) anchor = pendingInsertRow;
+        externalDocumentAnchor = rows.contains(anchor) ? anchor : null;
+        externalDocumentLimit = limit;
+        externalDocumentGeneration++;
+        externalDocumentAwaiting = true;
+        try {
+            final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("*/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            host.startActivityForResult(intent, 21);
+            alert.dismiss(true);
+        } catch (Exception e) {
+            externalDocumentAwaiting = false;
+            externalDocumentAnchor = null;
+            FileLog.e(e);
+            showExternalDocumentError();
+        }
+    }
+
+    void onExternalDocumentsResult(Intent data) {
+        if (!externalDocumentAwaiting) return;
+        externalDocumentAwaiting = false;
+        final BlockRow anchor = externalDocumentAnchor;
+        externalDocumentAnchor = null;
+        if (data == null) return; // system picker canceled
+
+        final java.util.LinkedHashSet<Uri> ordered = new java.util.LinkedHashSet<>();
+        final ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                final Uri uri = clip.getItemAt(i).getUri();
+                if (uri == null) {
+                    showExternalDocumentError();
+                    return;
+                }
+                ordered.add(uri);
+            }
+        }
+        if (ordered.isEmpty() && data.getData() != null) ordered.add(data.getData());
+        if (ordered.isEmpty() || ordered.size() > Math.min(externalDocumentLimit, remainingArticleMedia())) {
+            showExternalDocumentError();
+            return;
+        }
+
+        final Context context = getContext().getApplicationContext();
+        final int generation = externalDocumentGeneration;
+        final long maxBytes = org.telegram.messenger.UserConfig.getInstance(currentAccount).isPremium()
+                ? FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM : FileLoader.DEFAULT_MAX_FILE_SIZE;
+        externalDocumentCopying = true;
+        delegate.onContentChanged();
         Utilities.globalQueue.postRunnable(() -> {
-            String path = null;
-            try { path = AndroidUtilities.getPath(uri); } catch (Exception e) { FileLog.e(e); }
-            if (TextUtils.isEmpty(path) || !new File(path).exists()) {
-                path = copyDocumentUriToCache(uri);
+            final ArrayList<BlockRow> prepared = new ArrayList<>(ordered.size());
+            final ArrayList<File> copies = new ArrayList<>(ordered.size());
+            try {
+                for (Uri uri : ordered) {
+                    if (generation != externalDocumentGeneration) break;
+                    final BlockRow row = copyExternalDocument(context, uri, maxBytes, generation, copies);
+                    if (row == null) break;
+                    prepared.add(row);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
             }
-            final String finalPath = path;
-            if (!TextUtils.isEmpty(finalPath) && new File(finalPath).exists()) {
-                AndroidUtilities.runOnUIThread(() -> attachDocument(finalPath));
-            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (generation != externalDocumentGeneration) {
+                    deleteExternalDocumentCopies(copies);
+                    return;
+                }
+                externalDocumentCopying = false;
+                if (prepared.size() != ordered.size() || prepared.size() > remainingArticleMedia()
+                        || (anchor != null && !rows.contains(anchor))) {
+                    deleteExternalDocumentCopies(copies);
+                    delegate.onContentChanged();
+                    showExternalDocumentError();
+                    return;
+                }
+                if (!attachPreparedFiles(prepared, null, anchor)) {
+                    deleteExternalDocumentCopies(copies);
+                    delegate.onContentChanged();
+                    showExternalDocumentError();
+                }
+            });
         });
     }
 
-    private String copyDocumentUriToCache(Uri uri) {
+    private BlockRow copyExternalDocument(Context context, Uri uri, long maxBytes, int generation, ArrayList<File> copies) throws Exception {
+        final String scheme = uri.getScheme();
+        if (!"content".equals(scheme) && !"file".equals(scheme)) return null;
+        if (AndroidUtilities.isInternalUri(uri)) return null;
         String name = null;
-        try (android.database.Cursor cursor = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        if (TextUtils.isEmpty(name)) name = "document_" + SharedConfig.getLastLocalId();
-        name = name.replace('/', '_').replace('\\', '_');
-        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-            if (in == null) return null;
-            final File file = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), "rich_document_" + Math.abs(uri.hashCode()) + "_" + name);
-            try (OutputStream out = new FileOutputStream(file)) {
-                AndroidUtilities.copyFile(in, out);
+        long declaredSize = -1;
+        try (android.database.Cursor cursor = context.getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                final int ni = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                final int si = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (ni >= 0) name = cursor.getString(ni);
+                if (si >= 0 && !cursor.isNull(si)) declaredSize = cursor.getLong(si);
             }
-            return file.getAbsolutePath();
         } catch (Exception e) {
             FileLog.e(e);
-            return null;
         }
+        if (declaredSize > maxBytes || declaredSize == 0) return null;
+        if (TextUtils.isEmpty(name)) name = uri.getLastPathSegment();
+        if (TextUtils.isEmpty(name)) name = "document";
+        name = name.replace('/', '_').replace('\\', '_').replace('\u0000', '_');
+        if (".".equals(name) || "..".equals(name)) name = "document";
+
+        String mime = null;
+        try { mime = context.getContentResolver().getType(uri); } catch (Exception e) { FileLog.e(e); }
+        final File cache = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+        if (cache == null) return null;
+        // Unique path per import: repeated selection must not overwrite an ongoing upload or Undo history.
+        final File file = File.createTempFile("rich_document_", ".tmp", cache);
+        copies.add(file);
+        try (android.os.ParcelFileDescriptor descriptor = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            if (descriptor == null || AndroidUtilities.isInternalUri(descriptor.getFd())) return null;
+            try (InputStream in = new FileInputStream(descriptor.getFileDescriptor());
+                 OutputStream out = new FileOutputStream(file)) {
+                final byte[] buffer = new byte[64 * 1024];
+                long total = 0;
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    if (generation != externalDocumentGeneration || total + count > maxBytes) return null;
+                    out.write(buffer, 0, count);
+                    total += count;
+                }
+                if (total == 0) return null;
+            }
+        }
+        return prepareDocumentPathRow(file.getAbsolutePath(), name, mime);
+    }
+
+    private void deleteExternalDocumentCopies(ArrayList<File> copies) {
+        Utilities.globalQueue.postRunnable(() -> {
+            for (File file : copies) {
+                if (!file.delete() && file.exists()) FileLog.e("Unable to remove canceled article document copy");
+            }
+        });
     }
 
     private void startDocumentUpload(BlockRow row, String path, TLRPC.Document localDoc) {
@@ -5016,9 +5161,13 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private void insertPreparedRows(List<BlockRow> prepared) {
+        BlockRow anchor = findFocusedRow();
+        if (anchor == null) anchor = pendingInsertRow;
+        insertPreparedRows(prepared, anchor);
+    }
+
+    private void insertPreparedRows(List<BlockRow> prepared, BlockRow focused) {
         if (prepared.isEmpty()) return;
-        BlockRow focused = findFocusedRow();
-        if (focused == null) focused = pendingInsertRow;
         int idx = focused != null ? rows.indexOf(focused) : -1;
 
         boolean promoted = false;
@@ -5209,13 +5358,7 @@ public class RichEditorListView extends UniversalRecyclerView {
 
             @Override
             public void startDocumentSelectActivity() {
-                try {
-                    final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.setType("*/*");
-                    host.startActivityForResult(intent, 21);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
+                openExternalDocuments(host, alert);
             }
         });
         alert.init();
@@ -6872,7 +7015,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     boolean hasPendingUploads() {
-        if (!replacements.isEmpty()) return true;
+        if (externalDocumentCopying || !replacements.isEmpty()) return true;
         for (int i = 0; i < rows.size(); i++) {
             for (MediaUploadState ms : mediasOf(rows.get(i))) {
                 if (ms.isPending()) return true;

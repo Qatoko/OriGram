@@ -1227,8 +1227,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     public void onExternalDocumentPicked(Intent data) {
-        if (data == null || data.getData() == null) return;
-        listView.attachDocument(data.getData());
+        if (listView != null) listView.onExternalDocumentsResult(data);
     }
 
     private void updateSendButtonLoading() {

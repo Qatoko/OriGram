@@ -1795,8 +1795,8 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        if (resultCode == Activity.RESULT_OK && requestCode == 21) {
-            if (data != null && data.getData() != null) listView.attachDocument(data.getData());
+        if (requestCode == 21) {
+            if (listView != null) listView.onExternalDocumentsResult(resultCode == Activity.RESULT_OK ? data : null);
             return;
         }
         if (resultCode == Activity.RESULT_OK && (requestCode == 1 || requestCode == 14)) {
