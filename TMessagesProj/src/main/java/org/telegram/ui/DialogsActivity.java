@@ -7596,7 +7596,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public void onBackStarted(android.window.BackEvent event) {
-                if (motion != null) motion.restoreNow();
+                if (motion != null) motion.cancel();
                 started = true;
                 motion = sheet.isShowing() ? sheet.createOriGramBackMotion() : null;
                 if (motion != null) motion.progress(event.getProgress());
