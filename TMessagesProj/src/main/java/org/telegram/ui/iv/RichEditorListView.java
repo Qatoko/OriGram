@@ -93,7 +93,6 @@ public class RichEditorListView extends UniversalRecyclerView {
         void onContentChanged();
         void onHistoryChanged();
         BaseFragment attachmentHost();
-        void onOpenLocationRequest(BlockRow row);
         void onSlashSuggest(RichTextCell cell, String query);
         void onListScrolled(int dy);
         void onListLayoutUpdated();
@@ -3095,7 +3094,7 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private final RichMapCell.Delegate mapDelegate = new RichMapCell.Delegate() {
         @Override public void onRequestWindowFocusable(RichEditText et, boolean showKeyboard) { prepareEditText(et); delegate.makeEditTextFocusable(et, showKeyboard); }
-        @Override public void onPickLocation(BlockRow row) { delegate.onOpenLocationRequest(row); }
+        @Override public void onPickLocation(BlockRow row) { openLocationPicker(row); }
         @Override public TextSelectionHelper.ArticleTextSelectionHelper getSelectionHelper() { return getTextSelectionHelper(); }
         @Override public void onCaptionWillChange(BlockRow row, int removed, int added) { if (history != null) history.onBeforeChange(removed, added); }
         @Override public void onCaptionChanged(BlockRow row) { if (history != null) history.onTyping(); delegate.onContentChanged(); }
@@ -3105,7 +3104,47 @@ public class RichEditorListView extends UniversalRecyclerView {
         @Override public boolean onCaptionSelectAll(BlockRow row) { return tryEscalateSelectAll(); }
     };
 
-    RichMapCell.Delegate getMapDelegate() { return mapDelegate; }
+    private void openLocationPicker(BlockRow row) {
+        final BaseFragment host = delegate.attachmentHost();
+        if (host == null || !rows.contains(row) || !(row.block instanceof TL_iv.pageBlockMap)
+                || !AndroidUtilities.isMapsInstalled(host)) return;
+        final TL_iv.pageBlockMap map = (TL_iv.pageBlockMap) row.block;
+        final ChatAttachAlert picker = ChatAttachAlert.forArticle(getContext(), host, resourcesProvider,
+                1 << ChatAttachAlert.LAYOUT_TYPE_LOCATION);
+        picker.setLocationPicker();
+        picker.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate() {
+            @Override
+            public void didPressedButton(int button, boolean arg, boolean notify, int scheduleDate,
+                                         int scheduleRepeatPeriod, long effectId, boolean invertMedia,
+                                         boolean forceDocument, long payStars) {}
+        });
+        picker.setLocationActivityDelegate((location, live, notify, scheduleDate, payStars) -> {
+            if (location == null || location.geo == null) return;
+            if (!rows.contains(row) || row.block != map) {
+                picker.dismiss(true);
+                return;
+            }
+            if (history != null) history.flush();
+            map.geo = location.geo;
+            map.zoom = 15;
+            if (map.w <= 0 || map.h <= 0) {
+                map.w = 600;
+                map.h = 400;
+            }
+            if (history != null) history.record();
+            delegate.onContentChanged();
+            picker.dismiss(true);
+            final View view = findViewByItemObject(row);
+            if (view instanceof RichMapCell) {
+                ((RichMapCell) view).bind(row, mapDelegate);
+            } else {
+                adapter.update(false);
+            }
+        });
+        picker.init();
+        picker.setFocusable(true);
+        picker.show();
+    }
 
     private final RichMathCell.Delegate mathDelegate = new RichMathCell.Delegate() {
         @Override public TextSelectionHelper.ArticleTextSelectionHelper getSelectionHelper() { return getTextSelectionHelper(); }

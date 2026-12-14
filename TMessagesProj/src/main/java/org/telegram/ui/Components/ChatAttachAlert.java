@@ -11857,6 +11857,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void onDestroy() {
+        if (destroyed) return;
         clearOriGramMinimizedAttachment();
         finishOriGramChatKeyboard(true);
         for (int a = 0; a < layouts.length; a++) {
@@ -12743,6 +12744,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         updateActionBarVisibility(false, false);
         super.dismissInternal();
+        // Article pickers are freshly allocated for each open, unlike the reusable chat picker.
+        // Destroy their remaining photo layout (index 0) and observers after final removal.
+        if (articlePicker) onDestroy();
         runOriGramDeferredComposerTap();
         if (gramSendDismissalInProgress) {
             gramSendDismissalInProgress = false;
