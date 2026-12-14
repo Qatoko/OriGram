@@ -318,6 +318,8 @@ public class SharedConfig {
     private static volatile boolean oriGramOnlineIndicator = true;
     private static volatile int oriGramFolderMode;
     private static volatile boolean oriGramCompactFolders;
+    private static volatile boolean oriGramQuickChannelSwipe;
+    private static volatile boolean oriGramQuickTopicSwipe;
     // The legacy value covers other time labels until their editors exist.
     public static volatile boolean oriGramShowSeconds = false;
     public static volatile boolean oriGramChatSeconds = false;
@@ -658,6 +660,8 @@ public class SharedConfig {
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
+            oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);
+            oriGramQuickTopicSwipe = preferences.getBoolean("oriGramQuickTopicSwipe", false);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
             // Merge the former per-editor preferences without losing an enabled setting.
             oriGramChatSeconds = oriGramChatListSeconds =
@@ -1494,6 +1498,26 @@ public class SharedConfig {
         oriGramCompactFolders = enabled;
         MessagesController.getGlobalMainSettings().edit()
                 .putBoolean("oriGramCompactFolders", enabled).apply();
+    }
+
+    public static boolean isOriGramQuickChannelSwipe() {
+        return oriGramQuickChannelSwipe;
+    }
+
+    public static void setOriGramQuickChannelSwipe(boolean enabled) {
+        oriGramQuickChannelSwipe = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramQuickChannelSwipe", enabled).apply();
+    }
+
+    public static boolean isOriGramQuickTopicSwipe() {
+        return oriGramQuickTopicSwipe;
+    }
+
+    public static void setOriGramQuickTopicSwipe(boolean enabled) {
+        oriGramQuickTopicSwipe = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramQuickTopicSwipe", enabled).apply();
     }
 
     private static void saveOriGramSeconds() {

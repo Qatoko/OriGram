@@ -193,6 +193,7 @@ import org.telegram.messenger.RichQuote;
 import org.telegram.messenger.SecretChatHelper;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.OriGramQuickSwipe;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.Timer;
 import org.telegram.messenger.TranslateController;
@@ -4358,6 +4359,74 @@ public class ChatActivity extends BaseFragment implements
             avatarContainer.onDestroy();
         }
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
+            private boolean quickCandidate, quickClaimed;
+            private int quickDirection;
+            private float quickX, quickY;
+            private long quickTarget;
+            private final int quickSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    quickClaimed = false;
+                    quickTarget = 0;
+                    quickCandidate = !ignoreTouches && oriGramQuickHeaderHit(event);
+                    quickX = event.getRawX();
+                    quickY = event.getRawY();
+                    return super.dispatchTouchEvent(event);
+                }
+                if (!quickCandidate && !quickClaimed) return super.dispatchTouchEvent(event);
+                if (action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 1
+                        || !oriGramQuickSwipeAllowed()) {
+                    quickCandidate = false;
+                    if (quickClaimed) {
+                        quickTarget = 0;
+                        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) quickClaimed = false;
+                        return true;
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+                float dx = event.getRawX() - quickX, dy = event.getRawY() - quickY;
+                if (action == MotionEvent.ACTION_MOVE && quickCandidate && !quickClaimed) {
+                    int direction = OriGramQuickSwipe.classify(dx, dy, Math.max(dp(12), quickSlop),
+                            event.getEventTime() - event.getDownTime(), ViewConfiguration.getLongPressTimeout());
+                    if (direction == OriGramQuickSwipe.REJECT) {
+                        quickCandidate = false;
+                    } else if (direction != OriGramQuickSwipe.WAIT) {
+                        quickCandidate = false;
+                        quickTarget = oriGramQuickNeighbor(direction);
+                        if (quickTarget != 0) {
+                            quickClaimed = true;
+                            quickDirection = direction;
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                            return true;
+                        }
+                    }
+                }
+                if (quickClaimed) {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        boolean commit = action == MotionEvent.ACTION_UP && quickTarget != 0
+                                && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
+                        long target = quickTarget;
+                        quickClaimed = false;
+                        quickCandidate = false;
+                        quickTarget = 0;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                        if (commit && oriGramOpenQuickNeighbor(target)) {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                        }
+                    }
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) quickCandidate = false;
+                return super.dispatchTouchEvent(event);
+            }
+
             @Override
             protected boolean onAvatarClick() {
                 if (currentUser != null && currentUser.linked_community_id != 0) {
@@ -12340,6 +12409,118 @@ public class ChatActivity extends BaseFragment implements
         }
         AndroidUtilities.setAdjustResizeToNothing(getParentActivity(), classGuid);
         fragmentView.requestLayout();
+    }
+
+    private boolean oriGramQuickSwipeAllowed() {
+        if (!(isTopic ? SharedConfig.isOriGramQuickTopicSwipe() : SharedConfig.isOriGramQuickChannelSwipe())) return false;
+        if (currentAccount != UserConfig.selectedAccount || chatMode != MODE_DEFAULT || currentChat == null
+                || ChatObject.isNotInChat(currentChat) || isPaused || !openAnimationEnded
+                || isInsideContainer || inBubbleMode || isInPreviewMode() || isReport()
+                || searching || hasTextSelection() || actionBar == null || actionBar.isActionModeShowed()
+                || avatarContainer == null || !avatarContainer.isShown()
+                || parentLayout == null || parentLayout.getLastFragment() != this
+                || parentLayout.isTransitionAnimationInProgress()
+                || topicsPanelSwiping || topicsPanel != null && topicsPanel.holdsGesture()
+                || pullingDownOffset != 0 || editingMessageObject != null
+                || scrimView != null || scrimPopupWindow != null && scrimPopupWindow.isShowing()
+                || chatAttachAlert != null && chatAttachAlert.isShowing()
+                || forwardingPreviewView != null && forwardingPreviewView.isShowing()
+                || quickShareSelectorOverlay != null && quickShareSelectorOverlay.isActive()
+                || pinchToZoomHelper != null && pinchToZoomHelper.isInOverlayMode()
+                || AvatarPreviewer.hasVisibleInstance()
+                || chatActivityEnterView == null || chatActivityEnterView.isKeyboardVisible()
+                || chatActivityEnterView.isPopupShowing() || chatActivityEnterView.isRecordingAudioVideo()
+                || chatActivityEnterView.isRichDraftActive()) return false;
+        return isTopic ? ChatObject.isForum(currentChat) && !ChatObject.isMonoForum(currentChat)
+                : !isThreadChat() && ChatObject.isChannelAndNotMegaGroup(currentChat);
+    }
+
+    private final int[] oriGramQuickHeaderLocation = new int[2];
+
+    /** Use only the title/subtitle area, away from avatar taps and both system-back edges. */
+    private boolean oriGramQuickHeaderHit(MotionEvent event) {
+        if (!oriGramQuickSwipeAllowed() || fragmentView == null) return false;
+        fragmentView.getLocationOnScreen(oriGramQuickHeaderLocation);
+        float x = event.getRawX() - oriGramQuickHeaderLocation[0];
+        if (x < dp(32) || x > fragmentView.getWidth() - dp(32)) return false;
+        avatarContainer.getLocationOnScreen(oriGramQuickHeaderLocation);
+        x = event.getRawX() - oriGramQuickHeaderLocation[0];
+        float y = event.getRawY() - oriGramQuickHeaderLocation[1];
+        return x >= dp(48) && x < avatarContainer.getWidth() && y >= 0 && y < avatarContainer.getHeight();
+    }
+
+    private ArrayList<TLRPC.Dialog> oriGramQuickChannelDialogs() {
+        if (dialogFilterId != 0) {
+            MessagesController.DialogFilter filter = getMessagesController().dialogFiltersById.get(dialogFilterId);
+            return filter == null || filter.locked ? null : filter.dialogs;
+        }
+        return getMessagesController().getDialogs(dialogFolderId);
+    }
+
+    private boolean oriGramEligibleQuickChannel(TLRPC.Dialog dialog) {
+        if (dialog == null || dialog.id >= 0 || dialog.id == dialog_id || dialog instanceof TLRPC.TL_dialogFolder
+                || !DialogObject.isChannel(dialog) || getMessagesController().isPromoDialog(dialog.id, false)
+                || getMessagesController().isNewsOnlyDialog(dialog.id)) return false;
+        TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
+        return ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isNotInChat(chat)
+                && TextUtils.isEmpty(getMessagesController().getRestrictionReason(chat.restriction_reason));
+    }
+
+    private boolean oriGramEligibleQuickTopic(TLRPC.TL_forumTopic topic) {
+        return topic != null && topic.id != getTopicId() && !topic.hidden && topic.topicStartMessage != null;
+    }
+
+    private long oriGramQuickNeighbor(int direction) {
+        if (!oriGramQuickSwipeAllowed()) return 0;
+        if (isTopic) {
+            TLRPC.TL_forumTopic next = OriGramQuickSwipe.neighbor(
+                    getMessagesController().getTopicsController().getTopics(-dialog_id),
+                    topic -> topic != null && topic.id == getTopicId(), this::oriGramEligibleQuickTopic, direction);
+            return next == null ? 0 : next.id;
+        }
+        TLRPC.Dialog next = OriGramQuickSwipe.neighbor(oriGramQuickChannelDialogs(),
+                dialog -> dialog != null && dialog.id == dialog_id, this::oriGramEligibleQuickChannel, direction);
+        return next == null ? 0 : next.id;
+    }
+
+    private boolean oriGramOpenQuickNeighbor(long target) {
+        if (!oriGramQuickSwipeAllowed()) return false;
+        Bundle args = new Bundle();
+        args.putLong("chat_id", isTopic ? -dialog_id : -target);
+        args.putInt("dialog_folder_id", dialogFolderId);
+        args.putInt("dialog_filter_id", dialogFilterId);
+        if (!getMessagesController().checkCanOpenChat(args, this)) return false;
+        ChatActivity next;
+        TLRPC.TL_forumTopic topic = null;
+        TLRPC.Chat chat;
+        if (isTopic) {
+            topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
+            if (!oriGramEligibleQuickTopic(topic)) return false;
+            chat = currentChat;
+            next = ForumUtilities.getChatActivityForTopic(this, -dialog_id, topic, 0, args);
+            if (next == null) return false;
+            addToPulledTopicsMyself();
+        } else {
+            ArrayList<TLRPC.Dialog> dialogs = oriGramQuickChannelDialogs();
+            if (dialogs == null) return false;
+            TLRPC.Dialog dialog = null;
+            for (TLRPC.Dialog candidate : dialogs) {
+                if (candidate.id == target) { dialog = candidate; break; }
+            }
+            if (!oriGramEligibleQuickChannel(dialog)) return false;
+            chat = getMessagesController().getChat(-target);
+            next = new ChatActivity(args);
+            addToPulledDialogsMyself();
+        }
+        // Native replacement preserves the previous list in the navigation stack.
+        // Do not set the vertical pull transition or clear the saved scroll position.
+        addToPulledDialogs(chat, topic, isTopic ? dialog_id : target, dialogFolderId, dialogFilterId);
+        replacingChatActivity = true;
+        if (!presentFragment(next, true)) {
+            replacingChatActivity = false;
+            return false;
+        }
+        return true;
     }
 
     private void animateToNextChat() {
@@ -39224,7 +39405,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
         if (event != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            oriGramSuppressSwipeBack = oriGramOwnsRightSwipe(event, false);
+            oriGramSuppressSwipeBack = oriGramQuickHeaderHit(event) || oriGramOwnsRightSwipe(event, false);
         }
         if (event != null && oriGramSuppressSwipeBack) return false;
         if (chatMode == MODE_QUICK_REPLIES && (messages.isEmpty() || threadMessageId == 0)) {

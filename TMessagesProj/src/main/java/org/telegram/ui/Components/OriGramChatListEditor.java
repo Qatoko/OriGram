@@ -254,6 +254,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                             if (selected == 1) resetAvatarAt(event.getRawX(), event.getRawY());
                             else if (selected == 0) resetLayoutAt(event.getRawY());
                             else if (selected == 4) resetFolderAt(event.getRawY());
+                            else if (selected == 3) resetGestureAt(event.getRawY());
                             else resetSettings(false);
                         }
                         return true;
@@ -1006,6 +1007,29 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             rightSwipeDropdown = gestureDropdown(true, actions);
             addControl(leftSwipeDropdown);
             addControl(rightSwipeDropdown);
+            OriGramToggleButton channels = new OriGramToggleButton(getContext(), provider,
+                    tr("Свайп между каналами", "Swipe between channels"));
+            channels.setChecked(SharedConfig.isOriGramQuickChannelSwipe());
+            channels.setOnClickListener(v -> {
+                SharedConfig.setOriGramQuickChannelSwipe(!SharedConfig.isOriGramQuickChannelSwipe());
+                channels.setChecked(SharedConfig.isOriGramQuickChannelSwipe());
+            });
+            addControl(channels);
+            OriGramToggleButton topics = new OriGramToggleButton(getContext(), provider,
+                    tr("Свайп между темами", "Swipe between topics"));
+            topics.setChecked(SharedConfig.isOriGramQuickTopicSwipe());
+            topics.setOnClickListener(v -> {
+                SharedConfig.setOriGramQuickTopicSwipe(!SharedConfig.isOriGramQuickTopicSwipe());
+                topics.setChecked(SharedConfig.isOriGramQuickTopicSwipe());
+            });
+            addControl(topics);
+            TextView hint = new TextView(getContext());
+            hint.setText(tr("Смахивайте название в шапке чата влево или вправо", "Swipe the chat title left or right"));
+            hint.setTextColor(color(Theme.key_dialogTextGray2));
+            hint.setTextSize(13);
+            hint.setGravity(Gravity.CENTER);
+            hint.setPadding(dp(8), dp(2), dp(8), dp(4));
+            addControl(hint);
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
@@ -1065,6 +1089,23 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void refreshFolderPreview() {
         if (folderPreview != null) folderPreview.refreshOriGramFolderPresentation();
+    }
+
+    private void resetGestureAt(float y) {
+        int[] location = new int[2];
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            child.getLocationOnScreen(location);
+            if (y < location[1] || y >= location[1] + child.getHeight()) continue;
+            if (i < 2) SharedConfig.updateChatListSwipeSetting(-1);
+            else if (i == 2) SharedConfig.setOriGramQuickChannelSwipe(false);
+            else if (i == 3) SharedConfig.setOriGramQuickTopicSwipe(false);
+            else return;
+            refreshPreview();
+            queueRefreshReal();
+            buildControls();
+            return;
+        }
     }
 
     private void resetFolderAt(float y) {
@@ -1216,7 +1257,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramOnlineIndicator(true);
         }
         if (all || selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
-        if (all || selected == 3) SharedConfig.updateChatListSwipeSetting(-1);
+        if (all || selected == 3) {
+            SharedConfig.updateChatListSwipeSetting(-1);
+            SharedConfig.setOriGramQuickChannelSwipe(false);
+            SharedConfig.setOriGramQuickTopicSwipe(false);
+        }
         if (all || selected == 4) {
             SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
             SharedConfig.setOriGramCompactFolders(false);
