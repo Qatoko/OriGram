@@ -230,6 +230,12 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private boolean suppressOriGramAvatarSnow;
     private boolean compactOriGramAvatarDecoration;
     private boolean oriGramAvatarHatOverflowAllowed;
+    private boolean oriGramAnonymousAvatarPlaceholder;
+
+    /** Opt in a known anonymous-peer placeholder, not arbitrary platform icons. */
+    public void setOriGramAnonymousAvatarPlaceholder(boolean enabled) {
+        oriGramAnonymousAvatarPlaceholder = enabled;
+    }
 
     /** The caller provides room above the portrait; seat the hat on its real rim. */
     public void setOriGramAvatarHatOverflowAllowed(boolean allowed) {
@@ -273,6 +279,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     public void drawOriGramAvatarDecoration(Canvas canvas, float left, float top, float width, float height, float opacity) {
         if (isVisible && !suppressOriGramAvatarSnow
                 && (staticThumbDrawable instanceof AvatarDrawable
+                    || oriGramAnonymousAvatarPlaceholder && staticThumbDrawable != null
                     || currentImageLocation != null && currentImageLocation.photoPeer != null
                     || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
             org.telegram.ui.Components.OriGramSnowEngine.drawAvatarCap(canvas, this, parentView,
