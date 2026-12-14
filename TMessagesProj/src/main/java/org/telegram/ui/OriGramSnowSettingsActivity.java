@@ -90,7 +90,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         simpleActionBar.setTitle(text("fun"));
         org.telegram.ui.ActionBar.SimpleActionBarMenu menu = simpleActionBar.createMenu();
         menu.addItem(0, R.drawable.ic_ab_other).addSubItem(1,
-                R.drawable.origram_weather_lucide_cloud_lightning, text("effects_title"));
+                R.drawable.ori_native_storm, text("effects_title"));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) {
                 if (id == -1) { if (effectsPanel != null) closeEffectsEditor(true); else finishFragment(); }
@@ -212,7 +212,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
-        final int[] icons = {R.drawable.origram_weather_lucide_snowflake, R.drawable.origram_weather_lucide_cloud_rain, R.drawable.origram_weather_lucide_cloud_lightning, R.drawable.origram_weather_lucide_thermometer_snowflake, R.drawable.origram_weather_lucide_leaf, R.drawable.origram_weather_lucide_cloud_fog};
+        final int[] icons = {R.drawable.ori_trial_snow, R.drawable.ori_native_rain, R.drawable.ori_native_storm, R.drawable.ori_native_frost, R.drawable.ori_trial_leaf, R.drawable.ori_native_fog};
         View icon = new View(context) {
             private final android.graphics.drawable.Drawable drawable = context.getDrawable(icons[kind]).mutate();
             private final android.graphics.Paint dotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1074,39 +1074,45 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private static int weatherControlIcon(String key) {
-        if (key.contains("_target_")) return R.drawable.origram_weather_lucide_shapes;
-        if (key.startsWith("weather_haptic_")) return R.drawable.origram_weather_lucide_vibrate;
-        if (key.startsWith("weather_audio_")) return R.drawable.origram_weather_lucide_volume_2;
+        if (key.contains("_target_")) return R.drawable.ori_native_weather_targets;
+        if (key.startsWith("weather_haptic_")) return R.drawable.ori_native_weather_haptics;
+        if (key.startsWith("weather_audio_")) return R.drawable.settings_sounds;
         switch (key) {
-            case "snow_fall": return R.drawable.origram_weather_lucide_snowflake;
-            case "flood_rain_enabled": return R.drawable.origram_weather_lucide_cloud_rain;
-            case "weather_storm": return R.drawable.origram_weather_lucide_cloud_lightning;
-            case "weather_frost": return R.drawable.origram_weather_lucide_thermometer_snowflake;
-            case "weather_leaves": return R.drawable.origram_weather_lucide_leaf;
-            case "weather_fog": return R.drawable.origram_weather_lucide_cloud_fog;
-            case "snow_caps": case "flood_accumulate": case "leaf_accumulate": return R.drawable.origram_weather_lucide_layers;
-            case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.origram_weather_lucide_message_square;
-            case "weather_over_media": return R.drawable.origram_weather_lucide_image;
-            case "snow_regrow_caps": case "fog_restore": return R.drawable.origram_weather_lucide_refresh_cw;
-            case "snow_avatar_decoration": case "snow_particle_type": case "leaf_types": return R.drawable.origram_weather_lucide_shapes;
-            case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.origram_weather_lucide_palette;
+            case "snow_fall": return R.drawable.ori_trial_snow;
+            case "flood_rain_enabled": return R.drawable.ori_native_rain;
+            case "weather_storm": return R.drawable.ori_native_storm;
+            case "weather_frost": return R.drawable.ori_native_frost;
+            case "weather_leaves": return R.drawable.ori_trial_leaf;
+            case "weather_fog": return R.drawable.ori_native_fog;
+            case "snow_caps": return R.drawable.ori_native_snow_cap;
+            case "flood_accumulate": return R.drawable.ori_native_water_level;
+            case "leaf_accumulate": return R.drawable.ori_trial_leaf;
+            case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.msg_msgbubble;
+            case "weather_over_media": return R.drawable.msg_photos;
+            case "snow_regrow_caps": case "fog_restore": return R.drawable.msg_reset;
+            case "snow_avatar_decoration": case "snow_particle_type": case "leaf_types": return R.drawable.ori_native_weather_targets;
+            case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.msg_palette;
             case "snow_cap_growth": case "snow_intensity": case "snow_fall_speed": case "flood_intensity":
-            case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.origram_weather_lucide_gauge;
-            case "leaf_motion": case "flood_shake_action": case "flood_flip_action": return R.drawable.origram_weather_lucide_smartphone;
-            case "storm_scorch_size": case "snow_gesture_strength": case "leaf_size": return R.drawable.origram_weather_lucide_move;
-            case "storm_scorch_duration": case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.origram_weather_lucide_timer;
-            case "flood_water_level": case "flood_max_level": case "flood_refraction": return R.drawable.origram_weather_lucide_droplets;
-            case "frost_break_mode": case "weather_wipe_area": case "frost_break_area": return R.drawable.origram_weather_lucide_eraser;
-            case "storm_burn_ui": return R.drawable.origram_weather_lucide_flame;
-            case "storm_brightness": case "leaf_opacity": return R.drawable.origram_weather_lucide_sun;
-            case "frost_maximum": return R.drawable.origram_weather_lucide_thermometer_snowflake;
-            case "flood_rubber_duck": return R.drawable.origram_weather_lucide_shapes;
-            case "garland_enabled": return R.drawable.origram_weather_lucide_sun;
-            case "garland_palette": case "pine_palette": return R.drawable.origram_weather_lucide_palette;
-            case "pine_enabled": return R.drawable.origram_weather_lucide_leaf;
-            case "snow_targets": case "pine_placement": case "garland_placement": return R.drawable.origram_weather_lucide_shapes;
-            case "garland_density": case "pine_density": return R.drawable.origram_weather_lucide_gauge;
-            case "pine_wrap": case "garland_wrap": return R.drawable.origram_weather_lucide_shapes;
+            case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.msg_speed;
+            case "leaf_motion": return R.drawable.ori_native_phone_tilt;
+            case "flood_shake_action": return R.drawable.ori_native_phone_shake;
+            case "flood_flip_action": return R.drawable.ori_native_phone_flip;
+            case "storm_scorch_size": case "snow_gesture_strength": case "leaf_size": return R.drawable.msg_expand;
+            case "storm_scorch_duration": case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.msg_stories_timer;
+            case "flood_water_level": case "flood_max_level": return R.drawable.ori_native_water_level;
+            case "flood_refraction": return R.drawable.ori_native_refraction;
+            case "weather_wipe_area": return R.drawable.ori_native_wipe;
+            case "frost_break_mode": case "frost_break_area": return R.drawable.ori_native_ice_break;
+            case "storm_burn_ui": return R.drawable.ori_native_flame;
+            case "storm_brightness": case "leaf_opacity": return R.drawable.msg_brightness_high;
+            case "frost_maximum": return R.drawable.ori_native_frost;
+            case "flood_rubber_duck": return R.drawable.ori_native_duck;
+            case "garland_enabled": return R.drawable.ori_trial_garland;
+            case "garland_palette": case "pine_palette": return R.drawable.msg_palette;
+            case "pine_enabled": return R.drawable.ori_native_pine;
+            case "snow_targets": case "pine_placement": case "garland_placement": return R.drawable.ori_native_weather_targets;
+            case "garland_density": case "pine_density": return R.drawable.msg_speed;
+            case "pine_wrap": case "garland_wrap": return R.drawable.ori_native_weather_targets;
             default: return 0;
         }
     }
