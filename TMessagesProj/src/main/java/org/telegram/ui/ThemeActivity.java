@@ -805,6 +805,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void openChatListEditor() {
+        openChatListEditor(1);
+    }
+
+    private void openChatListEditor(int page) {
         if (chatListEditor != null || chatAppearanceEditor != null || messageMenuEditor != null || getParentActivity() == null
                 || !(fragmentView instanceof FrameLayout) || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
@@ -817,6 +821,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         org.telegram.ui.Components.OriGramChatListEditor editor = chatListEditor;
         editor.getBackground().setAlpha(0);
         root.addView(editor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
+        editor.openPreviewSection(page);
         background.hideHeader();
         updateChatListEditorInsets();
         editor.animateOpen(startY);
@@ -4052,7 +4057,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR || type == TYPE_HEADER_RADIO ||
                     type == TYPE_CHAT_APPEARANCE_HEADER || type == TYPE_CHAT_APPEARANCE_PREVIEW ||
-                    type == TYPE_ORIGRAM_CHAT_LIST_HEADER || type == TYPE_ORIGRAM_CHAT_LIST_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW;
+                    type == TYPE_ORIGRAM_CHAT_LIST_HEADER || type == TYPE_ORIGRAM_MENU_PREVIEW;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -4159,7 +4164,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view = new org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview(mContext, getResourceProvider(), section -> openMessageMenuEditor(section));
                     break;
                 case TYPE_ORIGRAM_CHAT_LIST_PREVIEW:
-                    view = new org.telegram.ui.Components.OriGramChatListEditor.PassivePreview(mContext, currentAccount, getResourceProvider());
+                    view = new org.telegram.ui.Components.OriGramChatListEditor.PassivePreview(mContext, currentAccount, getResourceProvider(), page -> openChatListEditor(page));
                     break;
                 case TYPE_CHAT_APPEARANCE_HEADER:
                     view = new ChatAppearanceHeaderCell(mContext);
