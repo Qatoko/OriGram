@@ -30,13 +30,7 @@ public class BuildVars {
 
     public static String getSessionAppVersion() {
         String version = ORIGRAM_VERSION + " (TG " + BuildConfig.BUILD_VERSION_STRING + ")";
-        if (BuildConfig.DEBUG_PRIVATE_VERSION) {
-            return version + " dev";
-        }
-        if (BuildConfig.DEBUG_VERSION) {
-            return version + " beta";
-        }
-        return version;
+        return BuildConfig.DEBUG_VERSION ? version + " dev" : version;
     }
 
     public static int APP_ID = BuildConfig.ORIGRAM_API_ID;
