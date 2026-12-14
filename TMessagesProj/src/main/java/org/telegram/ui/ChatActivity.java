@@ -4378,11 +4378,14 @@ public class ChatActivity extends BaseFragment implements
                 }
                 if (!quickCandidate && !quickClaimed) return super.dispatchTouchEvent(event);
                 if (action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 1
-                        || !oriGramQuickSwipeAllowed()) {
+                        || ignoreTouches || !oriGramQuickSwipeAllowed()) {
                     quickCandidate = false;
                     if (quickClaimed) {
                         quickTarget = 0;
-                        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) quickClaimed = false;
+                        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                            quickClaimed = false;
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                        }
                         return true;
                     }
                     return super.dispatchTouchEvent(event);
@@ -4396,16 +4399,15 @@ public class ChatActivity extends BaseFragment implements
                     } else if (direction != OriGramQuickSwipe.WAIT) {
                         quickCandidate = false;
                         quickTarget = oriGramQuickNeighbor(direction);
-                        if (quickTarget != 0) {
-                            quickClaimed = true;
-                            quickDirection = direction;
-                            MotionEvent cancel = MotionEvent.obtain(event);
-                            cancel.setAction(MotionEvent.ACTION_CANCEL);
-                            super.dispatchTouchEvent(cancel);
-                            cancel.recycle();
-                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                            return true;
-                        }
+                        // Even at the end of the list a recognized swipe is not a title tap.
+                        quickClaimed = true;
+                        quickDirection = direction;
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        return true;
                     }
                 }
                 if (quickClaimed) {
@@ -12430,9 +12432,10 @@ public class ChatActivity extends BaseFragment implements
                 || AvatarPreviewer.hasVisibleInstance()
                 || chatActivityEnterView == null || chatActivityEnterView.isKeyboardVisible()
                 || chatActivityEnterView.isPopupShowing() || chatActivityEnterView.isRecordingAudioVideo()
-                || chatActivityEnterView.isRichDraftActive()) return false;
+                || chatActivityEnterView.isRecordLocked() || chatActivityEnterView.isRichDraftActive()) return false;
         return isTopic ? ChatObject.isForum(currentChat) && !ChatObject.isMonoForum(currentChat)
-                : !isThreadChat() && ChatObject.isChannelAndNotMegaGroup(currentChat);
+                : !isThreadChat() && !ChatObject.isMonoForum(currentChat)
+                && ChatObject.isChannelAndNotMegaGroup(currentChat);
     }
 
     private final int[] oriGramQuickHeaderLocation = new int[2];
@@ -12462,7 +12465,8 @@ public class ChatActivity extends BaseFragment implements
                 || !DialogObject.isChannel(dialog) || getMessagesController().isPromoDialog(dialog.id, false)
                 || getMessagesController().isNewsOnlyDialog(dialog.id)) return false;
         TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
-        return ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isNotInChat(chat)
+        return ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isMonoForum(chat)
+                && !ChatObject.isNotInChat(chat)
                 && TextUtils.isEmpty(getMessagesController().getRestrictionReason(chat.restriction_reason));
     }
 
@@ -12489,13 +12493,12 @@ public class ChatActivity extends BaseFragment implements
         args.putLong("chat_id", isTopic ? -dialog_id : -target);
         args.putInt("dialog_folder_id", dialogFolderId);
         args.putInt("dialog_filter_id", dialogFilterId);
-        if (!getMessagesController().checkCanOpenChat(args, this)) return false;
         ChatActivity next;
         TLRPC.TL_forumTopic topic = null;
         TLRPC.Chat chat;
         if (isTopic) {
             topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
-            if (!oriGramEligibleQuickTopic(topic)) return false;
+            if (!oriGramEligibleQuickTopic(topic) || !getMessagesController().checkCanOpenChat(args, this)) return false;
             chat = currentChat;
             next = ForumUtilities.getChatActivityForTopic(this, -dialog_id, topic, 0, args);
             if (next == null) return false;
@@ -12507,7 +12510,7 @@ public class ChatActivity extends BaseFragment implements
             for (TLRPC.Dialog candidate : dialogs) {
                 if (candidate.id == target) { dialog = candidate; break; }
             }
-            if (!oriGramEligibleQuickChannel(dialog)) return false;
+            if (!oriGramEligibleQuickChannel(dialog) || !getMessagesController().checkCanOpenChat(args, this)) return false;
             chat = getMessagesController().getChat(-target);
             next = new ChatActivity(args);
             addToPulledDialogsMyself();

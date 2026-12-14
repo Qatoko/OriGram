@@ -1179,7 +1179,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private boolean hitsControl(float x, float y) {
         for (int i = 0; i < controls.getChildCount(); i++) {
             View child = controls.getChildAt(i);
-            if (child == folderPreview) continue;
+            if (child == folderPreview || selected == 3 && i >= 4) continue;
             int[] location = new int[2];
             child.getLocationOnScreen(location);
             if (child.getVisibility() == VISIBLE && x >= location[0] && x < location[0] + child.getWidth()
