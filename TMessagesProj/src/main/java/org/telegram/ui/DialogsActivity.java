@@ -7584,6 +7584,50 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return this;
     }
 
+    // This automatic prompt sits on the root chat list, which can have its
+    // own predictive navigation callback. Give the visible prompt explicit
+    // ownership of the platform gesture for its lifetime, including progress.
+    @androidx.annotation.RequiresApi(34)
+    private static Runnable registerLockscreenPermissionBack(Activity activity, BottomSheet sheet) {
+        final android.window.OnBackInvokedDispatcher dispatcher = activity.getOnBackInvokedDispatcher();
+        final android.window.OnBackAnimationCallback callback = new android.window.OnBackAnimationCallback() {
+            private org.telegram.ui.Components.OriGramSheetMotion.BackMotion motion;
+            private boolean started;
+
+            @Override
+            public void onBackStarted(android.window.BackEvent event) {
+                if (motion != null) motion.restoreNow();
+                started = true;
+                motion = sheet.isShowing() ? sheet.createOriGramBackMotion() : null;
+                if (motion != null) motion.progress(event.getProgress());
+            }
+
+            @Override
+            public void onBackProgressed(android.window.BackEvent event) {
+                if (!started) onBackStarted(event);
+                if (motion != null) motion.progress(event.getProgress());
+            }
+
+            @Override
+            public void onBackCancelled() {
+                if (motion != null) motion.cancel();
+                motion = null;
+                started = false;
+            }
+
+            @Override
+            public void onBackInvoked() {
+                org.telegram.ui.Components.OriGramSheetMotion.BackMotion current = motion;
+                motion = null;
+                started = false;
+                if (current != null) current.invoke();
+                else if (sheet.isShowing()) sheet.dismiss();
+            }
+        };
+        dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
+        return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+    }
+
     private boolean showLockscreenPermissionSheet(int messageRes, Runnable openSettings) {
         Activity activity = getParentActivity();
         if (activity == null) return false;
@@ -7643,6 +7687,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         sheet.setApplyTopPadding(false);
         sheet.setApplyBottomPadding(true);
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramPredictiveBackRequested(true);
         // Attach to the OUTER MainTabs fragment rather than its chat-list
         // child. This places the prompt above all tabs in the same window.
         sheet.setOriGramModalHostRequested(host != this || !hasMainTabs);
@@ -7662,14 +7707,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 backRouteCleanup[0] = null;
             }
         }) == null) return false;
-        // The root chat-list screen may decline predictive navigation even
-        // while a modal is attached. Give this prompt its own route through
-        // LaunchActivity's existing predictive Back dispatcher.
-        if (sheet.isOriGramModalAttached() && sheet.isShowing()) {
-            backRouteCleanup[0] = org.telegram.ui.Components.OriGramSheetMotion.registerAttachedActivityBack(
+        if (Build.VERSION.SDK_INT >= 34 && sheet.isShowing()) {
+            // The fallback dialog is deliberately non-focusable on
+            // LaunchActivity, so the Activity also owns Back in that case.
+            // Keep the existing route as a fallback for OEM dispatchers.
+            final Runnable route = org.telegram.ui.Components.OriGramSheetMotion.registerAttachedActivityBack(
                     activity, sheet::createOriGramBackMotion, () -> {
-                        if (sheet.isShowing()) sheet.onBackPressed();
+                        if (sheet.isShowing()) sheet.dismiss();
                     });
+            final Runnable direct = registerLockscreenPermissionBack(activity, sheet);
+            backRouteCleanup[0] = () -> {
+                direct.run();
+                route.run();
+            };
         }
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         // Keep Dialog cancelable: setCancelable(false) also disables the
