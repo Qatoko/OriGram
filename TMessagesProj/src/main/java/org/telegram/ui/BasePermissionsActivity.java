@@ -70,7 +70,8 @@ public class BasePermissionsActivity extends FragmentActivity {
             } else {
                 showPermissionErrorAlert(R.raw.permission_request_camera, LocaleController.getString(R.string.VoipNeedCameraPermission));
             }
-        } else if (requestCode == REQUEST_CODE_EXTERNAL_STORAGE || requestCode == REQUEST_CODE_EXTERNAL_STORAGE_FOR_AVATAR) {
+        } else if (requestCode == REQUEST_CODE_EXTERNAL_STORAGE || requestCode == REQUEST_CODE_EXTERNAL_STORAGE_FOR_AVATAR
+                || requestCode == org.telegram.ui.Components.ChatAttachAlert.REQUEST_ARTICLE_AUDIO_PERMISSION) {
             if (!granted) {
                 showPermissionErrorAlert(R.raw.permission_request_folder, requestCode == REQUEST_CODE_EXTERNAL_STORAGE_FOR_AVATAR ? LocaleController.getString(R.string.PermissionNoStorageAvatar) :
                         LocaleController.getString(R.string.PermissionStorageWithHint));
@@ -106,7 +107,8 @@ public class BasePermissionsActivity extends FragmentActivity {
                 }
                 return false;
             }
-        } else if (requestCode == 18 || requestCode == 19 || requestCode == REQUEST_CODE_OPEN_CAMERA || requestCode == 22) {
+        } else if (requestCode == 18 || requestCode == 19 || requestCode == REQUEST_CODE_OPEN_CAMERA || requestCode == 22
+                || requestCode == org.telegram.ui.Components.ChatAttachAlert.REQUEST_ARTICLE_CAMERA_PERMISSION) {
             if (!granted) {
                 showPermissionErrorAlert(R.raw.permission_request_camera, LocaleController.getString(R.string.PermissionNoCameraWithHint));
             }

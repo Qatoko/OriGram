@@ -213,8 +213,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean openCameraWhenReady;
     private boolean headerCameraPermissionRequested;
 
-    private static final int REQUEST_ARTICLE_HEADER_CAMERA_PERMISSION = 24073;
-
     boolean hasHeaderCamera() {
         return needCamera && parentAlert.usesSharedAttachmentSheet();
     }
@@ -229,7 +227,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 try {
                     headerCameraPermissionRequested = true;
                     fragment.getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA},
-                            parentAlert.articlePicker ? REQUEST_ARTICLE_HEADER_CAMERA_PERMISSION : 18);
+                            parentAlert.articlePicker ? ChatAttachAlert.REQUEST_ARTICLE_CAMERA_PERMISSION : 18);
                 } catch (Exception ignore) {
                     headerCameraPermissionRequested = false;
                 }
@@ -5592,7 +5590,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else if (id == NotificationCenter.onRequestPermissionResultReceived && parentAlert.articlePicker && args.length >= 3) {
             final int requestCode = (Integer) args[0];
             final int[] results = (int[]) args[2];
-            if (requestCode == REQUEST_ARTICLE_HEADER_CAMERA_PERMISSION) {
+            if (requestCode == ChatAttachAlert.REQUEST_ARTICLE_CAMERA_PERMISSION) {
                 onHeaderCameraPermissionResult(results != null && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
             } else if (requestCode == BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE && parentAlert.isShowing() && !parentAlert.isDismissed()) {
                 checkStorage();

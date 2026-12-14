@@ -1741,6 +1741,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     final boolean articlePicker;
+    public static final int REQUEST_ARTICLE_CAMERA_PERMISSION = 24073;
+    public static final int REQUEST_ARTICLE_AUDIO_PERMISSION = 24074;
+    private boolean articleAudioPermissionRequested;
 
     public static ChatAttachAlert forArticle(Context context, BaseFragment host, Theme.ResourcesProvider provider, int layouts) {
         ChatAttachAlert alert = new ChatAttachAlert(context, host, false, false, true, provider, true);
@@ -1802,6 +1805,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.attachMenuBotsDidLoad);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.quickRepliesUpdated);
+        if (articlePicker) NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.onRequestPermissionResultReceived);
         exclusionRects.add(exclustionRect);
 
         sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
@@ -2974,6 +2978,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         showLayout(gramLayout);
                     }
                 } else if (num == 3) {
+                    if (articlePicker) {
+                        openArticleAudioWithPermission();
+                        return;
+                    }
                     if (!musicEnabled && checkCanRemoveRestrictionsByBoosts()) {
                         return;
                     }
@@ -2988,6 +2996,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     openAudioLayout(true);
                 } else if (num == 4) {
+                    if (articlePicker) {
+                        if (documentsEnabled || !checkCanRemoveRestrictionsByBoosts()) openDocumentsLayout(true);
+                        return;
+                    }
                     if (!documentsEnabled && checkCanRemoveRestrictionsByBoosts()) {
                         return;
                     }
@@ -5353,8 +5365,31 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         buttonPressed = pressed;
     }
 
+    private void openArticleAudioWithPermission() {
+        if (destroyed || articleAudioPermissionRequested) return;
+        if (!musicEnabled && checkCanRemoveRestrictionsByBoosts()) return;
+        final Activity activity = baseFragment == null ? null : baseFragment.getParentActivity();
+        if (activity == null) return;
+        final String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (Build.VERSION.SDK_INT >= 23 && activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            try {
+                articleAudioPermissionRequested = true;
+                activity.requestPermissions(new String[]{permission}, REQUEST_ARTICLE_AUDIO_PERMISSION);
+            } catch (Exception e) {
+                articleAudioPermissionRequested = false;
+                FileLog.e(e);
+            }
+            return;
+        }
+        openAudioLayout(true);
+    }
+
     public void openAttachLayoutForType(int layoutType) {
         if (layoutType == LAYOUT_TYPE_MUSIC) {
+            if (articlePicker) {
+                openArticleAudioWithPermission();
+                return;
+            }
             if (!musicEnabled && checkCanRemoveRestrictionsByBoosts()) {
                 return;
             }
@@ -7737,7 +7772,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
                 @Override
                 public void startMusicSelectActivity() {
-                    openAudioLayout(true);
+                    if (articlePicker) openArticleAudioWithPermission();
+                    else openAudioLayout(true);
                 }
             });
         }
@@ -8505,6 +8541,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.onRequestPermissionResultReceived && articlePicker && args.length >= 3) {
+            if ((Integer) args[0] == REQUEST_ARTICLE_AUDIO_PERMISSION && articleAudioPermissionRequested) {
+                articleAudioPermissionRequested = false;
+                final int[] results = (int[]) args[2];
+                if (results != null && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!destroyed && isShowing() && !isDismissed()) openArticleAudioWithPermission();
+                    });
+                }
+            }
+            return;
+        }
         if (id == NotificationCenter.reloadInlineHints || id == NotificationCenter.attachMenuBotsDidLoad || id == NotificationCenter.quickRepliesUpdated) {
             if (buttonsAdapter != null) {
                 buttonsAdapter.notifyDataSetChanged();
@@ -11869,6 +11917,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.attachMenuBotsDidLoad);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.quickRepliesUpdated);
+        if (articlePicker) NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onRequestPermissionResultReceived);
+        articleAudioPermissionRequested = false;
         destroyed = true;
         if (commentTextView != null) {
             commentTextView.onDestroy();

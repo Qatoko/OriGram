@@ -492,7 +492,12 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     isExternalStorageManager = Environment.isExternalStorageManager();
                 }
-                if (!BuildVars.NO_SCOPED_STORAGE && (item.icon == R.drawable.files_storage || item.icon == R.drawable.files_internal) && !isExternalStorageManager) {
+                final boolean articleNeedsSystemPicker = parentAlert.articlePicker
+                        && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !isExternalStorageManager
+                            || Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                                && getContext().checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED);
+                if ((item.icon == R.drawable.files_storage || item.icon == R.drawable.files_internal)
+                        && ((!BuildVars.NO_SCOPED_STORAGE && !isExternalStorageManager) || articleNeedsSystemPicker)) {
                     if (!parentAlert.checkEditingCaptionLimit()) {
                         return;
                     }
