@@ -316,6 +316,8 @@ public class SharedConfig {
     private static volatile boolean oriGramUnreadUnmutedOnly;
     private static volatile boolean oriGramSenderAvatars;
     private static volatile boolean oriGramOnlineIndicator = true;
+    private static volatile int oriGramFolderMode;
+    private static volatile boolean oriGramCompactFolders;
     // The legacy value covers other time labels until their editors exist.
     public static volatile boolean oriGramShowSeconds = false;
     public static volatile boolean oriGramChatSeconds = false;
@@ -654,6 +656,8 @@ public class SharedConfig {
             oriGramUnreadUnmutedOnly = preferences.getBoolean("oriGramUnreadUnmutedOnly", false);
             oriGramSenderAvatars = preferences.getBoolean("oriGramSenderAvatars", false);
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
+            oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
+            oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
             // Merge the former per-editor preferences without losing an enabled setting.
             oriGramChatSeconds = oriGramChatListSeconds =
@@ -1470,6 +1474,26 @@ public class SharedConfig {
         oriGramOnlineIndicator = enabled;
         MessagesController.getGlobalMainSettings().edit()
                 .putBoolean("oriGramOnlineIndicator", enabled).apply();
+    }
+
+    public static int getOriGramFolderMode() {
+        return oriGramFolderMode;
+    }
+
+    public static void setOriGramFolderMode(int mode) {
+        oriGramFolderMode = OriGramFolderLayout.normalize(mode);
+        MessagesController.getGlobalMainSettings().edit()
+                .putInt("oriGramFolderMode", oriGramFolderMode).apply();
+    }
+
+    public static boolean isOriGramCompactFolders() {
+        return oriGramCompactFolders;
+    }
+
+    public static void setOriGramCompactFolders(boolean enabled) {
+        oriGramCompactFolders = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramCompactFolders", enabled).apply();
     }
 
     private static void saveOriGramSeconds() {

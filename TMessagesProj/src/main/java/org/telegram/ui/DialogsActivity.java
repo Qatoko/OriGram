@@ -3683,6 +3683,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
             };
+            filterTabsView.setOriGramFolderPresentationEnabled(initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect);
             filterTabsView.setVisibility(View.GONE);
             canShowFilterTabsView = false;
             animatorFilterTabsVisible.setValue(false, false);
@@ -7401,7 +7402,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, filters.get(a).locked);
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
-                        filterTabsView.addTab(a, filter.localId, filter.name, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        filterTabsView.addTab(a, filter.localId, filter.name, filter.entities, filter.title_noanimate, false,
+                                filter.locked, FilterTabsView.oriGramFolderIcon(filter.flags, false));
                     }
                 }
                 if (stableId >= 0) {
@@ -7733,6 +7735,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        if (filterTabsView != null) filterTabsView.refreshOriGramFolderPresentation();
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -11461,6 +11464,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             updateProxyButton(false, false);
         } else if (id == NotificationCenter.updateInterfaces) {
             Integer mask = (Integer) args[0];
+            if (filterTabsView != null) filterTabsView.refreshOriGramFolderPresentation();
             updateVisibleRows(mask);
             if ((mask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0
                     && SharedConfig.getOriGramUnreadPriority() != 0 && !dialogsListFrozen && !isPaused && viewPages != null) {

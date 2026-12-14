@@ -27,6 +27,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.OriGramUnreadOrder;
+import org.telegram.messenger.OriGramFolderLayout;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -49,13 +50,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final FrameLayout previewArea;
     private final ScrollView controlsScroll;
     private final Runnable close;
-    private final TabIcon[] icons = new TabIcon[4];
+    private final TabIcon[] icons = new TabIcon[5];
     private final OriGramPreviewEditor.TitleView title;
     private final OriGramPreviewEditor.ResetButton reset;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay gestureOverlay;
-    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown;
+    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown, folderModeDropdown;
+    private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
     private DialogCell swipeRow;
     private float swipeDownX, swipeDownY, folderOffset;
@@ -91,7 +93,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         this.provider = provider;
         this.account = account;
         titles = new String[]{tr("Компоновка", "Layout"), tr("Аватарки", "Avatars"),
-                tr("Отображение", "Display"), tr("Жесты", "Gestures")};
+                tr("Отображение", "Display"), tr("Жесты", "Gestures"), tr("Папки", "Folders")};
         setOrientation(VERTICAL);
         setBackgroundColor(color(Theme.key_windowBackgroundGray));
         setClickable(true);
@@ -251,6 +253,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         if (apply) {
                             if (selected == 1) resetAvatarAt(event.getRawX(), event.getRawY());
                             else if (selected == 0) resetLayoutAt(event.getRawY());
+                            else if (selected == 4) resetFolderAt(event.getRawY());
                             else resetSettings(false);
                         }
                         return true;
@@ -915,7 +918,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void buildControls() {
-        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = null;
+        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderModeDropdown = null;
+        folderPreview = null;
         controls.removeAllViews();
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
@@ -986,6 +990,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 queueRefreshReal();
             });
             addControl(seconds);
+        } else if (selected == 4) {
+            addFolderControls();
         } else {
             String[] actions = {
                     LocaleController.getString(R.string.SwipeSettingsPin),
@@ -1003,6 +1009,77 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
+    }
+
+    private void addFolderControls() {
+        // Use the real native strip with a synthetic delegate; it never touches account filters.
+        folderPreview = new FilterTabsView(getContext(), provider);
+        folderPreview.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
+        folderPreview.setPadding(0, dp(7), 0, dp(7));
+        folderPreview.setOriGramFolderPresentationEnabled(true);
+        final int[] counts = {0, 3, 12, 0};
+        folderPreview.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
+            @Override public int getTabCounter(int id) { return id >= 0 && id < counts.length ? counts[id] : 0; }
+            @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {}
+            @Override public void onPageScrolled(float progress) {}
+            @Override public void onSamePageSelected() {}
+            @Override public boolean didSelectTab(FilterTabsView.TabView tab, boolean selected) { return false; }
+            @Override public boolean isTabMenuVisible() { return false; }
+            @Override public void onDeletePressed(int id) {}
+            @Override public void onPageReorder(int fromId, int toId) {}
+            @Override public boolean canPerformActions() { return true; }
+        });
+        folderPreview.addTab(0, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, false);
+        folderPreview.addTab(1, 1, tr("Личные", "Personal"), null, false, false, false,
+                R.drawable.msg_folders_private);
+        folderPreview.addTab(2, 2, tr("Каналы", "Channels"), null, false, false, false,
+                R.drawable.msg_folders_channels);
+        folderPreview.addTab(3, 3, tr("Группы", "Groups"), null, false, false, false,
+                R.drawable.msg_folders_groups);
+        folderPreview.finishAddingTabs(false);
+        addControl(folderPreview);
+
+        ensureGestureOverlay();
+        folderModeDropdown = new OriGramDropdown(getContext(), provider,
+                tr("Оформление папок", "Folder appearance"),
+                new String[]{tr("Текст", "Text"), tr("Текст и иконки", "Text and icons"),
+                        tr("Только иконки", "Icons only")},
+                i -> SharedConfig.getOriGramFolderMode() == i, i -> {
+                    SharedConfig.setOriGramFolderMode(i);
+                    refreshFolderPreview();
+                    queueRefreshReal();
+                }, false, null);
+        folderModeDropdown.setStandaloneOverlay(gestureOverlay);
+        addControl(folderModeDropdown);
+        OriGramToggleButton compact = new OriGramToggleButton(getContext(), provider,
+                tr("Компактная панель", "Compact folder bar"));
+        compact.setChecked(SharedConfig.isOriGramCompactFolders());
+        compact.setOnClickListener(v -> {
+            SharedConfig.setOriGramCompactFolders(!SharedConfig.isOriGramCompactFolders());
+            compact.setChecked(SharedConfig.isOriGramCompactFolders());
+            refreshFolderPreview();
+            queueRefreshReal();
+        });
+        addControl(compact);
+    }
+
+    private void refreshFolderPreview() {
+        if (folderPreview != null) folderPreview.refreshOriGramFolderPresentation();
+    }
+
+    private void resetFolderAt(float y) {
+        int[] location = new int[2];
+        // First child is the preview, not a setting.
+        for (int i = 1; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            child.getLocationOnScreen(location);
+            if (y < location[1] || y >= location[1] + child.getHeight()) continue;
+            if (i == 1) SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
+            else if (i == 2) SharedConfig.setOriGramCompactFolders(false);
+            queueRefreshReal();
+            buildControls();
+            return;
+        }
     }
 
     private OriGramCapsuleSlider avatarRadiusSlider(boolean forum) {
@@ -1139,6 +1216,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         if (all || selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
         if (all || selected == 3) SharedConfig.updateChatListSwipeSetting(-1);
+        if (all || selected == 4) {
+            SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
+            SharedConfig.setOriGramCompactFolders(false);
+        }
         refreshPreview();
         queueRefreshReal();
         buildControls();
@@ -1151,6 +1232,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (!isAttachedToWindow()) return;
             ensureGestureOverlay();
             if (priorityDropdown != null) priorityDropdown.setStandaloneOverlay(gestureOverlay);
+            if (folderModeDropdown != null) folderModeDropdown.setStandaloneOverlay(gestureOverlay);
             if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
             if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
         });
@@ -1204,6 +1286,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     path.moveTo(2, 12); path.quadTo(12, -1, 22, 12);
                     path.quadTo(12, 25, 2, 12); c.drawPath(path, paint);
                     c.drawCircle(12, 12, 3, paint); break;
+                case 4:
+                    path.moveTo(3, 7);
+                    path.lineTo(3, 5);
+                    path.quadTo(3, 3, 5, 3);
+                    path.lineTo(9, 3);
+                    path.lineTo(12, 6);
+                    path.lineTo(19, 6);
+                    path.quadTo(21, 6, 21, 8);
+                    path.lineTo(21, 18);
+                    path.quadTo(21, 20, 19, 20);
+                    path.lineTo(5, 20);
+                    path.quadTo(3, 20, 3, 18);
+                    path.close();
+                    c.drawPath(path, paint); break;
                 default:
                     c.drawLine(3, 12, 21, 12, paint);
                     path.moveTo(7, 8); path.lineTo(3, 12); path.lineTo(7, 16);

@@ -34,6 +34,8 @@ import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.Spanned;
+import android.text.style.ReplacementSpan;
 import android.util.Log;
 import android.util.Property;
 import android.util.SparseIntArray;
@@ -65,6 +67,8 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
+import org.telegram.messenger.OriGramFolderLayout;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
@@ -129,6 +133,34 @@ public class FilterTabsView extends FrameLayout {
         public boolean isDefault;
         public boolean isLocked;
         public boolean noanimate;
+        private int oriGramIconRes = R.drawable.msg_folders;
+        private int compactPadding;
+        private CharSequence renderedTitle, renderedSource;
+        private int renderedMode = -1;
+
+        private int iconWidth(int mode) {
+            return mode == OriGramFolderLayout.TEXT ? 0
+                    : dp(18) + (mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0);
+        }
+
+        private CharSequence displayTitle() {
+            int mode = effectiveFolderMode();
+            if (mode == OriGramFolderLayout.TEXT) return title;
+            if (renderedTitle == null || renderedSource != title || renderedMode != mode) {
+                SpannableStringBuilder builder = new SpannableStringBuilder("\uFFFC");
+                Drawable icon = ContextCompat.getDrawable(getContext(), oriGramIconRes);
+                if (icon != null) {
+                    builder.setSpan(new FolderIconSpan(icon.mutate(), dp(18),
+                            mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0),
+                            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                if (mode == OriGramFolderLayout.TEXT_AND_ICONS) builder.append(title);
+                renderedTitle = builder;
+                renderedSource = title;
+                renderedMode = mode;
+            }
+            return renderedTitle;
+        }
 
         public Tab(int i, CharSequence title, boolean noanimate) {
             this.id = i;
@@ -137,7 +169,9 @@ public class FilterTabsView extends FrameLayout {
         }
 
         public int getWidth(boolean store) {
-            int width = titleWidth = (int) Math.ceil(HintView2.measureCorrectly(title, textPaint));
+            int mode = effectiveFolderMode();
+            int width = titleWidth = (mode == OriGramFolderLayout.ICONS ? 0
+                    : (int) Math.ceil(HintView2.measureCorrectly(title, textPaint))) + iconWidth(mode);
             int c;
             if (store) {
                 c = delegate.getTabCounter(id);
@@ -176,6 +210,51 @@ public class FilterTabsView extends FrameLayout {
             this.noanimate = noanimate;
             return true;
         }
+    }
+
+    private static final class FolderIconSpan extends ReplacementSpan {
+        private final Drawable icon;
+        private final int size, gap;
+        private int lastColor;
+        private boolean colorSet;
+
+        FolderIconSpan(Drawable icon, int size, int gap) {
+            this.icon = icon;
+            this.size = size;
+            this.gap = gap;
+        }
+
+        @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+            return size + gap;
+        }
+
+        @Override public void draw(Canvas canvas, CharSequence text, int start, int end,
+                                   float x, int top, int baseline, int bottom, Paint paint) {
+            int color = paint.getColor() | 0xff000000;
+            if (!colorSet || lastColor != color) {
+                colorSet = true;
+                lastColor = color;
+                icon.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+            }
+            icon.setAlpha(paint.getAlpha());
+            int left = Math.round(x + (LocaleController.isRTL ? gap : 0));
+            int y = Math.round(baseline + (paint.ascent() + paint.descent() - size) / 2f);
+            icon.setBounds(left, y, left + size, y + size);
+            icon.draw(canvas);
+        }
+    }
+
+    /** Infer a native category icon from filter rules, not from its localized name. */
+    public static int oriGramFolderIcon(int flags, boolean isDefault) {
+        if (isDefault) return R.drawable.msg_message;
+        int types = flags & MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS;
+        if (types == MessagesController.DIALOG_FILTER_FLAG_GROUPS) return R.drawable.msg_folders_groups;
+        if (types == MessagesController.DIALOG_FILTER_FLAG_CHANNELS) return R.drawable.msg_folders_channels;
+        if (types == MessagesController.DIALOG_FILTER_FLAG_BOTS) return R.drawable.msg_folders_bots;
+        int people = MessagesController.DIALOG_FILTER_FLAG_CONTACTS | MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
+        if (types != 0 && (types & ~people) == 0) return R.drawable.msg_folders_private;
+        if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) return R.drawable.msg_folders_read;
+        return R.drawable.msg_folders;
     }
 
     private static final float TAB_PADDING_WIDTH = 24;
@@ -294,7 +373,7 @@ public class FilterTabsView extends FrameLayout {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int w = currentTab.getWidth(false) + dp(TAB_PADDING_WIDTH) + additionalTabWidth;
+            int w = currentTab.getWidth(false) + horizontalTabPadding(currentTab);
             setMeasuredDimension(w, MeasureSpec.getSize(heightMeasureSpec));
         }
 
@@ -397,8 +476,10 @@ public class FilterTabsView extends FrameLayout {
                 textX = textX * changeProgress + animateFromTextX * (1f - changeProgress);
             }
 
-            if (!TextUtils.equals(currentTab.title, currentText)) {
-                currentText = currentTab.title;
+            CharSequence displayTitle = currentTab.displayTitle();
+            if (effectiveFolderMode() == OriGramFolderLayout.TEXT
+                    ? !TextUtils.equals(displayTitle, currentText) : displayTitle != currentText) {
+                currentText = displayTitle;
                 textLayout = new StaticLayout(currentText, textPaint, dp(400), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false);
                 textLayoutEmojis = AnimatedEmojiSpan.update(currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, textLayoutEmojis, textLayout);
                 textHeight = textLayout.getHeight();
@@ -669,7 +750,10 @@ public class FilterTabsView extends FrameLayout {
                 changed = true;
             }
 
-            if (lastTitle != null && !currentTab.title.equals(lastTitle)) {
+            // The native substring animation compares characters, not replacement icons.
+            // Keep counter/width transitions, but rebuild the icon title atomically.
+            if (effectiveFolderMode() == OriGramFolderLayout.TEXT
+                    && lastTitle != null && !currentTab.title.equals(lastTitle)) {
                 boolean animateOut;
                 CharSequence maxStr;
                 CharSequence substring;
@@ -817,6 +901,106 @@ public class FilterTabsView extends FrameLayout {
 
     private int additionalTabWidth;
     private int extraTabWidth;
+    private boolean oriGramFolderPresentationEnabled, oriGramCompact, compactActive;
+    private int oriGramMode;
+
+    private int effectiveFolderMode() {
+        return oriGramFolderPresentationEnabled && !isEditing ? oriGramMode : OriGramFolderLayout.TEXT;
+    }
+
+    private int horizontalTabPadding(Tab tab) {
+        return compactActive ? tab.compactPadding : dp(TAB_PADDING_WIDTH) + additionalTabWidth;
+    }
+
+    public void setOriGramFolderPresentationEnabled(boolean enabled) {
+        if (oriGramFolderPresentationEnabled == enabled) return;
+        oriGramFolderPresentationEnabled = enabled;
+        refreshOriGramFolderPresentation();
+    }
+
+    public void refreshOriGramFolderPresentation() {
+        int mode = oriGramFolderPresentationEnabled ? SharedConfig.getOriGramFolderMode() : OriGramFolderLayout.TEXT;
+        boolean compact = oriGramFolderPresentationEnabled && SharedConfig.isOriGramCompactFolders();
+        if (oriGramMode == mode && oriGramCompact == compact) return;
+        oriGramMode = mode;
+        oriGramCompact = compact;
+        invalidateOriGramFolderPresentation();
+    }
+
+    private void invalidateOriGramFolderPresentation() {
+        Tab first = findDefaultTab();
+        if (first != null) first.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+        allTabsWidth = 0;
+        for (Tab tab : tabs) allTabsWidth += tab.getWidth(false) + dp(TAB_PADDING_WIDTH);
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            if (!(listView.getChildAt(i) instanceof TabView)) continue;
+            TabView view = (TabView) listView.getChildAt(i);
+            if (view.changeAnimator != null) {
+                view.changeAnimator.removeAllListeners();
+                view.changeAnimator.removeAllUpdateListeners();
+                view.changeAnimator.cancel();
+            }
+            view.clearTransitionParams();
+            view.currentText = null;
+            view.lastTitle = null;
+        }
+        adapter.notifyDataSetChanged();
+        requestLayout();
+        invalidate();
+    }
+
+    /** Recalculate on measured width, counter changes and screen rotation. */
+    private void measureOriGramTabs(int available) {
+        Tab first = findDefaultTab();
+        if (first != null) first.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+        int[] widths = new int[tabs.size()];
+        int regularTotal = 0;
+        for (int i = 0; i < widths.length; i++) {
+            widths[i] = tabs.get(i).getWidth(false);
+            regularTotal += widths[i] + dp(TAB_PADDING_WIDTH);
+        }
+        allTabsWidth = regularTotal;
+        boolean tryCompact = oriGramFolderPresentationEnabled && oriGramCompact && !isEditing;
+        int[] fitted = tryCompact ? OriGramFolderLayout.fit(available, widths, dp(12), dp(44)) : null;
+        if (first != null && effectiveFolderMode() != OriGramFolderLayout.ICONS
+                && fitted == null && regularTotal > available) {
+            int index = tabs.indexOf(first);
+            first.setTitle(LocaleController.getString(R.string.FilterAllChatsShort), null, false);
+            int shortWidth = first.getWidth(false);
+            regularTotal += shortWidth - widths[index];
+            widths[index] = shortWidth;
+            if (tryCompact) fitted = OriGramFolderLayout.fit(available, widths, dp(12), dp(44));
+        }
+        boolean wasCompact = compactActive;
+        compactActive = fitted != null;
+        int prevExtra = additionalTabWidth;
+        additionalTabWidth = compactActive ? 0
+                : first != null ? Math.max(0, (available - regularTotal) / tabs.size()) : extraTabWidth;
+        boolean changed = wasCompact != compactActive || prevExtra != additionalTabWidth;
+        if (compactActive) {
+            for (int i = 0; i < fitted.length; i++) {
+                Tab tab = tabs.get(i);
+                changed |= tab.compactPadding != fitted[i];
+                tab.compactPadding = fitted[i];
+            }
+        }
+        if (changed) {
+            ignoreLayout = true;
+            RecyclerView.ItemAnimator animator = listView.getItemAnimator();
+            listView.setItemAnimator(null);
+            adapter.notifyDataSetChanged();
+            listView.setItemAnimator(animator);
+            ignoreLayout = false;
+        }
+        if (wasCompact != compactActive) {
+            scrollingToChild = -1;
+            listView.stopScroll();
+            layoutManager.scrollToPositionWithOffset(compactActive ? 0
+                    : Math.max(0, Math.min(currentPosition, tabs.size() - 1)), 0);
+        }
+        updateTabsWidths();
+        invalidated = false;
+    }
 
     /** extra width added to every tab (and its selector) when there is no "All Chats" tab to spread them */
     public void setExtraTabWidth(int width) {
@@ -1104,7 +1288,7 @@ public class FilterTabsView extends FrameLayout {
 
             @Override
             public int scrollHorizontallyBy(int dx, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                if (delegate.isTabMenuVisible()) {
+                if (compactActive || delegate.isTabMenuVisible()) {
                     dx = 0;
                 }
                 return super.scrollHorizontallyBy(dx, recycler, state);
@@ -1400,6 +1584,10 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void addTab(int id, int stableId, String text, ArrayList<TLRPC.MessageEntity> entities, boolean noanimate, boolean isDefault, boolean isLocked) {
+        addTab(id, stableId, text, entities, noanimate, isDefault, isLocked, oriGramFolderIcon(0, isDefault));
+    }
+
+    public void addTab(int id, int stableId, String text, ArrayList<TLRPC.MessageEntity> entities, boolean noanimate, boolean isDefault, boolean isLocked, int iconRes) {
         int position = tabs.size();
         if (position == 0 && selectedTabId == -1) {
             selectedTabId = id;
@@ -1412,6 +1600,7 @@ public class FilterTabsView extends FrameLayout {
         }
 
         Tab tab = new Tab(id, text(text, entities), noanimate);
+        tab.oriGramIconRes = iconRes;
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
         allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
@@ -1431,6 +1620,7 @@ public class FilterTabsView extends FrameLayout {
         }
 
         Tab tab = new Tab(id, text, noanimate);
+        tab.oriGramIconRes = oriGramFolderIcon(0, isDefault);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
         allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
@@ -1521,8 +1711,9 @@ public class FilterTabsView extends FrameLayout {
             int tabWidth = tabs.get(a).getWidth(false);
             positionToWidth.put(a, tabWidth);
             positionToCount.put(a, tabs.get(a).counter);
-            positionToX.put(a, xOffset + additionalTabWidth / 2);
-            xOffset += tabWidth + dp(TAB_PADDING_WIDTH) + additionalTabWidth;
+            Tab tab = tabs.get(a);
+            positionToX.put(a, xOffset + (compactActive ? tab.compactPadding / 2 : additionalTabWidth / 2));
+            xOffset += tabWidth + horizontalTabPadding(tab);
         }
     }
 
@@ -1591,6 +1782,7 @@ public class FilterTabsView extends FrameLayout {
         float indicatorX = 0;
         float indicatorWidth = 0;
         float counterVisible = 0;
+        float compactSelectorPadding = 0;
         if (animatingIndicator || manualScrollingToPosition != -1) {
             int position = layoutManager.findFirstVisibleItemPosition();
             if (position != RecyclerListView.NO_POSITION) {
@@ -1611,7 +1803,12 @@ public class FilterTabsView extends FrameLayout {
                     int newW = positionToWidth.get(idx2);
                     float prevH = positionToCount.get(idx1) != 0 ? 1 : 0;
                     float newH = positionToCount.get(idx2) != 0 ? 1 : 0;
-                    if (additionalTabWidth != 0) {
+                    if (compactActive && idx1 >= 0 && idx1 < tabs.size() && idx2 >= 0 && idx2 < tabs.size()) {
+                        float scrollOffset = positionToX.get(position) - tabs.get(position).compactPadding / 2 - holder.itemView.getLeft();
+                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - scrollOffset;
+                        compactSelectorPadding = lerp(tabs.get(idx1).compactPadding,
+                                tabs.get(idx2).compactPadding, animatingIndicatorProgress) / 2f;
+                    } else if (additionalTabWidth != 0) {
                         indicatorX = lerp(prevX, newX, animatingIndicatorProgress) + dp(TAB_PADDING_WIDTH / 2f);
                     } else {
                         int x = positionToX.get(position);
@@ -1637,6 +1834,7 @@ public class FilterTabsView extends FrameLayout {
                 indicatorX = (int) (tabView.getX() + (viewWidth - indicatorWidth) / 2);
 
                 counterVisible = tabView.tabCounterVisible;
+                if (compactActive) compactSelectorPadding = tabView.currentTab.compactPadding / 2f;
             }
         }
         if (indicatorWidth != 0) {
@@ -1644,10 +1842,10 @@ public class FilterTabsView extends FrameLayout {
             canvas.translate(listView.getTranslationX(), 0);
             canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
 
-            final float add = additionalTabWidth / 2f;
+            final float padding = compactActive ? compactSelectorPadding : dp(TAB_INTERNAL_PADDING) + additionalTabWidth / 2f;
 
             final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
+            selectorDrawable.setBounds((int) (indicatorX - padding), y, (int) (indicatorX + indicatorWidth + padding), y + dp(28));
             selectorDrawable.setAlpha(31);
             selectorDrawable.draw(canvas);
             canvas.restore();
@@ -1693,6 +1891,9 @@ public class FilterTabsView extends FrameLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (!tabs.isEmpty()) {
             final int width = MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2;
+            if (oriGramFolderPresentationEnabled && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact || compactActive)) {
+                measureOriGramTabs(width);
+            } else {
             Tab firstTab = findDefaultTab();
             if (firstTab != null) {
                 firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
@@ -1725,6 +1926,7 @@ public class FilterTabsView extends FrameLayout {
                 }
                 updateTabsWidths();
             }
+            }
         }
         final int height = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
@@ -1748,7 +1950,7 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private void scrollToChild(int position) {
-        if (tabs.isEmpty() || scrollingToChild == position || position < 0 || position >= tabs.size()) {
+        if (compactActive || tabs.isEmpty() || scrollingToChild == position || position < 0 || position >= tabs.size()) {
             return;
         }
         scrollingToChild = position;
@@ -1840,7 +2042,10 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void setIsEditing(boolean value) {
+        boolean presentationChanges = isEditing != value && oriGramFolderPresentationEnabled
+                && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact);
         isEditing = value;
+        if (presentationChanges) invalidateOriGramFolderPresentation();
         editingForwardAnimation = true;
         listView.invalidateViews();
         listView.invalidate();
