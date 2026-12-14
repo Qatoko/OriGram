@@ -1512,6 +1512,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             super(context);
             params.isArchive = type == TYPE_ARCHIVE;
             params.isDialogStoriesCell = true;
+            // The stories carousel allows overdraw. Keep the hat seated on the
+            // actual avatar arc, including the collapsed crossfade portrait.
+            avatarImage.setOriGramAvatarHatOverflowAllowed(true);
+            crossfadeToAvatarImage.setOriGramAvatarHatOverflowAllowed(true);
             avatarImage.setInvalidateAll(true);
             avatarImage.setAllowLoadingOnAttachedOnly(true);
 

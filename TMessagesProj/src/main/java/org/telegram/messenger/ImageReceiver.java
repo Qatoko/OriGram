@@ -229,6 +229,16 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private View parentView;
     private boolean suppressOriGramAvatarSnow;
     private boolean compactOriGramAvatarDecoration;
+    private boolean oriGramAvatarHatOverflowAllowed;
+
+    /** The caller provides room above the portrait; seat the hat on its real rim. */
+    public void setOriGramAvatarHatOverflowAllowed(boolean allowed) {
+        oriGramAvatarHatOverflowAllowed = allowed;
+    }
+
+    public boolean isOriGramAvatarHatOverflowAllowed() {
+        return oriGramAvatarHatOverflowAllowed;
+    }
 
     /** Small UI portraits retain festive trim and hats, but never collect snow. */
     public void setCompactOriGramAvatarDecoration(boolean compact) {

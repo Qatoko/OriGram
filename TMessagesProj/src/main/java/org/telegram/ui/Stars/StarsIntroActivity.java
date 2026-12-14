@@ -1778,6 +1778,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     return super.drawChild(canvas, child, drawingTime);
                 }
             };
+            // Peer decorations extend above the portrait, but stay within the row.
+            imageViewContainer.setClipChildren(false);
             addView(imageViewContainer, LayoutHelper.createLinear(72, LayoutHelper.MATCH_PARENT, 0, Gravity.LEFT | Gravity.FILL_VERTICAL));
 
             imageView2 = new BackupImageView(context);
@@ -2160,6 +2162,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
             imageView = new BackupImageView(context);
             imageView.setRoundRadius(dp(46));
+            // Do not clip the festive overlay to the avatar's 46dp child bounds.
+            setClipChildren(false);
             addView(imageView, LayoutHelper.createLinear(46, 46, 0, Gravity.CENTER_VERTICAL | Gravity.LEFT, 13, 0, 13, 0));
 
             textLayout = new LinearLayout(context);

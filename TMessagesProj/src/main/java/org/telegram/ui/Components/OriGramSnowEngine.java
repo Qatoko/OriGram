@@ -322,7 +322,8 @@ public final class OriGramSnowEngine {
         // draw outside their local bounds; do not shift the crown into the face.
         // Compact chat-header portraits allow drawing above their bounds, like profiles.
         // Retain a tiny safety inset only for other small, tightly packed rows.
-        final float inset = receiver.isCompactOriGramAvatarDecoration() || w >= dp(56)
+        final float inset = receiver.isCompactOriGramAvatarDecoration()
+                || receiver.isOriGramAvatarHatOverflowAllowed() || w >= dp(56)
                 ? 0f : Math.min(dp(1.5f), Math.max(0f, .13f * w - top));
         canvas.translate(left, top + inset);
         // Keep the cuff seated on the avatar; only the loose tip/pom moves.
