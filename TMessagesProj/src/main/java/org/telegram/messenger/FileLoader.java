@@ -190,11 +190,6 @@ public class FileLoader extends BaseController {
     public static final int IMAGE_TYPE_SVG_WHITE = 4;
     public static final int IMAGE_TYPE_THEME_PREVIEW = 5;
 
-//    private final FileLoaderPriorityQueue largeFilesQueue = new FileLoaderPriorityQueue("large files queue", 2);
-//    private final FileLoaderPriorityQueue filesQueue = new FileLoaderPriorityQueue("files queue", 3);
-//    private final FileLoaderPriorityQueue imagesQueue = new FileLoaderPriorityQueue("imagesQueue queue", 6);
-//    private final FileLoaderPriorityQueue audioQueue = new FileLoaderPriorityQueue("audioQueue queue", 3);
-
     private final FileLoaderPriorityQueue[] smallFilesQueue = new FileLoaderPriorityQueue[5];
     private final FileLoaderPriorityQueue[] largeFilesQueue = new FileLoaderPriorityQueue[5];
 
@@ -249,8 +244,8 @@ public class FileLoader extends BaseController {
         super(instance);
         filePathDatabase = new FilePathDatabase(instance);
         for (int i = 0; i < smallFilesQueue.length; i++)  {
-            smallFilesQueue[i] = new FileLoaderPriorityQueue(instance, "smallFilesQueue dc" + (i + 1), FileLoaderPriorityQueue.TYPE_SMALL, fileLoaderQueue);
-            largeFilesQueue[i] = new FileLoaderPriorityQueue(instance, "largeFilesQueue dc" + (i + 1), FileLoaderPriorityQueue.TYPE_LARGE, fileLoaderQueue);
+            smallFilesQueue[i] = new FileLoaderPriorityQueue(instance, FileLoaderPriorityQueue.TYPE_SMALL, fileLoaderQueue);
+            largeFilesQueue[i] = new FileLoaderPriorityQueue(instance, FileLoaderPriorityQueue.TYPE_LARGE, fileLoaderQueue);
         }
         dumpFilesQueue();
     }
@@ -2091,9 +2086,6 @@ public class FileLoader extends BaseController {
         for (int i = 0; i < smallFilesQueue.length; i++) {
             if (smallFilesQueue[i].getCount() > 0 || largeFilesQueue[i].getCount() > 0) {
                 FileLog.d("download queue: dc" + (i + 1) + " account=" + currentAccount + " small_operations=" + smallFilesQueue[i].getCount() + " large_operations=" + largeFilesQueue[i].getCount());
-//                if (!largeFilesQueue[i].allOperations.isEmpty()) {
-//                    largeFilesQueue[i].allOperations.get(0).dump();
-//                }
             }
         }
         dumpFilesQueue();
