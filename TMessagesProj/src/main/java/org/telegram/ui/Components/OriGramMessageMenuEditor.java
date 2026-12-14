@@ -444,6 +444,337 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return "ru".equals(OriGramSettingsStrings.language()) ? "Меню" : "Menus";
     }
 
+    /** Bitmap-backed, non-actionable carousel for the personalization screen. */
+    public static final class PassivePreview extends View {
+        private final Theme.ResourcesProvider provider;
+        private final android.graphics.Bitmap[] cards = new android.graphics.Bitmap[SECTION_COUNT];
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Rect visibleRect = new android.graphics.Rect();
+        private final RectF rect = new RectF();
+        private final android.graphics.Rect iconBounds = new android.graphics.Rect();
+        private final float[] offsets = new float[SECTION_COUNT];
+        private final int[] directions = new int[SECTION_COUNT];
+        private final long[] pauseUntil = new long[SECTION_COUNT];
+        private final int slop;
+        private final java.util.function.IntConsumer open;
+        private final android.view.ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
+        private int selected, palette;
+        private float slide, downX, downY;
+        private boolean dragging, vertical;
+        private long lastFrame;
+        private ValueAnimator settle;
+        private android.view.ViewTreeObserver observer;
+
+        public PassivePreview(Context context, Theme.ResourcesProvider provider, java.util.function.IntConsumer open) {
+            super(context);
+            this.provider = provider;
+            this.open = open;
+            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+            setClickable(true);
+            setFocusable(true);
+            java.util.Arrays.fill(directions, 1);
+            updateDescription();
+        }
+
+        private int color(int key) { return Theme.getColor(key, provider); }
+        private int index(int value) { return (value + SECTION_COUNT) % SECTION_COUNT; }
+        private String name(int section) {
+            boolean ru = "ru".equals(OriGramSettingsStrings.language());
+            switch (section) {
+                case POSTS: return ru ? "Посты" : "Posts";
+                case OVERFLOW_PRIVATE: return ru ? "Три точки в ЛС" : "More in private chats";
+                case OVERFLOW_GROUP: return ru ? "Три точки в чатах" : "More in groups";
+                case OVERFLOW_CHANNEL: return ru ? "Три точки в каналах" : "More in channels";
+                default: return ru ? "Сообщения" : "Messages";
+            }
+        }
+        private void updateDescription() { setContentDescription(title() + " · " + name(selected)); }
+
+        public void refresh() {
+            // Do not recycle a bitmap potentially referenced by a pending RenderNode.
+            java.util.Arrays.fill(cards, null);
+            java.util.Arrays.fill(offsets, 0f);
+            java.util.Arrays.fill(directions, 1);
+            java.util.Arrays.fill(pauseUntil, 0L);
+            lastFrame = 0;
+            updateDescription();
+            invalidate();
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            observer = getViewTreeObserver();
+            observer.addOnScrollChangedListener(scrollListener);
+            refresh();
+        }
+        @Override protected void onDetachedFromWindow() {
+            if (observer != null && observer.isAlive()) observer.removeOnScrollChangedListener(scrollListener);
+            observer = null;
+            if (settle != null) settle.cancel();
+            settle = null;
+            slide = 0f;
+            dragging = vertical = false;
+            java.util.Arrays.fill(cards, null);
+            lastFrame = 0;
+            super.onDetachedFromWindow();
+        }
+        @Override public void onWindowFocusChanged(boolean focused) {
+            super.onWindowFocusChanged(focused);
+            lastFrame = 0;
+            if (focused) invalidate();
+        }
+        @Override protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            lastFrame = 0;
+            if (visibility == VISIBLE) invalidate();
+        }
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(MeasureSpec.getSize(w), dp(240));
+        }
+
+        private void icon(Canvas canvas, int resource, int tint, float x, float y, int size) {
+            android.graphics.drawable.Drawable drawable = getContext().getDrawable(resource);
+            if (drawable == null) return;
+            drawable = drawable.mutate();
+            drawable.setTint(tint);
+            iconBounds.set(Math.round(x), Math.round(y), Math.round(x) + size, Math.round(y) + size);
+            drawable.setBounds(iconBounds);
+            drawable.draw(canvas);
+        }
+
+        private android.graphics.Bitmap card(int section) {
+            if (cards[section] != null) return cards[section];
+            final boolean overflow = section >= OVERFLOW_PRIVATE;
+            final boolean post = section == POSTS;
+            SharedPreferences p = overflow ? chatPrefs(section) : prefs(post);
+            Entry[] entries = overflow ? chatEntries(section) : entries(post);
+            ArrayList<Entry> rows = visible(p, entries);
+            if (rows.isEmpty()) Collections.addAll(rows, entries);
+            java.util.HashMap<String, String> groups = readHorizontal(p);
+            ArrayList<ArrayList<Entry>> bands = new ArrayList<>();
+            for (int i = 0; i < rows.size();) {
+                int end = i + 1;
+                String group = groups.get(rows.get(i).key);
+                while (group != null && end < rows.size() && group.equals(groups.get(rows.get(end).key))) end++;
+                if (end - i > MAX_HORIZONTAL) end = i + 1;
+                bands.add(new ArrayList<>(rows.subList(i, end)));
+                i = end;
+            }
+            boolean reaction = !overflow && reactionsVisible(post);
+            boolean below = reaction && reactionsBelow(post);
+            final int width = 220, rowHeight = 37, reactionHeight = 38;
+            final int body = bands.size() * rowHeight;
+            final int height = body + (reaction ? reactionHeight + 6 : 0);
+            // Bound the cache independently of display density: five small
+            // raster images, not five full-screen view hierarchies.
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, Math.max(1, height), android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            int background = color(Theme.key_actionBarDefaultSubmenuBackground);
+            int textColor = color(Theme.key_actionBarDefaultSubmenuItem);
+            int iconColor = color(Theme.key_actionBarDefaultSubmenuItemIcon);
+            float top = reaction && !below ? reactionHeight + 6 : 0;
+            paint.setColor(background);
+            canvas.drawRoundRect(0, top, width, top + body, 12, 12, paint);
+            android.text.TextPaint text = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+            text.setTextSize(13);
+            for (ArrayList<Entry> band : bands) {
+                float cell = width / (float) band.size();
+                for (int j = 0; j < band.size(); j++) {
+                    Entry e = band.get(j);
+                    boolean danger = e.key.equals("delete") || e.key.equals("report");
+                    int tint = danger ? color(Theme.key_text_RedRegular) : iconColor;
+                    float left = j * cell;
+                    if (band.size() > 1) {
+                        icon(canvas, e.icon, tint, left + (cell - 18) / 2f, top + (rowHeight - 18) / 2f, 18);
+                    } else {
+                        String label = android.text.TextUtils.ellipsize(LocaleController.getString(e.label), text, width - 48, android.text.TextUtils.TruncateAt.END).toString();
+                        float start = (width - 18 - 8 - text.measureText(label)) / 2f;
+                        icon(canvas, e.icon, tint, start, top + (rowHeight - 18) / 2f, 18);
+                        text.setColor(danger ? tint : textColor);
+                        canvas.drawText(label, start + 26, top + rowHeight / 2f - (text.ascent() + text.descent()) / 2f, text);
+                    }
+                }
+                top += rowHeight;
+            }
+            if (reaction) {
+                float y = below ? body + 6 : 0;
+                paint.setColor(background);
+                canvas.drawRoundRect(0, y, width, y + reactionHeight, 19, 19, paint);
+                String[] emojis = {"❤️", "👍", "😂", "🎉", "🔥", "🥰"};
+                text.setTextSize(19);
+                text.setColor(textColor);
+                for (int j = 0; j < emojis.length; j++) {
+                    float x = (j + .5f) * width / emojis.length;
+                    canvas.drawText(emojis[j], x - text.measureText(emojis[j]) / 2, y + reactionHeight / 2f - (text.ascent() + text.descent()) / 2f, text);
+                }
+            }
+            cards[section] = bitmap;
+            return bitmap;
+        }
+
+        private float cardWidth() { return Math.min(dp(236), getWidth() * .70f); }
+        private float stride() { return cardWidth() + dp(9); }
+        private float viewportHeight() { return dp(164); }
+
+        private void drawCard(Canvas canvas, int section, float center, float emphasis) {
+            android.graphics.Bitmap bitmap = card(section);
+            float width = cardWidth() * (.88f + .12f * emphasis);
+            float viewHeight = viewportHeight() * (.92f + .08f * emphasis);
+            float y = dp(42) + (viewportHeight() - viewHeight) / 2f;
+            float h = bitmap.getHeight() * width / bitmap.getWidth();
+            float left = center - width / 2f;
+            float max = Math.max(0, h - viewHeight);
+            float offset = Math.min(max, offsets[section]);
+            canvas.save();
+            canvas.clipRect(left, y, left + width, y + viewHeight);
+            float top = y + Math.max(0, (viewHeight - h) / 2f) - offset;
+            rect.set(left, top, left + width, top + h);
+            paint.setColor(Color.WHITE);
+            paint.setAlpha(Math.round(100 + 155 * emphasis));
+            canvas.drawBitmap(bitmap, null, rect, paint);
+            canvas.restore();
+            paint.setAlpha(255);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (getWidth() <= 0) return;
+            int currentPalette = java.util.Objects.hash(color(Theme.key_actionBarDefaultSubmenuBackground),
+                    color(Theme.key_actionBarDefaultSubmenuItem), color(Theme.key_actionBarDefaultSubmenuItemIcon),
+                    color(Theme.key_text_RedRegular), org.telegram.messenger.OriGramIconPacks.getSelectedPack());
+            if (palette != currentPalette) {
+                palette = currentPalette;
+                java.util.Arrays.fill(cards, null);
+            }
+            float center = getWidth() / 2f;
+            long now = android.os.SystemClock.uptimeMillis();
+            boolean running = isAttachedToWindow() && isShown() && hasWindowFocus() && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty();
+            float max = Math.max(0, card(selected).getHeight() * cardWidth() / card(selected).getWidth() - viewportHeight());
+            if (running && !dragging && settle == null && max > 0) {
+                if (pauseUntil[selected] == 0) pauseUntil[selected] = now + 1400;
+                if (now >= pauseUntil[selected] && lastFrame != 0) {
+                    offsets[selected] += directions[selected] * Math.min(64, now - lastFrame) * dp(18) / 1000f;
+                    if (offsets[selected] >= max || offsets[selected] <= 0) {
+                        offsets[selected] = Math.max(0, Math.min(max, offsets[selected]));
+                        directions[selected] = offsets[selected] >= max ? -1 : 1;
+                        pauseUntil[selected] = now + 1400;
+                    }
+                }
+                postInvalidateDelayed(now < pauseUntil[selected] ? Math.min(1400, pauseUntil[selected] - now) : 33);
+            }
+            lastFrame = running ? now : 0;
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            paint.setTextSize(dp(16));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
+            canvas.drawText(title(), center, dp(23), paint);
+            for (int delta = -2; delta <= 2; delta++) {
+                float x = center + delta * stride() + slide;
+                if (x + cardWidth() / 2f < 0 || x - cardWidth() / 2f > getWidth()) continue;
+                float emphasis = 1f - Math.min(1f, Math.abs(x - center) / stride());
+                drawCard(canvas, index(selected + delta), x, emphasis);
+            }
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextSize(dp(12));
+            paint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
+            canvas.drawText(name(selected), center, dp(218), paint);
+            for (int i = 0; i < SECTION_COUNT; i++) {
+                float x = center + (i - 2) * dp(12);
+                paint.setColor(color(i == selected ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
+                paint.setAlpha(i == selected ? 255 : 90);
+                canvas.drawCircle(x, dp(231), dp(i == selected ? 3 : 2), paint);
+            }
+            paint.setAlpha(255);
+            paint.setTextAlign(Paint.Align.LEFT);
+        }
+
+        private void settleTo(int delta) {
+            if (settle != null) settle.cancel();
+            ValueAnimator animation = ValueAnimator.ofFloat(slide, -delta * stride());
+            settle = animation;
+            animation.setDuration(240);
+            animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animation.addUpdateListener(a -> { slide = (Float) a.getAnimatedValue(); invalidate(); });
+            animation.addListener(new android.animation.AnimatorListenerAdapter() {
+                boolean cancelled;
+                @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+                @Override public void onAnimationEnd(android.animation.Animator a) {
+                    if (settle != animation) return;
+                    settle = null;
+                    if (!cancelled) {
+                        selected = index(selected + delta);
+                        slide = 0;
+                        pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + 1400;
+                        lastFrame = 0;
+                        updateDescription();
+                        invalidate();
+                    }
+                }
+            });
+            animation.start();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (settle != null) { settle.cancel(); slide = 0; }
+                    downX = event.getX(); downY = event.getY();
+                    dragging = vertical = false;
+                    lastFrame = 0;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = event.getX() - downX, dy = event.getY() - downY;
+                    if (!dragging && !vertical && Math.max(Math.abs(dx), Math.abs(dy)) > slop) {
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            dragging = true;
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        } else vertical = true;
+                    }
+                    if (dragging) {
+                        slide = Math.max(-stride(), Math.min(stride(), dx));
+                        invalidate();
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (dragging) settleTo(Math.abs(slide) > stride() * .22f ? (slide < 0 ? 1 : -1) : 0);
+                    else if (!vertical) {
+                        if (event.getY() > dp(34) && event.getY() < dp(207) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
+                            settleTo(event.getX() > getWidth() / 2f ? 1 : -1);
+                        } else performClick();
+                    }
+                    dragging = vertical = false;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) settleTo(0);
+                    dragging = vertical = false;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    invalidate();
+                    return true;
+            }
+            return true;
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            if (open != null) open.accept(selected);
+            return true;
+        }
+    }
+
+    /** Set the carousel's selected section before the editor first becomes visible. */
+    public void setInitialSection(int target) {
+        if (target < 0 || target >= SECTION_COUNT || section == target) return;
+        section = sectionTarget = target;
+        posts = target == POSTS;
+        loadActive();
+        adapter.notifyDataSetChanged();
+        updateTabs();
+        updateHeader();
+        rebuildAdditions();
+    }
+
     public OriGramMessageMenuEditor(Context context, Theme.ResourcesProvider provider) {
         this(context, provider, false);
     }
