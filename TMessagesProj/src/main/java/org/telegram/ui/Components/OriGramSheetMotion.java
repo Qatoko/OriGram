@@ -378,7 +378,6 @@ public final class OriGramSheetMotion {
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
                 private boolean disposed, gestureStarted;
-                private int registeredPriority = Integer.MIN_VALUE;
                 private final Runnable connect = this::connect;
 
                 private void connect() {
@@ -395,7 +394,6 @@ public final class OriGramSheetMotion {
                             : android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT;
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;
-                    registeredPriority = priority;
                     dispatcher.registerOnBackInvokedCallback(priority, this);
                 }
 
