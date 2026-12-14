@@ -459,6 +459,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private final java.util.function.IntConsumer open;
         private final android.view.ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
         private int selected, palette;
+        private int rasterWidth;
         private float slide, downX, downY;
         private boolean dragging, vertical;
         private long lastFrame;
@@ -542,6 +543,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
             drawable.draw(canvas);
         }
 
+        private int targetRasterWidth() {
+            // The central card must never magnify a low-resolution thumbnail.
+            // Cap only unusually large tablet displays, not ordinary phone densities.
+            return Math.max(220, Math.min(1024, (int) Math.ceil(cardWidth())));
+        }
+
+        private void trimCardCache() {
+            for (int i = 0; i < cards.length; i++) {
+                if (i != selected && i != index(selected - 1) && i != index(selected + 1)) {
+                    cards[i] = null;
+                }
+            }
+        }
+
         private android.graphics.Bitmap card(int section) {
             if (cards[section] != null) return cards[section];
             final boolean overflow = section >= OVERFLOW_PRIVATE;
@@ -565,10 +580,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             final int width = 220, rowHeight = 37, reactionHeight = 38;
             final int body = bands.size() * rowHeight;
             final int height = body + (reaction ? reactionHeight + 6 : 0);
-            // Bound the cache independently of display density: five small
-            // raster images, not five full-screen view hierarchies.
-            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, Math.max(1, height), android.graphics.Bitmap.Config.ARGB_8888);
+            // Preserve the logical geometry, but rasterize text and drawables
+            // at the actual on-screen pixel width instead of stretching 220 px.
+            final int pixelWidth = targetRasterWidth();
+            final float scale = pixelWidth / (float) width;
+            final int pixelHeight = Math.max(1, Math.round(height * scale));
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(pixelWidth, pixelHeight, android.graphics.Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
+            canvas.scale(scale, pixelHeight / (float) Math.max(1, height));
             int background = color(Theme.key_actionBarDefaultSubmenuBackground);
             int textColor = color(Theme.key_actionBarDefaultSubmenuItem);
             int iconColor = color(Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -642,10 +661,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             int currentPalette = java.util.Objects.hash(color(Theme.key_actionBarDefaultSubmenuBackground),
                     color(Theme.key_actionBarDefaultSubmenuItem), color(Theme.key_actionBarDefaultSubmenuItemIcon),
                     color(Theme.key_text_RedRegular), org.telegram.messenger.OriGramIconPacks.getSelectedPack());
-            if (palette != currentPalette) {
+            int currentRasterWidth = targetRasterWidth();
+            if (palette != currentPalette || rasterWidth != currentRasterWidth) {
                 palette = currentPalette;
+                rasterWidth = currentRasterWidth;
                 java.util.Arrays.fill(cards, null);
             }
+            if (!dragging && settle == null) trimCardCache();
             float center = getWidth() / 2f;
             long now = android.os.SystemClock.uptimeMillis();
             boolean running = isAttachedToWindow() && isShown() && hasWindowFocus() && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty();
