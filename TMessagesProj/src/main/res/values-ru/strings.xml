@@ -315,7 +315,7 @@
     <string name="OriGramUpdateHide">Скрыть</string>
     <string name="OriGramUpdateInstall">Обновить</string>
     <string name="OriGramShowSeconds">Показывать секунды</string>
-    <string name="OriGramChatAppearance">Чаты</string>
+    <string name="OriGramChatAppearance">Сообщения и обои</string>
     <string name="OriGramPreviewQuestion">С чего начнём? 👀</string>
     <string name="OriGramPreviewAnswer">С чистого листа!</string>
     <string name="OriGramPreviewPunchline">Прости, уже подтёрся им 😔</string>
