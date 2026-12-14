@@ -10,6 +10,11 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
 import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.widget.LinearLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -32,6 +37,11 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.LayoutHelper;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
 
 import java.io.File;
 import java.util.Arrays;
@@ -493,12 +503,83 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private static void message(BaseFragment fragment, int title, int res) {
         Activity activity = fragment.getParentActivity();
         if (activity == null || activity.isFinishing()) return;
-        fragment.showDialog(new AlertDialog.Builder(activity)
-                .setTitle(text(title))
-                .setMessage(res == R.string.OriGramUpdateNotAvailable
-                        ? String.format(text(res), BuildVars.ORIGRAM_VERSION)
-                        : text(res))
-                .setPositiveButton(text(R.string.OK), null).create());
+        // A download can finish while the user is on a different settings screen.
+        // Show the notice on the current visible fragment of the same Activity.
+        BaseFragment current = LaunchActivity.getSafeLastFragment();
+        BaseFragment host = current != null && current.getParentActivity() == activity
+                ? current : fragment;
+        Theme.ResourcesProvider resources = host.getResourceProvider();
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+
+        ImageView icon = OriGramUpdateSheet.createSheetIcon(activity, resources, R.drawable.msg_download);
+        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
+
+        TextView heading = new TextView(activity);
+        heading.setText(text(title));
+        heading.setTextSize(21);
+        heading.setTypeface(AndroidUtilities.bold());
+        heading.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resources));
+        heading.setGravity(Gravity.CENTER);
+        content.addView(heading, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+        TextView description = new TextView(activity);
+        description.setText(res == R.string.OriGramUpdateNotAvailable
+                ? String.format(text(res), BuildVars.ORIGRAM_VERSION) : text(res));
+        description.setTextSize(16);
+        description.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resources));
+        description.setGravity(Gravity.CENTER);
+        content.addView(description, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
+
+        TextView ok = OriGramUpdateSheet.createActionButton(activity, resources, text(R.string.OK), true);
+        content.addView(ok, LayoutHelper.createLinear(-1, 48));
+
+        final long[] actionsUnlockAt = {Long.MAX_VALUE};
+        // Match the working call-permission prompt: a focusable dialog with
+        // direct predictive Back dismissal, independent of the touch guard.
+        BottomSheet sheet = new BottomSheet(activity, true, resources) {
+            @Override
+            public boolean wantsOriGramInteractiveBackground() { return false; }
+
+            @Override
+            public void onBackPressed() { dismiss(); }
+
+            private boolean guardActive() {
+                return SystemClock.uptimeMillis() < actionsUnlockAt[0];
+            }
+
+            @Override
+            protected boolean canDismissWithSwipe() {
+                return !guardActive() && super.canDismissWithSwipe();
+            }
+
+            @Override
+            protected boolean canDismissWithTouchOutside() {
+                return !guardActive() && super.canDismissWithTouchOutside();
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getDownTime() < actionsUnlockAt[0]) return true;
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        sheet.setCustomView(content);
+        sheet.setApplyTopPadding(false);
+        sheet.setApplyBottomPadding(true);
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramPredictiveBackRequested(true);
+        sheet.setOriGramModalHostRequested(false);
+        sheet.setOriGramActivityBackOwner(activity);
+        ok.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
+        ok.setOnClickListener(v -> {
+            if (SystemClock.uptimeMillis() >= actionsUnlockAt[0]) sheet.dismiss();
+        });
+        actionsUnlockAt[0] = SystemClock.uptimeMillis() + 1500L;
+        if (host.showDialog(sheet) != null) {
+            actionsUnlockAt[0] = SystemClock.uptimeMillis() + 1500L;
+        }
     }
 
     public static boolean isIconDownloading(LauncherIconController.LauncherIcon icon) {
@@ -877,7 +958,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             if (launchInstaller(activity, readyUpdateFile)) close(false);
         } catch (Exception e) {
             FileLog.e(e);
-            message(fragment, R.string.OriGramSystemIconDownloadFailed);
+            message(fragment, update && !iconChange ? R.string.OriGramUpdateTitle : R.string.OriGramSystemIcon,
+                    R.string.OriGramSystemIconDownloadFailed);
         }
     }
 
