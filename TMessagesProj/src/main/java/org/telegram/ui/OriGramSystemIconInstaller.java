@@ -43,6 +43,80 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     // Access is through the user's existing Telegram account, never bot credentials.
     private static final long BUILD_CHANNEL = 4324232598L;
     private static OriGramSystemIconInstaller active;
+    public static final int INSTALL_UPDATE_REQUEST = 0x4f47;
+    private static final String PENDING_INSTALL_KEY = "pending_update_cache_key";
+    private static final String PENDING_INSTALL_ACCOUNT = "pending_update_cache_account";
+    private static boolean cacheCleanupStarted;
+
+    /** Only at the first UI launch, never on a service restart or while downloading. */
+    public static void cleanupUpdateCacheOnLaunch() {
+        if (cacheCleanupStarted) return;
+        cacheCleanupStarted = true;
+        File[] old = FileLoader.getOriGramUpdateRoot().listFiles();
+        prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT).apply();
+        Utilities.globalQueue.postRunnable(() -> {
+            if (old != null) for (File dir : old) FileLoader.deleteOriGramUpdateDirectory(dir);
+            cleanupLegacyUpdateCache();
+        });
+    }
+
+    public static void onUpdateInstallerResult() {
+        String key = prefs().getString(PENDING_INSTALL_KEY, "");
+        int account = prefs().getInt(PENDING_INSTALL_ACCOUNT, UserConfig.selectedAccount);
+        prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT).apply();
+        if (!key.isEmpty() && UserConfig.isValidAccount(account)) {
+            FileLoader.getInstance(account).discardOriGramUpdate(key);
+        } else if (key.matches("ogupd_[0-9a-f-]{36}")) {
+            Utilities.globalQueue.postRunnable(() -> FileLoader.deleteOriGramUpdateDirectory(
+                    new File(FileLoader.getOriGramUpdateRoot(), key)));
+        }
+    }
+
+    /** Legacy releases used Telegram's numbered cache entries. Only remove
+     * verified older OriGram archives from cache, not files in Downloads. */
+    private static void cleanupLegacyUpdateCache() {
+        if (prefs().getBoolean("legacy_update_cache_cleaned_v1", false)) return;
+        try {
+            Context ctx = ApplicationLoader.applicationContext;
+            PackageManager pm = ctx.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+            Signature[] installed = signers(pm.getPackageInfo(ctx.getPackageName(), flags));
+            if (installed == null || installed.length == 0) return;
+            java.util.HashSet<File> roots = new java.util.HashSet<>();
+            roots.add(ctx.getCacheDir());
+            File[] external = ctx.getExternalCacheDirs();
+            if (external != null) for (File dir : external) if (dir != null) roots.add(dir);
+            File current = FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE);
+            if (current != null) roots.add(current);
+            long currentTime = installedBuildTime();
+            for (File root : roots) {
+                File[] files = root.listFiles((dir, name) -> name.matches("[0-9]+_-?[0-9]+\\.apk"));
+                if (files == null) continue;
+                for (File file : files) {
+                    try {
+                        PackageInfo archive = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags | PackageManager.GET_META_DATA);
+                        if (archive == null || archive.applicationInfo == null || !ctx.getPackageName().equals(archive.packageName)
+                                || !Arrays.equals(installed, signers(archive))) continue;
+                        Bundle meta = archive.applicationInfo.metaData;
+                        String ver = meta == null ? null : meta.getString("org.origram.BUILD_VERSION");
+                        String commit = meta == null ? null : meta.getString("org.origram.BUILD_COMMIT");
+                        String time = meta == null ? null : meta.getString("org.origram.BUILD_TIME");
+                        if (ver == null || commit == null || time == null || !ver.startsWith("v") || !time.startsWith("t")) continue;
+                        int relation = compareVersions(ver.substring(1), BuildVars.ORIGRAM_VERSION);
+                        if (relation < 0 || ("c" + BuildVars.ORIGRAM_BUILD_COMMIT).equals(commit)
+                                || (relation == 0 && currentTime > 0 && Long.parseLong(time.substring(1)) <= currentTime)) {
+                            file.delete();
+                        }
+                    } catch (Exception ignored) {
+                        // An unidentified or incomplete legacy file is not ours to delete.
+                    }
+                }
+            }
+            prefs().edit().putBoolean("legacy_update_cache_cleaned_v1", true).apply();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
     // APK/version state belongs to the installation, not to the selected Telegram account.
     // Keep the offer's transport account with its peer and message reference.
     private static UpdateOffer availableOffer;
@@ -323,6 +397,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private AlertDialog progress;
     private TLRPC.Document document;
     private String attachName;
+    private boolean handedToInstaller;
     private int requestId;
     private boolean closed;
     private boolean observing;
@@ -799,14 +874,37 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             return;
         }
         try {
-            prefs().edit().putString("pending_global_icon_commit", updateCommit).apply();
-            AndroidUtilities.openForView(readyUpdateFile, filename, "application/vnd.android.package-archive", activity, null, false);
-            // Android owns the installer now. Keep the cached APK for another
-            // attempt if the user cancels, but release the global operation.
-            close(false);
+            if (launchInstaller(activity, readyUpdateFile)) close(false);
         } catch (Exception e) {
             FileLog.e(e);
             message(fragment, R.string.OriGramSystemIconDownloadFailed);
+        }
+    }
+
+    private boolean launchInstaller(Activity activity, File file) {
+        if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
+            org.telegram.ui.Components.AlertsCreator.createApkRestrictedDialog(activity, null).show();
+            return false;
+        }
+        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_INSTALL_PACKAGE);
+        android.net.Uri uri = Build.VERSION.SDK_INT >= 24
+                ? androidx.core.content.FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", file)
+                : android.net.Uri.fromFile(file);
+        intent.setData(uri);
+        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.putExtra(android.content.Intent.EXTRA_RETURN_RESULT, true);
+        SharedPreferences.Editor editor = prefs().edit().putString(PENDING_INSTALL_KEY, attachName)
+                .putInt(PENDING_INSTALL_ACCOUNT, account);
+        if (update) editor.putString("pending_global_icon_commit", updateCommit);
+        // Persist before handing off: a successful self-update kills this process.
+        editor.commit();
+        try {
+            activity.startActivityForResult(intent, INSTALL_UPDATE_REQUEST);
+            handedToInstaller = true;
+            return true;
+        } catch (RuntimeException e) {
+            prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT).apply();
+            throw e;
         }
     }
 
@@ -958,14 +1056,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 fail(R.string.OriGramSystemIconUnavailable);
                 return;
             }
+            cleanupUpdateCacheOnLaunch();
             document = candidate;
-            attachName = FileLoader.getAttachFileName(document);
+            attachName = FileLoader.newOriGramUpdateKey();
             FileLoader loader = FileLoader.getInstance(account);
-            File cached = loader.getPathToAttach(document, true);
-            if (cached.isFile() && cached.length() == document.size) {
-                verify(cached);
-                return;
-            }
             NotificationCenter center = NotificationCenter.getInstance(account);
             center.addObserver(this, NotificationCenter.fileLoaded);
             center.addObserver(this, NotificationCenter.fileLoadFailed);
@@ -985,16 +1079,18 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             downloadSpeed = 0;
             speedMeasured = false;
             AndroidUtilities.runOnUIThread(speedTick, 1000);
-            loader.loadFile(document, new MessageObject(account, item, false, false), FileLoader.PRIORITY_HIGH, 1);
+            loader.loadOriGramUpdate(document, new MessageObject(account, item, false, false), FileLoader.PRIORITY_HIGH, attachName);
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (closed || args.length == 0 || !attachName.equals(args[0])) return;
         if (id == NotificationCenter.fileLoaded) {
-            File file = args.length > 1 && args[1] instanceof File ? (File) args[1]
-                    : FileLoader.getInstance(account).getPathToAttach(document, true);
-            verify(file);
+            if (args.length > 1 && args[1] instanceof File) {
+                verify((File) args[1]);
+            } else {
+                fail(R.string.OriGramSystemIconDownloadFailed);
+            }
         } else if (id == NotificationCenter.fileLoadFailed) {
             fail(R.string.OriGramSystemIconDownloadFailed);
         } else if (id == NotificationCenter.fileLoadProgressChanged && args.length >= 3) {
@@ -1150,16 +1246,15 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     return;
                 }
                 Activity activity = fragment.getParentActivity();
-                close(false);
                 if (activity != null && !activity.isFinishing()) {
                     try {
-                        if (update) prefs().edit().putString("pending_global_icon_commit", updateCommit).apply();
-                        AndroidUtilities.openForView(file, filename, "application/vnd.android.package-archive", activity, null, false);
+                        launchInstaller(activity, file);
                     } catch (Exception e) {
                         FileLog.e(e);
                         message(fragment, R.string.OriGramSystemIconDownloadFailed);
                     }
                 }
+                close(false);
             });
         });
     }
@@ -1209,11 +1304,8 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         iconPreviewCallback = null;
         removeObservers();
         if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
-        if (cancel && document != null) {
-            FileLoader loader = FileLoader.getInstance(account);
-            if (!verifying) loader.cancelLoadFile(document);
-            File cached = loader.getPathToAttach(document, true);
-            if (cached.isFile()) cached.delete();
+        if (attachName != null && !handedToInstaller) {
+            FileLoader.getInstance(account).discardOriGramUpdate(attachName);
         }
         if (progress != null && progress.isShowing()) progress.dismiss();
         if (updateSheet != null && updateSheet.isShowing()) updateSheet.dismiss();

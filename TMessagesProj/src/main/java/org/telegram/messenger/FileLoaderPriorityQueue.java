@@ -215,6 +215,21 @@ public class FileLoaderPriorityQueue {
         // V9 ordering is rebuilt only in the coalesced scheduling pass.
     }
 
+    public void cancelOriGramUpdate(FileLoadOperation operation) {
+        if (operation == null) return;
+        if (allOperations.remove(operation)) {
+            v9Arrival.remove(operation);
+            v9WaitingSince.remove(operation);
+            v9Protected.remove(operation);
+            v9PreviousActive.remove(operation);
+            operation.discardOriGramUpdate();
+            checkLoadingOperations();
+        } else {
+            // The transfer may already have reached its final file rename.
+            operation.discardOriGramUpdate();
+        }
+    }
+
     public void cancel(FileLoadOperation operation) {
         if (operation == null) {
             return;

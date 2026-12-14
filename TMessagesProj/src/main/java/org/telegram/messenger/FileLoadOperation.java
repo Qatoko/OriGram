@@ -1698,6 +1698,18 @@ public class FileLoadOperation {
         return preloadFinished;
     }
 
+    private volatile boolean discardingOriGramUpdate;
+
+    public void discardOriGramUpdate() {
+        discardingOriGramUpdate = true;
+        Utilities.stageQueue.postRunnable(() -> {
+            if (state != stateFinished && state != stateFailed && state != stateCanceled) {
+                cancelRequests(null);
+                onFail(false, 1);
+            }
+        });
+    }
+
     public void cancel() {
         cancel(false);
     }
@@ -1897,7 +1909,7 @@ public class FileLoadOperation {
     }
 
     private void onFinishLoadingFile(final boolean increment, int finishCode, boolean preload) {
-        if (state != stateDownloading && state != stateCancelling) {
+        if (discardingOriGramUpdate || (state != stateDownloading && state != stateCancelling)) {
             return;
         }
         finishDownloadTest("finished");
@@ -1929,6 +1941,7 @@ public class FileLoadOperation {
             final File cacheFilePreloadFinal = cacheFilePreload;
             final File cacheFileTempFinal = cacheFileTemp;
             filesQueue.postRunnable(() -> {
+                if (discardingOriGramUpdate) return;
                 if (cacheIvTempFinal != null) {
                     cacheIvTempFinal.delete();
                 }
@@ -2006,6 +2019,7 @@ public class FileLoadOperation {
                                 FileLog.e("unable to rename temp = " + cacheFileTempLocal + " to final = " + cacheFileFinal + " retry = " + renameRetryCount);
                             }
                             renameRetryCount++;
+                            if (discardingOriGramUpdate) return;
                             if (renameRetryCount < 3) {
                                 state = stateDownloading;
                                 Utilities.stageQueue.postRunnable(() -> {
@@ -2033,6 +2047,7 @@ public class FileLoadOperation {
                     }
                 }
                 Utilities.stageQueue.postRunnable(() -> {
+                    if (discardingOriGramUpdate) return;
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d("finished downloading file to " + cacheFileFinal + " time = " + (System.currentTimeMillis() - startTime) + " dc = " + datacenterId + " size = " + AndroidUtilities.formatFileSize(totalBytesCount));
                     }
@@ -2167,6 +2182,7 @@ public class FileLoadOperation {
     }
 
     protected boolean processRequestResult(RequestInfo requestInfo, TLRPC.TL_error error) {
+        if (discardingOriGramUpdate) return false;
         if (state != stateDownloading && state != stateCancelling) {
             if (BuildVars.DEBUG_VERSION && state == stateFinished) {
                 FileLog.e(new FileLog.IgnoreSentException("trying to write to finished file " + fileName + " offset " + requestInfo.offset + " " + totalBytesCount + " reqToken="+requestInfo.requestToken+" (state=" + state + ")"));

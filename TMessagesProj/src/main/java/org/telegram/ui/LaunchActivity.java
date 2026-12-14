@@ -6863,6 +6863,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == OriGramSystemIconInstaller.INSTALL_UPDATE_REQUEST) {
+            OriGramSystemIconInstaller.onUpdateInstallerResult();
+            return;
+        }
         if (GramWalletStorageAuth.onActivityResult(this, requestCode, resultCode)) return;
         if (requestCode == SCREEN_CAPTURE_REQUEST_CODE) {
             if (resultCode == Activity.RESULT_OK) {
@@ -7286,6 +7290,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        OriGramSystemIconInstaller.cleanupUpdateCacheOnLaunch();
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);

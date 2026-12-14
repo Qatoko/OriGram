@@ -696,7 +696,11 @@ public class FileLoader extends BaseController {
             FileLoadOperation operation = loadOperationPaths.remove(fileName);
             if (operation != null) {
                 FileLoaderPriorityQueue queue = operation.getQueue();
-                queue.cancel(operation);
+                if (isOriGramUpdateKey(fileName)) {
+                    queue.cancelOriGramUpdate(operation);
+                } else {
+                    queue.cancel(operation);
+                }
             }
         });
         if (removed && document != null) {
@@ -886,6 +890,52 @@ public class FileLoader extends BaseController {
         loadFile(null, secureDocument, null, null, null, null, null, 0, priority, 1);
     }
 
+    private static final int CACHE_TYPE_ORIGRAM_UPDATE = 81;
+    private static final String ORIGRAM_UPDATE_PREFIX = "ogupd_";
+
+    public static String newOriGramUpdateKey() {
+        return ORIGRAM_UPDATE_PREFIX + java.util.UUID.randomUUID().toString();
+    }
+
+    private static boolean isOriGramUpdateKey(String key) {
+        return key != null && key.matches("ogupd_[0-9a-f-]{36}");
+    }
+
+    public static File getOriGramUpdateRoot() {
+        return new File(ApplicationLoader.applicationContext.getCacheDir(), "origram_updates");
+    }
+
+    private static File getOriGramUpdateDirectory(String key) {
+        if (!isOriGramUpdateKey(key)) throw new IllegalArgumentException("Invalid update key");
+        return new File(getOriGramUpdateRoot(), key);
+    }
+
+    public void loadOriGramUpdate(TLRPC.Document document, Object parentObject, int priority, String key) {
+        if (document == null || !isOriGramUpdateKey(key)) return;
+        loadFile(document, null, null, null, null, parentObject, key, 0, priority, CACHE_TYPE_ORIGRAM_UPDATE);
+    }
+
+    public static void deleteOriGramUpdateDirectory(File dir) {
+        if (dir == null || !isOriGramUpdateKey(dir.getName()) || !getOriGramUpdateRoot().equals(dir.getParentFile())) return;
+        File[] children = dir.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isFile()) child.delete();
+            }
+        }
+        dir.delete();
+    }
+
+    public void discardOriGramUpdate(String key) {
+        if (!isOriGramUpdateKey(key)) return;
+        cancelLoadFile(key);
+        // Wait behind the transport cancellation and any final rename already queued.
+        // Each attempt has its own directory, so an immediate retry is independent.
+        fileLoaderQueue.postRunnable(() -> Utilities.stageQueue.postRunnable(() ->
+                FileLoadOperation.filesQueue.postRunnable(() ->
+                        deleteOriGramUpdateDirectory(getOriGramUpdateDirectory(key)))));
+    }
+
     public void loadFile(TLRPC.Document document, Object parentObject, int priority, int cacheType) {
         if (document == null) {
             return;
@@ -903,7 +953,9 @@ public class FileLoader extends BaseController {
 
     private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType) {
         String fileName;
-        if (location != null) {
+        if (cacheType == CACHE_TYPE_ORIGRAM_UPDATE) {
+            fileName = locationExt;
+        } else if (location != null) {
             fileName = getAttachFileName(location, locationExt);
         } else if (secureDocument != null) {
             fileName = getAttachFileName(secureDocument);
@@ -925,7 +977,7 @@ public class FileLoader extends BaseController {
             loadOperationPathsUI.put(fileName, new LoadOperationUIObject());
         }
 
-        final boolean manualDownload = document != null && parentObject instanceof MessageObject
+        final boolean manualDownload = cacheType != CACHE_TYPE_ORIGRAM_UPDATE && document != null && parentObject instanceof MessageObject
                 && ((MessageObject) parentObject).putInDownloadsStore && !((MessageObject) parentObject).isAnyKindOfSticker();
         if (manualDownload) {
             getDownloadController().startDownloadFile(document, (MessageObject) parentObject);
@@ -1020,7 +1072,17 @@ public class FileLoader extends BaseController {
 
         String storeFileName = fileName;
 
-        if (cacheType == 0 || cacheType == 10 || isStory) {
+        if (cacheType == CACHE_TYPE_ORIGRAM_UPDATE) {
+            tempDir = getOriGramUpdateDirectory(fileName);
+            if (!tempDir.isDirectory() && !tempDir.mkdirs()) {
+                loadOperationPathsUI.remove(fileName);
+                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(
+                        NotificationCenter.fileLoadFailed, finalFileName, 0));
+                return null;
+            }
+            storeDir = tempDir;
+            storeFileName = getAttachFileName(document);
+        } else if (cacheType == 0 || cacheType == 10 || isStory) {
             if (documentId != 0) {
                 String path = getFileDatabase().getPath(documentId, dcId, type, true);
                 boolean customPath = false;
@@ -1163,7 +1225,7 @@ public class FileLoader extends BaseController {
         if (isV94VideoViewed(finalFileName)) {
             operation.setV94ViewingVideo(true);
         }
-        if (stream == null) {
+        if (stream == null && cacheType != CACHE_TYPE_ORIGRAM_UPDATE) {
             stream = FileStreamLoadOperation.allStreams.get(documentId);
         }
         if (stream != null) {
@@ -1248,7 +1310,9 @@ public class FileLoader extends BaseController {
 
     private void loadFile(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, final Object parentObject, final String locationExt, final long locationSize, final int priority, final int cacheType) {
         String fileName;
-        if (location != null) {
+        if (cacheType == CACHE_TYPE_ORIGRAM_UPDATE) {
+            fileName = locationExt;
+        } else if (location != null) {
             fileName = getAttachFileName(location, locationExt);
         } else if (document != null) {
             fileName = getAttachFileName(document);
