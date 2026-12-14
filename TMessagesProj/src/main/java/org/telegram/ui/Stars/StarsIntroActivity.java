@@ -1789,6 +1789,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             avatarDrawable = new AvatarDrawable();
             imageView = new BackupImageView(context);
             imageView.setRoundRadius(dp(46));
+            // The row already provides room above the avatar: remove the hat safety inset.
+            imageView.getImageReceiver().setOriGramAvatarHatOverflowAllowed(true);
             imageViewContainer.addView(imageView, LayoutHelper.createFrame(46, 46, Gravity.CENTER_VERTICAL, 13, 0, 13, 0));
 
             textLayout = new LinearLayout(context);
@@ -1883,6 +1885,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
             imageView.setTranslationX(0);
             imageView.setTranslationY(0);
+            imageView.getImageReceiver().setOriGramAnonymousAvatarPlaceholder(false);
             imageView2.setVisibility(GONE);
             imageView.setRoundRadius(dp(46));
             if (transaction.stargift_upgrade && transaction.stargift != null) {
@@ -1902,6 +1905,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 String username;
                 if (UserObject.isService(did)) {
                     username = getString(R.string.StarsTransactionUnknown);
+                    imageView.getImageReceiver().setOriGramAnonymousAvatarPlaceholder(true);
                     imageView.setImageDrawable(getPlatformDrawable("fragment"));
                 } else if (did >= 0) {
                     TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
@@ -1999,6 +2003,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         subtitleTextView.setVisibility(deleted ? GONE : VISIBLE);
                         subtitleTextView.setText(username);
                     }
+                    imageView.getImageReceiver().setOriGramAnonymousAvatarPlaceholder(false);
                     imageViewCount = 0;
                     for (int i = 0; i < Math.min(2, transaction.extended_media.size()); ++i) {
                         TLRPC.MessageMedia media = transaction.extended_media.get(i);
@@ -2049,6 +2054,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 if (transaction.gift) {
                     titleTextView.setText(LocaleController.getString(R.string.StarsGiftReceived));
                     subtitleTextView.setText(getString(isTon ? R.string.StarsTransactionTONFromFragment : R.string.StarsTransactionUnknown));
+                    imageView.getImageReceiver().setOriGramAnonymousAvatarPlaceholder(!isTon);
                     subtitleTextView.setVisibility(VISIBLE);
                 } else {
                     titleTextView.setText(getString(bot || (transaction.refund ? transaction.amount.positive() : transaction.amount.negative()) ? R.string.StarsTransactionWithdrawFragment : R.string.StarsTransactionFragment));
