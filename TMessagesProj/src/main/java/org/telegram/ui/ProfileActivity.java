@@ -2034,7 +2034,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // grows back from the top while the media are already lower: the screen's background between them
             if (mediaHeaderAnimationProgress > 0 && y1 < v && sharedMediaLayout != null && sharedMediaLayout.isAttachedToWindow()) {
                 // the pages reach up past their top by their overscan, the gap is only above it
-                final float mediaTop = listView.getY() + sharedMediaLayout.getY() - pagesOverscanTop;
+                final float mediaTop = listView.getY() + sharedMediaLayout.getY() - getAnimatedPagesOverscanTop();
                 if (mediaTop > y1) {
                     final float colored = getBackdropProgress();
                     if (colored < 1f) {
@@ -6953,7 +6953,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     c.drawRect(p.left, p.top, p.right, Math.min(p.bottom, mediaTop), captureFillPaint);
                 }
             }
-            sharedMediaLayout.capturePages(c, p, root);
+            // The blur must reveal exactly the same part of the media as the visible list.
+            // Otherwise the account panel pops into the glass when the native overscan ends.
+            if (sharedMediaLayout.getParent() == listView) {
+                final float mediaTop = listView.getY() + sharedMediaLayout.getY() - getAnimatedPagesOverscanTop();
+                c.save();
+                c.clipRect(p.left, Math.max(p.top, mediaTop), p.right, p.bottom);
+                sharedMediaLayout.capturePages(c, p, root);
+                c.restore();
+            } else {
+                sharedMediaLayout.capturePages(c, p, root);
+            }
             captureHeaderImage(avatarGooey, c, p, root);
             captureHeaderImage(avatarsViewPager, c, p, root);
             // the blur at the bottom of the photo goes on under the action buttons
@@ -8971,12 +8981,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private Property<ActionBar, Float> ACTIONBAR_HEADER_PROGRESS = new AnimationProperties.FloatProperty<ActionBar>("avatarAnimationProgress") {
         @Override
         public void setValue(ActionBar object, float value) {
-            final boolean overscanChanged = (mediaHeaderAnimationProgress > 0) != (value > 0);
             mediaHeaderAnimationProgress = value;
             glassEngine.invalidate();
-            if (overscanChanged) {
-                checkPagesVisibleOverscan();
-            }
+            checkPagesVisibleOverscan();
             updateHeaderBar();
             updateHeaderBlur();
             if (onlineTextView != null && !isPulledDown) {
@@ -9338,9 +9345,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     /** Above the media there are the rows of the profile until the media reach the header. */
     private void checkPagesVisibleOverscan() {
         if (sharedMediaLayout != null) {
-            // until the header has grown back over them: the header draws its color only above (1 - progress) of its height
-            sharedMediaLayout.setPagesVisibleOverscanTop(mediaHeaderVisible || mediaHeaderAnimationProgress > 0 ? Integer.MAX_VALUE : 0);
+            // Reveal the account rows with the same progress as the header, rather than
+            // switching the entire overscan on the first frame or off on the last frame.
+            sharedMediaLayout.setPagesVisibleOverscanTop(getAnimatedPagesOverscanTop());
         }
+    }
+
+    private int getAnimatedPagesOverscanTop() {
+        return Math.round(pagesOverscanTop * Utilities.clamp01(mediaHeaderAnimationProgress));
     }
 
     private void setMediaHeaderVisible(boolean visible) {
