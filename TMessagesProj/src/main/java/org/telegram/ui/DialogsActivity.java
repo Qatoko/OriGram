@@ -7584,50 +7584,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return this;
     }
 
-    // This automatic prompt sits on the root chat list, which can have its
-    // own predictive navigation callback. Give the visible prompt explicit
-    // ownership of the platform gesture for its lifetime, including progress.
-    @androidx.annotation.RequiresApi(34)
-    private static Runnable registerLockscreenPermissionBack(Activity activity, BottomSheet sheet) {
-        final android.window.OnBackInvokedDispatcher dispatcher = activity.getOnBackInvokedDispatcher();
-        final android.window.OnBackAnimationCallback callback = new android.window.OnBackAnimationCallback() {
-            private org.telegram.ui.Components.OriGramSheetMotion.BackMotion motion;
-            private boolean started;
-
-            @Override
-            public void onBackStarted(android.window.BackEvent event) {
-                if (motion != null) motion.cancel();
-                started = true;
-                motion = sheet.isShowing() ? sheet.createOriGramBackMotion() : null;
-                if (motion != null) motion.progress(event.getProgress());
-            }
-
-            @Override
-            public void onBackProgressed(android.window.BackEvent event) {
-                if (!started) onBackStarted(event);
-                if (motion != null) motion.progress(event.getProgress());
-            }
-
-            @Override
-            public void onBackCancelled() {
-                if (motion != null) motion.cancel();
-                motion = null;
-                started = false;
-            }
-
-            @Override
-            public void onBackInvoked() {
-                org.telegram.ui.Components.OriGramSheetMotion.BackMotion current = motion;
-                motion = null;
-                started = false;
-                if (current != null) current.invoke();
-                else if (sheet.isShowing()) sheet.dismiss();
-            }
-        };
-        dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
-        return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
-    }
-
     private boolean showLockscreenPermissionSheet(int messageRes, Runnable openSettings) {
         Activity activity = getParentActivity();
         if (activity == null) return false;
@@ -7688,10 +7644,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         sheet.setApplyBottomPadding(true);
         sheet.setOriGramDragHandle(true);
         sheet.setOriGramPredictiveBackRequested(true);
-        // Attach to the OUTER MainTabs fragment rather than its chat-list
-        // child. This places the prompt above all tabs in the same window.
-        sheet.setOriGramModalHostRequested(host != this || !hasMainTabs);
-        sheet.setOriGramActivityBackOwner(activity); // fallback for window-hosted configurations
+        // Use the ordinary focusable dialog window for this automatic prompt.
+        // Its own dispatcher receives predictive Back even on the root chat tab.
+        // The false constructor argument keeps it above the IME without asking
+        // for text input; do not make the window FLAG_NOT_FOCUSABLE.
+        sheet.setOriGramModalHostRequested(false);
         settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
         settings.setOnClickListener(v -> {
             if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
@@ -7700,27 +7657,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         // Start guarding touch input before the automatic panel appears.
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
-        final Runnable[] backRouteCleanup = {null};
-        if (host.showDialog(sheet, dialog -> {
-            if (backRouteCleanup[0] != null) {
-                backRouteCleanup[0].run();
-                backRouteCleanup[0] = null;
-            }
-        }) == null) return false;
-        if (Build.VERSION.SDK_INT >= 34 && sheet.isShowing()) {
-            // The fallback dialog is deliberately non-focusable on
-            // LaunchActivity, so the Activity also owns Back in that case.
-            // Keep the existing route as a fallback for OEM dispatchers.
-            final Runnable route = org.telegram.ui.Components.OriGramSheetMotion.registerAttachedActivityBack(
-                    activity, sheet::createOriGramBackMotion, () -> {
-                        if (sheet.isShowing()) sheet.dismiss();
-                    });
-            final Runnable direct = registerLockscreenPermissionBack(activity, sheet);
-            backRouteCleanup[0] = () -> {
-                direct.run();
-                route.run();
-            };
-        }
+        if (host.showDialog(sheet) == null) return false;
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         // Keep Dialog cancelable: setCancelable(false) also disables the
         // system Back path. Outside taps/swipes are guarded by the overrides.
