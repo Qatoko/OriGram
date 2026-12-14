@@ -51,5 +51,39 @@
         <item>@drawable/origram_extended_solar_settings_privacy</item>
         <item>settings_sounds</item>
         <item>@drawable/origram_extended_solar_settings_sounds</item>
+        <item>ori_native_water_level</item>
+        <item>@drawable/origram_extended_solar_ori_native_water_level</item>
+        <item>ori_native_weather_haptics</item>
+        <item>@drawable/origram_extended_solar_ori_native_weather_haptics</item>
+        <item>ori_native_phone_tilt</item>
+        <item>@drawable/origram_extended_solar_ori_native_phone_tilt</item>
+        <item>ori_native_phone_flip</item>
+        <item>@drawable/origram_extended_solar_ori_native_phone_flip</item>
+        <item>ori_native_resize</item>
+        <item>@drawable/origram_extended_solar_ori_native_resize</item>
+        <item>ori_native_wipe</item>
+        <item>@drawable/origram_extended_solar_ori_native_wipe</item>
+        <item>ori_native_settings_playlist</item>
+        <item>@drawable/origram_extended_solar_ori_native_settings_playlist</item>
+        <item>ori_native_settings_record</item>
+        <item>@drawable/origram_extended_solar_ori_native_settings_record</item>
+        <item>scan_qr</item>
+        <item>@drawable/origram_extended_solar_scan_qr</item>
+        <item>player_new_repeatall</item>
+        <item>@drawable/origram_extended_solar_player_new_repeatall</item>
+        <item>player_new_repeatone</item>
+        <item>@drawable/origram_extended_solar_player_new_repeatone</item>
+        <item>wallet_globe</item>
+        <item>@drawable/origram_extended_solar_wallet_globe</item>
+        <item>wallet_lock</item>
+        <item>@drawable/origram_extended_solar_wallet_lock</item>
+        <item>wallet_comment_locked</item>
+        <item>@drawable/origram_extended_solar_wallet_comment_locked</item>
+        <item>wallet_comment_unlocked</item>
+        <item>@drawable/origram_extended_solar_wallet_comment_unlocked</item>
+        <item>wallet_key</item>
+        <item>@drawable/origram_extended_solar_wallet_key</item>
+        <item>wallet_card_qr</item>
+        <item>@drawable/origram_extended_solar_wallet_card_qr</item>
     </array>
 </resources>
