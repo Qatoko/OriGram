@@ -9552,40 +9552,24 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return Math.max(dp(96), getGalleryFlingDistance(dp(900)));
     }
 
-    // The compact edge is a soft detent, not a full stop. Only flings
-    // that pass the existing collapse-reserve check can cross it.
-    private float attachmentEdgeSpeedForRemaining(float remaining) {
+    // Once a fling is committed to closing, the compact height is no
+    // longer a destination. Carry the release velocity into one exit.
+    private float attachmentExitSpeedForRemaining(float remaining) {
         final float strength = Math.max(1f, remaining / Math.max(1f, getGalleryInertialCollapseReserve()));
-        return Math.min(dp(1200), dp(190) * (float) Math.sqrt(strength));
+        return Math.min(dp(4500), dp(900) * (float) Math.sqrt(strength));
     }
 
-    private float attachmentEdgeSpeed(float velocity, float from, float minimumTop) {
-        return attachmentEdgeSpeedForRemaining(getGalleryFlingDistance(velocity)
-                - Math.max(0f, minimumTop - from));
+    private static float attachmentReleaseSpeed(float velocity) {
+        return Math.max(dp(600), Math.min(dp(4500), Math.abs(velocity)));
     }
 
-    private static long attachmentApproachDuration(float distance, float velocity, float edgeSpeed) {
-        return Math.max(1L, Math.min(OriGramSheetMotion.attachmentFlingDuration(distance, velocity),
-                Math.round(1000f * distance / edgeSpeed)));
+    private static long attachmentExitDuration(float distance, float speed) {
+        return Math.max(120L, Math.min(420L, Math.round(1800f * Math.max(1f, distance) / speed)));
     }
 
-    private static android.view.animation.Interpolator attachmentApproachCurve(float distance, long duration, float edgeSpeed) {
-        final float linear = Math.max(0f, Math.min(1f, edgeSpeed * duration / (1000f * Math.max(.001f, distance))));
-        return t -> {
-            final float remaining = 1f - t;
-            return (1f - linear) * (1f - remaining * remaining * remaining) + linear * t;
-        };
-    }
-
-    private static long attachmentExitDuration(float distance, float edgeSpeed) {
-        final float strength = Math.max(0f, Math.min(1f, (edgeSpeed - dp(190)) / Math.max(1f, dp(1010))));
-        return Math.max(1L, Math.min(Math.round(330f - 150f * strength),
-                Math.round(1000f * Math.max(.001f, distance) / edgeSpeed)));
-    }
-
-    private static android.view.animation.Interpolator attachmentExitCurve(float distance, long duration, float edgeSpeed) {
-        final float slope = Math.max(0f, Math.min(1f, edgeSpeed * duration / (1000f * Math.max(.001f, distance))));
-        // Cubic Hermite: same nonzero speed at the detent, then a smooth exit.
+    private static android.view.animation.Interpolator attachmentExitCurve(float distance, long duration, float speed) {
+        final float slope = Math.max(1.5f, Math.min(3f, speed * duration / (1000f * Math.max(1f, distance))));
+        // Monotonic deceleration: no intermediate zero speed or second acceleration.
         return t -> t * t * (3f - 2f * t) + slope * t * (1f - t) * (1f - t);
     }
 
@@ -9610,6 +9594,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!isDismissed()) {
             closingBelowAttachmentMinimum = false;
             inertialAttachmentExitSpeed = 0f;
+            if (sheetMetrics.sheetTop > clampManualTop(Float.MAX_VALUE, sheetMetrics, true) + .5f)
+                snapLocationToMinimum(clampManualTop(Float.MAX_VALUE, sheetMetrics, true));
         }
     }
 
@@ -9775,7 +9761,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (galleryFlingRemaining >= getGalleryInertialCollapseReserve() && isGalleryAtScrollStart(layout.gridView)) {
             final int generation = galleryFlingGeneration;
             final float restoreTop = galleryFlingRestoreTop;
-            final float edgeSpeed = attachmentEdgeSpeedForRemaining(galleryFlingRemaining);
+            final float edgeSpeed = attachmentExitSpeedForRemaining(galleryFlingRemaining);
             galleryFlingRemaining = -1f;
             // RecyclerView may be computing a layout or dispatching a scroll.
             // Finish outside that callback, and never after a new gesture.
@@ -9814,6 +9800,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         computeSheetMetrics();
         if (photoLayout.getSelectedItemsCount() > 0) {
             if (canMinimizeOriGramGallery()) minimizeOriGramGallery(restoreTop, edgeSpeed);
+            else snapGalleryToMinimum(clampManualTop(Float.MAX_VALUE, sheetMetrics, false));
         } else {
             closingBelowAttachmentMinimum = true;
             inertialAttachmentExitSpeed = edgeSpeed;
@@ -10361,7 +10348,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
         final float from = sheetMetrics.sheetTop;
         final boolean pastThreshold = released && isAttachmentPastCollapseThreshold(sheetMetrics, location);
-        if (pastThreshold && dismissSharedListFromHeader(0f)) {
+        if (pastThreshold && dismissSharedListFromHeader(velocity > dp(100) ? attachmentReleaseSpeed(velocity) : 0f)) {
             galleryMinimumSnapBack = false;
             return;
         }
@@ -10370,7 +10357,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // The list tracks finger velocity (positive down); gallery collapse uses the opposite sign.
         final boolean collapseByInertia = released && !pastThreshold
                 && canAttachmentCollapseByInertia(-velocity, from, minimumTop);
-        final float edgeSpeed = collapseByInertia ? attachmentEdgeSpeed(velocity, from, minimumTop) : 0f;
+        if (collapseByInertia && dismissSharedListFromHeader(attachmentReleaseSpeed(velocity))) {
+            galleryMinimumSnapBack = false;
+            return;
+        }
         final float travel = released && !elasticReturn
                 ? OriGramSheetMotion.attachmentTravel(velocity, minimumTop - fullTop) : 0f;
         final float projected = clampManualTop(from + travel, sheetMetrics, location);
@@ -10380,7 +10370,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ? minimumTop : galleryFullscreenLandingTop(projected, sheetMetrics);
         if (Math.abs(from - target) <= .5f) {
             galleryMinimumSnapBack = false;
-            if (collapseByInertia && dismissSharedListFromHeader(edgeSpeed)) return;
             settleSharedListHeader(contacts, target);
             return;
         }
@@ -10390,14 +10379,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         galleryMinimumSnapBack = location && elasticReturn;
         final ValueAnimator animator = ValueAnimator.ofFloat(from, target);
         mediaHeaderFling = animator;
-        if (collapseByInertia && !elasticReturn) {
-            animator.setDuration(attachmentApproachDuration(target - from, velocity, edgeSpeed));
-            animator.setInterpolator(attachmentApproachCurve(target - from, animator.getDuration(), edgeSpeed));
-        } else {
-            animator.setDuration(travel == 0f ? 180
-                    : OriGramSheetMotion.attachmentFlingDuration(Math.abs(target - from), velocity));
-            animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
-        }
+        animator.setDuration(travel == 0f ? 180
+                : OriGramSheetMotion.attachmentFlingDuration(Math.abs(target - from), velocity));
+        animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
         animator.addUpdateListener(animation -> {
             if (mediaHeaderFling != animator || currentAttachLayout != owner || nextAttachLayout != null) return;
             contacts.resizeHeader((Float) animation.getAnimatedValue());
@@ -10410,7 +10394,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 mediaHeaderFling = null;
                 galleryMinimumSnapBack = false;
                 if (currentAttachLayout == owner && nextAttachLayout == null && !isDismissed()) {
-                    if (collapseByInertia && dismissSharedListFromHeader(edgeSpeed)) return;
                     settleSharedListHeader(contacts, target);
                 }
             }
@@ -10718,6 +10701,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean emptyGallery = currentAttachLayout == photoLayout && photoLayout != null
                             && photoLayout.getSelectedItemsCount() == 0;
                     final boolean gallery = currentAttachLayout == photoLayout;
+                    if (up && sheetMetrics.sheetTop > minimumTop + .5f && mediaHeaderVelocity != null
+                            && (gallery && photoLayout != null && isOriGramGalleryDragTarget(photoLayout.gridView)
+                            || isOriGramLocationMotion())) {
+                        mediaHeaderVelocity.addMovement(event);
+                        mediaHeaderVelocity.computeCurrentVelocity(1000);
+                        final float vy = -mediaHeaderVelocity.getYVelocity();
+                        if (canAttachmentCollapseByInertia(vy, sheetMetrics.sheetTop, minimumTop)
+                                || vy < -dp(100) && isAttachmentPastCollapseThreshold(sheetMetrics, !gallery)) {
+                            final float restoreTop = oriGramHeaderGestureStartTop;
+                            final float speed = attachmentReleaseSpeed(vy);
+                            releaseMediaHeaderDrag();
+                            if (gallery) finishGalleryInertialCollapse(restoreTop, speed);
+                            else finishLocationInertialCollapse(speed);
+                            return true;
+                        }
+                    }
                     // A small overshoot is a magnetic landing zone. The
                     // gesture must clearly cross it to close or minimize.
                     if (gallery && isGalleryBeyondMinimum(sheetMetrics)
@@ -10747,17 +10746,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     if (currentAttachLayout == locationLayout && sheetMetrics.sheetTop > minimumTop + .5f
                             && (!up || !isAttachmentPastCollapseThreshold(sheetMetrics, true))) {
-                        if (up && isOriGramLocationMotion() && mediaHeaderVelocity != null) {
-                            mediaHeaderVelocity.addMovement(event);
-                            mediaHeaderVelocity.computeCurrentVelocity(1000);
-                            final float vy = -mediaHeaderVelocity.getYVelocity();
-                            if (canAttachmentCollapseByInertia(vy, sheetMetrics.sheetTop, minimumTop)) {
-                                final float edgeSpeed = attachmentEdgeSpeed(vy, sheetMetrics.sheetTop, minimumTop);
-                                releaseMediaHeaderDrag();
-                                finishLocationInertialCollapse(edgeSpeed);
-                                return true;
-                            }
-                        }
                         snapLocationToMinimum(minimumTop);
                         releaseMediaHeaderDrag();
                         return true;
@@ -10790,8 +10778,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean locationMotion = isOriGramLocationMotion();
                     final boolean collapseByInertia = (gallery || locationMotion)
                             && canAttachmentCollapseByInertia(vy, from, max);
-                    final float edgeSpeed = collapseByInertia ? attachmentEdgeSpeed(vy, from, max) : 0f;
                     final float restoreTop = oriGramHeaderGestureStartTop;
+                    if (collapseByInertia) {
+                        final float speed = attachmentReleaseSpeed(vy);
+                        releaseMediaHeaderDrag();
+                        if (locationMotion) finishLocationInertialCollapse(speed);
+                        else finishGalleryInertialCollapse(restoreTop, speed);
+                        return true;
+                    }
                     final float projected = Math.min(max, clampManualTop(from - travel, sheetMetrics, owner == locationLayout));
                     final boolean magnet = gallery && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
@@ -10807,41 +10801,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         releaseMediaHeaderDrag();
                         return true;
                     }
-                    final float to = collapseByInertia ? max : gallery || locationMotion ? galleryFullscreenLandingTop(projected, sheetMetrics) : projected;
-                    if (collapseByInertia && Math.abs(to - from) <= .5f) {
-                        releaseMediaHeaderDrag();
-                        if (locationMotion) finishLocationInertialCollapse(edgeSpeed);
-                        else finishGalleryInertialCollapse(restoreTop, edgeSpeed);
-                        return true;
-                    }
+                    final float to = gallery || locationMotion ? galleryFullscreenLandingTop(projected, sheetMetrics) : projected;
                     if (galleryBodyDragCandidate && owner == photoLayout && from <= min + .5f && vy > dp(100)) {
                         unlockGalleryAtFullHeight();
                         final RecyclerView list = photoLayout.getKeyboardList();
                         if (list != null) list.fling(0, Math.round(vy));
                     } else if (Math.abs(to - from) > .5f) {
                         mediaHeaderFling = ValueAnimator.ofFloat(from, to);
-                        if (collapseByInertia) {
-                            mediaHeaderFling.setDuration(attachmentApproachDuration(to - from, vy, edgeSpeed));
-                            mediaHeaderFling.setInterpolator(attachmentApproachCurve(to - from, mediaHeaderFling.getDuration(), edgeSpeed));
-                        } else {
-                            mediaHeaderFling.setDuration(OriGramSheetMotion.attachmentFlingDuration(Math.abs(to - from), vy));
-                            mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
-                        }
+                        mediaHeaderFling.setDuration(OriGramSheetMotion.attachmentFlingDuration(Math.abs(to - from), vy));
+                        mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
                         mediaHeaderFling.addUpdateListener(animation -> {
                             if (currentAttachLayout != owner || nextAttachLayout != null) return;
                             final float top = (Float) animation.getAnimatedValue();
                             setAttachmentHeaderTop(top);
                         });
-                        if (collapseByInertia) {
-                            mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
-                                @Override public void onAnimationEnd(Animator animation) {
-                                    if (mediaHeaderFling != animation || attachmentHeaderDragging) return;
-                                    mediaHeaderFling = null;
-                                    if (locationMotion) finishLocationInertialCollapse(edgeSpeed);
-                                    else finishGalleryInertialCollapse(restoreTop, edgeSpeed);
-                                }
-                            });
-                        } else if (owner == locationLayout && locationMotion && !locationHeightLocked) {
+                        if (owner == locationLayout && locationMotion && !locationHeightLocked) {
                             mediaHeaderFling.addListener(new AnimatorListenerAdapter() {
                                 @Override public void onAnimationEnd(Animator animation) {
                                     if (mediaHeaderFling != animation || attachmentHeaderDragging
