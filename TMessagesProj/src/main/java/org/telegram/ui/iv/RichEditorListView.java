@@ -288,6 +288,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private RichEditText focusedEditText;
+    private RichEditText imeResizeAnchor;
 
     private final ViewTreeObserver.OnGlobalFocusChangeListener imeFocusListener = (oldF, newF) -> {
         doNotDetachViews(isInList(newF));
@@ -298,7 +299,8 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private void hideKeyboardIfFocusScrolledAway() {
         final RichEditText et = focusedEditText;
-        if (et == null) return;
+        if (et == null || et == imeResizeAnchor && et.hasFocus()
+                && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) return;
         final View child = findContainingItemView(et);
         // require child != null: a transient detach during the keyboard resize shouldn't close the keyboard
         final boolean gone = child != null && (child.getBottom() <= 0 || child.getTop() >= getHeight());
@@ -313,7 +315,31 @@ public class RichEditorListView extends UniversalRecyclerView {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         final int h = b - t;
         final boolean shrunk = lastListHeight > 0 && h < lastListHeight;
-        super.onLayout(changed, l, t, r, b);
+        // Anchor a focused paragraph below media before the shorter viewport can recycle it.
+        // Only handle the resize, not deliberate user scrolling or Back.
+        final View focusedBeforeLayout = findFocus();
+        if (shrunk && focusedBeforeLayout instanceof RichEditText
+                && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+            final View item = findContainingItemView(focusedBeforeLayout);
+            final BlockRow row = item == null ? null : rowOfChild(item);
+            final int index = row == null ? -1 : rows.indexOf(row);
+            if (index > 0 && isMedia(rows.get(index - 1).block)) {
+                final int bottom = h - getPaddingBottom() - AndroidUtilities.dp(8);
+                final int position = getChildAdapterPosition(item);
+                if (position != RecyclerView.NO_POSITION && item.getHeight() > 0
+                        && bottom > getPaddingTop() && item.getHeight() <= bottom - getPaddingTop()
+                        && item.getBottom() > bottom) {
+                    final int offset = Math.max(0, bottom - item.getHeight() - getPaddingTop());
+                    imeResizeAnchor = (RichEditText) focusedBeforeLayout;
+                    layoutManager.scrollToPositionWithOffset(position, offset);
+                }
+            }
+        }
+        try {
+            super.onLayout(changed, l, t, r, b);
+        } finally {
+            imeResizeAnchor = null;
+        }
         if (shrunk) {
             // keyboard opened: if the focused field is below the shrunk viewport, reveal it (keeps the field on screen
             // so it retains focus and the keyboard stays open)
@@ -322,7 +348,16 @@ public class RichEditorListView extends UniversalRecyclerView {
             if (child != null) {
                 final int overflow = child.getBottom() + AndroidUtilities.dp(8) - (h - getPaddingBottom());
                 if (overflow > 0) {
-                    post(() -> scrollBy(0, overflow));
+                    post(() -> {
+                        if (focused == findFocus() && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                            final View current = findContainingItemView(focused);
+                            if (current != null) {
+                                final int remaining = current.getBottom() + AndroidUtilities.dp(8)
+                                        - (getHeight() - getPaddingBottom());
+                                if (remaining > 0) scrollBy(0, remaining);
+                            }
+                        }
+                    });
                 }
             }
         }

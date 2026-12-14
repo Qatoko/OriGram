@@ -1503,7 +1503,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             if (frameLayout2 != null && buttonsRecyclerViewWrapper != null) {
                 if (frameLayout2.getTag() == null) {
-                    if (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons()) {
+                    if (!articleControlsButtons() && (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons())) {
                         buttonsRecyclerViewWrapper.setAlpha(1.0f - alpha);
                         buttonsRecyclerViewWrapper.setTranslationY(dp(44) * alpha);
                     }
@@ -5536,6 +5536,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // actionBarShadow.setVisibility(actionBar.getVisibility());
         closeHeaderSearch();
         currentAttachLayout.onHide();
+        if (currentAttachLayout instanceof ChatAttachAlertRichLayout) {
+            setTypeButtonsHidden(false, false);
+        }
         if (nextAttachLayout == photoLayout) {
             photoLayout.setCheckCameraWhenShown(true);
         }
@@ -11135,7 +11138,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         header.setPinned(false);
         animatorActionBarVisible.setValue(false, true);
-        if (typeButtonsAvailable && frameLayout2.getTag() == null) {
+        if (typeButtonsAvailable && frameLayout2.getTag() == null && !articleControlsButtons()) {
             buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
         }
         unifiedStatusBarLight = null;
@@ -11154,7 +11157,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 actionBarAnimation = null;
             }
 
-            if (!show && typeButtonsAvailable && frameLayout2.getTag() == null) {
+            if (!show && typeButtonsAvailable && frameLayout2.getTag() == null && !articleControlsButtons()) {
                 buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
             }
 
@@ -11228,7 +11231,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         header.setPinned(pinned);
         animatorActionBarVisible.setValue(pinned, false);
         if (typeButtonsAvailable && frameLayout2 != null && frameLayout2.getTag() == null
-                && buttonsRecyclerViewWrapper != null && currentAttachLayout.shouldHideBottomButtons()) {
+                && buttonsRecyclerViewWrapper != null && !articleControlsButtons() && currentAttachLayout.shouldHideBottomButtons()) {
             final int visibility = full >= 1f ? View.INVISIBLE : View.VISIBLE;
             if (buttonsRecyclerViewWrapper.getVisibility() != visibility) {
                 buttonsRecyclerViewWrapper.setVisibility(visibility);
@@ -11956,6 +11959,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean typeButtonsHidden;
 
+    private boolean articleControlsButtons() {
+        return (nextAttachLayout != null ? nextAttachLayout : currentAttachLayout) instanceof ChatAttachAlertRichLayout;
+    }
+
+
     /** Height (px) occupied by the bottom attach-type buttons row, or 0 when unavailable. */
     public int getTypeButtonsHeight() {
         return typeButtonsAvailable ? dp(48 + 7 + 7) : 0;
@@ -11964,7 +11972,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Hide/show the bottom attach-type buttons row without affecting the write/send button. */
     public void setTypeButtonsHidden(boolean hidden, boolean animated) {
         if (typeButtonsHidden == hidden) {
-            return;
+            // The article's other layout paths may have re-shown the strip despite the flag.
+            // Do not interrupt a genuine in-flight show/hide animation.
+            if (!articleControlsButtons() || !typeButtonsAvailable
+                    || buttonsRecyclerViewWrapper == null || buttonsRecyclerViewWrapper.hasTransientState()
+                    || (buttonsRecyclerViewWrapper.getVisibility() == (hidden ? View.INVISIBLE : View.VISIBLE)
+                    && (hidden || (buttonsRecyclerViewWrapper.getAlpha() == 1f && buttonsRecyclerViewWrapper.getTranslationY() == 0f)))) {
+                return;
+            }
+            animated = false;
         }
         typeButtonsHidden = hidden;
         if (!typeButtonsAvailable) {

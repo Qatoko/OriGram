@@ -604,9 +604,14 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         updateAttachButtons(animated);
     }
 
+    private boolean controlsAttachButtons() {
+        final ChatAttachAlert.AttachAlertLayout next = parentAlert.getNextAttachLayout();
+        return (next != null ? next : parentAlert.getCurrentAttachLayout()) == this;
+    }
+
     private void updateAttachButtons(boolean animated) {
-        final boolean hide = listView.hasAnyText() || emojiViewVisible;
-        parentAlert.setTypeButtonsHidden(hide, animated);
+        final boolean hide = shouldHideBottomButtons();
+        if (controlsAttachButtons()) parentAlert.setTypeButtonsHidden(hide, animated);
         attachRaise = attachRaiseTarget(hide);
         layoutBottomPanels();
         if (attachButtonsShown == hide) {
@@ -620,7 +625,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     private void updateAttachRaise() {
-        final int raise = attachRaiseTarget(listView.hasAnyText() || emojiViewVisible);
+        final int raise = attachRaiseTarget(shouldHideBottomButtons());
         if (attachRaise != raise) {
             attachRaise = raise;
             layoutBottomPanels();
@@ -706,7 +711,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public boolean shouldHideBottomButtons() {
-        return !listView.hasAnyText();
+        return listView.hasAnyText() || emojiViewVisible;
     }
 
     @Override
@@ -799,7 +804,12 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
         paddingTop += parentAlert.getSafeInsetTop() + parentAlert.getLegacyHeaderRowHeight();
 
-        final int attachButtonsExtra = (listView.hasAnyText() || emojiViewVisible) ? 0 : parentAlert.getTypeButtonsHeight();
+        final boolean hideAttachButtons = shouldHideBottomButtons();
+        if (controlsAttachButtons()) {
+            // Other sheet paths can change the strip visibility without updating its flag.
+            parentAlert.setTypeButtonsHidden(hideAttachButtons, false);
+        }
+        final int attachButtonsExtra = hideAttachButtons ? 0 : parentAlert.getTypeButtonsHeight();
         final int paddingBottom = bottomNavInset() + dp(TOOLBAR_BOTTOM_INSET + 50) + attachButtonsExtra + emojiPadding;
         if (listView.getPaddingTop() != paddingTop || listView.getPaddingBottom() != paddingBottom) {
             ignoreLayout = true;
