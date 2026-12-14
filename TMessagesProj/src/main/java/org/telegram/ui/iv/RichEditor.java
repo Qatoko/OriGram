@@ -365,6 +365,14 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (listView.ownsArticleMediaDragTouch(ev)) {
+                    if (listView.takeArticleMediaDragChildCancel()) {
+                        final MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        try { super.dispatchTouchEvent(cancel); } finally { cancel.recycle(); }
+                    }
+                    return listView.handleArticleMediaDragTouch(ev);
+                }
                 if (listView.textSelectionHelper.isInSelectionMode() && listView.textSelectionOverlay.onTouchEvent(ev)) {
                     return true;
                 }
