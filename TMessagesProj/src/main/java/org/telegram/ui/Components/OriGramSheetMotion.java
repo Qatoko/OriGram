@@ -256,7 +256,6 @@ public final class OriGramSheetMotion {
         final android.app.Activity owner;
         final java.util.function.Supplier<BackMotion> begin;
         final Runnable fallback;
-        String traceTag;
 
         WindowBackRoute(android.view.Window window, java.util.function.Supplier<BackMotion> begin,
                         Runnable fallback) {
@@ -326,7 +325,6 @@ public final class OriGramSheetMotion {
         WindowBackRoute route = activityWindowRoute(activity);
         if (route == null) return null;
         BackMotion motion = route.begin.get();
-        if (route.traceTag != null) android.util.Log.d(route.traceTag, "activity back start: motion=" + (motion != null));
         if (motion != null) return motion;
         // A gesture begun while a menu or an opening animation owns Back
         // must not acquire a different panel halfway through its progress.
@@ -340,7 +338,6 @@ public final class OriGramSheetMotion {
     public static boolean invokeWindowBack(android.app.Activity activity) {
         WindowBackRoute route = activityWindowRoute(activity);
         if (route == null) return false;
-        if (route.traceTag != null) android.util.Log.d(route.traceTag, "activity back fallback invoke");
         route.fallback.run();
         return true;
     }
@@ -358,16 +355,10 @@ public final class OriGramSheetMotion {
      * focus state cannot reliably identify the Activity dispatcher. */
     public static Runnable registerPredictiveBack(android.view.Window window, android.app.Activity owner,
             java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
-        return registerPredictiveBack(window, owner, begin, fallback, null);
-    }
-
-    public static Runnable registerPredictiveBack(android.view.Window window, android.app.Activity owner,
-            java.util.function.Supplier<BackMotion> begin, Runnable fallback, String traceTag) {
         if (android.os.Build.VERSION.SDK_INT < 34 || window == null) return () -> {};
         WindowBackRoute route = new WindowBackRoute(window, owner, begin, fallback);
-        route.traceTag = traceTag;
         windowBackRoutes.add(route);
-        Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback, traceTag);
+        Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback);
         return () -> {
             windowBackRoutes.remove(route);
             cleanup.run();
@@ -377,7 +368,7 @@ public final class OriGramSheetMotion {
     @androidx.annotation.RequiresApi(34)
     private static final class PredictiveBackApi34 {
         static Runnable register(android.view.Window window,
-                java.util.function.Supplier<BackMotion> begin, Runnable fallback, String traceTag) {
+                java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
             // Register on the dialog window itself, including before ViewRoot
             // attachment, then reassert after attachment and window focus.
             final View decor = window.getDecorView();
@@ -386,7 +377,7 @@ public final class OriGramSheetMotion {
                 private android.window.OnBackInvokedDispatcher dispatcher;
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
-                private boolean disposed, gestureStarted, tracedProgress;
+                private boolean disposed, gestureStarted;
                 private final Runnable connect = this::connect;
 
                 private void connect() {
@@ -404,9 +395,6 @@ public final class OriGramSheetMotion {
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;
                     dispatcher.registerOnBackInvokedCallback(priority, this);
-                    if (traceTag != null) android.util.Log.d(traceTag, "registered dialog callback: focus="
-                            + decor.hasWindowFocus() + ", attached=" + decor.isAttachedToWindow()
-                            + ", priority=" + priority + ", flags=0x" + Integer.toHexString(flags));
                 }
 
                 private void watchFocus() {
@@ -438,8 +426,6 @@ public final class OriGramSheetMotion {
                     if (motion != null) motion.restoreNow();
                     gestureStarted = true;
                     motion = begin.get();
-                    tracedProgress = false;
-                    if (traceTag != null) android.util.Log.d(traceTag, "dialog back start: motion=" + (motion != null));
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
@@ -447,15 +433,10 @@ public final class OriGramSheetMotion {
                     // Some devices deliver progress before start. Initialize once,
                     // but do not switch a local/fallback gesture into panel motion.
                     if (!gestureStarted) onBackStarted(event);
-                    if (traceTag != null && !tracedProgress) {
-                        tracedProgress = true;
-                        android.util.Log.d(traceTag, "dialog back first progress=" + event.getProgress());
-                    }
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
                 @Override public void onBackCancelled() {
-                    if (traceTag != null) android.util.Log.d(traceTag, "dialog back cancelled");
                     if (motion != null) motion.cancel();
                     motion = null;
                     gestureStarted = false;
@@ -463,7 +444,6 @@ public final class OriGramSheetMotion {
 
                 @Override public void onBackInvoked() {
                     BackMotion old = motion;
-                    if (traceTag != null) android.util.Log.d(traceTag, "dialog back invoked: motion=" + (old != null));
                     motion = null;
                     gestureStarted = false;
                     if (old != null) old.invoke();
