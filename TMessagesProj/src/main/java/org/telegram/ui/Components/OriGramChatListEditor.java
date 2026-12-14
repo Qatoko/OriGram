@@ -249,7 +249,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         boolean apply = resetTap && hitsControl(event.getRawX(), event.getRawY());
                         resetTap = false;
                         if (apply) {
-                            if (selected == 1) resetAvatarAt(event.getRawX());
+                            if (selected == 1) resetAvatarAt(event.getRawX(), event.getRawY());
                             else if (selected == 0) resetLayoutAt(event.getRawY());
                             else resetSettings(false);
                         }
@@ -715,14 +715,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             case 0:
                 d.name = tr(russian, "Мастерская", "Workshop");
                 d.message = tr(russian, "Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
+                d.previewSenderName = tr(russian, "Мира", "Mira");
+                if (SharedConfig.isOriGramSenderAvatars()) d.message = d.previewSenderName + ": " + d.message;
                 d.pinned = true; d.unread_count = 3; break;
             case 1:
                 d.name = "Джипти";
+                d.previewOnline = true;
                 d.message = tr(russian, "Ты уже шестой раз сказал «последняя правка»", "You've said ‘one last change’ six times already");
                 d.sent = DialogCell.SENT_STATE_READ; break;
             case 2:
                 d.name = tr(russian, "Палата № 404", "Room 404");
                 d.previewForum = true;
+                d.previewSenderName = tr(russian, "Кот", "Cat");
                 d.message = tr(russian, "Общее · Кот: Я случайно удалил интернет", "General · Cat: I accidentally deleted the internet");
                 d.muted = true; d.unread_count = 128; break;
             case 3:
@@ -955,6 +959,26 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             pair.addView(avatarRadiusSlider(false), left);
             pair.addView(avatarRadiusSlider(true), new LinearLayout.LayoutParams(0, -2, 1f));
             addControl(pair);
+            OriGramToggleButton senders = new OriGramToggleButton(getContext(), provider,
+                    tr("Мини-аватарки отправителей", "Sender mini avatars"));
+            senders.setChecked(SharedConfig.isOriGramSenderAvatars());
+            senders.setOnClickListener(v -> {
+                SharedConfig.setOriGramSenderAvatars(!SharedConfig.isOriGramSenderAvatars());
+                senders.setChecked(SharedConfig.isOriGramSenderAvatars());
+                refreshPreview();
+                queueRefreshReal();
+            });
+            addControl(senders);
+            OriGramToggleButton online = new OriGramToggleButton(getContext(), provider,
+                    tr("Индикатор онлайна", "Online indicator"));
+            online.setChecked(SharedConfig.isOriGramOnlineIndicator());
+            online.setOnClickListener(v -> {
+                SharedConfig.setOriGramOnlineIndicator(!SharedConfig.isOriGramOnlineIndicator());
+                online.setChecked(SharedConfig.isOriGramOnlineIndicator());
+                refreshPreview();
+                queueRefreshReal();
+            });
+            addControl(online);
         } else if (selected == 2) {
             OriGramSecondsControl seconds = new OriGramSecondsControl(getContext(), provider,
                     SharedConfig.SECONDS_CHAT_LIST, () -> {
@@ -1073,7 +1097,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
     }
 
-    private void resetAvatarAt(float x) {
+    private void resetAvatarAt(float x, float y) {
+        int[] rowLocation = new int[2];
+        for (int i = 1; i < controls.getChildCount(); i++) {
+            View row = controls.getChildAt(i);
+            row.getLocationOnScreen(rowLocation);
+            if (y >= rowLocation[1] && y < rowLocation[1] + row.getHeight()) {
+                if (i == 1) SharedConfig.setOriGramSenderAvatars(false);
+                else if (i == 2) SharedConfig.setOriGramOnlineIndicator(true);
+                refreshPreview();
+                queueRefreshReal();
+                buildControls();
+                return;
+            }
+        }
         if (controls.getChildCount() == 0) return;
         View pair = controls.getChildAt(0);
         int[] location = new int[2];
@@ -1097,6 +1134,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (all || selected == 1) {
             DialogCell.setOriGramAvatarRadius(28);
             DialogCell.setOriGramForumAvatarRadius(16);
+            SharedConfig.setOriGramSenderAvatars(false);
+            SharedConfig.setOriGramOnlineIndicator(true);
         }
         if (all || selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
         if (all || selected == 3) SharedConfig.updateChatListSwipeSetting(-1);

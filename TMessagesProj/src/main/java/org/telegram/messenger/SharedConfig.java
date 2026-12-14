@@ -314,6 +314,8 @@ public class SharedConfig {
     public static boolean compactMode = false;
     private static volatile int oriGramUnreadPriority;
     private static volatile boolean oriGramUnreadUnmutedOnly;
+    private static volatile boolean oriGramSenderAvatars;
+    private static volatile boolean oriGramOnlineIndicator = true;
     // The legacy value covers other time labels until their editors exist.
     public static volatile boolean oriGramShowSeconds = false;
     public static volatile boolean oriGramChatSeconds = false;
@@ -650,6 +652,8 @@ public class SharedConfig {
             compactMode = preferences.getBoolean("compactMode", false);
             oriGramUnreadPriority = OriGramUnreadOrder.normalize(preferences.getInt("oriGramUnreadPriority", 0));
             oriGramUnreadUnmutedOnly = preferences.getBoolean("oriGramUnreadUnmutedOnly", false);
+            oriGramSenderAvatars = preferences.getBoolean("oriGramSenderAvatars", false);
+            oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
             // Merge the former per-editor preferences without losing an enabled setting.
             oriGramChatSeconds = oriGramChatListSeconds =
@@ -1446,6 +1450,26 @@ public class SharedConfig {
         oriGramUnreadUnmutedOnly = enabled;
         MessagesController.getGlobalMainSettings().edit()
                 .putBoolean("oriGramUnreadUnmutedOnly", enabled).apply();
+    }
+
+    public static boolean isOriGramSenderAvatars() {
+        return oriGramSenderAvatars;
+    }
+
+    public static void setOriGramSenderAvatars(boolean enabled) {
+        oriGramSenderAvatars = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramSenderAvatars", enabled).apply();
+    }
+
+    public static boolean isOriGramOnlineIndicator() {
+        return oriGramOnlineIndicator;
+    }
+
+    public static void setOriGramOnlineIndicator(boolean enabled) {
+        oriGramOnlineIndicator = enabled;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramOnlineIndicator", enabled).apply();
     }
 
     private static void saveOriGramSeconds() {
