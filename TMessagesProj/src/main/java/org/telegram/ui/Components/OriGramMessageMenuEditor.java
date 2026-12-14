@@ -441,7 +441,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static int dp(float value) { return AndroidUtilities.dp(value); }
     private String tr(String ru, String en) { return russian ? ru : en; }
     public static String title() {
-        return "ru".equals(OriGramSettingsStrings.language()) ? "Меню" : "Menus";
+        return "ru".equals(OriGramSettingsStrings.language()) ? "Меню и жесты" : "Menus and gestures";
     }
 
     /** Bitmap-backed, non-actionable carousel for the personalization screen. */
@@ -1916,7 +1916,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private ArrayList<OriGramControlMorph.Tile> capturePreviewTiles() {
         return OriGramControlMorph.capture(preview, previewHost, preview.getLeft(), preview.getTop(),
                 color(Theme.key_actionBarDefaultSubmenuBackground), view ->
-                        view == preview ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK);
+                        view == preview ? OriGramControlMorph.GROUP
+                                 : sectionChanging && view.getTag() instanceof String
+                                 && ((String) view.getTag()).startsWith("morph:action:")
+                                 ? OriGramControlMorph.MENU_ROW : OriGramControlMorph.ARTWORK);
     }
 
     private void beginPreviewMorph() {
@@ -2021,6 +2024,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
         return OriGramControlMorph.captureScroll(additionsScroll, color(Theme.key_dialogBackground), view -> {
+            if (sectionChanging && view instanceof CenteredRow && view.getTag() instanceof String
+                    && ((String) view.getTag()).startsWith("morph:action:")) {
+                return view.getBackground() != null ? OriGramControlMorph.MENU_CAPSULE : OriGramControlMorph.MENU_ROW;
+            }
             if (view.getBackground() != null && (view instanceof FrameLayout || view instanceof CenteredRow))
                 return OriGramControlMorph.CAPSULE;
             return view instanceof ViewGroup && !(view instanceof CenteredRow)
