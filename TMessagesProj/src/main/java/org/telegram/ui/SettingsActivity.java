@@ -1753,11 +1753,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (oriSettingsMosaic != null) oriSettingsMosaic.updateVersionStatus(currentAccount);
         });
 
-        builder.setCustomView(panel);
+        android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
+        scroll.addView(panel);
+        builder.setCustomView(scroll);
         builder.setApplyTopPadding(false);
-        builder.setApplyBottomPadding(true);
+        builder.setApplyBottomPadding(false);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramNavigationScroll(scroll);
         channel.setOnClickListener(v -> {
             sheet.dismiss();
             Browser.openUrl(context, "https://t.me/kripimir404");
@@ -1826,8 +1829,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
         scroll.addView(panel);
         builder.setCustomView(scroll);
+        builder.setApplyBottomPadding(false);
         BottomSheet sheet = builder.create();
         sheet.setOriGramDragHandle(true);
+        sheet.setOriGramNavigationScroll(scroll);
         sheet.setOriGramModalHostRequested(true);
         Runnable refresh = () -> {
             int state = OriGramSystemIconInstaller.getUpdateState(currentAccount);
