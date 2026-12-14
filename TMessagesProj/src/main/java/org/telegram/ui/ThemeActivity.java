@@ -222,6 +222,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int chatAppearanceHeaderRow;
     private int chatAppearancePreviewRow;
     private int messageMenuEditorRow;
+    private int messageMenuInfoRow;
     private int iconPackRow;
     private int showSecondsRow;
     private ChatAppearanceEditor chatAppearanceEditor;
@@ -2038,6 +2039,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         chatAppearanceHeaderRow = -1;
         chatAppearancePreviewRow = -1;
         messageMenuEditorRow = -1;
+        messageMenuInfoRow = -1;
         iconPackRow = -1;
         showSecondsRow = -1;
         backgroundRow = -1;
@@ -2131,6 +2133,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatAppearancePreviewRow = rowCount++;
             newThemeInfoRow = rowCount++;
             messageMenuEditorRow = rowCount++;
+            messageMenuInfoRow = rowCount++;
 
             // The chat-list editor owns its layout and swipe controls.
             chatListHeaderRow = rowCount++;
@@ -4744,7 +4747,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow || position == headerColorInfoRow) {
                 return TYPE_TEXT_INFO_PRIVACY;
             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
-                    position == settings2Row || position == newThemeInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
+                    position == settings2Row || position == newThemeInfoRow || position == messageMenuInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
                     position == saveToGallerySectionRow || position == appIconShadowRow || position == lastShadowRow || position == stickersSectionRow ||
                     position == mediaSoundSectionRow || position == otherSectionRow || position == headerShapeShadowRow) {
                 return TYPE_SHADOW;
