@@ -3343,6 +3343,18 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         return currentDialogFolderId != 0;
     }
 
+    private int resolveDialogAvatarRadius() {
+        if (drawMonoforumAvatar) return 1;
+        if (drawCommunityAvatar) return dp(12);
+        if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar) {
+            return dp(parentFragment != null ? getOriGramForumAvatarRadius() : 16);
+        }
+        if (!isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
+            return dp(16);
+        }
+        return dp(parentFragment != null ? getOriGramAvatarRadius() : 28);
+    }
+
     public boolean update(int mask) {
         return update(mask, true);
     }
@@ -3626,6 +3638,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 if (!continueUpdate) {
+                    if (parentFragment != null) {
+                        int radius = resolveDialogAvatarRadius();
+                        if (avatarImage.getRoundRadius()[0] != radius) {
+                            avatarImage.setRoundRadius(radius);
+                        }
+                    }
                     //if (invalidate) {
                         invalidate();
                    // }
@@ -3822,20 +3840,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = !isFolderCell() && chat != null && chat.monoforum;
 
-            final int avatarRadius;
-            if (drawMonoforumAvatar) {
-                avatarRadius = 1;
-            } else if (drawCommunityAvatar) {
-                avatarRadius = dp(12);
-            } else if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar) {
-                avatarRadius = dp(parentFragment != null ? getOriGramForumAvatarRadius() : 16);
-            } else if (!isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
-                avatarRadius = dp(16);
-            } else {
-                avatarRadius = dp(parentFragment != null ? getOriGramAvatarRadius() : 28);
-            }
-
-            avatarImage.setRoundRadius(avatarRadius);
+            avatarImage.setRoundRadius(resolveDialogAvatarRadius());
         }
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;
