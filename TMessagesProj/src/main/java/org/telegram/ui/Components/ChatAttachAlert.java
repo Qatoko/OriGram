@@ -11118,6 +11118,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         spec.more = !articlePicker && (photo || preview) && menuShowed && avatarPicker == 0 && !storyMediaPicker
             || photo && !isPhotoPicker && !storyMediaPicker && (!articlePicker || photoLayout.getSelectedItemsCount() == 0) && (avatarPicker != 0 || !menuShowed) && (photosEnabled || videosEnabled);
+        if (articlePicker && pollAllowedLayouts == (1 << LAYOUT_TYPE_PHOTO)) spec.more = false;
         spec.motion = photo && menuShowed && allowLivePhotos && photoLayout.hasLivePhotos();
         // the pickers' web search is not offered in the header (its chat delegate has no search)
         spec.search = false;

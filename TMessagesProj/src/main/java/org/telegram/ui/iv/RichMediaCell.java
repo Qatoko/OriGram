@@ -67,6 +67,7 @@ public class RichMediaCell extends RichBlockCell
         void onAddMedia(BlockRow row);
         default void onSwitchMode(BlockRow row) {}
         void onCancelUpload(BlockRow row, MediaUploadState media);
+        default void onReplaceMedia(BlockRow row, MediaUploadState media) {}
         default void onDeleteMedia(BlockRow row, MediaUploadState media) {}
         default void onToggleSpoiler(BlockRow row, MediaUploadState media) {}
         default ItemOptions makeMenu(View anchor) { return null; }
@@ -364,6 +365,11 @@ public class RichMediaCell extends RichBlockCell
         final MediaUploadState media = ms.get(index);
         final ItemOptions o = delegate.makeMenu(menuButtons.get(index));
         if (o == null) return;
+        if (media.isReady()) {
+            final BlockRow row = currentRow;
+            o.add(R.drawable.msg_replace, LocaleController.getString(R.string.Replace),
+                () -> { if (delegate != null && currentRow == row) delegate.onReplaceMedia(row, media); });
+        }
         o.add(
             media.hasSpoiler ? R.drawable.msg_spoiler_off : R.drawable.msg_spoiler,
             LocaleController.getString(media.hasSpoiler ? R.string.DisablePhotoSpoiler : R.string.EnablePhotoSpoiler),

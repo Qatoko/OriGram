@@ -48,6 +48,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.Cells.EditTextCell;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.TextSelectionHelper;
@@ -111,7 +112,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             @Override public void onSelectionChanged() { updateFormattingPanel(); updateToolbarBlockType(); }
             @Override public void onContentChanged() { updateSendButtonLoading(); updateSendButtonLocked(); scheduleLimitCheck(); }
             @Override public void onHistoryChanged() { updateHistoryButtons(); updateSendButtonLocked(); }
-            @Override public void onOpenAttachRequest(int a, int b) { openAttach(a, b); }
+            @Override public BaseFragment attachmentHost() { return parentAlert.baseFragment; }
             @Override public void onOpenLocationRequest(BlockRow row) { openLocationPicker(row); }
             @Override public void onSlashSuggest(RichTextCell cell, String query) {
                 if (commandSuggestions == null) {
@@ -1209,7 +1210,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     private void openAttach(int allowedLayouts, int initialLayoutType) {
-        listView.openAttach(parentAlert.baseFragment, allowedLayouts, initialLayoutType);
+        listView.openAttach(allowedLayouts, initialLayoutType);
     }
 
     public void onExternalMediaPicked(Intent data) {

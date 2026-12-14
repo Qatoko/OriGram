@@ -484,7 +484,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             @Override
             public void onHistoryChanged() { updateHistoryButtons(); updateSendButtonLock(); }
             @Override
-            public void onOpenAttachRequest(int a, int b) { openAttach(a, b); }
+            public BaseFragment attachmentHost() { return RichEditor.this; }
             @Override
             public void onOpenLocationRequest(BlockRow row) { openLocationPicker(row); }
             @Override
@@ -1782,7 +1782,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         openAttach(DEFAULT_ATTACH_LAYOUTS, 0);
     }
     private void openAttach(int allowedLayouts, int initialLayoutType) {
-        listView.openAttach(this, allowedLayouts, initialLayoutType);
+        listView.openAttach(allowedLayouts, initialLayoutType);
     }
 
     @Override
