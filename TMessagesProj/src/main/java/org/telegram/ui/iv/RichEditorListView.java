@@ -4,6 +4,7 @@ import android.content.Intent;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.ChatAttachAlertDocumentLayout;
+import org.telegram.ui.Components.ChatAttachAlertAudioLayout;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -3809,7 +3810,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 for (int i = 0; i < items.size() && i < row.medias.size(); i++) {
                     syncUploadedMedia(items.get(i), row.medias.get(i));
                 }
-            } else if (isMedia(row.block)) {
+            } else if (isMedia(row.block) || row.block instanceof TL_iv.pageBlockAudio || row.block instanceof TL_iv.pageBlockDocument) {
                 syncUploadedMedia(row.block, row.media);
             }
         }
@@ -4796,48 +4797,75 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     void attachAudio(MessageObject mo) {
-        if (mo == null) return;
-        final TLRPC.Document doc = mo.getDocument();
-        if (doc == null) return;
-        if (history != null) history.flush();
+        attachAudioBatch(Collections.singletonList(mo), null);
+    }
 
+    private boolean attachAudioBatch(List<MessageObject> audios, CharSequence caption) {
+        if (audios == null || audios.isEmpty()) return false;
+        final ArrayList<BlockRow> prepared = new ArrayList<>(audios.size());
+        for (MessageObject message : audios) {
+            final BlockRow row = prepareAudioRow(message);
+            if (row == null) return false;
+            prepared.add(row);
+        }
+        return attachPreparedFiles(prepared, caption);
+    }
+
+    private BlockRow prepareAudioRow(MessageObject mo) {
+        if (mo == null || mo.getDocument() == null) return null;
+        final TLRPC.Document doc = mo.getDocument();
         final TL_iv.pageBlockAudio block = new TL_iv.pageBlockAudio();
         final BlockRow row = new BlockRow(block);
         row.media = new MediaUploadState();
         row.media.isAudio = true;
-
         final boolean local = doc.id == 0 || doc.dc_id == 0 || doc.access_hash == 0;
         if (local) {
             final String path = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
-            if (TextUtils.isEmpty(path)) return;
+            if (TextUtils.isEmpty(path) || !new File(path).canRead()) return null;
             row.media.audioDisplayDocument = doc;
             row.media.localPath = path;
             row.media.state = MediaUploadState.STATE_UPLOADING;
-            row.media.progress = 0f;
         } else {
             row.media.document = doc;
             row.media.audioDisplayDocument = doc;
             row.media.state = MediaUploadState.STATE_DONE;
             block.audio_id = doc.id;
         }
-
-        insertPreparedRow(row);
-        if (local) startAudioUpload(row, row.media.localPath, doc);
-        if (history != null) history.record();
-        delegate.onContentChanged();
+        return row;
     }
 
     void attachDocument(MessageObject mo) {
-        if (mo == null || mo.getDocument() == null) return;
-        final TLRPC.Document doc = mo.getDocument();
-        final String path = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
-        attachDocument(doc, path);
+        attachDocumentBatch(Collections.singletonList(mo), null);
     }
 
     void attachDocument(String path) {
-        if (TextUtils.isEmpty(path)) return;
+        attachDocumentBatch(Collections.singletonList(path), null);
+    }
+
+    private boolean attachDocumentBatch(List<?> ordered, CharSequence caption) {
+        if (ordered == null || ordered.isEmpty()) return false;
+        final ArrayList<BlockRow> prepared = new ArrayList<>(ordered.size());
+        for (Object item : ordered) {
+            final BlockRow row;
+            if (item instanceof String) {
+                row = prepareDocumentPathRow((String) item);
+            } else if (item instanceof MessageObject) {
+                final MessageObject message = (MessageObject) item;
+                row = prepareDocumentRow(message.getDocument(), message.messageOwner != null ? message.messageOwner.attachPath : null);
+            } else {
+                return false;
+            }
+            // Validate every entry before editing the draft; the picker stays open on failure.
+            if (row == null) return false;
+            prepared.add(row);
+        }
+        return attachPreparedFiles(prepared, caption);
+    }
+
+    private BlockRow prepareDocumentPathRow(String path) {
+        if (TextUtils.isEmpty(path)) return null;
         final File file = new File(path);
-        if (!file.exists()) return;
+        if (!file.isFile() || !file.canRead() || file.length() == 0) return null;
         final TLRPC.TL_document doc = new TLRPC.TL_document();
         doc.id = 0;
         doc.dc_id = 0;
@@ -4846,38 +4874,54 @@ public class RichEditorListView extends UniversalRecyclerView {
         final String name = file.getName();
         final int dot = name.lastIndexOf('.');
         if (dot >= 0 && dot + 1 < name.length()) {
-            mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase());
+            mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
         }
         doc.mime_type = TextUtils.isEmpty(mime) ? "application/octet-stream" : mime;
         final TLRPC.TL_documentAttributeFilename filename = new TLRPC.TL_documentAttributeFilename();
         filename.file_name = name;
         doc.attributes.add(filename);
-        attachDocument(doc, path);
+        return prepareDocumentRow(doc, path);
     }
 
-    private void attachDocument(TLRPC.Document doc, String path) {
-        if (doc == null) return;
-        if (history != null) history.flush();
+    private BlockRow prepareDocumentRow(TLRPC.Document doc, String path) {
+        if (doc == null) return null;
         final TL_iv.pageBlockDocument block = new TL_iv.pageBlockDocument();
         final BlockRow row = new BlockRow(block);
         row.media = new MediaUploadState();
         row.media.isDocument = true;
         final boolean local = doc.id == 0 || doc.dc_id == 0 || doc.access_hash == 0;
         if (local) {
-            if (TextUtils.isEmpty(path) || !new File(path).exists()) return;
+            if (TextUtils.isEmpty(path) || !new File(path).canRead()) return null;
             row.media.document = doc;
             row.media.localPath = path;
             row.media.state = MediaUploadState.STATE_UPLOADING;
-            row.media.progress = 0f;
         } else {
             row.media.document = doc;
             row.media.state = MediaUploadState.STATE_DONE;
             block.document_id = doc.id;
         }
-        insertPreparedRow(row);
-        if (local) startDocumentUpload(row, path, doc);
+        return row;
+    }
+
+    private boolean attachPreparedFiles(ArrayList<BlockRow> prepared, CharSequence caption) {
+        if (prepared.isEmpty()) return false;
+        if (!TextUtils.isEmpty(caption)) {
+            for (BlockRow row : prepared) {
+                RichCaptionController.ensureCaption(row.block);
+                row.block.caption.text = RichTextStyle.fromSpannable(caption);
+            }
+        }
+        if (history != null) history.flush();
+        insertPreparedRows(prepared);
         if (history != null) history.record();
+        for (BlockRow row : prepared) {
+            final MediaUploadState media = row.media;
+            if (!media.isPending()) continue;
+            if (media.isAudio) startAudioUpload(row, media.localPath, media.audioDisplayDocument);
+            else if (media.isDocument) startDocumentUpload(row, media.localPath, media.document);
+        }
         delegate.onContentChanged();
+        return true;
     }
 
     void attachDocument(Uri uri) {
@@ -4926,7 +4970,8 @@ public class RichEditorListView extends UniversalRecyclerView {
         final RichMediaUploader uploader = RichMediaUploader.forDocument(currentAccount, path, localDoc, new RichMediaUploader.Listener() {
             @Override public void onProgress(float progress) {
                 media.progress = progress;
-                invalidateDocumentCell(row);
+                final BlockRow owner = mediaOwner(media);
+                if (owner != null) invalidateDocumentCell(owner);
                 delegate.onContentChanged();
             }
             @Override public void onDocumentUploaded(TLRPC.Document doc) {
@@ -4934,17 +4979,17 @@ public class RichEditorListView extends UniversalRecyclerView {
                 FileLoader.getInstance(currentAccount).setLocalPathTo(doc, path);
                 media.document = doc;
                 media.state = MediaUploadState.STATE_DONE;
-                if (row.block instanceof TL_iv.pageBlockDocument) ((TL_iv.pageBlockDocument) row.block).document_id = doc.id;
                 uploaders.remove(media);
-                adapter.update(false);
+                final BlockRow owner = mediaOwner(media);
+                if (owner != null) {
+                    syncUploadedMedia(owner.block, media);
+                    adapter.update(false);
+                }
                 delegate.onContentChanged();
             }
             @Override public void onError() {
-                media.state = MediaUploadState.STATE_ERROR;
                 uploaders.remove(media);
-                rows.remove(row);
-                adapter.update(true);
-                delegate.onContentChanged();
+                failMediaUpload(media);
             }
         });
         uploaders.put(media, uploader);
@@ -4967,6 +5012,11 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private void insertPreparedRow(BlockRow row) {
+        insertPreparedRows(Collections.singletonList(row));
+    }
+
+    private void insertPreparedRows(List<BlockRow> prepared) {
+        if (prepared.isEmpty()) return;
         BlockRow focused = findFocusedRow();
         if (focused == null) focused = pendingInsertRow;
         int idx = focused != null ? rows.indexOf(focused) : -1;
@@ -4982,22 +5032,26 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
         final boolean inQuote = idx >= 0 && !focused.quoteIds.isEmpty();
         if (inQuote) {
-            row.quoteIds.clear();
-            row.quoteIds.addAll(focused.quoteIds);
+            for (BlockRow row : prepared) {
+                row.quoteIds.clear();
+                row.quoteIds.addAll(focused.quoteIds);
+            }
         }
 
+        final int insertion;
         if (idx >= 0
                 && focused.block instanceof TL_iv.pageBlockParagraph
                 && focused.media == null
                 && RichTextCell.readPlainText(focused.block).isEmpty()) {
-            rows.set(idx, row);
-        } else if (idx >= 0) {
-            rows.add(idx + 1, row);
+            rows.remove(idx);
+            insertion = idx;
         } else {
-            rows.add(row);
+            insertion = idx >= 0 ? idx + 1 : rows.size();
         }
+        rows.addAll(insertion, prepared);
+        final BlockRow row = prepared.get(prepared.size() - 1);
         pendingInsertRow = row;
-        int ri = rows.indexOf(row);
+        int ri = insertion + prepared.size() - 1;
         if (ri >= rows.size() - 1 || isNonText(rows.get(ri + 1).block)) {
             final BlockRow para = new BlockRow(new TL_iv.pageBlockParagraph());
             if (inQuote) para.quoteIds.addAll(row.quoteIds);
@@ -5026,7 +5080,8 @@ public class RichEditorListView extends UniversalRecyclerView {
             @Override
             public void onProgress(float progress) {
                 media.progress = progress;
-                invalidateAudioCell(row);
+                final BlockRow owner = mediaOwner(media);
+                if (owner != null) invalidateAudioCell(owner);
                 delegate.onContentChanged();
             }
             @Override
@@ -5034,23 +5089,18 @@ public class RichEditorListView extends UniversalRecyclerView {
                 media.document = doc;
                 media.audioDisplayDocument = doc;
                 media.state = MediaUploadState.STATE_DONE;
-                if (row.block instanceof TL_iv.pageBlockAudio) {
-                    ((TL_iv.pageBlockAudio) row.block).audio_id = doc.id;
-                }
                 uploaders.remove(media);
-                adapter.update(false);
+                final BlockRow owner = mediaOwner(media);
+                if (owner != null) {
+                    syncUploadedMedia(owner.block, media);
+                    adapter.update(false);
+                }
                 delegate.onContentChanged();
             }
             @Override
             public void onError() {
-                media.state = MediaUploadState.STATE_ERROR;
                 uploaders.remove(media);
-                int idx = rows.indexOf(row);
-                if (idx >= 0) {
-                    rows.remove(idx);
-                    adapter.update(true);
-                }
-                delegate.onContentChanged();
+                failMediaUpload(media);
             }
         });
         uploaders.put(media, uploader);
@@ -5132,16 +5182,29 @@ public class RichEditorListView extends UniversalRecyclerView {
             addBlock(map);
             alert.dismiss(true);
         });
-        alert.setAudioSelectDelegate((audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars) -> {
-            if (audios != null && !audios.isEmpty()) attachAudio(audios.get(0));
-            alert.dismiss(true);
+        alert.setAudioSelectDelegate(new ChatAttachAlertAudioLayout.AudioSelectDelegate() {
+            @Override
+            public void didSelectAudio(ArrayList<MessageObject> audios, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars) {
+                if (attachAudioBatch(audios, caption)) alert.dismiss(true);
+            }
+
+            @Override
+            public boolean didSelectArticleAudio(ArrayList<MessageObject> audios, CharSequence caption) {
+                return attachAudioBatch(audios, caption);
+            }
         });
         alert.setDocumentsDelegate(new ChatAttachAlertDocumentLayout.DocumentSelectActivityDelegate() {
             @Override
             public void didSelectFiles(ArrayList<String> files, String caption, ArrayList<TLRPC.MessageEntity> captionEntities, ArrayList<MessageObject> fmessages, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars) {
-                if (files != null && !files.isEmpty()) attachDocument(files.get(0));
-                else if (fmessages != null && !fmessages.isEmpty()) attachDocument(fmessages.get(0));
-                alert.dismiss(true);
+                final ArrayList<Object> ordered = new ArrayList<>();
+                if (files != null) ordered.addAll(files);
+                if (fmessages != null) ordered.addAll(fmessages);
+                if (attachDocumentBatch(ordered, caption)) alert.dismiss(true);
+            }
+
+            @Override
+            public boolean didSelectArticleFiles(ArrayList<Object> ordered, CharSequence caption) {
+                return attachDocumentBatch(ordered, caption);
             }
 
             @Override
@@ -5448,6 +5511,10 @@ public class RichEditorListView extends UniversalRecyclerView {
             ((TL_iv.pageBlockVideo) item).video_id = media.document.id;
         } else if (item instanceof TL_iv.pageBlockPhoto && media.photo != null) {
             ((TL_iv.pageBlockPhoto) item).photo_id = media.photo.id;
+        } else if (item instanceof TL_iv.pageBlockAudio && media.document != null) {
+            ((TL_iv.pageBlockAudio) item).audio_id = media.document.id;
+        } else if (item instanceof TL_iv.pageBlockDocument && media.document != null) {
+            ((TL_iv.pageBlockDocument) item).document_id = media.document.id;
         }
     }
 

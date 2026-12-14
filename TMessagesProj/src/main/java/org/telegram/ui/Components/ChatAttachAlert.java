@@ -7642,18 +7642,27 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (audioLayout == null) {
             layouts[3] = audioLayout = new ChatAttachAlertAudioLayout(this, getContext(), resourcesProvider);
             audioLayout.setupBlurredSearchField(iBlur3FactoryLiquidGlass);
-            audioLayout.setDelegate((audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars) -> {
-                if (audioSelectDelegate != null) {
-                    audioSelectDelegate.didSelectAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
-                } else if (baseFragment != null && baseFragment instanceof ChatActivity) {
-                    ((ChatActivity) baseFragment).sendAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
-                } else if (delegate != null) {
-                    delegate.sendAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
+            audioLayout.setDelegate(new ChatAttachAlertAudioLayout.AudioSelectDelegate() {
+                @Override
+                public void didSelectAudio(ArrayList<MessageObject> audios, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars) {
+                    if (audioSelectDelegate != null) {
+                        audioSelectDelegate.didSelectAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
+                    } else if (baseFragment != null && baseFragment instanceof ChatActivity) {
+                        ((ChatActivity) baseFragment).sendAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
+                    } else if (delegate != null) {
+                        delegate.sendAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
+                    }
+                }
+
+                @Override
+                public boolean didSelectArticleAudio(ArrayList<MessageObject> audios, CharSequence caption) {
+                    return audioSelectDelegate != null && audioSelectDelegate.didSelectArticleAudio(audios, caption);
                 }
             });
-            if (articlePicker || isPollAttach) {
-                audioLayout.setMaxSelectedFiles(1);
-            }
+            if (isPollAttach) audioLayout.setMaxSelectedFiles(1);
+        }
+        if (articlePicker) {
+            audioLayout.setMaxSelectedFiles(maxSelectedPhotos);
         }
         if (!articlePicker && baseFragment instanceof ChatActivity) {
             ChatActivity chatActivity = (ChatActivity) baseFragment;
@@ -7700,6 +7709,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
 
                 @Override
+                public boolean didSelectArticleFiles(ArrayList<Object> ordered, CharSequence caption) {
+                    return documentsDelegate != null && documentsDelegate.didSelectArticleFiles(ordered, caption);
+                }
+
+                @Override
                 public void didSelectPhotos(ArrayList<SendMessagesHelper.SendingMediaInfo> photos, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars) {
                     if (documentsDelegate != null) {
                         documentsDelegate.didSelectPhotos(photos, notify, scheduleDate, scheduleRepeatPeriod, payStars);
@@ -7727,7 +7741,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
             });
         }
-        if (articlePicker || isPollAttach) {
+        if (articlePicker) {
+            documentLayout.setMaxSelectedFiles(maxSelectedPhotos);
+        } else if (isPollAttach) {
             documentLayout.setMaxSelectedFiles(1);
         } else if (baseFragment instanceof ChatActivity) {
             ChatActivity chatActivity = (ChatActivity) baseFragment;

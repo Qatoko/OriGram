@@ -99,6 +99,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     public interface DocumentSelectActivityDelegate {
         void didSelectFiles(ArrayList<String> files, String caption, ArrayList<TLRPC.MessageEntity> captionEntities, ArrayList<MessageObject> fmessages, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars);
+        default boolean didSelectArticleFiles(ArrayList<Object> ordered, CharSequence caption) { return false; }
         default void didSelectPhotos(ArrayList<SendMessagesHelper.SendingMediaInfo> photos, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars) {
 
         }
@@ -148,6 +149,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private DocumentSelectActivityDelegate delegate;
     private HashMap<String, ListItem> selectedFiles = new HashMap<>();
     public ArrayList<String> selectedFilesOrder = new ArrayList<>();
+    // Article-only mixed order of local paths and message keys.
+    private final ArrayList<Object> articleFileOrder = new ArrayList<>();
     private HashMap<FilteredSearchView.MessageHashId, MessageObject> selectedMessages = new HashMap<>();
     private boolean scrolling;
     private int maxSelectedFiles = -1;
@@ -1013,6 +1016,29 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         if (selectedFiles.size() == 0 && selectedMessages.size() == 0 || delegate == null || sendPressed) {
             return false;
         }
+        if (parentAlert.articlePicker) {
+            final ArrayList<Object> ordered = new ArrayList<>(articleFileOrder.size());
+            for (Object key : articleFileOrder) {
+                if (key instanceof String && selectedFiles.containsKey(key)) {
+                    ordered.add(key);
+                } else if (key instanceof FilteredSearchView.MessageHashId) {
+                    final MessageObject message = selectedMessages.get(key);
+                    if (message != null) ordered.add(message);
+                }
+            }
+            if (ordered.size() != getSelectedItemsCount()) {
+                showErrorBox(LocaleController.getString(R.string.AccessError));
+                return true;
+            }
+            sendPressed = true;
+            if (delegate.didSelectArticleFiles(ordered, parentAlert.getCommentView().getText())) {
+                parentAlert.dismiss(true);
+            } else {
+                sendPressed = false;
+                showErrorBox(LocaleController.getString(R.string.AccessError));
+            }
+            return true;
+        }
         final ArrayList<MessageObject> fmessages = new ArrayList<>();
         final Iterator<FilteredSearchView.MessageHashId> idIterator = selectedMessages.keySet().iterator();
         while (idIterator.hasNext()) {
@@ -1043,6 +1069,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             if (selectedFiles.containsKey(path)) {
                 selectedFiles.remove(path);
                 selectedFilesOrder.remove(path);
+                if (parentAlert.articlePicker) articleFileOrder.remove(path);
                 add = false;
             } else {
                 if (!item.file.canRead()) {
@@ -1059,7 +1086,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     limitReachedBottomSheet.show();
                     return false;
                 }
-                if (maxSelectedFiles >= 0 && selectedFiles.size() >= maxSelectedFiles) {
+                if (maxSelectedFiles >= 0 && (parentAlert.articlePicker ? getSelectedItemsCount() : selectedFiles.size()) >= maxSelectedFiles) {
                     showErrorBox(LocaleController.formatString("PassportUploadMaxReached", R.string.PassportUploadMaxReached, LocaleController.formatPluralString("Files", maxSelectedFiles)));
                     return false;
                 }
@@ -1074,6 +1101,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 }
                 selectedFiles.put(path, item);
                 selectedFilesOrder.add(path);
+                if (parentAlert.articlePicker) articleFileOrder.add(path);
                 add = true;
             }
             scrolling = false;
@@ -1082,19 +1110,25 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             FilteredSearchView.MessageHashId hashId = new FilteredSearchView.MessageHashId(message.getId(), message.getDialogId());
             if (selectedMessages.containsKey(hashId)) {
                 selectedMessages.remove(hashId);
+                if (parentAlert.articlePicker) articleFileOrder.remove(hashId);
                 add = false;
             } else {
                 if (selectedMessages.size() >= 100) {
                     return false;
                 }
+                if (parentAlert.articlePicker && maxSelectedFiles >= 0 && getSelectedItemsCount() >= maxSelectedFiles) {
+                    showErrorBox(LocaleController.formatString("PassportUploadMaxReached", R.string.PassportUploadMaxReached, LocaleController.formatPluralString("Files", maxSelectedFiles)));
+                    return false;
+                }
                 selectedMessages.put(hashId, message);
+                if (parentAlert.articlePicker) articleFileOrder.add(hashId);
                 add = true;
             }
         } else {
             return false;
         }
 
-        if (parentAlert.articlePicker || parentAlert.isPollAttach) {
+        if (parentAlert.isPollAttach) {
             if (selectedFiles.isEmpty() && selectedMessages.isEmpty() || delegate == null || sendPressed) {
                 return true;
             }
@@ -1330,6 +1364,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             selectedFiles.clear();
             selectedMessages.clear();
             selectedFilesOrder.clear();
+            articleFileOrder.clear();
             listAdapter.notifyDataSetChanged();
             updateSearchButton();
             updateEmptyView();
@@ -1343,6 +1378,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         selectedMessages.clear();
         searchAdapter.currentSearchFilters.clear();
         selectedFilesOrder.clear();
+        articleFileOrder.clear();
         listAdapter.history.clear();
         listRoots();
         updateSearchButton();

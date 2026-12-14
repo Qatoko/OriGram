@@ -57,6 +57,7 @@ import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundPro
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -92,7 +93,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean loadingAudio;
 
     private ArrayList<MediaController.AudioEntry> audioEntries = new ArrayList<>();
-    private final HashSet<MediaController.AudioEntry> selectedAudios = new HashSet<>();
+    private final HashSet<MediaController.AudioEntry> selectedAudios;
 
     private MessagesController.SavedMusicList savedMusicList;
     private ArrayList<MediaController.AudioEntry> profileEntries = new ArrayList<>();
@@ -105,10 +106,13 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     public interface AudioSelectDelegate {
         void didSelectAudio(ArrayList<MessageObject> audios, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars);
+        default boolean didSelectArticleAudio(ArrayList<MessageObject> audios, CharSequence caption) { return false; }
     }
 
     public ChatAttachAlertAudioLayout(ChatAttachAlert alert, Context context, Theme.ResourcesProvider resourcesProvider) {
         super(alert, context, resourcesProvider);
+        // Keep native chat behavior; articles need the order of selection rather than hash order.
+        selectedAudios = parentAlert.articlePicker ? new LinkedHashSet<>() : new HashSet<>();
         sharedSheet = parentAlert.usesSharedAttachmentSheet() && !parentAlert.isStoryAudioPicker && !parentAlert.isPollAttach;
 
         NotificationCenter.getInstance(parentAlert.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -629,7 +633,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         SharedAudioCell audioCell = (SharedAudioCell) view;
         MediaController.AudioEntry audioEntry = (MediaController.AudioEntry) audioCell.getTag();
         boolean add;
-        if (parentAlert.isStoryAudioPicker || parentAlert.articlePicker || parentAlert.isPollAttach) {
+        if (parentAlert.isStoryAudioPicker || parentAlert.isPollAttach) {
             sendPressed = true;
             ArrayList<MessageObject> audios = new ArrayList<>();
             audios.add(audioEntry.messageObject);
@@ -1004,6 +1008,15 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         ArrayList<MessageObject> audios = new ArrayList<>();
         for (MediaController.AudioEntry entry : selectedAudios) {
             audios.add(entry.messageObject);
+        }
+        if (parentAlert.articlePicker) {
+            if (delegate.didSelectArticleAudio(audios, parentAlert.getCommentView().getText())) {
+                parentAlert.dismiss(true);
+            } else {
+                sendPressed = false;
+                showErrorBox(LocaleController.getString(R.string.AccessError));
+            }
+            return true;
         }
         return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), audios.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
             delegate.didSelectAudio(audios, parentAlert.getCommentView().getText(), notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
