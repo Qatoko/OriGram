@@ -344,6 +344,8 @@ public final class OriGramPreviewEditor {
         private float x, y, lastY, offset;
         private View scrollTarget;
         private android.view.VelocityTracker velocity;
+        private ValueAnimator positionSettle;
+        private Runnable translationChanged;
 
         public Panel(android.content.Context context, Runnable dismiss, java.util.function.BooleanSupplier blocked) {
             super(context);
@@ -357,6 +359,18 @@ public final class OriGramPreviewEditor {
         @Override public void setTranslationY(float translationY) {
             super.setTranslationY(translationY);
             if (getChildCount() > 0) getChildAt(0).invalidate();
+            if (translationChanged != null) translationChanged.run();
+        }
+
+        public void setTranslationChanged(Runnable listener) {
+            translationChanged = listener;
+        }
+
+        public void cancelPositionSettle() {
+            ValueAnimator previous = positionSettle;
+            positionSettle = null;
+            if (previous != null) previous.cancel();
+            animate().cancel();
         }
 
         public void setOpeningTransition(boolean value) {
@@ -393,10 +407,24 @@ public final class OriGramPreviewEditor {
         }
 
         private void settle(float vy) {
-            animate().cancel();
-            animate().translationY(0f)
-                    .setDuration(OriGramSheetMotion.settleDuration(getTranslationY(), vy))
-                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            cancelPositionSettle();
+            if (getTranslationY() == 0f) return;
+            // A ViewPropertyAnimator may bypass setTranslationY on individual
+            // frames. Drive the actual setter so the paired preview follows.
+            ValueAnimator animator = ValueAnimator.ofFloat(getTranslationY(), 0f);
+            positionSettle = animator;
+            animator.setDuration(OriGramSheetMotion.settleDuration(getTranslationY(), vy));
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animator.addUpdateListener(a -> setTranslationY((Float) a.getAnimatedValue()));
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (positionSettle == animator) {
+                        positionSettle = null;
+                        setTranslationY(0f);
+                    }
+                }
+            });
+            animator.start();
         }
 
         @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -427,7 +455,7 @@ public final class OriGramPreviewEditor {
                         x = rawX; y = rawY;
                     } else if (decision == OriGramSheetMotion.BODY_SHEET) {
                         dragging = true;
-                        animate().cancel();
+                        cancelPositionSettle();
                         offset = Math.max(0f, getTranslationY());
                         android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
                         cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
@@ -464,6 +492,8 @@ public final class OriGramPreviewEditor {
         }
 
         @Override protected void onDetachedFromWindow() {
+            cancelPositionSettle();
+            translationChanged = null;
             clearGesture();
             dismissHint = false;
             super.onDetachedFromWindow();

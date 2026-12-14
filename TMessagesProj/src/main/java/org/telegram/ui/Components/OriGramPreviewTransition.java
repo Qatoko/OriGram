@@ -50,7 +50,11 @@ public final class OriGramPreviewTransition {
                             int sourceY, RectF anchor, OriGramPreviewBackground background,
                             BooleanSupplier valid, Runnable finish) {
         background.bindPreview(host, preview);
-        if (panel instanceof OriGramPreviewEditor.Panel) ((OriGramPreviewEditor.Panel) panel).setOpeningTransition(true);
+        if (panel instanceof OriGramPreviewEditor.Panel) {
+            OriGramPreviewEditor.Panel editorPanel = (OriGramPreviewEditor.Panel) panel;
+            editorPanel.setTranslationChanged(null);
+            editorPanel.setOpeningTransition(true);
+        }
         panel.setAlpha(0f);
         preview.setAlpha(0f);
         host.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -79,7 +83,11 @@ public final class OriGramPreviewTransition {
                     }
                     surface.setAlpha(Math.round(255f * p));
                 }, () -> {
-                    if (panel instanceof OriGramPreviewEditor.Panel) ((OriGramPreviewEditor.Panel) panel).setOpeningTransition(false);
+                    if (panel instanceof OriGramPreviewEditor.Panel) {
+                        OriGramPreviewEditor.Panel editorPanel = (OriGramPreviewEditor.Panel) panel;
+                        editorPanel.setOpeningTransition(false);
+                        if (valid.getAsBoolean()) bindPanelMotion(host, editorPanel, preview);
+                    }
                     if (valid.getAsBoolean()) finish.run();
                 });
             }
@@ -93,7 +101,13 @@ public final class OriGramPreviewTransition {
 
     public static void close(View host, View panel, View preview, Drawable surface,
                              int targetY, RectF anchor, OriGramPreviewBackground background, Runnable finish) {
-        panel.animate().cancel();
+        if (panel instanceof OriGramPreviewEditor.Panel) {
+            OriGramPreviewEditor.Panel editorPanel = (OriGramPreviewEditor.Panel) panel;
+            editorPanel.cancelPositionSettle();
+            editorPanel.setTranslationChanged(null);
+        } else {
+            panel.animate().cancel();
+        }
         preview.animate().cancel();
         final float panelStart = panel.getTranslationY(), panelEnd = panel.getHeight();
         final float panelAlpha = panel.getAlpha(), previewAlpha = preview.getAlpha();
@@ -118,23 +132,35 @@ public final class OriGramPreviewTransition {
         final boolean opening = background != null && background.isAnimating();
         final float visibleY = panel.getTranslationY();
         if (opening) background.endFade();
-        final View preview = background == null ? null : background.getPreview();
-        final View host = background == null ? null : background.getPreviewHost();
-        final float restPanelY = panel.getTranslationY();
-        final float panelTravel = Math.max(1f, panel.getHeight() - restPanelY);
-        final float restPreviewY = preview == null ? 0f : preview.getTranslationY();
-        final float exitPreviewY = preview == null || host == null ? restPreviewY : previewExitY(host, preview);
-        Runnable frame = preview == null || host == null ? null : () -> {
-            if (!preview.isAttachedToWindow()) return;
-            float p = clamp((panel.getTranslationY() - restPanelY) / panelTravel);
-            preview.setTranslationY(lerp(restPreviewY, exitPreviewY, p));
-        };
-        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, frame, () -> {
+        if (panel instanceof OriGramPreviewEditor.Panel) {
+            ((OriGramPreviewEditor.Panel) panel).cancelPositionSettle();
+        }
+        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, null, () -> {
             if (background != null) background.commitBack();
             return commit.getAsBoolean();
         });
         if (motion != null && opening) motion.fromOpening(visibleY, 0);
         return motion;
+    }
+
+    /** Both manual dragging and predictive Back use the actual sheet position.
+     * Cache exit geometry per movement, not per frame, and reset at rest. */
+    private static void bindPanelMotion(View host, OriGramPreviewEditor.Panel panel, View preview) {
+        panel.setTranslationChanged(new Runnable() {
+            private float exitY = Float.NaN;
+
+            @Override public void run() {
+                if (!preview.isAttachedToWindow()) return;
+                float progress = clamp(panel.getTranslationY() / Math.max(1f, panel.getHeight()));
+                if (progress <= 0f) {
+                    preview.setTranslationY(0f);
+                    exitY = Float.NaN;
+                    return;
+                }
+                if (Float.isNaN(exitY)) exitY = previewExitY(host, preview);
+                preview.setTranslationY(lerp(0f, exitY, progress));
+            }
+        });
     }
 
     /** Absolute translation that takes the current preview above its host. */
