@@ -53,7 +53,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -88,7 +87,6 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.ChatActivityEnterViewAnimatedIconView;
 import org.telegram.ui.Components.ChatAttachAlert;
-import org.telegram.ui.Components.ChatAttachAlertDocumentLayout;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.ItemOptions;
@@ -102,7 +100,6 @@ import org.telegram.ui.Components.chat.ChatInputViewsContainer;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 
 public class RichEditor extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -1785,94 +1782,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         openAttach(DEFAULT_ATTACH_LAYOUTS, 0);
     }
     private void openAttach(int allowedLayouts, int initialLayoutType) {
-        listView.pendingInsertRow = listView.findFocusedRow();
-        ChatAttachAlert chatAttachAlert = new ChatAttachAlert(getContext(), this, false, false, true, getResourceProvider());
-        chatAttachAlert.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate() {
-            @Override
-            public void didPressedButton(int button, boolean arg, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, boolean forceDocument, long payStars) {
-                if (button == 7 || button == 8) {
-                    HashMap<Object, Object> photos = chatAttachAlert.getPhotoLayout().getSelectedPhotos();
-                    ArrayList<Object> order = chatAttachAlert.getPhotoLayout().getSelectedPhotosOrder();
-                    final BlockRow target = listView.pendingMediaRow;
-                    listView.pendingMediaRow = null;
-                    for (int a = 0; a < order.size(); a++) {
-                        Object object = photos.get(order.get(a));
-                        if (object instanceof MediaController.PhotoEntry) {
-                            if (target != null) {
-                                listView.addMediaToRow(target, (MediaController.PhotoEntry) object);
-                            } else {
-                                listView.attachMedia((MediaController.PhotoEntry) object);
-                            }
-                            break;
-                        }
-                    }
-                }
-                listView.pendingMediaRow = null;
-                chatAttachAlert.dismiss(true);
-            }
-            @Override
-            public void didSelectBot(TLRPC.User user) {}
-            @Override
-            public void onCameraOpened() {}
-            @Override
-            public boolean needEnterComment() {
-                return false;
-            }
-            @Override
-            public void doOnIdle(Runnable runnable) {
-                NotificationCenter.getInstance(getCurrentAccount()).doOnIdle(runnable);
-            }
-        });
-
-        chatAttachAlert.getPhotoLayout().setIncludeVideosInGallery(true);
-        chatAttachAlert.getPhotoLayout().loadGalleryPhotos();
-
-        chatAttachAlert.setMaxSelectedPhotos(1, true);
-        chatAttachAlert.enablePollAttachMode(allowedLayouts);
-        chatAttachAlert.setLocationActivityDelegate((location, live, notify, scheduleDate, payStars) -> {
-            if (location == null || location.geo == null) {
-                chatAttachAlert.dismiss(true);
-                return;
-            }
-            TL_iv.pageBlockMap map = new TL_iv.pageBlockMap();
-            map.geo = location.geo;
-            map.zoom = 15;
-            map.w = 600;
-            map.h = 400;
-            listView.addBlock(map);
-            chatAttachAlert.dismiss(true);
-        });
-        chatAttachAlert.setAudioSelectDelegate((audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars) -> {
-            if (audios != null && !audios.isEmpty()) {
-                listView.attachAudio(audios.get(0));
-            }
-            chatAttachAlert.dismiss(true);
-        });
-        chatAttachAlert.setDocumentsDelegate(new ChatAttachAlertDocumentLayout.DocumentSelectActivityDelegate() {
-            @Override
-            public void didSelectFiles(ArrayList<String> files, String caption, ArrayList<TLRPC.MessageEntity> captionEntities, ArrayList<MessageObject> fmessages, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars) {
-                if (files != null && !files.isEmpty()) listView.attachDocument(files.get(0));
-                else if (fmessages != null && !fmessages.isEmpty()) listView.attachDocument(fmessages.get(0));
-                chatAttachAlert.dismiss(true);
-            }
-
-            @Override
-            public void startDocumentSelectActivity() {
-                try {
-                    final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.setType("*/*");
-                    startActivityForResult(intent, 21);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-        });
-        chatAttachAlert.init();
-        if (initialLayoutType != 0) {
-            chatAttachAlert.openAttachLayoutForType(initialLayoutType);
-        }
-        chatAttachAlert.setFocusable(true);
-        chatAttachAlert.show();
+        listView.openAttach(this, allowedLayouts, initialLayoutType);
     }
 
     @Override

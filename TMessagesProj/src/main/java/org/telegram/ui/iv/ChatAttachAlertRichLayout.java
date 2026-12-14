@@ -28,7 +28,6 @@ import android.widget.LinearLayout;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -56,7 +55,6 @@ import org.telegram.ui.Components.AIEditorAlert;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.ChatAttachAlert;
-import org.telegram.ui.Components.ChatAttachAlertDocumentLayout;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -1211,77 +1209,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     private void openAttach(int allowedLayouts, int initialLayoutType) {
-        if (parentAlert.baseFragment == null) return;
-        final ChatAttachAlert alert = new ChatAttachAlert(getContext(), parentAlert.baseFragment, false, false, true, resourcesProvider);
-        alert.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate() {
-            @Override
-            public void didPressedButton(int button, boolean arg, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, boolean forceDocument, long payStars) {
-                if (button == 7 || button == 8) {
-                    final java.util.HashMap<Object, Object> photos = alert.getPhotoLayout().getSelectedPhotos();
-                    final ArrayList<Object> order = alert.getPhotoLayout().getSelectedPhotosOrder();
-                    final BlockRow target = listView.pendingMediaRow;
-                    listView.pendingMediaRow = null;
-                    for (int a = 0; a < order.size(); a++) {
-                        final Object object = photos.get(order.get(a));
-                        if (object instanceof org.telegram.messenger.MediaController.PhotoEntry) {
-                            if (target != null) {
-                                listView.addMediaToRow(target, (org.telegram.messenger.MediaController.PhotoEntry) object);
-                            } else {
-                                listView.attachMedia((org.telegram.messenger.MediaController.PhotoEntry) object);
-                            }
-                            break;
-                        }
-                    }
-                }
-                listView.pendingMediaRow = null;
-                alert.dismiss(true);
-            }
-            @Override public void didSelectBot(TLRPC.User user) {}
-            @Override public void onCameraOpened() {}
-            @Override public boolean needEnterComment() { return false; }
-            @Override public void doOnIdle(Runnable runnable) { NotificationCenter.getInstance(currentAccount).doOnIdle(runnable); }
-        });
-        alert.getPhotoLayout().loadGalleryPhotos();
-        alert.setMaxSelectedPhotos(1, true);
-        alert.enablePollAttachMode(allowedLayouts);
-        alert.setLocationActivityDelegate((location, live, notify, scheduleDate, payStars) -> {
-            if (location == null || location.geo == null) { alert.dismiss(true); return; }
-            final TL_iv.pageBlockMap map = new TL_iv.pageBlockMap();
-            map.geo = location.geo;
-            map.zoom = 15;
-            map.w = 600;
-            map.h = 400;
-            listView.addBlock(map);
-            updateSendButton(true);
-            alert.dismiss(true);
-        });
-        alert.setAudioSelectDelegate((audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars) -> {
-            if (audios != null && !audios.isEmpty()) listView.attachAudio(audios.get(0));
-            alert.dismiss(true);
-        });
-        alert.setDocumentsDelegate(new ChatAttachAlertDocumentLayout.DocumentSelectActivityDelegate() {
-            @Override
-            public void didSelectFiles(ArrayList<String> files, String caption, ArrayList<TLRPC.MessageEntity> captionEntities, ArrayList<MessageObject> fmessages, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars) {
-                if (files != null && !files.isEmpty()) listView.attachDocument(files.get(0));
-                else if (fmessages != null && !fmessages.isEmpty()) listView.attachDocument(fmessages.get(0));
-                alert.dismiss(true);
-            }
-
-            @Override
-            public void startDocumentSelectActivity() {
-                try {
-                    final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.setType("*/*");
-                    parentAlert.baseFragment.startActivityForResult(intent, 21);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-        });
-        alert.init();
-        if (initialLayoutType != 0) alert.openAttachLayoutForType(initialLayoutType);
-        alert.setFocusable(true);
-        alert.show();
+        listView.openAttach(parentAlert.baseFragment, allowedLayouts, initialLayoutType);
     }
 
     public void onExternalMediaPicked(Intent data) {

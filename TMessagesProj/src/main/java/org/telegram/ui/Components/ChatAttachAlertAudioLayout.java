@@ -109,7 +109,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     public ChatAttachAlertAudioLayout(ChatAttachAlert alert, Context context, Theme.ResourcesProvider resourcesProvider) {
         super(alert, context, resourcesProvider);
-        sharedSheet = parentAlert.isOriGramChatAttachment() && !parentAlert.isStoryAudioPicker && !parentAlert.isPollAttach;
+        sharedSheet = parentAlert.usesSharedAttachmentSheet() && !parentAlert.isStoryAudioPicker && !parentAlert.isPollAttach;
 
         NotificationCenter.getInstance(parentAlert.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(parentAlert.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidStart);
@@ -629,7 +629,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         SharedAudioCell audioCell = (SharedAudioCell) view;
         MediaController.AudioEntry audioEntry = (MediaController.AudioEntry) audioCell.getTag();
         boolean add;
-        if (parentAlert.isStoryAudioPicker || parentAlert.isPollAttach) {
+        if (parentAlert.isStoryAudioPicker || parentAlert.articlePicker || parentAlert.isPollAttach) {
             sendPressed = true;
             ArrayList<MessageObject> audios = new ArrayList<>();
             audios.add(audioEntry.messageObject);

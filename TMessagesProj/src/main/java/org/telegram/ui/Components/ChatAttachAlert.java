@@ -715,6 +715,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public long getDialogId() {
+        if (articlePicker) return 0;
         if (baseFragment instanceof ChatActivity) {
             return ((ChatActivity) baseFragment).getDialogId();
         }
@@ -1735,9 +1736,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         this(context, parentFragment, forceDarkTheme, showingFromDialog, true, null);
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     public ChatAttachAlert(Context context, final @Nullable BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog, boolean needCamera, Theme.ResourcesProvider resourcesProvider) {
+        this(context, parentFragment, forceDarkTheme, showingFromDialog, needCamera, resourcesProvider, false);
+    }
+
+    final boolean articlePicker;
+
+    public static ChatAttachAlert forArticle(Context context, BaseFragment host, Theme.ResourcesProvider provider, int layouts) {
+        ChatAttachAlert alert = new ChatAttachAlert(context, host, false, false, true, provider, true);
+        alert.configureNestedPicker(layouts);
+        return alert;
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private ChatAttachAlert(Context context, @Nullable BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog, boolean needCamera, Theme.ResourcesProvider resourcesProvider, boolean articlePicker) {
         super(context, resourcesProvider);
+        this.articlePicker = articlePicker;
 
         iBlur3SourceColor = new GlassSourceColor();
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -2154,7 +2168,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             // The compact sheet stays clipped; only as its header
                             // turns into capsules does the gallery extend behind them.
                             clipFullscreenGallery(canvas, m);
-                        } else if (isSharedListAttachment(child) && isOriGramChatAttachment()) {
+                        } else if (isSharedListAttachment(child) && usesSharedAttachmentSheet()) {
                             clipFullscreenSharedList(canvas, m);
                         } else {
                             sheetChrome.clipToBody(canvas, m);
@@ -2205,7 +2219,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
 
             private void drawAttachmentTopRim(Canvas canvas) {
-                if (!isOriGramChatAttachment() || !hasSharedAttachmentHandle() || currentAttachLayout == null
+                if (!usesSharedAttachmentSheet() || !hasSharedAttachmentHandle() || currentAttachLayout == null
                         || (photoLayout != null && photoLayout.cameraOpened)) return;
                 final AttachSheetMetrics m = sheetMetrics;
                 oriGramTopRim.draw(canvas, m.columnLeft, m.sheetTop, m.columnRight,
@@ -2214,7 +2228,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
 
             private void drawAttachmentSnowCap(Canvas canvas) {
-                if (!isOriGramChatAttachment() || !hasSharedAttachmentHandle() || currentAttachLayout == null
+                if (!usesSharedAttachmentSheet() || !hasSharedAttachmentHandle() || currentAttachLayout == null
                         || (photoLayout != null && photoLayout.cameraOpened)) return;
                 final AttachSheetMetrics m = sheetMetrics;
                 if (OriGramSnowEngine.decorationsBelowSnow()) {
@@ -2290,7 +2304,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                 }
                 super.dispatchDraw(canvas);
-                if (isOriGramChatAttachment() && hasSharedAttachmentHandle() && currentAttachLayout != null
+                if (usesSharedAttachmentSheet() && hasSharedAttachmentHandle() && currentAttachLayout != null
                         && (photoLayout == null || !photoLayout.cameraOpened)
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
                     drawAttachmentTopRim(canvas);
@@ -2790,7 +2804,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         buttonsRecyclerViewWrapper = new FrameLayout(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                if (isPollAttach && pollAllowedLayouts != 0) {
+                if ((articlePicker || isPollAttach) && pollAllowedLayouts != 0) {
                     final int width = MeasureSpec.getSize(widthMeasureSpec);
                     final int tWidth = Integer.bitCount(pollAllowedLayouts) * dp(80) + dp(36);
                     super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(width, tWidth), MeasureSpec.EXACTLY), heightMeasureSpec);
@@ -3011,7 +3025,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         showLayout(restrictedLayout);
                     } else {
                         if (locationLayout == null) {
-                            layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !isPollAttach && !restrictEphemeralMessageTypes);
+                            layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !articlePicker && !isPollAttach && !restrictEphemeralMessageTypes);
                             if (locationActivityDelegate != null) {
                                 locationLayout.setDelegate(locationActivityDelegate);
                             } else {
@@ -3793,7 +3807,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         writeButton.setOnClickListener(v -> {
             onWriteButtonPressed();
         });
-        writeButton.setOnLongClickListener(view -> openOriGramSendPreview(false, view));
+        if (!articlePicker) writeButton.setOnLongClickListener(view -> openOriGramSendPreview(false, view));
 
         textPaint.setTextSize(dp(12));
         textPaint.setTypeface(AndroidUtilities.bold());
@@ -4015,7 +4029,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return;
         }
-        if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
+        if (!articlePicker && editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
             trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                 if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
                     sendPressed(notify, scheduleDate, 0, effectId, isCaptionAbove());
@@ -4140,8 +4154,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 .show();
     }
 
+    boolean usesSharedAttachmentSheet() {
+        return articlePicker || isOriGramChatAttachment();
+    }
+
     boolean isOriGramChatAttachment() {
-        return baseFragment instanceof ChatActivity && avatarPicker == 0
+        return !articlePicker && baseFragment instanceof ChatActivity && avatarPicker == 0
                 && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
     }
 
@@ -4648,7 +4666,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private ChatActivityEnterView getOriGramChatInput() {
-        return baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getChatActivityEnterView() : null;
+        return !articlePicker && baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getChatActivityEnterView() : null;
     }
 
     private boolean canUseOriGramChatKeyboard() {
@@ -5301,6 +5319,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (buttonPressed) {
             return false;
         }
+        if (articlePicker) {
+            setButtonPressed(true);
+            delegate.didPressedButton(7, true, true, 0, 0, 0, false, false, 0);
+            return false;
+        }
         if (baseFragment instanceof ChatActivity) {
             ChatActivity chatActivity = (ChatActivity) baseFragment;
             TLRPC.Chat chat = chatActivity.getCurrentChat();
@@ -5353,7 +5376,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return;
             }
             if (locationLayout == null) {
-                layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !isPollAttach && !restrictEphemeralMessageTypes);
+                layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !articlePicker && !isPollAttach && !restrictEphemeralMessageTypes);
                 if (locationActivityDelegate != null) {
                     locationLayout.setDelegate(locationActivityDelegate);
                 } else if (baseFragment instanceof ChatActivity) {
@@ -5436,11 +5459,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean savedLocationTabLocked;
 
     boolean isReturningToSharedAttachment(AttachAlertLayout layout) {
-        return isOriGramChatAttachment() && sharedTabScroll.containsKey(layout);
+        return usesSharedAttachmentSheet() && sharedTabScroll.containsKey(layout);
     }
 
     private void saveSharedAttachmentTab(AttachAlertLayout layout) {
-        if (!isOriGramChatAttachment() || layout == null
+        if (!usesSharedAttachmentSheet() || layout == null
                 || !(layout == locationLayout || isSharedListAttachment(layout))) return;
         final RecyclerView list = layout.getKeyboardList();
         final boolean searching = simpleActionBar != null && simpleActionBar.isSearchFieldVisible();
@@ -6671,7 +6694,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected int onSheetContentPreScroll(@NonNull View target, int dy) {
         if (currentAttachLayout == locationLayout && locationLayout != null
-                && locationLayout.isSheetResizeList(target) && !isOriGramChatAttachment()) {
+                && locationLayout.isSheetResizeList(target) && !usesSharedAttachmentSheet()) {
             stopMediaHeaderFling();
             moveAttachmentHeader(dy);
             return dy;
@@ -6703,7 +6726,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected boolean onSheetContentPreFling(@NonNull View target, float velocityY) {
         return currentAttachLayout == locationLayout && locationLayout != null
-                && locationLayout.isSheetResizeList(target) && !isOriGramChatAttachment()
+                && locationLayout.isSheetResizeList(target) && !usesSharedAttachmentSheet()
                 || keyboardDragHid && velocityY < 0;
     }
 
@@ -6727,7 +6750,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (currentAttachLayout == locationLayout && locationLayout != null
                 && locationLayout.isSheetResizeList(target)) {
             // The chat map now uses the raw shared gesture, including release velocity.
-            if (!isOriGramChatAttachment()) moveAttachmentHeader(-distance);
+            if (!usesSharedAttachmentSheet()) moveAttachmentHeader(-distance);
             return distance;
         }
         if (keyboardDragHid || isKeyboardDragTarget(target)) {
@@ -6866,7 +6889,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** A native attachment list settles only inside the fullscreen transition. */
     void onOriGramAttachmentListIdle(AttachAlertLayout layout, RecyclerView list) {
-        if (!isOriGramChatAttachment() || currentAttachLayout != layout) return;
+        if (!usesSharedAttachmentSheet() || currentAttachLayout != layout) return;
         list.post(() -> {
             if (isDismissed() || currentAttachLayout != layout || nextAttachLayout != null
                     || attachmentHeaderCandidate || attachmentHeaderDragging || sharedListBodyOwner != null
@@ -7121,7 +7144,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 return;
             }
-            if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
+            if (!articlePicker && editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
                 trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                     boolean shownDialog = false;
                     if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
@@ -7628,11 +7651,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     delegate.sendAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
                 }
             });
-            if (isPollAttach) {
+            if (articlePicker || isPollAttach) {
                 audioLayout.setMaxSelectedFiles(1);
             }
         }
-        if (baseFragment instanceof ChatActivity) {
+        if (!articlePicker && baseFragment instanceof ChatActivity) {
             ChatActivity chatActivity = (ChatActivity) baseFragment;
             TLRPC.Chat currentChat = chatActivity.getCurrentChat();
             audioLayout.setMaxSelectedFiles(currentChat != null && !ChatObject.hasAdminRights(currentChat) && currentChat.slowmode_enabled || editingMessageObject != null ? 1 : -1);
@@ -7704,7 +7727,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
             });
         }
-        if (isPollAttach) {
+        if (articlePicker || isPollAttach) {
             documentLayout.setMaxSelectedFiles(1);
         } else if (baseFragment instanceof ChatActivity) {
             ChatActivity chatActivity = (ChatActivity) baseFragment;
@@ -8114,7 +8137,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         appearSpringAnimation = new SpringAnimation(super.containerView, DynamicAnimation.TRANSLATION_Y, 0);
         // a sheet opened over another one (the poll's attach) rises with a smaller overshoot, in about the same time
-        appearSpringAnimation.getSpring().setDampingRatio(isPollAttach ? NESTED_OPEN_DAMPING : 0.75f);
+        appearSpringAnimation.getSpring().setDampingRatio(articlePicker || isPollAttach ? NESTED_OPEN_DAMPING : 0.75f);
         appearSpringAnimation.getSpring().setStiffness(350.0f);
         appearSpringAnimation.start();
 
@@ -8242,7 +8265,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public void makeFocusable(EditTextBoldCursor editText, boolean showKeyboard) {
         final boolean headerSearch = isAttachmentHeaderSearch(editText);
-        if (headerSearch && isOriGramChatAttachment() && isSharedListAttachment(currentAttachLayout)
+        if (headerSearch && usesSharedAttachmentSheet() && isSharedListAttachment(currentAttachLayout)
                 && nextAttachLayout == null && sharedSearchOwner != currentAttachLayout) {
             // Capture the displayed edge before the searching list replaces its native opening anchor.
             clearSharedSearchHeight();
@@ -8774,7 +8797,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // the layouts
         final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         if (headerOwner == locationLayout || isSharedListAttachment(headerOwner) || usesUnifiedMediaSheet(headerOwner)) {
-            final float full = headerOwner == locationLayout && isOriGramChatAttachment()
+            final float full = headerOwner == locationLayout && usesSharedAttachmentSheet()
                     ? attachmentEdgeFullscreenProgress(m)
                     : headerOwner == photoLayout ? galleryFullscreenProgress(m) : isSharedListAttachment(headerOwner) ? m.pin : 0f;
             m.headerRowTop += dp(12) * (1f - full);
@@ -8784,7 +8807,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
             bottomWeight = AttachSheetMetrics.lerp(bottomWeight, nextAttachLayout.disableBottomFade() ? 0f : 1f, t);
         }
-        final boolean sharedListGlass = isSharedListAttachment(headerOwner) && isOriGramChatAttachment();
+        final boolean sharedListGlass = isSharedListAttachment(headerOwner) && usesSharedAttachmentSheet();
         final float noPanelBottom = usesUnifiedMediaSheet(headerOwner) || sharedListGlass
                 ? m.headerRowTop + getHeaderRowHeight() + dp(6)
                 : m.insetTop + getHeaderRowHeight() + dp(6);
@@ -8961,7 +8984,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 clipFullscreenGallery(canvas, m);
                 Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
                 canvas.restore();
-            } else if (isSharedListAttachment(layout) && isOriGramChatAttachment()) {
+            } else if (isSharedListAttachment(layout) && usesSharedAttachmentSheet()) {
                 canvas.save();
                 clipFullscreenSharedList(canvas, m);
                 Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
@@ -9181,7 +9204,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final AttachSheetMetrics m = sheetMetrics;
         final long now = android.os.SystemClock.uptimeMillis();
         final boolean gallery = isFullscreenGalleryOwner() && !oriGramChatKeyboardMode;
-        final boolean location = isOriGramChatAttachment() && currentAttachLayout == locationLayout
+        final boolean location = usesSharedAttachmentSheet() && currentAttachLayout == locationLayout
                 && locationLayout != null && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean contacts = isSharedListAttachment(currentAttachLayout) && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean beyondMinimum = (gallery || location || contacts) && isAttachmentPastCollapseThreshold(m, location);
@@ -9244,8 +9267,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     boolean usesUnifiedMediaSheet(AttachAlertLayout layout) {
         return layout != null && (layout == photoLayout || layout == photoPreviewLayout)
-                && baseFragment instanceof ChatActivity && avatarPicker == 0
-                && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
+                && usesSharedAttachmentSheet();
     }
 
     int getMediaSheetReserve(AttachAlertLayout layout) {
@@ -9278,7 +9300,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     // Only the morph itself is a non-resting region; every other height remains free.
     private float galleryFullscreenLandingTop(float top, AttachSheetMetrics m) {
-        if (!isOriGramChatAttachment() || nextAttachLayout != null || inBubbleMode
+        if (!usesSharedAttachmentSheet() || nextAttachLayout != null || inBubbleMode
                 || !(isFullscreenGalleryOwner() || currentAttachLayout == locationLayout
                 || isSharedListAttachment(currentAttachLayout))) return top;
         final float full = m.insetTop;
@@ -9293,14 +9315,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float attachmentHandleFullscreenProgress(AttachSheetMetrics m) {
         if (isSharedListAttachment(currentAttachLayout)) return m.pin;
-        if (currentAttachLayout == locationLayout && locationLayout != null && isOriGramChatAttachment()) {
+        if (currentAttachLayout == locationLayout && locationLayout != null && usesSharedAttachmentSheet()) {
             return attachmentEdgeFullscreenProgress(m);
         }
         return galleryFullscreenProgress(m);
     }
 
     private float gallerySystemBarProgress(AttachSheetMetrics m) {
-        if (!isFullscreenGalleryOwner() && !(isOriGramChatAttachment() && !inBubbleMode
+        if (!isFullscreenGalleryOwner() && !(usesSharedAttachmentSheet() && !inBubbleMode
                 && nextAttachLayout == null && isSharedListAttachment(currentAttachLayout))) return 0f;
         return attachmentEdgeFullscreenProgress(m);
     }
@@ -9463,7 +9485,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float inertialAttachmentExitSpeed;
 
     private boolean isManualChatAttachment() {
-        return isOriGramChatAttachment() && nextAttachLayout == null && currentAttachLayout != null
+        return usesSharedAttachmentSheet() && nextAttachLayout == null && currentAttachLayout != null
                 && (currentAttachLayout == locationLayout ? manualLocationTop >= 0f
                         : isSharedListAttachment(currentAttachLayout)
                         ? ((SharedListHeight) currentAttachLayout).hasManualHeight()
@@ -9577,7 +9599,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean isOriGramLocationMotion() {
-        return isOriGramChatAttachment() && currentAttachLayout == locationLayout
+        return usesSharedAttachmentSheet() && currentAttachLayout == locationLayout
                 && nextAttachLayout == null && locationSearchTop < 0f
                 && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
                 && !isKeyboardUp() && !isKeyboardAnimating();
@@ -9696,7 +9718,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
-        if (isOriGramChatAttachment()) {
+        if (usesSharedAttachmentSheet()) {
             float maximumTop = getOriGramHeaderDockTop(m);
             if (location || currentAttachLayout == photoLayout || isSharedListAttachment(currentAttachLayout)) {
                 // All shared pickers keep usable content at their compact stop and
@@ -9882,7 +9904,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private float clampDraggedAttachmentTop(float top, AttachSheetMetrics m, boolean location) {
-        if (isOriGramChatAttachment() && (attachmentHeaderDragging || galleryMinimumSnapBack || closingBelowAttachmentMinimum || oriGramGalleryMinimizing || oriGramGalleryExpanding)) {
+        if (usesSharedAttachmentSheet() && (attachmentHeaderDragging || galleryMinimumSnapBack || closingBelowAttachmentMinimum || oriGramGalleryMinimizing || oriGramGalleryExpanding)) {
             return Math.max(m.insetTop, Math.min(top, m.containerHeight));
         }
         return clampManualTop(top, m, location);
@@ -9890,7 +9912,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void moveAttachmentHeader(float dy) {
         final boolean location = currentAttachLayout == locationLayout;
-        if (!isOriGramChatAttachment() || !attachmentHeaderDragging) {
+        if (!usesSharedAttachmentSheet() || !attachmentHeaderDragging) {
             setAttachmentHeaderTop(clampDraggedAttachmentTop(sheetMetrics.sheetTop - dy, sheetMetrics, location));
             return;
         }
@@ -10014,7 +10036,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean isEmptyGalleryHeader(float x, float y) {
         final boolean contacts = isSharedListAttachment(currentAttachLayout);
-        final boolean location = currentAttachLayout == locationLayout && locationLayout != null && isOriGramChatAttachment();
+        final boolean location = currentAttachLayout == locationLayout && locationLayout != null && usesSharedAttachmentSheet();
         if (contacts && simpleActionBar.isSearchFieldVisible()) return false;
         if (location && (locationSearchTop >= 0f || simpleActionBar.isSearchFieldVisible()
                 || oriGramChatKeyboardMode || isKeyboardUp() || isKeyboardAnimating())) return false;
@@ -10133,7 +10155,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean isOriGramGalleryDragTarget(View target) {
-        return isOriGramChatAttachment() && currentAttachLayout == photoLayout
+        return usesSharedAttachmentSheet() && currentAttachLayout == photoLayout
                 && photoLayout != null && !photoLayout.cameraOpened && nextAttachLayout == null
                 && !oriGramAttachmentMinimized && !oriGramChatKeyboardMode
                 && !isKeyboardUp() && !isKeyboardAnimating()
@@ -10205,7 +10227,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             if (attachmentHeaderCandidate || currentAttachLayout != owner || nextAttachLayout != null
-                    || !isOriGramChatAttachment()
+                    || !usesSharedAttachmentSheet()
                     || !(isSharedListAttachment(owner) || owner == locationLayout && isOriGramLocationMotion())
                     || owner.getKeyboardList() != list || simpleActionBar == null
                     || simpleActionBar.isSearchFieldVisible() || isKeyboardUp() || isKeyboardAnimating()
@@ -10313,7 +10335,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean isSharedAttachmentScrollTarget(View target) {
-        return isOriGramChatAttachment() && nextAttachLayout == null
+        return usesSharedAttachmentSheet() && nextAttachLayout == null
                 && isSharedListAttachment(currentAttachLayout)
                 && currentAttachLayout.getKeyboardList() == target;
     }
@@ -10526,7 +10548,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean onAttachmentHeaderGesture(MotionEvent event, java.util.function.Consumer<MotionEvent> cancelChild, boolean fromGallery) {
-        if (event != null && !fromGallery && isOriGramChatAttachment() && isSharedListAttachment(currentAttachLayout)) {
+        if (event != null && !fromGallery && usesSharedAttachmentSheet() && isSharedListAttachment(currentAttachLayout)) {
             return onListHeaderGesture(event, cancelChild);
         }
         if (event == null || currentAttachLayout == null
@@ -10698,7 +10720,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     oriGramLastHeaderTap = 0L;
                 }
                 // Native list gestures settle only when scrolling (including inertia) is idle.
-                if (handled && isOriGramChatAttachment()) {
+                if (handled && usesSharedAttachmentSheet()) {
                     final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, currentAttachLayout == locationLayout);
                     final boolean up = event.getActionMasked() == MotionEvent.ACTION_UP;
                     final boolean emptyGallery = currentAttachLayout == photoLayout && photoLayout != null
@@ -10776,7 +10798,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             ? getLocationSearchResizeMaxTop(sheetMetrics)
                             : clampManualTop(Float.MAX_VALUE, sheetMetrics, owner == locationLayout);
                     final float travel = OriGramSheetMotion.attachmentTravel(vy, max - min);
-                    final boolean gallery = owner == photoLayout && isOriGramChatAttachment();
+                    final boolean gallery = owner == photoLayout && usesSharedAttachmentSheet();
                     final boolean automaticGalleryDrag = gallery && galleryListControlsHeight;
                     final boolean locationMotion = isOriGramLocationMotion();
                     final boolean collapseByInertia = (gallery || locationMotion)
@@ -10792,7 +10814,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float projected = Math.min(max, clampManualTop(from - travel, sheetMetrics, owner == locationLayout));
                     final boolean magnet = gallery && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
-                    if (owner == locationLayout && isOriGramChatAttachment() && !collapseByInertia
+                    if (owner == locationLayout && usesSharedAttachmentSheet() && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250)
                             && Math.abs(max - from) > .5f) {
                         snapLocationToMinimum(max);
@@ -11094,8 +11116,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // Keep the album selector accessible at every height.
             spec.title = spec.halfTitle;
         }
-        spec.more = (photo || preview) && menuShowed && avatarPicker == 0 && !storyMediaPicker
-            || photo && !isPhotoPicker && !storyMediaPicker && (avatarPicker != 0 || !menuShowed) && (photosEnabled || videosEnabled);
+        spec.more = !articlePicker && (photo || preview) && menuShowed && avatarPicker == 0 && !storyMediaPicker
+            || photo && !isPhotoPicker && !storyMediaPicker && (!articlePicker || photoLayout.getSelectedItemsCount() == 0) && (avatarPicker != 0 || !menuShowed) && (photosEnabled || videosEnabled);
         spec.motion = photo && menuShowed && allowLivePhotos && photoLayout.hasLivePhotos();
         // the pickers' web search is not offered in the header (its chat delegate has no search)
         spec.search = false;
@@ -11346,7 +11368,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void updateLayout(AttachAlertLayout layout, boolean animated, int dy) {
-        if (layout == null || isOriGramChatAttachment() && (isSharedListAttachment(layout) || layout == locationLayout)
+        if (layout == null || usesSharedAttachmentSheet() && (isSharedListAttachment(layout) || layout == locationLayout)
                 && layout != currentAttachLayout && layout != nextAttachLayout) {
             return;
         }
@@ -11393,6 +11415,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else {
                 updateOriGramMinimizedChip();
             }
+        }
+
+        if (articlePicker) {
+            showSendButtonOnly(count > 0, animated != 0);
+            writeButton.setCount(count, animated != 0);
+            currentAttachLayout.onSelectedItemsCountChanged(count);
+            invalidateHeaderSpec();
+            return;
         }
 
         if (count == 0) {
@@ -11717,7 +11747,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlert.AttachAlertLayout layoutToSet;
         if (isStoryLocationPicker || isBizLocationPicker || isLocationPicker) {
             if (locationLayout == null) {
-                layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !isPollAttach && !isLocationPicker && !restrictEphemeralMessageTypes);
+                layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !articlePicker && !isPollAttach && !isLocationPicker && !restrictEphemeralMessageTypes);
                 if (locationActivityDelegate != null) {
                     locationLayout.setDelegate(locationActivityDelegate);
                 } else {
@@ -11921,9 +11951,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private ChatAttachAlertLocationLayout.LocationActivityDelegate locationActivityDelegate;
 
     public void enablePollAttachMode(int allowedLayouts) {
+        isPollAttach = true;
+        configureNestedPicker(allowedLayouts);
+    }
+
+    private void configureNestedPicker(int allowedLayouts) {
         typeButtonsAvailable = true;
         buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
-        isPollAttach = true;
         pollAllowedLayouts = allowedLayouts;
         avatarPicker = 0;
         isPhotoPicker = false;
@@ -11962,7 +11996,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean articleControlsButtons() {
         return (nextAttachLayout != null ? nextAttachLayout : currentAttachLayout) instanceof ChatAttachAlertRichLayout;
     }
-
 
     /** Height (px) occupied by the bottom attach-type buttons row, or 0 when unavailable. */
     public int getTypeButtonsHeight() {
@@ -12408,7 +12441,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         @Override
         public int getItemCount() {
             int count = buttonsCount;
-            if (editingMessageObject == null && baseFragment instanceof ChatActivity && !isPollAttach) {
+            if (editingMessageObject == null && baseFragment instanceof ChatActivity && !articlePicker && !isPollAttach) {
                 count += MediaDataController.getInstance(currentAccount).inlineBots.size();
             }
             return count;
@@ -12434,7 +12467,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             attachBotsEndRow = -1;
             moneyButton = -1;
 
-            if (isPollAttach) {
+            if (articlePicker || isPollAttach) {
                 galleryButton = buttonsCount++;
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_DOCUMENTS)) {
                     documentButton = buttonsCount++;
@@ -12703,10 +12736,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    /** Standard chat attachments plus the standalone map used by auto-theme.
+    /** Shared attachment sheets plus the standalone map used by auto-theme.
      * Other specialized pickers retain their own window/navigation contracts. */
     public boolean supportsOriGramAttachmentBack() {
-        return isOriGramChatAttachment() || isAutoThemeLocationPicker;
+        return usesSharedAttachmentSheet() || isAutoThemeLocationPicker;
     }
 
     private boolean isOriGramAttachmentImeVisible() {
@@ -12763,7 +12796,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         computeSheetMetrics();
         // Chat attachments use the live edge; standalone map keeps its
         // normal close geometry rather than borrowing a chat-specific height.
-        final float end = Math.max(containerView.getTranslationY(), isOriGramChatAttachment()
+        final float end = Math.max(containerView.getTranslationY(), usesSharedAttachmentSheet()
                 ? sheetMetrics.containerHeight - sheetMetrics.sheetTop + dp(10)
                 : super.getCloseAnimationTranslationY());
         OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {

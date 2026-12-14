@@ -206,7 +206,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     public ChatAttachAlertDocumentLayout(ChatAttachAlert alert, Context context, int type, Theme.ResourcesProvider resourcesProvider) {
         super(alert, context, resourcesProvider);
-        sharedSheet = type == TYPE_DEFAULT && parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach;
+        sharedSheet = type == TYPE_DEFAULT && parentAlert.usesSharedAttachmentSheet() && !parentAlert.isPollAttach;
         listAdapter = new ListAdapter(context);
         allowMusic = type == TYPE_MUSIC;
         isSoundPicker = type == TYPE_RINGTONE;
@@ -1094,7 +1094,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             return false;
         }
 
-        if (parentAlert.isPollAttach) {
+        if (parentAlert.articlePicker || parentAlert.isPollAttach) {
             if (selectedFiles.isEmpty() && selectedMessages.isEmpty() || delegate == null || sendPressed) {
                 return true;
             }
@@ -1662,7 +1662,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             FileLog.e(e);
         }
 
-        if (!isSoundPicker && (parentAlert == null || !parentAlert.isPollAttach)) {
+        if (!isSoundPicker && (parentAlert == null || !parentAlert.articlePicker && !parentAlert.isPollAttach)) {
             fs = new ListItem();
             fs.title = LocaleController.getString(R.string.Gallery);
             fs.subtitle = LocaleController.getString(R.string.GalleryInfo);

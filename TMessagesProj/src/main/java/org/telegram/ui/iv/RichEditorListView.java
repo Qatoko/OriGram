@@ -1,5 +1,9 @@
 package org.telegram.ui.iv;
 
+import android.content.Intent;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.ChatAttachAlertDocumentLayout;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -4687,12 +4691,109 @@ public class RichEditorListView extends UniversalRecyclerView {
         return media;
     }
 
+    void openAttach(BaseFragment host, int allowedLayouts, int initialLayoutType) {
+        if (host == null) return;
+        if (initialLayoutType == 0) pendingInsertRow = findFocusedRow();
+        final ChatAttachAlert alert = ChatAttachAlert.forArticle(getContext(), host, resourcesProvider, allowedLayouts);
+        alert.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate() {
+            @Override
+            public void didPressedButton(int button, boolean arg, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, boolean forceDocument, long payStars) {
+                if (button == 7 || button == 8 || button == 4 && forceDocument) {
+                    attachSelection(alert);
+                }
+                pendingMediaRow = null;
+                alert.dismiss(true);
+            }
+            @Override public void didSelectBot(TLRPC.User user) {}
+            @Override public void onCameraOpened() {}
+            @Override public boolean needEnterComment() { return false; }
+            @Override public void doOnIdle(Runnable runnable) { NotificationCenter.getInstance(currentAccount).doOnIdle(runnable); }
+        });
+        alert.getPhotoLayout().setIncludeVideosInGallery(true);
+        alert.getPhotoLayout().loadGalleryPhotos();
+        int remaining = MessagesController.getInstance(currentAccount).config.richMessageMaxMedia.get();
+        for (BlockRow row : rows) remaining -= mediasOf(row).size();
+        // Keep single insertion available for empty placeholders and drafts over the limit.
+        alert.setMaxSelectedPhotos(Math.max(1, remaining), true);
+        alert.setLocationActivityDelegate((location, live, notify, scheduleDate, payStars) -> {
+            if (location == null || location.geo == null) { alert.dismiss(true); return; }
+            final TL_iv.pageBlockMap map = new TL_iv.pageBlockMap();
+            map.geo = location.geo;
+            map.zoom = 15;
+            map.w = 600;
+            map.h = 400;
+            addBlock(map);
+            alert.dismiss(true);
+        });
+        alert.setAudioSelectDelegate((audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars) -> {
+            if (audios != null && !audios.isEmpty()) attachAudio(audios.get(0));
+            alert.dismiss(true);
+        });
+        alert.setDocumentsDelegate(new ChatAttachAlertDocumentLayout.DocumentSelectActivityDelegate() {
+            @Override
+            public void didSelectFiles(ArrayList<String> files, String caption, ArrayList<TLRPC.MessageEntity> captionEntities, ArrayList<MessageObject> fmessages, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars) {
+                if (files != null && !files.isEmpty()) attachDocument(files.get(0));
+                else if (fmessages != null && !fmessages.isEmpty()) attachDocument(fmessages.get(0));
+                alert.dismiss(true);
+            }
+
+            @Override
+            public void startDocumentSelectActivity() {
+                try {
+                    final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.setType("*/*");
+                    host.startActivityForResult(intent, 21);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+        });
+        alert.init();
+        if (initialLayoutType != 0) alert.openAttachLayoutForType(initialLayoutType);
+        alert.setFocusable(true);
+        alert.show();
+    }
+
+    private void attachSelection(ChatAttachAlert alert) {
+        BlockRow target = pendingMediaRow;
+        pendingMediaRow = null;
+        if (target != null && (!rows.contains(target) || !isMedia(target.block))) return;
+        final java.util.HashMap<Object, Object> photos = alert.getPhotoLayout().getSelectedPhotos();
+        final ArrayList<Object> order = alert.getPhotoLayout().getSelectedPhotosOrder();
+        boolean changed = false;
+        for (Object id : order) {
+            Object value = photos.get(id);
+            if (!(value instanceof MediaController.PhotoEntry)) continue;
+            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
+            String path = entry.imagePath != null ? entry.imagePath : entry.path;
+            if (TextUtils.isEmpty(path)) continue;
+            if (!changed && history != null) history.flush();
+            if (target == null) {
+                target = insertMedia(entry, path);
+            } else {
+                appendMedia(target, entry, path);
+            }
+            changed = true;
+        }
+        if (!changed) return;
+        adapter.update(false);
+        refreshMediaCell(target);
+        if (history != null) history.record();
+        delegate.onContentChanged();
+    }
+
     void attachMedia(MediaController.PhotoEntry entry) {
         if (entry == null) return;
         final String path = entry.imagePath != null ? entry.imagePath : entry.path;
         if (TextUtils.isEmpty(path)) return;
         if (history != null) history.flush();
 
+        insertMedia(entry, path);
+        if (history != null) history.record();
+        delegate.onContentChanged();
+    }
+
+    private BlockRow insertMedia(MediaController.PhotoEntry entry, String path) {
         final boolean convertToVideo = RichMediaConverter.hasAnimatedMediaEntities(entry);
         final boolean asVideo = entry.isVideo || convertToVideo;
         final TL_iv.PageBlock block = asVideo ? new TL_iv.pageBlockVideo() : new TL_iv.pageBlockPhoto();
@@ -4705,8 +4806,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         } else {
             startMediaUpload(row, row.media, path, entry.isVideo, entry.width, entry.height, entry.duration);
         }
-        if (history != null) history.record();
-        delegate.onContentChanged();
+        return row;
     }
 
     void addMediaToRow(BlockRow row, MediaController.PhotoEntry entry) {
@@ -4716,6 +4816,14 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (TextUtils.isEmpty(path)) return;
         if (history != null) history.flush();
 
+        appendMedia(row, entry, path);
+        adapter.update(false);
+        refreshMediaCell(row);
+        if (history != null) history.record();
+        delegate.onContentChanged();
+    }
+
+    private void appendMedia(BlockRow row, MediaController.PhotoEntry entry, String path) {
         final MediaUploadState media = newUploadingMedia(entry, path);
         final boolean convertToVideo = RichMediaConverter.hasAnimatedMediaEntities(entry);
         final boolean asVideo = entry.isVideo || convertToVideo;
@@ -4742,15 +4850,11 @@ public class RichEditorListView extends UniversalRecyclerView {
             row.block = col;
         }
 
-        adapter.update(false);
-        refreshMediaCell(row);
         if (convertToVideo) {
             startMediaConvertAndUpload(row, media, entry);
         } else {
             startMediaUpload(row, media, path, entry.isVideo, entry.width, entry.height, entry.duration);
         }
-        if (history != null) history.record();
-        delegate.onContentChanged();
     }
 
     private int lastExternalImageId = -1;

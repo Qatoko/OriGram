@@ -443,7 +443,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         listView = new RecyclerListView(context, resourcesProvider) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                if (!parentAlert.isOriGramChatAttachment()) {
+                if (!parentAlert.usesSharedAttachmentSheet()) {
                     super.dispatchDraw(canvas);
                     return;
                 }
@@ -483,7 +483,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                         return false;
                     }
                 }
-                if (parentAlert.isOriGramChatAttachment()
+                if (parentAlert.usesSharedAttachmentSheet()
                         && parentAlert.onOriGramSharedListGesture(ChatAttachAlertLocationLayout.this,
                         this, ev, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(ev);
@@ -493,7 +493,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         occupyNavigationBar = true;
         listView.setClipToPadding(false);
         listView.setAdapter(adapter = new LocationActivityAdapter(context, locationType, dialogId, true, resourcesProvider, parentAlert.isStoryLocationPicker, false, parentAlert.isBizLocationPicker));
-        adapter.isPollAttach = parentAlert != null && (parentAlert.isPollAttach || parentAlert.isLocationPicker);
+        adapter.isPollAttach = parentAlert != null && (parentAlert.articlePicker || parentAlert.isPollAttach || parentAlert.isLocationPicker);
         // the cards are placed by translation at the bottom of the sheet (updateClipView), the animator would move them too
         listView.setItemAnimator(null);
         adapter.setUpdateRunnable(this::updateClipView);
@@ -1154,7 +1154,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     boolean shouldStopBodyReturnAtFullscreen() {
-        if (!parentAlert.isOriGramChatAttachment() || searching || parentAlert.isLocationHeightLocked()
+        if (!parentAlert.usesSharedAttachmentSheet() || searching || parentAlert.isLocationHeightLocked()
                 || listView == null || parentAlert.hasManualLocationHeight()) return false;
         final AttachSheetMetrics m = parentAlert.getSheetMetrics();
         final RecyclerView.ViewHolder first = listView.findViewHolderForAdapterPosition(0);
@@ -1654,7 +1654,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         // the cards stay at the bottom of the sheet, over the tabs while they are there
         final int cards = cardsHeight >= 0 ? cardsHeight : buttonsHeight();
         cardsTop = listView.getMeasuredHeight() - getBottomInset() - cards
-                + (parentAlert.isOriGramChatAttachment() ? parentAlert.getCompactBottomPanelOffset() : 0);
+                + (parentAlert.usesSharedAttachmentSheet() ? parentAlert.getCompactBottomPanelOffset() : 0);
         if (holder != null) {
             final int shift = cardsTop - holder.itemView.getBottom();
             for (int i = 0, count = listView.getChildCount(); i < count; i++) {
@@ -1721,7 +1721,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         final int freeBottom = listView.getTop() + Math.min(cardsTop, listView.getMeasuredHeight()) - mapTop;
         mapFreeTop = freeTop + (manual ? 0 : AndroidUtilities.dp(MAP_GRAB_HEIGHT));
         mapFreeBottom = freeBottom;
-        if (parentAlert.isOriGramChatAttachment() && markerImageView != null) {
+        if (parentAlert.usesSharedAttachmentSheet() && markerImageView != null) {
             final int visibleMapHeight = Math.max(0, freeBottom - mapFreeTop);
             final float markerAlpha = Math.max(0f, Math.min(1f, (visibleMapHeight - dp(12)) / (float) dp(48)));
             markerImageView.setAlpha(markerAlpha);
