@@ -22235,8 +22235,16 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        if (requestCode == 21 && chatAttachAlert != null && chatAttachAlert.getCurrentAttachLayout() instanceof ChatAttachAlertRichLayout) {
-            ((ChatAttachAlertRichLayout) chatAttachAlert.getCurrentAttachLayout()).onExternalDocumentPicked(resultCode == Activity.RESULT_OK ? data : null);
+        if (requestCode == RichEditorListView.REQUEST_ARTICLE_DOCUMENTS || requestCode == RichEditorListView.REQUEST_ARTICLE_CAMERA) {
+            if (chatAttachAlert != null && chatAttachAlert.getCurrentAttachLayout() instanceof ChatAttachAlertRichLayout) {
+                final ChatAttachAlertRichLayout article = (ChatAttachAlertRichLayout) chatAttachAlert.getCurrentAttachLayout();
+                if (requestCode == RichEditorListView.REQUEST_ARTICLE_DOCUMENTS) {
+                    article.onExternalDocumentPicked(resultCode == Activity.RESULT_OK ? data : null);
+                } else {
+                    article.onExternalArticleCameraPicked(resultCode == Activity.RESULT_OK, data);
+                }
+            }
+            // Never route a late article result to the ordinary chat attachment sender.
             return;
         }
         if (resultCode == Activity.RESULT_OK) {

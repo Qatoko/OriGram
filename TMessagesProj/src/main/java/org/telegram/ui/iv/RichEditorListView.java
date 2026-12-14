@@ -73,7 +73,6 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.BreakIterator;
@@ -595,6 +594,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public void destroy() {
+        cancelExternalCameraRequest();
         externalDocumentGeneration++;
         externalDocumentAwaiting = false;
         externalDocumentCopying = false;
@@ -4941,6 +4941,8 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     // Only the active external request can edit the draft. Copy provider data off the UI
     // thread and commit the entire batch in the original insertion position.
+    public static final int REQUEST_ARTICLE_DOCUMENTS = 24071;
+    public static final int REQUEST_ARTICLE_CAMERA = 24072;
     private volatile int externalDocumentGeneration;
     private boolean externalDocumentAwaiting;
     private boolean externalDocumentCopying;
@@ -4958,7 +4960,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private void openExternalDocuments(BaseFragment host, ChatAttachAlert alert) {
-        if (externalDocumentCopying || externalDocumentAwaiting) return;
+        if (externalDocumentCopying || externalDocumentAwaiting || host.getParentActivity() == null || host.getParentLayout() == null) return;
         final int limit = remainingArticleMedia();
         if (limit == 0) {
             showExternalDocumentError();
@@ -4976,7 +4978,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            host.startActivityForResult(intent, 21);
+            host.startActivityForResult(intent, REQUEST_ARTICLE_DOCUMENTS);
             alert.dismiss(true);
         } catch (Exception e) {
             externalDocumentAwaiting = false;
@@ -5082,9 +5084,9 @@ public class RichEditorListView extends UniversalRecyclerView {
         // Unique path per import: repeated selection must not overwrite an ongoing upload or Undo history.
         final File file = File.createTempFile("rich_document_", ".tmp", cache);
         copies.add(file);
-        try (android.os.ParcelFileDescriptor descriptor = context.getContentResolver().openFileDescriptor(uri, "r")) {
-            if (descriptor == null || AndroidUtilities.isInternalUri(descriptor.getFd())) return null;
-            try (InputStream in = new FileInputStream(descriptor.getFileDescriptor());
+        try (android.content.res.AssetFileDescriptor descriptor = context.getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (descriptor == null || AndroidUtilities.isInternalUri(descriptor.getParcelFileDescriptor().getFd())) return null;
+            try (InputStream in = descriptor.createInputStream();
                  OutputStream out = new FileOutputStream(file)) {
                 final byte[] buffer = new byte[64 * 1024];
                 long total = 0;
@@ -5292,6 +5294,69 @@ public class RichEditorListView extends UniversalRecyclerView {
         return media;
     }
 
+    private ChatAttachAlert externalCameraAlert;
+    private File externalCameraFile;
+
+    private void cancelExternalCameraRequest() {
+        final File file = externalCameraFile;
+        externalCameraFile = null;
+        externalCameraAlert = null;
+        if (file != null) file.delete();
+    }
+
+    private void openExternalArticleCamera(BaseFragment host, ChatAttachAlert alert, MediaUploadState original) {
+        if (externalCameraAlert != null || host.getParentActivity() == null || host.getParentLayout() == null) return;
+        final int remaining = original == null ? remainingArticleMedia() : 1;
+        if (alert.getPhotoLayout().getSelectedPhotos().size() >= remaining) {
+            showExternalDocumentError();
+            return;
+        }
+        try {
+            // Reserve a private output file; the existing native camera preview owns it after return.
+            final File image = AndroidUtilities.generatePicturePath(true, null);
+            if (image == null || !image.createNewFile()) {
+                showExternalDocumentError();
+                return;
+            }
+            externalCameraAlert = alert;
+            externalCameraFile = image;
+            final Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            final Uri output = android.os.Build.VERSION.SDK_INT >= 24
+                    ? androidx.core.content.FileProvider.getUriForFile(host.getParentActivity(),
+                            org.telegram.messenger.ApplicationLoader.getApplicationId() + ".provider", image)
+                    : Uri.fromFile(image);
+            intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, output);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri("article_camera", output));
+            host.startActivityForResult(intent, REQUEST_ARTICLE_CAMERA);
+        } catch (Exception e) {
+            cancelExternalCameraRequest();
+            FileLog.e(e);
+            showExternalDocumentError();
+        }
+    }
+
+    void onExternalArticleCameraResult(boolean success, Intent data) {
+        final ChatAttachAlert alert = externalCameraAlert;
+        final File image = externalCameraFile;
+        externalCameraAlert = null;
+        externalCameraFile = null;
+        if (alert == null || image == null) return;
+        if (!success || !alert.isShowing() || alert.isDismissed() || image.length() == 0) {
+            image.delete();
+            if (success && alert.isShowing() && !alert.isDismissed()) showExternalDocumentError();
+            return;
+        }
+        try {
+            // Same preview/confirmation and article delegate as an in-app camera capture.
+            alert.onActivityResultFragment(0, data, image.getAbsolutePath());
+        } catch (Exception e) {
+            image.delete();
+            FileLog.e(e);
+            showExternalDocumentError();
+        }
+    }
+
     void openAttach(int allowedLayouts, int initialLayoutType) {
         openAttach(allowedLayouts, initialLayoutType, pendingMediaRow, null);
     }
@@ -5304,6 +5369,10 @@ public class RichEditorListView extends UniversalRecyclerView {
         alert.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate() {
             @Override
             public void didPressedButton(int button, boolean arg, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, boolean forceDocument, long payStars) {
+                if (button == 0) {
+                    openExternalArticleCamera(host, alert, original);
+                    return;
+                }
                 if (button == 7 || button == 8 || button == 4 && forceDocument) {
                     attachSelection(alert, target, original);
                 }

@@ -1230,6 +1230,10 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         if (listView != null) listView.onExternalDocumentsResult(data);
     }
 
+    public void onExternalArticleCameraPicked(boolean success, Intent data) {
+        if (listView != null) listView.onExternalArticleCameraResult(success, data);
+    }
+
     private void updateSendButtonLoading() {
         if (toolbar != null) {
             toolbar.setSendLoading(listView.hasPendingUploads());

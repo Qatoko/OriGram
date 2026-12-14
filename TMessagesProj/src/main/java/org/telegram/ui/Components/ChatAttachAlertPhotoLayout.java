@@ -213,6 +213,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean openCameraWhenReady;
     private boolean headerCameraPermissionRequested;
 
+    private static final int REQUEST_ARTICLE_HEADER_CAMERA_PERMISSION = 24073;
+
     boolean hasHeaderCamera() {
         return needCamera && parentAlert.usesSharedAttachmentSheet();
     }
@@ -220,13 +222,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     void openCameraFromHeader() {
         if (!hasHeaderCamera() || !mediaEnabled || parentAlert.destroyed || parentAlert.isDismissed()
                 || parentAlert.getCurrentAttachLayout() != this || cameraOpened || openCameraWhenReady) return;
-        if (SharedConfig.inappCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if ((SharedConfig.inappCamera || parentAlert.articlePicker) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             BaseFragment fragment = parentAlert.baseFragment;
             if (fragment == null || fragment.getParentActivity() == null) return;
             if (ContextCompat.checkSelfPermission(fragment.getParentActivity(), Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 try {
                     headerCameraPermissionRequested = true;
-                    fragment.getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, 18);
+                    fragment.getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA},
+                            parentAlert.articlePicker ? REQUEST_ARTICLE_HEADER_CAMERA_PERMISSION : 18);
                 } catch (Exception ignore) {
                     headerCameraPermissionRequested = false;
                 }
@@ -1015,6 +1018,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         this.needCamera = needCamera;
         GalleryStore.getInstance().addListener(galleryListener);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.cameraInitied);
+        if (parentAlert.articlePicker) {
+            NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.onRequestPermissionResultReceived);
+        }
         FrameLayout container = alert.getContainer();
         showAvatarConstructor = parentAlert.avatarPicker != 0;
 
@@ -2928,6 +2934,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else if (parentAlert.avatarPicker != 0) {
             type = PhotoViewer.SELECT_TYPE_AVATAR;
             chatActivity = null;
+        } else if (parentAlert.articlePicker) {
+            chatActivity = null;
+            type = 2;
         } else if (parentAlert.baseFragment instanceof ChatActivity) {
             chatActivity = (ChatActivity) parentAlert.baseFragment;
             type = 2;
@@ -3050,7 +3059,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     PhotoViewer.getInstance().closePhotoAfterSelect = false;
                     PhotoViewer.getInstance().doneButtonPressed = false;
                 }
-                AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), getSelectedCount() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+                final java.util.function.LongConsumer finishCapture = payStars -> {
                     if (PhotoViewer.getInstance() != null) {
                         PhotoViewer.getInstance().closePhotoAfterSelect = false;
                         PhotoViewer.getInstance().doneButtonPressed = false;
@@ -3071,7 +3080,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         PhotoViewer.getInstance().closePhoto(PhotoViewer.getInstance().closePhotoAfterSelectWithAnimation, false);
                         PhotoViewer.getInstance().doneButtonPressed = true;
                     }
-                });
+                };
+                if (parentAlert.articlePicker) {
+                    finishCapture.accept(0L);
+                } else {
+                    AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), getSelectedCount() + parentAlert.getAdditionalMessagesCount(), payStars -> finishCapture.accept(payStars));
+                }
             }
 
             @Override
@@ -4710,6 +4724,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         openCameraWhenReady = false;
         headerCameraPermissionRequested = false;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.cameraInitied);
+        if (parentAlert.articlePicker) {
+            NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onRequestPermissionResultReceived);
+        }
         GalleryStore.getInstance().removeListener(galleryListener);
         // a gallery waiting for the viewer to close must not reach the shared pool from a closed layout
         AndroidUtilities.cancelRunOnUIThread(pendingGalleryRunnable);
@@ -5572,6 +5589,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.cameraInitied) {
             checkCamera(false);
+        } else if (id == NotificationCenter.onRequestPermissionResultReceived && parentAlert.articlePicker && args.length >= 3) {
+            final int requestCode = (Integer) args[0];
+            final int[] results = (int[]) args[2];
+            if (requestCode == REQUEST_ARTICLE_HEADER_CAMERA_PERMISSION) {
+                onHeaderCameraPermissionResult(results != null && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+            } else if (requestCode == BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE && parentAlert.isShowing() && !parentAlert.isDismissed()) {
+                checkStorage();
+            }
         }
     }
 
