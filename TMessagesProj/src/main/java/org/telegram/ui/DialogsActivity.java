@@ -7619,6 +7619,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return false;
             }
 
+            @Override
+            protected String oriGramBackTraceTag() { return "OriGramCallBack"; }
+
+            @Override
+            public org.telegram.ui.Components.OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+                org.telegram.ui.Components.OriGramSheetMotion.BackMotion motion = super.createOriGramBackMotion();
+                View panel = getContainerView();
+                android.util.Log.d("OriGramCallBack", "create motion=" + (motion != null)
+                        + ", animation=" + getSheetAnimationType() + ", showing=" + isShowing()
+                        + ", panel=" + (panel == null ? "null" : panel.getHeight() + "/" + panel.isShown() + "/" + panel.isAttachedToWindow()));
+                return motion;
+            }
+
+            @Override
+            public void onBackPressed() {
+                android.util.Log.d("OriGramCallBack", "sheet onBackPressed; showing=" + isShowing());
+                // This prompt has no input or submenus. Back must dismiss the
+                // panel, not be consumed by dialog cancellation or IME heuristics.
+                dismiss();
+            }
+
             private boolean guardActive() {
                 return android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0];
             }
@@ -7663,6 +7684,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         // Start guarding touch input before the automatic panel appears.
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         if (host.showDialog(sheet) == null) return false;
+        android.util.Log.d("OriGramCallBack", "prompt shown: host=" + host.getClass().getSimpleName()
+                + ", attached=" + sheet.isOriGramModalAttached() + ", message=" + messageRes);
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         // Keep Dialog cancelable: setCancelable(false) also disables the
         // system Back path. Outside taps/swipes are guarded by the overrides.
