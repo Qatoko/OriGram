@@ -31,5 +31,35 @@
         <item>@drawable/origram_extended_tabler_filled_profile_mute_24</item>
         <item>filled_profile_stop_24</item>
         <item>@drawable/origram_extended_tabler_filled_profile_stop_24</item>
+        <item>settings_account</item>
+        <item>@drawable/origram_extended_tabler_settings_account</item>
+        <item>settings_ask</item>
+        <item>@drawable/origram_extended_tabler_settings_ask</item>
+        <item>settings_faq</item>
+        <item>@drawable/origram_extended_tabler_settings_ask</item>
+        <item>settings_business</item>
+        <item>@drawable/origram_extended_tabler_settings_business</item>
+        <item>settings_chat</item>
+        <item>@drawable/origram_extended_tabler_settings_chat</item>
+        <item>settings_data</item>
+        <item>@drawable/origram_extended_tabler_settings_data</item>
+        <item>settings_devices</item>
+        <item>@drawable/origram_extended_tabler_settings_devices</item>
+        <item>settings_features</item>
+        <item>@drawable/origram_extended_tabler_settings_features</item>
+        <item>settings_folders</item>
+        <item>@drawable/origram_extended_tabler_settings_folders</item>
+        <item>settings_gift</item>
+        <item>@drawable/origram_extended_tabler_settings_gift</item>
+        <item>settings_language</item>
+        <item>@drawable/origram_extended_tabler_settings_language</item>
+        <item>settings_policy</item>
+        <item>@drawable/origram_extended_tabler_settings_policy</item>
+        <item>settings_power</item>
+        <item>@drawable/origram_extended_tabler_settings_power</item>
+        <item>settings_privacy</item>
+        <item>@drawable/origram_extended_tabler_settings_privacy</item>
+        <item>settings_sounds</item>
+        <item>@drawable/origram_extended_tabler_settings_sounds</item>
     </array>
 </resources>
