@@ -21,7 +21,8 @@ class ExtendedPacksTest(unittest.TestCase):
                     width = "30dp" if name == "wide" else "24dp"
                     (draw / (name + ".xml")).write_text(
                         '<vector xmlns:android="http://schemas.android.com/apk/res/android" '
-                        'android:width="' + width + '" android:height="24dp" android:autoMirrored="true"/>')
+                        'android:width="' + width + '" android:height="24dp" android:autoMirrored="true">'
+                        '<path android:fillColor="#FFFFFFFF" android:pathData="M0 0H24V24Z"/></vector>')
                 baseline = root / "baseline.xml"
                 baseline.write_text('<resources><array name="origram_icon_pack_builtin_' + pack +
                                     '_map"><item>old</item><item>@drawable/old</item></array></resources>')
@@ -44,6 +45,11 @@ class ExtendedPacksTest(unittest.TestCase):
                                   ("origram_extended_" + pack + "_new.xml")).getroot()
                 self.assertEqual(vector.get(a("autoMirrored")), "true")
                 self.assertEqual(vector.get(a("width")), "24dp")
+                repeated = generate(pack, archive, res, baseline, root / "again",
+                                    directory=root, seed=out / "res")
+                self.assertEqual(repeated["seeded"], 1)
+                self.assertEqual(repeated["added"], 0)
+                self.assertEqual(repeated["total"], 2)
 
 
 if __name__ == "__main__":

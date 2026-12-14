@@ -63,3 +63,11 @@ The expanded maps are now active in the generated build, without requiring the a
     python3 Tools/icon-packs/generate_extended_packs.py --pack solar --archive /path/to/Solar-Icon-Set-files.zip --out /tmp/ori-solar
 
 No custom derivatives or specialized animated assets are substituted simply to increase coverage.
+
+### Generate and validate both packs in one command
+
+Install Pillow and CairoSVG in the Python environment, then run:
+
+    python3 Tools/icon-packs/sync_extended_packs.py --tabler /path/to/tabler-icons-3.58.0.zip --solar /path/to/Solar-Icon-Set-files.zip --apply
+
+Omit --apply for an audit without modifying tracked resources. Both trees are staged and verified before either is installed. Existing reviewed extensions are preserved, including when using the optional Gradle archive properties. Monochrome original paint, alpha and geometry are preserved; named, multicolored and unsupported resources remain native with a specific skip reason. The report distinguishes already shipped IDs from newly generated ones. The --apply command does not commit or publish; run the normal pre-commit build before committing the generated resources.

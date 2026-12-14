@@ -325,10 +325,14 @@ android.sourceSets.main.res.srcDir("src/main/origramIconPacks/res")
                     new File(toolDir, "generate_icon_pack.py"),
                     new File(toolDir, "generate_solar_pack.py"),
                     new File(toolDir, "generate_bundled_packs.py"),
+                    new File(toolDir, "icon_mask.py"),
                     new File(toolDir, "tabler-map.txt"),
                     new File(toolDir, "solar-map.json"),
                     new File(toolDir, "extended-map.txt"))
             inputs.dir(sourceRes)
+            if (checkedIn.isDirectory()) {
+                inputs.dir(checkedIn)
+            }
             outputs.dir(output)
             doFirst {
                 if (!archive.isFile()) {
@@ -340,6 +344,9 @@ android.sourceSets.main.res.srcDir("src/main/origramIconPacks/res")
                     generator.absolutePath, "--pack", pack, "--archive", archive.absolutePath,
                     "--res", sourceRes.absolutePath, "--baseline", baseline.absolutePath,
                     "--out", output.get().asFile.absolutePath)
+            if (checkedIn.isDirectory()) {
+                args("--seed", checkedIn.absolutePath)
+            }
         }
         android.sourceSets.main.res.srcDir(generatePack.map { output.get().dir("res").asFile })
         tasks.named("preBuild").configure { dependsOn(generatePack) }

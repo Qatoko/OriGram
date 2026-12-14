@@ -3,12 +3,14 @@
 import argparse
 import json
 import re
+import shutil
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from generate_icon_pack import existing, mapping
 from generate_bundled_packs import catalog, geometry, render, svg_tree
+from icon_mask import render_preserving_mask
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -33,7 +35,9 @@ def candidate_map(pack, directory=HERE):
         for name in names.split():
             if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
                 raise ValueError("Invalid resource: " + name)
-            candidates[name] = tabler_key(tabler) if pack == "tabler" else solar
+            key = tabler if pack == "tabler" else solar
+            if key != "-":
+                candidates[name] = tabler_key(key) if pack == "tabler" else key
     return candidates
 
 
@@ -56,7 +60,30 @@ def source_key(pack, key, icons):
     return key
 
 
-def generate(pack, archive, res, baseline, out, directory=HERE):
+def seed_mappings(pack, seed):
+    if seed is None or not seed.is_dir():
+        return {}
+    map_path = seed / "values" / ("origram_extended_" + pack + "_map.xml")
+    array = ET.parse(map_path).getroot().find(
+        "./array[@name='origram_icon_pack_extended_" + pack + "_map']")
+    if array is None or len(array) % 2:
+        raise ValueError("Malformed existing extension for " + pack)
+    mapped = {}
+    items = list(array)
+    for name, target in zip(items[::2], items[1::2]):
+        source, dest = name.text or "", target.text or ""
+        if (not re.fullmatch(r"[a-z][a-z0-9_]*", source) or
+                not re.fullmatch(r"@drawable/origram_extended_" + pack + r"_[a-z0-9_]+", dest)
+                or source in mapped):
+            raise ValueError("Invalid or duplicate seed map entry: " + source)
+        drawable = dest.split("/", 1)[1]
+        if not any(path.is_file() for path in seed.glob("drawable*/" + drawable + ".*")):
+            raise ValueError("Seed drawable absent: " + drawable)
+        mapped[source] = drawable
+    return mapped
+
+
+def generate(pack, archive, res, baseline, out, directory=HERE, seed=None):
     out, res = out.resolve(), res.resolve()
     if out.is_relative_to(res) or res.is_relative_to(out):
         raise ValueError("Source and output overlap")
@@ -65,13 +92,22 @@ def generate(pack, archive, res, baseline, out, directory=HERE):
     files, aliases = existing(res)
     base = baseline_ids(pack, baseline)
     candidates = candidate_map(pack, directory)
-    skipped, mapped, targets = {}, {}, {}
+    mapped = seed_mappings(pack, seed)
+    if base.intersection(mapped):
+        raise ValueError("Seed duplicates the bundled baseline")
+    seeded = len(mapped)
+    if seed is not None and seed.is_dir():
+        seed = seed.resolve()
+        if out.is_relative_to(seed) or seed.is_relative_to(out):
+            raise ValueError("Seed and output overlap")
+        shutil.copytree(seed, out / "res")
+    skipped, targets = {}, {}
     with zipfile.ZipFile(archive) as source:
         icons = catalog(source, pack)
         if not icons:
             raise ValueError("Unrecognized " + pack + " archive")
         for name, key in sorted(candidates.items()):
-            if name in base:
+            if name in base or name in mapped:
                 continue
             sources = geometry(name, files, aliases)
             if not sources:
@@ -83,10 +119,11 @@ def generate(pack, archive, res, baseline, out, directory=HERE):
                 continue
             try:
                 art = svg_tree(source.read(icons[key]))
-                variants = tuple(item for original in sources for item in render(art, original))
+                variants = tuple(item for original in sources
+                                 for item in render_preserving_mask(art, original, render))
                 if not variants or len({folder for folder, _, _ in variants}) != len(variants):
                     raise ValueError("repeated or missing resource configuration")
-            except (ValueError, KeyError, ET.ParseError) as error:
+            except (ValueError, KeyError, ET.ParseError, OSError) as error:
                 skipped[name] = str(error)
                 continue
             # Reuse byte-identical art only when density, format and geometry also match.
@@ -96,11 +133,13 @@ def generate(pack, archive, res, baseline, out, directory=HERE):
                 for folder, extension, data in variants:
                     dest = out / "res" / folder / (target + extension)
                     dest.parent.mkdir(parents=True, exist_ok=True)
+                    if dest.exists():
+                        raise ValueError("Generated drawable would overwrite seed: " + str(dest))
                     dest.write_bytes(data)
             mapped[name] = target
     root = ET.Element("resources")
     array = ET.SubElement(root, "array", {"name": "origram_icon_pack_extended_" + pack + "_map"})
-    for name, target in mapped.items():
+    for name, target in sorted(mapped.items()):
         ET.SubElement(array, "item").text = name
         ET.SubElement(array, "item").text = "@drawable/" + target
     values = out / "res" / "values"
@@ -116,7 +155,8 @@ def generate(pack, archive, res, baseline, out, directory=HERE):
         'tools:keep="@array/origram_icon_pack_extended_' + pack + '_map"/>\n',
         encoding="utf-8")
     report = {"pack": pack, "baseline": len(base), "candidate_ids": len(candidates),
-              "added": len(mapped), "total": len(base) + len(mapped), "skipped": skipped}
+              "seeded": seeded, "added": len(mapped) - seeded,
+              "total": len(base) + len(mapped), "skipped": skipped}
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                                     encoding="utf-8")
     return report
@@ -130,8 +170,9 @@ def main():
     parser.add_argument("--baseline", type=Path, default=REPO /
                         "TMessagesProj/src/main/origramIconPacks/res/values/origram_builtin_icon_packs.xml")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--seed", type=Path, help="Existing checked-in extension resource directory")
     args = parser.parse_args()
-    print(json.dumps(generate(args.pack, args.archive, args.res, args.baseline, args.out),
+    print(json.dumps(generate(args.pack, args.archive, args.res, args.baseline, args.out, seed=args.seed),
                      indent=2, ensure_ascii=False))
 
 

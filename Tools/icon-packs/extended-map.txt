@@ -6,9 +6,9 @@ cloud-fog | Linear/Weather/Fog.svg | ori_native_fog
 leaf | Linear/Nature, Travel/Leaf.svg | ori_trial_leaf
 flame | Linear/Nature, Travel/Flame.svg | ori_native_flame
 droplet | Linear/Essentional, UI/Waterdrop.svg | ori_native_water_level
-device-mobile-vibration | Linear/Electronic, Devices/Smartphone Vibration.svg | ori_native_weather_haptics ori_native_phone_shake
+device-mobile-vibration | Linear/Electronic, Devices/Smartphone Vibration.svg | ori_native_weather_haptics
 device-mobile-rotated | Linear/Electronic, Devices/Smartphone Rotate Angle.svg | ori_native_phone_tilt
-device-mobile-rotated | Linear/Electronic, Devices/Smartphone Rotate Orientation.svg | ori_native_phone_flip
+- | Linear/Electronic, Devices/Smartphone Rotate Orientation.svg | ori_native_phone_flip
 resize | Linear/Arrows Action/Scale.svg | ori_native_resize
 eraser | Linear/Text Formatting/Eraser.svg | ori_native_wipe
 playlist | Linear/List/Playlist.svg | ori_native_settings_playlist
@@ -39,3 +39,43 @@ lock | Linear/Security/Lock Keyhole.svg | wallet_lock wallet_comment_locked
 lock-open | Linear/Security/Lock Keyhole Unlocked.svg | wallet_comment_unlocked
 key | Linear/Security/Key Minimalistic.svg | wallet_key
 qrcode | Linear/Security/QR Code.svg | wallet_card_qr
+
+# Additional exteraGram coverage and OriGram-specific controls; "-" means no new equivalent in that pack.
+mail-opened | Linear/Messages, Conversation/Letter Opened.svg | community_requests_outline_24
+music | Linear/Video, Audio, Sound/Music Note.svg | files_music
+phone-plus | - | menu_call_create
+filled:pencil | Bold/Messages, Conversation/Pen New Square.svg | filled_fab_compose_32
+filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_premium_camera
+quote | - | formatting_quote mini_quote
+robot | Linear/Electronic, Devices/CPU.svg | input_bot1 msg_bots
+phone | Linear/Call/Phone Calling Rounded.svg | menu_call_create_2_24
+bolt | Linear/Essentional, UI/Bolt.svg | menu_instant_view
+badge-sd | - | menu_quality_sd
+tag-off | - | menu_tag_delete
+tag-plus | - | menu_tag_plus
+bookmark-off | - | menu_unsave_story
+user-edit | - | msg_addbio
+speakerphone | - | msg_channel msg_folders_channels
+arrow-right | Bold/Arrows/Arrow Right.svg | msg_arrowright
+gif | - | msg2_gif msg_gif smiles_tab_gif
+arrows-shuffle | Linear/Video, Audio, Sound/Shuffle.svg | player_new_shuffle
+lock | Linear/Security/Lock Keyhole.svg | outline_header_lock_24
+camera | Linear/Video, Audio, Sound/Camera.svg | outline_attach_camera_24 outline_fab_story_24
+arrow-back-up | Linear/Arrows Action/Undo Left Round.svg | photo_undo2
+photo | Linear/Video, Audio, Sound/Gallery.svg | wallet_apps
+info-circle | Linear/Essentional, UI/Info Circle.svg | wallet_card_info
+help-circle | Linear/Essentional, UI/Question Circle.svg | wallet_help
+filled:heart | Bold/Like/Heart.svg | filled_chatlist_reaction
+filled:settings | Bold/Settings, Fine Tuning/Settings.svg | filled_profile_settings
+filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_profile_photo
+filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_profile_edit_24
+user-plus | Bold/Users/User Plus Rounded.svg | filled_profile_member_24
+quote | - | menu_quote_specific
+pin-off | - | chats_unpin msg_unpin
+microphone-off | - | calls_mute_mini
+clock | Linear/Time/Clock Circle.svg | msg_mute_1h notifications_mute1h notifications_mute2d
+temperature-snow | Linear/Weather/Temperature.svg | ori_native_frost
+box-shapes | - | ori_native_weather_targets
+baseline-density-medium | - | ori_native_weather_density
+opacity | - | ori_native_opacity
+christmas-tree | - | ori_native_pine
