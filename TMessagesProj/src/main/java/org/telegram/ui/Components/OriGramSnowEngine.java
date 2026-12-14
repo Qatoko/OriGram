@@ -692,6 +692,7 @@ public final class OriGramSnowEngine {
         int value = Math.max(25, Math.min(200, density));
         if (garlandDensity == value) return;
         garlandDensity = value;
+        perimeterLightCache.evictAll();
         prefs().edit().putInt("garland_density", value).apply();
         invalidateWatchers();
     }
@@ -773,6 +774,8 @@ public final class OriGramSnowEngine {
         prefs().edit().putInt("pine_density", pineDensity).apply();
         wreathCache.evictAll();
         perimeterPineCache.evictAll();
+        perimeterLightCache.evictAll();
+        pineStripCache.evictAll();
         invalidateWatchers();
     }
 
@@ -784,6 +787,7 @@ public final class OriGramSnowEngine {
     }
     private static final Paint pinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final PineShape pineStrip = new PineShape();
+    private static final android.util.LruCache<StripKey, PineShape> pineStripCache = new android.util.LruCache<>(24);
     private static final android.util.LruCache<Integer, PineShape> wreathCache = new android.util.LruCache<>(32);
 
     private static float pineRandom(int seed) {
@@ -864,7 +868,14 @@ public final class OriGramSnowEngine {
         float start = left + margin, end = right - margin, mid = (left + right) * .5f;
         if (end <= start) return;
         int count = Math.max(2, Math.min(180, Math.round((end - start) / dp(5.5f) * pineDensity / 100f)));
-        pineStrip.clear();
+        StripKey key = stripKey(left, top, right, centerGap, compact, contour, edgeAligned, false, pineDensity);
+        PineShape shape = key == null ? null : pineStripCache.get(key);
+        if (shape != null) {
+            paintPine(canvas, shape, alpha, Math.min(1.2f, scale), frozen);
+            return;
+        }
+        shape = key == null ? pineStrip : new PineShape();
+        shape.clear();
         for (int i = 0; i <= count; i++) {
             float t = i / (float) count, x = start + (end - start) * t;
             if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(3f) * scale) continue;
@@ -874,10 +885,11 @@ public final class OriGramSnowEngine {
             float y = edge + (edgeAligned ? 0f : dp(2.1f + 2.2f * (float) Math.pow(Math.abs(2f * t - 1f), 5)));
             float angle = (float) Math.atan(slope) + (pineRandom(i + 17) - .5f) * .75f;
             if ((i & 1) == 1) angle += (float) Math.PI;
-            pineSprig(pineStrip, x, y, angle, dp(7.5f + 3f * pineRandom(i + 4)) * scale,
+            pineSprig(shape, x, y, angle, dp(7.5f + 3f * pineRandom(i + 4)) * scale,
                     dp(3.0f + 1.1f * pineRandom(i + 71)) * scale, i);
         }
-        paintPine(canvas, pineStrip, alpha, Math.min(1.2f, scale), frozen);
+        if (key != null) pineStripCache.put(key, shape);
+        paintPine(canvas, shape, alpha, Math.min(1.2f, scale), frozen);
     }
 
     /** Both festive effects use exactly the same geometry test for circular controls. */
@@ -996,7 +1008,95 @@ public final class OriGramSnowEngine {
     }
 
     private static final Paint garlandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final Path garlandWire = new Path();
+    // Cache geometry only; opacity, palette and lightning remain live.
+    private static final class StripKey {
+        final float left, top, right, gap, radius, density;
+        final boolean compact, edgeAligned, content;
+        final int amount;
+        StripKey(float left, float top, float right, float gap, float radius,
+                 boolean compact, boolean edgeAligned, boolean content, int amount) {
+            this.left = left; this.top = top; this.right = right; this.gap = gap;
+            this.radius = radius; this.density = dp(1f); this.compact = compact;
+            this.edgeAligned = edgeAligned; this.content = content; this.amount = amount;
+        }
+        @Override public boolean equals(Object obj) {
+            if (!(obj instanceof StripKey)) return false;
+            StripKey k = (StripKey) obj;
+            return Float.compare(left, k.left) == 0 && Float.compare(top, k.top) == 0
+                    && Float.compare(right, k.right) == 0 && Float.compare(gap, k.gap) == 0
+                    && Float.compare(radius, k.radius) == 0 && Float.compare(density, k.density) == 0
+                    && compact == k.compact && edgeAligned == k.edgeAligned && content == k.content
+                    && amount == k.amount;
+        }
+        @Override public int hashCode() {
+            int h = Float.floatToIntBits(left);
+            h = 31*h + Float.floatToIntBits(top); h = 31*h + Float.floatToIntBits(right);
+            h = 31*h + Float.floatToIntBits(gap); h = 31*h + Float.floatToIntBits(radius);
+            h = 31*h + Float.floatToIntBits(density); h = 31*h + amount;
+            return 31*h + (compact ? 1 : 0) + (edgeAligned ? 2 : 0) + (content ? 4 : 0);
+        }
+    }
+
+    private static StripKey stripKey(float left, float top, float right, float gap,
+                                     boolean compact, GarlandContour contour, boolean edgeAligned,
+                                     boolean content, int amount) {
+        // A caller-supplied contour may morph even when its bounds do not change.
+        if (contour != null && !(contour instanceof RoundedGarlandContour)) return null;
+        return new StripKey(left, top, right, gap,
+                contour == null ? 0f : ((RoundedGarlandContour) contour).radius,
+                compact, edgeAligned, content, amount);
+    }
+
+    private static final class GarlandGeometry {
+        final Path wire = new Path();
+        final float[] positions;
+        GarlandGeometry(int count) { positions = new float[count * 2]; }
+    }
+    private static final GarlandGeometry[] transientStripLights = new GarlandGeometry[49];
+    private static final android.util.LruCache<StripKey, GarlandGeometry> garlandStripCache =
+            new android.util.LruCache<>(32);
+
+    private static GarlandGeometry stripLights(float left, float top, float right, float centerGap,
+                                               boolean compact, GarlandContour contour, boolean edgeAligned,
+                                               boolean content, int count) {
+        StripKey key = stripKey(left, top, right, centerGap, compact, contour, edgeAligned, content, count);
+        GarlandGeometry geometry = key == null ? null : garlandStripCache.get(key);
+        if (geometry != null) return geometry;
+        if (key == null) {
+            geometry = transientStripLights[count];
+            if (geometry == null) transientStripLights[count] = geometry = new GarlandGeometry(count);
+            geometry.wire.rewind();
+        } else {
+            geometry = new GarlandGeometry(count);
+        }
+        float margin = content ? Math.min(dp(12), (right - left) * .2f) : dp(compact ? 20 : 12);
+        float start = left + margin, end = right - margin, width = end - start;
+        float mid = (left + right) * .5f, scale = compact ? .65f : 1f;
+        boolean connected = false;
+        for (int i = 0; i <= count * 6; i++) {
+            float t = i / (float) (count * 6), x = start + t * width;
+            if (centerGap > 0f && Math.abs(x - mid) < centerGap) {
+                connected = false;
+                continue;
+            }
+            float y = garlandEdge(x, top, contour) + (edgeAligned ? 0f : content ? dp(1.2f) : garlandY(t, count)) * scale;
+            if (connected) geometry.wire.lineTo(x, y);
+            else geometry.wire.moveTo(x, y);
+            connected = true;
+        }
+        for (int i = 0; i < count; i++) {
+            float t = i / (float) (count - 1), x = start + t * width;
+            if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(4)) {
+                geometry.positions[2*i] = Float.NaN;
+                continue;
+            }
+            geometry.positions[2*i] = x;
+            geometry.positions[2*i+1] = garlandEdge(x, top, contour)
+                    + (edgeAligned ? 0f : (content ? dp(1.2f) : garlandY(t, count)) + dp(2.3f)) * scale;
+        }
+        if (key != null) garlandStripCache.put(key, geometry);
+        return geometry;
+    }
     private static final float[][] ringBulbPositions = new float[73][];
     private static float[] ringBulbs(int count) {
         float[] p = ringBulbPositions[count];
@@ -1029,10 +1129,7 @@ public final class OriGramSnowEngine {
         final float span = right - left;
         if (span <= 0f || (!pineCapsulesEnabled() && !garlandCapsulesEnabled())) return;
         final float radius = Math.min(dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), span / 2f);
-        final GarlandContour upperEdge = x -> {
-            float dx = Math.min(radius, Math.max(0f, Math.max(left + radius - x, x - (right - radius))));
-            return (float) Math.sqrt(Math.max(0f, radius * radius - dx * dx)) - radius;
-        };
+        final GarlandContour upperEdge = new RoundedGarlandContour(left, right, radius);
         // Same edge and spacing as capsule decor; pine is drawn before the lights.
         drawGarland(canvas, host, left, top, right, alpha, centerGap, false,
                 false, false, upperEdge, 0f, 0f, null,
@@ -1041,6 +1138,17 @@ public final class OriGramSnowEngine {
 
     /** Optional height above the baseline for a morphing composer contour. */
     public interface GarlandContour { float heightAt(float x); }
+
+    private static final class RoundedGarlandContour implements GarlandContour {
+        final float left, right, radius;
+        RoundedGarlandContour(float left, float right, float radius) {
+            this.left = left; this.right = right; this.radius = radius;
+        }
+        @Override public float heightAt(float x) {
+            float dx = Math.max(0f, Math.max(left + radius - x, x - (right - radius)));
+            return (float) Math.sqrt(Math.max(0f, radius * radius - dx * dx)) - radius;
+        }
+    }
 
     public static void drawGarland(Canvas canvas, View host, float left, float top, float right,
                                    float alpha, float centerGap, boolean compact, GarlandContour contour) {
@@ -1057,7 +1165,8 @@ public final class OriGramSnowEngine {
                                        GarlandContour contour, Path outline, boolean frozen) {
         final float r = Math.max(0f, Math.min(radius, Math.min(right - left, bottom - top) / 2f));
         final GarlandContour suppliedContour = contour;
-        GarlandContour upperEdge = r > 0f ? x -> {
+        GarlandContour upperEdge = contour == null && r > 0f
+                ? new RoundedGarlandContour(left, right, r) : r > 0f ? x -> {
             float dx = Math.max(0f, Math.max(left + r - x, x - (right - r)));
             float cornerDrop = r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
             return (suppliedContour == null ? 0f : suppliedContour.heightAt(x)) - cornerDrop;
@@ -1099,6 +1208,10 @@ public final class OriGramSnowEngine {
     private static final android.util.LruCache<PerimeterKey, PineShape> perimeterPineCache =
             new android.util.LruCache<>(24);
 
+    private static final android.util.LruCache<PerimeterKey, GarlandGeometry> perimeterLightCache =
+            new android.util.LruCache<>(24);
+    private static final GarlandGeometry[] transientPerimeterLights = new GarlandGeometry[129];
+
     private static float prepareDecorPerimeter(float left, float top, float right, float bottom,
                                                float radius, Path outline) {
         decorPerimeter.rewind();
@@ -1114,9 +1227,9 @@ public final class OriGramSnowEngine {
 
     private static void drawPerimeterPine(Canvas canvas, float length, float scale, float alpha,
                                           boolean frozen, PerimeterKey key) {
-        if (length <= 0f) return;
         PineShape shape = key == null ? null : perimeterPineCache.get(key);
         if (shape == null) {
+            if (length <= 0f) return;
             shape = key == null ? perimeterPine : new PineShape();
             shape.clear();
             int count = Math.max(8, Math.min(300, Math.round(length / dp(5.5f) * pineDensity / 100f)));
@@ -1132,20 +1245,38 @@ public final class OriGramSnowEngine {
         paintPine(canvas, shape, alpha, scale, frozen);
     }
 
-    private static void drawPerimeterLights(Canvas canvas, float length, float scale, float alpha, double seconds) {
-        if (length <= 0f) return;
+    private static void drawPerimeterLights(Canvas canvas, float length, float scale, float alpha, double seconds,
+                                            PerimeterKey key) {
+        GarlandGeometry geometry = key == null ? null : perimeterLightCache.get(key);
+        if (geometry == null) {
+            if (length <= 0f) return;
+            int count = lightCount(length / dp(22), 2, 128);
+            if (key == null) {
+                geometry = transientPerimeterLights[count];
+                if (geometry == null) transientPerimeterLights[count] = geometry = new GarlandGeometry(count);
+            } else {
+                geometry = new GarlandGeometry(count);
+            }
+            geometry.wire.set(decorPerimeter);
+            for (int i = 0; i < count; i++) {
+                boolean valid = decorMeasure.getPosTan(length * (i + .5f) / count, decorPoint, null);
+                geometry.positions[2*i] = valid ? decorPoint[0] : Float.NaN;
+                geometry.positions[2*i+1] = valid ? decorPoint[1] : 0f;
+            }
+            if (key != null) perimeterLightCache.put(key, geometry);
+        }
         garlandPaint.setStyle(Paint.Style.STROKE);
         garlandPaint.setStrokeWidth(dp(.7f));
         garlandPaint.setColor(0xff50634e);
         garlandPaint.setAlpha(Math.round(180 * alpha));
-        canvas.drawPath(decorPerimeter, garlandPaint);
+        canvas.drawPath(geometry.wire, garlandPaint);
         garlandPaint.setStyle(Paint.Style.FILL);
-        int count = lightCount(length / dp(22), 2, 128);
+        int count = geometry.positions.length / 2;
         int accent = garlandPalette == 1
                 ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
         for (int i = 0; i < count; i++) {
-            if (!decorMeasure.getPosTan(length * (i + .5f) / count, decorPoint, decorTangent)) continue;
-            float x = decorPoint[0], y = decorPoint[1];
+            float x = geometry.positions[2*i], y = geometry.positions[2*i+1];
+            if (Float.isNaN(x)) continue;
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
             int color = garlandColor(i, accent);
             garlandPaint.setColor(color);
@@ -1197,7 +1328,6 @@ public final class OriGramSnowEngine {
         int count = lightCount(width / dp(compact ? 19 : 22) + 1, 2, 48);
         float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : decorationAlpha(host));
         if (opacity <= .002f) return;
-        final float mid = (left + right) * .5f;
         final float scale = compact ? .65f : 1f;
         final long now = SystemClock.uptimeMillis();
         double seconds = frozen ? 2.4 : now / 1000.0;
@@ -1206,68 +1336,54 @@ public final class OriGramSnowEngine {
         boolean edgeAligned = topEdgeOnly || !content && bottom > top + dp(8);
         boolean wrapPine = !topEdgeOnly && edgeAligned && pine && pineAround;
         boolean wrapLights = !topEdgeOnly && edgeAligned && lights && garlandAround;
-        float perimeter = wrapPine || wrapLights ? prepareDecorPerimeter(left, top, right, bottom, radius, outline) : 0f;
+        PerimeterKey perimeterKey = (wrapPine || wrapLights) && (outline == null || outline.isEmpty())
+                ? new PerimeterKey(left, top, right, bottom, radius, scale) : null;
+        boolean needsPerimeter = (wrapPine && (perimeterKey == null || perimeterPineCache.get(perimeterKey) == null))
+                || (wrapLights && (perimeterKey == null || perimeterLightCache.get(perimeterKey) == null));
+        float perimeter = needsPerimeter ? prepareDecorPerimeter(left, top, right, bottom, radius, outline) : 0f;
         if (pine) {
-            if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen,
-                    outline == null || outline.isEmpty() ? new PerimeterKey(left,top,right,bottom,radius,scale) : null);
+            if (wrapPine) drawPerimeterPine(canvas, perimeter, scale, opacity, frozen, perimeterKey);
             else drawPineStrip(canvas, left, top, right, centerGap, compact, contour, opacity, frozen, edgeAligned);
         }
         if (!lights) return;
         if (wrapLights) {
-            drawPerimeterLights(canvas, perimeter, scale, opacity, seconds);
+            drawPerimeterLights(canvas, perimeter, scale, opacity, seconds, perimeterKey);
             if (!frozen) scheduleGarlandFrame(host, now);
             return;
         }
-        garlandWire.rewind();
-        boolean connected = false;
-        for (int i = 0; i <= count * 6; i++) {
-            float t = i / (float) (count * 6), x = start + t * width;
-            if (centerGap > 0f && Math.abs(x - mid) < centerGap) {
-                connected = false;
-                continue;
-            }
-            float y = garlandEdge(x, top, contour) + (edgeAligned ? 0f : content ? dp(1.2f) : garlandY(t, count)) * scale;
-            if (connected) garlandWire.lineTo(x, y);
-            else garlandWire.moveTo(x, y);
-            connected = true;
-        }
+        GarlandGeometry geometry = stripLights(left, top, right, centerGap, compact, contour, edgeAligned, content, count);
         garlandPaint.setStyle(Paint.Style.STROKE);
         garlandPaint.setStrokeCap(Paint.Cap.ROUND);
         garlandPaint.setStrokeWidth(dp(.7f));
         garlandPaint.setColor(0xff50634e);
         garlandPaint.setAlpha(Math.round(180 * opacity));
-        canvas.drawPath(garlandWire, garlandPaint);
+        canvas.drawPath(geometry.wire, garlandPaint);
         garlandPaint.setStyle(Paint.Style.FILL);
         final int accent = garlandPalette == 1
                 ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton)
                 : 0;
         for (int i = 0; i < count; i++) {
-            float t = i / (float) (count - 1);
-            float x = start + t * width;
-            if (centerGap > 0f && Math.abs(x - mid) < centerGap + dp(4)) continue;
-            float y = garlandEdge(x, top, contour) + (edgeAligned ? 0f : (content ? dp(1.2f) : garlandY(t, count)) + dp(2.3f)) * scale;
-            int bulbSave = canvas.save();
-            canvas.scale(scale, scale, x, y);
+            float x = geometry.positions[2*i], y = geometry.positions[2*i+1];
+            if (Float.isNaN(x)) continue;
             float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
             final int lightColor = garlandColor(i, accent);
             garlandPaint.setColor(lightColor);
             garlandPaint.setAlpha(Math.round(18 * pulse * opacity));
-            canvas.drawCircle(x, y, dp(5.2f), garlandPaint);
+            canvas.drawCircle(x, y, dp(5.2f) * scale, garlandPaint);
             garlandPaint.setAlpha(Math.round(32 * pulse * opacity));
-            canvas.drawCircle(x, y, dp(3.4f), garlandPaint);
+            canvas.drawCircle(x, y, dp(3.4f) * scale, garlandPaint);
             garlandPaint.setColor(0xff52624d);
             garlandPaint.setAlpha(Math.round(220 * opacity));
-            canvas.drawRoundRect(x - dp(.8f), y - dp(2.8f), x + dp(.8f), y - dp(.7f),
-                    dp(.4f), dp(.4f), garlandPaint);
+            canvas.drawRoundRect(x - dp(.8f)*scale, y - dp(2.8f)*scale, x + dp(.8f)*scale, y - dp(.7f)*scale,
+                    dp(.4f)*scale, dp(.4f)*scale, garlandPaint);
             garlandPaint.setColor(garlandPalette == 0 ? 0xffffd18a
                     : androidx.core.graphics.ColorUtils.blendARGB(lightColor, 0xffffffff, .30f));
             garlandPaint.setAlpha(Math.round((125 + 130 * pulse) * opacity));
-            canvas.drawOval(x - dp(1.45f), y - dp(1.1f), x + dp(1.45f), y + dp(2.2f), garlandPaint);
+            canvas.drawOval(x - dp(1.45f)*scale, y - dp(1.1f)*scale, x + dp(1.45f)*scale, y + dp(2.2f)*scale, garlandPaint);
             garlandPaint.setColor(garlandPalette == 0 ? 0xfffff3d0
                     : androidx.core.graphics.ColorUtils.blendARGB(lightColor, 0xffffffff, .72f));
             garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
-            canvas.drawCircle(x - dp(.35f), y + dp(.1f), dp(.65f), garlandPaint);
-            canvas.restoreToCount(bulbSave);
+            canvas.drawCircle(x - dp(.35f)*scale, y + dp(.1f)*scale, dp(.65f)*scale, garlandPaint);
         }
         if (!frozen) scheduleGarlandFrame(host, now);
     }
