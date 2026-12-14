@@ -69,8 +69,8 @@ public class RichMediaCell extends RichBlockCell
         default void onSwitchMode(BlockRow row) {}
         void onCancelUpload(BlockRow row, MediaUploadState media);
         default void onReplaceMedia(BlockRow row, MediaUploadState media) {}
-        default boolean onMoveMedia(BlockRow row, MediaUploadState media, int targetIndex) { return false; }
-        default boolean onMoveMediaAcrossRows(BlockRow source, MediaUploadState media, BlockRow target, int targetIndex) { return false; }
+        default boolean onMoveMedia(BlockRow row, List<MediaUploadState> group, MediaUploadState anchor, int targetIndex) { return false; }
+        default boolean onMoveMediaAcrossRows(BlockRow source, List<MediaUploadState> group, BlockRow target, int targetIndex) { return false; }
         default void onDeleteMedia(BlockRow row, MediaUploadState media) {}
         default void onToggleSpoiler(BlockRow row, MediaUploadState media) {}
         default ItemOptions makeMenu(View anchor) { return null; }
@@ -90,6 +90,8 @@ public class RichMediaCell extends RichBlockCell
     private final Theme.ResourcesProvider resourcesProvider;
     private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mediaCheckPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mediaCheckPath = new Path();
     private final RichCaptionController caption;
     private final ImageView addButton;
     private final ImageView switchModeButton;
@@ -119,6 +121,7 @@ public class RichMediaCell extends RichBlockCell
     // A collage drag is a visual transaction: the model and other tile bounds
     // are untouched until the finger is released over a valid destination.
     private MediaUploadState reorderCandidate, reorderMedia;
+    private final ArrayList<MediaUploadState> reorderGroup = new ArrayList<>();
     private float reorderDownX, reorderDownY, reorderX, reorderY;
     private final RectF reorderSource = new RectF();
     private final RectF reorderFloating = new RectF();
@@ -287,7 +290,7 @@ public class RichMediaCell extends RichBlockCell
         if (currentRow == null) return;
         // Upload completion can refresh the cell while a finger is down. Keep
         // the transaction only while the same media objects are still present.
-        if (reorderMedia != null && !medias().contains(reorderMedia)) cancelMediaReorder();
+        if (reorderMedia != null && !medias().containsAll(reorderGroup)) cancelMediaReorder();
         rebuildItems();
         if (currentPage >= items.size()) currentPage = Math.max(0, items.size() - 1);
         updateSwitchButton(false);
@@ -340,6 +343,7 @@ public class RichMediaCell extends RichBlockCell
 
     private void rebuildItems() {
         final List<MediaUploadState> ms = medias();
+        pruneMediaSelection();
         while (items.size() < ms.size()) {
             final RichMediaItem item = new RichMediaItem(this, resourcesProvider);
             if (attached) item.attach();
@@ -387,6 +391,20 @@ public class RichMediaCell extends RichBlockCell
         final MediaUploadState media = ms.get(index);
         final ItemOptions o = delegate.makeMenu(menuButtons.get(index));
         if (o == null) return;
+        final BlockRow menuRow = currentRow;
+        if (isGalleryRow() && ms.size() >= 2 && media.state != MediaUploadState.STATE_EMPTY) {
+            o.add(LocaleController.getString(isMediaSelected(media) ? R.string.Deselect : R.string.Select), () -> {
+                if (currentRow == menuRow && medias().contains(media)) toggleMediaSelection(media);
+            });
+            if (isMediaSelectionActive()) {
+                o.add(LocaleController.getString(R.string.SelectAll), () -> {
+                    if (currentRow == menuRow) selectAllMedia();
+                });
+                o.add(LocaleController.getString(R.string.DeselectAll), () -> {
+                    if (currentRow == menuRow) clearMediaSelection();
+                });
+            }
+        }
         if (media.isReady()) {
             final BlockRow row = currentRow;
             o.add(R.drawable.msg_replace, LocaleController.getString(R.string.Replace),
@@ -409,6 +427,81 @@ public class RichMediaCell extends RichBlockCell
             o.setDimAlpha(0);
         }
         o.show();
+    }
+
+    private void pruneMediaSelection() {
+        if (currentRow == null || currentRow.selectedMedia == null) return;
+        if (!isGalleryRow() || medias().size() < 2) {
+            currentRow.selectedMedia = null;
+            return;
+        }
+        currentRow.selectedMedia.retainAll(medias());
+        if (currentRow.selectedMedia.isEmpty()) currentRow.selectedMedia = null;
+    }
+
+    private boolean isMediaSelectionActive() {
+        return currentRow != null && currentRow.selectedMedia != null && !currentRow.selectedMedia.isEmpty();
+    }
+
+    private boolean isMediaSelected(MediaUploadState media) {
+        return isMediaSelectionActive() && currentRow.selectedMedia.contains(media);
+    }
+
+    private void toggleMediaSelection(MediaUploadState media) {
+        if (currentRow == null || !isGalleryRow() || !medias().contains(media)
+                || media.state == MediaUploadState.STATE_EMPTY) return;
+        if (currentRow.selectedMedia == null) currentRow.selectedMedia = new HashSet<>();
+        if (!currentRow.selectedMedia.add(media)) currentRow.selectedMedia.remove(media);
+        if (currentRow.selectedMedia.isEmpty()) currentRow.selectedMedia = null;
+        invalidate();
+    }
+
+    private void selectAllMedia() {
+        if (currentRow == null || !isGalleryRow()) return;
+        currentRow.selectedMedia = new HashSet<>();
+        for (MediaUploadState media : medias()) {
+            if (media.state != MediaUploadState.STATE_EMPTY) currentRow.selectedMedia.add(media);
+        }
+        pruneMediaSelection();
+        invalidate();
+    }
+
+    void clearMediaSelection() {
+        if (currentRow == null) return;
+        currentRow.selectedMedia = null;
+        invalidate();
+    }
+
+    private void drawMediaSelection(Canvas canvas) {
+        if (!isMediaSelectionActive()) return;
+        final float left = getPaddingLeft();
+        canvas.save();
+        canvas.clipRect(left, getPaddingTop(), getWidth() - getPaddingRight(), getPaddingTop() + imageH);
+        for (int i = 0; i < items.size() && i < itemRects.size(); i++) {
+            final MediaUploadState media = items.get(i).getMedia();
+            if (media == null || media.state == MediaUploadState.STATE_EMPTY || reorderGroup.contains(media)) continue;
+            final RectF r = animatedMediaBounds(media, itemRects.get(i));
+            final float cx = left + r.right - dp(16), cy = r.bottom - dp(16);
+            final boolean checked = isMediaSelected(media);
+            mediaCheckPaint.setStyle(Paint.Style.FILL);
+            mediaCheckPaint.setColor(checked ? Theme.getColor(Theme.key_checkbox, resourcesProvider) : 0x66000000);
+            canvas.drawCircle(cx, cy, dp(11), mediaCheckPaint);
+            mediaCheckPaint.setStyle(Paint.Style.STROKE);
+            mediaCheckPaint.setStrokeWidth(dp(2));
+            mediaCheckPaint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, dp(10), mediaCheckPaint);
+            if (checked) {
+                mediaCheckPaint.setStrokeCap(Paint.Cap.ROUND);
+                mediaCheckPaint.setStrokeJoin(Paint.Join.ROUND);
+                mediaCheckPath.rewind();
+                mediaCheckPath.moveTo(cx - dp(5), cy);
+                mediaCheckPath.lineTo(cx - dp(1), cy + dp(4));
+                mediaCheckPath.lineTo(cx + dp(6), cy - dp(4));
+                canvas.drawPath(mediaCheckPath, mediaCheckPaint);
+            }
+            mediaCheckPaint.setStyle(Paint.Style.FILL);
+        }
+        canvas.restore();
     }
 
     @Override
@@ -757,7 +850,7 @@ public class RichMediaCell extends RichBlockCell
             final RichMediaItem item = items.get(i);
             final RectF target = itemRects.get(i);
             final MediaUploadState media = item.getMedia();
-            if (media == reorderMedia) {
+            if (reorderMedia != null && reorderGroup.contains(media)) {
                 canvas.drawRect(target, backgroundPaint);
                 continue;
             }
@@ -910,6 +1003,17 @@ public class RichMediaCell extends RichBlockCell
         if (reorderMedia.hasSpoiler && item.hasImage()) {
             item.drawSpoiler(canvas, floating, getSpoilerEffect(), this);
         }
+        if (reorderGroup.size() > 1) {
+            final String count = Integer.toString(reorderGroup.size());
+            final float cx = floating.right - dp(8), cy = floating.top + dp(8);
+            mediaCheckPaint.setStyle(Paint.Style.FILL);
+            mediaCheckPaint.setColor(Theme.getColor(Theme.key_checkbox, resourcesProvider));
+            canvas.drawCircle(cx, cy, dp(13), mediaCheckPaint);
+            mediaCheckPaint.setColor(Color.WHITE);
+            mediaCheckPaint.setTextSize(dp(13));
+            mediaCheckPaint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(count, cx, cy - (mediaCheckPaint.ascent() + mediaCheckPaint.descent()) / 2f, mediaCheckPaint);
+        }
         if (reorderScale.isInProgress() && getParent() instanceof View) ((View) getParent()).postInvalidateOnAnimation();
     }
 
@@ -917,7 +1021,7 @@ public class RichMediaCell extends RichBlockCell
         final int index = menuButtons.indexOf(button);
         if (index < 0) return false;
         return reorderAnimator != null || reorderMedia != null && index < items.size()
-                && items.get(index).getMedia() == reorderMedia;
+                && reorderGroup.contains(items.get(index).getMedia());
     }
 
     private RectF animatedMediaBounds(MediaUploadState media, RectF target) {
@@ -955,6 +1059,14 @@ public class RichMediaCell extends RichBlockCell
             velocityTracker = null;
         }
         reorderMedia = candidate;
+        reorderGroup.clear();
+        if (isMediaSelected(candidate)) {
+            for (MediaUploadState media : medias()) {
+                if (isMediaSelected(media)) reorderGroup.add(media);
+            }
+        } else {
+            reorderGroup.add(candidate);
+        }
         reorderSource.set(itemRects.get(index));
         reorderX = reorderDownX;
         reorderY = reorderDownY;
@@ -971,6 +1083,7 @@ public class RichMediaCell extends RichBlockCell
         reorderCandidate = null;
         if (reorderMedia == null) return;
         reorderMedia = null;
+        reorderGroup.clear();
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
         if (getParent() instanceof View) ((View) getParent()).invalidate();
         invalidate();
@@ -1000,6 +1113,7 @@ public class RichMediaCell extends RichBlockCell
         final int destination = mediaDropIndex(x, y);
         final List<MediaUploadState> states = medias();
         final int source = states.indexOf(media);
+        final ArrayList<MediaUploadState> moving = new ArrayList<>(reorderGroup);
         clearReorderAnimation();
         if (source >= 0 && getParent() instanceof RichEditorListView && !insideMediaSurface(x, y)) {
             final RichEditorListView list = (RichEditorListView) getParent();
@@ -1010,12 +1124,12 @@ public class RichMediaCell extends RichBlockCell
                 final BlockRow targetRow = target.getRow();
                 final IdentityHashMap<MediaUploadState, RectF> targetFrom = target.snapshotMediaBounds();
                 final IdentityHashMap<MediaUploadState, RectF> sourceFrom = snapshotMediaBounds();
-                sourceFrom.remove(media);
+                for (MediaUploadState moved : moving) sourceFrom.remove(moved);
                 final RectF floating = new RectF(floatingMediaBounds());
                 floating.offset(getX() + getPaddingLeft() - target.getX() - target.getPaddingLeft(), getY() - target.getY());
-                targetFrom.put(media, floating);
+                for (MediaUploadState moved : moving) targetFrom.put(moved, new RectF(floating));
                 cancelMediaReorder();
-                if (targetIndex >= 0 && delegate != null && delegate.onMoveMediaAcrossRows(sourceRow, media, targetRow, targetIndex)) {
+                if (targetIndex >= 0 && delegate != null && delegate.onMoveMediaAcrossRows(sourceRow, moving, targetRow, targetIndex)) {
                     list.animateMediaDrop(sourceRow, sourceFrom);
                     list.animateMediaDrop(targetRow, targetFrom);
                     return;
@@ -1029,19 +1143,18 @@ public class RichMediaCell extends RichBlockCell
             return;
         }
         for (int i = 0; i < states.size() && i < itemRects.size(); i++) {
-            reorderFrom.put(states.get(i), new RectF(i == source ? floatingMediaBounds() : itemRects.get(i)));
+            reorderFrom.put(states.get(i), new RectF(moving.contains(states.get(i)) ? floatingMediaBounds() : itemRects.get(i)));
         }
         cancelMediaReorder();
-        if (source != destination && (delegate == null || !delegate.onMoveMedia(currentRow, media, destination))) {
-            clearReorderAnimation();
-            invalidate();
-            return;
+        final boolean changed = source != destination && delegate != null
+                && delegate.onMoveMedia(currentRow, moving, media, destination);
+        if (changed) {
+            if (isSlideshow()) {
+                currentPage = Math.max(0, medias().indexOf(media));
+                pageOffset = 0f;
+            }
+            refresh();
         }
-        if (isSlideshow()) {
-            currentPage = destination;
-            pageOffset = 0f;
-        }
-        if (source != destination) refresh();
         startReorderAnimation();
     }
 
@@ -1258,6 +1371,10 @@ public class RichMediaCell extends RichBlockCell
     private void handleTap(int index) {
         if (delegate == null || currentRow == null) return;
         final List<MediaUploadState> ms = medias();
+        if (isMediaSelectionActive() && index >= 0 && index < ms.size()) {
+            toggleMediaSelection(ms.get(index));
+            return;
+        }
         if (ms.isEmpty() || (ms.size() == 1 && ms.get(0).state == MediaUploadState.STATE_EMPTY)) {
             delegate.onMediaPick(currentRow);
             return;
@@ -1278,6 +1395,7 @@ public class RichMediaCell extends RichBlockCell
     protected void dispatchDraw(Canvas canvas) {
         checkCircleButtonsThemeColors();
         super.dispatchDraw(canvas);
+        drawMediaSelection(canvas);
         caption.drawSelection(canvas);
     }
 

@@ -2905,22 +2905,25 @@ public class RichEditorListView extends UniversalRecyclerView {
             pendingMediaRow = null;
             openAttach(1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO, 0, row, media);
         }
-        @Override public boolean onMoveMedia(BlockRow row, MediaUploadState media, int targetIndex) {
+        @Override public boolean onMoveMedia(BlockRow row, List<MediaUploadState> group, MediaUploadState anchor, int targetIndex) {
             if (!rows.contains(row) || !isGallery(row.block) || row.medias == null) return false;
             final ArrayList<TL_iv.PageBlock> blocks = galleryItems(row.block);
-            final int sourceIndex = row.medias.indexOf(media);
-            if (blocks == null || blocks.size() != row.medias.size() || sourceIndex < 0
-                    || targetIndex < 0 || targetIndex >= blocks.size() || sourceIndex == targetIndex) return false;
+            if (blocks == null || blocks.size() != row.medias.size()) return false;
+            final ArrayList<MediaUploadState> ordered = ArticleMediaOrder.reorder(row.medias, group, anchor, targetIndex);
+            if (ordered == null) return false;
+            final ArrayList<TL_iv.PageBlock> orderedBlocks = new ArrayList<>(blocks.size());
+            for (MediaUploadState state : ordered) orderedBlocks.add(blocks.get(row.medias.indexOf(state)));
             if (history != null) history.flush();
-            // Preserve the exact page block, caption, upload/conversion state and identity.
-            blocks.add(targetIndex, blocks.remove(sourceIndex));
-            row.medias.add(targetIndex, row.medias.remove(sourceIndex));
+            blocks.clear();
+            blocks.addAll(orderedBlocks);
+            row.medias.clear();
+            row.medias.addAll(ordered);
             if (history != null) history.record();
             if (delegate != null) delegate.onContentChanged();
             return true;
         }
-        @Override public boolean onMoveMediaAcrossRows(BlockRow source, MediaUploadState media, BlockRow target, int targetIndex) {
-            return moveMediaAcrossRows(source, media, target, targetIndex);
+        @Override public boolean onMoveMediaAcrossRows(BlockRow source, List<MediaUploadState> group, BlockRow target, int targetIndex) {
+            return moveMediaAcrossRows(source, group, target, targetIndex);
         }
         @Override public void onDeleteMedia(BlockRow row, MediaUploadState media) { cancelMediaUpload(row, media); }
         @Override public void onToggleSpoiler(BlockRow row, MediaUploadState media) { toggleMediaSpoiler(row, media); }
@@ -2934,52 +2937,80 @@ public class RichEditorListView extends UniversalRecyclerView {
         @Override public boolean onCaptionSelectAll(BlockRow row) { return tryEscalateSelectAll(); }
     };
 
-    private boolean moveMediaAcrossRows(BlockRow source, MediaUploadState media, BlockRow target, int targetIndex) {
+    private boolean moveMediaAcrossRows(BlockRow source, List<MediaUploadState> group, BlockRow target, int targetIndex) {
         if (source == target || !rows.contains(source) || !rows.contains(target)
                 || !isGallery(source.block) || !isMedia(target.block)
                 || source.medias == null || source.medias.size() < 2) return false;
         // Don't alter list, quote or details membership as an accidental side effect of a media drag.
         if (!source.path.isEmpty() || !target.path.isEmpty()) return false;
         final ArrayList<TL_iv.PageBlock> sourceItems = galleryItems(source.block);
-        final int index = source.medias.indexOf(media);
+        final ArrayList<MediaUploadState> moving = ArticleMediaOrder.orderedSubset(source.medias, group);
         final List<MediaUploadState> targetStates = mediasOf(target);
         final ArrayList<TL_iv.PageBlock> targetItems = galleryItems(target.block);
         if (sourceItems == null || sourceItems.size() != source.medias.size()
-                || index < 0 || targetIndex < 0 || targetIndex >= targetStates.size()
+                || moving == null || targetIndex < 0 || targetIndex >= targetStates.size()
                 || targetStates.get(targetIndex).state == MediaUploadState.STATE_EMPTY
-                || targetStates.contains(media)
+                || !Collections.disjoint(targetStates, moving)
                 || targetItems != null && targetItems.size() != targetStates.size()) return false;
-        // The native one-item collapse promotes the group caption to the remaining media.
-        // Reject that collapse if it would overwrite an independent non-empty item caption.
-        if (sourceItems.size() == 2) {
-            final TL_iv.PageCaption remaining = sourceItems.get(1 - index).caption;
-            if (remaining != source.block.caption && hasMediaCaption(remaining)) return false;
+        final ArrayList<TL_iv.PageBlock> movedItems = new ArrayList<>(moving.size());
+        final ArrayList<TL_iv.PageBlock> remainingItems = new ArrayList<>();
+        final ArrayList<MediaUploadState> remainingStates = new ArrayList<>();
+        final ArrayList<MediaUploadState> movedSelection = new ArrayList<>();
+        for (int i = 0; i < source.medias.size(); i++) {
+            final MediaUploadState state = source.medias.get(i);
+            if (moving.contains(state)) {
+                if (state.state == MediaUploadState.STATE_EMPTY) return false;
+                movedItems.add(sourceItems.get(i));
+                if (source.selectedMedia != null && source.selectedMedia.contains(state)) movedSelection.add(state);
+            } else {
+                remainingItems.add(sourceItems.get(i));
+                remainingStates.add(state);
+            }
         }
+        // Keep group captions with the source block. Never discard an independent caption.
+        final TL_iv.PageCaption sourceCaption = source.block.caption;
+        if (remainingItems.isEmpty() && hasMediaCaption(sourceCaption)) return false;
+        if (remainingItems.size() == 1 && remainingItems.get(0).caption != sourceCaption
+                && hasMediaCaption(remainingItems.get(0).caption) && hasMediaCaption(sourceCaption)) return false;
         if (history != null) history.flush();
-        final TL_iv.PageBlock item = sourceItems.remove(index);
-        source.medias.remove(index);
         if (targetItems != null) {
-            targetItems.add(targetIndex, item);
-            target.medias.add(targetIndex, media);
+            targetItems.addAll(targetIndex, movedItems);
+            target.medias.addAll(targetIndex, moving);
         } else {
             final TL_iv.pageBlockCollage collage = new TL_iv.pageBlockCollage();
             collage.caption = target.block.caption;
             RichCaptionController.ensureCaption(collage);
             collage.items = new ArrayList<>();
             collage.items.add(target.block);
-            collage.items.add(targetIndex, item);
+            collage.items.addAll(targetIndex, movedItems);
             target.medias = new ArrayList<>();
             target.medias.add(target.media);
-            target.medias.add(targetIndex, media);
+            target.medias.addAll(targetIndex, moving);
             target.media = null;
             target.block = collage;
         }
-        if (sourceItems.size() == 1) {
-            final TL_iv.PageCaption caption = source.block.caption;
-            source.block = sourceItems.get(0);
-            source.block.caption = caption;
-            source.media = source.medias.get(0);
+        if (source.selectedMedia != null) {
+            source.selectedMedia.removeAll(moving);
+            if (source.selectedMedia.isEmpty()) source.selectedMedia = null;
+        }
+        if (!movedSelection.isEmpty()) {
+            if (target.selectedMedia == null) target.selectedMedia = new HashSet<>();
+            target.selectedMedia.addAll(movedSelection);
+        }
+        if (remainingItems.isEmpty()) {
+            rows.remove(source);
+            if (pendingMediaRow == source) pendingMediaRow = null;
+        } else if (remainingItems.size() == 1) {
+            source.block = remainingItems.get(0);
+            if (hasMediaCaption(sourceCaption) || !hasMediaCaption(source.block.caption)) source.block.caption = sourceCaption;
+            source.media = remainingStates.get(0);
             source.medias = null;
+            source.selectedMedia = null;
+        } else {
+            sourceItems.clear();
+            sourceItems.addAll(remainingItems);
+            source.medias.clear();
+            source.medias.addAll(remainingStates);
         }
         adapter.update(true);
         refreshMediaCell(source);
@@ -5238,6 +5269,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                     int index = row.medias.indexOf(original);
                     galleryItems(row.block).set(index, item);
                     row.medias.set(index, media);
+                    if (row.selectedMedia != null && row.selectedMedia.remove(original)) row.selectedMedia.add(media);
                 } else {
                     row.block = item;
                     row.media = media;
@@ -5330,6 +5362,10 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private void removeMediaFromRow(BlockRow row, MediaUploadState media) {
         if (row == null) return;
+        if (row.selectedMedia != null) {
+            row.selectedMedia.remove(media);
+            if (row.selectedMedia.isEmpty()) row.selectedMedia = null;
+        }
         if (isGallery(row.block)) {
             final ArrayList<TL_iv.PageBlock> items = galleryItems(row.block);
             final int idx = row.medias != null ? row.medias.indexOf(media) : -1;
@@ -5345,6 +5381,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 row.block.caption = cap;
                 row.media = row.medias.get(0);
                 row.medias = null;
+                row.selectedMedia = null;
                 adapter.update(true);
                 refreshMediaCell(row);
             } else {

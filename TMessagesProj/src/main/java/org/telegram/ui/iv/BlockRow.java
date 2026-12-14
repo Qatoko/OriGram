@@ -3,6 +3,7 @@ package org.telegram.ui.iv;
 import org.telegram.tgnet.tl.TL_iv;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 public class BlockRow {
 
@@ -17,6 +18,8 @@ public class BlockRow {
     public boolean checked;
     public MediaUploadState media;
     public ArrayList<MediaUploadState> medias;
+    // UI-only, lazily allocated; never serialized in the draft or undo snapshots.
+    HashSet<MediaUploadState> selectedMedia;
     public boolean detailsEnd;
 
     public final ArrayList<RichContainer> path = new ArrayList<>();
