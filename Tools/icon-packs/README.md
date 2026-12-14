@@ -35,7 +35,7 @@ An opt-in Gradle integration is available. Provide the archive already downloade
 
 Use -PorigramIconPython=/path/to/python if necessary. Without the archive property, ordinary builds are unchanged. Generated resources are staged under TMessagesProj/build/generated/origramIconPacks/tabler and included in the main resource source set when enabled. The archive is not added to the APK or repository.
 
-The optional generated Tabler map can override the bundled batch in a development build. Native is the default selection. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
+The optional extended maps are additive: reviewed bundled replacements are preserved. Both Tabler and Solar are loaded by the application. Native is the default selection. Native mode restores the 124 saved originals and otherwise falls back to the requested drawable. Source names are strings, not references, so aliased resource IDs remain distinct.
 
 ApplicationLoader and BasePermissionsActivity wrap resource access for direct Drawable loading and raw streams (including BitmapFactory.decodeResource). Cached drawables, XML/framework internals, and contexts not using these wrappers may require further migration. The personalization screen offers Native, Tabler and Solar. Selection is persisted immediately and applies after a full process restart to avoid mixing newly loaded and cached artwork. Review skipped.json and real-device rendering before activating additional candidates.
 
@@ -47,4 +47,19 @@ The supplied Solar archive contains six styles. The reference manifest contains 
     python3 Tools/icon-packs/generate_solar_pack.py --archive /path/to/Solar-Icon-Set-files.zip --res TMessagesProj/src/main/res --out /tmp/origram-solar
     ./gradlew :TMessagesProj:generateOriGramSolarResources -PorigramSolarArchive=/path/to/Solar-Icon-Set-files.zip
 
-The candidate generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json. The runtime Solar selection uses the separately reviewed bundled Linear batch.
+The candidate generator supports Linear, Outline, Broken, Bold, Line Duotone and Bold Duotone. Reference Bold glyphs remain filled (Bold Duotone for duotone selections). Path-only SVGs can become vectors; complex SVGs are rasterized to preserve rendering and opacity. Original density, dimensions and source resources are preserved. Missing paths, absent resources and unsupported qualified layouts are reported in report.json. The runtime Solar selection uses the reviewed bundled batch plus an optional extended map. Filled candidates retain their filled style.
+
+## Extended coverage (Tabler and Solar)
+
+The shared baseline contains 315 IDs per pack. The larger candidate tables are evaluated independently by generate_extended_packs.py, including the additional settings and weather equivalents in extended-map.txt. A missing SVG, unsupported native geometry or incompatible XML leaves the original resource in place and is recorded in report.json. The renderer is shared with the bundled generator to preserve density, dimensions, tint and mirroring.
+
+For a development build, pass either or both existing archive properties:
+
+    ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug -PorigramTablerArchive=/path/to/tabler-icons-3.58.0.zip -PorigramSolarArchive=/path/to/Solar-Icon-Set-files.zip
+
+The expanded maps are now active in the generated build, without requiring the archives at runtime. Review both reports under TMessagesProj/build/generated/origramIconPacks. To ship without archives, generate each pack into an empty staging directory, review the reports and copy its res tree to TMessagesProj/src/main/origramIconPacksExtended/<pack>/res. Ordinary builds automatically include these checked-in extensions when present. Do not copy skipped resources or remove the reviewed baseline.
+
+    python3 Tools/icon-packs/generate_extended_packs.py --pack tabler --archive /path/to/tabler-icons-3.58.0.zip --out /tmp/ori-tabler
+    python3 Tools/icon-packs/generate_extended_packs.py --pack solar --archive /path/to/Solar-Icon-Set-files.zip --out /tmp/ori-solar
+
+No custom derivatives or specialized animated assets are substituted simply to increase coverage.

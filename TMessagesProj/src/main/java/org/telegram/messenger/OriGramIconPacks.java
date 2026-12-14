@@ -79,15 +79,19 @@ public final class OriGramIconPacks {
             switch (selectedPack) {
                 case TABLER:
                     read(res, packageName, R.array.origram_icon_pack_builtin_tabler_map, replacements);
-                    // Preserve explicit development overrides using the optional archive.
-                    int generated = res.getIdentifier("origram_icon_pack_tabler_map", "array", packageName);
-                    read(res, packageName, generated, replacements);
+                    readExtended(res, packageName, "tabler", replacements);
                     break;
                 case SOLAR:
                     read(res, packageName, R.array.origram_icon_pack_builtin_solar_map, replacements);
+                    readExtended(res, packageName, "solar", replacements);
                     break;
             }
         }
+    }
+
+    private static void readExtended(Resources res, String packageName, String pack, SparseIntArray result) {
+        int id = res.getIdentifier("origram_icon_pack_extended_" + pack + "_map", "array", packageName);
+        read(res, packageName, id, result);
     }
 
     private static void read(Resources res, String packageName, int arrayId, SparseIntArray result) {

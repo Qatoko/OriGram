@@ -1,0 +1,41 @@
+# Additional candidate equivalents (Tabler | Solar path | OriGram drawable IDs).
+cloud-storm | Linear/Weather/Cloud Storm.svg | ori_native_storm
+snowflake | Linear/Weather/Snowflake.svg | ori_trial_snow
+cloud-rain | Linear/Weather/Cloud Rain.svg | ori_native_rain
+cloud-fog | Linear/Weather/Fog.svg | ori_native_fog
+leaf | Linear/Nature, Travel/Leaf.svg | ori_trial_leaf
+flame | Linear/Nature, Travel/Flame.svg | ori_native_flame
+droplet | Linear/Essentional, UI/Waterdrop.svg | ori_native_water_level
+device-mobile-vibration | Linear/Electronic, Devices/Smartphone Vibration.svg | ori_native_weather_haptics ori_native_phone_shake
+device-mobile-rotated | Linear/Electronic, Devices/Smartphone Rotate Angle.svg | ori_native_phone_tilt
+device-mobile-rotated | Linear/Electronic, Devices/Smartphone Rotate Orientation.svg | ori_native_phone_flip
+resize | Linear/Arrows Action/Scale.svg | ori_native_resize
+eraser | Linear/Text Formatting/Eraser.svg | ori_native_wipe
+playlist | Linear/List/Playlist.svg | ori_native_settings_playlist
+circle-dot | Linear/Call/Record Minimalistic.svg | ori_native_settings_record
+user-circle | Linear/Users/User Circle.svg | settings_account
+help-circle | Linear/Essentional, UI/Question Circle.svg | settings_ask settings_faq
+briefcase | Linear/School/Case.svg | settings_business
+message-circle | Linear/Messages, Conversation/Chat Round.svg | settings_chat
+database | Linear/Essentional, UI/Database.svg | settings_data
+devices | Linear/Electronic, Devices/Devices.svg | settings_devices
+settings | Linear/Settings, Fine Tuning/Settings.svg | settings_features
+folder | Linear/Folders/Folder.svg | settings_folders
+gift | Linear/Essentional, UI/Gift.svg | settings_gift
+world | Linear/Map & Location/Global.svg | settings_language
+shield-check | Linear/Security/Shield Check.svg | settings_policy
+battery | Linear/Essentional, UI/Battery Full.svg | settings_power
+shield-lock | Linear/Security/Shield Keyhole.svg | settings_privacy
+volume | Linear/Video, Audio, Sound/Volume Loud.svg | settings_sounds
+music | Linear/Video, Audio, Sound/Music Note.svg | files_music
+qrcode | Linear/Security/QR Code.svg | scan_qr
+repeat | Linear/Video, Audio, Sound/Repeat.svg | player_new_repeatall
+repeat-once | Linear/Video, Audio, Sound/Repeat One.svg | player_new_repeatone
+arrow-right | Linear/Arrows/Arrow Right.svg | msg_arrowright
+rosette-discount-check | Linear/Money/Verified Check.svg | menu_verification
+cast | Linear/Network, IT, Programming/Screencast.svg | menu_video_chromecast
+world | Linear/Map & Location/Global.svg | menu_website wallet_globe
+lock | Linear/Security/Lock Keyhole.svg | wallet_lock wallet_comment_locked
+lock-open | Linear/Security/Lock Keyhole Unlocked.svg | wallet_comment_unlocked
+key | Linear/Security/Key Minimalistic.svg | wallet_key
+qrcode | Linear/Security/QR Code.svg | wallet_card_qr
