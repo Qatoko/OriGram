@@ -652,6 +652,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             oriGramSenderImage.setRoundRadius(dp(7));
             oriGramSenderImage.setCrossfadeWithOldImage(false);
             oriGramSenderFallback = new AvatarDrawable(resourcesProvider);
+            // AvatarDrawable scales its text from a 50dp reference.
+            oriGramSenderFallback.setTextSize(dp(26));
             oriGramSenderSpan = new SenderAvatarSpan(oriGramSenderImage, dp(14), dp(4));
             if (isAttachedToWindow()) oriGramSenderImage.onAttachedToWindow();
         }
@@ -1011,7 +1013,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private boolean isOnline() {
-        if (customDialog != null) {
+        if (customDialog != null && customDialog.previewAvatarRes != 0) {
             return customDialog.previewOnline && SharedConfig.isOriGramOnlineIndicator();
         }
         if (isOriGramChatListCell() && !SharedConfig.isOriGramOnlineIndicator()) return false;
@@ -3679,6 +3681,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         continueUpdate = true;
                     }
                 }
+                if (!continueUpdate && (mask & (MessagesController.UPDATE_MASK_AVATAR
+                        | MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_CHAT
+                        | MessagesController.UPDATE_MASK_CHAT_AVATAR | MessagesController.UPDATE_MASK_CHAT_NAME)) != 0
+                        && updateHelper.senderChanged()) {
+                    continueUpdate = true;
+                }
                 if (!continueUpdate && (mask & MessagesController.UPDATE_MASK_AVATAR) != 0) {
                     if (chat == null || chat.monoforum && ChatObject.canManageMonoForum(currentAccount, chat)) {
                         if (forumFormattedNames != null) {
@@ -5373,7 +5381,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 canvas.restore();
                 canvas.restore();
             }
-            if (customDialog != null || user != null && !MessagesController.isSupportUser(user) && !user.bot) {
+            if (customDialog != null && customDialog.previewOnline || user != null && !MessagesController.isSupportUser(user) && !user.bot) {
                 boolean isOnline = isOnline();
                 wasDrawnOnline = isOnline;
                 if (isOnline || onlineProgress != 0) {
@@ -6483,7 +6491,19 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         public boolean lastDrawnPinned;
         public boolean lastDrawnHasCall;
         private boolean lastDrawnSenderAvatars;
+        private TLObject lastDrawnSenderPeer;
         private Object lastDrawnSenderPhoto;
+
+        private Object senderPhoto(TLObject peer) {
+            return peer instanceof TLRPC.User ? ((TLRPC.User) peer).photo
+                    : peer instanceof TLRPC.Chat ? ((TLRPC.Chat) peer).photo : null;
+        }
+
+        private boolean senderChanged() {
+            if (!SharedConfig.isOriGramSenderAvatars()) return lastDrawnSenderAvatars;
+            TLObject peer = getOriGramSenderPeer();
+            return lastDrawnSenderPeer != peer || lastDrawnSenderPhoto != senderPhoto(peer);
+        }
 
 
         public float typingProgres;
@@ -6553,9 +6573,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             boolean translated = MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingDialog(currentDialogId);
             boolean senderAvatars = SharedConfig.isOriGramSenderAvatars() && isOriGramChatListCell();
             TLObject sender = senderAvatars ? getOriGramSenderPeer() : null;
-            Object senderPhoto = sender instanceof TLRPC.User ? ((TLRPC.User) sender).photo
-                    : sender instanceof TLRPC.Chat ? ((TLRPC.Chat) sender).photo : null;
+            Object senderPhoto = senderPhoto(sender);
             if (lastDrawnSenderAvatars == senderAvatars &&
+                    lastDrawnSenderPeer == sender &&
                     lastDrawnSenderPhoto == senderPhoto &&
                     lastDrawnSizeHash == sizeHash &&
                     lastDrawnMessageId == messageHash &&
@@ -6605,6 +6625,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             lastDrawnHasCall = hasCall;
             lastDrawnTranslated = translated;
             lastDrawnSenderAvatars = senderAvatars;
+            lastDrawnSenderPeer = sender;
             lastDrawnSenderPhoto = senderPhoto;
 
             return true;

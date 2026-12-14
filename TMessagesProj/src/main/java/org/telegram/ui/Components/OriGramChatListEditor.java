@@ -716,7 +716,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 d.name = tr(russian, "Мастерская", "Workshop");
                 d.message = tr(russian, "Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
                 d.previewSenderName = tr(russian, "Мира", "Mira");
-                if (SharedConfig.isOriGramSenderAvatars()) d.message = d.previewSenderName + ": " + d.message;
+                d.message = d.previewSenderName + ": " + d.message;
                 d.pinned = true; d.unread_count = 3; break;
             case 1:
                 d.name = "Джипти";
