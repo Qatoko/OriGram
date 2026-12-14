@@ -54,7 +54,7 @@ microphone-off|calls_mute_mini
 headphones|calls_headphones msg_voice_headphones calls_menu_headset
 bluetooth|calls_bluetooth msg_voice_bluetooth
 volume|calls_speaker msg_voice_speaker
-calendar|msg_calendar msg_calendar2 input_calendar1 input_calendar2
+calendar|msg_calendar msg_calendar2 input_calendar1
 clock|msg_recent msg_emoji_recent stickers_recent
 map-pin|msg_location bot_location
 current-location|msg_current_location

@@ -179,3 +179,6 @@ device-mobile-vibration | Linear/Electronic, Devices/Smartphone Vibration.svg | 
 device-mobile-rotated | Linear/Electronic, Devices/Smartphone Rotate Orientation.svg | ori_native_phone_flip
 snowflake | Linear/Weather/Snowflake.svg | ori_native_snow_types
 leaf | Linear/Nature, Travel/Leaf.svg | ori_native_leaf_types
+
+# Keep the independently tinted scheduled-message indicator, not a calendar glyph.
+!native scheduled-message indicator | !native scheduled-message indicator | input_calendar2

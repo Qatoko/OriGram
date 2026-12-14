@@ -101,7 +101,7 @@ language | Translation | msg_language msg2_language msg_translate ic_translate
 device-mobile | Smartphone | msg2_call_earpiece msg_newphone
 battery | Battery Half | msg2_battery
 clock | Clock Circle | msg_recent msg_emoji_recent stickers_recent menu_premium_clock menu_recent menu_views_recent msg_contacts_time
-calendar | Calendar | msg_calendar msg_calendar2 input_calendar1 input_calendar2
+calendar | Calendar | msg_calendar msg_calendar2 input_calendar1
 repeat | Repeat | msg_repeat menu_feature_transfer menu_transfer
 refresh | Refresh | msg_retry msg_reset
 logout | Logout | msg_leave leave

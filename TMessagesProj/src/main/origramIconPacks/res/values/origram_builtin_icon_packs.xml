@@ -77,8 +77,6 @@
         <item>@drawable/origram_builtin_tabler_input_attach</item>
         <item>input_calendar1</item>
         <item>@drawable/origram_builtin_tabler_input_calendar1</item>
-        <item>input_calendar2</item>
-        <item>@drawable/origram_builtin_tabler_input_calendar1</item>
         <item>input_forward</item>
         <item>@drawable/origram_builtin_tabler_input_forward</item>
         <item>input_gift_s</item>
@@ -720,8 +718,6 @@
         <item>input_attach</item>
         <item>@drawable/origram_builtin_solar_input_attach</item>
         <item>input_calendar1</item>
-        <item>@drawable/origram_builtin_solar_input_calendar1</item>
-        <item>input_calendar2</item>
         <item>@drawable/origram_builtin_solar_input_calendar1</item>
         <item>input_forward</item>
         <item>@drawable/origram_builtin_solar_input_forward</item>
