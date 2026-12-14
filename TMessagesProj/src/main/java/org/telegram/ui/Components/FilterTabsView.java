@@ -135,6 +135,7 @@ public class FilterTabsView extends FrameLayout {
         public boolean noanimate;
         private int oriGramIconRes = R.drawable.msg_folders;
         private int compactPadding;
+        private int lastMeasuredContentWidth = -1;
         private CharSequence renderedTitle, renderedSource;
         private int renderedMode = -1;
 
@@ -190,7 +191,7 @@ public class FilterTabsView extends FrameLayout {
                 String counterText = String.format("%d", c);
                 int counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
                 int countWidth = Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
-                counterResultWidth = countWidth + dp(-2);
+                counterResultWidth = countWidth + dp(usesOriGramFolderGeometry() ? 5 : -2);
             } else {
                 counterResultWidth = !isDefault && isEditing ? dp(TAB_COUNTER_HEIGHT - 5) : 0;
             }
@@ -470,7 +471,9 @@ public class FilterTabsView extends FrameLayout {
             }
 
             tabCounterVisible = (countWidth != 0 && !animateCounterRemove) ? (counterText != null ? 1.0f : editingStartAnimationProgress) : 0;
-            tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
+            tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove)
+                    ? countWidth + dp((usesOriGramFolderGeometry() ? 5 : -2)
+                    * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             float textX = (getMeasuredWidth() - tabWidth) / 2f;
             if (animateTextX) {
                 textX = textX * changeProgress + animateFromTextX * (1f - changeProgress);
@@ -741,10 +744,12 @@ public class FilterTabsView extends FrameLayout {
             } else {
                 countWidth = 0;
             }
-            int tabWidth = currentTab.titleWidth + (countWidth != 0 ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
+            int tabWidth = currentTab.titleWidth + (countWidth != 0
+                    ? countWidth + dp((usesOriGramFolderGeometry() ? 5 : 6)
+                    * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             int textX = (getMeasuredWidth() - tabWidth) / 2;
 
-            if (textX != lastTextX) {
+            if (!compactActive && textX != lastTextX) {
                 animateTextX = true;
                 animateFromTextX = lastTextX;
                 changed = true;
@@ -752,7 +757,7 @@ public class FilterTabsView extends FrameLayout {
 
             // The native substring animation compares characters, not replacement icons.
             // Keep counter/width transitions, but rebuild the icon title atomically.
-            if (effectiveFolderMode() == OriGramFolderLayout.TEXT
+            if (!compactActive && effectiveFolderMode() == OriGramFolderLayout.TEXT
                     && lastTitle != null && !currentTab.title.equals(lastTitle)) {
                 boolean animateOut;
                 CharSequence maxStr;
@@ -804,7 +809,7 @@ public class FilterTabsView extends FrameLayout {
                 }
             }
 
-            if (tabWidth != lastTabWidth || getMeasuredWidth() != lastWidth) {
+            if (!compactActive && (tabWidth != lastTabWidth || getMeasuredWidth() != lastWidth)) {
                 animateTabWidth = true;
                 animateFromTabWidth = lastTabWidth;
                 animateFromWidth = lastWidth;
@@ -908,6 +913,11 @@ public class FilterTabsView extends FrameLayout {
         return oriGramFolderPresentationEnabled && !isEditing ? oriGramMode : OriGramFolderLayout.TEXT;
     }
 
+    private boolean usesOriGramFolderGeometry() {
+        return oriGramFolderPresentationEnabled && !isEditing
+                && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact);
+    }
+
     private int horizontalTabPadding(Tab tab) {
         return compactActive ? tab.compactPadding : dp(TAB_PADDING_WIDTH) + additionalTabWidth;
     }
@@ -977,9 +987,11 @@ public class FilterTabsView extends FrameLayout {
         additionalTabWidth = compactActive ? 0
                 : first != null ? Math.max(0, (available - regularTotal) / tabs.size()) : extraTabWidth;
         boolean changed = wasCompact != compactActive || prevExtra != additionalTabWidth;
-        if (compactActive) {
-            for (int i = 0; i < fitted.length; i++) {
-                Tab tab = tabs.get(i);
+        for (int i = 0; i < widths.length; i++) {
+            Tab tab = tabs.get(i);
+            changed |= tab.lastMeasuredContentWidth != widths[i];
+            tab.lastMeasuredContentWidth = widths[i];
+            if (compactActive) {
                 changed |= tab.compactPadding != fitted[i];
                 tab.compactPadding = fitted[i];
             }
@@ -1829,7 +1841,8 @@ public class FilterTabsView extends FrameLayout {
                 indicatorWidth = Math.max(dp(16), indicatorWidthC);
 
                 float viewWidth = tabView.animateTabWidth ?
-                        lerp(tabView.animateFromTabWidth+ dp(20), tabView.getMeasuredWidth(), tabView.changeProgress):
+                        lerp(usesOriGramFolderGeometry() ? tabView.animateFromWidth
+                                : tabView.animateFromTabWidth + dp(20), tabView.getMeasuredWidth(), tabView.changeProgress):
                         tabView.getMeasuredWidth();
                 indicatorX = (int) (tabView.getX() + (viewWidth - indicatorWidth) / 2);
 
@@ -1891,45 +1904,53 @@ public class FilterTabsView extends FrameLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (!tabs.isEmpty()) {
             final int width = MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2;
-            if (oriGramFolderPresentationEnabled && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact || compactActive)) {
+            if (usesOriGramFolderGeometry() || compactActive
+                    || oriGramFolderPresentationEnabled && isEditing
+                    && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact)) {
                 measureOriGramTabs(width);
             } else {
-            Tab firstTab = findDefaultTab();
-            if (firstTab != null) {
-                firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
-                int tabWidth = firstTab.getWidth(false);
-                firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
-                int trueTabsWidth = allTabsWidth - tabWidth;
-                trueTabsWidth += firstTab.getWidth(false);
-                int prevWidth = additionalTabWidth;
-                additionalTabWidth = trueTabsWidth < width ? (width - trueTabsWidth) / tabs.size() : 0;
-                if (prevWidth != additionalTabWidth) {
-                    ignoreLayout = true;
-                    RecyclerView.ItemAnimator animator = listView.getItemAnimator();
-                    listView.setItemAnimator(null);
-                    adapter.notifyDataSetChanged();
-                    listView.setItemAnimator(animator);
-                    ignoreLayout = false;
-                }
-                updateTabsWidths();
-                invalidated = false;
-            } else {
-                // Tabs without an "All Chats" tab still need their positions for the swipe indicator.
-                if (additionalTabWidth != extraTabWidth) {
-                    additionalTabWidth = extraTabWidth;
-                    ignoreLayout = true;
-                    RecyclerView.ItemAnimator animator = listView.getItemAnimator();
-                    listView.setItemAnimator(null);
-                    adapter.notifyDataSetChanged();
-                    listView.setItemAnimator(animator);
-                    ignoreLayout = false;
-                }
-                updateTabsWidths();
+                measureNativeTabs(width);
             }
-            }
+        } else {
+            compactActive = false;
         }
         final int height = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+    }
+
+    private void measureNativeTabs(int width) {
+        Tab firstTab = findDefaultTab();
+        if (firstTab != null) {
+            firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+            int tabWidth = firstTab.getWidth(false);
+            firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
+            int trueTabsWidth = allTabsWidth - tabWidth;
+            trueTabsWidth += firstTab.getWidth(false);
+            int prevWidth = additionalTabWidth;
+            additionalTabWidth = trueTabsWidth < width ? (width - trueTabsWidth) / tabs.size() : 0;
+            if (prevWidth != additionalTabWidth) {
+                ignoreLayout = true;
+                RecyclerView.ItemAnimator animator = listView.getItemAnimator();
+                listView.setItemAnimator(null);
+                adapter.notifyDataSetChanged();
+                listView.setItemAnimator(animator);
+                ignoreLayout = false;
+            }
+            updateTabsWidths();
+            invalidated = false;
+        } else {
+            // Tabs without an "All Chats" tab still need their positions for the swipe indicator.
+            if (additionalTabWidth != extraTabWidth) {
+                additionalTabWidth = extraTabWidth;
+                ignoreLayout = true;
+                RecyclerView.ItemAnimator animator = listView.getItemAnimator();
+                listView.setItemAnimator(null);
+                adapter.notifyDataSetChanged();
+                listView.setItemAnimator(animator);
+                ignoreLayout = false;
+            }
+            updateTabsWidths();
+        }
     }
 
     private Tab findDefaultTab() {
