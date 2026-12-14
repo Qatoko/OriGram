@@ -1,0 +1,161 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/iv/ChatAttachAlertRichLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/iv/ChatAttachAlertRichLayout.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/iv/ChatAttachAlertRichLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/iv/ChatAttachAlertRichLayout.java
+@@ -605,8 +605,8 @@
+     }
+ 
+     private void updateAttachButtons(boolean animated) {
+-        final boolean hide = listView.hasAnyText() || emojiViewVisible;
+-        parentAlert.setTypeButtonsHidden(hide, animated);
++        final boolean hide = shouldHideBottomButtons();
++        parentAlert.setTypeButtonsHidden(hide, animated);
+         attachRaise = attachRaiseTarget(hide);
+         layoutBottomPanels();
+         if (attachButtonsShown == hide) {
+@@ -620,7 +620,7 @@
+     }
+ 
+     private void updateAttachRaise() {
+-        final int raise = attachRaiseTarget(listView.hasAnyText() || emojiViewVisible);
++        final int raise = attachRaiseTarget(shouldHideBottomButtons());
+         if (attachRaise != raise) {
+             attachRaise = raise;
+             layoutBottomPanels();
+@@ -705,9 +705,9 @@
+     }
+ 
+     @Override
+-    public boolean shouldHideBottomButtons() {
+-        return !listView.hasAnyText();
+-    }
++    public boolean shouldHideBottomButtons() {
++        return listView.hasAnyText() || emojiViewVisible;
++    }
+ 
+     @Override
+     public boolean disableBottomFade() {
+@@ -799,7 +799,12 @@
+         }
+         paddingTop += parentAlert.getSafeInsetTop() + parentAlert.getLegacyHeaderRowHeight();
+ 
+-        final int attachButtonsExtra = (listView.hasAnyText() || emojiViewVisible) ? 0 : parentAlert.getTypeButtonsHeight();
++        final boolean hideAttachButtons = shouldHideBottomButtons();
++        if (parentAlert.getCurrentAttachLayout() == this) {
++            // Other sheet paths can change the strip visibility without updating its flag.
++            parentAlert.setTypeButtonsHidden(hideAttachButtons, false);
++        }
++        final int attachButtonsExtra = hideAttachButtons ? 0 : parentAlert.getTypeButtonsHeight();
+         final int paddingBottom = bottomNavInset() + dp(TOOLBAR_BOTTOM_INSET + 50) + attachButtonsExtra + emojiPadding;
+         if (listView.getPaddingTop() != paddingTop || listView.getPaddingBottom() != paddingBottom) {
+             ignoreLayout = true;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
+@@ -11962,11 +11962,18 @@
+     }
+ 
+     /** Hide/show the bottom attach-type buttons row without affecting the write/send button. */
+-    public void setTypeButtonsHidden(boolean hidden, boolean animated) {
+-        if (typeButtonsHidden == hidden) {
+-            return;
+-        }
+-        typeButtonsHidden = hidden;
++    public void setTypeButtonsHidden(boolean hidden, boolean animated) {
++        if (typeButtonsHidden == hidden) {
++            // The article's other layout paths may have re-shown the strip despite the flag.
++            // Do not interrupt a genuine in-flight show/hide animation.
++            if (!(currentAttachLayout instanceof ChatAttachAlertRichLayout) || !typeButtonsAvailable
++                    || buttonsRecyclerViewWrapper == null || buttonsRecyclerViewWrapper.hasTransientState()
++                    || buttonsRecyclerViewWrapper.getVisibility() == (hidden ? View.INVISIBLE : View.VISIBLE)) {
++                return;
++            }
++            animated = false;
++        }
++        typeButtonsHidden = hidden;
+         if (!typeButtonsAvailable) {
+             return;
+         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/iv/RichEditorListView.java b/TMessagesProj/src/main/java/org/telegram/ui/iv/RichEditorListView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/iv/RichEditorListView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/iv/RichEditorListView.java
+@@ -287,9 +287,10 @@
+         return f != null && findContainingItemView(f) != null;
+     }
+ 
+-    private RichEditText focusedEditText;
+-
+-    private final ViewTreeObserver.OnGlobalFocusChangeListener imeFocusListener = (oldF, newF) -> {
++    private RichEditText focusedEditText;
++    private RichEditText imeResizeAnchor;
++
++    private final ViewTreeObserver.OnGlobalFocusChangeListener imeFocusListener = (oldF, newF) -> {
+         doNotDetachViews(isInList(newF));
+         if (newF instanceof RichEditText) {
+             focusedEditText = (RichEditText) newF;
+@@ -298,9 +299,10 @@
+ 
+     private void hideKeyboardIfFocusScrolledAway() {
+         final RichEditText et = focusedEditText;
+-        if (et == null) return;
+-        final View child = findContainingItemView(et);
+-        // require child != null: a transient detach during the keyboard resize shouldn't close the keyboard
++        if (et == null || et == imeResizeAnchor && et.hasFocus()
++                && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) return;
++        final View child = findContainingItemView(et);
++        // require child != null: a transient detach during the keyboard resize shouldn't close the keyboard
+         final boolean gone = child != null && (child.getBottom() <= 0 || child.getTop() >= getHeight());
+         if (gone) {
+             focusedEditText = null;
+@@ -312,8 +314,32 @@
+     @Override
+     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+         final int h = b - t;
+-        final boolean shrunk = lastListHeight > 0 && h < lastListHeight;
+-        super.onLayout(changed, l, t, r, b);
++        final boolean shrunk = lastListHeight > 0 && h < lastListHeight;
++        // Anchor a focused paragraph below media before the shorter viewport can recycle it.
++        // Only handle the resize, not deliberate user scrolling or Back.
++        final View focusedBeforeLayout = findFocus();
++        if (shrunk && focusedBeforeLayout instanceof RichEditText
++                && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
++            final View item = findContainingItemView(focusedBeforeLayout);
++            final BlockRow row = item == null ? null : rowOfChild(item);
++            final int index = row == null ? -1 : rows.indexOf(row);
++            if (index > 0 && isMedia(rows.get(index - 1).block)) {
++                final int bottom = h - getPaddingBottom() - AndroidUtilities.dp(8);
++                final int position = getChildAdapterPosition(item);
++                if (position != RecyclerView.NO_POSITION && item.getHeight() > 0
++                        && bottom > getPaddingTop() && item.getHeight() <= bottom - getPaddingTop()
++                        && item.getBottom() > bottom) {
++                    final int offset = Math.max(0, bottom - item.getHeight() - getPaddingTop());
++                    imeResizeAnchor = (RichEditText) focusedBeforeLayout;
++                    layoutManager.scrollToPositionWithOffset(position, offset);
++                }
++            }
++        }
++        try {
++            super.onLayout(changed, l, t, r, b);
++        } finally {
++            imeResizeAnchor = null;
++        }
+         if (shrunk) {
+             // keyboard opened: if the focused field is below the shrunk viewport, reveal it (keeps the field on screen
+             // so it retains focus and the keyboard stays open)
+@@ -322,7 +348,16 @@
+             if (child != null) {
+                 final int overflow = child.getBottom() + AndroidUtilities.dp(8) - (h - getPaddingBottom());
+                 if (overflow > 0) {
+-                    post(() -> scrollBy(0, overflow));
++                    post(() -> {
++                        if (focused == findFocus() && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
++                            final View current = findContainingItemView(focused);
++                            if (current != null) {
++                                final int remaining = current.getBottom() + AndroidUtilities.dp(8)
++                                        - (getHeight() - getPaddingBottom());
++                                if (remaining > 0) scrollBy(0, remaining);
++                            }
++                        }
++                    });
+                 }
+             }
+         }
