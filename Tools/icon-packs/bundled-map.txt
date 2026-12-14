@@ -133,3 +133,11 @@ shopping-cart | Cart | menu_shop
 chart-bar | Chart | msg_stats
 chart-pie | Pie Chart 2 | msg2_data msg_filled_datausage
 database | Database | msg_filled_storageusage
+
+# OriGram weather artwork; source archives verified for these paths.
+cloud-storm | Linear/Weather/Cloud Storm | ori_native_storm
+snowflake | Linear/Weather/Snowflake | ori_trial_snow
+cloud-rain | Linear/Weather/Cloud Rain | ori_native_rain
+cloud-fog | Linear/Weather/Fog | ori_native_fog
+leaf | Linear/Nature, Travel/Leaf | ori_trial_leaf
+flame | Linear/Nature, Travel/Flame | ori_native_flame

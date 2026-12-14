@@ -631,6 +631,18 @@
         <item>@drawable/origram_builtin_tabler_menu_premium_clock</item>
         <item>theme_picker</item>
         <item>@drawable/origram_builtin_tabler_theme_picker</item>
+        <item>ori_native_storm</item>
+        <item>@drawable/origram_builtin_tabler_ori_native_storm</item>
+        <item>ori_trial_snow</item>
+        <item>@drawable/origram_builtin_tabler_ori_trial_snow</item>
+        <item>ori_native_rain</item>
+        <item>@drawable/origram_builtin_tabler_ori_native_rain</item>
+        <item>ori_native_fog</item>
+        <item>@drawable/origram_builtin_tabler_ori_native_fog</item>
+        <item>ori_trial_leaf</item>
+        <item>@drawable/origram_builtin_tabler_ori_trial_leaf</item>
+        <item>ori_native_flame</item>
+        <item>@drawable/origram_builtin_tabler_ori_native_flame</item>
     </array>
     <array name="origram_icon_pack_builtin_solar_map">
         <item>action_share</item>
@@ -1263,5 +1275,17 @@
         <item>@drawable/origram_builtin_solar_menu_premium_clock</item>
         <item>theme_picker</item>
         <item>@drawable/origram_builtin_solar_theme_picker</item>
+        <item>ori_native_storm</item>
+        <item>@drawable/origram_builtin_solar_ori_native_storm</item>
+        <item>ori_trial_snow</item>
+        <item>@drawable/origram_builtin_solar_ori_trial_snow</item>
+        <item>ori_native_rain</item>
+        <item>@drawable/origram_builtin_solar_ori_native_rain</item>
+        <item>ori_native_fog</item>
+        <item>@drawable/origram_builtin_solar_ori_native_fog</item>
+        <item>ori_trial_leaf</item>
+        <item>@drawable/origram_builtin_solar_ori_trial_leaf</item>
+        <item>ori_native_flame</item>
+        <item>@drawable/origram_builtin_solar_ori_native_flame</item>
     </array>
 </resources>

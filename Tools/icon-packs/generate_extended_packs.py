@@ -108,6 +108,13 @@ def generate(pack, archive, res, baseline, out, directory=HERE):
     ET.indent(root, space="    ")
     (values / ("origram_extended_" + pack + "_map.xml")).write_bytes(
         ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n")
+    # The array is looked up by name; keep it in shrinkResources release builds.
+    raw = out / "res" / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    (raw / ("origram_extended_" + pack + "_keep.xml")).write_text(
+        '<resources xmlns:tools="http://schemas.android.com/tools" '
+        'tools:keep="@array/origram_icon_pack_extended_' + pack + '_map"/>\n',
+        encoding="utf-8")
     report = {"pack": pack, "baseline": len(base), "candidate_ids": len(candidates),
               "added": len(mapped), "total": len(base) + len(mapped), "skipped": skipped}
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",

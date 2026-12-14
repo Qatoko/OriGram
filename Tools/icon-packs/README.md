@@ -51,7 +51,7 @@ The candidate generator supports Linear, Outline, Broken, Bold, Line Duotone and
 
 ## Extended coverage (Tabler and Solar)
 
-The shared baseline contains 315 IDs per pack. The larger candidate tables are evaluated independently by generate_extended_packs.py, including the additional settings and weather equivalents in extended-map.txt. A missing SVG, unsupported native geometry or incompatible XML leaves the original resource in place and is recorded in report.json. The renderer is shared with the bundled generator to preserve density, dimensions, tint and mirroring.
+The shared baseline contains 321 IDs per pack. The larger candidate tables are evaluated independently by generate_extended_packs.py, including the additional settings and weather equivalents in extended-map.txt. A missing SVG, unsupported native geometry or incompatible XML leaves the original resource in place and is recorded in report.json. The renderer is shared with the bundled generator to preserve density, dimensions, tint and mirroring.
 
 For a development build, pass either or both existing archive properties:
 
