@@ -139,8 +139,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         if (type == TYPE_ORIGRAM_WEATHER) {
             weatherButtonProvider = resourcesProvider;
             weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            weatherSoundIcon = ContextCompat.getDrawable(context, R.drawable.origram_weather_lucide_volume_2);
-            weatherMutedIcon = ContextCompat.getDrawable(context, R.drawable.origram_weather_lucide_volume_x);
+            weatherSoundIcon = ContextCompat.getDrawable(context, R.drawable.filled_sound_on);
+            weatherMutedIcon = ContextCompat.getDrawable(context, R.drawable.video_muted);
             if (weatherSoundIcon != null) weatherSoundIcon = weatherSoundIcon.mutate();
             if (weatherMutedIcon != null) weatherMutedIcon = weatherMutedIcon.mutate();
             weatherAvatars = new org.telegram.messenger.ImageReceiver[2];
