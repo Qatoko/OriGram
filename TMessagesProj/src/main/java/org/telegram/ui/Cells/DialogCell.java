@@ -441,6 +441,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         public int sent = -1;
         // Optional local resource for synthetic previews only.
         public int previewAvatarRes;
+        public boolean previewForum;
         public boolean previewDraft;
         public boolean previewError;
     }
@@ -457,6 +458,27 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public static void setOriGramAvatarRadius(int radius) {
         oriGramAvatarRadius = Math.max(0, Math.min(28, radius));
         MessagesController.getGlobalMainSettings().edit().putInt("origram_dialog_avatar_radius", oriGramAvatarRadius).apply();
+    }
+
+    private static volatile int oriGramForumAvatarRadius = -1;
+
+    public static int getOriGramForumAvatarRadius() {
+        if (oriGramForumAvatarRadius < 0) {
+            oriGramForumAvatarRadius = Math.max(0, Math.min(28, MessagesController.getGlobalMainSettings().getInt("origram_forum_avatar_radius", 16)));
+        }
+        return oriGramForumAvatarRadius;
+    }
+
+    public static void setOriGramForumAvatarRadius(int radius) {
+        oriGramForumAvatarRadius = Math.max(0, Math.min(28, radius));
+        MessagesController.getGlobalMainSettings().edit().putInt("origram_forum_avatar_radius", oriGramForumAvatarRadius).apply();
+    }
+
+    public void refreshOriGramPreviewAvatarRadius() {
+        if (customDialog != null && customDialog.previewAvatarRes != 0) {
+            avatarImage.setRoundRadius(dp(customDialog.previewForum ? getOriGramForumAvatarRadius() : getOriGramAvatarRadius()));
+            invalidate();
+        }
     }
 
     private int paintIndex;
@@ -3355,7 +3377,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = false;
             drawCommunityAvatar = false;
-            avatarImage.setRoundRadius(dp(customDialog.previewAvatarRes != 0 ? getOriGramAvatarRadius() : 26));
+            avatarImage.setRoundRadius(dp(customDialog.previewAvatarRes != 0
+                    ? (customDialog.previewForum ? getOriGramForumAvatarRadius() : getOriGramAvatarRadius()) : 26));
             drawUnmute = false;
         } else {
             int oldUnreadCount = unreadCount;
@@ -3804,7 +3827,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 avatarRadius = 1;
             } else if (drawCommunityAvatar) {
                 avatarRadius = dp(12);
-            } else if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar || !isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
+            } else if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar) {
+                avatarRadius = dp(parentFragment != null ? getOriGramForumAvatarRadius() : 16);
+            } else if (!isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
                 avatarRadius = dp(16);
             } else {
                 avatarRadius = dp(parentFragment != null ? getOriGramAvatarRadius() : 28);
