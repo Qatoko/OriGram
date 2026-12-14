@@ -11,6 +11,7 @@ import org.telegram.ui.ActionBar.Theme;
 public final class OriGramSecondsControl extends OriGramToggleButton {
     public OriGramSecondsControl(Context context, Theme.ResourcesProvider provider, int area, Runnable changed) {
         super(context, provider, LocaleController.getString(R.string.OriGramShowSeconds));
+        setMutedAccent(true);
         setLabelIcon(R.drawable.origram_weather_lucide_timer);
         setOnClickListener(v -> {
             SharedConfig.setOriGramSeconds(area, !SharedConfig.getOriGramSeconds(area));
