@@ -374,6 +374,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                     public void onSearchCollapse() {
                         searching = false;
                         updateContactSearch("");
+                        parentAlert.endSharedHeaderSearch(ChatAttachAlertContactsLayout.this);
                         requestLayout();
                     }
 
@@ -888,16 +889,17 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         final int oldPadding = listView.getPaddingTop();
         final int minimumPadding = parentAlert.getContactsMinimumTop(availableHeight) + dp(18);
         final boolean keyboard = parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > dp(20);
+        final boolean restoringSearch = parentAlert.isRestoringSharedSearchHeight(this);
         final boolean manual = lockedItemTop >= 0 && !automaticRestorePending && !searching;
         final int manualPadding = Math.min(minimumPadding, Math.max(inset + dp(18), lockedItemTop + inset - dp(4)));
-        final int padding = searching || keyboard ? inset + dp(18) : manual ? manualPadding : minimumPadding;
+        final int padding = searching || keyboard && !restoringSearch ? inset + dp(18) : manual ? manualPadding : minimumPadding;
         final View first = listView.getChildCount() == 0 ? null : listView.getChildAt(0);
         final int firstPosition = first == null ? RecyclerView.NO_POSITION : listView.getChildAdapterPosition(first);
         final int anchorPadding = resizeAnchorPadding >= 0 ? resizeAnchorPadding : oldPadding;
         final int firstOffset = first == null ? 0 : first.getTop() - anchorPadding;
         listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
         parentAlert.setAllowNestedScroll(!keyboard && !searching && !manual);
-        if (searching || keyboard) return;
+        if (searching || keyboard && !restoringSearch) return;
         if (openingHeightPending) {
             openingHeightPending = false;
             final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));

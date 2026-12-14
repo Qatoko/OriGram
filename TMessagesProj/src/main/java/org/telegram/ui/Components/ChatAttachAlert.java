@@ -1553,6 +1553,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private AttachAlertLayout sharedSearchOwner;
     private float sharedSearchHighestTop = -1f;
     private float sharedSearchShift;
+    private AttachAlertLayout sharedSearchRestoringOwner;
 
 
     protected FrameLayout buttonsRecyclerViewWrapper;
@@ -6446,7 +6447,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (keyboardPinList != null || keyboardFlingGuardList != null) cancelKeyboardPin();
             return;
         }
-        if (layout == sharedSearchOwner) {
+        if (layout == sharedSearchOwner || layout == sharedSearchRestoringOwner) {
             // Header search owns the edge; never scroll the results to the native fullscreen pin.
             if (keyboardPinList != null || keyboardFlingGuardList != null) cancelKeyboardPin();
             return;
@@ -8208,12 +8209,32 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    boolean isRestoringSharedSearchHeight(AttachAlertLayout owner) {
+        return sharedSearchRestoringOwner == owner;
+    }
+
+    void endSharedHeaderSearch(AttachAlertLayout owner) {
+        if (sharedSearchOwner != owner) return;
+        stopMediaHeaderFling();
+        releaseMediaHeaderDrag();
+        final float top = clampManualTop(sharedSearchHighestTop, sheetMetrics, false);
+        clearSharedSearchHeight();
+        if (owner != currentAttachLayout || nextAttachLayout != null || isDismissed()) return;
+        sharedSearchRestoringOwner = owner;
+        final SharedListHeight height = (SharedListHeight) owner;
+        height.beginHeaderResize(top);
+        height.finishHeaderResize();
+        computeSheetMetrics();
+        containerView.requestLayout();
+    }
+
     public void makeFocusable(EditTextBoldCursor editText, boolean showKeyboard) {
         final boolean headerSearch = isAttachmentHeaderSearch(editText);
         if (headerSearch && isOriGramChatAttachment() && isSharedListAttachment(currentAttachLayout)
                 && nextAttachLayout == null && sharedSearchOwner != currentAttachLayout) {
             // Capture the displayed edge before the searching list replaces its native opening anchor.
             clearSharedSearchHeight();
+            sharedSearchRestoringOwner = null;
             stopMediaHeaderFling();
             cancelKeyboardPin();
             final RecyclerView list = currentAttachLayout.getKeyboardList();
@@ -8541,9 +8562,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.put(manualLocationTop);
         m.put(locationSearchTop);
         m.put(locationSearchReturnTop);
-        if (sharedSearchOwner != null && (sharedSearchOwner != currentAttachLayout || nextAttachLayout != null
-                || simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())) {
+        if (sharedSearchOwner != null && (sharedSearchOwner != currentAttachLayout || nextAttachLayout != null)) {
             clearSharedSearchHeight();
+        }
+        if (sharedSearchRestoringOwner != null && (sharedSearchRestoringOwner != currentAttachLayout || nextAttachLayout != null
+                || !isKeyboardUp() && !isKeyboardAnimating() && isKeyboardIdle())) {
+            sharedSearchRestoringOwner = null;
+            containerView.requestLayout();
         }
         for (int i = 0; i < 2; i++) {
             m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
@@ -8604,7 +8629,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final float lifted = Math.max(m.insetTop, Math.min(sharedSearchHighestTop, keyboardTop));
                 // As with location search, hiding the IME does not lower the results.
                 sharedSearchHighestTop = lifted;
-                sharedSearchShift = Math.max(0f, lifted - m.sheetTop);
+                // Search lists have their own compact padding; do not use a stale native row anchor.
+                final float shift = Math.max(0f, lifted - m.insetTop);
+                if (Math.round(sharedSearchShift) != Math.round(shift)) containerView.requestLayout();
+                sharedSearchShift = shift;
                 m.sheetTop = lifted;
             }
             m.round = 1f;
@@ -9034,7 +9062,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void closeHeaderSearch() {
-        if (sharedSearchOwner != null) clearSharedSearchHeight();
         if (actionBar.isSearchFieldVisible()) {
             actionBar.closeSearchField();
         }
@@ -9942,6 +9969,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean isEmptyGalleryHeader(float x, float y) {
         final boolean contacts = isSharedListAttachment(currentAttachLayout);
         final boolean location = currentAttachLayout == locationLayout && locationLayout != null && isOriGramChatAttachment();
+        if (contacts && simpleActionBar.isSearchFieldVisible()) return false;
         if (location && (locationSearchTop >= 0f || simpleActionBar.isSearchFieldVisible()
                 || oriGramChatKeyboardMode || isKeyboardUp() || isKeyboardAnimating())) return false;
         if (!contacts && !location && (currentAttachLayout != photoLayout || !isFullscreenGalleryOwner())) return false;
@@ -10329,11 +10357,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Buttons keep taps; only a vertical drag past touch slop takes over the whole header. */
     private boolean onListHeaderGesture(MotionEvent event, java.util.function.Consumer<MotionEvent> cancelChild) {
         final SharedListHeight contacts = (SharedListHeight) currentAttachLayout;
-        if (nextAttachLayout != null || simpleActionBar == null || simpleActionBar.isSearchFieldVisible()
+        final boolean searching = sharedSearchOwner == currentAttachLayout;
+        if (nextAttachLayout != null || simpleActionBar == null || simpleActionBar.isSearchFieldVisible() && !searching
                 || currentAttachLayout instanceof ChatAttachAlertPollLayout
                     && (isKeyboardUp() || isKeyboardAnimating() || currentAttachLayout.isOwnEmojiPanelVisible())
                 || oriGramChatKeyboardMode || headerMenuOverlay != null && headerMenuOverlay.getVisibility() == View.VISIBLE) {
-            if (attachmentHeaderDragging) {
+            if (attachmentHeaderDragging && !searching) {
                 contacts.resizeHeader(clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
                 contacts.finishHeaderResize();
             }
@@ -10354,7 +10383,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (attachmentHeaderCandidate) {
                     if (mediaHeaderFling != null) {
                         stopMediaHeaderFling();
-                        settleSharedListHeader(contacts, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
+                        if (!searching) settleSharedListHeader(contacts, clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
                     }
                     mediaHeaderVelocity = VelocityTracker.obtain();
                     mediaHeaderVelocity.addMovement(event);
@@ -10385,9 +10414,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     cancel.recycle();
                     stopMediaHeaderFling();
                     finishOpenAnimationNow();
-                    contacts.beginHeaderResize(sheetMetrics.sheetTop);
+                    if (!searching) contacts.beginHeaderResize(sheetMetrics.sheetTop);
                 }
-                contacts.resizeHeader(sheetMetrics.sheetTop + event.getRawY() - mediaHeaderY);
+                final float target = sheetMetrics.sheetTop + event.getRawY() - mediaHeaderY;
+                if (searching) {
+                    final float obstruction = Math.max(sheetMetrics.insetBottom, getLastKeyboardObstruction());
+                    final float max = Math.min(clampManualTop(Float.MAX_VALUE, sheetMetrics, false),
+                            sheetMetrics.containerHeight - obstruction - sheetMetrics.headerRowHeight - dp(11));
+                    sharedSearchHighestTop = Math.max(sheetMetrics.insetTop, Math.min(target, max));
+                } else {
+                    contacts.resizeHeader(target);
+                }
                 mediaHeaderY = event.getRawY();
                 computeSheetMetrics();
                 containerView.invalidate();
@@ -10401,7 +10438,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         velocity = mediaHeaderVelocity.getYVelocity();
                     }
                     releaseMediaHeaderDrag();
-                    finishListHeaderResize(contacts, true, velocity);
+                    if (!searching) finishListHeaderResize(contacts, true, velocity);
                     return true;
                 }
                 boolean tap = oriGramEmptyHeaderTap && isEmptyGalleryHeader(event.getX(), event.getY())
@@ -10431,7 +10468,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final boolean wasDragging = attachmentHeaderDragging;
                 oriGramLastHeaderTap = 0L;
                 releaseMediaHeaderDrag();
-                if (wasDragging) finishListHeaderResize(contacts, false, 0f);
+                if (wasDragging && !searching) finishListHeaderResize(contacts, false, 0f);
                 return wasDragging;
             default:
                 return false;

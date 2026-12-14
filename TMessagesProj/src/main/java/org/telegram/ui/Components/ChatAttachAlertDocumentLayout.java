@@ -261,6 +261,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     }
                 }
                 preSearchPosition = RecyclerView.NO_POSITION;
+                parentAlert.endSharedHeaderSearch(ChatAttachAlertDocumentLayout.this);
                 if (usesOriGramDocumentSheet()) requestLayout();
                 listAdapter.notifyDataSetChanged();
                 searchAdapter.search(null, true);
@@ -885,17 +886,19 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         final int headerSpace = sharedHeaderSpace();
         final int minimumPadding = parentAlert.getContactsMinimumTop(availableHeight) + headerSpace;
         final boolean keyboard = parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > dp(20);
+        final boolean restoringSearch = parentAlert.isRestoringSharedSearchHeight(this);
         final boolean manual = lockedItemTop >= 0 && !automaticRestorePending && !searching;
         final int manualPadding = Math.min(minimumPadding, Math.max(inset + headerSpace,
                 lockedItemTop + inset - dp(4) + sharedHeaderExtra()));
-        final int padding = searching || keyboard ? inset + headerSpace : manual ? manualPadding : minimumPadding;
+        final int padding = searching || keyboard && !restoringSearch ? inset + headerSpace : manual ? manualPadding : minimumPadding;
         final View first = listView.getChildCount() == 0 ? null : listView.getChildAt(0);
         final int firstPosition = first == null ? RecyclerView.NO_POSITION : listView.getChildAdapterPosition(first);
         final int anchorPadding = resizeAnchorPadding >= 0 ? resizeAnchorPadding : oldPadding;
         final int firstOffset = first == null ? 0 : first.getTop() - anchorPadding;
-        listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
+        final int filterRoom = searching && filtersView != null && filtersView.getTag() != null ? dp(44) : 0;
+        listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom + filterRoom);
         parentAlert.setAllowNestedScroll(!keyboard && !searching && !manual);
-        if (searching || keyboard) return;
+        if (searching || keyboard && !restoringSearch) return;
         if (openingHeightPending) {
             openingHeightPending = false;
             final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
@@ -987,7 +990,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         }
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) filtersView.getLayoutParams();
         // under the header, which is under the status bar as the list's padding
-        layoutParams.topMargin = parentAlert.getHeaderRowHeight() + parentAlert.getSafeInsetTop();
+        layoutParams.topMargin = (usesOriGramDocumentSheet() ? sharedHeaderSpace() : parentAlert.getHeaderRowHeight()) + parentAlert.getSafeInsetTop();
     }
 
     @Override
@@ -2020,6 +2023,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 return;
             }
             filtersView.setTag(visible ? 1 : null);
+            if (usesOriGramDocumentSheet()) ChatAttachAlertDocumentLayout.this.requestLayout();
             if (filtersViewAnimator != null) {
                 filtersViewAnimator.cancel();
             }
