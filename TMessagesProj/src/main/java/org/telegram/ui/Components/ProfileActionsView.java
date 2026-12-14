@@ -441,7 +441,7 @@ public class ProfileActionsView extends View {
         if (action.key == KEY_SETTINGS && settingsUpdateAvailable) {
             float bx = action.rect.right - dp(12);
             float by = action.rect.top + dp(12);
-            updateBadgePaint.setColor(0xFFE26363);
+            updateBadgePaint.setColor(Theme.getColor(Theme.key_telegram_color));
             updateBadgePaint.setAlpha((int) (255 * alpha));
             canvas.drawCircle(bx, by, dp(8), updateBadgePaint);
             updateBadgePaint.setColor(Color.WHITE);

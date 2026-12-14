@@ -3897,7 +3897,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     updateBadge.setTypeface(AndroidUtilities.bold());
                     updateBadge.setGravity(Gravity.CENTER);
                     updateBadge.setTextColor(0xFFFFFFFF);
-                    updateBadge.setBackground(round(0xFFE26363, 10));
+                    updateBadge.setBackground(round(Theme.getColor(Theme.key_telegram_color, resourcesProvider), 10));
                     updateBadge.setVisibility(View.GONE);
                     updateBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                     addView(updateBadge, LayoutHelper.createFrame(15, 15, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 0));
@@ -3918,6 +3918,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     storageMeter.setColors(mix(surface, text, .14f), meterColor);
                 } else if (type == 13 && versionStatus != null) {
                     versionStatus.setTextColor(mix(text, surface, .30f));
+                    if (updateBadge != null) {
+                        Theme.setDrawableColor(updateBadge.getBackground(), Theme.getColor(Theme.key_telegram_color, resourcesProvider));
+                    }
                 }
             }
         }

@@ -240,6 +240,9 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean hasUnseenUpdate(int account) {
+        // A verified, ready APK is a separate event from discovering its version.
+        // Manual downloads also deserve the ready badge with auto-check disabled.
+        if (isUpdateReady(account) && !active.readyUpdateAcknowledged) return true;
         UpdateOffer offer = getOffer();
         return hasVisibleUpdate(account) && offer != null && !offer.commit.equals(prefs().getString("seen_update_commit", ""));
     }
@@ -307,6 +310,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     private java.util.function.Consumer<IconOffer> iconPreviewCallback;
     private int downloadPercent;
     private File readyUpdateFile;
+    private boolean readyUpdateAcknowledged;
     private String downloadMessage, downloadAmount = "—", downloadSpeedText = "—", downloadRemaining = "—";
     private int account;
     private final LauncherIconController.LauncherIcon icon;
@@ -698,8 +702,16 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void reopenDownload() {
-        if (updateSheet != null && updateSheet.isShowing()) return;
-        showUpdateSheet(true);
+        if (updateSheet == null || !updateSheet.isShowing()) {
+            showUpdateSheet(true);
+        }
+        // Only opening the actual ready panel acknowledges completion, not
+        // entering the profile/settings or viewing an in-progress download.
+        if (readyUpdateFile != null && !readyUpdateAcknowledged
+                && updateSheet != null && updateSheet.isShowing()) {
+            readyUpdateAcknowledged = true;
+            notifyUpdateListeners();
+        }
     }
 
     private void showUpdateSheet(boolean downloading) {
@@ -1126,6 +1138,11 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 if (update) {
                     readyUpdateFile = file;
                     if (!iconChange) {
+                        // If the user is still watching the download, the ready
+                        // state is already visible. Otherwise re-arm all badges
+                        // until they reopen the update panel, even for the same commit.
+                        readyUpdateAcknowledged = updateSheet != null && updateSheet.isShowing()
+                                && !fragment.isPaused() && !ApplicationLoader.mainInterfacePaused;
                         OriGramUpdateDownloadService.finish(true);
                         showReadyUpdate();
                     }
