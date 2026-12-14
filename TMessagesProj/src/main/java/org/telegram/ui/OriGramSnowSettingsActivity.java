@@ -1090,21 +1090,25 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.msg_msgbubble;
             case "weather_over_media": return R.drawable.msg_photos;
             case "snow_regrow_caps": case "fog_restore": return R.drawable.msg_reset;
-            case "snow_avatar_decoration": case "snow_particle_type": case "leaf_types": return R.drawable.ori_native_weather_targets;
+            case "snow_avatar_decoration": return R.drawable.ori_native_avatar_decoration;
+            case "snow_particle_type": return R.drawable.ori_native_snow_types;
+            case "leaf_types": return R.drawable.ori_native_leaf_types;
             case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.msg_palette;
             case "snow_cap_growth": case "snow_intensity": case "snow_fall_speed": case "flood_intensity":
             case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.msg_speed;
             case "leaf_motion": return R.drawable.ori_native_phone_tilt;
             case "flood_shake_action": return R.drawable.ori_native_phone_shake;
             case "flood_flip_action": return R.drawable.ori_native_phone_flip;
-            case "storm_scorch_size": case "snow_gesture_strength": case "leaf_size": return R.drawable.msg_expand;
+            case "storm_scorch_size": case "leaf_size": return R.drawable.ori_native_resize;
+            case "snow_gesture_strength": return R.drawable.msg_speed;
             case "storm_scorch_duration": case "frost_duration": case "fog_shake_time": case "storm_frequency": return R.drawable.msg_stories_timer;
             case "flood_water_level": case "flood_max_level": return R.drawable.ori_native_water_level;
             case "flood_refraction": return R.drawable.ori_native_refraction;
             case "weather_wipe_area": return R.drawable.ori_native_wipe;
             case "frost_break_mode": case "frost_break_area": return R.drawable.ori_native_ice_break;
             case "storm_burn_ui": return R.drawable.ori_native_flame;
-            case "storm_brightness": case "leaf_opacity": return R.drawable.msg_brightness_high;
+            case "storm_brightness": return R.drawable.msg_brightness_high;
+            case "leaf_opacity": return R.drawable.ori_native_opacity;
             case "frost_maximum": return R.drawable.ori_native_frost;
             case "flood_rubber_duck": return R.drawable.ori_native_duck;
             case "garland_enabled": return R.drawable.ori_trial_garland;
