@@ -2169,10 +2169,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
         if (!supportsOriGramPredictiveBack() || dismissed || currentSheetAnimationType == 2
                 || transitionFromRight || simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
-            android.util.Log.d("OriGramBack", "BottomSheet motion deferred: branded=" + keepsOriGramStateOnActivityPause()
-                    + ", dismissed=" + dismissed + ", animation=" + currentSheetAnimationType
-                    + ", pendingOpen=" + (startAnimationRunnable != null) + ", horizontal=" + transitionFromRight
-                    + ", ime=" + imeVisible + ", menu=" + (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()));
             return null;
         }
         // No artificial Back delay: if the opening is already on screen,
