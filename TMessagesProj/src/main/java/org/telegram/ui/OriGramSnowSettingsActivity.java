@@ -1094,8 +1094,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "snow_particle_type": return R.drawable.ori_native_snow_types;
             case "leaf_types": return R.drawable.ori_native_leaf_types;
             case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.msg_palette;
-            case "snow_cap_growth": case "snow_intensity": case "snow_fall_speed": case "flood_intensity":
-            case "leaf_density": case "fog_density": case "fog_speed": case "snow_frame_rate": return R.drawable.msg_speed;
+            case "snow_intensity": case "flood_intensity": case "leaf_density": case "fog_density":
+                return R.drawable.ori_native_weather_density;
+            case "snow_cap_growth": case "snow_fall_speed": case "fog_speed": case "snow_frame_rate": return R.drawable.msg_speed;
             case "leaf_motion": return R.drawable.ori_native_phone_tilt;
             case "flood_shake_action": return R.drawable.ori_native_phone_shake;
             case "flood_flip_action": return R.drawable.ori_native_phone_flip;
@@ -1115,7 +1116,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "garland_palette": case "pine_palette": return R.drawable.msg_palette;
             case "pine_enabled": return R.drawable.ori_native_pine;
             case "snow_targets": case "pine_placement": case "garland_placement": return R.drawable.ori_native_weather_targets;
-            case "garland_density": case "pine_density": return R.drawable.msg_speed;
+            case "garland_density": case "pine_density": return R.drawable.ori_native_weather_density;
             case "pine_wrap": case "garland_wrap": return R.drawable.ori_native_weather_targets;
             default: return 0;
         }

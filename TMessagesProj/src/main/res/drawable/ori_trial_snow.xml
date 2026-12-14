@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:pathData="M12 12L12.00 3.00 M9.75 5.30L12.00 7.50L14.25 5.30 M12 12L19.79 7.50 M16.68 6.70L15.90 9.75L18.93 10.60 M12 12L19.79 16.50 M18.93 13.40L15.90 14.25L16.68 17.30 M12 12L12.00 21.00 M14.25 18.70L12.00 16.50L9.75 18.70 M12 12L4.21 16.50 M7.32 17.30L8.10 14.25L5.07 13.40 M12 12L4.21 7.50 M5.07 10.60L8.10 9.75L7.32 6.70" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:fillColor="#00000000" android:pathData="M12 3V21 M4.2 7.5L19.8 16.5 M4.2 16.5L19.8 7.5 M9.7 5.3L12 7.5L14.3 5.3 M9.7 18.7L12 16.5L14.3 18.7 M5.1 10.6L8.1 9.75L7.3 6.7 M16.7 17.3L15.9 14.25L18.9 13.4 M7.3 17.3L8.1 14.25L5.1 13.4 M18.9 10.6L15.9 9.75L16.7 6.7" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

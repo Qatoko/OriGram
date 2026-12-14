@@ -3964,7 +3964,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 18: resource = R.drawable.settings_stars; break;
                     case 19: resource = R.drawable.msg_theme; break;
                     case 20: resource = R.drawable.msg_filled_data_music; break;
-                    case 21: resource = R.drawable.msg_emoji_smiles; break;
+                    case 21: resource = R.drawable.ori_native_settings_fun; break;
                     case 22: resource = R.drawable.ori_native_settings_playlist; break;
                     case 24: resource = R.drawable.msg_photos; break;
                     case 25: resource = R.drawable.msg_retry; break;
