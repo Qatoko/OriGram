@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="origram_icon_pack_extended_tabler_map">
+        <item>filled_profile_settings</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_settings</item>
+        <item>filled_profile_call_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_call_24</item>
+        <item>filled_profile_edit_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_edit_24</item>
+        <item>filled_profile_message_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_message_24</item>
+        <item>filled_profile_unmute_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_unmute_24</item>
+        <item>filled_profile_photo</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_photo</item>
+        <item>filled_profile_video_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_video_24</item>
+        <item>input_suggest_paid_24</item>
+        <item>@drawable/origram_extended_tabler_input_suggest_paid_24</item>
+        <item>live_stream</item>
+        <item>@drawable/origram_extended_tabler_live_stream</item>
+        <item>outline_caption_24</item>
+        <item>@drawable/origram_extended_tabler_outline_caption_24</item>
+        <item>picker</item>
+        <item>@drawable/origram_extended_tabler_picker</item>
+        <item>filled_chatlist_poll</item>
+        <item>@drawable/origram_extended_tabler_filled_chatlist_poll</item>
+        <item>filled_chatlist_reaction</item>
+        <item>@drawable/origram_extended_tabler_filled_chatlist_reaction</item>
+        <item>filled_profile_mute_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_mute_24</item>
+        <item>filled_profile_stop_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_stop_24</item>
+    </array>
+</resources>
