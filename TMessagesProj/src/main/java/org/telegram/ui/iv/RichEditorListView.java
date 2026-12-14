@@ -389,6 +389,12 @@ public class RichEditorListView extends UniversalRecyclerView {
         doNotDetachViews(false);
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (!hasWindowFocus && articleDrag != null && articleDrag.hadWindowFocus) cancelArticleMediaDrag();
+    }
+
     public View getOverlayView() {
         return textSelectionOverlay;
     }
@@ -587,6 +593,9 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public void destroy() {
+        cancelArticleMediaDrag();
+        articleDragOwnsTouch = false;
+        articleDragCancelChild = false;
         if (textSelectionHelper != null) {
             textSelectionHelper.clear(true);
         }
@@ -3969,16 +3978,18 @@ public class RichEditorListView extends UniversalRecyclerView {
         final Bitmap thumbnail;
         final RectF startBounds;
         final float downX, downY;
+        final boolean hadWindowFocus;
         final long started = SystemClock.uptimeMillis();
         float x, y;
         long lastFrame;
         ArticleMediaDrag(BlockRow source, MediaUploadState anchor, ArrayList<MediaUploadState> group,
-                         Bitmap thumbnail, RectF bounds, float x, float y) {
+                         Bitmap thumbnail, RectF bounds, float x, float y, boolean hadWindowFocus) {
             this.source = source;
             this.anchor = anchor;
             this.group = new ArrayList<>(group);
             this.thumbnail = thumbnail;
             this.startBounds = new RectF(bounds);
+            this.hadWindowFocus = hadWindowFocus;
             this.x = this.downX = x;
             this.y = this.downY = y;
             this.lastFrame = started;
@@ -4002,7 +4013,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             longPressRunnable = null;
         }
         pressTarget = null;
-        articleDrag = new ArticleMediaDrag(source, anchor, group, thumbnail, bounds, x, y);
+        articleDrag = new ArticleMediaDrag(source, anchor, group, thumbnail, bounds, x, y, hasWindowFocus());
         articleDragOwnsTouch = true;
         articleDragCancelChild = true;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -4040,6 +4051,8 @@ public class RichEditorListView extends UniversalRecyclerView {
         final int action = event.getActionMasked();
         if (articleDrag != null) {
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1 || action == MotionEvent.ACTION_UP) {
+                // The old child can release interception when receiving the synthetic CANCEL.
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 getLocationOnScreen(articleDragLocation);
                 articleDrag.x = event.getRawX() - articleDragLocation[0];
                 articleDrag.y = event.getRawY() - articleDragLocation[1];
@@ -4068,7 +4081,7 @@ public class RichEditorListView extends UniversalRecyclerView {
 
     private void runArticleDragFrame() {
         final ArticleMediaDrag drag = articleDrag;
-        if (!articleDragValid(drag) || !isAttachedToWindow() || !hasWindowFocus()) {
+        if (!articleDragValid(drag) || !isAttachedToWindow() || drag.hadWindowFocus && !hasWindowFocus()) {
             cancelArticleMediaDrag();
             return;
         }
@@ -4088,6 +4101,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (velocity != 0f) {
             final int dy = Math.max(1, Math.round(Math.abs(velocity) * dt)) * (velocity < 0 ? -1 : 1);
             scrollBy(0, dy);
+            if (articleDrag == drag && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
         }
         invalidate();
         if (articleDrag == drag && (velocity != 0f || now - drag.started < 170)) postOnAnimation(articleDragFrame);
