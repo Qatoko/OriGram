@@ -2616,7 +2616,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (parentPage.listView.getItemAnimator() == null) {
                 parentPage.listView.setItemAnimator(parentPage.dialogsItemAnimator);
             }
-            parentPage.dialogsAdapter.moveDialogs(parentPage.listView, fromIndex, toIndex);
+            if (!parentPage.dialogsAdapter.moveDialogs(parentPage.listView, fromIndex, toIndex)) {
+                return false;
+            }
 
             if (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) {
                 MessagesController.DialogFilter filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
@@ -8568,6 +8570,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 filterId = dialogFilter == null ? 0 : dialogFilter.id;
             }
             Object object = dialogsAdapter.getItem(position);
+            if (SharedConfig.getOriGramUnreadPriority() != 0 && isOriGramUnreadPriorityAvailable(dialogsType)
+                    && view instanceof DialogCell && (!(object instanceof TLRPC.Dialog)
+                    || ((DialogCell) view).getDialogId() != ((TLRPC.Dialog) object).id)) {
+                return;
+            }
             if (delegate != null && dialogsAdapter.isAllowForwardAsStories() && adapter.getItemViewType(position) == DialogsAdapter.VIEW_TYPE_FORWARD_TO_STORIES_CELL) {
                 delegate.didSelectStories(this);
                 return;
@@ -11402,8 +11409,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             // a forum's unread state comes from its topics: lists hiding read dialogs may change once they load
             if (viewPages != null) {
                 for (ViewPage page : viewPages) {
-                    if (page.getVisibility() == View.VISIBLE && (pageHidesRead(page)
-                            || SharedConfig.getOriGramUnreadPriority() != 0 && isOriGramUnreadPriorityAvailable(page.dialogsType))) {
+                    if (page.getVisibility() == View.VISIBLE && pageHidesRead(page)) {
                         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
                         AndroidUtilities.runOnUIThread(resortAfterTopicsLoaded, 100);
                         break;

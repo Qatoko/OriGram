@@ -312,9 +312,9 @@ public class SharedConfig {
     public static boolean pauseMusicOnRecord = false;
     public static boolean pauseMusicOnMedia = false;
     public static boolean compactMode = false;
-    // The legacy value covers other time labels until their editors exist.
     private static volatile int oriGramUnreadPriority;
     private static volatile boolean oriGramUnreadUnmutedOnly;
+    // The legacy value covers other time labels until their editors exist.
     public static volatile boolean oriGramShowSeconds = false;
     public static volatile boolean oriGramChatSeconds = false;
     public static volatile boolean oriGramChatListSeconds = false;

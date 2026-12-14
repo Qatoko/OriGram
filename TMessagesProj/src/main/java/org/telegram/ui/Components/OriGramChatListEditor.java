@@ -1107,10 +1107,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        ensureGestureOverlay();
-        if (priorityDropdown != null) priorityDropdown.setStandaloneOverlay(gestureOverlay);
-        if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
-        if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
+        // Install the sibling overlay after the parent has finished dispatching attachment.
+        post(() -> {
+            if (!isAttachedToWindow()) return;
+            ensureGestureOverlay();
+            if (priorityDropdown != null) priorityDropdown.setStandaloneOverlay(gestureOverlay);
+            if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
+            if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
+        });
     }
 
     @Override protected void onDetachedFromWindow() {

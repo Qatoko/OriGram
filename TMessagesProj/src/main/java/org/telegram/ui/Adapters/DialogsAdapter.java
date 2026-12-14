@@ -181,7 +181,6 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     RecyclerListView recyclerListView;
     private PullForegroundDrawable pullForegroundDrawable;
     ArrayList<ItemInternal> itemInternals = new ArrayList<>();
-    ArrayList<ItemInternal> oldItems = new ArrayList<>();
 
     private Drawable arrowDrawable;
 
@@ -591,6 +590,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
     boolean isCalculatingDiff;
     boolean updateListPending;
+    private int diffGeneration;
     private final static boolean ALLOW_UPDATE_IN_BACKGROUND = BuildVars.DEBUG_PRIVATE_VERSION;
 
     public void updateList(Runnable saveScrollPosition) {
@@ -603,15 +603,17 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             if (saveScrollPosition != null) oriGramDeferredScroll = saveScrollPosition;
             return;
         }
-        if (isCalculatingDiff) {
+        if (isCalculatingDiff && !explicitMove) {
             updateListPending = true;
             return;
         }
         isCalculatingDiff = true;
-        oldItems = new ArrayList<>();
-        oldItems.addAll(itemInternals);
+        updateListPending = false;
+        final int generation = ++diffGeneration;
+        final ArrayList<ItemInternal> oldItems = itemInternals;
+        itemInternals = new ArrayList<>();
         updateItemList();
-        ArrayList<ItemInternal> newItems = new ArrayList<>(itemInternals);
+        final ArrayList<ItemInternal> newItems = itemInternals;
         itemInternals = oldItems;
 
         DiffUtil.Callback callback = new DiffUtil.Callback() {
@@ -635,7 +637,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 return oldItems.get(oldItemPosition).viewType == newItems.get(newItemPosition).viewType;
             }
         };
-        if (itemInternals.size() < 50 || !ALLOW_UPDATE_IN_BACKGROUND) {
+        if (explicitMove || itemInternals.size() < 50 || !ALLOW_UPDATE_IN_BACKGROUND) {
             DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
             isCalculatingDiff = false;
             if (saveScrollPosition != null) {
@@ -647,7 +649,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             Utilities.searchQueue.postRunnable(() -> {
                 DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (!isCalculatingDiff) {
+                    if (!isCalculatingDiff || generation != diffGeneration) {
                         return;
                     }
                     isCalculatingDiff = false;
@@ -678,10 +680,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             oriGramFullRefreshDeferred = true;
             return;
         }
-        if (isCalculatingDiff) {
-            itemInternals = new ArrayList<>();
-        }
+        ++diffGeneration;
         isCalculatingDiff = false;
+        updateListPending = false;
+        itemInternals = new ArrayList<>();
         updateItemList();
         super.notifyDataSetChanged();
     }
@@ -1322,11 +1324,11 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         return itemInternals.get(i).viewType;
     }
 
-    public void moveDialogs(RecyclerListView recyclerView, int fromPosition, int toPosition) {
+    public boolean moveDialogs(RecyclerListView recyclerView, int fromPosition, int toPosition) {
         ArrayList<TLRPC.Dialog> dialogs = parentFragment.getDialogsArray(currentAccount, dialogsType, folderId, false);
         Object fromItem = getItem(fromPosition);
         Object toItem = getItem(toPosition);
-        if (!(fromItem instanceof TLRPC.Dialog) || !(toItem instanceof TLRPC.Dialog)) return;
+        if (!(fromItem instanceof TLRPC.Dialog) || !(toItem instanceof TLRPC.Dialog)) return false;
         long fromId = ((TLRPC.Dialog) fromItem).id;
         long toId = ((TLRPC.Dialog) toItem).id;
         int fromIndex = -1, toIndex = -1;
@@ -1335,22 +1337,26 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             if (dialogs.get(i).id == toId) toIndex = i;
             if (fromIndex >= 0 && toIndex >= 0) break;
         }
-        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return;
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return false;
         TLRPC.Dialog fromDialog = dialogs.get(fromIndex);
         TLRPC.Dialog toDialog = dialogs.get(toIndex);
         if (dialogsType == 7 || dialogsType == 8) {
             MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
+            if (filter == null || filter.pinnedDialogs.indexOfKey(fromDialog.id) < 0
+                    || filter.pinnedDialogs.indexOfKey(toDialog.id) < 0) return false;
             int idx1 = filter.pinnedDialogs.get(fromDialog.id);
             int idx2 = filter.pinnedDialogs.get(toDialog.id);
             filter.pinnedDialogs.put(fromDialog.id, idx2);
             filter.pinnedDialogs.put(toDialog.id, idx1);
         } else {
+            if (!fromDialog.pinned || !toDialog.pinned) return false;
             int oldNum = fromDialog.pinnedNum;
             fromDialog.pinnedNum = toDialog.pinnedNum;
             toDialog.pinnedNum = oldNum;
         }
         Collections.swap(dialogs, fromIndex, toIndex);
         updateList(null, true);
+        return true;
     }
 
     @Override
