@@ -451,6 +451,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.Rect visibleRect = new android.graphics.Rect();
         private final RectF rect = new RectF();
+        private final GradientDrawable topFade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, 0});
+        private final GradientDrawable bottomFade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0, 0});
+        private int fadeColor;
+        private boolean fadeColorSet;
         private final android.graphics.Rect iconBounds = new android.graphics.Rect();
         private final float[] offsets = new float[SECTION_COUNT];
         private final int[] directions = new int[SECTION_COUNT];
@@ -670,6 +674,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
             paint.setColor(Color.WHITE);
             paint.setAlpha(Math.round(100 + 155 * emphasis));
             canvas.drawBitmap(bitmap, null, rect, paint);
+            // Feather only the edges that actually crop a scrolling menu.
+            // Use the capsule's theme color, including custom/AMOLED themes.
+            int surface = color(Theme.key_windowBackgroundWhite);
+            if (!fadeColorSet || fadeColor != surface) {
+                fadeColor = surface;
+                fadeColorSet = true;
+                topFade.setColors(new int[]{surface, surface & 0x00ffffff});
+                bottomFade.setColors(new int[]{surface, surface & 0x00ffffff});
+            }
+            int feather = Math.min(dp(16), Math.round(viewHeight / 3f));
+            if (feather > 0 && offset > 0f) {
+                topFade.setBounds(Math.round(left), Math.round(y), Math.round(left + width), Math.round(y) + feather);
+                topFade.setAlpha(Math.round(255f * Math.min(1f, offset / feather)));
+                topFade.draw(canvas);
+            }
+            if (feather > 0 && max - offset > 0f) {
+                int bottom = Math.round(y + viewHeight);
+                bottomFade.setBounds(Math.round(left), bottom - feather, Math.round(left + width), bottom);
+                bottomFade.setAlpha(Math.round(255f * Math.min(1f, (max - offset) / feather)));
+                bottomFade.draw(canvas);
+            }
             canvas.restore();
             paint.setAlpha(255);
         }

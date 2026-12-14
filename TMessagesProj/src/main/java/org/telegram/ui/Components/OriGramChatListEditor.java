@@ -355,7 +355,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         return background;
     }
 
-    /** A single frozen native list, with gesture-only carousel transitions. */
+    /** A frozen native list; only the row being swiped is drawn live. */
     public static final class PassivePreview extends LinearLayout {
         private final DialogCell[] cells = new DialogCell[4];
         private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
@@ -370,7 +370,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private float slide, downX, downY;
         private boolean dragging, vertical;
         private ValueAnimator settle;
-        private int[] actions = new int[2];
+        private final int[] actions = new int[2];
+        private DialogCell activeRow;
+        private int activeAction = SharedConfig.CHAT_SWIPE_NONE;
 
         public PassivePreview(Context context, int account, Theme.ResourcesProvider provider) {
             this(context, account, provider, null);
@@ -397,7 +399,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
 
         private int color(int key) { return Theme.getColor(key, provider); }
-        private int index(int value) { return (value + 3) % 3; }
         private String pageTitle(int page) {
             return page == 0 ? tr(russian, "Свайп влево", "Swipe left")
                     : page == 2 ? tr(russian, "Свайп вправо", "Swipe right")
@@ -421,6 +422,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
 
         public void refresh() {
+            resetSwipe();
             actions[0] = SharedConfig.getConfiguredChatSwipeAction(account, false);
             actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
             snapshot = null;
@@ -440,10 +442,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             refresh();
         }
         @Override protected void onDetachedFromWindow() {
-            if (settle != null) settle.cancel();
-            settle = null;
-            slide = 0;
-            dragging = vertical = false;
+            resetSwipe();
             snapshot = null;
             super.onDetachedFromWindow();
         }
@@ -501,32 +500,67 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (bitmap == null) return;
             int save = canvas.save();
             canvas.clipRect(0, 0, getWidth(), getHeight());
-            drawSnapshot(canvas, bitmap, slide);
-            if (slide != 0f) {
-                drawSnapshot(canvas, bitmap, slide + (slide > 0f ? -stride() : stride()));
+            if (activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
+                drawSnapshot(canvas, bitmap, slide);
+                if (slide != 0f) {
+                    drawSnapshot(canvas, bitmap, slide + (slide > 0f ? -stride() : stride()));
+                }
+            } else {
+                drawSnapshot(canvas, bitmap, 0f);
+                if (activeRow != null && slide != 0f && activeAction != SharedConfig.CHAT_SWIPE_NONE) {
+                    canvas.save();
+                    int y = activeRow.getTop();
+                    canvas.translate(0, y);
+                    canvas.clipRect(0, 0, getWidth(), activeRow.getHeight());
+                    canvas.drawColor(color(Theme.key_windowBackgroundWhite));
+                    activeRow.draw(canvas);
+                    canvas.restore();
+                }
             }
             canvas.restoreToCount(save);
         }
 
-        private void settleTo(int delta) {
-            if (settle != null) settle.cancel();
-            ValueAnimator animation = ValueAnimator.ofFloat(slide, -delta * stride());
+        private void resetSwipe() {
+            ValueAnimator previous = settle;
+            settle = null;
+            if (previous != null) previous.cancel();
+            if (activeRow != null) activeRow.setTranslationX(0f);
+            activeRow = null;
+            activeAction = SharedConfig.CHAT_SWIPE_NONE;
+            slide = 0f;
+            dragging = vertical = false;
+            invalidate();
+        }
+
+        private void setSwipeOffset(float value) {
+            slide = value;
+            if (activeRow != null) {
+                activeRow.setTranslationX(activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
+                        || activeAction == SharedConfig.CHAT_SWIPE_NONE ? 0f : slide);
+            }
+            invalidate();
+        }
+
+        private void settleSwipe(boolean commit) {
+            if (activeAction == SharedConfig.CHAT_SWIPE_NONE || slide == 0f) {
+                resetSwipe();
+                return;
+            }
+            boolean folder = activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
+            if (commit && Math.abs(slide) > stride() * .28f) {
+                selected = slide < 0f ? 0 : 2;
+                describe();
+            }
+            float target = folder && commit && Math.abs(slide) > stride() * .28f
+                    ? Math.copySign(stride(), slide) : 0f;
+            ValueAnimator animation = ValueAnimator.ofFloat(slide, target);
             settle = animation;
             animation.setDuration(240);
             animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            animation.addUpdateListener(a -> { slide = (Float) a.getAnimatedValue(); invalidate(); });
+            animation.addUpdateListener(a -> setSwipeOffset((Float) a.getAnimatedValue()));
             animation.addListener(new android.animation.AnimatorListenerAdapter() {
-                boolean cancelled;
-                @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
                 @Override public void onAnimationEnd(android.animation.Animator a) {
-                    if (settle != animation) return;
-                    settle = null;
-                    if (!cancelled) {
-                        selected = index(selected + delta);
-                        slide = 0;
-                        describe();
-                        invalidate();
-                    }
+                    if (settle == animation) resetSwipe();
                 }
             });
             animation.start();
@@ -536,14 +570,17 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    if (settle != null) {
-                        settle.cancel();
-                        if (Math.abs(slide) > stride() / 2) selected = index(selected + (slide < 0 ? 1 : -1));
-                        slide = 0;
+                    resetSwipe();
+                    actions[0] = SharedConfig.getConfiguredChatSwipeAction(account, false);
+                    actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
+                    downX = event.getX();
+                    downY = event.getY();
+                    for (DialogCell cell : cells) {
+                        if (downY >= cell.getTop() && downY < cell.getBottom()) {
+                            activeRow = cell;
+                            break;
+                        }
                     }
-                    dragging = vertical = false;
-                    downX = event.getX(); downY = event.getY();
-                    invalidate();
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = event.getX() - downX, dy = event.getY() - downY;
@@ -554,17 +591,21 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         } else vertical = true;
                     }
                     if (dragging) {
-                        slide = Math.max(-stride(), Math.min(stride(), dx));
-                        invalidate();
+                        activeAction = actions[dx > 0f ? 1 : 0];
+                        if (activeRow == null && activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
+                            activeAction = SharedConfig.CHAT_SWIPE_NONE;
+                        }
+                        setSwipeOffset(activeAction == SharedConfig.CHAT_SWIPE_NONE ? 0f
+                                : Math.max(-stride(), Math.min(stride(), dx)));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (dragging) settleTo(Math.abs(slide) > stride() * .22f ? (slide < 0 ? 1 : -1) : 0);
+                    if (dragging) settleSwipe(true);
                     else if (!vertical) performClick();
                     break;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    if (dragging) settleTo(0);
+                    if (dragging) settleSwipe(false);
                     break;
                 default: return true;
             }
