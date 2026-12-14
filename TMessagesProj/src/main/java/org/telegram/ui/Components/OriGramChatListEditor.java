@@ -365,6 +365,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.RectF bitmapRect = new android.graphics.RectF();
         private android.graphics.Bitmap snapshot;
+        private boolean snapshotDirty = true;
         private int nativeHeight, palette;
         private int selected = 1;
         private float slide, downX, downY;
@@ -425,7 +426,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             resetSwipe();
             actions[0] = SharedConfig.getConfiguredChatSwipeAction(account, false);
             actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
-            snapshot = null;
+            // Keep the last complete frame until the replacement has been laid out.
+            snapshotDirty = true;
             for (int i = 0; i < cells.length; i++) {
                 cells[i].setDialog(sample(i, russian));
                 cells[i].avatarImage.setRoundRadius(dp(DialogCell.getOriGramAvatarRadius()));
@@ -444,6 +446,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         @Override protected void onDetachedFromWindow() {
             resetSwipe();
             snapshot = null;
+            snapshotDirty = true;
             super.onDetachedFromWindow();
         }
         private float stride() { return Math.max(1, getWidth()); }
@@ -451,18 +454,28 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int height = 0;
             for (DialogCell cell : cells) height += cell.getMeasuredHeight();
-            if (nativeHeight != height) snapshot = null;
+            if (nativeHeight != height) snapshotDirty = true;
             nativeHeight = height;
             setMeasuredDimension(getMeasuredWidth(), nativeHeight);
         }
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            snapshot = null;
+            snapshotDirty = true;
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (snapshotDirty) invalidate();
         }
 
         private android.graphics.Bitmap getSnapshot() {
-            if (snapshot != null) return snapshot;
-            if (getWidth() <= 0 || nativeHeight <= 0 || isLayoutRequested()) return null;
+            boolean usable = snapshot != null && snapshot.getWidth() == getWidth()
+                    && snapshot.getHeight() == nativeHeight;
+            if (usable && !snapshotDirty) return snapshot;
+            if (getWidth() <= 0 || nativeHeight <= 0 || isLayoutRequested()) return usable ? snapshot : null;
+            for (DialogCell cell : cells) {
+                if (cell.isLayoutRequested() || cell.getHeight() <= 0) return usable ? snapshot : null;
+            }
             // The preview now fills the entire capsule. Cache at its actual
             // pixel size so native dialog text and avatars are never upscaled.
             android.graphics.Bitmap result = android.graphics.Bitmap.createBitmap(
@@ -479,6 +492,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 y += cell.getHeight();
             }
             snapshot = result;
+            snapshotDirty = false;
             return result;
         }
 
@@ -494,10 +508,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     color(Theme.key_chats_archiveBackground), color(Theme.key_dialogSwipeRemove), Theme.getCurrentTheme());
             if (palette != currentPalette) {
                 palette = currentPalette;
-                snapshot = null;
+                snapshotDirty = true;
             }
             android.graphics.Bitmap bitmap = getSnapshot();
-            if (bitmap == null) return;
+            if (bitmap == null) {
+                // A reattached settings row can be drawn before its snapshot is ready.
+                // Never expose an empty capsule during the editor's closing animation.
+                super.dispatchDraw(canvas);
+                return;
+            }
             int save = canvas.save();
             canvas.clipRect(0, 0, getWidth(), getHeight());
             if (activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
