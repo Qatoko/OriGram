@@ -395,8 +395,12 @@ public final class OriGramControlMorph {
             menuSlots.clear();
             reorderedMenuRows = false;
             if (menuRows && flyingKey == null) {
+                // Keep the ordered insertion/removal slots for moved actions too.
+                // Joining them creates intersecting trajectories: the transparent
+                // artwork of a moved row then overlaps its neighbours' captions.
+                // The sequential slots already ensure that its old and new artwork
+                // are never visible simultaneously, while the other rows still morph.
                 buildMenuSlots();
-                joinReorderedMenuRows();
                 return;
             }
             if (orderedSlots && flyingKey == null) {
