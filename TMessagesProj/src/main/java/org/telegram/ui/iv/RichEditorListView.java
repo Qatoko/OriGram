@@ -593,6 +593,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public void destroy() {
+        attachmentContentGeneration++;
         cancelExternalCameraRequest();
         externalDocumentGeneration++;
         externalDocumentAwaiting = false;
@@ -4865,7 +4866,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         final boolean local = doc.id == 0 || doc.dc_id == 0 || doc.access_hash == 0;
         if (local) {
             final String path = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
-            if (TextUtils.isEmpty(path) || !new File(path).canRead()) return null;
+            if (!isReadableArticleFile(path)) return null;
             row.media.audioDisplayDocument = doc;
             row.media.localPath = path;
             row.media.state = MediaUploadState.STATE_UPLOADING;
@@ -4911,9 +4912,8 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private BlockRow prepareDocumentPathRow(String path, String displayName, String contentMime) {
-        if (TextUtils.isEmpty(path)) return null;
+        if (!isReadableArticleFile(path)) return null;
         final File file = new File(path);
-        if (!file.isFile() || !file.canRead() || file.length() == 0) return null;
         final TLRPC.TL_document doc = new TLRPC.TL_document();
         doc.id = 0;
         doc.dc_id = 0;
@@ -4939,7 +4939,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         row.media.isDocument = true;
         final boolean local = doc.id == 0 || doc.dc_id == 0 || doc.access_hash == 0;
         if (local) {
-            if (TextUtils.isEmpty(path) || !new File(path).canRead()) return null;
+            if (!isReadableArticleFile(path)) return null;
             row.media.document = doc;
             row.media.localPath = path;
             row.media.state = MediaUploadState.STATE_UPLOADING;
@@ -4958,7 +4958,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private boolean attachPreparedFiles(ArrayList<BlockRow> prepared, CharSequence caption, BlockRow anchor) {
-        if (prepared.isEmpty()) return false;
+        if (prepared.isEmpty() || prepared.size() > remainingArticleMedia()) return false;
         if (!TextUtils.isEmpty(caption)) {
             for (BlockRow row : prepared) {
                 RichCaptionController.ensureCaption(row.block);
@@ -4983,6 +4983,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     public static final int REQUEST_ARTICLE_DOCUMENTS = 24071;
     public static final int REQUEST_ARTICLE_CAMERA = 24072;
     private volatile int externalDocumentGeneration;
+    private int attachmentContentGeneration;
     private boolean externalDocumentAwaiting;
     private boolean externalDocumentCopying;
     private BlockRow externalDocumentAnchor;
@@ -4994,7 +4995,27 @@ public class RichEditorListView extends UniversalRecyclerView {
         return Math.max(0, remaining);
     }
 
-    private void showExternalDocumentError() {
+    private long articleFileSizeLimit() {
+        return org.telegram.messenger.UserConfig.getInstance(currentAccount).isPremium()
+                ? FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM : FileLoader.DEFAULT_MAX_FILE_SIZE;
+    }
+
+    private boolean isReadableArticleFile(String path) {
+        if (TextUtils.isEmpty(path)) return false;
+        final File file = new File(path);
+        final long size = file.length();
+        return file.isFile() && file.canRead() && size > 0 && size <= articleFileSizeLimit();
+    }
+
+    // An existing single placeholder already occupies one slot in the draft's media count.
+    private int articlePhotoCapacity(BlockRow target, MediaUploadState original) {
+        if (original != null) return 1;
+        final int remaining = remainingArticleMedia();
+        return target != null && rows.contains(target) && !isGallery(target.block) && target.media != null
+                && target.media.state == MediaUploadState.STATE_EMPTY ? remaining + 1 : remaining;
+    }
+
+    private void showArticleAttachmentError() {
         android.widget.Toast.makeText(getContext(), getString(R.string.AccessError), android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -5002,7 +5023,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (externalDocumentCopying || externalDocumentAwaiting || host.getParentActivity() == null || host.getParentLayout() == null) return;
         final int limit = remainingArticleMedia();
         if (limit == 0) {
-            showExternalDocumentError();
+            showArticleAttachmentError();
             return;
         }
         BlockRow anchor = findFocusedRow();
@@ -5023,7 +5044,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             externalDocumentAwaiting = false;
             externalDocumentAnchor = null;
             FileLog.e(e);
-            showExternalDocumentError();
+            showArticleAttachmentError();
         }
     }
 
@@ -5040,7 +5061,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             for (int i = 0; i < clip.getItemCount(); i++) {
                 final Uri uri = clip.getItemAt(i).getUri();
                 if (uri == null) {
-                    showExternalDocumentError();
+                    showArticleAttachmentError();
                     return;
                 }
                 ordered.add(uri);
@@ -5048,23 +5069,22 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
         if (ordered.isEmpty() && data.getData() != null) ordered.add(data.getData());
         if (ordered.isEmpty() || ordered.size() > Math.min(externalDocumentLimit, remainingArticleMedia())) {
-            showExternalDocumentError();
+            showArticleAttachmentError();
             return;
         }
 
         final Context context = getContext().getApplicationContext();
         final int generation = externalDocumentGeneration;
-        final long maxBytes = org.telegram.messenger.UserConfig.getInstance(currentAccount).isPremium()
-                ? FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM : FileLoader.DEFAULT_MAX_FILE_SIZE;
+        final long maxBytes = articleFileSizeLimit();
         externalDocumentCopying = true;
         delegate.onContentChanged();
         Utilities.globalQueue.postRunnable(() -> {
-            final ArrayList<BlockRow> prepared = new ArrayList<>(ordered.size());
+            final ArrayList<ExternalDocumentCopy> prepared = new ArrayList<>(ordered.size());
             final ArrayList<File> copies = new ArrayList<>(ordered.size());
             try {
                 for (Uri uri : ordered) {
                     if (generation != externalDocumentGeneration) break;
-                    final BlockRow row = copyExternalDocument(context, uri, maxBytes, generation, copies);
+                    final ExternalDocumentCopy row = copyExternalDocument(context, uri, maxBytes, generation, copies);
                     if (row == null) break;
                     prepared.add(row);
                 }
@@ -5081,19 +5101,36 @@ public class RichEditorListView extends UniversalRecyclerView {
                         || (anchor != null && !rows.contains(anchor))) {
                     deleteExternalDocumentCopies(copies);
                     delegate.onContentChanged();
-                    showExternalDocumentError();
+                    showArticleAttachmentError();
                     return;
                 }
-                if (!attachPreparedFiles(prepared, null, anchor)) {
+                // BlockRow IDs and draft data are owned by the UI thread.
+                final ArrayList<BlockRow> preparedRows = new ArrayList<>(prepared.size());
+                for (ExternalDocumentCopy copy : prepared) {
+                    final BlockRow row = prepareDocumentPathRow(copy.file.getAbsolutePath(), copy.name, copy.mime);
+                    if (row == null) break;
+                    preparedRows.add(row);
+                }
+                if (preparedRows.size() != prepared.size() || !attachPreparedFiles(preparedRows, null, anchor)) {
                     deleteExternalDocumentCopies(copies);
                     delegate.onContentChanged();
-                    showExternalDocumentError();
+                    showArticleAttachmentError();
                 }
             });
         });
     }
 
-    private BlockRow copyExternalDocument(Context context, Uri uri, long maxBytes, int generation, ArrayList<File> copies) throws Exception {
+    private static final class ExternalDocumentCopy {
+        final File file;
+        final String name, mime;
+        ExternalDocumentCopy(File file, String name, String mime) {
+            this.file = file;
+            this.name = name;
+            this.mime = mime;
+        }
+    }
+
+    private ExternalDocumentCopy copyExternalDocument(Context context, Uri uri, long maxBytes, int generation, ArrayList<File> copies) throws Exception {
         final String scheme = uri.getScheme();
         if (!"content".equals(scheme) && !"file".equals(scheme)) return null;
         if (AndroidUtilities.isInternalUri(uri)) return null;
@@ -5138,7 +5175,7 @@ public class RichEditorListView extends UniversalRecyclerView {
                 if (total == 0) return null;
             }
         }
-        return prepareDocumentPathRow(file.getAbsolutePath(), name, mime);
+        return new ExternalDocumentCopy(file, name, mime);
     }
 
     private void deleteExternalDocumentCopies(ArrayList<File> copies) {
@@ -5343,18 +5380,18 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (file != null) file.delete();
     }
 
-    private void openExternalArticleCamera(BaseFragment host, ChatAttachAlert alert, MediaUploadState original) {
+    private void openExternalArticleCamera(BaseFragment host, ChatAttachAlert alert, BlockRow target, MediaUploadState original) {
         if (externalCameraAlert != null || host.getParentActivity() == null || host.getParentLayout() == null) return;
-        final int remaining = original == null ? remainingArticleMedia() : 1;
+        final int remaining = articlePhotoCapacity(target, original);
         if (alert.getPhotoLayout().getSelectedPhotos().size() >= remaining) {
-            showExternalDocumentError();
+            showArticleAttachmentError();
             return;
         }
         try {
             // Reserve a private output file; the existing native camera preview owns it after return.
             final File image = AndroidUtilities.generatePicturePath(true, null);
             if (image == null || !image.createNewFile()) {
-                showExternalDocumentError();
+                showArticleAttachmentError();
                 return;
             }
             externalCameraAlert = alert;
@@ -5371,7 +5408,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         } catch (Exception e) {
             cancelExternalCameraRequest();
             FileLog.e(e);
-            showExternalDocumentError();
+            showArticleAttachmentError();
         }
     }
 
@@ -5383,7 +5420,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (alert == null || image == null) return;
         if (!success || !alert.isShowing() || alert.isDismissed() || image.length() == 0) {
             image.delete();
-            if (success && alert.isShowing() && !alert.isDismissed()) showExternalDocumentError();
+            if (success && alert.isShowing() && !alert.isDismissed()) showArticleAttachmentError();
             return;
         }
         try {
@@ -5392,7 +5429,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         } catch (Exception e) {
             image.delete();
             FileLog.e(e);
-            showExternalDocumentError();
+            showArticleAttachmentError();
         }
     }
 
@@ -5409,11 +5446,11 @@ public class RichEditorListView extends UniversalRecyclerView {
             @Override
             public void didPressedButton(int button, boolean arg, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, boolean forceDocument, long payStars) {
                 if (button == 0) {
-                    openExternalArticleCamera(host, alert, original);
+                    openExternalArticleCamera(host, alert, target, original);
                     return;
                 }
                 if (button == 7 || button == 8 || button == 4 && forceDocument) {
-                    attachSelection(alert, target, original);
+                    if (!attachSelection(alert, target, original)) showArticleAttachmentError();
                 }
                 pendingMediaRow = null;
                 alert.dismiss(true);
@@ -5425,10 +5462,9 @@ public class RichEditorListView extends UniversalRecyclerView {
         });
         alert.getPhotoLayout().setIncludeVideosInGallery(true);
         alert.getPhotoLayout().loadGalleryPhotos();
-        int remaining = MessagesController.getInstance(currentAccount).config.richMessageMaxMedia.get();
-        for (BlockRow row : rows) remaining -= mediasOf(row).size();
-        // Keep single insertion available for empty placeholders and drafts over the limit.
-        alert.setMaxSelectedPhotos(original == null ? Math.max(1, remaining) : 1, true);
+        // The confirmation path rechecks the live limit; 1 keeps the picker UI usable
+        // for map selection or a draft that is already at its media limit.
+        alert.setMaxSelectedPhotos(Math.max(1, articlePhotoCapacity(target, original)), true);
         alert.setLocationActivityDelegate((location, live, notify, scheduleDate, payStars) -> {
             if (location == null || location.geo == null) { alert.dismiss(true); return; }
             final TL_iv.pageBlockMap map = new TL_iv.pageBlockMap();
@@ -5475,54 +5511,57 @@ public class RichEditorListView extends UniversalRecyclerView {
         alert.show();
     }
 
-    private void attachSelection(ChatAttachAlert alert, BlockRow target, MediaUploadState original) {
+    private boolean attachSelection(ChatAttachAlert alert, BlockRow target, MediaUploadState original) {
         pendingMediaRow = null;
-        if (target != null && (!rows.contains(target) || !isMedia(target.block))) return;
         final java.util.HashMap<Object, Object> photos = alert.getPhotoLayout().getSelectedPhotos();
         final ArrayList<Object> order = alert.getPhotoLayout().getSelectedPhotosOrder();
-        boolean changed = false;
+        final ArrayList<MediaController.PhotoEntry> entries = new ArrayList<>(order.size());
         for (Object id : order) {
-            Object value = photos.get(id);
-            if (!(value instanceof MediaController.PhotoEntry)) continue;
-            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
-            String path = entry.imagePath != null ? entry.imagePath : entry.path;
-            if (TextUtils.isEmpty(path)) continue;
-            if (original != null) {
-                if (!mediasOf(target).contains(original) || replacements.containsValue(original)) return;
-                final MediaUploadState media = newUploadingMedia(entry, path);
-                replacements.put(media, original);
-                if (RichMediaConverter.hasAnimatedMediaEntities(entry)) {
-                    startMediaConvertAndUpload(target, media, entry);
-                } else {
-                    startMediaUpload(target, media, path, entry.isVideo, entry.width, entry.height, entry.duration);
-                }
-                delegate.onContentChanged();
-                return;
-            }
-            if (!changed && history != null) history.flush();
-            if (target == null) {
-                target = insertMedia(entry, path);
-            } else {
-                appendMedia(target, entry, path);
-            }
-            changed = true;
+            final Object value = photos.get(id);
+            if (!(value instanceof MediaController.PhotoEntry)) return false;
+            entries.add((MediaController.PhotoEntry) value);
         }
-        if (!changed) return;
+        return applyArticleMediaSelection(target, original, entries);
+    }
+
+    private boolean applyArticleMediaSelection(BlockRow target, MediaUploadState original,
+                                               List<MediaController.PhotoEntry> entries) {
+        if (entries.isEmpty() || entries.size() > articlePhotoCapacity(target, original)) return false;
+        if (target != null && (!rows.contains(target) || !isMedia(target.block))) return false;
+        if (original != null && (target == null || entries.size() != 1
+                || !mediasOf(target).contains(original) || replacements.containsValue(original))) return false;
+        // All selections are checked before changing the draft; no partial group on failure.
+        final ArrayList<String> paths = new ArrayList<>(entries.size());
+        for (MediaController.PhotoEntry entry : entries) {
+            if (entry == null) return false;
+            final String path = entry.imagePath != null ? entry.imagePath : entry.path;
+            if (!isReadableArticleFile(path)) return false;
+            paths.add(path);
+        }
+        if (original != null) {
+            final MediaController.PhotoEntry entry = entries.get(0);
+            final String path = paths.get(0);
+            final MediaUploadState media = newUploadingMedia(entry, path);
+            replacements.put(media, original);
+            startSelectedMediaUpload(target, media, entry, path);
+            delegate.onContentChanged();
+            return true;
+        }
+
+        if (history != null) history.flush();
+        for (int i = 0; i < entries.size(); i++) {
+            if (target == null) target = insertMedia(entries.get(i), paths.get(i));
+            else appendMedia(target, entries.get(i), paths.get(i));
+        }
         adapter.update(false);
         refreshMediaCell(target);
         if (history != null) history.record();
         delegate.onContentChanged();
+        return true;
     }
 
     void attachMedia(MediaController.PhotoEntry entry) {
-        if (entry == null) return;
-        final String path = entry.imagePath != null ? entry.imagePath : entry.path;
-        if (TextUtils.isEmpty(path)) return;
-        if (history != null) history.flush();
-
-        insertMedia(entry, path);
-        if (history != null) history.record();
-        delegate.onContentChanged();
+        if (!applyArticleMediaSelection(null, null, Collections.singletonList(entry))) showArticleAttachmentError();
     }
 
     private BlockRow insertMedia(MediaController.PhotoEntry entry, String path) {
@@ -5533,26 +5572,12 @@ public class RichEditorListView extends UniversalRecyclerView {
         row.media = newUploadingMedia(entry, path);
 
         insertPreparedRow(row);
-        if (convertToVideo) {
-            startMediaConvertAndUpload(row, row.media, entry);
-        } else {
-            startMediaUpload(row, row.media, path, entry.isVideo, entry.width, entry.height, entry.duration);
-        }
+        startSelectedMediaUpload(row, row.media, entry, path);
         return row;
     }
 
     void addMediaToRow(BlockRow row, MediaController.PhotoEntry entry) {
-        if (row == null || entry == null) return;
-        if (!isMedia(row.block)) return;
-        final String path = entry.imagePath != null ? entry.imagePath : entry.path;
-        if (TextUtils.isEmpty(path)) return;
-        if (history != null) history.flush();
-
-        appendMedia(row, entry, path);
-        adapter.update(false);
-        refreshMediaCell(row);
-        if (history != null) history.record();
-        delegate.onContentChanged();
+        if (row == null || !applyArticleMediaSelection(row, null, Collections.singletonList(entry))) showArticleAttachmentError();
     }
 
     private void appendMedia(BlockRow row, MediaController.PhotoEntry entry, String path) {
@@ -5566,6 +5591,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             if (row.medias == null) row.medias = new ArrayList<>();
             row.medias.add(media);
         } else if (row.media == null || row.media.state == MediaUploadState.STATE_EMPTY) {
+            itemBlock.caption = row.block.caption;
             row.block = itemBlock;
             row.media = media;
         } else {
@@ -5582,7 +5608,11 @@ public class RichEditorListView extends UniversalRecyclerView {
             row.block = col;
         }
 
-        if (convertToVideo) {
+        startSelectedMediaUpload(row, media, entry, path);
+    }
+
+    private void startSelectedMediaUpload(BlockRow row, MediaUploadState media, MediaController.PhotoEntry entry, String path) {
+        if (RichMediaConverter.hasAnimatedMediaEntities(entry)) {
             startMediaConvertAndUpload(row, media, entry);
         } else {
             startMediaUpload(row, media, path, entry.isVideo, entry.width, entry.height, entry.duration);
@@ -5594,6 +5624,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         if (uri == null) return;
         final BlockRow target = pendingMediaRow;
         pendingMediaRow = null;
+        final int generation = attachmentContentGeneration;
         final Context context = getContext();
         if (context == null) return;
         String type = null;
@@ -5612,10 +5643,12 @@ public class RichEditorListView extends UniversalRecyclerView {
             } catch (Exception e) {
                 FileLog.e(e);
             }
+            final boolean copied = path == null || !(new File(path).exists());
+            if (copied) path = copyUriToCache(uri, isVideo, mime, imageId);
             if (path == null || !(new File(path).exists())) {
-                path = copyUriToCache(uri, isVideo, mime, imageId);
-            }
-            if (path == null || !(new File(path).exists())) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (generation == attachmentContentGeneration) showArticleAttachmentError();
+                });
                 return;
             }
             int width = 0, height = 0, duration = 0;
@@ -5659,12 +5692,15 @@ public class RichEditorListView extends UniversalRecyclerView {
             final int finalWidth = width, finalHeight = height, finalDuration = duration;
             final int finalOrientation = orientation, finalInvert = invert;
             AndroidUtilities.runOnUIThread(() -> {
+                if (generation != attachmentContentGeneration || target != null && !rows.contains(target)) {
+                    if (copied) Utilities.globalQueue.postRunnable(() -> new File(finalPath).delete());
+                    return;
+                }
                 final MediaController.PhotoEntry entry = new MediaController.PhotoEntry(0, imageId, 0, finalPath, isVideo ? finalDuration : 0, isVideo, finalWidth, finalHeight, 0);
                 entry.setOrientation(finalOrientation, finalInvert);
-                if (target != null && isMedia(target.block)) {
-                    addMediaToRow(target, entry);
-                } else {
-                    attachMedia(entry);
+                if (!applyArticleMediaSelection(target, null, Collections.singletonList(entry))) {
+                    if (copied) Utilities.globalQueue.postRunnable(() -> new File(finalPath).delete());
+                    showArticleAttachmentError();
                 }
             });
         });
