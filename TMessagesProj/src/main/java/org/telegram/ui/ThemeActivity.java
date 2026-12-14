@@ -113,6 +113,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
+import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.LayoutHelper;
@@ -716,6 +717,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return source[1] - parent[1];
     }
 
+    private int previewRowY(FrameLayout root, int row) {
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(row);
+        if (holder == null || !holder.itemView.isAttachedToWindow()) return -1;
+        int[] source = new int[2], parent = new int[2];
+        holder.itemView.getLocationOnScreen(source);
+        root.getLocationOnScreen(parent);
+        return source[1] - parent[1];
+    }
+
     private void updateChatListEditorInsets() {
         if (chatListEditor == null) return;
         int top = listView == null ? 0 : listView.getPaddingTop();
@@ -758,8 +768,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.openPreviewSection(page);
         background.coverHeader(editor);
         updateChatListEditorInsets();
-        editor.animateOpen(startY);
-        background.animate(0, 255, 300, alpha -> editor.getBackground().setAlpha(alpha), () -> {
+        editor.animateOpen(startY, background, () -> chatListEditor == editor && !chatListEditorClosing, () -> {
             if (chatListEditor == editor && !chatListEditorClosing) {
                 background.hideHeader(editor);
                 background.detach();
@@ -804,9 +813,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (chatListEditor != editor) return true;
                 refreshChatListPreview();
                 refreshChatAppearancePreview();
-                if (background != null) background.animate(editor.getBackground().getAlpha(), 0, editor.getCloseDuration(),
-                        alpha -> editor.getBackground().setAlpha(alpha), null);
-                editor.animateClose(chatListPreviewY(root), finish);
+                if (background != null) editor.animateClose(chatListPreviewY(root), background, finish);
+                else finish.run();
                 return true;
             }
         });
@@ -833,11 +841,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             background.cancelFade();
             background.restore();
         }, () -> closeMessageMenuEditor(true));
-        content.setAlpha(0f);
+        int startY = previewRowY(root, messageMenuEditorRow);
         root.addView(content, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
         background.coverHeader(content);
         updateMessageMenuEditorInsets();
-        background.animate(0, 255, 300, alpha -> content.setAlpha(alpha / 255f), () -> {
+        editor.animateSettingsOpen(startY, background, () -> messageMenuEditor == editor && !messageMenuEditorClosing, () -> {
             if (messageMenuEditor == editor && !messageMenuEditorClosing) {
                 background.hideHeader(content);
                 background.detach();
@@ -877,8 +885,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         };
         if (!animated || background == null || !content.isAttachedToWindow()) finish.run();
-        else background.animate(Math.round(content.getAlpha() * 255f), 0, 240,
-                alpha -> content.setAlpha(alpha / 255f), finish);
+        else {
+            FrameLayout root = (FrameLayout) content.getParent();
+            root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                int passes;
+                @Override public boolean onPreDraw() {
+                    if (messageMenuEditor == editor && listView.isLayoutRequested() && ++passes < 4) {
+                        root.postInvalidateOnAnimation();
+                        return true;
+                    }
+                    root.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (messageMenuEditor == editor && content.getParent() == root)
+                        editor.animateSettingsClose(previewRowY(root, messageMenuEditorRow), background, finish);
+                    return true;
+                }
+            });
+            root.postInvalidateOnAnimation();
+        }
     }
 
     private void toggleChatAppearance() {
@@ -904,7 +927,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.editorBackground.setAlpha(0);
         root.addView(editor, listIndex + 1, LayoutHelper.createFrame(-1, -1));
         background.coverHeader(editor);
-        editor.animateOpen(startY);
+        editor.animateOpen(startY, background);
     }
 
     private void restoreChatAppearanceBackground(ChatAppearanceEditor editor) {
@@ -929,10 +952,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             chatWallpaperSearch.setVisibility(View.GONE);
         }
-        if (editor.backgroundAnimator != null) {
-            editor.backgroundAnimator.cancel();
-            editor.backgroundAnimator = null;
-        }
+        if (previewSettingsBackground != null) previewSettingsBackground.cancelFade();
         editor.animate().cancel();
         editor.panel.animate().cancel();
         editor.previewViewport.animate().cancel();
@@ -967,14 +987,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         // Keep the current opacity even if opening was interrupted. The restored
         // destination must be drawable underneath the editor throughout the return.
-        final int backgroundAlpha = editor.editorBackground.getAlpha();
         restoreList.run();
         listView.setAlpha(1f);
-        final float panelStart = editor.panel.getTranslationY();
-        final float panelEnd = editor.panel.getHeight();
-        final float previewStart = editor.previewViewport.getTranslationY();
-        final float panelAlpha = editor.panel.getAlpha();
-        final float previewAlpha = editor.previewViewport.getAlpha();
 
         // Wait for the restored RecyclerView to settle. On a first attachment,
         // its section decoration / measured row sizes may need another pass.
@@ -990,7 +1004,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 if (listView.getItemAnimator() != null) listView.getItemAnimator().endAnimations();
                 RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
-                float target = previewStart;
+                float target = editor.previewViewport.getTranslationY();
                 boolean ready = holder != null && !listView.isLayoutRequested() && !listView.hasPendingAdapterUpdates();
                 if (ready) {
                     int[] destination = new int[2];
@@ -1008,7 +1022,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 root.getViewTreeObserver().removeOnPreDrawListener(this);
                 // If the row is no longer visible, fade instead of moving toward a stale coordinate.
-                final float previewEnd = ready ? target : previewStart;
+                final int targetY = ready ? previewRowY(root, chatAppearancePreviewRow) : -1;
                 if (simpleActionBar != null) {
                     simpleActionBar.setTitle(getPersonalizationTitle());
                     if (background != null) background.coverHeader(editor);
@@ -1016,35 +1030,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     simpleActionBar.setVisibility(View.VISIBLE);
                     if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
                 }
-                editor.backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
-                editor.backgroundAnimator.setDuration(OriGramSheetMotion.backCloseDuration(editor.panel, panelEnd));
-                editor.backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                editor.backgroundAnimator.addUpdateListener(animation -> {
-                    float progress = (Float) animation.getAnimatedValue();
-                    editor.panel.setTranslationY(panelStart + (panelEnd - panelStart) * progress);
-                    editor.panel.setAlpha(panelAlpha * (1f - progress));
-                    editor.previewViewport.setTranslationY(previewStart + (previewEnd - previewStart) * progress);
-                    editor.editorBackground.setAlpha(Math.round(backgroundAlpha * (1f - progress)));
-                    // Crossfade the moving preview near its destination, rather
-                    // than making both copies translucent over an empty screen.
-                    float previewFade = Math.max(0f, Math.min(1f, (progress - .55f) / .45f));
-                    editor.previewViewport.setAlpha(previewAlpha * (1f - previewFade));
-                 });
-                editor.backgroundAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
-                    boolean cancelled;
-                    @Override
-                    public void onAnimationCancel(android.animation.Animator animation) {
-                        cancelled = true;
-                    }
-                    @Override
-                    public void onAnimationEnd(android.animation.Animator animation) {
-                        if (!cancelled && chatAppearanceEditor == editor) {
-                            if (simpleActionBar != null) simpleActionBar.setAlpha(1f);
-                            finish.run();
-                        }
-                    }
-                });
-                editor.backgroundAnimator.start();
+                if (background != null) {
+                    OriGramPreviewTransition.close(editor, editor.panel, editor.previewViewport,
+                            editor.editorBackground, targetY, background, finish);
+                } else finish.run();
                 return true;
             }
         });
@@ -1057,13 +1046,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (closeOpenMenuOverlay(false)) return null;
         if (messageMenuEditor != null) {
             if (messageMenuEditorClosing) return null;
-            OriGramSheetMotion.BackMotion motion = messageMenuEditor.createSettingsBackMotion();
+            OriGramSheetMotion.BackMotion motion = messageMenuEditor.createSettingsBackMotion(previewSettingsBackground);
             if (motion != null) preparePreviewSettingsBack(motion);
             return motion;
         }
         if (chatListEditor != null) {
             if (chatListEditorClosing) return null;
-            OriGramSheetMotion.BackMotion motion = chatListEditor.createOriGramBackMotion(() -> closeChatListEditor(true));
+            OriGramSheetMotion.BackMotion motion = chatListEditor.createOriGramBackMotion(previewSettingsBackground, () -> closeChatListEditor(true));
             if (motion != null) preparePreviewSettingsBack(motion);
             return motion;
         }
@@ -1071,8 +1060,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             ChatAppearanceEditor editor = chatAppearanceEditor;
             if (editor.closing || editor.resetMode || editor.resetMenuOverlay.isOpen()
                     || simpleActionBar != null && simpleActionBar.hasBackAction()) return null;
-            OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(editor.panel, editor.panel.getHeight(),
-                    null, null, () -> {
+            OriGramSheetMotion.BackMotion motion = OriGramPreviewTransition.beginBack(editor.panel, previewSettingsBackground, () -> {
                         closeChatAppearance(true);
                         return true;
                     });
@@ -1176,7 +1164,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final BubbleRadiusCell bubbleRadius;
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final ColorDrawable editorBackground = new ColorDrawable();
-        ValueAnimator backgroundAnimator;
         final GradientDrawable panelBackground = new GradientDrawable();
         final GradientDrawable previewBackground = new GradientDrawable();
         boolean closing;
@@ -1854,51 +1841,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
-        void animateOpen(int startY) {
+        void animateOpen(int startY, PreviewSettingsBackground background) {
             originalPreviewY = startY;
-            panel.setAlpha(0f);
-            previewViewport.setAlpha(0f);
-            addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-                @Override
-                public void onLayoutChange(View view, int left, int top, int right, int bottom,
-                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                    if (getHeight() == 0) return;
-                    removeOnLayoutChangeListener(this);
-                    if (closing) return;
-                    panel.setTranslationY(panel.getHeight());
-                    panel.animate().translationY(0).alpha(1f).setDuration(300)
-                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-                    if (startY >= 0) {
-                        int[] here = new int[2];
-                        int[] parent = new int[2];
-                        previewViewport.getLocationOnScreen(here);
-                        ChatAppearanceEditor.this.getLocationOnScreen(parent);
-                        previewViewport.setTranslationY(startY - (here[1] - parent[1]));
-                    }
-                    // Start the background and preview reveal only after the
-                    // first layout, using one clock so there is no black frame.
-                    final float previewStart = previewViewport.getTranslationY();
-                    backgroundAnimator = ValueAnimator.ofFloat(0f, 1f);
-                    backgroundAnimator.setDuration(300);
-                    backgroundAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                    backgroundAnimator.addUpdateListener(animation -> {
-                        if (chatAppearanceEditor != ChatAppearanceEditor.this || closing) return;
-                        float progress = (Float) animation.getAnimatedValue();
-                        previewViewport.setTranslationY(previewStart * (1f - progress));
-                        previewViewport.setAlpha(progress);
-                        editorBackground.setAlpha(Math.round(255f * progress));
-                        if (progress >= 1f) {
-                            PreviewSettingsBackground background = previewSettingsBackground;
-                            if (background != null && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())) {
-                                background.hideHeader(ChatAppearanceEditor.this);
-                                updateInsets();
-                                background.detach();
-                            }
+            OriGramPreviewTransition.open(this, panel, previewViewport, editorBackground, startY, background,
+                    () -> chatAppearanceEditor == this && !closing, () -> {
+                        if (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible()) {
+                            background.hideHeader(this);
+                            updateInsets();
+                            background.detach();
                         }
                     });
-                    backgroundAnimator.start();
-                }
-            });
         }
     }
 

@@ -738,27 +738,9 @@ public final class OriGramChatListEditor extends LinearLayout {
         super.onMeasure(widthSpec, heightSpec);
     }
 
-    public void animateOpen(int sourceY) {
-        panel.setAlpha(0f);
-        preview.setAlpha(0f);
-        addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override public void onLayoutChange(View view, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
-                if (getHeight() == 0) return;
-                removeOnLayoutChangeListener(this);
-                panel.setTranslationY(panel.getHeight());
-                panel.animate().translationY(0).alpha(1).setDuration(300)
-                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-                if (sourceY >= 0) {
-                    int[] here = new int[2];
-                    int[] root = new int[2];
-                    preview.getLocationOnScreen(here);
-                    getLocationOnScreen(root);
-                    preview.setTranslationY(sourceY - here[1] + root[1]);
-                }
-                preview.animate().translationY(0).alpha(1).setDuration(300)
-                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-            }
-        });
+    public void animateOpen(int sourceY, OriGramPreviewBackground background,
+                            java.util.function.BooleanSupplier valid, Runnable finish) {
+        OriGramPreviewTransition.open(this, panel, preview, getBackground(), sourceY, background, valid, finish);
     }
 
     public boolean handleBackOverlay(boolean invoked) {
@@ -773,32 +755,16 @@ public final class OriGramChatListEditor extends LinearLayout {
         return false;
     }
 
-    public OriGramSheetMotion.BackMotion createOriGramBackMotion(Runnable close) {
+    public OriGramSheetMotion.BackMotion createOriGramBackMotion(OriGramPreviewBackground background, Runnable close) {
         if (handleBackOverlay(false)) return null;
-        return OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(),
-                null, null, () -> { close.run(); return true; });
+        return OriGramPreviewTransition.beginBack(panel, background, () -> { close.run(); return true; });
     }
 
-    public int getCloseDuration() {
-        return OriGramSheetMotion.backCloseDuration(panel, panel.getHeight());
-    }
-
-    public void animateClose(int targetY, Runnable finish) {
+    public void animateClose(int targetY, OriGramPreviewBackground background, Runnable finish) {
         pendingTab = -1;
         cancelBodyMorph();
         resetMenuOverlay.close(false);
-        panel.animate().cancel();
-        preview.animate().cancel();
-        final int duration = getCloseDuration();
-        panel.animate().translationY(panel.getHeight()).alpha(0).setDuration(duration)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-        int[] here = new int[2];
-        int[] root = new int[2];
-        preview.getLocationOnScreen(here);
-        getLocationOnScreen(root);
-        float destination = targetY < 0 ? preview.getTranslationY() : preview.getTranslationY() + targetY - here[1] + root[1];
-        preview.animate().translationY(destination).alpha(targetY < 0 ? 0f : 1f).setDuration(duration)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(finish).start();
+        OriGramPreviewTransition.close(this, panel, preview, getBackground(), targetY, background, finish);
     }
 
     private int previewHeight() {

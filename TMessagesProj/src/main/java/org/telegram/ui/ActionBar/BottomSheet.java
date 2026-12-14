@@ -81,6 +81,7 @@ import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
+import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
@@ -343,25 +344,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private void syncOriGramPreviewPosition() {
         View preview = oriGramWeatherPreview;
         if (preview == null || containerView == null) return;
-        float p = oriGramPreviewMorph;
-        if (oriGramPreviewAnchor.isEmpty() || p >= 1f || preview.getWidth() <= 0 || preview.getHeight() <= 0) {
-            preview.setTranslationX(0f);
-            preview.setTranslationY(0f);
-            preview.setScaleX(1f);
-            preview.setScaleY(1f);
-            preview.setAlpha(1f);
-            return;
-        }
-        container.getLocationOnScreen(oriGramPreviewContainerOrigin);
-        float x = oriGramPreviewAnchor.left - oriGramPreviewContainerOrigin[0] - preview.getLeft();
-        float y = oriGramPreviewAnchor.top - oriGramPreviewContainerOrigin[1] - preview.getTop();
-        preview.setPivotX(0f);
-        preview.setPivotY(0f);
-        preview.setTranslationX(x * (1f - p));
-        preview.setTranslationY(y * (1f - p) + oriGramPreviewDragOffset * p);
-        preview.setScaleX(p + (1f - p) * oriGramPreviewAnchor.width() / preview.getWidth());
-        preview.setScaleY(p + (1f - p) * oriGramPreviewAnchor.height() / preview.getHeight());
-        preview.setAlpha(p <= 0f ? 0f : Math.min(1f, p * 3f));
+        OriGramPreviewTransition.applyAnchor(preview, container, oriGramPreviewAnchor,
+                oriGramPreviewMorph, oriGramPreviewDragOffset, oriGramPreviewContainerOrigin);
     }
 
     private boolean previewBounds() {
@@ -3112,7 +3096,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                             ? OriGramSheetMotion.backCloseDuration(containerView, oriGramBackCloseTarget)
                             : oriGramDragHandle && oriGramDismissVelocity > 0f
                             ? OriGramSheetMotion.settleDuration(Math.max(0, getContainerViewHeight() - containerView.getTranslationY()), oriGramDismissVelocity)
-                            : 250);
+                            : oriGramWeatherPreview != null ? OriGramPreviewTransition.CLOSE_DURATION : 250);
                     currentSheetAnimation.setInterpolator(oriGramBackCommit || oriGramDragHandle
                             ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
                 }

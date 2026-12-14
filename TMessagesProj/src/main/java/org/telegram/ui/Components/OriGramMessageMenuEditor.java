@@ -1312,6 +1312,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     public View getSettingsView() { return editorHost; }
 
+    public void animateSettingsOpen(int sourceY, OriGramPreviewBackground background,
+                                    java.util.function.BooleanSupplier valid, Runnable finish) {
+        root.getBackground().setAlpha(0);
+        OriGramPreviewTransition.open(editorHost, panel, previewHost, root.getBackground(),
+                sourceY, background, valid, finish);
+    }
+
+    public void animateSettingsClose(int targetY, OriGramPreviewBackground background, Runnable finish) {
+        OriGramPreviewTransition.close(editorHost, panel, previewHost, root.getBackground(),
+                targetY, background, finish);
+    }
+
     public void updateSettingsInsets(int left, int top, int right, int bottom) {
         navigationInset = bottom;
         root.setPadding(left, top, right, 0);
@@ -1319,9 +1331,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         root.requestLayout();
     }
 
-    public OriGramSheetMotion.BackMotion createSettingsBackMotion() {
+    public OriGramSheetMotion.BackMotion createSettingsBackMotion(OriGramPreviewBackground background) {
         if (closingFromDrag || modeChanging || sectionChanging || gestureMode || resetMenuOverlay.isOpen()) return null;
-        return OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, null, () -> {
+        return OriGramPreviewTransition.beginBack(panel, background, () -> {
             dismissPanelFromDrag();
             return true;
         });
@@ -1350,6 +1362,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (closingFromDrag) return;
         closingFromDrag = true;
         if (settingsPrepareDismiss != null) settingsPrepareDismiss.run();
+        if (settingsDismiss != null) {
+            settingsDismiss.run();
+            return;
+        }
         panel.animate().cancel();
         panel.animate().translationY(panel.getHeight())
                 .setDuration(OriGramSheetMotion.backCloseDuration(panel, panel.getHeight()))

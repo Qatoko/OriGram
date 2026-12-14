@@ -52,6 +52,7 @@ import org.telegram.ui.Components.OriGramFogEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewBackground;
+import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
@@ -313,7 +314,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (start == null) start = anchor;
                 if (start == null) return;
                 beginOriGramPreviewMorph(start, opening);
-                ValueAnimator morph = ValueAnimator.ofFloat(opening ? 0f : 1f, opening ? 1f : 0f);
+                ValueAnimator morph = OriGramPreviewTransition.progressAnimator(opening ? 0f : 1f, opening ? 1f : 0f,
+                        opening ? OriGramPreviewTransition.OPEN_DURATION : OriGramPreviewTransition.CLOSE_DURATION);
                 morph.addUpdateListener(animation -> {
                     RectF destination = opening ? anchor : effectsPreviewBounds();
                     if (destination == null) destination = anchor;
@@ -322,6 +324,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 animators.add(morph);
             }
         };
+        sheet.openDuration = OriGramPreviewTransition.OPEN_DURATION;
+        sheet.openInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
         sheet.setCustomView(panel);
         sheet.fixNavigationBarKey(Theme.key_dialogBackground);
         sheet.setOriGramContentUnderNavigation(true);

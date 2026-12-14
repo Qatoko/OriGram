@@ -340,7 +340,7 @@ public final class OriGramPreviewEditor {
         private final Runnable dismiss;
         private final java.util.function.BooleanSupplier blocked;
         private final int slop;
-        private boolean tracking, dragging, dismissHint;
+        private boolean tracking, dragging, dismissHint, openingTransition;
         private float x, y, lastY, offset;
         private View scrollTarget;
         private android.view.VelocityTracker velocity;
@@ -357,6 +357,11 @@ public final class OriGramPreviewEditor {
         @Override public void setTranslationY(float translationY) {
             super.setTranslationY(translationY);
             if (getChildCount() > 0) getChildAt(0).invalidate();
+        }
+
+        public void setOpeningTransition(boolean value) {
+            openingTransition = value;
+            if (value) clearGesture();
         }
 
         public void setBackDismissHint(boolean value) {
@@ -396,7 +401,7 @@ public final class OriGramPreviewEditor {
 
         @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
             int type = event.getActionMasked();
-            if (blocked.getAsBoolean()) { clearGesture(); return true; }
+            if (openingTransition || blocked.getAsBoolean()) { clearGesture(); return true; }
             float rawX = event.getRawX(), rawY = event.getRawY();
             if (type == android.view.MotionEvent.ACTION_DOWN) {
                 clearGesture();

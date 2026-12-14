@@ -8,7 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
-import java.util.function.IntConsumer;
+import java.util.function.Consumer;
 
 /**
  * Shared background lifecycle for fullscreen settings previews. The host owns
@@ -68,13 +68,15 @@ public class OriGramPreviewBackground {
         }
     }
 
-    public void animate(int from, int to, long duration, IntConsumer frame, Runnable end) {
+    public void endFade() {
+        if (fade != null) fade.end();
+    }
+
+    public void animateProgress(long duration, Consumer<Float> frame, Runnable end) {
         cancelFade();
-        ValueAnimator animator = ValueAnimator.ofInt(from, to);
+        ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, duration);
         fade = animator;
-        animator.setDuration(duration);
-        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        animator.addUpdateListener(a -> frame.accept((Integer) a.getAnimatedValue()));
+        animator.addUpdateListener(a -> frame.accept((Float) a.getAnimatedValue()));
         animator.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
                 if (fade != animator) return;
