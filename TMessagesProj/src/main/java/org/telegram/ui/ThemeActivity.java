@@ -709,15 +709,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    private int chatListPreviewY(FrameLayout root) {
-        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatListRow);
-        if (holder == null || !holder.itemView.isAttachedToWindow()) return -1;
-        int[] source = new int[2], parent = new int[2];
-        holder.itemView.getLocationOnScreen(source);
-        root.getLocationOnScreen(parent);
-        return source[1] - parent[1];
-    }
-
     private int previewRowY(FrameLayout root, int row) {
         RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(row);
         if (holder == null || !holder.itemView.isAttachedToWindow()) return -1;
@@ -761,7 +752,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (chatListEditor != null || chatAppearanceEditor != null || messageMenuEditor != null || getParentActivity() == null
                 || !(fragmentView instanceof FrameLayout) || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
-        int startY = chatListPreviewY(root);
+        int startY = previewRowY(root, chatListRow);
         PreviewSettingsBackground background = new PreviewSettingsBackground(root);
         previewSettingsBackground = background;
         chatListEditorClosing = false;
@@ -818,7 +809,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (chatListEditor != editor) return true;
                 refreshChatListPreview();
                 refreshChatAppearancePreview();
-                if (background != null) editor.animateClose(chatListPreviewY(root), background, finish);
+                if (background != null) editor.animateClose(previewRowY(root, chatListRow), background, finish);
                 else finish.run();
                 return true;
             }
@@ -1172,7 +1163,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final GradientDrawable previewBackground = new GradientDrawable();
         boolean closing;
         int maxSettingsHeight;
-        int originalPreviewY = -1;
         int availablePanelHeight;
         int minimumPanelHeight;
 
@@ -1829,7 +1819,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void animateOpen(int startY, PreviewSettingsBackground background) {
-            originalPreviewY = startY;
             OriGramPreviewTransition.open(this, panel, previewViewport, editorBackground, startY, background,
                     () -> chatAppearanceEditor == this && !closing, () -> {
                         if (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible()) {

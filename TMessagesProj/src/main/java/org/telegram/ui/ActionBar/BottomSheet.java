@@ -81,8 +81,6 @@ import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
-import org.telegram.ui.Components.OriGramPreviewTransition;
-import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
@@ -305,62 +303,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected View nestedScrollChild;
     private boolean disableScroll;
-    @Nullable private View oriGramWeatherPreview;
-    private final RectF oriGramPreviewAnchor = new RectF();
-    private float oriGramPreviewMorph = 1f, oriGramPreviewDragOffset;
-    private final int[] oriGramPreviewContainerOrigin = new int[2];
-    private final Rect oriGramPreviewRect = new Rect();
-    private final int[] oriGramPreviewLocation = new int[2];
-    private final int[] oriGramPreviewHostLocation = new int[2];
-
-    /** A local preview is not part of the window-wide weather simulation. */
-    public void setOriGramWeatherPreview(@Nullable View view) {
-        if (oriGramWeatherPreview == view) return;
-        if (container != null && oriGramWeatherPreview != null && oriGramWeatherPreview.getParent() == container) {
-            container.removeView(oriGramWeatherPreview);
-        }
-        oriGramWeatherPreview = view;
-        if (container != null) {
-            if (view != null) container.addView(view, new FrameLayout.LayoutParams(-1, -2));
-            container.requestLayout();
-            container.invalidate();
-        }
-    }
-
-    /** Opt-in motion between the static card and the live chat. */
-    public void beginOriGramPreviewMorph(RectF anchor, boolean opening) {
-        oriGramPreviewAnchor.set(anchor);
-        oriGramPreviewDragOffset = 0f;
-        oriGramPreviewMorph = opening ? 0f : 1f;
-        syncOriGramPreviewPosition();
-    }
-
-    public void updateOriGramPreviewMorph(RectF anchor, float progress) {
-        oriGramPreviewAnchor.set(anchor);
-        oriGramPreviewMorph = Math.max(0f, Math.min(1f, progress));
-        syncOriGramPreviewPosition();
-        container.invalidate();
-    }
-
-    private void syncOriGramPreviewPosition() {
-        View preview = oriGramWeatherPreview;
-        if (preview == null || containerView == null) return;
-        OriGramPreviewTransition.applyAnchor(preview, container, oriGramPreviewAnchor,
-                oriGramPreviewMorph, oriGramPreviewDragOffset, oriGramPreviewContainerOrigin);
-    }
-
-    private boolean previewBounds() {
-        View preview = oriGramWeatherPreview;
-        if (preview == null || !preview.isShown() || !preview.getLocalVisibleRect(oriGramPreviewRect)) return false;
-        preview.getLocationOnScreen(oriGramPreviewLocation);
-        oriGramPreviewRect.offset(oriGramPreviewLocation[0], oriGramPreviewLocation[1]);
-        return !oriGramPreviewRect.isEmpty();
-    }
-
-    private boolean isWeatherPreviewTouch(MotionEvent event) {
-        return !isSimpleMenuShown() && previewBounds()
-                && oriGramPreviewRect.contains((int) event.getRawX(), (int) event.getRawY());
-    }
     private float currentPanTranslationY;
 
     protected int navBarColorKey = Theme.key_windowBackgroundGray;
@@ -458,7 +400,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         private float oriGramHandleStartY, oriGramHandleStartOffset;
         private VelocityTracker oriGramHandleVelocity;
         private boolean oriGramBodyCandidate, oriGramBodyConsumed, oriGramOutsideGesture;
-        private boolean oriGramMenuGesture, oriGramPreviewGesture;
+        private boolean oriGramMenuGesture;
         private final int[] oriGramMenuLocation = new int[2];
         private float oriGramBodyStartX, oriGramBodyStartY;
         private View oriGramBodyScrollTarget;
@@ -559,24 +501,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 return true;
             }
             if (action == MotionEvent.ACTION_DOWN) {
-                oriGramPreviewGesture = usesOriGramModalGestures() && !dismissed && isWeatherPreviewTouch(event);
-            }
-            if (oriGramPreviewGesture) {
-                if (oriGramWeatherPreview != null) {
-                    oriGramWeatherPreview.getLocationOnScreen(oriGramMenuLocation);
-                    MotionEvent previewEvent = MotionEvent.obtain(event);
-                    try {
-                        previewEvent.offsetLocation(event.getRawX() - event.getX() - oriGramMenuLocation[0],
-                                event.getRawY() - event.getY() - oriGramMenuLocation[1]);
-                        oriGramWeatherPreview.dispatchTouchEvent(previewEvent);
-                    } finally {
-                        previewEvent.recycle();
-                    }
-                }
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) oriGramPreviewGesture = false;
-                return true;
-            }
-            if (action == MotionEvent.ACTION_DOWN) {
                 oriGramBodyCandidate = oriGramBodyConsumed = oriGramOutsideGesture = false;
                 oriGramBodyScrollTarget = null;
                 oriGramHandleGesture = false;
@@ -609,9 +533,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     if (oriGramOutsideGesture) return true;
                     oriGramBodyCandidate = !oriGramHandleGesture && !disableScroll
                             && currentSheetAnimationType == 0 && !isTouchOutside(event.getX(), event.getY());
-                    if (oriGramBodyCandidate && isWeatherPreviewTouch(event)) {
-                        oriGramBodyCandidate = false;
-                    } else if (oriGramBodyCandidate) {
+                    if (oriGramBodyCandidate) {
                         oriGramBodyScrollTarget = oriGramScrollTargetAt(containerView, event.getRawX(), event.getRawY());
                     }
                 } else if (oriGramOutsideGesture) {
@@ -1053,15 +975,16 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     } else {
                         widthSpec = MeasureSpec.makeMeasureSpec((getBottomSheetWidth(isPortrait, width, height)) + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY);
                     }
-                    measureOriGramSheet(widthSpec, height);
+                    containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, height), MeasureSpec.AT_MOST));
                 } else {
-                    measureOriGramSheet(MeasureSpec.makeMeasureSpec(width + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY), height);
+                    containerView.measure(MeasureSpec.makeMeasureSpec(width + backgroundPaddingLeft * 2, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(Math.max(0, height), MeasureSpec.AT_MOST));
                 }
             }
             int childCount = getChildCount();
             for (int i = 0; i < childCount; i++) {
                 View child = getChildAt(i);
-                if (child.getVisibility() == GONE || child == containerView || child == oriGramWeatherPreview) {
+                if (child.getVisibility() == GONE || child == containerView) {
                     continue;
                 }
                 if (child instanceof ItemOptions.DimView) {
@@ -1072,22 +995,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     measureChildWithMargins(child, MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), 0, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY), 0);
                 }
             }
-        }
-
-        private void measureOriGramSheet(int widthSpec, int availableHeight) {
-            int reserve = 0;
-            View preview = oriGramWeatherPreview;
-            if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
-                int previewWidth = Math.max(1, MeasureSpec.getSize(widthSpec) - 2 * backgroundPaddingLeft
-                        - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
-                int topInset = Math.max(AndroidUtilities.statusBarHeight,
-                        lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop());
-                int cap = OriGramPreviewLayout.weatherPreviewCap(Math.max(0, availableHeight - topInset), availableHeight);
-                preview.measure(MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
-                reserve = Math.min(availableHeight, preview.getMeasuredHeight() + topInset + OriGramPreviewLayout.previewGap());
-            }
-            containerView.measure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, availableHeight - reserve), MeasureSpec.AT_MOST));
         }
 
         @Override
@@ -1152,22 +1059,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     smoothContainerViewLayoutUntil = -1;
                 }
                 containerView.layout(l, t, l + containerView.getMeasuredWidth(), t + containerView.getMeasuredHeight());
-                View preview = oriGramWeatherPreview;
-                if (preview != null && preview.getParent() == this && preview.getVisibility() != GONE) {
-                    int pw = preview.getMeasuredWidth(), ph = preview.getMeasuredHeight();
-                    int pl = l + (containerView.getMeasuredWidth() - pw) / 2;
-                    int pt = Math.max(AndroidUtilities.statusBarHeight, lastInsets == null ? 0 : lastInsets.getSystemWindowInsetTop())
-                            + dp(OriGramPreviewLayout.PREVIEW_TOP_DP);
-                    preview.layout(pl, pt, pl + pw, pt + ph);
-                    syncOriGramPreviewPosition();
-                    org.telegram.ui.Components.OriGramSnowEngine.setSettingsPreviewPanel(containerView);
-                }
             }
 
             final int count = getChildCount();
             for (int i = 0; i < count; i++) {
                 final View child = getChildAt(i);
-                if (child.getVisibility() == GONE || child == containerView || child == oriGramWeatherPreview) {
+                if (child.getVisibility() == GONE || child == containerView) {
                     continue;
                 }
                 if (!onCustomLayout(child, left, top, right, bottom - (drawNavigationBar ? getBottomInset() : 0))) {
@@ -1311,13 +1208,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     canvas.drawRect(0, containerView.getTranslationY(), containerView.getLeft() + backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
                 if (containerView.getY() + containerView.getMeasuredHeight() < getMeasuredHeight()) {
-                    backgroundPaint.setColor(oriGramWeatherPreview != null || getOriGramPanelSafeBottomInset() > 0
+                    backgroundPaint.setColor(getOriGramPanelSafeBottomInset() > 0
                             ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                     canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
             } else {
                 if ((getMeasuredHeight() - containerView.getY() - containerView.getMeasuredHeight()) > dp(48)) {
-                    backgroundPaint.setColor(oriGramWeatherPreview != null ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
+                    backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                     canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
                 }
             }
@@ -1350,7 +1247,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             }
             super.onDraw(canvas);
             if (drawNavigationBar && lastInsets != null && keyboardHeight != 0) {
-                backgroundPaint.setColor(oriGramWeatherPreview != null ? internalBackgroundColor : behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
+                backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
                 canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, getMeasuredHeight() - keyboardHeight - (drawNavigationBar ? getBottomInset() : 0), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() - (drawNavigationBar ? getBottomInset() : 0), backgroundPaint);
             }
             onContainerDraw(canvas);
@@ -1763,7 +1660,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                syncOriGramPreviewPosition();
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
                 // Separate dialog windows own the rain and lightning layer.
@@ -1778,33 +1674,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     }
                 }
                 boolean media = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().hasOpaqueWeatherOverlay();
-                int previewSave = canvas.save();
-                if (previewBounds()) {
-                    getLocationOnScreen(oriGramPreviewHostLocation);
-                    oriGramPreviewRect.offset(-oriGramPreviewHostLocation[0], -oriGramPreviewHostLocation[1]);
-                    if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutRect(oriGramPreviewRect);
-                    else canvas.clipRect(oriGramPreviewRect, android.graphics.Region.Op.DIFFERENCE);
-                }
                 org.telegram.ui.Components.OriGramSnowEngine.drawSheetWeather(canvas, this,
                         attachedFragment == null && !media && containerView != null && containerView.getVisibility() == View.VISIBLE
                                 && containerView.getY() < getHeight() && containerView.getY() + containerView.getHeight() > 0,
                         containerView, backgroundPaddingLeft, backgroundPaddingTop);
-                canvas.restoreToCount(previewSave);
             }
 
-            private boolean localWeatherGesture;
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
-                int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) localWeatherGesture = isWeatherPreviewTouch(event);
-                if (!localWeatherGesture) {
-                    if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
-                    org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
-                    org.telegram.ui.Components.OriGramSnowEngine.onObjectTouch(this, event);
-                }
-                boolean handled = super.dispatchTouchEvent(event);
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) localWeatherGesture = false;
-                return handled;
+                if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
+                org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
+                org.telegram.ui.Components.OriGramSnowEngine.onObjectTouch(this, event);
+                return super.dispatchTouchEvent(event);
             }
 
             @Override
@@ -2536,8 +2417,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public int getOriGramContentNavigationInset() {
         if (!oriGramContentUnderNavigation || keyboardVisible) return 0;
-        int fallback = Math.max(0, Math.min(getBottomInset(), AndroidUtilities.navigationBarHeight));
-        return oriGramWeatherPreview == null ? fallback : OriGramPreviewLayout.bottomInset(container, null, fallback);
+        return Math.max(0, Math.min(getBottomInset(), AndroidUtilities.navigationBarHeight));
     }
 
     public void setOriGramCompactHandlePadding(boolean value) {
@@ -3100,7 +2980,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                             ? OriGramSheetMotion.backCloseDuration(containerView, oriGramBackCloseTarget)
                             : oriGramDragHandle && oriGramDismissVelocity > 0f
                             ? OriGramSheetMotion.settleDuration(Math.max(0, getContainerViewHeight() - containerView.getTranslationY()), oriGramDismissVelocity)
-                            : oriGramWeatherPreview != null ? OriGramPreviewTransition.CLOSE_DURATION : 250);
+                            : 250);
                     currentSheetAnimation.setInterpolator(oriGramBackCommit || oriGramDragHandle
                             ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
                 }

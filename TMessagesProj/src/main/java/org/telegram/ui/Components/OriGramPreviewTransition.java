@@ -7,13 +7,11 @@ import android.view.View;
 
 import java.util.function.BooleanSupplier;
 
-/** One transition clock for the inline editors, with the same motion policy
- * available to the weather preview hosted by BottomSheet. */
+/** One transition clock for all inline preview editors, including live weather. */
 public final class OriGramPreviewTransition {
     private OriGramPreviewTransition() {}
 
     public static final int OPEN_DURATION = 300;
-    public static final int CLOSE_DURATION = 240;
 
     public static float lerp(float from, float to, float progress) {
         return from + (to - from) * progress;
@@ -66,14 +64,14 @@ public final class OriGramPreviewTransition {
                 preview.setTranslationY(previewStart);
                 final boolean anchored = anchor != null && !anchor.isEmpty() && preview.getParent() instanceof View;
                 final int[] origin = new int[2];
-                if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, 0f, 0f, origin);
+                if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, 0f, origin);
                 // Touch cannot compete with the opening animator. System Back
                 // can still take it over via beginBack, even mid-transition.
                 background.animateProgress(OPEN_DURATION, p -> {
                     if (!valid.getAsBoolean()) return;
                     panel.setTranslationY(lerp(panelStart, 0f, p));
                     panel.setAlpha(p);
-                    if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, p, 0f, origin);
+                    if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, p, origin);
                     else {
                         preview.setTranslationY(lerp(previewStart, 0f, p));
                         preview.setAlpha(p);
@@ -144,7 +142,7 @@ public final class OriGramPreviewTransition {
 
     /** The weather preview has a different aspect ratio in its static card.
      * Keep its existing two-axis morph, on the shared normalized timeline. */
-    public static void applyAnchor(View preview, View host, RectF anchor, float progress, float dragOffset, int[] origin) {
+    private static void applyAnchor(View preview, View host, RectF anchor, float progress, int[] origin) {
         float p = clamp(progress);
         if (anchor.isEmpty() || p >= 1f || preview.getWidth() <= 0 || preview.getHeight() <= 0) {
             preview.setTranslationX(0f);
@@ -160,7 +158,7 @@ public final class OriGramPreviewTransition {
         preview.setPivotX(0f);
         preview.setPivotY(0f);
         preview.setTranslationX(x * (1f - p));
-        preview.setTranslationY(y * (1f - p) + dragOffset * p);
+        preview.setTranslationY(y * (1f - p));
         preview.setScaleX(lerp(anchor.width() / preview.getWidth(), 1f, p));
         preview.setScaleY(lerp(anchor.height() / preview.getHeight(), 1f, p));
         preview.setAlpha(Math.min(1f, p * 3f));

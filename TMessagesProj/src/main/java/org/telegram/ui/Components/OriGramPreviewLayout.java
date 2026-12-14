@@ -94,9 +94,4 @@ public final class OriGramPreviewLayout {
         return Math.max(0, panelHeight(available, previewHeight) - Math.max(0, chrome));
     }
 
-    /** The weather preview is live and has its own preferred aspect ratio.
-     * Apply the same control reservation without forcing a fixed preview size. */
-    public static int weatherPreviewCap(int available, int fullHeight) {
-        return fitPreview(available, Math.round(fullHeight * .42f), dp(210) - previewGap(), 0);
-    }
 }
