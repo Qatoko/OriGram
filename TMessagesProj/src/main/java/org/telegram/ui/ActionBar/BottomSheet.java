@@ -2121,8 +2121,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (supportsOriGramPredictiveBack() && attachedFragment == null) {
             if (oriGramBackCleanup != null) oriGramBackCleanup.run();
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
-                    getWindow(), oriGramActivityBackOwner, this::createOriGramBackMotion, this::onBackPressed,
-                    oriGramBackTraceTag());
+                    getWindow(), oriGramActivityBackOwner, this::createOriGramBackMotion, this::onBackPressed);
         }
     }
 
@@ -2144,9 +2143,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         }
     }
-
-    /** Temporary opt-in diagnostics; ordinary sheets never emit these logs. */
-    protected String oriGramBackTraceTag() { return null; }
 
     public void setOriGramPredictiveBackRequested(boolean requested) {
         oriGramPredictiveBackRequested = requested;
