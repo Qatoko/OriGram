@@ -59,7 +59,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         setOriGramDragHandle(true);
         setOriGramModalHostRequested(true);
         setApplyTopPadding(false);
-        setApplyBottomPadding(true);
+        setApplyBottomPadding(false);
         // Completion drives the body's actual height on the same animator as the ring.
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(false);
