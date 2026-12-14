@@ -15,7 +15,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.animation.Animator;
 import java.util.ArrayList;
-import android.os.Parcelable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -52,6 +51,7 @@ import org.telegram.ui.Components.OriGramLeafEngine;
 import org.telegram.ui.Components.OriGramFogEngine;
 import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.OriGramPreviewEditor;
+import org.telegram.ui.Components.OriGramPreviewBackground;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSnowEngine;
 import org.telegram.ui.Components.OriGramStormEngine;
@@ -65,9 +65,6 @@ import org.telegram.ui.Cells.ChatMessageCell;
 public class OriGramSnowSettingsActivity extends BaseFragment {
     private RecyclerListView listView;
     private EffectsPanel effectsPanel;
-    private Parcelable effectsListState;
-    private boolean effectsBackgroundDetached;
-    private int effectsActionBarVisibility = View.VISIBLE;
     private int selectedEffect;
     private static final int COMMON = 6;
     private final int[] effectScrollY = new int[COMMON + 1];
@@ -252,33 +249,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void detachEffectsBackground(EffectsPanel panel) {
-        if (effectsPanel != panel || panel.disposed || panel.sheet.isDismissed()
-                || panel.backInProgress || effectsBackgroundDetached || !(fragmentView instanceof FrameLayout)
-                || listView == null || listView.getParent() != fragmentView) return;
-        FrameLayout root = (FrameLayout) fragmentView;
-        listView.stopScroll();
-        if (listView.getLayoutManager() != null) effectsListState = listView.getLayoutManager().onSaveInstanceState();
-        effectsBackgroundDetached = true;
-        root.removeView(listView);
-        if (simpleActionBar != null) {
-            effectsActionBarVisibility = simpleActionBar.getVisibility();
-            simpleActionBar.setVisibility(View.INVISIBLE);
-        }
+        if (effectsPanel != panel || panel.disposed || panel.sheet.isDismissed()) return;
+        if (panel.background.detach()) panel.background.hideHeader(null);
     }
 
-    private void restoreEffectsBackground() {
-        if (!effectsBackgroundDetached) return;
-        effectsBackgroundDetached = false;
-        if (simpleActionBar != null) simpleActionBar.setVisibility(effectsActionBarVisibility);
-        if (fragmentView instanceof FrameLayout && listView != null && listView.getParent() == null) {
-            FrameLayout root = (FrameLayout) fragmentView;
-            root.addView(listView, 0, LayoutHelper.createFrame(-1, -1));
-            if (effectsListState != null && listView.getLayoutManager() != null) {
-                listView.getLayoutManager().onRestoreInstanceState(effectsListState);
-            }
-            listView.requestLayout();
-        }
-        effectsListState = null;
+    private void restoreEffectsBackground(EffectsPanel panel) {
+        if (effectsPanel != panel || !panel.background.restore()) return;
+        panel.background.restoreHeader();
         if (listView != null) {
             for (int i = 0; i < listView.getChildCount(); i++) {
                 View row = listView.getChildAt(i);
@@ -303,7 +280,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private void showEffectsSheet() {
-        if (getParentActivity() == null || effectsPanel != null) return;
+        if (getParentActivity() == null || effectsPanel != null || !(fragmentView instanceof FrameLayout)
+                || listView == null || listView.getParent() != fragmentView) return;
         Context context = getParentActivity();
         EffectsPanel panel = new EffectsPanel(context);
         final RectF anchor = effectsPreviewBounds();
@@ -315,10 +293,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (motion != null && isOriGramModalAttached()) {
                     // Opening may still be fading into the live preview. Never
                     // unload the destination while a Back gesture exposes it.
-                    panel.backInProgress = true;
-                    restoreEffectsBackground();
-                    motion.withRestoredCallback(() -> {
-                        panel.backInProgress = false;
+                    panel.background.prepareBack(motion, () -> restoreEffectsBackground(panel), () -> {
                         if (panel.weatherScreenFade == null) detachEffectsBackground(panel);
                     });
                 }
@@ -332,7 +307,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 super.appendOpenAnimator(opening, animators);
                 if (!opening) {
                     panel.setLivePreview(false);
-                    restoreEffectsBackground();
+                    restoreEffectsBackground(panel);
                 }
                 RectF start = opening ? anchor : effectsPreviewBounds();
                 if (start == null) start = anchor;
@@ -368,19 +343,25 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         });
         sheet.setOnHideListener(dialog -> {
             panel.setLivePreview(false);
-            restoreEffectsBackground();
+            restoreEffectsBackground(panel);
         });
         effectsPanel = panel;
         panel.sheet = sheet;
         panel.start();
         if (showDialog(sheet, dialog -> {
-            restoreEffectsBackground();
+            restoreEffectsBackground(panel);
             panel.dispose();
-            if (effectsPanel == panel) effectsPanel = null;
+            if (effectsPanel == panel) {
+                panel.background.finish();
+                effectsPanel = null;
+            }
         }) == null) {
-            restoreEffectsBackground();
+            restoreEffectsBackground(panel);
             panel.dispose();
-            if (effectsPanel == panel) effectsPanel = null;
+            if (effectsPanel == panel) {
+                panel.background.finish();
+                effectsPanel = null;
+            }
         }
     }
 
@@ -398,7 +379,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private final OriGramPreviewEditor.ResetButton resetButton;
         private final OriGramPreviewEditor.TitleView headerTitle;
         private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
-        private boolean resetMode, backInProgress;
+        private boolean resetMode;
+        private final OriGramPreviewBackground background;
         private View resetTarget;
         private float resetDownX, resetDownY;
         private boolean resetMoved;
@@ -420,6 +402,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         EffectsPanel(Context context) {
             super(context);
+            background = new OriGramPreviewBackground((FrameLayout) fragmentView, listView, simpleActionBar, null);
             setOrientation(VERTICAL);
             setPadding(dp(12), 0, dp(12), 0);
             FrameLayout header = new FrameLayout(context);
