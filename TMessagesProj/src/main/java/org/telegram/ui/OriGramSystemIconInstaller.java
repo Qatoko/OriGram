@@ -892,7 +892,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                 : android.net.Uri.fromFile(file);
         intent.setData(uri);
         intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.putExtra(android.content.Intent.EXTRA_RETURN_RESULT, true);
+        // Do not request an install status result: Android then suppresses the
+        // success UI (including Open), and a self-update kills our caller.
+        // Keep startActivityForResult only to clean the APK after the installer
+        // exits in the surviving process (e.g. cancellation).
         SharedPreferences.Editor editor = prefs().edit().putString(PENDING_INSTALL_KEY, attachName)
                 .putInt(PENDING_INSTALL_ACCOUNT, account);
         if (update) editor.putString("pending_global_icon_commit", updateCommit);
