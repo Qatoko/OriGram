@@ -233,6 +233,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private boolean chatListEditorClosing;
     private org.telegram.ui.Components.OriGramMessageMenuEditor messageMenuEditor;
     private boolean messageMenuEditorClosing;
+    private int messageMenuPreviewSection;
     private PreviewSettingsBackground previewSettingsBackground;
     private int settingsRow;
     private int directShareRow;
@@ -819,7 +820,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void openMessageMenuEditor() {
-        openMessageMenuEditor(0);
+        openMessageMenuEditor(messageMenuPreviewSection);
     }
 
     private void openMessageMenuEditor(int initialSection) {
@@ -831,10 +832,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         org.telegram.ui.Components.OriGramMessageMenuEditor editor =
                 new org.telegram.ui.Components.OriGramMessageMenuEditor(getParentActivity(), getResourceProvider(), true);
         editor.setInitialSection(initialSection);
+        messageMenuPreviewSection = editor.getSelectedSection();
         messageMenuEditor = editor;
         messageMenuEditorClosing = false;
         previewSettingsBackground = background;
         View content = editor.attachToSettings(() -> {
+            syncMessageMenuPreview(editor);
             background.cancelFade();
             background.restore();
         }, () -> closeMessageMenuEditor(true));
@@ -857,10 +860,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 top, listView == null ? 0 : listView.getPaddingRight(), previewNavigationInset(messageMenuEditor.getSettingsView()));
     }
 
+    private void syncMessageMenuPreview(org.telegram.ui.Components.OriGramMessageMenuEditor editor) {
+        messageMenuPreviewSection = editor.getSelectedSection();
+        if (listView == null || messageMenuEditorRow < 0) return;
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(messageMenuEditorRow);
+        if (holder != null && holder.itemView instanceof org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) {
+            org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview preview =
+                    (org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) holder.itemView;
+            preview.setSelectedSection(messageMenuPreviewSection);
+            preview.refresh();
+        }
+    }
+
     private void closeMessageMenuEditor(boolean animated) {
         org.telegram.ui.Components.OriGramMessageMenuEditor editor = messageMenuEditor;
         if (editor == null || messageMenuEditorClosing && animated) return;
         messageMenuEditorClosing = true;
+        syncMessageMenuPreview(editor);
         PreviewSettingsBackground background = previewSettingsBackground;
         if (background != null) {
             background.cancelFade();
@@ -877,7 +893,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (background != null) background.finish();
             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(messageMenuEditorRow);
             if (holder != null && holder.itemView instanceof org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) {
-                ((org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) holder.itemView).refresh();
+                org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview preview =
+                        (org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) holder.itemView;
+                preview.setSelectedSection(messageMenuPreviewSection);
+                preview.refresh();
             }
         };
         if (!animated || background == null || !content.isAttachedToWindow()) finish.run();
@@ -1043,7 +1062,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (messageMenuEditor != null) {
             if (messageMenuEditorClosing) return null;
             OriGramSheetMotion.BackMotion motion = messageMenuEditor.createSettingsBackMotion(previewSettingsBackground);
-            if (motion != null) preparePreviewSettingsBack(motion);
+            if (motion != null) {
+                syncMessageMenuPreview(messageMenuEditor);
+                preparePreviewSettingsBack(motion);
+            }
             return motion;
         }
         if (chatListEditor != null) {
@@ -4038,9 +4060,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view = header;
                     break;
                 }
-                case TYPE_ORIGRAM_MENU_PREVIEW:
-                    view = new org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview(mContext, getResourceProvider(), section -> openMessageMenuEditor(section));
+                case TYPE_ORIGRAM_MENU_PREVIEW: {
+                    org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview preview =
+                            new org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview(mContext, getResourceProvider(), section -> openMessageMenuEditor(section));
+                    preview.setSectionChangedListener(section -> messageMenuPreviewSection = section);
+                    view = preview;
                     break;
+                }
                 case TYPE_ORIGRAM_CHAT_LIST_PREVIEW:
                     view = new org.telegram.ui.Components.OriGramChatListEditor.PassivePreview(mContext, currentAccount, getResourceProvider(), page -> openChatListEditor(page));
                     break;
@@ -4292,9 +4318,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     ((PersonalizationHeaderCell) holder.itemView).setText(position == messageMenuHeaderRow
                             ? org.telegram.ui.Components.OriGramMessageMenuEditor.title() : getString(R.string.ChatList));
                     break;
-                case TYPE_ORIGRAM_MENU_PREVIEW:
-                    ((org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) holder.itemView).refresh();
+                case TYPE_ORIGRAM_MENU_PREVIEW: {
+                    org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview preview =
+                            (org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview) holder.itemView;
+                    preview.setSelectedSection(messageMenuPreviewSection);
+                    preview.refresh();
                     break;
+                }
                 case TYPE_ORIGRAM_CHAT_LIST_PREVIEW:
                     ((org.telegram.ui.Components.OriGramChatListEditor.PassivePreview) holder.itemView).refresh();
                     break;

@@ -457,6 +457,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private final long[] pauseUntil = new long[SECTION_COUNT];
         private final int slop;
         private final java.util.function.IntConsumer open;
+        private java.util.function.IntConsumer sectionChanged;
         private final android.view.ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
         private int selected, palette;
         private int rasterWidth;
@@ -491,6 +492,21 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
         }
         private void updateDescription() { setContentDescription(title() + " · " + name(selected)); }
+
+        public void setSectionChangedListener(java.util.function.IntConsumer listener) {
+            sectionChanged = listener;
+        }
+
+        public void setSelectedSection(int section) {
+            if (section < 0 || section >= SECTION_COUNT) return;
+            if (selected == section && slide == 0f && settle == null) return;
+            if (settle != null) settle.cancel();
+            settle = null;
+            slide = 0f;
+            selected = section;
+            updateDescription();
+            invalidate();
+        }
 
         public void refresh() {
             // Do not recycle a bitmap potentially referenced by a pending RenderNode.
@@ -754,6 +770,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     if (!cancelled) {
                         selected = index(selected + delta);
                         slide = 0;
+                        if (sectionChanged != null) sectionChanged.accept(selected);
                         pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + 1400;
                         lastFrame = 0;
                         scrollVelocity = 0f;
@@ -815,6 +832,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (open != null) open.accept(selected);
             return true;
         }
+    }
+
+    /** The last requested editor tab, including an in-flight transition. */
+    public int getSelectedSection() {
+        return sectionTarget;
     }
 
     /** Set the carousel's selected section before the editor first becomes visible. */
