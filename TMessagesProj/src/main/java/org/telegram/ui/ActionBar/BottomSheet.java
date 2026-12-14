@@ -268,6 +268,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramDragHandle;
     private boolean oriGramCompactHandlePadding;
     private boolean oriGramContentUnderNavigation;
+    private ViewGroup oriGramNavigationScroll;
+    private int oriGramNavigationScrollBasePadding;
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private boolean oriGramModalAttached;
@@ -956,6 +958,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 navigationBarHeight = Math.min(inset, AndroidUtilities.navigationBarHeight);
             }
+            updateOriGramNavigationScrollPadding();
             // A branded panel may paint its surface behind the navigation
             // bar, but its actual content must fit above the safe bottom edge.
             int safeBottom = getOriGramPanelSafeBottomInset();
@@ -2409,6 +2412,24 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     public void setOriGramContentUnderNavigation(boolean value) {
         oriGramContentUnderNavigation = value && Build.VERSION.SDK_INT >= 30;
         if (oriGramContentUnderNavigation) syncOriGramNavigationSurface();
+    }
+
+    /** Allow the scroll viewport to draw behind the gesture indicator while
+     * its final item can still scroll fully above the system navigation inset. */
+    public void setOriGramNavigationScroll(ViewGroup scroll) {
+        oriGramNavigationScroll = scroll;
+        oriGramNavigationScrollBasePadding = scroll.getPaddingBottom();
+        scroll.setClipToPadding(false);
+        setOriGramContentUnderNavigation(true);
+    }
+
+    private void updateOriGramNavigationScrollPadding() {
+        if (oriGramNavigationScroll == null) return;
+        int bottom = oriGramNavigationScrollBasePadding + getOriGramContentNavigationInset();
+        if (oriGramNavigationScroll.getPaddingBottom() != bottom) {
+            oriGramNavigationScroll.setPadding(oriGramNavigationScroll.getPaddingLeft(),
+                    oriGramNavigationScroll.getPaddingTop(), oriGramNavigationScroll.getPaddingRight(), bottom);
+        }
     }
 
     public int getOriGramContentNavigationInset() {
