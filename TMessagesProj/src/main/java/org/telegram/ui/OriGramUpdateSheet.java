@@ -112,6 +112,7 @@ public final class OriGramUpdateSheet extends BottomSheet {
         actions = new LinearLayout(context);
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.setPadding(dp(20), 0, dp(20), dp(16));
+        setOriGramNavigationContentPadding(actions);
         newerButton = button("", false);
         newerButton.setVisibility(View.GONE);
         LinearLayout row = new LinearLayout(context);

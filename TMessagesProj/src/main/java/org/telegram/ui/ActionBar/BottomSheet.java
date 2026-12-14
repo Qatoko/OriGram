@@ -268,8 +268,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean oriGramDragHandle;
     private boolean oriGramCompactHandlePadding;
     private boolean oriGramContentUnderNavigation;
-    private ViewGroup oriGramNavigationScroll;
-    private int oriGramNavigationScrollBasePadding;
+    private ViewGroup oriGramNavigationContent;
+    private int oriGramNavigationContentBasePadding;
     private boolean oriGramInteractiveBackground;
     private boolean oriGramInteractiveAttached;
     private boolean oriGramModalAttached;
@@ -958,7 +958,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 navigationBarHeight = Math.min(inset, AndroidUtilities.navigationBarHeight);
             }
-            updateOriGramNavigationScrollPadding();
+            // The edge-to-edge panel owns the physical bottom of the window.
+            // Only its content reserves the navigation inset, not its surface.
+            if (oriGramContentUnderNavigation && !keyboardVisible) {
+                height = getMeasuredHeight();
+            }
+            updateOriGramNavigationContentPadding();
             // A branded panel may paint its surface behind the navigation
             // bar, but its actual content must fit above the safe bottom edge.
             int safeBottom = getOriGramPanelSafeBottomInset();
@@ -1020,6 +1025,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                             t -= getAdditionalMandatoryOffsets();
                         }
                     }
+                }
+                if (oriGramContentUnderNavigation && !keyboardVisible && !useSmoothKeyboard) {
+                    t = bottom - top - containerView.getMeasuredHeight();
                 }
                 int safeBottom = getOriGramPanelSafeBottomInset();
                 if (safeBottom > 0 && !useSmoothKeyboard) {
@@ -2417,24 +2425,42 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     /** Allow the scroll viewport to draw behind the gesture indicator while
      * its final item can still scroll fully above the system navigation inset. */
     public void setOriGramNavigationScroll(ViewGroup scroll) {
-        oriGramNavigationScroll = scroll;
-        oriGramNavigationScrollBasePadding = scroll.getPaddingBottom();
         scroll.setClipToPadding(false);
+        setOriGramNavigationContentPadding(scroll);
+    }
+
+    /** For a fixed footer, reserve the same inset without making it scroll. */
+    public void setOriGramNavigationContentPadding(ViewGroup content) {
+        oriGramNavigationContent = content;
+        oriGramNavigationContentBasePadding = content.getPaddingBottom();
         setOriGramContentUnderNavigation(true);
     }
 
-    private void updateOriGramNavigationScrollPadding() {
-        if (oriGramNavigationScroll == null) return;
-        int bottom = oriGramNavigationScrollBasePadding + getOriGramContentNavigationInset();
-        if (oriGramNavigationScroll.getPaddingBottom() != bottom) {
-            oriGramNavigationScroll.setPadding(oriGramNavigationScroll.getPaddingLeft(),
-                    oriGramNavigationScroll.getPaddingTop(), oriGramNavigationScroll.getPaddingRight(), bottom);
+    private void updateOriGramNavigationContentPadding() {
+        if (oriGramNavigationContent == null) return;
+        int bottom = oriGramNavigationContentBasePadding + getOriGramContentNavigationInset();
+        if (oriGramNavigationContent.getPaddingBottom() != bottom) {
+            oriGramNavigationContent.setPadding(oriGramNavigationContent.getPaddingLeft(),
+                    oriGramNavigationContent.getPaddingTop(), oriGramNavigationContent.getPaddingRight(), bottom);
         }
     }
 
     public int getOriGramContentNavigationInset() {
         if (!oriGramContentUnderNavigation || keyboardVisible) return 0;
-        return Math.max(0, Math.min(getBottomInset(), AndroidUtilities.navigationBarHeight));
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Fragment-hosted sheets can receive already-consumed legacy
+            // insets. Read the actual window rather than relying on bottomInset.
+            WindowInsets insets = container == null ? null : container.getRootWindowInsets();
+            if (insets != null) {
+                if (insets.isVisible(WindowInsets.Type.ime())) return 0;
+                int bottom = insets.getInsets(WindowInsets.Type.navigationBars()
+                        | WindowInsets.Type.displayCutout()).bottom;
+                return Math.max(0, Math.round(bottom * (1f - hideSystemVerticalInsetsProgress)));
+            }
+        }
+        int inset = Math.max(getBottomInset(), attachedFragment == null
+                ? AndroidUtilities.navigationBarHeight : attachedFragment.getBottomInset());
+        return Math.max(0, inset);
     }
 
     public void setOriGramCompactHandlePadding(boolean value) {
