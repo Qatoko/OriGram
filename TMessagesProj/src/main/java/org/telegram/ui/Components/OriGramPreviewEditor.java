@@ -610,7 +610,7 @@ public final class OriGramPreviewEditor {
         private TextView current, incoming;
         private static final float TITLE_EDGE_SCALE = .86f;
         private float[] startX, endX, startScale;
-        private float entryX, apertureHalf, progress = 1f;
+        private float entryX, entryScale, apertureHalf, progress = 1f;
         private static final float TITLE_FEATHER_DP = 22f;
         private static final float TITLE_MASK_MARGIN_DP = 3f;
         private int gravity = android.view.Gravity.CENTER;
@@ -691,47 +691,77 @@ public final class OriGramPreviewEditor {
         }
 
         void begin(CharSequence next, int nextSize, int direction) {
-            // Preserve the actual positions of all visible children when a
-            // running transition is interrupted, instead of snapping to its end.
+            // Retarget the visible title strip instead of adding another copy
+            // of a title that is already travelling through the aperture.
             outgoing.clear();
+            TextView reused = null;
+            float width = Math.max(dp(48), getWidth());
+            float nextPixels = android.util.TypedValue.applyDimension(
+                    android.util.TypedValue.COMPLEX_UNIT_SP, nextSize, getResources().getDisplayMetrics());
             for (int i = getChildCount() - 1; i >= 0; i--) {
                 TextView label = (TextView) getChildAt(i);
-                float half = titleHalfWidth(label, Math.max(1f, getWidth())) * label.getScaleX();
-                if (incoming != null && Math.abs(label.getTranslationX()) - half >= apertureHalf)
+                float half = titleHalfWidth(label, width) * label.getScaleX();
+                if (incoming != null && Math.abs(label.getTranslationX()) - half >= apertureHalf) {
                     removeViewAt(i);
-                else outgoing.add(0, label);
+                } else if (reused == null && TextUtils.equals(label.getText(), next)
+                        && Math.abs(label.getTextSize() - nextPixels) < .5f) {
+                    reused = label;
+                } else {
+                    outgoing.add(label);
+                }
             }
-            while (outgoing.size() > 5) removeView(outgoing.remove(0));
-            startX = new float[outgoing.size()];
-            endX = new float[outgoing.size()];
-            startScale = new float[outgoing.size()];
-            for (int i = 0; i < outgoing.size(); i++) {
-                startX[i] = outgoing.get(i).getTranslationX();
-                startScale[i] = outgoing.get(i).getScaleX();
-            }
-
+            outgoing.sort((a, b) -> Float.compare(a.getTranslationX(), b.getTranslationX()));
             textSize = nextSize;
-            incoming = newLabel(next);
-            // A stationary aperture encloses the wider of the two titles.
-            // Move each entire word beyond its edge, including the last glyph.
-            // The mask, not the layer alpha, determines what remains visible.
-            float width = Math.max(dp(48), getWidth());
+            incoming = reused != null ? reused : newLabel(next);
             float widest = titleHalfWidth(incoming, width);
             for (TextView label : outgoing) widest = Math.max(widest, titleHalfWidth(label, width));
             float oldAperture = apertureHalf;
             apertureHalf = Math.min(width / 2f, Math.max(dp(28),
                     widest + dp(TITLE_FEATHER_DP + TITLE_MASK_MARGIN_DP)));
             if (progress < 1f) apertureHalf = Math.min(width / 2f, Math.max(oldAperture, apertureHalf));
-            for (int i = 0; i < outgoing.size(); i++) {
-                float half = titleHalfWidth(outgoing.get(i), width) * TITLE_EDGE_SCALE;
-                endX[i] = -direction * (apertureHalf + half + dp(1));
+            float gap = dp(8);
+            if (reused != null) {
+                entryX = incoming.getTranslationX();
+                entryScale = incoming.getScaleX();
+            } else {
+                entryScale = TITLE_EDGE_SCALE;
+                float half = titleHalfWidth(incoming, width) * entryScale;
+                entryX = direction * (apertureHalf + half + gap);
+                // A new title starts beyond the entire visible strip. It
+                // cannot overtake the outgoing titles, even during a reversal.
+                for (TextView label : outgoing) {
+                    float edge = label.getTranslationX() + direction
+                            * (titleHalfWidth(label, width) * label.getScaleX() + half + gap);
+                    entryX = direction > 0 ? Math.max(entryX, edge) : Math.min(entryX, edge);
+                }
+                incoming.setTranslationX(entryX);
+                incoming.setScaleX(entryScale);
+                incoming.setScaleY(entryScale);
+                addView(incoming, labelParams());
             }
-            entryX = direction * (apertureHalf + titleHalfWidth(incoming, width) * TITLE_EDGE_SCALE + dp(1));
-            incoming.setTranslationX(entryX);
+            startX = new float[outgoing.size()];
+            endX = new float[outgoing.size()];
+            startScale = new float[outgoing.size()];
+            float left = -apertureHalf - gap, right = apertureHalf + gap;
+            // Keep the relative order and leave enough room for every title.
+            // Interpolating two non-overlapping arrangements cannot make the
+            // captions collide in the middle.
+            for (int i = outgoing.size() - 1; i >= 0; i--) {
+                TextView label = outgoing.get(i);
+                startX[i] = label.getTranslationX();
+                startScale[i] = label.getScaleX();
+                if (startX[i] >= entryX) continue;
+                float half = titleHalfWidth(label, width) * TITLE_EDGE_SCALE;
+                endX[i] = left - half;
+                left = endX[i] - half - gap;
+            }
+            for (int i = 0; i < outgoing.size(); i++) {
+                if (startX[i] < entryX) continue;
+                float half = titleHalfWidth(outgoing.get(i), width) * TITLE_EDGE_SCALE;
+                endX[i] = right + half;
+                right = endX[i] + half + gap;
+            }
             incoming.setAlpha(1f);
-            incoming.setScaleX(TITLE_EDGE_SCALE);
-            incoming.setScaleY(TITLE_EDGE_SCALE);
-            addView(incoming, labelParams());
             setContentDescription(next);
             progress = 0f;
             invalidate();
@@ -752,7 +782,7 @@ public final class OriGramPreviewEditor {
             }
             incoming.setTranslationX(entryX * (1f - progress));
             incoming.setAlpha(1f);
-            float scale = TITLE_EDGE_SCALE + (1f - TITLE_EDGE_SCALE) * progress;
+            float scale = entryScale + (1f - entryScale) * progress;
             incoming.setScaleX(scale);
             incoming.setScaleY(scale);
             if (progress >= 1f) finish();

@@ -1929,7 +1929,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void beginPreviewMorph(ArrayList<OriGramControlMorph.Tile> from) {
         drag.attachToRecyclerView(null);
         preview.stopScroll();
-        if (from == null) from = capturePreviewTiles();
+        if (from == null) {
+            RecyclerView.ItemAnimator animator = preview.getItemAnimator();
+            if (animator != null) animator.endAnimations();
+            from = capturePreviewTiles();
+        }
         previewMorph = from == null ? null : new OriGramControlMorph.Motion(from);
         previewHost.invalidate();
     }
@@ -1962,6 +1966,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             ValueAnimator motion = OriGramControlMorph.animator();
             previewTransition = motion;
             motion.addUpdateListener(animation -> {
+                if (generation != sectionGeneration || previewTransition != motion) return;
                 float t = (Float) animation.getAnimatedValue();
                 previewFrame(t);
                 bodyFrame(t);

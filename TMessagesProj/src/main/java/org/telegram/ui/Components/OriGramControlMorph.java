@@ -126,12 +126,12 @@ public final class OriGramControlMorph {
         android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
                 : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
-                : !wholeMenuRow && (menuAction || kind == CAPSULE && shape == null) ? findLabels(view) : null;
+                : (menuAction || !wholeMenuRow && kind == CAPSULE && shape == null) ? findLabels(view) : null;
         // Keep the main action icon as an independent layer. Its horizontal
         // position changes with the centered title's width, not its identity.
-        View menuIcon = menuAction && !wholeMenuRow ? view.findViewWithTag("morph:menu-icon") : null;
+        View menuIcon = menuAction ? view.findViewWithTag("morph:menu-icon") : null;
         Label iconLabel = menuIcon == null ? null : captureMenuIcon(view, menuIcon);
-        Label[] labels = wholeMenuRow || textViews == null && !menuAction ? null
+        Label[] labels = textViews == null && !menuAction ? null
                 : new Label[(textViews == null ? 0 : textViews.length) + (menuAction ? 1 : 0)];
         if (menuAction && labels != null) labels[labels.length - 1] = iconLabel;
         if (textViews != null) {
@@ -892,18 +892,17 @@ public final class OriGramControlMorph {
                     int layer = canvas.save();
                     canvas.clipRect(bounds);
                     if (a.menuSurfaceAlpha >= 0f || b.menuSurfaceAlpha >= 0f) {
-                        // An interrupted frame has its captions baked in. Blend
-                        // complete artwork so it hands off without a sudden swap.
-                        int blend = canvas.saveLayer(bounds, null);
-                        image(canvas, a, bounds, 1f - t);
-                        drawLabels(canvas, a, null, bounds, t);
-                        paint.setXfermode(additive);
-                        labelPaint.setXfermode(additive);
-                        image(canvas, b, bounds, t);
-                        drawLabels(canvas, null, b, bounds, t);
-                        paint.setXfermode(null);
-                        labelPaint.setXfermode(null);
-                        canvas.restoreToCount(blend);
+                        // The interrupted raster includes its text and icon.
+                        // Blending it with independent glyphs at a different
+                        // position produces ghost captions. Hand off only one
+                        // complete artwork at a time; the surface still morphs.
+                        if (unchangedArtwork.get(a) == b && a.labels == null && b.labels == null) {
+                            image(canvas, a, bounds, 1f);
+                        } else if (t < .5f) {
+                            drawMenuSingleArtwork(canvas, a, bounds, ease(1f - 2f * t));
+                        } else {
+                            drawMenuSingleArtwork(canvas, b, bounds, ease(2f * t - 1f));
+                        }
                     } else {
                         if (unchangedArtwork.get(a) == b) {
                             image(canvas, a, bounds, 1f);
