@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import android.animation.Animator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
