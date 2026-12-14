@@ -331,6 +331,18 @@ public final class OriGramSheetMotion {
         return null;
     }
 
+    /** An attached modal uses the Activity's existing animation callback.
+     * Register only a route, not a second platform callback on the same window,
+     * so root-screen navigation cannot claim the gesture before the panel. */
+    public static Runnable registerAttachedActivityBack(android.app.Activity activity,
+            java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+        if (android.os.Build.VERSION.SDK_INT < 34 || activity == null
+                || activity.getWindow() == null) return () -> {};
+        WindowBackRoute route = new WindowBackRoute(activity.getWindow(), activity, begin, fallback);
+        windowBackRoutes.add(route);
+        return () -> windowBackRoutes.remove(route);
+    }
+
     public static boolean hasWindowBackRoute(android.app.Activity activity) {
         return activityWindowRoute(activity) != null;
     }

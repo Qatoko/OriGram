@@ -7655,10 +7655,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         // Start guarding touch input before the automatic panel appears.
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
-        if (host.showDialog(sheet) == null) return false;
+        final Runnable[] backRouteCleanup = {null};
+        if (host.showDialog(sheet, dialog -> {
+            if (backRouteCleanup[0] != null) {
+                backRouteCleanup[0].run();
+                backRouteCleanup[0] = null;
+            }
+        }) == null) return false;
+        // The root chat-list screen may decline predictive navigation even
+        // while a modal is attached. Give this prompt its own route through
+        // LaunchActivity's existing predictive Back dispatcher.
+        if (sheet.isOriGramModalAttached() && sheet.isShowing()) {
+            backRouteCleanup[0] = org.telegram.ui.Components.OriGramSheetMotion.registerAttachedActivityBack(
+                    activity, sheet::createOriGramBackMotion, () -> {
+                        if (sheet.isShowing()) sheet.onBackPressed();
+                    });
+        }
         actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
         android.util.Log.d("OriGramBack", "call permission host=" + host.getClass().getSimpleName()
-                + ", attached=" + sheet.isOriGramModalAttached());
+                + ", attached=" + sheet.isOriGramModalAttached()
+                + ", explicitActivityRoute=" + (backRouteCleanup[0] != null));
         // Keep Dialog cancelable: setCancelable(false) also disables the
         // system Back path. Outside taps/swipes are guarded by the overrides.
         return true;
