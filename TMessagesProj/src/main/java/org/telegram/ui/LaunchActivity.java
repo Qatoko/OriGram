@@ -439,11 +439,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setTheme(R.style.Theme_TMessages);
-        try {
-            setTaskDescription(new ActivityManager.TaskDescription(null, null, Theme.getColor(Theme.key_actionBarDefault) | 0xff000000));
-        } catch (Throwable ignore) {
-
-        }
         getWindow().setBackgroundDrawable(new ActivityWindowEmptyBackgroundDrawable());
         getWindow().setFormat(PixelFormat.OPAQUE);
 
@@ -451,7 +446,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         flagSecureReason.attach();
 
         super.onCreate(savedInstanceState);
-        LauncherIconController.updateSplashScreenTheme(this);
+        updateOriGramLaunchAppearance();
         if (Build.VERSION.SDK_INT >= 24) {
             AndroidUtilities.isInMultiwindow = isInMultiWindowMode();
         }
@@ -6969,8 +6964,36 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         voipLaunchedInBackground = false;
     }
 
+    private boolean oriGramTaskColorsSet;
+    private int oriGramTaskPrimaryColor, oriGramTaskBackgroundColor;
+
+    /** Keep both Android's persisted splash theme and its task preview fallback
+     * synchronized before the Activity can be evicted in the background. */
+    private void updateOriGramLaunchAppearance() {
+        LauncherIconController.updateSplashScreenTheme(this);
+        final int primary = Theme.getColor(Theme.key_actionBarDefault) | 0xff000000;
+        final int background = Theme.getColor(Theme.key_windowBackgroundWhite, null, true) | 0xff000000;
+        if (oriGramTaskColorsSet && oriGramTaskPrimaryColor == primary && oriGramTaskBackgroundColor == background) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                setTaskDescription(new ActivityManager.TaskDescription.Builder()
+                        .setPrimaryColor(primary)
+                        .setBackgroundColor(background)
+                        .build());
+            } else {
+                setTaskDescription(new ActivityManager.TaskDescription(null, null, primary));
+            }
+            oriGramTaskColorsSet = true;
+            oriGramTaskPrimaryColor = primary;
+            oriGramTaskBackgroundColor = background;
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
     @Override
     protected void onPause() {
+        updateOriGramLaunchAppearance();
         super.onPause();
         isResumed = false;
         WidgetMedia.onAppPaused(true);
@@ -7678,19 +7701,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (id == NotificationCenter.didSetNewTheme) {
             ThemeBind.updateAll();
             notifyThemeColorsChanged();
-            Boolean nightTheme = (Boolean) args[0];
-            if (!nightTheme) {
-                try {
-                    setTaskDescription(new ActivityManager.TaskDescription(null, null, Theme.getColor(Theme.key_actionBarDefault) | 0xff000000));
-                } catch (Exception ignore) {
-
-                }
-            }
             boolean checkNavigationBarColor = true;
             if (args.length > 1) {
                 checkNavigationBarColor = (boolean) args[1];
             }
-            if (checkNavigationBarColor) LauncherIconController.updateSplashScreenTheme(this);
+            // Splash and task preview colors are independent of whether the
+            // navigation bar needs an update (including automatic night mode).
+            updateOriGramLaunchAppearance();
             checkSystemBarColors(args.length > 2 && (boolean) args[2], true, checkNavigationBarColor && !isNavigationBarColorFrozen && !actionBarLayout.isTransitionAnimationInProgress());
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             debugInstantThemeSwitch = false;
