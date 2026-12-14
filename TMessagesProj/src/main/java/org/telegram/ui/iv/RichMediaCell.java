@@ -70,6 +70,7 @@ public class RichMediaCell extends RichBlockCell
         void onCancelUpload(BlockRow row, MediaUploadState media);
         default void onReplaceMedia(BlockRow row, MediaUploadState media) {}
         default boolean onMoveMedia(BlockRow row, MediaUploadState media, int targetIndex) { return false; }
+        default boolean onMoveMediaAcrossRows(BlockRow source, MediaUploadState media, BlockRow target, int targetIndex) { return false; }
         default void onDeleteMedia(BlockRow row, MediaUploadState media) {}
         default void onToggleSpoiler(BlockRow row, MediaUploadState media) {}
         default ItemOptions makeMenu(View anchor) { return null; }
@@ -781,18 +782,9 @@ public class RichMediaCell extends RichBlockCell
                 item.drawSpoiler(canvas, r, getSpoilerEffect(), this);
             }
         }
-        if (reorderMedia != null) {
+        if (reorderMedia != null && !(getParent() instanceof RichEditorListView)) {
             final int index = medias().indexOf(reorderMedia);
-            if (index >= 0 && index < items.size()) {
-                final RichMediaItem item = items.get(index);
-                final RectF floating = floatingMediaBounds();
-                item.setRoundRadius(dp(8), dp(8), dp(8), dp(8));
-                canvas.drawRect(floating, backgroundPaint);
-                item.draw(canvas, floating);
-                if (reorderMedia.hasSpoiler && item.hasImage()) {
-                    item.drawSpoiler(canvas, floating, getSpoilerEffect(), this);
-                }
-            }
+            if (index >= 0 && index < items.size()) drawFloatingMedia(canvas, index);
         }
         canvas.restore();
     }
@@ -864,13 +856,61 @@ public class RichMediaCell extends RichBlockCell
         canvas.restore();
     }
 
-    // The parent editor has its own block long-press recognizer. Media in a
-    // collage owns this gesture; captions and the other blocks stay native.
+    // Gallery thumbnails own a long hold; ordinary swipe and captions keep their native gestures.
     boolean ownsMediaReorderSurface(float x, float y) {
-        return currentRow != null && currentRow.block instanceof TL_iv.pageBlockCollage
-                && !modeProgress.isInProgress() && items.size() >= 2
-                && y >= getPaddingTop() && y < getPaddingTop() + imageH
+        return isGalleryRow() && items.size() >= 2 && !modeProgress.isInProgress()
+                && insideMediaSurface(x, y);
+    }
+
+    private boolean insideMediaSurface(float x, float y) {
+        return y >= getPaddingTop() && y < getPaddingTop() + imageH
                 && x >= getPaddingLeft() && x < getWidth() - getPaddingRight();
+    }
+
+    int mediaDropIndex(float x, float y) {
+        if (currentRow == null || !insideMediaSurface(x, y) || modeProgress.isInProgress()) return -1;
+        if (isSlideshow() && items.size() >= 2 && y >= getPaddingTop() + imageH - dp(23)) {
+            // The dot strip is an explicit destination for pages not currently visible.
+            final int n = items.size(), contentW = getWidth() - getPaddingLeft() - getPaddingRight();
+            final int totalWidth = n * dp(7) + (n - 1) * dp(6) + dp(4);
+            float offset = getPaddingLeft() + dp(4);
+            if (totalWidth < contentW) {
+                offset = getPaddingLeft() + (contentW - totalWidth) / 2f;
+            } else {
+                final int halfCount = (contentW - dp(8)) / 2 / dp(13);
+                final float maxShift = Math.max(0, n - halfCount * 2 - 1);
+                offset -= Utilities.clamp(currentPage + pageOffset - halfCount, maxShift, 0) * dp(13);
+            }
+            final int index = Math.round((x - offset - dp(4)) / dp(13));
+            if (index >= 0 && index < n && Math.abs(x - offset - dp(4) - index * dp(13)) <= dp(7)) return index;
+        }
+        return itemIndexAt(x, y);
+    }
+
+    boolean hasActiveMediaDrag() {
+        return reorderMedia != null;
+    }
+
+    void drawMediaDragOverlay(Canvas canvas) {
+        if (reorderMedia == null) return;
+        final int index = medias().indexOf(reorderMedia);
+        if (index < 0 || index >= items.size()) return;
+        canvas.save();
+        canvas.translate(getX() + getPaddingLeft(), getY());
+        drawFloatingMedia(canvas, index);
+        canvas.restore();
+    }
+
+    private void drawFloatingMedia(Canvas canvas, int index) {
+        final RichMediaItem item = items.get(index);
+        final RectF floating = floatingMediaBounds();
+        item.setRoundRadius(dp(8), dp(8), dp(8), dp(8));
+        canvas.drawRect(floating, backgroundPaint);
+        item.draw(canvas, floating);
+        if (reorderMedia.hasSpoiler && item.hasImage()) {
+            item.drawSpoiler(canvas, floating, getSpoilerEffect(), this);
+        }
+        if (reorderScale.isInProgress() && getParent() instanceof View) ((View) getParent()).postInvalidateOnAnimation();
     }
 
     private boolean hideReorderMenu(View button) {
@@ -908,7 +948,12 @@ public class RichMediaCell extends RichBlockCell
                 || delegate == null || delegate.getSelectionHelper() != null
                 && delegate.getSelectionHelper().isInSelectionMode()) return;
         final int index = medias().indexOf(candidate);
-        if (index < 0 || index >= itemRects.size() || itemIndexAt(reorderDownX, reorderDownY) != index) return;
+        if (index < 0 || index >= itemRects.size() || itemIndexAt(reorderDownX, reorderDownY) != index
+                || dragging || settleAnimator != null && settleAnimator.isRunning()) return;
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
         reorderMedia = candidate;
         reorderSource.set(itemRects.get(index));
         reorderX = reorderDownX;
@@ -927,6 +972,7 @@ public class RichMediaCell extends RichBlockCell
         if (reorderMedia == null) return;
         reorderMedia = null;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        if (getParent() instanceof View) ((View) getParent()).invalidate();
         invalidate();
     }
 
@@ -951,10 +997,32 @@ public class RichMediaCell extends RichBlockCell
         if (media == null) return;
         reorderX = x;
         reorderY = y;
-        final int destination = itemIndexAt(x, y);
+        final int destination = mediaDropIndex(x, y);
         final List<MediaUploadState> states = medias();
         final int source = states.indexOf(media);
         clearReorderAnimation();
+        if (source >= 0 && getParent() instanceof RichEditorListView && !insideMediaSurface(x, y)) {
+            final RichEditorListView list = (RichEditorListView) getParent();
+            final RichMediaCell target = list.mediaCellAt(getX() + x, getY() + y, this);
+            if (target != null) {
+                final int targetIndex = target.mediaDropIndex(getX() + x - target.getX(), getY() + y - target.getY());
+                final BlockRow sourceRow = currentRow;
+                final BlockRow targetRow = target.getRow();
+                final IdentityHashMap<MediaUploadState, RectF> targetFrom = target.snapshotMediaBounds();
+                final IdentityHashMap<MediaUploadState, RectF> sourceFrom = snapshotMediaBounds();
+                sourceFrom.remove(media);
+                final RectF floating = new RectF(floatingMediaBounds());
+                floating.offset(getX() + getPaddingLeft() - target.getX() - target.getPaddingLeft(), getY() - target.getY());
+                targetFrom.put(media, floating);
+                cancelMediaReorder();
+                if (targetIndex >= 0 && delegate != null && delegate.onMoveMediaAcrossRows(sourceRow, media, targetRow, targetIndex)) {
+                    list.animateMediaDrop(sourceRow, sourceFrom);
+                    list.animateMediaDrop(targetRow, targetFrom);
+                    return;
+                }
+                return;
+            }
+        }
         if (source < 0 || source >= itemRects.size() || !ownsMediaReorderSurface(x, y)
                 || destination < 0 || destination >= states.size()) {
             cancelMediaReorder();
@@ -969,6 +1037,29 @@ public class RichMediaCell extends RichBlockCell
             invalidate();
             return;
         }
+        if (isSlideshow()) {
+            currentPage = destination;
+            pageOffset = 0f;
+        }
+        if (source != destination) refresh();
+        startReorderAnimation();
+    }
+
+    IdentityHashMap<MediaUploadState, RectF> snapshotMediaBounds() {
+        final IdentityHashMap<MediaUploadState, RectF> result = new IdentityHashMap<>();
+        for (int i = 0; i < items.size() && i < itemRects.size(); i++) {
+            result.put(items.get(i).getMedia(), new RectF(itemRects.get(i)));
+        }
+        return result;
+    }
+
+    void animateMediaDrop(IdentityHashMap<MediaUploadState, RectF> from) {
+        clearReorderAnimation();
+        reorderFrom.putAll(from);
+        startReorderAnimation();
+    }
+
+    private void startReorderAnimation() {
         reorderProgress = 0f;
         final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         reorderAnimator = animator;
@@ -988,7 +1079,6 @@ public class RichMediaCell extends RichBlockCell
             }
         });
         animator.start();
-        if (source != destination) refresh();
     }
 
     @Override
@@ -1015,6 +1105,7 @@ public class RichMediaCell extends RichBlockCell
             if (act == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
                 reorderX = x;
                 reorderY = y;
+                if (getParent() instanceof View) ((View) getParent()).invalidate();
                 invalidate();
             } else if (act == MotionEvent.ACTION_UP) {
                 finishMediaReorder(x, y);
@@ -1028,13 +1119,26 @@ public class RichMediaCell extends RichBlockCell
             if (act == MotionEvent.ACTION_MOVE && dx * dx + dy * dy > slop * slop
                     || act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) {
                 cancelMediaReorder();
-                if (act == MotionEvent.ACTION_MOVE || act == MotionEvent.ACTION_POINTER_DOWN) {
+                if ((!slideMode && act == MotionEvent.ACTION_MOVE) || act == MotionEvent.ACTION_POINTER_DOWN) {
                     reorderSuppressTap = true;
                     pressedItem = -1;
                 }
             }
         }
-        if (reorderSuppressTap) return true;
+        if (reorderSuppressTap) {
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) {
+                if (velocityTracker != null) {
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                }
+                if (dragging) {
+                    dragging = false;
+                    settle(0f);
+                }
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return true;
+        }
 
         if (slideMode) {
             if (act == MotionEvent.ACTION_DOWN) {

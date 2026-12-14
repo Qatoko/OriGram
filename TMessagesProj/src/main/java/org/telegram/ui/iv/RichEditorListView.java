@@ -25,6 +25,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
@@ -2282,7 +2283,14 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     public boolean handleSelectionTouch(MotionEvent ev) {
-        switch (ev.getAction()) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (longPressRunnable != null) {
+                    removeCallbacks(longPressRunnable);
+                    longPressRunnable = null;
+                }
+                pressMoved = true;
+                break;
             case MotionEvent.ACTION_DOWN: {
                 pressX = ev.getX();
                 pressY = ev.getY();
@@ -2898,7 +2906,7 @@ public class RichEditorListView extends UniversalRecyclerView {
             openAttach(1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO, 0, row, media);
         }
         @Override public boolean onMoveMedia(BlockRow row, MediaUploadState media, int targetIndex) {
-            if (!rows.contains(row) || !(row.block instanceof TL_iv.pageBlockCollage) || row.medias == null) return false;
+            if (!rows.contains(row) || !isGallery(row.block) || row.medias == null) return false;
             final ArrayList<TL_iv.PageBlock> blocks = galleryItems(row.block);
             final int sourceIndex = row.medias.indexOf(media);
             if (blocks == null || blocks.size() != row.medias.size() || sourceIndex < 0
@@ -2911,6 +2919,9 @@ public class RichEditorListView extends UniversalRecyclerView {
             if (delegate != null) delegate.onContentChanged();
             return true;
         }
+        @Override public boolean onMoveMediaAcrossRows(BlockRow source, MediaUploadState media, BlockRow target, int targetIndex) {
+            return moveMediaAcrossRows(source, media, target, targetIndex);
+        }
         @Override public void onDeleteMedia(BlockRow row, MediaUploadState media) { cancelMediaUpload(row, media); }
         @Override public void onToggleSpoiler(BlockRow row, MediaUploadState media) { toggleMediaSpoiler(row, media); }
         @Override public ItemOptions makeMenu(View anchor) { return delegate.makeMenu(anchor); }
@@ -2922,6 +2933,66 @@ public class RichEditorListView extends UniversalRecyclerView {
         @Override public void onCaptionLockedInsert(CharSequence text) { if (text != null && text.length() > 0) replaceHelperSelectionWith(text.toString()); }
         @Override public boolean onCaptionSelectAll(BlockRow row) { return tryEscalateSelectAll(); }
     };
+
+    private boolean moveMediaAcrossRows(BlockRow source, MediaUploadState media, BlockRow target, int targetIndex) {
+        if (source == target || !rows.contains(source) || !rows.contains(target)
+                || !isGallery(source.block) || !isMedia(target.block)
+                || source.medias == null || source.medias.size() < 2) return false;
+        // Don't alter list, quote or details membership as an accidental side effect of a media drag.
+        if (!source.path.isEmpty() || !target.path.isEmpty()) return false;
+        final ArrayList<TL_iv.PageBlock> sourceItems = galleryItems(source.block);
+        final int index = source.medias.indexOf(media);
+        final List<MediaUploadState> targetStates = mediasOf(target);
+        final ArrayList<TL_iv.PageBlock> targetItems = galleryItems(target.block);
+        if (sourceItems == null || sourceItems.size() != source.medias.size()
+                || index < 0 || targetIndex < 0 || targetIndex >= targetStates.size()
+                || targetStates.get(targetIndex).state == MediaUploadState.STATE_EMPTY
+                || targetStates.contains(media)
+                || targetItems != null && targetItems.size() != targetStates.size()) return false;
+        // The native one-item collapse promotes the group caption to the remaining media.
+        // Reject that collapse if it would overwrite an independent non-empty item caption.
+        if (sourceItems.size() == 2) {
+            final TL_iv.PageCaption remaining = sourceItems.get(1 - index).caption;
+            if (remaining != source.block.caption && hasMediaCaption(remaining)) return false;
+        }
+        if (history != null) history.flush();
+        final TL_iv.PageBlock item = sourceItems.remove(index);
+        source.medias.remove(index);
+        if (targetItems != null) {
+            targetItems.add(targetIndex, item);
+            target.medias.add(targetIndex, media);
+        } else {
+            final TL_iv.pageBlockCollage collage = new TL_iv.pageBlockCollage();
+            collage.caption = target.block.caption;
+            RichCaptionController.ensureCaption(collage);
+            collage.items = new ArrayList<>();
+            collage.items.add(target.block);
+            collage.items.add(targetIndex, item);
+            target.medias = new ArrayList<>();
+            target.medias.add(target.media);
+            target.medias.add(targetIndex, media);
+            target.media = null;
+            target.block = collage;
+        }
+        if (sourceItems.size() == 1) {
+            final TL_iv.PageCaption caption = source.block.caption;
+            source.block = sourceItems.get(0);
+            source.block.caption = caption;
+            source.media = source.medias.get(0);
+            source.medias = null;
+        }
+        adapter.update(true);
+        refreshMediaCell(source);
+        refreshMediaCell(target);
+        if (history != null) history.record();
+        if (delegate != null) delegate.onContentChanged();
+        return true;
+    }
+
+    private static boolean hasMediaCaption(TL_iv.PageCaption caption) {
+        return caption != null && (caption.text != null && RichTextStyle.toSpannable(caption.text).length() > 0
+                || caption.credit != null && RichTextStyle.toSpannable(caption.credit).length() > 0);
+    }
 
     private void toggleMediaSpoiler(BlockRow row, MediaUploadState media) {
         if (row == null || media == null) return;
@@ -3846,6 +3917,33 @@ public class RichEditorListView extends UniversalRecyclerView {
     protected void dispatchDraw(Canvas canvas) {
         drawQuoteBars(canvas);
         super.dispatchDraw(canvas);
+        // Draw the held thumbnail above every row, not clipped by the source cell.
+        for (int i = 0; i < getChildCount(); i++) {
+            final View child = getChildAt(i);
+            if (child instanceof RichMediaCell && ((RichMediaCell) child).hasActiveMediaDrag()) {
+                ((RichMediaCell) child).drawMediaDragOverlay(canvas);
+                break;
+            }
+        }
+    }
+
+    RichMediaCell mediaCellAt(float x, float y, RichMediaCell source) {
+        for (int i = 0; i < getChildCount(); i++) {
+            final View child = getChildAt(i);
+            if (child == source || !(child instanceof RichMediaCell)) continue;
+            if (x >= child.getX() && x < child.getX() + child.getWidth()
+                    && y >= child.getY() && y < child.getY() + child.getHeight()) return (RichMediaCell) child;
+        }
+        return null;
+    }
+
+    void animateMediaDrop(BlockRow row, IdentityHashMap<MediaUploadState, RectF> from) {
+        final View view = findViewByItemObject(row);
+        if (view instanceof RichMediaCell && ((RichMediaCell) view).getRow() == row) {
+            final RichMediaCell cell = (RichMediaCell) view;
+            cell.refresh();
+            cell.animateMediaDrop(from);
+        }
     }
 
     private BlockRow rowOfChild(View child) {
@@ -5030,7 +5128,8 @@ public class RichEditorListView extends UniversalRecyclerView {
             @Override
             public void onProgress(float progress) {
                 media.progress = progress;
-                invalidateMediaCell(row);
+                final BlockRow owner = activeMediaOwner(media);
+                if (owner != null) invalidateMediaCell(owner);
             }
             @Override
             public void onDone(String mp4Path, int width, int height, int durationSec) {
@@ -5043,8 +5142,11 @@ public class RichEditorListView extends UniversalRecyclerView {
                 media.orientation = 0;
                 media.invert = 0;
                 media.progress = 0f;
-                refreshMediaCell(row);
-                startMediaUpload(row, media, mp4Path, true, media.width, media.height, durationSec);
+                final BlockRow owner = activeMediaOwner(media);
+                if (owner != null) {
+                    refreshMediaCell(owner);
+                    startMediaUpload(owner, media, mp4Path, true, media.width, media.height, durationSec);
+                }
             }
             @Override
             public void onError() {
@@ -5082,7 +5184,12 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
     }
 
-    // Undo/redo rebuilds rows but keeps upload state identity. Resolve only on completion.
+    // Undo/redo and drag rebuild or move rows but keep upload state identity.
+    private BlockRow activeMediaOwner(MediaUploadState media) {
+        final MediaUploadState original = replacements.get(media);
+        return mediaOwner(original != null ? original : media);
+    }
+
     private BlockRow mediaOwner(MediaUploadState media) {
         for (int i = 0; i < rows.size(); i++) {
             BlockRow row = rows.get(i);
@@ -5153,12 +5260,14 @@ public class RichEditorListView extends UniversalRecyclerView {
                     media.width = rw;
                     media.height = rh;
                 }
-                invalidateMediaCell(row);
+                final BlockRow owner = activeMediaOwner(media);
+                if (owner != null) invalidateMediaCell(owner);
             }
             @Override
             public void onProgress(float progress) {
                 media.progress = progress;
-                invalidateMediaCell(row);
+                final BlockRow owner = activeMediaOwner(media);
+                if (owner != null) invalidateMediaCell(owner);
                 delegate.onContentChanged();
             }
             @Override
