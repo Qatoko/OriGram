@@ -72,11 +72,9 @@ public final class OriGramSheetMotion {
         private final Runnable frame;
         private final java.util.function.BooleanSupplier commit;
         private ValueAnimator settle;
-        private float progress, maximumProgress;
+        private float progress;
         private boolean finished, committed, consumeOnly;
         private boolean hintInitialized, lastHint;
-        private int frameCount, slowCallbacks;
-        private long totalCallbackNs, maxCallbackNs;
         private java.util.function.Consumer<Boolean> hint;
         private Runnable restored;
 
@@ -128,8 +126,6 @@ public final class OriGramSheetMotion {
             panel.animate().cancel();
             BackMotion motion = new BackMotion(panel, end, dim, frame, commit);
             active.put(panel, new java.lang.ref.WeakReference<>(motion));
-            android.util.Log.d("OriGramBack", "panel motion begin: " + panel.getClass().getName()
-                    + ", root=" + panel.getRootView().getClass().getName() + ", endY=" + motion.end);
             return motion;
         }
 
@@ -170,26 +166,9 @@ public final class OriGramSheetMotion {
             if (consumeOnly) { progress = next; return; }
             if (Float.compare(next, progress) == 0) return;
             progress = next;
-            final long startedNs = System.nanoTime();
-            if (maximumProgress == 0f && progress > 0f) {
-                android.util.Log.d("OriGramBack", "panel motion first nonzero progress=" + progress);
-            }
-            maximumProgress = Math.max(maximumProgress, progress);
             // Keep the handle visible until Android confirms the dismissal.
             float travel = backTravel(progress);
             render(start + (end - start) * travel, Math.round(dimStart * (1f - travel)));
-            final long elapsed = System.nanoTime() - startedNs;
-            frameCount++;
-            totalCallbackNs += elapsed;
-            maxCallbackNs = Math.max(maxCallbackNs, elapsed);
-            if (elapsed > 8_333_333L) slowCallbacks++;
-        }
-
-        private void logFrameWork(String result) {
-            if (consumeOnly || frameCount == 0) return;
-            android.util.Log.d("OriGramBack", "motion work " + result + ", samples=" + frameCount
-                    + ", avgUs=" + totalCallbackNs / frameCount / 1000L
-                    + ", maxUs=" + maxCallbackNs / 1000L + ", over8ms=" + slowCallbacks);
         }
 
         private void forget() {
@@ -211,14 +190,12 @@ public final class OriGramSheetMotion {
                 progress(0f);
             }
             updateHint();
-            logFrameWork("restored");
             forget();
             if (restored != null) restored.run();
         }
 
         public void cancel() {
             if (finished || settle != null) return;
-            android.util.Log.d("OriGramBack", "panel motion cancelled, maxProgress=" + maximumProgress);
             if (consumeOnly || !panel.isAttachedToWindow() || !openingTakeover && progress <= .001f) {
                 restoreNow();
                 return;
@@ -251,8 +228,6 @@ public final class OriGramSheetMotion {
 
         public void invoke() {
             if (finished) return;
-            android.util.Log.d("OriGramBack", "panel motion invoked, maxProgress=" + maximumProgress
-                    + ", translationY=" + panel.getTranslationY());
             // Keep the actual release offset. The normal dismissal continues
             // from it, including its listeners and confirmation rules.
             committed = true;
@@ -262,7 +237,6 @@ public final class OriGramSheetMotion {
                     closingHandles.put(panel, new ClosingHandle(panel.getTranslationY(), end, progress));
                     panel.invalidate();
                 }
-                logFrameWork("committed");
                 forget();
             } else {
                 committed = false;
@@ -350,9 +324,6 @@ public final class OriGramSheetMotion {
     public static BackMotion beginWindowBack(android.app.Activity activity) {
         WindowBackRoute route = activityWindowRoute(activity);
         if (route == null) return null;
-        android.util.Log.d("OriGramBack", "activity route begin, dialogFlags=0x"
-                + Integer.toHexString(route.window.getAttributes().flags)
-                + ", dialogFocus=" + route.window.getDecorView().hasWindowFocus());
         BackMotion motion = route.begin.get();
         if (motion != null) return motion;
         // A gesture begun while a menu or an opening animation owns Back
@@ -367,7 +338,6 @@ public final class OriGramSheetMotion {
     public static boolean invokeWindowBack(android.app.Activity activity) {
         WindowBackRoute route = activityWindowRoute(activity);
         if (route == null) return false;
-        android.util.Log.d("OriGramBack", "activity route invoke fallback");
         route.fallback.run();
         return true;
     }
@@ -407,10 +377,7 @@ public final class OriGramSheetMotion {
                 private android.window.OnBackInvokedDispatcher dispatcher;
                 private android.view.ViewTreeObserver observer;
                 private BackMotion motion;
-                private boolean disposed, loggedProgress, gestureStarted;
-                private int progressFrames;
-                private float maxProgress, lastProgress, maxTravel, maxFingerTravel, startTouchX;
-                private long lastProgressLog;
+                private boolean disposed, gestureStarted;
                 private int registeredPriority = Integer.MIN_VALUE;
                 private final Runnable connect = this::connect;
 
@@ -430,8 +397,6 @@ public final class OriGramSheetMotion {
                     dispatcher = next;
                     registeredPriority = priority;
                     dispatcher.registerOnBackInvokedCallback(priority, this);
-                    android.util.Log.d("OriGramBack", "dialog callback registered, focus=" + decor.hasWindowFocus()
-                            + ", priority=" + priority + ", floating=" + window.isFloating());
                 }
 
                 private void watchFocus() {
@@ -462,15 +427,7 @@ public final class OriGramSheetMotion {
                 @Override public void onBackStarted(android.window.BackEvent event) {
                     if (motion != null) motion.restoreNow();
                     gestureStarted = true;
-                    loggedProgress = false;
-                    progressFrames = 0;
-                    maxProgress = lastProgress = maxTravel = maxFingerTravel = 0f;
-                    startTouchX = event.getTouchX();
-                    lastProgressLog = 0;
                     motion = begin.get();
-                    android.util.Log.d("OriGramBack", "dialog back started, motion=" + (motion != null)
-                            + (motion == null ? "" : ", panel=" + motion.panel.getClass().getName()
-                            + ", startY=" + motion.start + ", endY=" + motion.end + ", height=" + motion.panel.getHeight()));
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
@@ -478,46 +435,21 @@ public final class OriGramSheetMotion {
                     // Some devices deliver progress before start. Initialize once,
                     // but do not switch a local/fallback gesture into panel motion.
                     if (!gestureStarted) onBackStarted(event);
-                    progressFrames++;
-                    lastProgress = event.getProgress();
-                    maxProgress = Math.max(maxProgress, lastProgress);
-                    maxFingerTravel = Math.max(maxFingerTravel, Math.abs(event.getTouchX() - startTouchX));
-                    if (motion != null) {
-                        motion.progress(lastProgress);
-                        maxTravel = Math.max(maxTravel, Math.abs(motion.panel.getTranslationY() - motion.start));
-                    }
-                    final long now = android.os.SystemClock.uptimeMillis();
-                    if (!loggedProgress || now - lastProgressLog >= 250) {
-                        loggedProgress = true;
-                        lastProgressLog = now;
-                        android.util.Log.d("OriGramBack", "dialog back progress=" + lastProgress
-                                + ", frames=" + progressFrames + ", fingerPx=" + maxFingerTravel
-                                + ", panelY=" + (motion == null ? "none" : motion.panel.getTranslationY())
-                                + ", expectedY=" + (motion == null ? "none" : motion.start + (motion.end - motion.start) * backTravel(lastProgress)));
-                    }
+                    if (motion != null) motion.progress(event.getProgress());
                 }
 
                 @Override public void onBackCancelled() {
                     if (motion != null) motion.cancel();
                     motion = null;
                     gestureStarted = false;
-                    logGestureResult("cancelled");
                 }
 
                 @Override public void onBackInvoked() {
                     BackMotion old = motion;
                     motion = null;
                     gestureStarted = false;
-                    logGestureResult("invoked, motion=" + (old != null));
                     if (old != null) old.invoke();
                     else fallback.run();
-                }
-
-                private void logGestureResult(String result) {
-                    android.util.Log.d("OriGramBack", "dialog back " + result + ", frames=" + progressFrames
-                            + ", maxProgress=" + maxProgress + ", lastProgress=" + lastProgress
-                            + ", maxFingerPx=" + maxFingerTravel + ", maxPanelTravelPx=" + maxTravel
-                            + ", priority=" + registeredPriority);
                 }
 
                 private void disconnect() {
