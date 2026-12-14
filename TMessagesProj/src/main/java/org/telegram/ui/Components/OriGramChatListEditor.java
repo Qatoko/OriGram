@@ -364,18 +364,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final java.util.function.IntConsumer open;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.RectF bitmapRect = new android.graphics.RectF();
-        private final android.graphics.Rect visibleRect = new android.graphics.Rect();
-        private final android.graphics.Rect iconBounds = new android.graphics.Rect();
         private final Path cardClip = new Path();
-        private final android.graphics.drawable.Drawable[] swipeIcons = new android.graphics.drawable.Drawable[2];
-        private final android.view.ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
-        private android.view.ViewTreeObserver observer;
         private android.graphics.Bitmap snapshot;
-        private int nativeHeight, rowTop, rowBottom, palette;
+        private int nativeHeight, palette;
         private int selected = 1;
         private float slide, downX, downY;
-        private boolean dragging, vertical, touching;
-        private long demoStart;
+        private boolean dragging, vertical;
         private ValueAnimator settle;
         private int[] actions = new int[2];
 
@@ -422,16 +416,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 default: return tr(russian, "Нет действия", "No action");
             }
         }
-        private int actionIcon(int action) {
-            switch (action) {
-                case SwipeGestureSettingsView.SWIPE_GESTURE_PIN: return R.drawable.msg_pin;
-                case SwipeGestureSettingsView.SWIPE_GESTURE_READ: return R.drawable.msg_markunread;
-                case SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE: return R.drawable.msg_archive;
-                case SwipeGestureSettingsView.SWIPE_GESTURE_MUTE: return R.drawable.msg_mute;
-                case SwipeGestureSettingsView.SWIPE_GESTURE_DELETE: return R.drawable.msg_delete;
-                default: return 0;
-            }
-        }
         private void describe() {
             setContentDescription(LocaleController.getString(R.string.ChatList) + " · " + pageTitle(selected)
                     + (selected == 1 ? "" : " · " + actionName(action(selected))));
@@ -440,13 +424,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         public void refresh() {
             actions[0] = SharedConfig.getConfiguredChatSwipeAction(account, false);
             actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
-            for (int i = 0; i < swipeIcons.length; i++) {
-                int res = actionIcon(actions[i]);
-                android.graphics.drawable.Drawable drawable = res == 0 ? null : getContext().getDrawable(res);
-                swipeIcons[i] = drawable == null ? null : drawable.mutate();
-            }
             snapshot = null;
-            demoStart = 0;
             for (int i = 0; i < cells.length; i++) {
                 cells[i].setDialog(sample(i, russian));
                 cells[i].avatarImage.setRoundRadius(dp(DialogCell.getOriGramAvatarRadius()));
@@ -460,27 +438,16 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            observer = getViewTreeObserver();
-            observer.addOnScrollChangedListener(scrollListener);
             refresh();
         }
         @Override protected void onDetachedFromWindow() {
-            if (observer != null && observer.isAlive()) observer.removeOnScrollChangedListener(scrollListener);
-            observer = null;
             if (settle != null) settle.cancel();
             settle = null;
             slide = 0;
-            dragging = vertical = touching = false;
-            demoStart = 0;
+            dragging = vertical = false;
             snapshot = null;
             super.onDetachedFromWindow();
         }
-        @Override public void onWindowFocusChanged(boolean focused) {
-            super.onWindowFocusChanged(focused);
-            demoStart = 0;
-            if (focused) invalidate();
-        }
-
         private float cardScale() { return .82f; }
         private float cardWidth() { return getWidth() * cardScale(); }
         private float stride() { return cardWidth() + dp(8); }
@@ -514,7 +481,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 canvas.translate(0, y);
                 cell.draw(canvas);
                 canvas.restore();
-                if (i == 1) { rowTop = y; rowBottom = y + cell.getHeight(); }
                 y += cell.getHeight();
             }
             snapshot = result;
@@ -527,7 +493,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             canvas.drawBitmap(bitmap, null, bitmapRect, paint);
         }
 
-        private void drawPage(Canvas canvas, android.graphics.Bitmap bitmap, int page, float center, float emphasis, float demo) {
+        private void drawPage(Canvas canvas, android.graphics.Bitmap bitmap, float center, float emphasis) {
             float scale = cardScale() * (.92f + .08f * emphasis);
             float width = getWidth() * scale, height = nativeHeight * scale;
             float top = dp(4) + (nativeHeight * cardScale() - height) / 2f;
@@ -537,34 +503,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             cardClip.rewind();
             cardClip.addRoundRect(0, 0, getWidth(), nativeHeight, dp(12), dp(12), Path.Direction.CW);
             canvas.clipPath(cardClip);
-            int action = page == 1 ? SharedConfig.CHAT_SWIPE_NONE : action(page);
-            float sign = page == 2 ? 1f : -1f;
-            if (action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS && demo > 0) {
-                float dx = sign * getWidth() * demo;
-                drawSnapshot(canvas, bitmap, dx);
-                drawSnapshot(canvas, bitmap, dx - sign * getWidth());
-            } else {
-                drawSnapshot(canvas, bitmap, 0);
-                if (action != SharedConfig.CHAT_SWIPE_NONE && page != 1 && demo > 0) {
-                    float dx = sign * getWidth() * .30f * demo;
-                    canvas.save();
-                    canvas.clipRect(0, rowTop, getWidth(), rowBottom);
-                    paint.setColor(color(action == SwipeGestureSettingsView.SWIPE_GESTURE_DELETE
-                            ? Theme.key_dialogSwipeRemove : Theme.key_chats_archiveBackground));
-                    canvas.drawRect(0, rowTop, getWidth(), rowBottom, paint);
-                    android.graphics.drawable.Drawable icon = swipeIcons[page == 2 ? 1 : 0];
-                    float x = dx > 0 ? dx / 2 : getWidth() + dx / 2;
-                    if (icon != null && Math.abs(dx) > dp(25)) {
-                        icon.setTint(color(Theme.key_chats_archiveIcon));
-                        int size = dp(24), cy = (rowTop + rowBottom) / 2;
-                        iconBounds.set(Math.round(x) - size / 2, cy - size / 2, Math.round(x) + size / 2, cy + size / 2);
-                        icon.setBounds(iconBounds);
-                        icon.draw(canvas);
-                    }
-                    drawSnapshot(canvas, bitmap, dx);
-                    canvas.restore();
-                }
-            }
+            drawSnapshot(canvas, bitmap, 0);
             if (emphasis < 1f) {
                 paint.setColor(color(Theme.key_windowBackgroundGray));
                 paint.setAlpha(Math.round((1f - emphasis) * 115));
@@ -572,19 +511,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 paint.setAlpha(255);
             }
             canvas.restore();
-        }
-
-        private float demonstration(long now) {
-            if (selected == 1 || action(selected) == SharedConfig.CHAT_SWIPE_NONE) return 0;
-            if (demoStart == 0) demoStart = now;
-            long time = (now - demoStart) % 4200;
-            float phase = time < 800 ? 0f : time < 1500 ? (time - 800) / 700f
-                    : time < 2300 ? 1f : time < 3000 ? 1f - (time - 2300) / 700f : 0f;
-            if (action(selected) == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
-                // Travel to the next identical sample folder and hold there.
-                phase = time < 800 ? 0f : time < 1500 ? (time - 800) / 700f : 1f;
-            }
-            return phase * phase * (3f - 2f * phase);
         }
 
         @Override protected void dispatchDraw(Canvas canvas) {
@@ -597,16 +523,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             android.graphics.Bitmap bitmap = getSnapshot();
             if (bitmap == null) return;
-            long now = android.os.SystemClock.uptimeMillis();
-            boolean running = isAttachedToWindow() && isShown() && hasWindowFocus()
-                    && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty();
-            float demo = running && !touching && settle == null ? demonstration(now) : 0;
             float center = getWidth() / 2f;
-            for (int delta = -2; delta <= 2; delta++) {
+            int neighbor = slide > 0 ? -1 : slide < 0 ? 1 : 0;
+            for (int delta = Math.min(0, neighbor); delta <= Math.max(0, neighbor); delta++) {
                 float x = center + delta * stride() + slide;
                 if (x + cardWidth() / 2f < 0 || x - cardWidth() / 2f > getWidth()) continue;
                 float emphasis = 1f - Math.min(1f, Math.abs(x - center) / stride());
-                drawPage(canvas, bitmap, index(selected + delta), x, emphasis, delta == 0 ? demo : 0);
+                drawPage(canvas, bitmap, x, emphasis);
             }
             float bottom = dp(4) + nativeHeight * cardScale();
             paint.setTextAlign(Paint.Align.CENTER);
@@ -625,14 +548,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             paint.setAlpha(255);
             paint.setTextAlign(Paint.Align.LEFT);
-            if (running && !touching && settle == null && selected != 1 && action(selected) != SharedConfig.CHAT_SWIPE_NONE) {
-                long phase = (now - demoStart) % 4200;
-                long delay = phase < 800 ? 800 - phase : phase < 1500 ? 33
-                        : action(selected) == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS ? 4200 - phase
-                        : phase < 2300 ? 2300 - phase : phase < 3000 ? 33 : 4200 - phase;
-                postInvalidateDelayed(Math.max(16, delay));
-            }
-            if (!running) demoStart = 0;
         }
 
         private void settleTo(int delta) {
@@ -651,7 +566,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     if (!cancelled) {
                         selected = index(selected + delta);
                         slide = 0;
-                        demoStart = 0;
                         describe();
                         invalidate();
                     }
@@ -669,10 +583,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         if (Math.abs(slide) > stride() / 2) selected = index(selected + (slide < 0 ? 1 : -1));
                         slide = 0;
                     }
-                    touching = true;
                     dragging = vertical = false;
                     downX = event.getX(); downY = event.getY();
-                    demoStart = 0;
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_MOVE:
@@ -690,11 +602,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (dragging) settleTo(Math.abs(slide) > stride() * .22f ? (slide < 0 ? 1 : -1) : 0);
-                    else if (!vertical) {
-                        if (Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f)
-                            settleTo(event.getX() > getWidth() / 2f ? 1 : -1);
-                        else performClick();
-                    }
+                    else if (!vertical) performClick();
                     break;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -702,8 +610,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     break;
                 default: return true;
             }
-            dragging = vertical = touching = false;
-            demoStart = 0;
+            dragging = vertical = false;
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             invalidate();
             return true;
