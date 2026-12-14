@@ -736,12 +736,23 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             paint.setTypeface(android.graphics.Typeface.DEFAULT);
             paint.setTextSize(dp(12));
-            paint.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
-            canvas.drawText(name(selected), center, dp(184), paint);
-            // Interpolate the active dot from the same slide progress as the cards.
-            // Cyclic transitions (last <-> first) crossfade between the endpoints.
+            int captionColor = color(Theme.key_windowBackgroundWhiteGrayText);
             float progress = Math.min(1f, Math.abs(slide) / Math.max(1f, stride()));
             int next = index(selected + (slide < 0f ? 1 : -1));
+            // Follow the same gesture (including its cancellation) as the carousel.
+            // Keep the text centered, sliding and crossfading through a short distance.
+            float direction = slide < 0f ? -1f : 1f;
+            float travel = dp(24);
+            paint.setColor(ColorUtils.setAlphaComponent(captionColor,
+                    Math.round(Color.alpha(captionColor) * (1f - progress))));
+            canvas.drawText(name(selected), center + direction * travel * progress, dp(184), paint);
+            if (progress > 0f) {
+                paint.setColor(ColorUtils.setAlphaComponent(captionColor,
+                        Math.round(Color.alpha(captionColor) * progress)));
+                canvas.drawText(name(next), center - direction * travel * (1f - progress), dp(184), paint);
+            }
+            // Interpolate the active dot from the same slide progress as the cards.
+            // Cyclic transitions (last <-> first) crossfade between the endpoints.
             int inactive = ColorUtils.setAlphaComponent(color(Theme.key_windowBackgroundWhiteGrayText), 90);
             int active = color(Theme.key_windowBackgroundWhiteBlueText);
             for (int i = 0; i < SECTION_COUNT; i++) {
