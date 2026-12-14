@@ -756,7 +756,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (subtitleTextLargerCopyView2 != null) {
                 removeView(subtitleTextLargerCopyView2);
                 this.subtitleTextLargerCopyView.set(null);
-                if (!allowDrawStories) {
+                if (!allowDrawStories && !glassMode) {
                     setClipChildren(true);
                 }
             }
@@ -775,6 +775,11 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             subtitleTextView.setTextSizePx(dp(13.5f));
         }
         glassMode = true;
+        // The small capsule portrait may wear the festive hat, but must
+        // never accumulate the interactive snow mound.
+        avatarImageView.getImageReceiver().setCompactOriGramAvatarDecoration(true);
+        // Keep the crown visible above the portrait's own view bounds.
+        setClipChildren(false);
     }
 
     @Override
