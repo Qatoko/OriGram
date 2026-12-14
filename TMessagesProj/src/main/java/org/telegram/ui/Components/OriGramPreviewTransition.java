@@ -49,6 +49,7 @@ public final class OriGramPreviewTransition {
     public static void open(View host, View panel, View preview, Drawable surface,
                             int sourceY, RectF anchor, OriGramPreviewBackground background,
                             BooleanSupplier valid, Runnable finish) {
+        background.bindPreview(host, preview);
         if (panel instanceof OriGramPreviewEditor.Panel) ((OriGramPreviewEditor.Panel) panel).setOpeningTransition(true);
         panel.setAlpha(0f);
         preview.setAlpha(0f);
@@ -96,35 +97,17 @@ public final class OriGramPreviewTransition {
         preview.animate().cancel();
         final float panelStart = panel.getTranslationY(), panelEnd = panel.getHeight();
         final float panelAlpha = panel.getAlpha(), previewAlpha = preview.getAlpha();
-        final float previewStart = preview.getTranslationY(), previewEnd = translationToRow(host, preview, targetY);
-        final boolean anchored = anchor != null && !anchor.isEmpty() && preview.getParent() instanceof View
-                && preview.getWidth() > 0 && preview.getHeight() > 0;
-        final float startX = preview.getTranslationX(), startScaleX = preview.getScaleX(), startScaleY = preview.getScaleY();
-        final int[] origin = new int[2];
-        if (anchored) ((View) preview.getParent()).getLocationOnScreen(origin);
-        final float endX = anchored ? anchor.left - origin[0] - preview.getLeft() : startX;
-        final float endY = anchored ? anchor.top - origin[1] - preview.getTop() : previewEnd;
-        final float endScaleX = anchored ? anchor.width() / preview.getWidth() : startScaleX;
-        final float endScaleY = anchored ? anchor.height() / preview.getHeight() : startScaleY;
-        if (anchored) {
-            preview.setPivotX(0f);
-            preview.setPivotY(0f);
-        }
+        final float previewStart = preview.getTranslationY(), previewEnd = previewExitY(host, preview);
         final int surfaceAlpha = surface.getAlpha();
         int duration = OriGramSheetMotion.backCloseDuration(panel, panelEnd);
         // A dragged panel may already be outside the viewport, but the
-        // preview and cover still need a short return, not a one-frame cut.
+        // preview and cover still need a short exit, not a one-frame cut.
         duration = Math.max(90, duration);
         background.animateProgress(duration, p -> {
             panel.setTranslationY(lerp(panelStart, panelEnd, p));
             panel.setAlpha(panelAlpha * (1f - p));
-            preview.setTranslationY(lerp(previewStart, endY, p));
-            if (anchored) {
-                preview.setTranslationX(lerp(startX, endX, p));
-                preview.setScaleX(lerp(startScaleX, endScaleX, p));
-                preview.setScaleY(lerp(startScaleY, endScaleY, p));
-            }
-            preview.setAlpha(previewAlpha * (targetY < 0 && !anchored ? 1f - p : returnAlpha(p)));
+            preview.setTranslationY(lerp(previewStart, previewEnd, p));
+            preview.setAlpha(previewAlpha * (1f - p));
             surface.setAlpha(Math.round(surfaceAlpha * (1f - p)));
         }, finish);
     }
@@ -135,9 +118,32 @@ public final class OriGramPreviewTransition {
         final boolean opening = background != null && background.isAnimating();
         final float visibleY = panel.getTranslationY();
         if (opening) background.endFade();
-        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, null, commit);
+        final View preview = background == null ? null : background.getPreview();
+        final View host = background == null ? null : background.getPreviewHost();
+        final float restPanelY = panel.getTranslationY();
+        final float panelTravel = Math.max(1f, panel.getHeight() - restPanelY);
+        final float restPreviewY = preview == null ? 0f : preview.getTranslationY();
+        final float exitPreviewY = preview == null || host == null ? restPreviewY : previewExitY(host, preview);
+        Runnable frame = preview == null || host == null ? null : () -> {
+            if (!preview.isAttachedToWindow()) return;
+            float p = clamp((panel.getTranslationY() - restPanelY) / panelTravel);
+            preview.setTranslationY(lerp(restPreviewY, exitPreviewY, p));
+        };
+        OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(panel, panel.getHeight(), null, frame, () -> {
+            if (background != null) background.commitBack();
+            return commit.getAsBoolean();
+        });
         if (motion != null && opening) motion.fromOpening(visibleY, 0);
         return motion;
+    }
+
+    /** Absolute translation that takes the current preview above its host. */
+    private static float previewExitY(View host, View preview) {
+        int[] origin = new int[2], position = new int[2];
+        host.getLocationOnScreen(origin);
+        preview.getLocationOnScreen(position);
+        float bottom = position[1] + preview.getHeight() * Math.abs(preview.getScaleY());
+        return preview.getTranslationY() - Math.max(0f, bottom - origin[1]);
     }
 
     /** The weather preview has a different aspect ratio in its static card.

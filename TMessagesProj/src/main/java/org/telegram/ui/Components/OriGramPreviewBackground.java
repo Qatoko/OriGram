@@ -24,6 +24,23 @@ public class OriGramPreviewBackground {
     private Parcelable state;
     private ValueAnimator fade;
     private boolean detached, backInProgress;
+    private View previewHost, preview;
+    private Runnable backDestination;
+
+    void bindPreview(View host, View preview) {
+        this.previewHost = host;
+        this.preview = preview;
+    }
+
+    View getPreviewHost() { return previewHost; }
+    View getPreview() { return preview; }
+
+    void commitBack() {
+        Runnable restore = backDestination;
+        backDestination = null;
+        backInProgress = false;
+        if (restore != null) restore.run();
+    }
 
     public OriGramPreviewBackground(FrameLayout root, RecyclerListView list, View header, View menu) {
         this.root = root;
@@ -110,11 +127,12 @@ public class OriGramPreviewBackground {
         return true;
     }
 
-    /** Do not unload the return destination while predictive Back can expose it. */
+    /** Keep the opaque editor cover during Back; restore the list only on commit. */
     public void prepareBack(OriGramSheetMotion.BackMotion motion, Runnable restoreDestination, Runnable onRestored) {
         backInProgress = true;
-        restoreDestination.run();
+        backDestination = restoreDestination;
         motion.withRestoredCallback(() -> {
+            backDestination = null;
             backInProgress = false;
             onRestored.run();
         });
@@ -123,6 +141,8 @@ public class OriGramPreviewBackground {
     public void finish() {
         cancelFade();
         backInProgress = false;
+        backDestination = null;
+        previewHost = preview = null;
         restore();
         restoreHeader();
     }
