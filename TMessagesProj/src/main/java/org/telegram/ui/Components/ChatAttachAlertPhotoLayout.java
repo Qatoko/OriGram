@@ -1107,6 +1107,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             public boolean dispatchTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    // User scrolling takes ownership from the opening anchor.
+                    // Invalidate any deferred opening retry from this session.
+                    if (resetGalleryOpeningOffset && galleryOpeningMeasured) {
+                        resetGalleryOpeningOffset = false;
+                        galleryOpeningGeneration++;
+                        parentAlert.updateLayout(ChatAttachAlertPhotoLayout.this, false, 0);
+                    }
                     parentAlert.beginOriGramGalleryScrollGesture(ChatAttachAlertPhotoLayout.this);
                     // Freeze the coordinate space for this entire gesture,
                     // including a keyboard pin or a manual-to-auto handoff.
@@ -1199,11 +1206,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         post(() -> {
                             if (generation != galleryOpeningGeneration || !resetGalleryOpeningOffset
                                     || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != ChatAttachAlertPhotoLayout.this) return;
-                            layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
+                            layoutManager.scrollToPositionWithOffset(0, galleryOpeningPadding - getPaddingTop());
                             requestLayout();
                         });
-                    } else if (getChildCount() > 0) {
-                        // Avoid an indefinite opening lock on unusual short lists.
+                    } else if (adapter.getItemCount() == 0) {
+                        // A genuinely empty adapter has no opening row.
                         resetGalleryOpeningOffset = false;
                     }
                 }
@@ -1305,6 +1312,28 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
         });
         layoutManager = new GridLayoutManager(context, itemSize) {
+            @Override
+            public void onLayoutChildren(RecyclerView.Recycler recycler, RecyclerView.State state) {
+                if (resetGalleryOpeningOffset && galleryOpeningMeasured
+                        && !oriGramGalleryRestorePending && !state.isPreLayout() && state.getItemCount() > 0) {
+                    // A reused layout manager may consume the pending offset in an
+                    // earlier measure pass. Reassert it with the actual padding
+                    // immediately before laying out the new session's rows.
+                    scrollToPositionWithOffset(0, galleryOpeningPadding - gridView.getPaddingTop());
+                }
+                super.onLayoutChildren(recycler, state);
+                if (resetGalleryOpeningOffset && galleryOpeningMeasured
+                        && !oriGramGalleryRestorePending && !state.isPreLayout()) {
+                    final View first = findViewByPosition(0);
+                    if (first != null) {
+                        // Gap correction for a short grid can move the requested
+                        // opening row. The compact sheet and the grid must agree.
+                        final int delta = galleryOpeningPadding - getDecoratedTop(first);
+                        if (delta != 0) offsetChildrenVertical(delta);
+                    }
+                }
+            }
+
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
                 // RecyclerView may perform gap correction during the opening layout.

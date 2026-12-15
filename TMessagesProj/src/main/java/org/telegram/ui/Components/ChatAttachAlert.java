@@ -5970,7 +5970,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * sheet ("N selected") and the caption above the media, as they are shown now.
      */
     public int getSheetHeaderOffset() {
-        return (int) getHalfBand()
+        // The unified gallery always owns a full compact header band. Its
+        // clipping edge must not use a stale half-band animation from the
+        // previous fullscreen session (especially on the first upward drag).
+        return (isFullscreenGalleryOwner() ? getHalfBandHeight() : (int) getHalfBand())
             + (topCommentContainer != null ? (int) (topCommentContainer.getAlpha() * topCommentContainer.getMeasuredHeight()) : 0);
     }
 
