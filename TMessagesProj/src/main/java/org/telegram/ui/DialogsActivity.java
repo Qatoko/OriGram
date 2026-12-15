@@ -7403,7 +7403,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
                         filterTabsView.addTab(a, filter.localId, filter.name, filter.entities, filter.title_noanimate, false,
-                                filter.locked, FilterTabsView.oriGramFolderIcon(filter.flags, false));
+                                filter.locked, FilterTabsView.oriGramFolderIcon(filter.flags, false),
+                                FilterTabsView.getFolderIconChoice(currentAccount, filter.id));
                     }
                 }
                 if (stableId >= 0) {
