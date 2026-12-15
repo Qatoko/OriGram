@@ -1179,6 +1179,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
+                // The opening offset is committed by layout, not by an earlier measure.
+                resetGalleryOpeningOffset = false;
                 oriGramGalleryRestorePending = false;
                 // Adapter updates need not emit a nonzero scroll delta. Read
                 // the settled row position after layout, not a transient
@@ -4805,6 +4807,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public int getCurrentItemTop() {
+        if (resetGalleryOpeningOffset && parentAlert.usesUnifiedMediaSheet(this)) {
+            // Until the new layout commits, the old fullscreen holders are not
+            // valid anchors for the new sheet's header or content clip.
+            return getOriGramNativeOpeningItemTop();
+        }
         if (gridView.getChildCount() <= 0) {
             gridView.setTopGlowOffset(currentItemTop = gridView.getPaddingTop());
             progressView.setTranslationY(0);
@@ -4855,6 +4862,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onInit(boolean hasVideo, boolean hasPhoto, boolean hasDocuments) {
+        gridView.stopScroll();
         resetGalleryScrollThumb();
         cancelCameraVisibilityWork();
         AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
@@ -4907,6 +4915,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         oriGramGalleryReturning = oriGramGalleryRestorePending = false;
         resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
         layoutManager.scrollToPositionWithOffset(0, resetGalleryOpeningOffset ? -galleryAutomaticExtraPadding : 1000000);
+        if (resetGalleryOpeningOffset) {
+            // A reused RecyclerView can still hold the previous fullscreen rows.
+            // Force a fresh measure/layout even if the window size did not change.
+            requestLayout();
+            gridView.requestLayout();
+        }
 
         dropDown.setText(LocaleController.getString(R.string.ChatGallery));
         updateHeaderTitle(false);
@@ -5390,7 +5404,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final boolean resetOpening = !oriGramGalleryRestorePending && (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0);
         if (resetOpening) {
             layoutManager.scrollToPositionWithOffset(0, -extraPadding);
-            resetGalleryOpeningOffset = false;
         }
         galleryAutomaticExtraPadding = extraPadding;
         // the bottom padding is listPaddingBottom + 48dp (the grid's -48dp bottom margin): compared as set, not re-set on every measure

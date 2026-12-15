@@ -11615,6 +11615,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      */
     private void resetForOpen() {
         ++attachmentFocusGeneration;
+        // A predictive close may interrupt the open spring's settling animation.
+        // Its last frames must never translate the retained gallery on a new open.
+        if (openOvershootSettle != null) {
+            final ValueAnimator animator = openOvershootSettle;
+            openOvershootSettle = null;
+            animator.cancel();
+        }
+        sheetMetrics.openOvershoot = 0f;
+        oriGramBackCloseTarget = Float.NaN;
+        oriGramPredictiveDismissHint = false;
         clearSharedSearchHeight();
         oriGramComposerTapTarget = oriGramDeferredComposerTarget = null;
         oriGramRestoringChatDraft = false;
