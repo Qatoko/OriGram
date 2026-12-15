@@ -7085,7 +7085,8 @@ public class MessageObject {
 
     // Only the rendered layout contains an inline translation. Editing, forwarding and
     // serialization continue to use messageOwner and the original entity offsets.
-    private String inlineSource, inlineTranslation, inlineLanguage;
+    private String inlineSource, inlineLanguage;
+    private TLRPC.TL_textWithEntities inlineTranslation;
     private int inlineProvider;
     private CharSequence displayLayoutText;
     private boolean layoutFiltered;
@@ -7093,13 +7094,22 @@ public class MessageObject {
 
     public boolean hasInlineTranslation() {
         return inlineTranslation != null && messageOwner != null && !translated && !summarized
-                && !isRestrictedMessage && inlineSource.equals(messageOwner.message);
+                && !isRestrictedMessage && inlineSource.equals(org.telegram.ui.Components.OriGramTranslationMarkup.identity(messageOwner.message, messageOwner.entities));
     }
 
     public void setInlineTranslation(String result) {
+        TLRPC.TL_textWithEntities value = null;
+        if (result != null) {
+            value = new TLRPC.TL_textWithEntities();
+            value.text = result;
+        }
+        setInlineTranslationResult(value);
+    }
+
+    public void setInlineTranslationResult(TLRPC.TL_textWithEntities result) {
         inlineProvider = SharedConfig.translationProvider();
         inlineLanguage = result == null ? null : org.telegram.ui.Components.TranslateAlert2.getToLanguage();
-        inlineSource = result == null ? null : messageOwner.message;
+        inlineSource = result == null ? null : org.telegram.ui.Components.OriGramTranslationMarkup.identity(messageOwner.message, messageOwner.entities);
         inlineTranslation = result;
         displayLayoutText = null;
         resetLayout();
@@ -7117,7 +7127,9 @@ public class MessageObject {
     private CharSequence renderMessageText(CharSequence original) {
         if (original == null) return null;
         if (hasInlineTranslation()) {
-            CharSequence result = Emoji.replaceEmoji(inlineTranslation, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
+            SpannableStringBuilder translatedText = new SpannableStringBuilder(inlineTranslation.text);
+            MessageObject.addEntitiesToText(translatedText, inlineTranslation.entities, isOutOwner(), true, false, false);
+            CharSequence result = Emoji.replaceEmoji(translatedText, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
             SpannableStringBuilder combined = new SpannableStringBuilder();
             int position = SharedConfig.translationPosition();
             if (position == SharedConfig.TRANSLATE_BELOW) combined.append(original).append("\n\n");

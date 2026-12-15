@@ -7344,6 +7344,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private AlertDialog oriGramDraftTranslationProgress;
     private CharSequence oriGramDraftOriginal;
     private String oriGramDraftTranslated;
+    private String oriGramDraftTranslatedIdentity;
     private int oriGramDraftUndoAccount, oriGramDraftUndoThread;
     private long oriGramDraftUndoDialog;
 
@@ -7374,13 +7375,16 @@ public class ChatActivityEnterView extends FrameLayout implements
     private void clearOriGramDraftUndo() {
         oriGramDraftOriginal = null;
         oriGramDraftTranslated = null;
+        oriGramDraftTranslatedIdentity = null;
     }
 
     private boolean canOriGramUndoDraftTranslation() {
         return canOriGramTranslateDraft() && oriGramDraftOriginal != null
                 && oriGramDraftUndoAccount == currentAccount && oriGramDraftUndoDialog == dialog_id
                 && oriGramDraftUndoThread == getThreadMessageId()
-                && TextUtils.equals(oriGramDraftTranslated, messageEditText.getText());
+                && TextUtils.equals(oriGramDraftTranslated, messageEditText.getText())
+                && oriGramDraftTranslatedIdentity != null
+                && oriGramDraftTranslatedIdentity.equals(oriGramDraftIdentity(messageEditText.getText()));
     }
 
     private void closeOriGramSendPreview() {
@@ -7405,9 +7409,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         final int account = currentAccount, thread = getThreadMessageId();
         final long dialogId = dialog_id;
         final CharSequence draft = new SpannableString(messageEditText.getText());
-        if (!oriGramDraftIsPlain(draft)) {
-            showOriGramDraftNotice("Форматированный текст и ссылки пока не переводятся перед отправкой, чтобы не потерять оформление.",
-                    "Formatted text and links are not translated before sending yet, to preserve formatting.");
+        final String identity = oriGramDraftIdentity(draft);
+        if (identity == null) {
+            showOriGramDraftNotice("Этот черновик содержит неподдерживаемое оформление. Оригинал сохранён.",
+                    "This draft contains unsupported formatting. Your original is unchanged.");
             return;
         }
         ArrayList<org.telegram.messenger.TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
@@ -7427,26 +7432,38 @@ public class ChatActivityEnterView extends FrameLayout implements
         AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity, resourcesProvider);
         builder.setTitle(oriGramDraftLabel("Перевести перед отправкой", "Translate before sending"));
         builder.setItems(labels.toArray(new String[0]), (dialog, index) -> {
-            if (!oriGramDraftMatches(account, dialogId, thread, draft, provider)) return;
+            if (!oriGramDraftMatches(account, dialogId, thread, identity, provider)) return;
             SharedConfig.setTranslationInputLanguage(codes.get(index));
             AndroidUtilities.runOnUIThread(() -> {
-                if (oriGramDraftMatches(account, dialogId, thread, draft, provider)) translateOriGramDraft(codes.get(index));
+                if (oriGramDraftMatches(account, dialogId, thread, identity, provider)) translateOriGramDraft(codes.get(index));
             }, 120);
         });
         parentFragment.showDialog(builder.create());
     }
 
-    private boolean oriGramDraftIsPlain(CharSequence draft) {
+    private TLRPC.TL_textWithEntities oriGramDraftSnapshot(CharSequence draft) {
+        if (draft == null || draft.length() > 16000) return null;
         CharSequence[] copy = new CharSequence[]{new SpannableStringBuilder(draft)};
         MessageObject.addLinks(true, copy[0]);
         ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(copy, true);
-        return (entities == null || entities.isEmpty()) && TextUtils.equals(copy[0], draft);
+        // Markdown parsing may change the editable text; do not silently rewrite that draft.
+        if (!TextUtils.equals(copy[0], draft) || !OriGramTranslationMarkup.supports(copy[0].toString(), entities)) return null;
+        TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
+        result.text = copy[0].toString();
+        if (entities != null) result.entities.addAll(entities);
+        MediaDataController.sortEntities(result.entities);
+        return result;
     }
 
-    private boolean oriGramDraftMatches(int account, long dialog, int thread, CharSequence original, int provider) {
+    private String oriGramDraftIdentity(CharSequence draft) {
+        TLRPC.TL_textWithEntities snapshot = oriGramDraftSnapshot(draft);
+        return snapshot == null ? null : OriGramTranslationMarkup.identity(snapshot.text, snapshot.entities);
+    }
+
+    private boolean oriGramDraftMatches(int account, long dialog, int thread, String identity, int provider) {
         return canOriGramTranslateDraft() && account == currentAccount && dialog == dialog_id
                 && thread == getThreadMessageId() && provider == SharedConfig.translationProvider()
-                && TextUtils.equals(original, messageEditText.getText()) && oriGramDraftIsPlain(messageEditText.getText());
+                && identity != null && identity.equals(oriGramDraftIdentity(messageEditText.getText()));
     }
 
     private void translateOriGramDraft(String target) {
@@ -7455,11 +7472,13 @@ public class ChatActivityEnterView extends FrameLayout implements
         final int account = currentAccount, thread = getThreadMessageId();
         final long dialog = dialog_id;
         final CharSequence original = new SpannableString(messageEditText.getText());
-        if (!oriGramDraftIsPlain(original)) {
-            showOriGramDraftNotice("Форматированный текст и ссылки пока не переводятся перед отправкой, чтобы не потерять оформление.",
-                    "Formatted text and links are not translated before sending yet, to preserve formatting.");
+        final TLRPC.TL_textWithEntities snapshot = oriGramDraftSnapshot(original);
+        if (snapshot == null) {
+            showOriGramDraftNotice("Этот черновик содержит неподдерживаемое оформление. Оригинал сохранён.",
+                    "This draft contains unsupported formatting. Your original is unchanged.");
             return;
         }
+        final String identity = OriGramTranslationMarkup.identity(snapshot.text, snapshot.entities);
         if (!OriGramTranslationEngine.configured(provider)) {
             showOriGramDraftNotice("Настройте API-ключ в разделе «Язык → Переводчик».", "Set an API key in Language → Translator.");
             return;
@@ -7476,36 +7495,49 @@ public class ChatActivityEnterView extends FrameLayout implements
         });
         oriGramDraftTranslationProgress = progressBuilder.create();
         oriGramDraftTranslationProgress.show();
-        org.telegram.messenger.Utilities.Callback<String> done = value -> {
+        org.telegram.messenger.Utilities.Callback<TLRPC.TL_textWithEntities> done = value -> {
             if (oriGramDraftTranslation != signal || signal.isCanceled()) return;
             cancelOriGramDraftTranslation();
-            if (!oriGramDraftMatches(account, dialog, thread, original, provider)) return;
-            if (TextUtils.isEmpty(value)) {
+            if (!oriGramDraftMatches(account, dialog, thread, identity, provider)) return;
+            if (value == null || TextUtils.isEmpty(value.text)) {
                 showOriGramDraftNotice("Не удалось перевести. Черновик сохранён.", "Translation failed. Your draft is unchanged.");
                 return;
             }
-            if (TextUtils.equals(original, value)) {
+            if (TextUtils.equals(original, value.text)) {
                 showOriGramDraftNotice("Перевод совпадает с оригиналом.", "The translation is identical to the original.");
+                return;
+            }
+            final CharSequence replacement = applyMessageEntities(value.entities, value.text, messageEditText.getPaint().getFontMetricsInt());
+            final String replacementIdentity = oriGramDraftIdentity(replacement);
+            if (replacementIdentity == null || !TextUtils.equals(replacement, value.text)) {
+                showOriGramDraftNotice("Не удалось восстановить оформление. Черновик сохранён.", "Could not restore formatting. Your draft is unchanged.");
+                return;
+            }
+            // Verify that the editable representation preserves all formatting and link targets.
+            MediaDataController.sortEntities(value.entities);
+            if (!replacementIdentity.equals(OriGramTranslationMarkup.identity(value.text, value.entities))) {
+                showOriGramDraftNotice("Не удалось восстановить оформление. Черновик сохранён.", "Could not restore formatting. Your draft is unchanged.");
                 return;
             }
             AlertDialog.Builder result = new AlertDialog.Builder(parentActivity, resourcesProvider);
             result.setTitle(OriGramTranslationLanguages.displayName(target) + " · " + OriGramTranslationEngine.name(provider));
-            result.setMessage(value);
+            result.setMessage(replacement);
             result.setNegativeButton(getString(R.string.Cancel), null);
             result.setPositiveButton(oriGramDraftLabel("Заменить текст", "Replace text"), (d, w) -> {
-                if (!oriGramDraftMatches(account, dialog, thread, original, provider)) return;
+                if (!oriGramDraftMatches(account, dialog, thread, identity, provider)) return;
                 oriGramDraftOriginal = original;
-                oriGramDraftTranslated = value;
+                oriGramDraftTranslated = replacement.toString();
+                oriGramDraftTranslatedIdentity = replacementIdentity;
                 oriGramDraftUndoAccount = account;
                 oriGramDraftUndoDialog = dialog;
                 oriGramDraftUndoThread = thread;
-                setFieldText(value);
+                setFieldText(replacement);
             });
             parentFragment.showDialog(result.create());
         };
         oriGramDraftTranslationTimeout = () -> done.run(null);
         AndroidUtilities.runOnUIThread(oriGramDraftTranslationTimeout, 25000);
-        OriGramTranslationEngine.translate(account, provider, original.toString(), null, target, signal, done);
+        OriGramTranslationMarkup.translate(account, provider, snapshot.text, snapshot.entities, null, target, signal, done);
     }
 
     private boolean onSendLongClick(View view) {
