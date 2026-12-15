@@ -4669,7 +4669,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && photoLayout.gridView.findViewHolderForAdapterPosition(0) != null) {
             // Transfer the translated edge into the list's own opening spacer.
             // The automatic mode must not retain the magnetic animation's anchor.
-            galleryReturnStopsAtFullscreen = false;
+            galleryReturnStopsAtMinimum = false;
             manualMediaTop = manualGalleryAnchorTop = -1f;
             mediaSheetOffset = 0f;
             galleryListControlsHeight = false;
@@ -6518,7 +6518,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // The caption keyboard takes exclusive ownership of the grid's
             // vertical motion. Stop native inertia and invalidate deferred
             // compact-edge snaps before the keyboard starts pinning.
-            galleryReturnStopsAtFullscreen = false;
+            galleryReturnStopsAtMinimum = false;
             cancelGalleryListFling();
             stopMediaHeaderFling();
             releaseMediaHeaderDrag();
@@ -9894,7 +9894,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     void beginGalleryListFling(ChatAttachAlertPhotoLayout layout, int velocityY) {
         if (layout != photoLayout) return;
         cancelGalleryListFling();
-        if (galleryReturnStopsAtFullscreen || velocityY >= -dp(100) || !isOriGramGalleryDragTarget(layout.gridView)
+        if (galleryReturnStopsAtMinimum || velocityY >= -dp(100) || !isOriGramGalleryDragTarget(layout.gridView)
                 || !galleryCanResizeFromList(sheetMetrics) || manualMediaTop >= 0f) return;
         computeSheetMetrics();
         galleryFlingRemaining = getGalleryFlingDistance(velocityY);
@@ -10074,7 +10074,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Local first-row position for an album reset without resizing the gallery. */
     int getOriGramAlbumFirstRowTop(int listAdditionalTop, int defaultTop) {
         if (currentAttachLayout != photoLayout || !usesUnifiedMediaSheet(photoLayout) || nextAttachLayout != null) return defaultTop;
-        galleryReturnStopsAtFullscreen = false;
+        galleryReturnStopsAtMinimum = false;
         cancelGalleryListFling();
         stopMediaHeaderFling();
         computeSheetMetrics();
@@ -10106,7 +10106,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private VelocityTracker mediaHeaderVelocity;
     private boolean attachmentHeaderCandidate, attachmentHeaderDragging, galleryBodyDragCandidate;
     private boolean galleryListReachedBoundary;
-    private boolean galleryReturnStopsAtFullscreen;
+    private boolean galleryReturnStopsAtMinimum;
 
     private int getGalleryFullscreenFirstRowLimit(int listAdditionalTop) {
         if (manualMediaTop >= 0f) return getManualMediaFirstRowLimit(photoLayout, listAdditionalTop);
@@ -10130,7 +10130,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     void beginOriGramGalleryScrollGesture(ChatAttachAlertPhotoLayout layout) {
-        galleryReturnStopsAtFullscreen = false;
+        galleryReturnStopsAtMinimum = false;
         if (layout != photoLayout) return;
         if (keyboardPinList == layout.gridView) {
             keyboardPinList = null;
@@ -10141,19 +10141,25 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!isOriGramGalleryDragTarget(layout.gridView)) return;
         computeSheetMetrics();
         if (sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)) {
-            // Return the edge to the native spacer before setting the new scroll boundary.
+            // A return gesture starting fullscreen may use the whole automatic
+            // spacer, but must not turn into a dismiss gesture at its lower edge.
             unlockGalleryAtFullHeight();
-            galleryReturnStopsAtFullscreen = !isGalleryAtFullscreenListStart(layout.gridView);
+            galleryReturnStopsAtMinimum = true;
         }
     }
 
     int getOriGramGalleryScrollReturnLimit(ChatAttachAlertPhotoLayout layout, int listAdditionalTop) {
-        if (layout != photoLayout || currentAttachLayout != photoLayout || !galleryReturnStopsAtFullscreen) {
+        if (layout != photoLayout || currentAttachLayout != photoLayout || !galleryReturnStopsAtMinimum) {
             return Integer.MAX_VALUE;
         }
-        // Returning through the content stops at the fullscreen row boundary.
-        // A new gesture at row zero may resize the sheet.
-        return getGalleryFullscreenFirstRowLimit(listAdditionalTop);
+        // Allow the same scroll/fling to leave fullscreen and reach the compact
+        // minimum. Keep the gesture's dismiss guard until the next DOWN.
+        final AttachSheetMetrics m = sheetMetrics;
+        final float minimumTop = getGalleryMinimumTop(m.containerHeight,
+                m.insetTop, m.insetBottom, m.headerRowHeight);
+        final int limit = getGalleryFullscreenFirstRowLimit(listAdditionalTop)
+                + Math.round(Math.max(0f, minimumTop - m.insetTop));
+        return Math.min(layout.gridView.getPaddingTop(), limit);
     }
     private float mediaHeaderY, mediaHeaderStartX, mediaHeaderStartY;
     private boolean oriGramEmptyHeaderTap;
@@ -10712,7 +10718,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && event.getY() >= m.sheetTop;
                 galleryBodyDragCandidate = fromGallery;
                 if (!fromGallery && withinSheet && event.getY() <= m.headerRowTop + m.headerRowHeight) {
-                    galleryReturnStopsAtFullscreen = false;
+                    galleryReturnStopsAtMinimum = false;
                     OriGramSnowEngine.shedSurfaceCap(containerView);
                     oriGramEmptyHeaderTap = isEmptyGalleryHeader(event.getX(), event.getY());
                     if (!oriGramEmptyHeaderTap) oriGramLastHeaderTap = 0L;
@@ -10762,7 +10768,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         // In native automatic mode the opening spacer already
                         // covers fullscreen down to the minimum. Only take over
                         // at its real end, not at the fullscreen first row.
-                        final boolean lower = step > 0f && galleryList != null && !galleryReturnStopsAtFullscreen
+                        final boolean lower = step > 0f && galleryList != null && !galleryReturnStopsAtMinimum
                                 && (isGalleryAtScrollStart(galleryList)
                                 || manualMediaTop >= 0f && (galleryListReachedBoundary
                                 || sheetMetrics.sheetTop <= sheetMetrics.insetTop + dp(1)
@@ -11674,7 +11680,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         savedLocationTabTop = -1f;
         savedLocationTabLocked = false;
         galleryListControlsHeight = false;
-        galleryReturnStopsAtFullscreen = false;
+        galleryReturnStopsAtMinimum = false;
         closingBelowAttachmentMinimum = false;
         inertialAttachmentExitSpeed = 0f;
         oriGramLastHeaderTap = 0L;
