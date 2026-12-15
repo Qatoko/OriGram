@@ -124,6 +124,7 @@ import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
+import org.telegram.ui.Components.OriGramGestureFollow;
 import org.telegram.ui.Components.OriGramMessageMenuEditor;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.OriGramPreviewEditor;
@@ -822,6 +823,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private String gestureAction;
         private Drawable gestureIcon;
         private ValueAnimator gestureAnimator;
+        private final OriGramGestureFollow messageGestureFollow = new OriGramGestureFollow(0f, .5f, offset -> {
+            if (indicatorCell != null) indicatorCell.setSlidingOffset(offset);
+            invalidate();
+        });
         private final Paint gesturePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int indicatorDirection;
         private final float springMultiplier = 2000f;
@@ -948,6 +953,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void clearGestureAnimation() {
+            messageGestureFollow.stop();
             if (gestureAnimator != null) {
                 gestureAnimator.cancel();
                 gestureAnimator = null;
@@ -1081,6 +1087,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void settleGesture(ChatMessageCell cell, boolean commit) {
+            messageGestureFollow.stop();
             final float from = cell.getSlidingOffsetX();
             if (commit && OriGramMessageMenuEditor.GESTURE_REACTION.equals(gestureAction)) {
                 togglePreviewReaction(cell);
@@ -1195,6 +1202,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             gestureAction = configured;
                             gestureX = x;
                             indicatorCell = gestureCell;
+                            messageGestureFollow.snap(0f);
                             indicatorY = gestureCell.getTop() + gestureCell.getHeight() / 2f;
                             setGestureIcon(configured);
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -1204,8 +1212,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 if (gestureDirection != 0) {
                     float offset = gestureDirection * Math.max(0f, Math.min(dp(80), gestureDirection * dx));
-                    gestureCell.setSlidingOffset(offset);
-                    invalidate();
+                    messageGestureFollow.setTarget(offset);
                 }
                 return true;
             }
@@ -1214,7 +1221,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 gestureCell = null;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 if (gestureDirection != 0) {
-                    settleGesture(cell, action == MotionEvent.ACTION_UP && Math.abs(cell.getSlidingOffsetX()) >= dp(50));
+                    settleGesture(cell, action == MotionEvent.ACTION_UP && gestureDirection * dx >= dp(50));
                 } else if (action == MotionEvent.ACTION_UP && !gestureRejected
                         && Math.abs(dx) <= slop && Math.abs(dy) <= slop
                         && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
