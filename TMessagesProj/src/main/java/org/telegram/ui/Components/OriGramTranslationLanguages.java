@@ -20,6 +20,9 @@ public final class OriGramTranslationLanguages {
             "ab abq af am ar az ba be bg bn bs bua ca ce ceb cs cv cy da de el emj en eo es et eu fa fi fr ga gd gl gu he hi hr ht hu hy id is it ja jv ka kazlat kbd kjh kk km kn ko krc kv ky la lb lo lt lv mdf mg mhr mi mk ml mn mns mr mrj ms mt my myv ne nl no nog os pa pap pl pt-br pt ro ru sah si sk sl sq sr-latn sr su sv sw ta te tg th tl tr tt tyv udm uk ur uz uzbcyr vi xh yi zh zu";
     private static final String MICROSOFT =
             "af sq am ar hy as az bn ba eu bho brx bs bg yue ca hne lzh zh-hans zh-hant sn hr cs da prs dv doi nl en et fo fj fil fi fr fr-ca gl ka de el gu ht ha he hi mww hu is ig id ikt iu iu-latn ga it ja kn ks kk km rw tlh-latn tlh-piqd gom ko ku kmr ky lo lv lt ln dsb lug mk mai mg ms ml mt mni mi mr mn-cyrl mn-mong my ne nb nya or ps fa pl pt pt-pt pa otq ro run ru sm sr-cyrl sr-latn st nso tn sd si sk sl so es sw sv ty ta tt te th bo ti to tr tk uk hsb ur ug uz vi cy xh yo yua zu";
+    // Conservative offline subset of documented DeepL Translate target languages.
+    private static final String DEEPL = "ar bg cs da de de-ch de-de el en-gb en-us es es-419 et fi fr fr-ca fr-fr he hu id it ja ko lt lv nb nl pl pt-br pt-pt ro ru sk sl sv th tr uk vi zh-hans zh-hant";
+    private static final Set<String> DEEPL_CODES = new HashSet<>(Arrays.asList(DEEPL.split(" ")));
     private static final Set<String> YANDEX_CODES = new HashSet<>(Arrays.asList(YANDEX.split(" ")));
     private static final Set<String> MICROSOFT_CODES = new HashSet<>(Arrays.asList(MICROSOFT.split(" ")));
 
@@ -35,6 +38,15 @@ public final class OriGramTranslationLanguages {
         if (lang.equals("ji")) lang = "yi";
         if (lang.equals("auto") || lang.equals("und") || lang.isEmpty()) return "auto";
         switch (provider) {
+            case SharedConfig.TRANSLATE_DEEPL:
+                switch (lang) {
+                    case "en": return "EN-US";
+                    case "pt": return "PT-PT";
+                    case "zh": case "zh-cn": case "zh-hans": return "ZH-HANS";
+                    case "zh-tw": case "zh-hk": case "zh-hant": return "ZH-HANT";
+                    case "no": return "NB";
+                    default: return lang.toUpperCase(Locale.ROOT);
+                }
             case SharedConfig.TRANSLATE_MICROSOFT:
                 switch (lang) {
                     case "zh": case "zh-cn": case "zh-hans": return "zh-Hans";
@@ -77,7 +89,7 @@ public final class OriGramTranslationLanguages {
     }
 
     public static boolean hasKnownCatalog(int provider) {
-        return provider == SharedConfig.TRANSLATE_YANDEX || provider == SharedConfig.TRANSLATE_MICROSOFT;
+        return provider == SharedConfig.TRANSLATE_YANDEX || provider == SharedConfig.TRANSLATE_MICROSOFT || provider == SharedConfig.TRANSLATE_DEEPL;
     }
 
     public static boolean supports(int provider, String code) {
@@ -86,6 +98,7 @@ public final class OriGramTranslationLanguages {
         if ("auto".equals(lang)) return false;
         if (provider == SharedConfig.TRANSLATE_YANDEX) return YANDEX_CODES.contains(lang);
         if (provider == SharedConfig.TRANSLATE_MICROSOFT) return MICROSOFT_CODES.contains(lang);
+        if (provider == SharedConfig.TRANSLATE_DEEPL) return DEEPL_CODES.contains(lang);
         // Do not falsely reject a language on the basis of an unofficial or device-dependent list.
         return true;
     }
@@ -112,7 +125,8 @@ public final class OriGramTranslationLanguages {
             }
         }
         String catalog = provider == SharedConfig.TRANSLATE_YANDEX ? YANDEX
-                : provider == SharedConfig.TRANSLATE_MICROSOFT ? MICROSOFT : "";
+                : provider == SharedConfig.TRANSLATE_MICROSOFT ? MICROSOFT
+                : provider == SharedConfig.TRANSLATE_DEEPL ? DEEPL : "";
         for (String code : catalog.split(" ")) {
             if (code.isEmpty() || !seen.add(normalized(apiCode(provider, code)))) continue;
             TranslateController.Language language = new TranslateController.Language();

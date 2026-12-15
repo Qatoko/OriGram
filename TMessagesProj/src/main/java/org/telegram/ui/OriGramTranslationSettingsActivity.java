@@ -127,8 +127,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private int[] providerIds() {
-        if (Build.VERSION.SDK_INT >= 31) return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_ANDROID};
-        return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT};
+        if (Build.VERSION.SDK_INT >= 31) return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_DEEPL, SharedConfig.TRANSLATE_ANDROID};
+        return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_DEEPL};
     }
 
     private String[] positionLabels() {
@@ -181,8 +181,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             }
             AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
             confirm.setTitle(tr("Перевод чатов", "Chat translation"));
-            confirm.setMessage(tr("При включении перевода чата обычные сообщения без форматирования будут автоматически передаваться выбранному поставщику. Это может расходовать лимит API. Защищённые сообщения не отправляются.",
-                    "When chat translation is enabled, ordinary plain-text messages will automatically be sent to the selected provider. API quotas may apply. Protected messages are not sent."));
+            confirm.setMessage(tr("При включении перевода чата обычные сообщения, в том числе с поддерживаемым форматированием, будут автоматически передаваться выбранному поставщику. Это может расходовать лимит API. Защищённые сообщения не отправляются.",
+                    "When chat translation is enabled, ordinary messages, including supported formatting, will automatically be sent to the selected provider. API quotas may apply. Protected messages are not sent."));
             confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
             confirm.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> setExternalChat(true));
             showDialog(confirm.create());
@@ -285,8 +285,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             if (OriGramTranslationEngine.external(provider)) {
                 AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
                 confirm.setTitle(engineName(provider));
-                confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Для Yandex и Microsoft нужен свой API-ключ; могут действовать платные лимиты.",
-                        "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. Yandex and Microsoft require your own API key; charges may apply."));
+                confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Для Yandex, Microsoft и DeepL нужен свой API-ключ; могут действовать платные лимиты.",
+                        "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. Yandex, Microsoft and DeepL require your own API key; charges may apply."));
                 confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
                 confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider));
                 showDialog(confirm.create());
@@ -336,7 +336,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         extra.setHint(provider == SharedConfig.TRANSLATE_YANDEX ? "Folder ID" : "Azure region");
         extra.setText(OriGramTranslationEngine.extra(provider));
         extra.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
-        form.addView(extra, LayoutHelper.createLinear(-1, -2));
+        if (provider != SharedConfig.TRANSLATE_DEEPL) form.addView(extra, LayoutHelper.createLinear(-1, -2));
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
         builder.setTitle(engineName(provider));
         builder.setMessage(tr("Ключ хранится на устройстве в зашифрованном виде. Введите новый ключ или удалите сохранённый.", "The key is encrypted on this device. Enter a new key or remove the saved key."));
@@ -349,7 +349,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
             String secret = key.getText().toString().trim();
             if (secret.isEmpty()) return;
-            if (OriGramTranslationEngine.saveCredentials(provider, secret, extra.getText().toString())) requestPreview();
+            if (OriGramTranslationEngine.saveCredentials(provider, secret, provider == SharedConfig.TRANSLATE_DEEPL ? "" : extra.getText().toString())) requestPreview();
             else {
                 status = tr("Не удалось сохранить API-ключ", "Could not save API key");
                 renderPreview();

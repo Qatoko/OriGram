@@ -54,13 +54,14 @@ public final class OriGramTranslationEngine {
             case SharedConfig.TRANSLATE_GOOGLE: return "Google Translate";
             case SharedConfig.TRANSLATE_YANDEX: return "Yandex Translate";
             case SharedConfig.TRANSLATE_MICROSOFT: return "Microsoft Translator";
+            case SharedConfig.TRANSLATE_DEEPL: return "DeepL";
             case SharedConfig.TRANSLATE_ANDROID: return "Android";
             default: return "Telegram";
         }
     }
 
     public static boolean requiresKey(int provider) {
-        return provider == SharedConfig.TRANSLATE_YANDEX || provider == SharedConfig.TRANSLATE_MICROSOFT;
+        return provider == SharedConfig.TRANSLATE_YANDEX || provider == SharedConfig.TRANSLATE_MICROSOFT || provider == SharedConfig.TRANSLATE_DEEPL;
     }
 
     private static SharedPreferences preferences() {
@@ -235,6 +236,17 @@ public final class OriGramTranslationEngine {
     }
 
     private static String official(int provider, String text, String from, String to, String secret, CancellationSignal signal) throws Exception {
+        if (provider == SharedConfig.TRANSLATE_DEEPL) {
+            // Free keys end in :fx; never retry the key against another host.
+            String host = secret.endsWith(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com";
+            JSONObject body = new JSONObject().put("text", new JSONArray().put(text))
+                    .put("target_lang", to).put("preserve_formatting", true);
+            // DeepL's regional target variants are not source codes.
+            if (!"auto".equals(from)) body.put("source_lang", from.split("-")[0]);
+            return new JSONObject(http(host + "/v2/translate", body.toString(),
+                    new String[]{"Authorization", "DeepL-Auth-Key " + secret}, null, signal))
+                    .getJSONArray("translations").getJSONObject(0).getString("text");
+        }
         if (provider == SharedConfig.TRANSLATE_YANDEX) {
             JSONObject body = new JSONObject().put("texts", new JSONArray().put(text))
                     .put("targetLanguageCode", to).put("format", "PLAIN_TEXT");

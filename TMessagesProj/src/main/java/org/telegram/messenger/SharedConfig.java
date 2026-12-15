@@ -351,7 +351,7 @@ public class SharedConfig {
 
     // 0 was the legacy native window, not a translation engine.
     public static final int TRANSLATE_SHEET = 0, TRANSLATE_TELEGRAM = 1, TRANSLATE_ANDROID = 2,
-            TRANSLATE_GOOGLE = 3, TRANSLATE_YANDEX = 4, TRANSLATE_MICROSOFT = 5;
+            TRANSLATE_GOOGLE = 3, TRANSLATE_YANDEX = 4, TRANSLATE_MICROSOFT = 5, TRANSLATE_DEEPL = 6;
     public static final int TRANSLATE_BELOW = 0, TRANSLATE_ABOVE = 1, TRANSLATE_REPLACE = 2;
     private static volatile int translationProvider = TRANSLATE_TELEGRAM, translationPosition;
     private static volatile boolean translationInline, translationExternalChat;
@@ -380,7 +380,7 @@ public class SharedConfig {
     }
 
     public static void setTranslationOption(boolean provider, int value) {
-        if (provider ? value < TRANSLATE_TELEGRAM || value > TRANSLATE_MICROSOFT : value < 0 || value > 2) return;
+        if (provider ? value < TRANSLATE_TELEGRAM || value > TRANSLATE_DEEPL : value < 0 || value > 2) return;
         if (provider) translationProvider = value;
         else translationPosition = value;
         MessagesController.getGlobalMainSettings().edit()
@@ -731,7 +731,7 @@ public class SharedConfig {
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
             int legacyTranslation = preferences.getInt("oriGramTranslationProvider", TRANSLATE_SHEET);
-            translationProvider = Math.max(TRANSLATE_TELEGRAM, Math.min(TRANSLATE_MICROSOFT,
+            translationProvider = Math.max(TRANSLATE_TELEGRAM, Math.min(TRANSLATE_DEEPL,
                     preferences.getInt("oriGramTranslationEngine", legacyTranslation == TRANSLATE_ANDROID ? TRANSLATE_ANDROID : TRANSLATE_TELEGRAM)));
             translationInline = preferences.getBoolean("oriGramTranslationInline", legacyTranslation != TRANSLATE_SHEET);
             translationExternalChat = preferences.getBoolean("oriGramTranslationExternalChat", false);
