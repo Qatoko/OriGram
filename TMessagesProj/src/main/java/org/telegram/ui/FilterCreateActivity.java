@@ -68,6 +68,7 @@ import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -91,6 +92,7 @@ import org.telegram.ui.Components.EditTextEmoji;
 import org.telegram.ui.Components.EditTextSuggestionsFix;
 import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.FolderBottomSheet;
+import org.telegram.ui.Components.FilterTabsView;
 import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
@@ -132,6 +134,7 @@ public class FilterCreateActivity extends BaseFragment {
     private boolean newFilterAnimations = true;
     private int newFilterFlags;
     private int newFilterColor;
+    private String savedFolderIcon = "", newFolderIcon = "";
     private ArrayList<Long> newAlwaysShow;
     private ArrayList<Long> newNeverShow;
     private LongSparseIntArray newPinned;
@@ -213,6 +216,7 @@ public class FilterCreateActivity extends BaseFragment {
         AnimatedEmojiDrawable.toggleAnimations(currentAccount, newFilterAnimations);
         newFilterFlags = filter.flags;
         newFilterColor = filter.color;
+        savedFolderIcon = newFolderIcon = creatingNew ? "" : FilterTabsView.getFolderIconChoice(currentAccount, filter.id);
         newAlwaysShow = new ArrayList<>(filter.alwaysShow);
         if (alwaysShow != null) {
             newAlwaysShow.addAll(alwaysShow);
@@ -295,6 +299,9 @@ public class FilterCreateActivity extends BaseFragment {
         }));
         nameRow = items.size();
         items.add(ItemInner.asEdit());
+        items.add(ItemInner.asButton(FilterTabsView.folderIconResource(newFolderIcon,
+                FilterTabsView.oriGramFolderIcon(newFilterFlags, false)),
+                folderIconLabel(), false).whenClicked(v -> chooseFolderIcon()));
         items.add(ItemInner.asShadow(null));
         items.add(ItemInner.asHeader(LocaleController.getString(R.string.FilterInclude)));
         items.add(ItemInner.asButton(R.drawable.msg2_chats_add, LocaleController.getString(R.string.FilterAddChats), false).whenClicked(v -> selectChatsFor(true)));
@@ -1055,6 +1062,89 @@ public class FilterCreateActivity extends BaseFragment {
         }
     }
 
+    private String folderIconText(String ru, String en) {
+        return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo().shortName) ? ru : en;
+    }
+
+    private String[] folderIconNames() {
+        return new String[]{folderIconText("Папка", "Folder"), folderIconText("Личные", "Personal"),
+                folderIconText("Группы", "Groups"), folderIconText("Каналы", "Channels"),
+                folderIconText("Боты", "Bots"), folderIconText("Непрочитанные", "Unread"),
+                folderIconText("Все чаты", "All chats")};
+    }
+
+    private CharSequence folderIconLabel() {
+        String prefix = folderIconText("Иконка папки: ", "Folder icon: ");
+        if (newFolderIcon.isEmpty()) return prefix + folderIconText("Автоматически", "Automatic");
+        if (newFolderIcon.startsWith("emoji:")) return prefix + newFolderIcon.substring(6);
+        if (newFolderIcon.startsWith("custom:")) return prefix + folderIconText("Кастомный эмодзи", "Custom emoji");
+        String[] names = folderIconNames();
+        for (int i = 0; i < names.length; i++) {
+            if (FilterTabsView.nativeFolderIconChoice(i).equals(newFolderIcon)) return prefix + names[i];
+        }
+        return prefix + folderIconText("Автоматически", "Automatic");
+    }
+
+    private void setFolderIcon(String choice) {
+        if (TextUtils.equals(newFolderIcon, choice)) return;
+        newFolderIcon = choice;
+        updateRows(true);
+        checkDoneButton(true);
+    }
+
+    private void chooseFolderIcon() {
+        if (getParentActivity() == null) return;
+        String[] names = folderIconNames();
+        CharSequence[] options = new CharSequence[names.length + 2];
+        int[] icons = new int[options.length];
+        options[0] = folderIconText("Автоматически", "Automatic");
+        icons[0] = FilterTabsView.oriGramFolderIcon(newFilterFlags, false);
+        for (int i = 0; i < names.length; i++) {
+            options[i + 1] = names[i];
+            icons[i + 1] = FilterTabsView.folderIconResource(FilterTabsView.nativeFolderIconChoice(i), R.drawable.msg_folders);
+        }
+        options[options.length - 1] = folderIconText("Эмодзи и кастомные эмодзи", "Emoji and custom emoji");
+        icons[icons.length - 1] = R.drawable.msg_folders;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(folderIconText("Иконка папки", "Folder icon"));
+        builder.setItems(options, icons, (dialog, which) -> {
+            if (which == 0) setFolderIcon("");
+            else if (which == options.length - 1) AndroidUtilities.runOnUIThread(this::chooseFolderEmoji);
+            else setFolderIcon(FilterTabsView.nativeFolderIconChoice(which - 1));
+        });
+        showDialog(builder.create());
+    }
+
+    private void chooseFolderEmoji() {
+        if (getParentActivity() == null || currentAccount != org.telegram.messenger.UserConfig.selectedAccount) return;
+        BottomSheet sheet = new BottomSheet(getParentActivity(), true, resourceProvider);
+        FrameLayout content = new FrameLayout(getParentActivity());
+        EmojiView picker = new EmojiView(this, true, false, false, getParentActivity(), true,
+                null, content, false, resourceProvider, false);
+        picker.setDelegate(new EmojiView.EmojiViewDelegate() {
+            @Override public void onEmojiSelected(String emoji) {
+                if (emoji == null || !Emoji.fullyConsistsOfEmojis(emoji) || Emoji.parseEmojis(emoji).size() != 1) return;
+                setFolderIcon("emoji:" + emoji);
+                sheet.dismiss();
+            }
+            @Override public void onCustomEmojiSelected(long documentId, TLRPC.Document document, String emoticon, boolean isRecent) {
+                if (documentId <= 0) return;
+                setFolderIcon("custom:" + documentId);
+                sheet.dismiss();
+            }
+        });
+        content.addView(picker, LayoutHelper.createFrame(-1, 340, Gravity.TOP));
+        sheet.setCustomView(content);
+        sheet.setOnDismissListener((Runnable) picker::onDestroy);
+        showDialog(sheet);
+        picker.onOpen(true, false);
+    }
+
+    private void persistFolderIcon() {
+        FilterTabsView.setFolderIconChoice(currentAccount, filter.id, newFolderIcon);
+        savedFolderIcon = newFolderIcon;
+    }
+
     private void processDone() {
         if (saveHintView != null) {
             saveHintView.hide(true);
@@ -1075,6 +1165,13 @@ public class FilterCreateActivity extends BaseFragment {
     }
 
     private void save(boolean progress, Runnable after) {
+        if (!creatingNew && !hasNativeChanges()) {
+            persistFolderIcon();
+            checkDoneButton(true);
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+            if (after != null) after.run();
+            return;
+        }
         final CharSequence[] parsedTitle = new CharSequence[] { newFilterName };
         final ArrayList<TLRPC.MessageEntity> entities = getMediaDataController().getEntities(parsedTitle, false);
         saveFilterToServer(filter, newFilterFlags, parsedTitle[0].toString(), entities, !newFilterAnimations, newFilterColor, newAlwaysShow, newNeverShow, newPinned, creatingNew, false, hasUserChanged, true, progress, this, () -> {
@@ -1082,6 +1179,7 @@ public class FilterCreateActivity extends BaseFragment {
             hasUserChanged = false;
             creatingNew = false;
             filter.flags = newFilterFlags;
+            persistFolderIcon();
             checkDoneButton(true);
 
             getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
@@ -1252,6 +1350,10 @@ public class FilterCreateActivity extends BaseFragment {
     }
 
     private boolean hasChanges() {
+        return hasNativeChanges() || !TextUtils.equals(savedFolderIcon, newFolderIcon);
+    }
+
+    private boolean hasNativeChanges() {
         hasUserChanged = false;
         if (filter.alwaysShow.size() != newAlwaysShow.size()) {
             hasUserChanged = true;
