@@ -279,6 +279,19 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         select(foldersOnly ? 4 : 0);
     }
 
+    private static void movePreviewRow(DialogCell row, float offset) {
+        if (row.getTranslationX() != 0f && offset != 0f
+                && Math.signum(row.getTranslationX()) != Math.signum(offset)) {
+            row.resetOriGramPreviewSwipe();
+        }
+        row.setSliding(offset != 0f);
+        row.setTranslationX(offset);
+    }
+
+    private static boolean previewSwipeReachedThreshold(DialogCell row, float offset) {
+        return row != null && Math.abs(offset) >= row.getMeasuredWidth() * DialogCell.SWIPE_REVEAL_THRESHOLD;
+    }
+
     private boolean handlePreviewSwipe(RecyclerView list, MotionEvent event) {
         int type = event.getActionMasked();
         if (type == MotionEvent.ACTION_DOWN) {
@@ -330,7 +343,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 list.invalidate();
             } else if (swipeRow != null) {
                 int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
-                swipeRow.setTranslationX(action == SharedConfig.CHAT_SWIPE_NONE ? 0f
+                movePreviewRow(swipeRow, action == SharedConfig.CHAT_SWIPE_NONE || action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS ? 0f
                         : Math.max(-list.getWidth(), Math.min(list.getWidth(), dx)));
             }
             return true;
@@ -346,9 +359,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             final int target = folderTarget;
             final float to = folder && target >= 0 && type == MotionEvent.ACTION_UP && Math.abs(from) > list.getWidth() * .28f
                     ? Math.copySign((float) list.getWidth(), from) : 0f;
+            if (!folder && row != null) row.swipeCanceled = type == MotionEvent.ACTION_UP
+                    && previewSwipeReachedThreshold(row, from);
             previewSwipeAnimator = ValueAnimator.ofFloat(from, to);
-            previewSwipeAnimator.setDuration(240);
-            previewSwipeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            previewSwipeAnimator.setDuration(folder ? 240 : 200);
+            if (folder) previewSwipeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             previewSwipeAnimator.addUpdateListener(a -> {
                 float value = (Float) a.getAnimatedValue();
                 if (folder) { folderOffset = value; updateFolderDragIndicator(); list.invalidate(); }
@@ -364,7 +379,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         setPreviewFolder(target);
                     }
                     resetFolderDrag();
-                    if (row != null) row.setTranslationX(0f);
+                    if (row != null) row.resetOriGramPreviewSwipe();
                     swipeRow = null;
                     list.invalidate();
                 }
@@ -379,7 +394,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         ValueAnimator old = previewSwipeAnimator;
         previewSwipeAnimator = null;
         if (old != null) old.cancel();
-        if (swipeRow != null) swipeRow.setTranslationX(0f);
+        if (swipeRow != null) swipeRow.resetOriGramPreviewSwipe();
         swipeRow = null;
         resetFolderDrag();
         previewSwiping = false;
@@ -604,6 +619,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 palette = currentPalette;
                 snapshotDirty = true;
             }
+            // Native child rendering keeps DialogCell's own invalidations,
+            // circular reveal and animated drawable alive while the finger rests.
+            if (activeRow != null && slide != 0f
+                    && activeAction != SharedConfig.CHAT_SWIPE_NONE
+                    && activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
+                canvas.drawColor(color(Theme.key_windowBackgroundWhite));
+                super.dispatchDraw(canvas);
+                return;
+            }
             android.graphics.Bitmap bitmap = getSnapshot();
             if (bitmap == null) {
                 // A reattached settings row can be drawn before its snapshot is ready.
@@ -620,15 +644,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 }
             } else {
                 drawSnapshot(canvas, bitmap, 0f);
-                if (activeRow != null && slide != 0f && activeAction != SharedConfig.CHAT_SWIPE_NONE) {
-                    canvas.save();
-                    int y = activeRow.getTop();
-                    canvas.translate(0, y);
-                    canvas.clipRect(0, 0, getWidth(), activeRow.getHeight());
-                    canvas.drawColor(color(Theme.key_windowBackgroundWhite));
-                    activeRow.draw(canvas);
-                    canvas.restore();
-                }
             }
             canvas.restoreToCount(save);
         }
@@ -637,7 +652,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             ValueAnimator previous = settle;
             settle = null;
             if (previous != null) previous.cancel();
-            if (activeRow != null) activeRow.setTranslationX(0f);
+            if (activeRow != null) activeRow.resetOriGramPreviewSwipe();
             activeRow = null;
             activeAction = SharedConfig.CHAT_SWIPE_NONE;
             slide = 0f;
@@ -648,7 +663,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private void setSwipeOffset(float value) {
             slide = value;
             if (activeRow != null) {
-                activeRow.setTranslationX(activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
+                movePreviewRow(activeRow, activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
                         || activeAction == SharedConfig.CHAT_SWIPE_NONE ? 0f : slide);
             }
             invalidate();
@@ -660,16 +675,19 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 return;
             }
             boolean folder = activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
-            if (commit && Math.abs(slide) > stride() * .28f) {
+            boolean reached = folder ? Math.abs(slide) > stride() * .28f
+                    : previewSwipeReachedThreshold(activeRow, slide);
+            if (commit && reached) {
                 selected = slide < 0f ? 0 : 2;
                 describe();
             }
-            float target = folder && commit && Math.abs(slide) > stride() * .28f
+            if (!folder && activeRow != null) activeRow.swipeCanceled = commit && reached;
+            float target = folder && commit && reached
                     ? Math.copySign(stride(), slide) : 0f;
             ValueAnimator animation = ValueAnimator.ofFloat(slide, target);
             settle = animation;
-            animation.setDuration(240);
-            animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animation.setDuration(folder ? 240 : 200);
+            if (folder) animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             animation.addUpdateListener(a -> setSwipeOffset((Float) a.getAnimatedValue()));
             animation.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator a) {

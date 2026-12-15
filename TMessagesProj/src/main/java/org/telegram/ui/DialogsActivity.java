@@ -2846,7 +2846,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public float getSwipeThreshold(RecyclerView.ViewHolder viewHolder) {
-            return 0.45f;
+            return DialogCell.SWIPE_REVEAL_THRESHOLD;
         }
 
         @Override

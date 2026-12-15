@@ -161,6 +161,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private RLottieDrawable lastDrawTranslationDrawable;
     private int lastDrawSwipeMessageStringId;
     public boolean swipeCanceled;
+    public static final float SWIPE_REVEAL_THRESHOLD = .45f;
     public static final int SENT_STATE_NOTHING = -1;
     public static final int SENT_STATE_PROGRESS = 0;
     public static final int SENT_STATE_SENT = 1;
@@ -4041,7 +4042,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         if (isSliding && !swipeCanceled) {
             boolean prevValue = drawRevealBackground;
-            drawRevealBackground = Math.abs(translationX) >= getMeasuredWidth() * 0.45f;
+            drawRevealBackground = Math.abs(translationX) >= getMeasuredWidth() * SWIPE_REVEAL_THRESHOLD;
             if (prevValue != drawRevealBackground && archiveHidden == SharedConfig.archiveHidden) {
                 try {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
@@ -5767,6 +5768,23 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     public void setSliding(boolean value) {
         isSliding = value;
+    }
+
+    /** Reset a synthetic row between independent preview gestures. */
+    public void resetOriGramPreviewSwipe() {
+        setTranslationX(0f);
+        swipeCanceled = false;
+        isSliding = drawRevealBackground = false;
+        currentRevealProgress = currentRevealBounceProgress = cornerProgress = 0f;
+        if (translationDrawable != null) {
+            translationDrawable.stop();
+            translationDrawable.setProgress(0f);
+            translationDrawable.setCallback(null);
+            translationDrawable = null;
+        }
+        lastDrawTranslationDrawable = null;
+        translationAnimationStarted = false;
+        invalidate();
     }
 
     @Override
