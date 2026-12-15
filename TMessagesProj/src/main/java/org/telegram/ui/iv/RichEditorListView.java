@@ -86,6 +86,8 @@ import java.util.Map;
 import java.util.Set;
 
 public class RichEditorListView extends UniversalRecyclerView {
+    private final org.telegram.ui.Components.OriGramGestureFollow articleFollowX = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> invalidate());
+    private final org.telegram.ui.Components.OriGramGestureFollow articleFollowY = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> invalidate());
 
     public interface Delegate {
         ItemOptions makeMenu(View anchor);
@@ -4097,6 +4099,8 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
         pressTarget = null;
         articleDrag = new ArticleMediaDrag(source, anchor, group, thumbnail, bounds, x, y, hasWindowFocus());
+        articleFollowX.snap(x);
+        articleFollowY.snap(y);
         articleDragOwnsTouch = true;
         articleDragCancelChild = true;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -4140,7 +4144,11 @@ public class RichEditorListView extends UniversalRecyclerView {
                 articleDrag.x = event.getRawX() - articleDragLocation[0];
                 articleDrag.y = event.getRawY() - articleDragLocation[1];
                 if (action == MotionEvent.ACTION_UP) finishArticleMediaDrag();
-                else scheduleArticleDragFrame();
+                else {
+                    articleFollowX.setTarget(articleDrag.x);
+                    articleFollowY.setTarget(articleDrag.y);
+                    scheduleArticleDragFrame();
+                }
             } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
                 cancelArticleMediaDrag();
             }
@@ -4193,8 +4201,8 @@ public class RichEditorListView extends UniversalRecyclerView {
     private RectF articleDragBounds(ArticleMediaDrag drag) {
         final float t = Math.min(1f, (SystemClock.uptimeMillis() - drag.started) / 170f);
         final float scale = 1f - .28f * (1f - (float) Math.pow(1f - t, 3));
-        final float cx = drag.startBounds.centerX() + drag.x - drag.downX;
-        final float cy = drag.startBounds.centerY() + drag.y - drag.downY;
+        final float cx = drag.startBounds.centerX() + articleFollowX.get() - drag.downX;
+        final float cy = drag.startBounds.centerY() + articleFollowY.get() - drag.downY;
         final float hw = drag.startBounds.width() * scale / 2f, hh = drag.startBounds.height() * scale / 2f;
         articleDragBounds.set(cx - hw, cy - hh, cx + hw, cy + hh);
         return articleDragBounds;
@@ -4232,6 +4240,8 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private void cancelArticleMediaDrag() {
+        articleFollowX.stop();
+        articleFollowY.stop();
         removeCallbacks(articleDragFrame);
         final ArticleMediaDrag old = articleDrag;
         articleDrag = null;

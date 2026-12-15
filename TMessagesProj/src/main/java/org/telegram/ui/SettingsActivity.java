@@ -1205,6 +1205,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private BackupImageView reorderAvatar;
         private int reorderOriginalIndex = -1;
         private float reorderX, reorderOffset;
+        private final org.telegram.ui.Components.OriGramGestureFollow positionFollow = new org.telegram.ui.Components.OriGramGestureFollow(0f, .001f, value -> {
+            position = value;
+            applyPosition();
+        });
+        private final org.telegram.ui.Components.OriGramGestureFollow reorderFollow = new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, value -> applyPosition());
+        private BackupImageView landingAvatar;
+        private float landingX, landingProgress;
         private float carouselDirection() {
             return LocaleController.isRTL ? -1f : 1f;
         }
@@ -1260,6 +1267,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 return;
             }
             cancelSettle();
+            landingAvatar = null;
             dragging = vertical = false;
             accounts.clear();
             accounts.addAll(next);
@@ -1374,12 +1382,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 BackupImageView avatar = avatars.get(i);
                 applySlot(avatar, i, spacing);
                 if (avatar == reorderAvatar) {
-                    avatar.setTranslationX(reorderX);
+                    avatar.setTranslationX(reorderFollow.get());
                     avatar.setScaleX(.88f);
                     avatar.setScaleY(.88f);
                     avatar.setAlpha(1f);
                     avatar.setTranslationZ(10f);
                     avatar.setVisibility(VISIBLE);
+                } else if (avatar == landingAvatar) {
+                    avatar.setTranslationX(AndroidUtilities.lerp(landingX, avatar.getTranslationX(), landingProgress));
+                    avatar.setScaleX(AndroidUtilities.lerp(.88f, avatar.getScaleX(), landingProgress));
+                    avatar.setScaleY(avatar.getScaleX());
+                    avatar.setAlpha(AndroidUtilities.lerp(1f, avatar.getAlpha(), landingProgress));
+                    avatar.setTranslationZ(AndroidUtilities.lerp(10f, avatar.getTranslationZ(), landingProgress));
+                    if (landingProgress < 1f) avatar.setVisibility(VISIBLE);
                 }
             }
             if (addAccountButton != null) {
@@ -1407,6 +1422,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         private void cancelSettle() {
+            positionFollow.stop();
             if (settleAnimator != null) {
                 settleAnimator.removeAllListeners();
                 settleAnimator.cancel();
@@ -1424,6 +1440,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             settleAnimator.setDuration((long) Math.min(360, 170 + Math.abs(target - position) * 55));
             settleAnimator.addUpdateListener(a -> {
                 position = (float) a.getAnimatedValue();
+                landingProgress = a.getAnimatedFraction();
                 applyPosition();
             });
             settleAnimator.addListener(new AnimatorListenerAdapter() {
@@ -1432,6 +1449,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     settleAnimator = null;
                     settling = false;
                     position = target;
+                    landingAvatar = null;
+                    landingProgress = 1f;
                     applyPosition();
                     if (commit && target != currentIndex && isAttachedToWindow()) {
                         performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -1448,6 +1467,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (index < 0) return false;
             reorderOriginalIndex = index;
             reorderX = avatar.getTranslationX();
+            reorderFollow.snap(reorderX);
             reorderOffset = reorderX - (downX - getWidth() / 2f);
             // Cancel the original child's click gesture before taking over the drag.
             long now = android.os.SystemClock.uptimeMillis();
@@ -1501,12 +1521,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 getContext().getSharedPreferences("origram_account_carousel", Context.MODE_PRIVATE)
                     .edit().putString("order", TextUtils.join(",", ids)).apply();
             }
+            reorderFollow.stop();
+            landingAvatar = reorderAvatar;
+            landingX = reorderFollow.get();
+            landingProgress = 0f;
             reorderAvatar = null;
             reorderOriginalIndex = -1;
             currentIndex = accounts.indexOf(currentAccount);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             if (isAttachedToWindow()) settleTo(currentIndex, false);
             else {
+                landingAvatar = null;
                 position = currentIndex;
                 applyPosition();
             }
@@ -1519,8 +1544,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_MOVE) {
                     reorderX = MathUtils.clamp(event.getX() - getWidth() / 2f + reorderOffset, -getWidth() / 2f, getWidth() / 2f);
+                    reorderFollow.setTarget(reorderX);
                     moveReorderedAvatar();
-                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    if (action == MotionEvent.ACTION_UP) {
+                        reorderX = MathUtils.clamp(event.getX() - getWidth() / 2f + reorderOffset, -getWidth() / 2f, getWidth() / 2f);
+                        moveReorderedAvatar();
+                    }
                     finishReorder(action == MotionEvent.ACTION_UP);
                     if (velocityTracker != null) {
                         velocityTracker.recycle();
@@ -1552,6 +1582,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     downX = event.getX();
                     downY = event.getY();
                     downPosition = position;
+                    if (!settling) positionFollow.snap(position);
                     dragging = vertical = false;
                     if (settling) return true;
                     break;
@@ -1583,8 +1614,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (dragging) {
-                        position = MathUtils.clamp(downPosition - carouselDirection() * dx / (dp(82) * spacingFactor()), 0f, accounts.size() - 1f);
-                        applyPosition();
+                        positionFollow.setTarget(MathUtils.clamp(downPosition - carouselDirection() * dx / (dp(82) * spacingFactor()), 0f, accounts.size() - 1f));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
@@ -1594,7 +1624,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                             velocityTracker.computeCurrentVelocity(1000);
                             velocity = velocityTracker.getXVelocity();
                         }
-                        float projected = position - MathUtils.clamp(carouselDirection() * velocity * .12f / (dp(82) * spacingFactor()), -2f, 2f);
+                        float raw = MathUtils.clamp(downPosition - carouselDirection() * (event.getX() - downX) / (dp(82) * spacingFactor()), 0f, accounts.size() - 1f);
+                        float projected = raw - MathUtils.clamp(carouselDirection() * velocity * .12f / (dp(82) * spacingFactor()), -2f, 2f);
                         settleTo(Math.round(projected), true);
                     }
                     dragging = false;
@@ -1612,6 +1643,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         @Override
         protected void onDetachedFromWindow() {
             finishReorder(false);
+            reorderFollow.stop();
+            landingAvatar = null;
             removeCallbacks(reorderEdgeTick);
             cancelSettle();
             dragging = false;
