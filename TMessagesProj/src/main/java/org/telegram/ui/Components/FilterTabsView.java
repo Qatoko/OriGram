@@ -134,6 +134,7 @@ public class FilterTabsView extends FrameLayout {
         public boolean isLocked;
         public boolean noanimate;
         private int oriGramIconRes = R.drawable.msg_folders;
+        private String oriGramIconChoice = "";
         private int compactPadding;
         private int lastMeasuredContentWidth = -1;
         private CharSequence renderedTitle, renderedSource;
@@ -149,11 +150,24 @@ public class FilterTabsView extends FrameLayout {
             if (mode == OriGramFolderLayout.TEXT) return title;
             if (renderedTitle == null || renderedSource != title || renderedMode != mode) {
                 SpannableStringBuilder builder = new SpannableStringBuilder("\uFFFC");
-                Drawable icon = ContextCompat.getDrawable(getContext(), oriGramIconRes);
+                if (oriGramIconChoice.startsWith("emoji:") || oriGramIconChoice.startsWith("custom:")) {
+                    builder.clear();
+                    if (oriGramIconChoice.startsWith("custom:")) {
+                        long documentId = folderEmojiDocumentId(oriGramIconChoice);
+                        builder.append("\uFFFC");
+                        builder.setSpan(new AnimatedEmojiSpan(documentId, textPaint.getFontMetricsInt()).setSize(dp(18)),
+                                0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    } else {
+                        builder.append(Emoji.replaceEmoji(oriGramIconChoice.substring(6), textPaint.getFontMetricsInt(), true));
+                    }
+                    if (mode == OriGramFolderLayout.TEXT_AND_ICONS) builder.append(' ');
+                } else {
+                Drawable icon = ContextCompat.getDrawable(getContext(), folderIconResource(oriGramIconChoice, oriGramIconRes));
                 if (icon != null) {
                     builder.setSpan(new FolderIconSpan(icon.mutate(), dp(18),
                             mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0),
                             0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
                 }
                 if (mode == OriGramFolderLayout.TEXT_AND_ICONS) builder.append(title);
                 renderedTitle = builder;
@@ -173,6 +187,9 @@ public class FilterTabsView extends FrameLayout {
             int mode = effectiveFolderMode();
             int width = titleWidth = (mode == OriGramFolderLayout.ICONS ? 0
                     : (int) Math.ceil(HintView2.measureCorrectly(title, textPaint))) + iconWidth(mode);
+            if (mode != OriGramFolderLayout.TEXT && (oriGramIconChoice.startsWith("emoji:") || oriGramIconChoice.startsWith("custom:"))) {
+                width = titleWidth = (int) Math.ceil(HintView2.measureCorrectly(displayTitle(), textPaint));
+            }
             int c;
             if (store) {
                 c = delegate.getTabCounter(id);
@@ -245,6 +262,58 @@ public class FilterTabsView extends FrameLayout {
             icon.setBounds(left, y, left + size, y + size);
             icon.draw(canvas);
         }
+    }
+
+    // Store stable symbolic choices rather than build-dependent Android resource IDs.
+    private static final String[] FOLDER_ICON_KEYS = {"folder", "personal", "groups", "channels", "bots", "unread", "all"};
+    private static final int[] FOLDER_ICON_RES = {R.drawable.msg_folders, R.drawable.msg_folders_private,
+            R.drawable.msg_folders_groups, R.drawable.msg_folders_channels, R.drawable.msg_folders_bots,
+            R.drawable.msg_folders_read, R.drawable.msg_message};
+
+    public static String nativeFolderIconChoice(int index) {
+        return index >= 0 && index < FOLDER_ICON_KEYS.length ? "native:" + FOLDER_ICON_KEYS[index] : "";
+    }
+
+    public static int folderIconResource(String choice, int automatic) {
+        for (int i = 0; i < FOLDER_ICON_KEYS.length; i++) {
+            if (nativeFolderIconChoice(i).equals(choice)) return FOLDER_ICON_RES[i];
+        }
+        return automatic;
+    }
+
+    public static long folderEmojiDocumentId(String choice) {
+        if (choice == null || !choice.startsWith("custom:")) return 0;
+        try { return Math.max(0, Long.parseLong(choice.substring(7))); }
+        catch (NumberFormatException ignored) { return 0; }
+    }
+
+    private static String validFolderIconChoice(String choice) {
+        if (choice == null || choice.isEmpty() || choice.length() > 128) return "";
+        for (int i = 0; i < FOLDER_ICON_KEYS.length; i++) {
+            if (nativeFolderIconChoice(i).equals(choice)) return choice;
+        }
+        if (folderEmojiDocumentId(choice) > 0) return choice;
+        if (choice.startsWith("emoji:")) {
+            String emoji = choice.substring(6);
+            if (!emoji.isEmpty() && Emoji.fullyConsistsOfEmojis(emoji) && Emoji.parseEmojis(emoji).size() == 1) return choice;
+        }
+        return "";
+    }
+
+    private static String folderIconKey(int filterId) {
+        return "origram_folder_icon_" + filterId;
+    }
+
+    public static String getFolderIconChoice(int account, int filterId) {
+        return validFolderIconChoice(MessagesController.getMainSettings(account).getString(folderIconKey(filterId), ""));
+    }
+
+    public static void setFolderIconChoice(int account, int filterId, String choice) {
+        String valid = validFolderIconChoice(choice);
+        android.content.SharedPreferences.Editor edit = MessagesController.getMainSettings(account).edit();
+        if (valid.isEmpty()) edit.remove(folderIconKey(filterId));
+        else edit.putString(folderIconKey(filterId), valid);
+        edit.apply();
     }
 
     /** Infer a native category icon from filter rules, not from its localized name. */
@@ -1633,6 +1702,10 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void addTab(int id, int stableId, String text, ArrayList<TLRPC.MessageEntity> entities, boolean noanimate, boolean isDefault, boolean isLocked, int iconRes) {
+        addTab(id, stableId, text, entities, noanimate, isDefault, isLocked, iconRes, "");
+    }
+
+    public void addTab(int id, int stableId, String text, ArrayList<TLRPC.MessageEntity> entities, boolean noanimate, boolean isDefault, boolean isLocked, int iconRes, String iconChoice) {
         int position = tabs.size();
         if (position == 0 && selectedTabId == -1) {
             selectedTabId = id;
@@ -1646,6 +1719,7 @@ public class FilterTabsView extends FrameLayout {
 
         Tab tab = new Tab(id, text(text, entities), noanimate);
         tab.oriGramIconRes = iconRes;
+        tab.oriGramIconChoice = validFolderIconChoice(iconChoice);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
         allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
