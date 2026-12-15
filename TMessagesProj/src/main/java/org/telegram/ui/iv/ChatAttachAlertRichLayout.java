@@ -659,6 +659,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     private boolean attachButtonsShown = true;
+    private boolean fullscreenAttachButtonsHidden;
     private int attachRaise;
     private boolean keyboardVisible;
 
@@ -748,7 +749,8 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public boolean shouldHideBottomButtons() {
-        return listView.hasAnyText() || emojiViewVisible;
+        return listView.hasAnyText() || emojiViewVisible
+                || usesSharedArticleSheet() && fullscreenAttachButtonsHidden;
     }
 
     @Override
@@ -840,6 +842,17 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     public void onSheetMetricsChanged(AttachSheetMetrics metrics) {
         super.onSheetMetricsChanged(metrics);
         updateToolbarTopOffset();
+        if (usesSharedArticleSheet() && parentAlert.getCurrentAttachLayout() == this
+                && parentAlert.getNextAttachLayout() == null) {
+            // Match the shared pickers' 12dp fullscreen morph and its midpoint pin.
+            // The article owns these tabs because text and emoji also hide them.
+            final boolean hidden = metrics.sheetTop <= metrics.insetTop + dp(6);
+            if (fullscreenAttachButtonsHidden != hidden) {
+                fullscreenAttachButtonsHidden = hidden;
+                updateAttachButtons(true);
+                return;
+            }
+        }
         updateAttachRaise();
     }
 
@@ -1182,6 +1195,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         parentAlert.actionBar.setTitle("");
+        fullscreenAttachButtonsHidden = false;
         listView.adapter.update(false);
         updateAttachButtons(false);
         post(this::updateToolbarTopOffset);
