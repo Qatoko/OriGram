@@ -414,6 +414,23 @@ public class BackButtonMenu {
         return dialogs;
     }
 
+    /** Recent visited peers from the native back history, in its existing order. */
+    public static ArrayList<Long> getOriGramQuickHistoryIds(BaseFragment fragment, long dialogId, long topicId) {
+        ArrayList<Long> result = new ArrayList<>();
+        ArrayList<PulledDialog> history = topicId != 0
+                ? getStackedHistoryForTopic(fragment, dialogId, topicId)
+                : getStackedHistoryDialogs(fragment, dialogId);
+        java.util.HashSet<Long> seen = new java.util.HashSet<>();
+        for (PulledDialog item : history) {
+            if (item.activity != ChatActivity.class) continue;
+            long id = topicId != 0
+                    ? item.topic != null && item.dialogId == dialogId ? item.topic.id : 0
+                    : item.dialogId;
+            if (id != 0 && seen.add(id)) result.add(id);
+        }
+        return result;
+    }
+
     public static void addToPulledDialogs(BaseFragment thisFragment, int stackIndex, TLRPC.Chat chat, TLRPC.User user, TLRPC.TL_forumTopic topic, long dialogId, int folderId, int filterId) {
         if (chat == null && user == null) {
             return;

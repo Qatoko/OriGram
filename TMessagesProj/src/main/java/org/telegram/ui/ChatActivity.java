@@ -4380,7 +4380,9 @@ public class ChatActivity extends BaseFragment implements
             private float quickX, quickY;
             private long quickTarget;
             private final int quickSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-            private float quickPreviewProgress;
+            private static final int QUICK_DOWN = 3;
+            private float quickPreviewProgress, quickDownProgress;
+            private ItemOptions quickPanel;
             private boolean quickThresholdReached;
             private int quickPreviewDirection;
             private String quickPreviewTitle;
@@ -4406,6 +4408,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void finishQuickPreview() {
+                quickDownProgress = 0f;
                 quickThresholdReached = false;
                 setQuickPreviewProgress(0f);
                 quickPreviewTitle = null;
@@ -4474,6 +4477,37 @@ public class ChatActivity extends BaseFragment implements
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
                 }
                 quickThresholdReached = reached;
+            }
+
+            private void updateQuickDown(float dx, float dy) {
+                final float start = Math.max(dp(12), quickSlop);
+                quickDownProgress = Math.max(0f, Math.min(1f, (dy - start) / Math.max(dp(1), dp(48) - start)));
+                boolean reached = dy >= dp(48) && dy >= 1.8f * Math.abs(dx);
+                if (reached && !quickThresholdReached) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                quickThresholdReached = reached;
+                invalidate();
+            }
+
+            private void showQuickPanel() {
+                if (!oriGramQuickSwipeAllowed() || quickPanel != null && quickPanel.isShown()) return;
+                final ArrayList<OriGramQuickChatPanel.Entry> entries = oriGramQuickPanelEntries();
+                final ItemOptions options = ItemOptions.makeOptions(ChatActivity.this, actionBar)
+                        .setGravity(Gravity.CENTER_HORIZONTAL).forceBelow(true)
+                        .setDrawScrim(false).setDimAlpha(24).needsFocus();
+                final int panelWidth = Math.max(dp(180), Math.min(dp(340), actionBar.getWidth() - dp(28)));
+                final int listHeight = Math.max(dp(112), Math.min(dp(280),
+                        fragmentView.getHeight() - actionBar.getHeight() - dp(144)));
+                final OriGramQuickChatPanel panel = new OriGramQuickChatPanel(getContext(), themeDelegate,
+                        currentAccount, entries, isTopic, listHeight, target -> {
+                    options.dismiss();
+                    oriGramOpenQuickNeighbor(target, true);
+                });
+                options.addView(panel, new LinearLayout.LayoutParams(panelWidth, -2));
+                options.setOnDismiss(() -> {
+                    if (quickPanel == options) quickPanel = null;
+                });
+                quickPanel = options;
+                options.show();
             }
 
             private void returnQuickPreview() {
@@ -4565,7 +4599,14 @@ public class ChatActivity extends BaseFragment implements
             protected void dispatchDraw(Canvas canvas) {
                 final float p = quickPreviewProgress;
                 if (quickPreviewTitle == null || p <= 0f) {
-                    super.dispatchDraw(canvas);
+                    if (quickDownProgress > 0f) {
+                        final int save = canvas.save();
+                        canvas.translate(0, dp(4) * quickDownProgress);
+                        super.dispatchDraw(canvas);
+                        canvas.restoreToCount(save);
+                    } else {
+                        super.dispatchDraw(canvas);
+                    }
                     return;
                 }
                 final View avatar = getAvatarImageView();
@@ -4624,6 +4665,10 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             protected void onDetachedFromWindow() {
+                if (quickPanel != null) {
+                    quickPanel.dismiss();
+                    quickPanel = null;
+                }
                 clearQuickPreview();
                 super.onDetachedFromWindow();
             }
@@ -4657,19 +4702,25 @@ public class ChatActivity extends BaseFragment implements
                 }
                 float dx = event.getRawX() - quickX, dy = event.getRawY() - quickY;
                 if (action == MotionEvent.ACTION_MOVE && quickCandidate && !quickClaimed) {
-                    int direction = OriGramQuickSwipe.classify(dx, dy, Math.max(dp(12), quickSlop),
-                            event.getEventTime() - event.getDownTime(), ViewConfiguration.getLongPressTimeout());
+                    final float slop = Math.max(dp(12), quickSlop);
+                    final long elapsed = event.getEventTime() - event.getDownTime();
+                    int direction = elapsed < ViewConfiguration.getLongPressTimeout() && dy >= slop && dy >= 1.8f * Math.abs(dx)
+                            ? QUICK_DOWN : OriGramQuickSwipe.classify(dx, dy, slop, elapsed, ViewConfiguration.getLongPressTimeout());
                     if (direction == OriGramQuickSwipe.REJECT) {
                         quickCandidate = false;
                     } else if (direction != OriGramQuickSwipe.WAIT) {
                         quickCandidate = false;
-                        quickTarget = oriGramQuickNeighbor(direction);
+                        quickTarget = direction == QUICK_DOWN ? 0 : oriGramQuickNeighbor(direction);
                         // Even at the end of the list a recognized swipe is not a title tap.
                         quickClaimed = true;
                         quickDirection = direction;
-                        quickPreviewDirection = direction;
-                        prepareQuickPreview(quickTarget);
-                        updateQuickPreview(dx, dy);
+                        if (direction == QUICK_DOWN) {
+                            updateQuickDown(dx, dy);
+                        } else {
+                            quickPreviewDirection = direction;
+                            prepareQuickPreview(quickTarget);
+                            updateQuickPreview(dx, dy);
+                        }
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
@@ -4679,6 +4730,18 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (quickClaimed) {
+                    if (quickDirection == QUICK_DOWN) {
+                        if (action == MotionEvent.ACTION_MOVE) updateQuickDown(dx, dy);
+                        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                            boolean open = action == MotionEvent.ACTION_UP && dy >= dp(48) && dy >= 1.8f * Math.abs(dx);
+                            quickClaimed = quickCandidate = false;
+                            quickTarget = 0;
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                            finishQuickPreview();
+                            if (open) showQuickPanel();
+                        }
+                        return true;
+                    }
                     if (action == MotionEvent.ACTION_MOVE) {
                         if (dx * quickDirection > Math.max(dp(12), quickSlop) && Math.abs(dx) >= 1.8f * Math.abs(dy)) {
                             finishQuickPreview();
@@ -12701,6 +12764,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramQuickSwipeAllowed() {
+        return oriGramQuickSwipeAllowed(false);
+    }
+
+    private boolean oriGramQuickSwipeAllowed(boolean panelSelection) {
         if (currentAccount != UserConfig.selectedAccount || chatMode != MODE_DEFAULT
                 || currentChat == null && currentUser == null || DialogObject.isEncryptedDialog(dialog_id)
                 || currentChat != null && ChatObject.isNotInChat(currentChat) || isPaused || !openAnimationEnded
@@ -12717,7 +12784,7 @@ public class ChatActivity extends BaseFragment implements
                 || quickShareSelectorOverlay != null && quickShareSelectorOverlay.isActive()
                 || pinchToZoomHelper != null && pinchToZoomHelper.isInOverlayMode()
                 || AvatarPreviewer.hasVisibleInstance()
-                || chatActivityEnterView == null || chatActivityEnterView.isKeyboardVisible()
+                || chatActivityEnterView == null || !panelSelection && chatActivityEnterView.isKeyboardVisible()
                 || chatActivityEnterView.isPopupShowing() || chatActivityEnterView.isRecordingAudioVideo()
                 || chatActivityEnterView.isRecordLocked() || chatActivityEnterView.isRichDraftActive()) return false;
         return isTopic ? currentChat != null && ChatObject.isForum(currentChat) && !ChatObject.isMonoForum(currentChat)
@@ -12791,8 +12858,41 @@ public class ChatActivity extends BaseFragment implements
         return chat == null ? null : chat.title;
     }
 
+    private ArrayList<OriGramQuickChatPanel.Entry> oriGramQuickPanelEntries() {
+        ArrayList<OriGramQuickChatPanel.Entry> result = new ArrayList<>();
+        ArrayList<Long> history = BackButtonMenu.getOriGramQuickHistoryIds(this, dialog_id, isTopic ? getTopicId() : 0);
+        java.util.HashMap<Long, Integer> ranks = new java.util.HashMap<>();
+        for (int i = 0; i < history.size(); i++) ranks.put(history.get(i), i);
+        if (isTopic) {
+            java.util.List<TLRPC.TL_forumTopic> topics = getMessagesController().getTopicsController().getTopics(-dialog_id);
+            if (topics != null) for (TLRPC.TL_forumTopic topic : topics) {
+                if (!oriGramEligibleQuickTopic(topic)) continue;
+                result.add(new OriGramQuickChatPanel.Entry(topic.id, currentChat, topic, topic.title,
+                        topic.unread_count, false, ranks.getOrDefault((long) topic.id, -1)));
+            }
+        } else {
+            ArrayList<TLRPC.Dialog> dialogs = oriGramQuickDialogs();
+            if (dialogs != null) for (TLRPC.Dialog dialog : dialogs) {
+                if (!oriGramEligibleQuickDialog(dialog)) continue;
+                TLObject peer = getMessagesController().getUserOrChat(dialog.id);
+                if (peer == null) continue;
+                String name = oriGramQuickNeighborTitle(dialog.id);
+                if (peer instanceof TLRPC.User && UserObject.isUserSelf((TLRPC.User) peer)) {
+                    name = LocaleController.getString(R.string.SavedMessages);
+                }
+                result.add(new OriGramQuickChatPanel.Entry(dialog.id, peer, null, name,
+                        dialog.unread_count, dialog.unread_mark, ranks.getOrDefault(dialog.id, -1)));
+            }
+        }
+        return result;
+    }
+
     private boolean oriGramOpenQuickNeighbor(long target) {
-        if (!oriGramQuickSwipeAllowed()) return false;
+        return oriGramOpenQuickNeighbor(target, false);
+    }
+
+    private boolean oriGramOpenQuickNeighbor(long target, boolean panelSelection) {
+        if (!oriGramQuickSwipeAllowed(panelSelection)) return false;
         Bundle args = new Bundle();
         if (!isTopic && DialogObject.isUserDialog(target)) args.putLong("user_id", target);
         else args.putLong("chat_id", isTopic ? -dialog_id : -target);
