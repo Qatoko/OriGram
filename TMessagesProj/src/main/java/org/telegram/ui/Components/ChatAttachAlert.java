@@ -10076,10 +10076,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void moveAttachmentHeader(float dy) {
+        if (attachmentFollowOwner == currentAttachLayout && !Float.isNaN(rawAttachmentHeaderTop)) {
+            rawAttachmentHeaderTop = nextAttachmentHeaderTop(rawAttachmentHeaderTop, dy);
+            attachmentHeaderFollow.setTarget(rawAttachmentHeaderTop);
+            return;
+        }
+        setAttachmentHeaderTop(nextAttachmentHeaderTop(sheetMetrics.sheetTop, dy));
+    }
+
+    private float nextAttachmentHeaderTop(float edge, float dy) {
         final boolean location = currentAttachLayout == locationLayout;
         if (!usesSharedAttachmentSheet() || !attachmentHeaderDragging) {
-            setAttachmentHeaderTop(clampDraggedAttachmentTop(sheetMetrics.sheetTop - dy, sheetMetrics, location));
-            return;
+            return clampDraggedAttachmentTop(edge - dy, sheetMetrics, location);
         }
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
         // Integrate the visible edge, not a second accumulated raw position.
@@ -10088,7 +10096,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float resistance = currentAttachLayout == photoLayout || location ? 1f : .20f;
         final float maximumTop = Math.max(minimumTop, sheetMetrics.containerHeight - dp(8));
         final float delta = -dy;
-        final float from = Math.max(sheetMetrics.insetTop, Math.min(maximumTop, sheetMetrics.sheetTop));
+        final float from = Math.max(sheetMetrics.insetTop, Math.min(maximumTop, edge));
         final float top;
         if (delta >= 0f) {
             final float free = Math.min(delta, Math.max(0f, minimumTop - from));
@@ -10097,7 +10105,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float resisted = Math.min(-delta, Math.max(0f, from - minimumTop) / resistance);
             top = from - resisted * resistance + delta + resisted;
         }
-        setAttachmentHeaderTop(Math.max(sheetMetrics.insetTop, Math.min(maximumTop, top)));
+        float result = Math.max(sheetMetrics.insetTop, Math.min(maximumTop, top));
+        if (location && locationSearchActive && locationSearchManualResize) {
+            result = Math.min(result, getLocationSearchResizeMaxTop(sheetMetrics));
+        }
+        return result;
     }
 
     boolean hasManualMediaHeight(AttachAlertLayout layout) {
@@ -10320,7 +10332,42 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private AttachAlertLayout sharedListBodyOwner;
     private boolean sharedListBodyStopsAtFullscreen, sharedListBodyCanResize;
 
+    // Direct header drags have an independent raw edge. Native list/body scroll
+    // remains immediate, since it consumes deltas jointly with the sheet.
+    private float rawAttachmentHeaderTop = Float.NaN;
+    private AttachAlertLayout attachmentFollowOwner;
+    private SharedListHeight attachmentFollowList;
+    private final OriGramGestureFollow attachmentHeaderFollow = new OriGramGestureFollow(0f, .5f, top -> {
+        if (!attachmentHeaderDragging || attachmentFollowOwner != currentAttachLayout
+                || nextAttachLayout != null || isDismissed()) return;
+        if (attachmentFollowList != null) {
+            attachmentFollowList.resizeHeader(top);
+            computeSheetMetrics();
+            containerView.invalidate();
+        } else {
+            setAttachmentHeaderTop(top);
+        }
+    });
+
+    private void beginAttachmentFollow(SharedListHeight list) {
+        attachmentFollowOwner = null;
+        rawAttachmentHeaderTop = sheetMetrics.sheetTop;
+        attachmentHeaderFollow.snap(rawAttachmentHeaderTop);
+        attachmentFollowOwner = currentAttachLayout;
+        attachmentFollowList = list;
+    }
+
+    private float stopAttachmentFollow() {
+        attachmentHeaderFollow.stop();
+        final float raw = Float.isNaN(rawAttachmentHeaderTop) ? sheetMetrics.sheetTop : rawAttachmentHeaderTop;
+        rawAttachmentHeaderTop = Float.NaN;
+        attachmentFollowOwner = null;
+        attachmentFollowList = null;
+        return raw;
+    }
+
     private void releaseMediaHeaderDrag() {
+        stopAttachmentFollow();
         sharedListBodyOwner = null;
         sharedListBodyStopsAtFullscreen = sharedListBodyCanResize = false;
         attachmentHeaderCandidate = attachmentHeaderDragging = galleryBodyDragCandidate = galleryListReachedBoundary = false;
@@ -10551,28 +10598,33 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void finishListHeaderResize(SharedListHeight contacts, boolean released, float velocity) {
+        finishListHeaderResize(contacts, released, velocity, Float.NaN);
+    }
+
+    private void finishListHeaderResize(SharedListHeight contacts, boolean released, float velocity, float rawTop) {
         final AttachAlertLayout owner = currentAttachLayout;
         final boolean location = owner == locationLayout;
         computeSheetMetrics();
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
         final float from = sheetMetrics.sheetTop;
-        final boolean pastThreshold = released && isAttachmentPastCollapseThreshold(sheetMetrics, location);
+        final float decisionTop = released && !Float.isNaN(rawTop) ? rawTop : from;
+        final boolean pastThreshold = released && decisionTop >= minimumTop + dp(32);
         if (pastThreshold && dismissSharedListFromHeader(velocity > dp(100) ? attachmentReleaseSpeed(velocity) : 0f)) {
             galleryMinimumSnapBack = false;
             return;
         }
         final float fullTop = clampManualTop(-Float.MAX_VALUE, sheetMetrics, location);
-        final boolean elasticReturn = from > minimumTop + .5f;
+        final boolean elasticReturn = decisionTop > minimumTop + .5f;
         // The list tracks finger velocity (positive down); gallery collapse uses the opposite sign.
         final boolean collapseByInertia = released && !pastThreshold
-                && canAttachmentCollapseByInertia(-velocity, from, minimumTop);
+                && canAttachmentCollapseByInertia(-velocity, decisionTop, minimumTop);
         if (collapseByInertia && dismissSharedListFromHeader(attachmentReleaseSpeed(velocity))) {
             galleryMinimumSnapBack = false;
             return;
         }
         final float travel = released && !elasticReturn
                 ? OriGramSheetMotion.attachmentTravel(velocity, minimumTop - fullTop) : 0f;
-        final float projected = clampManualTop(from + travel, sheetMetrics, location);
+        final float projected = clampManualTop(decisionTop + travel, sheetMetrics, location);
         final boolean minimumMagnet = released && !collapseByInertia
                 && isGalleryInMinimumMagnet(projected, minimumTop) && velocity >= -dp(250);
         final float target = elasticReturn || collapseByInertia || minimumMagnet
@@ -10672,14 +10724,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     cancel.recycle();
                     stopMediaHeaderFling();
                     finishOpenAnimationNow();
-                    if (!searching) contacts.beginHeaderResize(sheetMetrics.sheetTop);
+                    if (!searching) {
+                        contacts.beginHeaderResize(sheetMetrics.sheetTop);
+                        beginAttachmentFollow(contacts);
+                    }
                 }
-                final float target = sheetMetrics.sheetTop + event.getRawY() - mediaHeaderY;
+                final float step = event.getRawY() - mediaHeaderY;
+                final float target = sheetMetrics.sheetTop + step;
                 if (searching) {
                     final float obstruction = Math.max(sheetMetrics.insetBottom, getLastKeyboardObstruction());
                     final float max = Math.min(clampManualTop(Float.MAX_VALUE, sheetMetrics, false),
                             sheetMetrics.containerHeight - obstruction - sheetMetrics.headerRowHeight - dp(11));
                     sharedSearchHighestTop = Math.max(sheetMetrics.insetTop, Math.min(target, max));
+                } else if (attachmentFollowOwner == currentAttachLayout && !Float.isNaN(rawAttachmentHeaderTop)) {
+                    rawAttachmentHeaderTop = Math.max(sheetMetrics.insetTop, Math.min(rawAttachmentHeaderTop + step,
+                            Math.max(sheetMetrics.insetTop, sheetMetrics.containerHeight - dp(8))));
+                    attachmentHeaderFollow.setTarget(rawAttachmentHeaderTop);
                 } else {
                     contacts.resizeHeader(target);
                 }
@@ -10695,8 +10755,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         mediaHeaderVelocity.computeCurrentVelocity(1000);
                         velocity = mediaHeaderVelocity.getYVelocity();
                     }
+                    final float rawTop = stopAttachmentFollow();
                     releaseMediaHeaderDrag();
-                    if (!searching) finishListHeaderResize(contacts, true, velocity);
+                    if (!searching) finishListHeaderResize(contacts, true, velocity, rawTop);
                     return true;
                 }
                 releaseMediaHeaderDrag();
@@ -10837,6 +10898,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (list != null) list.stopScroll();
                     if (galleryBodyDragCandidate && currentAttachLayout == photoLayout) {
                         setAttachmentHeaderTop(sheetMetrics.sheetTop);
+                    } else if (!galleryBodyDragCandidate && usesSharedAttachmentSheet()) {
+                        beginAttachmentFollow(null);
                     }
                 }
                 final float delta = mediaHeaderY - event.getRawY();
@@ -10859,6 +10922,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 final boolean handled = attachmentHeaderDragging;
+                final float rawTop = stopAttachmentFollow();
+                final float decisionTop = event.getActionMasked() == MotionEvent.ACTION_UP ? rawTop : sheetMetrics.sheetTop;
                 // Native list gestures settle only when scrolling (including inertia) is idle.
                 if (handled && usesSharedAttachmentSheet()) {
                     final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, currentAttachLayout == locationLayout);
@@ -10866,14 +10931,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean emptyGallery = currentAttachLayout == photoLayout && photoLayout != null
                             && photoLayout.getSelectedItemsCount() == 0;
                     final boolean gallery = currentAttachLayout == photoLayout;
-                    if (up && sheetMetrics.sheetTop > minimumTop + .5f && mediaHeaderVelocity != null
+                    if (up && decisionTop > minimumTop + .5f && mediaHeaderVelocity != null
                             && (gallery && photoLayout != null && isOriGramGalleryDragTarget(photoLayout.gridView)
                             || isOriGramLocationMotion())) {
                         mediaHeaderVelocity.addMovement(event);
                         mediaHeaderVelocity.computeCurrentVelocity(1000);
                         final float vy = -mediaHeaderVelocity.getYVelocity();
-                        if (canAttachmentCollapseByInertia(vy, sheetMetrics.sheetTop, minimumTop)
-                                || vy < -dp(100) && isAttachmentPastCollapseThreshold(sheetMetrics, !gallery)) {
+                        if (canAttachmentCollapseByInertia(vy, decisionTop, minimumTop)
+                                || vy < -dp(100) && decisionTop >= minimumTop + dp(32)) {
                             final float restoreTop = oriGramHeaderGestureStartTop;
                             final float speed = attachmentReleaseSpeed(vy);
                             releaseMediaHeaderDrag();
@@ -10884,15 +10949,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     // A small overshoot is a magnetic landing zone. The
                     // gesture must clearly cross it to close or minimize.
-                    if (gallery && isGalleryBeyondMinimum(sheetMetrics)
-                            && (!up || !isGalleryPastCollapseThreshold(sheetMetrics))) {
+                    if (gallery && decisionTop > minimumTop + .5f
+                            && (!up || decisionTop < minimumTop + dp(32))) {
                         // Start while dragging is still true so the first
                         // overshot frame is not clamped before animation.
                         snapGalleryToMinimum(minimumTop);
                         releaseMediaHeaderDrag();
                         return true;
                     }
-                    if (up && emptyGallery && isGalleryPastCollapseThreshold(sheetMetrics)) {
+                    if (up && emptyGallery && decisionTop >= minimumTop + dp(32)) {
                         closingBelowAttachmentMinimum = true;
                         releaseMediaHeaderDrag();
                         dismiss();
@@ -10903,19 +10968,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         return true;
                     }
                     if (up && canMinimizeOriGramGallery()
-                            && isGalleryPastCollapseThreshold(sheetMetrics)) {
+                            && decisionTop >= minimumTop + dp(32)) {
                         final float previousTop = oriGramHeaderGestureStartTop;
                         releaseMediaHeaderDrag();
                         minimizeOriGramGallery(previousTop);
                         return true;
                     }
-                    if (currentAttachLayout == locationLayout && sheetMetrics.sheetTop > minimumTop + .5f
-                            && (!up || !isAttachmentPastCollapseThreshold(sheetMetrics, true))) {
+                    if (currentAttachLayout == locationLayout && decisionTop > minimumTop + .5f
+                            && (!up || decisionTop < minimumTop + dp(32))) {
                         snapLocationToMinimum(minimumTop);
                         releaseMediaHeaderDrag();
                         return true;
                     }
-                    if (sheetMetrics.sheetTop > minimumTop + 0.5f) {
+                    if (decisionTop > minimumTop + .5f) {
                         final boolean close = event.getActionMasked() == MotionEvent.ACTION_UP;
                         closingBelowAttachmentMinimum = close;
                         releaseMediaHeaderDrag();
@@ -10942,7 +11007,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean automaticGalleryDrag = gallery && galleryListControlsHeight;
                     final boolean locationMotion = isOriGramLocationMotion();
                     final boolean collapseByInertia = (gallery || locationMotion)
-                            && canAttachmentCollapseByInertia(vy, from, max);
+                            && canAttachmentCollapseByInertia(vy, decisionTop, max);
                     final float restoreTop = oriGramHeaderGestureStartTop;
                     if (collapseByInertia) {
                         final float speed = attachmentReleaseSpeed(vy);
@@ -10951,7 +11016,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         else finishGalleryInertialCollapse(restoreTop, speed);
                         return true;
                     }
-                    final float projected = Math.min(max, clampManualTop(from - travel, sheetMetrics, owner == locationLayout));
+                    final float projected = Math.min(max, clampManualTop(decisionTop - travel, sheetMetrics, owner == locationLayout));
                     final boolean magnet = gallery && !collapseByInertia
                             && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
                     if (owner == locationLayout && usesSharedAttachmentSheet() && !collapseByInertia
