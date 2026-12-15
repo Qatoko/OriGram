@@ -4383,95 +4383,158 @@ public class ChatActivity extends BaseFragment implements
             private float quickPreviewProgress;
             private int quickPreviewDirection;
             private String quickPreviewTitle;
+            private CharSequence quickPreviewSubtitle;
+            private ImageReceiver quickPreviewAvatar;
             private ValueAnimator quickPreviewAnimator;
             private final TextPaint quickPreviewPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
-            private void clearQuickPreview() {
-                if (quickPreviewAnimator != null) {
-                    quickPreviewAnimator.cancel();
-                    quickPreviewAnimator = null;
+            private void setQuickPreviewProgress(float progress) {
+                quickPreviewProgress = progress;
+                if (actionBar != null) {
+                    actionBar.setOriGramHeaderSwipe(quickPreviewTitle == null ? 0f : progress, quickPreviewDirection);
                 }
-                quickPreviewProgress = 0f;
-                quickPreviewTitle = null;
                 invalidate();
+            }
+
+            private void releaseQuickPreviewAvatar() {
+                if (quickPreviewAvatar != null) {
+                    quickPreviewAvatar.onDetachedFromWindow();
+                    quickPreviewAvatar.clearImage();
+                    quickPreviewAvatar = null;
+                }
+            }
+
+            private void finishQuickPreview() {
+                setQuickPreviewProgress(0f);
+                quickPreviewTitle = null;
+                quickPreviewSubtitle = null;
+                releaseQuickPreviewAvatar();
+            }
+
+            private void clearQuickPreview() {
+                ValueAnimator animation = quickPreviewAnimator;
+                quickPreviewAnimator = null;
+                if (animation != null) animation.cancel();
+                finishQuickPreview();
+            }
+
+            private void prepareQuickPreview(long target) {
+                quickPreviewTitle = oriGramQuickNeighborTitle(target);
+                if (quickPreviewTitle == null) return;
+                quickPreviewAvatar = new ImageReceiver(this);
+                quickPreviewAvatar.setCurrentAccount(currentAccount);
+                quickPreviewAvatar.onAttachedToWindow();
+                if (isTopic) {
+                    TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
+                    ForumUtilities.setTopicIcon(getContext(), quickPreviewAvatar, topic, true, true, themeDelegate);
+                    quickPreviewSubtitle = currentChat == null ? "" : currentChat.title;
+                    return;
+                }
+                org.telegram.ui.Components.AvatarDrawable placeholder = new org.telegram.ui.Components.AvatarDrawable();
+                if (DialogObject.isUserDialog(target)) {
+                    TLRPC.User user = getMessagesController().getUser(target);
+                    if (user == null) return;
+                    placeholder.setInfo(currentAccount, user);
+                    quickPreviewAvatar.setRoundRadius(dp(21));
+                    if (UserObject.isUserSelf(user)) {
+                        quickPreviewTitle = LocaleController.getString(R.string.SavedMessages);
+                        quickPreviewSubtitle = LocaleController.getString(R.string.ChatYourSelf);
+                        placeholder.setAvatarType(org.telegram.ui.Components.AvatarDrawable.AVATAR_TYPE_SAVED);
+                        quickPreviewAvatar.setImageBitmap(placeholder);
+                    } else {
+                        quickPreviewAvatar.setForUserOrChat(user, placeholder);
+                        quickPreviewSubtitle = user.bot ? UserObject.getBotStatus(user)
+                                : LocaleController.formatUserStatus(currentAccount, user, new boolean[1], null);
+                    }
+                } else {
+                    TLRPC.Chat chat = getMessagesController().getChat(-target);
+                    if (chat == null) return;
+                    placeholder.setInfo(currentAccount, chat);
+                    quickPreviewAvatar.setRoundRadius(ChatObject.isForum(chat) ? dp(16) : dp(21));
+                    quickPreviewAvatar.setForUserOrChat(chat, placeholder);
+                    if (chat.participants_count > 0) {
+                        quickPreviewSubtitle = LocaleController.formatPluralString(
+                                ChatObject.isChannelAndNotMegaGroup(chat) ? "Subscribers" : "Members", chat.participants_count);
+                    } else {
+                        quickPreviewSubtitle = ChatAvatarContainer.getChatSubtitle(chat, null, 0);
+                    }
+                }
             }
 
             private void updateQuickPreview(float dx) {
-                quickPreviewProgress = Math.max(0f, Math.min(1f, -quickDirection * dx / dp(48)));
-                invalidate();
+                setQuickPreviewProgress(Math.max(0f, Math.min(1f, -quickDirection * dx / dp(48))));
             }
 
             private void returnQuickPreview() {
-                if (quickPreviewAnimator != null) quickPreviewAnimator.cancel();
+                ValueAnimator previous = quickPreviewAnimator;
+                quickPreviewAnimator = null;
+                if (previous != null) previous.cancel();
                 if (quickPreviewProgress <= 0f) {
-                    clearQuickPreview();
+                    finishQuickPreview();
                     return;
                 }
                 final ValueAnimator animation = ValueAnimator.ofFloat(quickPreviewProgress, 0f);
                 quickPreviewAnimator = animation;
                 animation.setDuration(190);
                 animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                animation.addUpdateListener(a -> {
-                    quickPreviewProgress = (float) a.getAnimatedValue();
-                    invalidate();
-                });
+                animation.addUpdateListener(a -> setQuickPreviewProgress((float) a.getAnimatedValue()));
                 animation.addListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator animator) {
                         if (quickPreviewAnimator == animation) {
                             quickPreviewAnimator = null;
-                            quickPreviewProgress = 0f;
-                            quickPreviewTitle = null;
-                            invalidate();
+                            finishQuickPreview();
                         }
                     }
                 });
                 animation.start();
             }
 
-            @Override
-            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                if (quickPreviewProgress <= 0f || child != getTitleTextView() && child != getSubtitleTextView()) {
-                    return super.drawChild(canvas, child, drawingTime);
-                }
-                final float left = getTitleTextView().getLeft();
-                final float right = Math.max(left, getWidth() - dp(8));
-                final float progress = quickPreviewProgress;
-                final boolean hasTarget = quickPreviewTitle != null;
-                int save = canvas.save();
-                canvas.clipRect(left, 0, right, getHeight());
-                if (hasTarget) {
-                    canvas.saveLayerAlpha(left, 0, right, getHeight(), Math.round(255f * (1f - progress)));
-                }
-                canvas.translate(-quickPreviewDirection * (hasTarget ? dp(36) : dp(8)) * progress, 0f);
-                boolean result = super.drawChild(canvas, child, drawingTime);
-                canvas.restoreToCount(save);
-                return result;
+            private void drawQuickPreviewText(Canvas canvas, CharSequence text, float x, float right,
+                                              float center, int size, int color, boolean bold, float alpha) {
+                if (TextUtils.isEmpty(text) || right <= x) return;
+                quickPreviewPaint.setTypeface(bold ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+                quickPreviewPaint.setTextSize(dp(size));
+                quickPreviewPaint.setColor(color);
+                quickPreviewPaint.setAlpha(Math.round(255f * alpha));
+                CharSequence name = TextUtils.ellipsize(text, quickPreviewPaint, right - x, TextUtils.TruncateAt.END);
+                canvas.drawText(name.toString(), x,
+                        center - (quickPreviewPaint.ascent() + quickPreviewPaint.descent()) / 2f, quickPreviewPaint);
             }
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                super.dispatchDraw(canvas);
-                if (quickPreviewTitle == null || quickPreviewProgress <= 0f) return;
-                final View title = getTitleTextView();
-                final float left = title.getLeft();
-                final float right = getWidth() - dp(8);
-                final float width = right - left;
-                if (width <= dp(24)) return;
                 final float p = quickPreviewProgress;
-                int save = canvas.save();
-                canvas.clipRect(left, 0, right, getHeight());
-                canvas.translate(quickPreviewDirection * dp(36) * (1f - p), 0);
-                quickPreviewPaint.setTypeface(AndroidUtilities.bold());
-                quickPreviewPaint.setTextSize(dp(17));
-                quickPreviewPaint.setColor(ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle));
-                quickPreviewPaint.setAlpha(Math.round(255 * p));
+                if (quickPreviewTitle == null || p <= 0f) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+                int save = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * (1f - p)));
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
+
+                final View title = getTitleTextView();
+                final View avatar = getAvatarImageView();
+                final float left = title.getLeft();
+                final float right = getWidth() - dp(12);
+                if (right <= left) return;
+                save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                canvas.translate(quickPreviewDirection * dp(12) * (1f - p), 0);
+                if (quickPreviewAvatar != null && avatar != null) {
+                    quickPreviewAvatar.setImageCoords(avatar.getX(), avatar.getY(), avatar.getWidth(), avatar.getHeight());
+                    quickPreviewAvatar.setAlpha(p);
+                    quickPreviewAvatar.draw(canvas);
+                }
                 final float center = title.getY() + title.getPaddingTop()
                         + (title.getHeight() - title.getPaddingTop() - title.getPaddingBottom()) / 2f;
-                final float baseline = center - (quickPreviewPaint.ascent() + quickPreviewPaint.descent()) / 2f;
-                CharSequence name = TextUtils.ellipsize(quickPreviewTitle, quickPreviewPaint, width - dp(22), TextUtils.TruncateAt.END);
-                final String arrow = quickPreviewDirection == OriGramQuickSwipe.NEXT ? "›" : "‹";
-                canvas.drawText(arrow, left, baseline, quickPreviewPaint);
-                canvas.drawText(name.toString(), left + dp(18), baseline, quickPreviewPaint);
+                final boolean hasSubtitle = !TextUtils.isEmpty(quickPreviewSubtitle);
+                final View subtitle = getSubtitleTextView();
+                final boolean twoLines = subtitle != null && subtitle.getVisibility() == View.VISIBLE && subtitle.getHeight() > 0;
+                final float subtitleCenter = twoLines ? subtitle.getY() + subtitle.getHeight() / 2f : center + dp(10);
+                drawQuickPreviewText(canvas, quickPreviewTitle, left, right, !hasSubtitle || twoLines ? center : center - dp(8),
+                        17, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle), true, p);
+                if (hasSubtitle) drawQuickPreviewText(canvas, quickPreviewSubtitle, left, right, subtitleCenter,
+                        13, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle), false, p);
                 canvas.restoreToCount(save);
             }
 
@@ -4521,7 +4584,7 @@ public class ChatActivity extends BaseFragment implements
                         quickClaimed = true;
                         quickDirection = direction;
                         quickPreviewDirection = direction;
-                        quickPreviewTitle = oriGramQuickNeighborTitle(quickTarget);
+                        prepareQuickPreview(quickTarget);
                         updateQuickPreview(dx);
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -4543,7 +4606,9 @@ public class ChatActivity extends BaseFragment implements
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                         if (commit && oriGramOpenQuickNeighbor(target)) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
-                            clearQuickPreview();
+                            // Keep the destination preview until the outgoing header detaches,
+                            // rather than flashing the old title during native replacement.
+                            setQuickPreviewProgress(1f);
                         } else {
                             returnQuickPreview();
                         }
