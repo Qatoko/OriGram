@@ -231,8 +231,11 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         String detectedLanguageNameAccusative = TranslateAlert2.languageName(detectedLanguage, accusative);
         String currentTranslateTo = translateController.getDialogTranslateTo(dialogId);
 
+        final int provider = org.telegram.messenger.SharedConfig.translationExternalChat()
+                ? org.telegram.messenger.SharedConfig.translationProvider() : org.telegram.messenger.SharedConfig.TRANSLATE_TELEGRAM;
         final ArrayList<TranslateController.Language> suggestedLanguages = TranslateController.getSuggestedLanguages(currentTranslateTo);
-        final ArrayList<TranslateController.Language> allLanguages = TranslateController.getLanguages();
+        final ArrayList<TranslateController.Language> allLanguages = OriGramTranslationLanguages.languages(provider);
+        suggestedLanguages.removeIf(language -> !OriGramTranslationLanguages.supports(provider, language.code));
 
         swipeBackScroll.addView(new ActionBarPopupWindow.GapView(getContext(), resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
@@ -241,7 +244,10 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             if (addedLanguages[0]) return;
 
             if (currentTranslateTo != null) {
-                String displayName = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(currentTranslateTo));
+                String displayName = OriGramTranslationLanguages.displayName(currentTranslateTo);
+                if (!OriGramTranslationLanguages.supports(provider, currentTranslateTo)) {
+                    displayName += " (" + ("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "не поддерживается" : "unsupported") + ")";
+                }
                 if (displayName != null) {
                     ActionBarMenuSubItem button = new ActionBarMenuSubItem(getContext(), 2, false, false, resourcesProvider);
                     button.setChecked(true);
@@ -251,12 +257,12 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             }
             for (TranslateController.Language lng : suggestedLanguages) {
                 final String code = lng.code;
-                if (TextUtils.equals(code, detectedLanguage)) {
+                if (OriGramTranslationLanguages.sameLanguage(provider, code, detectedLanguage)) {
                     continue;
                 }
 
                 ActionBarMenuSubItem button = new ActionBarMenuSubItem(getContext(), 2, false, false, resourcesProvider);
-                final boolean checked = currentTranslateTo != null && currentTranslateTo.equals(code);
+                final boolean checked = OriGramTranslationLanguages.sameLanguage(provider, currentTranslateTo, code);
                 button.setChecked(checked);
                 button.setText(lng.displayName);
                 if (!checked) {
@@ -277,10 +283,10 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
             for (TranslateController.Language lng : allLanguages) {
                 final String code = lng.code;
-                if (TextUtils.equals(code, detectedLanguage)) {
+                if (OriGramTranslationLanguages.sameLanguage(provider, code, detectedLanguage)) {
                     continue;
                 }
-                final boolean checked = currentTranslateTo != null && currentTranslateTo.equals(code);
+                final boolean checked = OriGramTranslationLanguages.sameLanguage(provider, currentTranslateTo, code);
 
                 if (!checked && systemAllLanguages != null && !systemAllLanguages.contains(lng.code)) {
                     continue;

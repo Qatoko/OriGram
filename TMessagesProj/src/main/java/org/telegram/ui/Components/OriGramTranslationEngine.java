@@ -127,12 +127,15 @@ public final class OriGramTranslationEngine {
     public static void translate(int account, int provider, String text, String from, String to,
                                  CancellationSignal signal, Utilities.Callback<String> done) {
         if (signal.isCanceled()) return;
-        if (TextUtils.isEmpty(text) || text.length() > 16000 || TextUtils.isEmpty(to)) {
+        if (TextUtils.isEmpty(text) || text.length() > 16000 || !OriGramTranslationLanguages.supports(provider, to)) {
             AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null); });
             return;
         }
-        final String source = TextUtils.isEmpty(from) || "und".equals(from) ? "auto" : from;
-        final String cacheKey = account + ":" + provider + ":" + source + ":" + to + ":" + text;
+        // An unsupported detection result can still be translated using the provider's own autodetection.
+        final String source = OriGramTranslationLanguages.supports(provider, from)
+                ? OriGramTranslationLanguages.apiCode(provider, from) : "auto";
+        final String target = OriGramTranslationLanguages.apiCode(provider, to);
+        final String cacheKey = account + ":" + provider + ":" + source + ":" + target + ":" + text;
         String existing = CACHE.get(cacheKey);
         if (existing != null) {
             AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(existing); });
@@ -150,7 +153,7 @@ public final class OriGramTranslationEngine {
             TLRPC.TL_textWithEntities sample = new TLRPC.TL_textWithEntities();
             sample.text = text;
             req.text.add(sample);
-            req.to_lang = to;
+            req.to_lang = target;
             int requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
                 String result = null;
                 if (response instanceof TLRPC.TL_messages_translateResult) {
@@ -164,8 +167,8 @@ public final class OriGramTranslationEngine {
             Utilities.Callback<String> translate = detected -> {
                 if (signal.isCanceled()) return;
                 if (TextUtils.isEmpty(detected) || "und".equals(detected)) finish.run(null);
-                else if (to.equalsIgnoreCase(detected)) finish.run(text);
-                else OriGramInlineTranslation.translateSampleWithAndroid(text, detected, to, signal, finish);
+                else if (OriGramTranslationLanguages.sameLanguage(provider, target, detected)) finish.run(text);
+                else OriGramInlineTranslation.translateSampleWithAndroid(text, detected, target, signal, finish);
             };
             if (!"auto".equals(source)) translate.run(source);
             else if (LanguageDetector.hasSupport()) LanguageDetector.detectLanguage(text,
@@ -179,10 +182,10 @@ public final class OriGramTranslationEngine {
                     String result = null;
                     try {
                         if (provider == SharedConfig.TRANSLATE_GOOGLE) {
-                            result = google(text, source, to, signal);
+                            result = google(text, source, target, signal);
                         } else {
                             String secret = credential(provider);
-                            if (!TextUtils.isEmpty(secret)) result = official(provider, text, source, to, secret, signal);
+                            if (!TextUtils.isEmpty(secret)) result = official(provider, text, source, target, secret, signal);
                         }
                     } catch (Exception ignored) {}
                     finish.run(result);

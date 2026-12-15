@@ -1417,6 +1417,29 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
             final Runnable[] dismiss = new Runnable[1];
 
+            int provider = oriGramProtectedText || reqRichMessage != null || reqSum
+                    ? SharedConfig.TRANSLATE_TELEGRAM : SharedConfig.translationProvider();
+            if (OriGramTranslationLanguages.hasKnownCatalog(provider)) {
+                ArrayList<TranslateController.Language> choices = OriGramTranslationLanguages.languages(provider);
+                choices.removeIf(language -> OriGramTranslationLanguages.sameLanguage(provider, language.code, fromLanguage));
+                for (int i = 0; i < choices.size(); i++) {
+                    final TranslateController.Language language = choices.get(i);
+                    ActionBarMenuSubItem button = new ActionBarMenuSubItem(getContext(), 2, i == 0, i == choices.size() - 1, resourcesProvider);
+                    button.setText(language.displayName);
+                    button.setChecked(OriGramTranslationLanguages.sameLanguage(provider, toLanguage, language.code));
+                    button.setOnClickListener(e -> {
+                        if (dismiss[0] != null) dismiss[0].run();
+                        if (OriGramTranslationLanguages.sameLanguage(provider, toLanguage, language.code)) return;
+                        if (adapter.mMainView == textViewContainer || adapter.mMainView == richPreviewView) prevToLanguage = toLanguage;
+                        toLanguage = language.code;
+                        toLanguageTextView.setText(language.displayName);
+                        adapter.updateMainView(loadingTextView);
+                        setToLanguage(toLanguage);
+                        translate();
+                    });
+                    layout.addView(button);
+                }
+            } else {
             List<String> systemAllLanguages = null;
 //            if ("system".equals(MessagesController.getInstance(currentAccount).translationsManualEnabled)) {
 //                systemAllLanguages = TranslateLanguage.getAllLanguages();
@@ -1462,6 +1485,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 layout.addView(button);
 
                 first = false;
+            }
+
             }
 
             ActionBarPopupWindow window = new ActionBarPopupWindow(layout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);

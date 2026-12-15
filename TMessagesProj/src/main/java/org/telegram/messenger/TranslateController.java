@@ -179,7 +179,7 @@ public class TranslateController extends BaseController {
             if (keepReply) keepReplyMessage(message);
             return;
         }
-        if (!onScreen) return;
+        if (!onScreen || !org.telegram.ui.Components.OriGramTranslationLanguages.supports(SharedConfig.translationProvider(), language)) return;
         String id = oriGramMessageId(message);
         String failureKey = id + ":" + key;
         Long failedAt = oriGramFailures.get(failureKey);

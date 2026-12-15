@@ -28,6 +28,7 @@ import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramTranslationEngine;
+import org.telegram.ui.Components.OriGramTranslationLanguages;
 import org.telegram.ui.Components.TranslateAlert2;
 
 /** Sends only a fixed public sample through the selected real translation engine. */
@@ -82,13 +83,29 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         cancelPending();
         int id = generation;
         final int provider = SharedConfig.translationProvider();
+        final String target = TranslateAlert2.getToLanguage();
+        // Keep the sample when possible; use a different original only if necessary.
+        if (!OriGramTranslationLanguages.supports(provider, SOURCE_CODES[sourceIndex])
+                || OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[sourceIndex], target)) {
+            for (int i = 0; i < SOURCE_CODES.length; i++) {
+                if (OriGramTranslationLanguages.supports(provider, SOURCE_CODES[i])
+                        && !OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[i], target)) {
+                    sourceIndex = i;
+                    break;
+                }
+            }
+        }
         final String from = SOURCE_CODES[sourceIndex];
         final String text = SOURCE_TEXTS[sourceIndex];
-        final String target = TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage());
         final String engine = engineName(provider);
         result = null;
         failed = false;
-        if (TextUtils.isEmpty(target) || from.equalsIgnoreCase(target)) {
+        if (!OriGramTranslationLanguages.supports(provider, target)) {
+            status = engine + " · " + tr("Язык перевода не поддерживается. Выберите другой язык.", "Target language is not supported. Choose another language.");
+            renderPreview();
+            return;
+        }
+        if (OriGramTranslationLanguages.sameLanguage(provider, from, target)) {
             status = tr("Выберите другой язык оригинала или перевода", "Choose a different source or target language");
             renderPreview();
             return;
@@ -196,7 +213,13 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         credentialsCell.setTextAndValue(tr("Настройка API", "API setup"), OriGramTranslationEngine.configured(provider)
                 ? tr("Ключ сохранён", "Key saved") : tr("Нужен ключ", "Key required"), true);
         String target = TranslateAlert2.getToLanguage();
-        languageCell.setTextAndValue(LocaleController.getString(R.string.TranslateTo), TranslateAlert2.languageNameCapital(target), true);
+        String targetLabel = OriGramTranslationLanguages.displayName(target);
+        if (!OriGramTranslationLanguages.supports(provider, target)) {
+            targetLabel += " · " + tr("Не поддерживается", "Unsupported");
+        } else if (provider == SharedConfig.TRANSLATE_ANDROID) {
+            targetLabel += " · " + tr("Зависит от устройства", "Device dependent");
+        }
+        languageCell.setTextAndValue(LocaleController.getString(R.string.TranslateTo), targetLabel, true);
         displayCell.setTextAndValue(tr("Способ отображения", "Display mode"), SharedConfig.translationInline()
                 ? tr("В сообщении", "In message") : tr("В отдельном окне", "Separate window"), true);
         positionCell.setTextAndValue(og("translation_position"), positionLabels()[SharedConfig.translationPosition()], true);
@@ -224,9 +247,21 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (getParentActivity() == null) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
         builder.setTitle(tr("Язык примера", "Sample language"));
-        builder.setItems(sourceLabels(), (dialog, index) -> {
-            if (sourceIndex == index) return;
-            sourceIndex = index;
+        ArrayList<Integer> available = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+        int provider = SharedConfig.translationProvider();
+        String target = TranslateAlert2.getToLanguage();
+        String[] allLabels = sourceLabels();
+        for (int i = 0; i < SOURCE_CODES.length; i++) {
+            if (OriGramTranslationLanguages.supports(provider, SOURCE_CODES[i])
+                    && !OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[i], target)) {
+                available.add(i);
+                labels.add(allLabels[i]);
+            }
+        }
+        builder.setItems(labels.toArray(new String[0]), (dialog, index) -> {
+            if (sourceIndex == available.get(index)) return;
+            sourceIndex = available.get(index);
             requestPreview();
         });
         showDialog(builder.create());
@@ -344,15 +379,19 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
     private void chooseLanguage() {
         if (getParentActivity() == null) return;
-        ArrayList<TranslateController.Language> languages = TranslateController.getLanguages();
-        String[] names = new String[languages.size() + 1];
-        names[0] = tr("Как в приложении", "Follow app language");
-        for (int i = 0; i < languages.size(); i++) names[i + 1] = languages.get(i).displayName;
+        int provider = SharedConfig.translationProvider();
+        ArrayList<TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
+        boolean followAppSupported = OriGramTranslationLanguages.supports(provider, LocaleController.getInstance().getCurrentLocale().getLanguage());
+        int offset = followAppSupported ? 1 : 0;
+        String[] names = new String[languages.size() + offset];
+        if (followAppSupported) names[0] = tr("Как в приложении", "Follow app language");
+        for (int i = 0; i < languages.size(); i++) names[i + offset] = languages.get(i).displayName;
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
         builder.setTitle(LocaleController.getString(R.string.TranslateTo));
         builder.setItems(names, (dialog, index) -> {
-            if (index == 0) TranslateAlert2.resetToLanguage();
-            else TranslateAlert2.setToLanguage(languages.get(index - 1).code);
+            if (offset == 1 && index == 0) TranslateAlert2.resetToLanguage();
+            else TranslateAlert2.setToLanguage(languages.get(index - offset).code);
+            notifyChatTranslationChanged();
             requestPreview();
         });
         showDialog(builder.create());
