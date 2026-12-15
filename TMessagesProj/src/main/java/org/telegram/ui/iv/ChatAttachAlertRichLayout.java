@@ -6,6 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
@@ -56,6 +57,8 @@ import org.telegram.ui.Components.AIEditorAlert;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.ChatAttachAlert;
+import org.telegram.ui.Components.AttachSheetMetrics;
+import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -71,7 +74,7 @@ import java.util.ArrayList;
 
 import org.telegram.ui.iv.Latex;
 
-public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout implements NotificationCenter.NotificationCenterDelegate {
+public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout implements NotificationCenter.NotificationCenterDelegate, ChatAttachAlert.SharedListHeight {
 
     private final int currentAccount;
     private final RichEditorListView listView;
@@ -88,6 +91,9 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private ItemOptions menu;
 
     private int currentItemTop;
+    private int lockedItemTop = -1, automaticEdge = -1;
+    private boolean heightLocked, restoreAutomaticPending, bodyStopsAtFullscreen;
+    private int resizeAnchorPadding = -1;
 
     private static final int DEFAULT_ATTACH_LAYOUTS =
         (1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO) |
@@ -141,6 +147,14 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         });
         listView.setAdaptiveLinkDialogs(false);
         listView.setAllowTapAboveContent(false);
+        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrollStateChanged(RecyclerView recycler, int state) {
+                if (state == RecyclerView.SCROLL_STATE_IDLE && usesSharedArticleSheet()
+                        && !isArticleInputPanelVisible() && !listView.isInSelectionMode()) {
+                    parentAlert.onOriGramAttachmentListIdle(ChatAttachAlertRichLayout.this, recycler);
+                }
+            }
+        });
         addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
         addView(listView.getOverlayView(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
         addCaptureScrolledView(listView);
@@ -204,6 +218,13 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     private void updateToolbarTopOffset() {
         if (toolbar == null) return;
+        if (usesSharedArticleSheet() && controlsAttachButtons() && parentAlert.getSheetMetrics().generation > 0) {
+            final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+            final int minTop = m.insetTop + (m.headerRowHeight - dp(44)) / 2;
+            toolbar.setTopButtonsOffset(minTop);
+            toolbar.setTopButtonsTranslationY(m.headerRowTop - m.insetTop - getY());
+            return;
+        }
         final int minTop = parentAlert.getSafeInsetTop() + (parentAlert.getLegacyHeaderRowHeight() - dp(44)) / 2 - dp(8);
         // laid out at their top-most place, moved down to the list's top by a translation: the list's top moves every
         // frame of a scroll or a keyboard's move, and a new layout of the sheet for each frame is too heavy
@@ -296,6 +317,10 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         if (toolbar != null) {
             toolbar.setHistoryEnabled(listView.canUndo(), listView.canRedo());
         }
+    }
+
+    public boolean confirmHeaderDismiss() {
+        return checkDiscard();
     }
 
     private boolean checkDiscard() {
@@ -717,13 +742,138 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         return true;
     }
 
+    private boolean usesSharedArticleSheet() {
+        return parentAlert.usesSharedAttachmentSheet();
+    }
+
+    public boolean isArticleInputPanelVisible() {
+        return keyboardVisible || emojiViewVisible || emojiSearchOpened || parentAlert.isImeTargetVisible();
+    }
+
+    // The parent adds the layout margin and subtracts the two 11dp offsets.
+    private int fullscreenItemTop() {
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
+        return dp(22) - (lp == null ? 0 : lp.topMargin);
+    }
+
+    private int sharedHeaderSpace() {
+        return parentAlert.getHeaderRowHeight() + dp(12);
+    }
+
+    private int fullscreenFirstRowTop() {
+        return parentAlert.getSafeInsetTop() + sharedHeaderSpace();
+    }
+
+    @Override public boolean isHeightLocked() {
+        return heightLocked && !isArticleInputPanelVisible();
+    }
+
+    @Override public boolean hasManualHeight() {
+        return lockedItemTop >= 0 && !isArticleInputPanelVisible();
+    }
+
+    @Override public void toggleHeightMode() {
+        if (!usesSharedArticleSheet() || isArticleInputPanelVisible()) return;
+        if (heightLocked) {
+            heightLocked = false;
+            restoreAutomaticHeight();
+        } else {
+            beginHeaderResize(parentAlert.getSheetMetrics().sheetTop);
+            heightLocked = true;
+        }
+        parentAlert.getSheetContainer().invalidate();
+    }
+
+    @Override public void beginHeaderResize(float top) {
+        if (!usesSharedArticleSheet() || isArticleInputPanelVisible()) return;
+        listView.stopScroll();
+        restoreAutomaticPending = false;
+        if (lockedItemTop < 0) {
+            resizeAnchorPadding = Math.round(top) + sharedHeaderSpace() - getTop();
+        }
+        resizeHeader(top);
+    }
+
+    @Override public void resizeHeader(float top) {
+        if (!usesSharedArticleSheet() || isArticleInputPanelVisible()) return;
+        final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+        final int edge = Math.round(Math.max(m.insetTop,
+                Math.min(top, Math.max(m.insetTop, m.containerHeight - dp(8)))));
+        final int itemTop = edge - m.insetTop + fullscreenItemTop();
+        if (lockedItemTop == itemTop) return;
+        lockedItemTop = itemTop;
+        requestLayout();
+        parentAlert.updateLayout(this, false, 0);
+    }
+
+    @Override public void finishHeaderResize() {
+        if (!heightLocked) restoreAutomaticHeight();
+    }
+
+    private void restoreAutomaticHeight() {
+        if (lockedItemTop < 0) return;
+        listView.stopScroll();
+        automaticEdge = parentAlert.getSafeInsetTop() + lockedItemTop - fullscreenItemTop();
+        restoreAutomaticPending = true;
+        requestLayout();
+    }
+
+    @Override
+    public void onSheetMetricsChanged(AttachSheetMetrics metrics) {
+        super.onSheetMetricsChanged(metrics);
+        updateToolbarTopOffset();
+        updateAttachRaise();
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (restoreAutomaticPending && !isArticleInputPanelVisible()) {
+            restoreAutomaticPending = false;
+            lockedItemTop = -1;
+            parentAlert.updateLayout(this, false, 0);
+        }
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (usesSharedArticleSheet() && (child == listView || child == listView.getOverlayView())
+                && (parentAlert.getCurrentAttachLayout() == this || parentAlert.getNextAttachLayout() == this)) {
+            final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+            if (m.generation > 0) {
+                final int save = canvas.save();
+                // Only the article body clips below the header in partial mode. The toolbar
+                // itself stays visible and follows the exact same edge as the other attachments.
+                final float full = Math.max(0f, Math.min(1f, 1f - (m.sheetTop - m.insetTop) / dp(12)));
+                final float clipTop = Math.max(0f, (m.headerRowTop + m.headerRowHeight - getY()) * (1f - full));
+                canvas.clipRect(0, clipTop, getWidth(), getHeight());
+                final boolean result = super.drawChild(canvas, child, drawingTime);
+                canvas.restoreToCount(save);
+                return result;
+            }
+        }
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
     @Override
     public int getListTopPadding() {
-        return listView.getPaddingTop() - parentAlert.getSafeInsetTop() - parentAlert.getLegacyHeaderRowHeight();
+        return listView.getPaddingTop() - parentAlert.getSafeInsetTop() - (usesSharedArticleSheet() ? parentAlert.getHeaderRowHeight() : parentAlert.getLegacyHeaderRowHeight());
     }
 
     @Override
     public int getCurrentItemTop() {
+        if (usesSharedArticleSheet()) {
+            final View first = listView.layoutManager.findViewByPosition(0);
+            final int raw = firstItemTopRaw();
+            if (!listTopMoving && listView.getTranslationY() == 0 && !parentAlert.isKeyboardAnimating()
+                    && !parentAlert.isKeyboardTransitionPending()) settledListTop = raw;
+            final int visibleTop = raw + Math.round(listView.getTranslationY());
+            listView.setTopGlowOffset(Math.max(0, visibleTop));
+            if (hasManualHeight()) return currentItemTop = lockedItemTop;
+            final int offset = first != null || listView.getChildCount() == 0
+                    ? Math.max(0, visibleTop - fullscreenFirstRowTop()) : 0;
+            return currentItemTop = fullscreenItemTop() + offset;
+        }
         if (listView.getChildCount() <= 0) {
             listView.setTopGlowOffset(currentItemTop = listView.getPaddingTop());
             return Integer.MAX_VALUE;
@@ -785,7 +935,28 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             }
         }
         int paddingTop;
-        if (keyboardVisible || emojiPadding > dp(20)) {
+        if (usesSharedArticleSheet()) {
+            final int inset = parentAlert.getSafeInsetTop();
+            final int minimum = parentAlert.getContactsMinimumTop(availableHeight);
+            final boolean input = keyboardVisible || emojiPadding > dp(20);
+            if (automaticEdge < 0) automaticEdge = inset + Math.round(Math.max(0, availableHeight - inset)
+                    * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
+            final int auto = Math.max(inset, Math.min(minimum, automaticEdge));
+            final int manual = lockedItemTop >= 0 ? inset + lockedItemTop - fullscreenItemTop() : auto;
+            paddingTop = sharedHeaderSpace() + (input ? inset : Math.max(inset, Math.min(minimum, manual)));
+            parentAlert.setAllowNestedScroll(!input && !hasManualHeight());
+            if (!input && (hasManualHeight() || restoreAutomaticPending)
+                    && (listView.getPaddingTop() != paddingTop || resizeAnchorPadding >= 0)) {
+                final View first = listView.getChildCount() == 0 ? null : listView.getChildAt(0);
+                final int position = first == null ? RecyclerView.NO_POSITION : listView.getChildAdapterPosition(first);
+                final int anchor = resizeAnchorPadding >= 0 ? resizeAnchorPadding : listView.getPaddingTop();
+                if (position != RecyclerView.NO_POSITION) {
+                    listView.layoutManager.scrollToPositionWithOffset(position,
+                            position == 0 && resizeAnchorPadding >= 0 ? 0 : first.getTop() - anchor);
+                }
+                resizeAnchorPadding = -1;
+            }
+        } else if (keyboardVisible || emojiPadding > dp(20)) {
             paddingTop = dp(52);
             parentAlert.setAllowNestedScroll(false);
         } else {
@@ -800,7 +971,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             }
             parentAlert.setAllowNestedScroll(true);
         }
-        paddingTop += parentAlert.getSafeInsetTop() + parentAlert.getLegacyHeaderRowHeight();
+        if (!usesSharedArticleSheet()) paddingTop += parentAlert.getSafeInsetTop() + parentAlert.getLegacyHeaderRowHeight();
 
         final boolean hideAttachButtons = shouldHideBottomButtons();
         if (controlsAttachButtons()) {
@@ -925,6 +1096,18 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             && listView.textSelectionOverlay.checkOnTap(ev)) {
             ev.setAction(MotionEvent.ACTION_CANCEL);
         }
+        if (usesSharedArticleSheet() && !isArticleInputPanelVisible()
+                && !listView.textSelectionHelper.isInSelectionMode()
+                && !listView.isInSelectionMode() && (menu == null || !menu.isShown())) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+                bodyStopsAtFullscreen = m.sheetTop <= m.insetTop + dp(1) && listView.canScrollVertically(-1);
+            }
+            if (ev.getActionMasked() != MotionEvent.ACTION_DOWN || ev.getY() < top) {
+                if (parentAlert.onOriGramSharedListGesture(this, listView, ev,
+                        cancel -> super.dispatchTouchEvent(cancel), bodyStopsAtFullscreen, 0)) return true;
+            }
+        }
         if (ev.getY() < top && listView.handleSelectionTouch(ev)) {
             return true;
         }
@@ -969,6 +1152,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     public void onSheetWindowSizeChanged() {
         // the place seen belongs to the other size: a move that starts next starts from where the list is seen
         settledListTop = -1;
+        if (!heightLocked && lockedItemTop < 0) automaticEdge = -1;
     }
 
     @Override
