@@ -995,7 +995,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public void setDialog(CustomDialog dialog) {
         customDialog = dialog;
         messageId = 0;
-        update(0);
+        // Synthetic preview rows may be drawn only once into a folder snapshot.
+        // Initialize their mute indicator in its final state before that draw.
+        update(0, dialog.previewAvatarRes == 0);
         checkOnline();
         checkGroupCall();
         checkChatTheme();
