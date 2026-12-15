@@ -1123,6 +1123,8 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private boolean animatingIndicator;
+    private long folderSelectorFrameTime;
+    private float folderSelectorCenter, folderSelectorStretch;
     private float animatingIndicatorProgress;
     private int manualScrollingToPosition = -1;
     private int manualScrollingToId = -1;
@@ -1173,11 +1175,9 @@ public class FilterTabsView extends FrameLayout {
             if (dt > 17) {
                 dt = 17;
             }
-            animationTime += dt / 320.0f;
+            lastAnimationTime = newTime;
+            animationTime = Math.min(1f, animationTime + Math.max(0, dt) / 320.0f);
             setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-            if (animationTime > 1.0f) {
-                animationTime = 1.0f;
-            }
             if (animationTime < 1.0f) {
                 AndroidUtilities.runOnUIThread(animationRunnable);
             } else {
@@ -1592,6 +1592,10 @@ public class FilterTabsView extends FrameLayout {
 
     public void stopAnimatingIndicator() {
         animatingIndicator = false;
+        AndroidUtilities.cancelRunOnUIThread(animationRunnable);
+        setEnabled(true);
+        resetFolderSelectorMotion();
+        invalidate();
     }
 
     BlurredBackgroundDrawable blurredBackgroundDrawable;
@@ -1620,6 +1624,7 @@ public class FilterTabsView extends FrameLayout {
         }
 
         animationTime = 0;
+        lastAnimationTime = SystemClock.elapsedRealtime();
         animatingIndicatorProgress = 0;
         animatingIndicator = true;
         setEnabled(false);
@@ -1673,6 +1678,7 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void removeTabs() {
+        resetFolderSelectorMotion();
         tabs.clear();
         positionToId.clear();
         idToPosition.clear();
@@ -1895,7 +1901,81 @@ public class FilterTabsView extends FrameLayout {
         return result;
     }
 
+    private void resetFolderSelectorMotion() {
+        folderSelectorFrameTime = 0;
+        folderSelectorStretch = 0f;
+    }
+
+    private float folderSelectorWidth(int position) {
+        Tab tab = tabs.get(position);
+        // The extra minimum touch width (32dp) is not part of the icon artwork.
+        float content = usesCompactIconCounter() ? Math.max(dp(16), tab.titleWidth)
+                : positionToWidth.get(position);
+        float padding = compactActive ? tab.compactPadding : 2f * dp(TAB_INTERNAL_PADDING) + additionalTabWidth;
+        return content + padding;
+    }
+
+    private float folderSelectorCenter(int position, float offset) {
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(position);
+        if (holder != null && holder.itemView.getWidth() > 0) {
+            return holder.itemView.getX() + holder.itemView.getWidth() / 2f;
+        }
+        Tab tab = tabs.get(position);
+        float left = positionToX.get(position) - (compactActive ? tab.compactPadding / 2 : additionalTabWidth / 2);
+        return left - offset + (positionToWidth.get(position) + horizontalTabPadding(tab)) / 2f;
+    }
+
+    private void drawFolderSelector(Canvas canvas) {
+        boolean moving = animatingIndicator || manualScrollingToPosition != -1;
+        int from = animatingIndicator ? previousPosition : currentPosition;
+        int to = animatingIndicator ? currentPosition : moving ? manualScrollingToPosition : currentPosition;
+        if (from < 0 || from >= tabs.size() || to < 0 || to >= tabs.size()) {
+            resetFolderSelectorMotion();
+            return;
+        }
+        int anchor = layoutManager.findFirstVisibleItemPosition();
+        RecyclerView.ViewHolder holder = anchor < 0 ? null : listView.findViewHolderForAdapterPosition(anchor);
+        if (holder == null || anchor >= tabs.size()) {
+            resetFolderSelectorMotion();
+            return;
+        }
+        Tab anchorTab = tabs.get(anchor);
+        float offset = positionToX.get(anchor) - (compactActive ? anchorTab.compactPadding / 2 : additionalTabWidth / 2) - holder.itemView.getLeft();
+        float progress = moving ? Math.max(0f, Math.min(1f, animatingIndicatorProgress)) : 0f;
+        float center = lerp(folderSelectorCenter(from, offset), folderSelectorCenter(to, offset), progress);
+        float width = lerp(folderSelectorWidth(from), folderSelectorWidth(to), progress);
+        if (width <= 0f) return;
+        long now = SystemClock.uptimeMillis();
+        long dt = folderSelectorFrameTime == 0 ? 0 : now - folderSelectorFrameTime;
+        if (dt > 0) {
+            float limit = Math.min(dpf2(18), width * .4f);
+            float target = moving && dt <= 80 ? Math.max(-limit, Math.min(limit, (center - folderSelectorCenter) * 32f / dt)) : 0f;
+            float blend = 1f - (float) Math.exp(-Math.min(dt, 80) / 45f);
+            folderSelectorStretch = lerp(folderSelectorStretch, target, blend);
+        }
+        folderSelectorCenter = center;
+        folderSelectorFrameTime = now;
+        if (Math.abs(folderSelectorStretch) < .25f && !moving) resetFolderSelectorMotion();
+        else if (Math.abs(folderSelectorStretch) >= .25f) postInvalidateOnAnimation();
+        float stretch = Math.abs(folderSelectorStretch);
+        float left = center - width / 2f - stretch * (folderSelectorStretch < 0 ? .65f : .35f);
+        float right = center + width / 2f + stretch * (folderSelectorStretch > 0 ? .65f : .35f);
+        canvas.save();
+        canvas.translate(listView.getTranslationX(), 0);
+        canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
+        int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
+        selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + dp(28));
+        selectorDrawable.setAlpha(31);
+        selectorDrawable.draw(canvas);
+        canvas.restore();
+    }
+
     private void drawSelector(Canvas canvas) {
+        if (usesOriGramFolderGeometry() && oriGramCompact) {
+            drawFolderSelector(canvas);
+            return;
+        }
+        resetFolderSelectorMotion();
         final int height = getMeasuredHeight();
         selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
         float indicatorX = 0;
