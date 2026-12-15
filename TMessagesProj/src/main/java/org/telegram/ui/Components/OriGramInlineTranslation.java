@@ -179,6 +179,12 @@ public final class OriGramInlineTranslation {
         cache.evictAll();
     }
 
+    /** Shared system engine, also used with an explicit public sample in settings. */
+    public static void translateSampleWithAndroid(String text, String from, String to, CancellationSignal signal, Utilities.Callback<String> done) {
+        if (Build.VERSION.SDK_INT >= 31) SystemTranslator.translate(text, from, to, signal, done);
+        else done.run(null);
+    }
+
     @android.annotation.TargetApi(31)
     private static final class SystemTranslator {
         private static TranslationSpec spec(String language) {

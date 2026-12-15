@@ -101,6 +101,14 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
     @SuppressLint("ClickableViewAccessibility")
     protected ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, boolean oriGramAppearance) {
+        this(context, layout, type, dialogId, resourcesProvider, oriGramAppearance, null);
+    }
+
+    public ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, String translationSample) {
+        this(context, layout, type, dialogId, resourcesProvider, false, translationSample);
+    }
+
+    private ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, boolean oriGramAppearance, String translationSample) {
         super(context);
         this.type = type;
         int currentAccount = UserConfig.selectedAccount;
@@ -140,7 +148,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         if (type == TYPE_ORIGRAM_TRANSLATION) {
             cells = new ChatMessageCell[1];
             TLRPC.Message sample = new TLRPC.TL_message();
-            sample.message = org.telegram.ui.OriGramTranslationSettingsActivity.sampleOriginal();
+            sample.message = translationSample == null ? "mi amas vin en ĉiuj disponeblaj lingvoj" : translationSample;
             sample.date = incomingDate;
             sample.dialog_id = 1;
             sample.flags = 257;
@@ -152,7 +160,6 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             sample.out = false;
             message2 = new MessageObject(currentAccount, sample, true, false);
             message2.eventId = 1;
-            message2.setInlineTranslation(org.telegram.ui.OriGramTranslationSettingsActivity.sampleTranslation());
         } else if (type == TYPE_ORIGRAM_WEATHER) {
             weatherButtonProvider = resourcesProvider;
             weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);

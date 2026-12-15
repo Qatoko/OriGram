@@ -2,6 +2,8 @@ package org.telegram.ui;
 
 import android.content.Context;
 import android.os.Build;
+import android.os.CancellationSignal;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -14,6 +16,8 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.TranslateController;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -23,89 +27,114 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramInlineTranslation;
 import org.telegram.ui.Components.TranslateAlert2;
 
-/** Local, deterministic translation preview: never calls a network or system translator. */
+/** Sends only a fixed public sample through the selected real translation engine. */
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
-    private TextSettingsCell providerCell, languageCell, positionCell;
+    private TextSettingsCell providerCell, languageCell, positionCell, sourceCell;
     private TextInfoPrivacyCell previewInfo;
+    private int sourceIndex, generation, requestId;
+    private CancellationSignal signal;
+    private Runnable timeout;
+    private String result, status;
+    private boolean failed;
+    private static final String[] SOURCE_CODES = {"eo", "en", "ja"};
+    private static final String[] SOURCE_TEXTS = {"mi amas vin en ĉiuj disponeblaj lingvoj", "i love you in every available language", "利用できるすべての言語で君を愛してる"};
 
     private static String og(String key) { return OriGramSettingsStrings.ogText(key); }
 
-    private static String normalize(String code) {
-        if (code == null) return "";
-        code = code.toLowerCase(Locale.ROOT).replace('-', '_');
-        if (code.startsWith("zh_hant") || code.equals("zh_tw") || code.equals("zh_hk") || code.equals("zh_mo")) return "zh_tw";
-        int separator = code.indexOf('_');
-        if (separator > 0) code = code.substring(0, separator);
-        switch (code) {
-            case "iw": return "he";
-            case "in": return "id";
-            case "tl": return "fil";
-            case "no": return "nb";
-            default: return code;
+    private boolean russian() { return "ru".equals(OriGramSettingsStrings.language()); }
+
+    private String tr(String ru, String en) { return russian() ? ru : en; }
+
+    private String[] sourceLabels() {
+        return new String[]{tr("Эсперанто", "Esperanto"), tr("Английский", "English"), tr("Японский", "Japanese")};
+    }
+
+    private String engineName(int provider) {
+        return provider == SharedConfig.TRANSLATE_ANDROID ? "Android" : "Telegram";
+    }
+
+    private void cancelPending() {
+        generation++;
+        if (timeout != null) AndroidUtilities.cancelRunOnUIThread(timeout);
+        timeout = null;
+        if (requestId != 0) ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
+        requestId = 0;
+        if (signal != null) signal.cancel();
+        signal = null;
+    }
+
+    private void finishPreview(int id, String value, String engine) {
+        if (id != generation || previewHost == null) return;
+        cancelPending();
+        result = TextUtils.isEmpty(value) || value.length() > 16384 ? null : value;
+        failed = result == null;
+        status = engine + " · " + (failed
+                ? tr("Перевод недоступен. Нажмите для повтора.", "Translation unavailable. Tap to retry.")
+                : tr("Результат переводчика", "Translator result"));
+        renderPreview();
+    }
+
+    private void requestPreview() {
+        cancelPending();
+        int id = generation;
+        final int provider = SharedConfig.translationProvider();
+        final String from = SOURCE_CODES[sourceIndex];
+        final String text = SOURCE_TEXTS[sourceIndex];
+        final String target = TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage());
+        final String engine = engineName(provider);
+        result = null;
+        failed = false;
+        if (TextUtils.isEmpty(target) || from.equalsIgnoreCase(target)) {
+            status = tr("Выберите другой язык оригинала или перевода", "Choose a different source or target language");
+            renderPreview();
+            return;
         }
-    }
-
-    private static String sampleFor(String code) {
-        switch (normalize(code)) {
-            case "en": return "i love you in every available language";
-            case "ru": return "люблю тебя на всех доступных языках";
-            case "ar": return "أحبك بكل اللغات المتاحة";
-            case "de": return "ich liebe dich in allen verfügbaren sprachen";
-            case "es": return "te quiero en todos los idiomas disponibles";
-            case "it": return "ti amo in tutte le lingue disponibili";
-            case "nl": return "ik hou van je in alle beschikbare talen";
-            case "pt": return "amo-te em todos os idiomas disponíveis";
-            case "ko": return "지원되는 모든 언어로 널 사랑해";
-            case "uk": return "люблю тебе всіма доступними мовами";
-            case "fr": return "je t’aime dans toutes les langues disponibles";
-            case "tr": return "seni mevcut tüm dillerde seviyorum";
-            case "fa": return "به همه زبان‌های موجود دوستت دارم";
-            case "he": return "אני אוהב אותך בכל השפות הזמינות";
-            case "ja": return "利用できるすべての言語で君を愛してる";
-            case "zh": return "我用所有可用的语言爱你";
-            case "zh_tw": return "我用所有可用的語言愛你";
-            case "pl": return "kocham cię we wszystkich dostępnych językach";
-            case "id": return "aku mencintaimu dalam semua bahasa yang tersedia";
-            case "ms": return "aku mencintaimu dalam semua bahasa yang tersedia";
-            case "vi": return "yêu bạn bằng tất cả các ngôn ngữ có sẵn";
-            case "fi": return "rakastan sinua kaikilla saatavilla olevilla kielillä";
-            case "sv": return "jag älskar dig på alla tillgängliga språk";
-            case "cs": return "miluju tě ve všech dostupných jazycích";
-            case "ro": return "te iubesc în toate limbile disponibile";
-            case "uz": return "seni barcha mavjud tillarda sevaman";
-            case "kk": return "сені қолжетімді барлық тілде жақсы көремін";
-            case "be": return "кахаю цябе на ўсіх даступных мовах";
-            case "ca": return "t'estimo en totes les llengües disponibles";
-            case "hr": return "volim te na svim dostupnim jezicima";
-            case "fil": return "mahal kita sa lahat ng available na wika";
-            case "hu": return "szeretlek az összes elérhető nyelven";
-            case "ga": return "tá grá agam duit i ngach teanga atá ar fáil";
-            case "nb": return "jeg elsker deg på alle tilgjengelige språk";
-            case "sr": return "волим те на свим доступним језицима";
-            case "sk": return "ľúbim ťa vo všetkých dostupných jazykoch";
-            case "ta": return "கிடைக்கும் எல்லா மொழிகளிலும் உன்னை நேசிக்கிறேன்";
-            case "eo": return "mi amas vin en ĉiuj disponeblaj lingvoj";
-            default: return null;
+        status = engine + " · " + tr("Переводим…", "Translating…");
+        renderPreview();
+        timeout = () -> finishPreview(id, null, engine);
+        AndroidUtilities.runOnUIThread(timeout, 20000);
+        if (provider == SharedConfig.TRANSLATE_ANDROID) {
+            signal = new CancellationSignal();
+            OriGramInlineTranslation.translateSampleWithAndroid(text, from, target, signal,
+                    value -> AndroidUtilities.runOnUIThread(() -> finishPreview(id, value, engine)));
+            return;
         }
-    }
-
-    private static String sampleLanguage() {
-        String target = normalize(TranslateAlert2.getToLanguage());
-        if (sampleFor(target) != null) return target;
-        String locale = OriGramSettingsStrings.language();
-        return sampleFor(locale) != null ? locale : "en";
-    }
-
-    public static String sampleOriginal() {
-        return "eo".equals(sampleLanguage()) ? sampleFor("en") : sampleFor("eo");
-    }
-
-    public static String sampleTranslation() {
-        return sampleFor(sampleLanguage());
+        TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        req.flags = 2;
+        TLRPC.TL_textWithEntities sample = new TLRPC.TL_textWithEntities();
+        sample.text = text;
+        req.text.add(sample);
+        req.to_lang = target;
+        requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (id != generation) return;
+                requestId = 0;
+                if (response instanceof TLRPC.TL_messages_translateResult) {
+                    var items = ((TLRPC.TL_messages_translateResult) response).result;
+                    if (!items.isEmpty() && items.get(0) != null && !TextUtils.isEmpty(items.get(0).text)) {
+                        finishPreview(id, items.get(0).text, engine);
+                        return;
+                    }
+                }
+                // Mirror the native sheet's explicitly enabled fallback. Never pass it off as Telegram.
+                if (provider == SharedConfig.TRANSLATE_SHEET && error != null
+                        && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(error.text)
+                        && SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
+                    status = "Google · " + tr("Переводим…", "Translating…");
+                    previewInfo.setText(status);
+                    String googleTarget = "nb".equals(target) ? "no" : target;
+                    TranslateAlert2.alternativeTranslate(text, from, googleTarget,
+                            (value, rateLimit) -> AndroidUtilities.runOnUIThread(() -> finishPreview(id, value, "Google")));
+                } else {
+                    finishPreview(id, null, engine);
+                }
+            });
+        });
     }
 
     private String[] labels(boolean provider) {
@@ -132,7 +161,9 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewHost = new FrameLayout(context);
         content.addView(previewHost, LayoutHelper.createLinear(-1, -2, 12, 8, 12, 0));
         previewInfo = new TextInfoPrivacyCell(context);
+        previewInfo.setOnClickListener(v -> { if (failed) requestPreview(); });
         content.addView(previewInfo, LayoutHelper.createLinear(-1, -2));
+        sourceCell = row(context, this::chooseSource);
         providerCell = row(context, () -> chooseMode(true));
         languageCell = row(context, this::chooseLanguage);
         positionCell = row(context, () -> chooseMode(false));
@@ -143,9 +174,11 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         fallback.setOnClickListener(v -> {
             option.set(!option.enabled());
             fallback.setChecked(option.enabled());
+            if (SharedConfig.translationProvider() == SharedConfig.TRANSLATE_SHEET) requestPreview();
         });
         content.addView(fallback, LayoutHelper.createLinear(-1, -2));
-        refresh();
+        if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
+        requestPreview();
         return scroll;
     }
 
@@ -157,26 +190,43 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         return cell;
     }
 
-    private void refresh() {
+    private void renderPreview() {
         if (previewHost == null) return;
         String[] providers = labels(true);
+        sourceCell.setTextAndValue(tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
         providerCell.setTextAndValue(og("translator"), providers[Math.min(providers.length - 1, SharedConfig.translationProvider())], true);
         String target = TranslateAlert2.getToLanguage();
         languageCell.setTextAndValue(LocaleController.getString(R.string.TranslateTo), TranslateAlert2.languageNameCapital(target), true);
         positionCell.setTextAndValue(og("translation_position"), labels(false)[SharedConfig.translationPosition()], true);
         previewHost.removeAllViews();
         ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(previewHost.getContext(), parentLayout,
-                ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider) {
+                ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider, SOURCE_TEXTS[sourceIndex]) {
             @Override protected boolean isPassiveAppearancePreview() { return true; }
         };
-        previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
-        String actual = sampleLanguage();
-        boolean russian = "ru".equals(OriGramSettingsStrings.language());
-        String hint = russian ? "Пример без обращения к переводчику." : "Offline example; no translator request.";
-        if (!actual.equals(normalize(target))) {
-            hint += " " + (russian ? "Язык примера: " : "Preview language: ") + TranslateAlert2.languageNameCapital(actual);
+        if (result != null) {
+            for (org.telegram.ui.Cells.ChatMessageCell cell : preview.getCells()) {
+                if (cell != null && cell.getMessageObject() != null) {
+                    cell.getMessageObject().setInlineTranslation(result);
+                    cell.forceResetMessageObject();
+                    cell.requestLayout();
+                }
+            }
         }
-        previewInfo.setText(hint);
+        previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
+        previewInfo.setText(status);
+        previewInfo.setClickable(failed);
+    }
+
+    private void chooseSource() {
+        if (getParentActivity() == null) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(tr("Язык примера", "Sample language"));
+        builder.setItems(sourceLabels(), (dialog, index) -> {
+            if (sourceIndex == index) return;
+            sourceIndex = index;
+            requestPreview();
+        });
+        showDialog(builder.create());
     }
 
     private void chooseMode(boolean provider) {
@@ -185,7 +235,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setTitle(og(provider ? "translator" : "translation_position"));
         builder.setItems(labels(provider), (dialog, index) -> {
             SharedConfig.setTranslationOption(provider, index);
-            refresh();
+            if (provider) requestPreview();
+            else renderPreview();
         });
         showDialog(builder.create());
     }
@@ -199,9 +250,15 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setTitle(LocaleController.getString(R.string.TranslateTo));
         builder.setItems(names, (dialog, index) -> {
             TranslateAlert2.setToLanguage(languages.get(index).code);
-            refresh();
+            requestPreview();
         });
         showDialog(builder.create());
+    }
+
+    @Override public void onFragmentDestroy() {
+        cancelPending();
+        previewHost = null;
+        super.onFragmentDestroy();
     }
 
     @Override public void onInsets(int left, int top, int right, int bottom) {
