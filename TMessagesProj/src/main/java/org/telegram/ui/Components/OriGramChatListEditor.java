@@ -171,7 +171,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
         };
         preview.setAdapter(adapter);
-        previewCard.addView(preview, new LayoutParams(-1, 0, 1f));
+        if (!foldersOnly) previewCard.addView(preview, new LayoutParams(-1, 0, 1f));
         previewCard.getLayoutParams().height = previewHeight();
         manager.scrollToPositionWithOffset(0, 0);
 
@@ -752,8 +752,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
         int panelChrome = OriGramPreviewLayout.panelChrome(panel.getPaddingBottom());
         if (foldersOnly) panelChrome -= dp(OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP);
-        int previewSize = OriGramPreviewLayout.fitPreview(height, previewHeight(), panelChrome,
-                controlsScroll.getPaddingBottom() + dp(44));
+        int previewSize = foldersOnly
+                ? previewHeight()
+                : OriGramPreviewLayout.fitPreview(height, previewHeight(), panelChrome,
+                        controlsScroll.getPaddingBottom() + dp(44));
         int bodySize = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
         if (controlsScroll.getLayoutParams().height != bodySize) {
             controlsScroll.getLayoutParams().height = bodySize;
@@ -799,8 +801,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private int previewHeight() {
-        return SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1)
-                + (folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp()));
+        int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp());
+        return foldersOnly ? folderHeight
+                : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
@@ -1162,15 +1165,26 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void createFolderPreview() {
         // Use the real native strip with a synthetic delegate; it never touches account filters.
-        folderPreview = new FilterTabsView(getContext(), provider);
-        folderPreview.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
-        folderPreview.setOriGramFolderPresentationEnabled(true);
+        folderPreview = createFolderStripPreview(getContext(), provider, russian, id -> {
+            if (!foldersOnly) {
+                clearPreviewSwipe();
+                setPreviewFolder(id);
+            }
+        }, () -> !previewSwiping && previewSwipeAnimator == null);
+        previewCard.addView(folderPreview, 0, new LayoutParams(-1, -2));
+    }
+
+    /** Native folder strip, reusable in the main folder settings without any chat rows. */
+    public static FilterTabsView createFolderStripPreview(Context context, Theme.ResourcesProvider provider,
+            boolean russian, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect) {
+        FilterTabsView strip = new FilterTabsView(context, provider);
+        strip.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+        strip.setOriGramFolderPresentationEnabled(true);
         final int[] counts = {10130, 0, 9999, 131};
-        folderPreview.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
+        strip.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override public int getTabCounter(int id) { return id >= 0 && id < counts.length ? counts[id] : 0; }
             @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
-                clearPreviewSwipe();
-                setPreviewFolder(tab.id);
+                if (onSelected != null) onSelected.accept(tab.id);
             }
             @Override public void onPageScrolled(float progress) {}
             @Override public void onSamePageSelected() {}
@@ -1178,17 +1192,17 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             @Override public boolean isTabMenuVisible() { return false; }
             @Override public void onDeletePressed(int id) {}
             @Override public void onPageReorder(int fromId, int toId) {}
-            @Override public boolean canPerformActions() { return !previewSwiping && previewSwipeAnimator == null; }
+            @Override public boolean canPerformActions() { return canSelect == null || canSelect.getAsBoolean(); }
         });
-        folderPreview.addTab(0, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, false);
-        folderPreview.addTab(1, 1, tr("Личные", "Personal"), null, false, false, false,
+        strip.addTab(0, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, false);
+        strip.addTab(1, 1, tr(russian, "Личные", "Personal"), null, false, false, false,
                 R.drawable.origram_filter_private);
-        folderPreview.addTab(2, 2, tr("Каналы", "Channels"), null, false, false, false,
+        strip.addTab(2, 2, tr(russian, "Каналы", "Channels"), null, false, false, false,
                 R.drawable.origram_filter_channels);
-        folderPreview.addTab(3, 3, tr("Группы", "Groups"), null, false, false, false,
+        strip.addTab(3, 3, tr(russian, "Группы", "Groups"), null, false, false, false,
                 R.drawable.origram_filter_group);
-        folderPreview.finishAddingTabs(false);
-        previewCard.addView(folderPreview, 0, new LayoutParams(-1, -2));
+        strip.finishAddingTabs(false);
+        return strip;
     }
 
     private void addFolderControls() {

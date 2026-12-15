@@ -61,6 +61,8 @@ import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FolderBottomSheet;
+import org.telegram.ui.Components.FilterTabsView;
+import org.telegram.ui.Components.OriGramChatListEditor;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
@@ -692,6 +694,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
             presentFragment(new PremiumPreviewFragment("settings"));
         }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
+        items.add(new ItemInner(VIEW_TYPE_FOLDER_PREVIEW));
         folderAppearanceRow = items.size();
         items.add(ItemInner.asButton("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
                 ? "Панель папок" : "Folder bar"));
@@ -906,6 +909,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     private static final int VIEW_TYPE_BUTTON = 4;
     private static final int VIEW_TYPE_FILTER_SUGGESTION = 5;
     private static final int VIEW_TYPE_CHECK = 6;
+    private static final int VIEW_TYPE_FOLDER_PREVIEW = 7;
 
     private int shiftDp = -4;
 
@@ -1002,7 +1006,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int type = holder.getItemViewType();
-            return type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_FILTER_SUGGESTION && type != VIEW_TYPE_HINT;
+            return type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_FILTER_SUGGESTION && type != VIEW_TYPE_HINT
+                    && type != VIEW_TYPE_FOLDER_PREVIEW;
         }
 
         @Override
@@ -1093,6 +1098,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     break;
                 case VIEW_TYPE_BUTTON:
                     view = new TextCell(mContext);
+                    break;
+                case VIEW_TYPE_FOLDER_PREVIEW:
+                    view = OriGramChatListEditor.createFolderStripPreview(mContext, resourceProvider,
+                            "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()), null, null);
+                    view.setPadding(0, dp(8), 0, dp(8));
                     break;
                 case VIEW_TYPE_CHECK:
                     view = new TextCheckCell(mContext);
@@ -1207,6 +1217,12 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2);
 
                     textCell.setTextAndIcon(item.text + "", combinedDrawable, false);
+                    break;
+                }
+                case VIEW_TYPE_FOLDER_PREVIEW: {
+                    FilterTabsView strip = (FilterTabsView) holder.itemView;
+                    strip.refreshOriGramFolderPresentation();
+                    strip.requestLayout();
                     break;
                 }
                 case VIEW_TYPE_CHECK: {
