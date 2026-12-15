@@ -2750,6 +2750,10 @@ public class RichEditorListView extends UniversalRecyclerView {
         }
     }
 
+    boolean hasEditorSelection() {
+        return isInSelectionMode() || activeCellSelectionTable != null;
+    }
+
     public boolean deselectIfAny() {
         if (textSelectionHelper != null && textSelectionHelper.isInSelectionMode()) {
             textSelectionHelper.clear();
