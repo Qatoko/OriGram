@@ -1730,9 +1730,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    private ArrayList<android.graphics.Rect> exclusionRects = new ArrayList<>();
-    private android.graphics.Rect exclustionRect = new Rect();
-
     public ChatAttachAlert(Context context, final BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog) {
         this(context, parentFragment, forceDarkTheme, showingFromDialog, true, null);
     }
@@ -1807,7 +1804,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.quickRepliesUpdated);
         if (articlePicker) NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.onRequestPermissionResultReceived);
-        exclusionRects.add(exclustionRect);
 
         sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
 
@@ -2032,11 +2028,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                 }
                 final int count = getChildCount();
-
-                if (Build.VERSION.SDK_INT >= 29) {
-                    exclustionRect.set(l, t, r, b);
-                    setSystemGestureExclusionRects(exclusionRects);
-                }
 
                 for (int i = 0; i < count; i++) {
                     final View child = getChildAt(i);
