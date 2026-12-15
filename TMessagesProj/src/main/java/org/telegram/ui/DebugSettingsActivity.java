@@ -106,7 +106,6 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_SHOW_MIGRATION_HINT = 49;
     private static final int ID_ORIGRAM_DEVELOPER_MODE = 54;
     private static final int ID_PROFILE_NEW_DESIGN = 50;
-    private static final int ID_ROUND_VIDEO_SETTINGS = 51;
     private static final int ID_AUDIO_RECORDER_SETTINGS = 52;
 
     @Override
@@ -191,8 +190,8 @@ public class DebugSettingsActivity extends UniversalFragment {
 
         if (SharedConfig.isOriGramDeveloperMode()) {
             items.add(UItem.asHeader(getString(R.string.SettingsExperimental)));
-            items.add(UItem.asButton(ID_ROUND_VIDEO_SETTINGS, getString(R.string.RoundVideoSettings)));
-            items.add(UItem.asButton(ID_AUDIO_RECORDER_SETTINGS, getString(R.string.AudioRecorderSettings)));
+            items.add(UItem.asCheck(ID_AUDIO_RECORDER_SETTINGS, getString(R.string.AudioRecorderUseNewRecorder))
+                    .setChecked(org.telegram.messenger.MediaController.shouldUseAudioRecorderV2(currentAccount)));
             items.add(UItem.asShadow(null));
         }
 
@@ -498,11 +497,8 @@ public class DebugSettingsActivity extends UniversalFragment {
                 }
                 break;
             }
-            case ID_ROUND_VIDEO_SETTINGS:
-                presentFragment(new RoundVideoSettingsActivity());
-                break;
             case ID_AUDIO_RECORDER_SETTINGS:
-                presentFragment(new AudioRecorderSettingsActivity());
+                org.telegram.utils.settings.SharedSettings.audioRecorderV2Enabled.set(!org.telegram.messenger.MediaController.shouldUseAudioRecorderV2(currentAccount));
                 break;
             case ID_CLEAR_WIDGET_HEIGHTS:
                 // Chats opened after this lay their widgets out as on first sight.

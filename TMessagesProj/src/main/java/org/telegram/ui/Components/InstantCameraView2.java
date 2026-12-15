@@ -397,7 +397,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
                 .setFrameRate(SharedSettings.roundVideoFrameRate.get())
-                .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
+                .setCompositionEnabled(false)
                 .setAppendOnlyOutput(secretChat)
                 .setListener(sessionListener)
                 .setOutputListener(upload)

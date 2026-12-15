@@ -84,6 +84,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.utils.settings.SharedSettings;
+import org.telegram.utils.recorder.round.RoundVideoSession;
 import org.telegram.messenger.SharedConfig.MessageOption;
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 import org.telegram.messenger.Utilities;
@@ -226,6 +228,55 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void refreshLocalEmojiRow() {
         if (listAdapter != null && localEmojiRow >= 0) listAdapter.notifyItemChanged(localEmojiRow);
+    }
+
+    private void showRoundVideoChoice(int position) {
+        if (getParentActivity() == null) return;
+        final int title;
+        final CharSequence[] choices;
+        final java.util.function.IntConsumer apply;
+        if (position == roundVideoOutputRow) {
+            title = R.string.RoundVideoOutputResolution;
+            choices = new CharSequence[]{"480p", "360p"};
+            apply = index -> SharedSettings.roundVideoOutputResolution.set(index == 0 ? RoundVideoSession.OutputResolution.P480 : RoundVideoSession.OutputResolution.P360);
+        } else if (position == roundVideoCameraRow) {
+            title = R.string.RoundVideoCameraResolution;
+            choices = new CharSequence[]{getString(R.string.RoundVideoCameraResolutionHigh), getString(R.string.RoundVideoCameraResolutionMedium), getString(R.string.RoundVideoCameraResolutionLow)};
+            apply = index -> SharedSettings.roundVideoCameraResolution.set(RoundVideoSession.CameraResolution.values()[index]);
+        } else if (position == roundVideoFpsRow) {
+            title = R.string.RoundVideoFrameRate;
+            choices = new CharSequence[]{"30 FPS", "60 FPS"};
+            apply = index -> SharedSettings.roundVideoFrameRate.set(index == 0 ? RoundVideoSession.FrameRate.FPS_30 : RoundVideoSession.FrameRate.FPS_60);
+        } else if (position == roundVideoBitrateRow) {
+            title = R.string.RoundVideoBitrate;
+            choices = new CharSequence[ROUND_VIDEO_BITRATES.length];
+            for (int i = 0; i < choices.length; i++) choices[i] = formatRoundVideoBitrate(ROUND_VIDEO_BITRATES[i]);
+            apply = index -> SharedSettings.roundVideoVideoBitrate.set(ROUND_VIDEO_BITRATES[index]);
+        } else return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
+        builder.setTitle(getString(title));
+        builder.setItems(choices, (dialog, index) -> {
+            apply.accept(index);
+            if (listAdapter != null) listAdapter.notifyItemChanged(position);
+        });
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+        showDialog(sheet);
+    }
+
+    private static String formatRoundVideoBitrate(int bitrate) {
+        if (bitrate % 1_000_000 == 0) return (bitrate / 1_000_000) + " Mbps";
+        if (bitrate > 1_000_000) return String.format(Locale.US, "%.1f Mbps", bitrate / 1_000_000f);
+        return (bitrate / 1_000) + " kbps";
+    }
+
+    private static String roundVideoCameraLabel() {
+        switch (SharedSettings.roundVideoCameraResolution.get()) {
+            case HIGH: return getString(R.string.RoundVideoCameraResolutionHigh);
+            case MEDIUM: return getString(R.string.RoundVideoCameraResolutionMedium);
+            default: return getString(R.string.RoundVideoCameraResolutionLow);
+        }
     }
 
     private void showSystemFontChoices() {
@@ -483,6 +534,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int stickersInfoRow;
     private int stickersSectionRow, mediaSoundSectionRow, otherSectionRow;
     private int mediaSoundHeaderRow, otherHeaderRow;
+    private int roundVideoHeaderRow, roundVideoOutputRow, roundVideoCameraRow, roundVideoFpsRow, roundVideoBitrateRow, roundVideoInfoRow;
+    private static final int[] ROUND_VIDEO_BITRATES = {750_000, 1_000_000, 1_200_000, 2_000_000};
     @Keep
     private int liteModeRow;
     private int liteModeInfoRow;
@@ -2649,6 +2702,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         stickersInfoRow = -1;
         stickersSectionRow = -1;
         mediaSoundHeaderRow = -1;
+        roundVideoHeaderRow = roundVideoOutputRow = roundVideoCameraRow = roundVideoFpsRow = roundVideoBitrateRow = roundVideoInfoRow = -1;
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
@@ -2790,6 +2844,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             pauseOnMediaRow = rowCount++;
             bluetoothScoRow = rowCount++;
             mediaSoundSectionRow = rowCount++;
+            roundVideoHeaderRow = rowCount++;
+            roundVideoOutputRow = rowCount++;
+            roundVideoCameraRow = rowCount++;
+            roundVideoFpsRow = rowCount++;
+            roundVideoBitrateRow = rowCount++;
+            roundVideoInfoRow = rowCount++;
             browserRow = rowCount++;
             lastShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_UTILITIES) {
@@ -3346,6 +3406,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
                 }
                 updateRows(false);
+            } else if (position == roundVideoOutputRow || position == roundVideoCameraRow || position == roundVideoFpsRow || position == roundVideoBitrateRow) {
+                showRoundVideoChoice(position);
             } else if (position == pauseOnRecordRow) {
                 SharedConfig.togglePauseMusicOnRecord();
                 if (view instanceof TextCheckCell) {
@@ -5484,7 +5546,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
+                    if (position == roundVideoOutputRow) {
+                        cell.setTextAndValue(getString(R.string.RoundVideoOutputResolution), SharedSettings.roundVideoOutputResolution.get().getSize() + "p", true);
+                    } else if (position == roundVideoCameraRow) {
+                        cell.setTextAndValue(getString(R.string.RoundVideoCameraResolution), roundVideoCameraLabel(), true);
+                    } else if (position == roundVideoFpsRow) {
+                        cell.setTextAndValue(getString(R.string.RoundVideoFrameRate), SharedSettings.roundVideoFrameRate.get().getValue() + " FPS", true);
+                    } else if (position == roundVideoBitrateRow) {
+                        cell.setTextAndValue(getString(R.string.RoundVideoBitrate), formatRoundVideoBitrate(SharedSettings.roundVideoVideoBitrate.get()), false);
+                    } else if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
                         boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(cell.getContext());
                         String value = ogText(requested ? "system_font_android" : "system_font_telegram");
                         if (requested != org.telegram.messenger.OriGramSystemFonts.active()) value += " · " + ogText("icon_pack_pending");
@@ -5571,6 +5641,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.setText(getLocationSunString());
                     } else if (position == swipeGestureInfoRow) {
                         cell.setText(getString("ChatListSwipeGestureInfo", R.string.ChatListSwipeGestureInfo));
+                    } else if (position == roundVideoInfoRow) {
+                        cell.setText(getString(R.string.RoundVideoGeneralInfo));
                     } else if (position == liteModeInfoRow) {
                         cell.setText(getString("LiteModeInfo", R.string.LiteModeInfo));
                     } else {
@@ -5632,6 +5704,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         headerCell.setText(getString(R.string.MessagesSettings));
                     } else if (position == otherHeaderRow) {
                         headerCell.setText(getString("OtherSettings", R.string.OtherSettings));
+                    } else if (position == roundVideoHeaderRow) {
+                        headerCell.setText(getString(R.string.RoundVideoSettings));
                     } else if (position == mediaSoundHeaderRow) {
                         headerCell.setText(getString("MediaAndSoundSettings", R.string.MediaAndSoundSettings));
                     }
@@ -5817,9 +5891,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||
-                    position == bluetoothScoRow || position == searchEngineRow) {
+                    position == bluetoothScoRow || position == searchEngineRow ||
+                    position == roundVideoOutputRow || position == roundVideoCameraRow || position == roundVideoFpsRow || position == roundVideoBitrateRow) {
                 return TYPE_TEXT_SETTING;
-            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
+            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow || position == roundVideoInfoRow) {
                 return TYPE_TEXT_INFO_PRIVACY;
             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
                     position == settings2Row || position == newThemeInfoRow || position == messageMenuInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
@@ -5836,7 +5911,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == selectThemeHeaderRow || position == appIconHeaderRow || position == mediaSoundHeaderRow ||
                     position == textToolsHeaderRow ||
                     position == displayHeaderRow || position == pollsHeaderRow ||
-                    position == messagesHeaderRow || position == otherHeaderRow) {
+                    position == messagesHeaderRow || position == otherHeaderRow || position == roundVideoHeaderRow) {
                 return TYPE_HEADER;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;

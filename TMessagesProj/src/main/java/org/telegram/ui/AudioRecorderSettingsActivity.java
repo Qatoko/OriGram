@@ -13,12 +13,10 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
@@ -26,18 +24,16 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.recorder.audio.AudioRecordingSession;
 import org.telegram.utils.settings.SharedSettings;
 
-/** Configures the second-generation voice-message recorder. */
+/** OriGram sound settings. */
 public class AudioRecorderSettingsActivity extends BaseFragment {
     private static final int TYPE_HEADER = 0;
-    private static final int TYPE_CHECK = 1;
     private static final int TYPE_VALUE = 2;
     private static final int TYPE_INFO = 3;
 
     private static final int ROW_GENERAL_HEADER = 0;
-    private static final int ROW_ENABLED = 1;
-    private static final int ROW_NOISE_SUPPRESSION = 2;
-    private static final int ROW_GENERAL_INFO = 3;
-    private static final int ROW_COUNT = 4;
+    private static final int ROW_NOISE_SUPPRESSION = 1;
+    private static final int ROW_GENERAL_INFO = 2;
+    private static final int ROW_COUNT = 3;
 
     private RecyclerListView listView;
     private ListAdapter adapter;
@@ -51,7 +47,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
     public View createView(Context context) {
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        simpleActionBar.setTitle(LocaleController.getString(R.string.AudioRecorderSettings));
+        simpleActionBar.setTitle(OriGramSettingsStrings.ogText("sounds"));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -79,11 +75,6 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
     }
 
     private void onRowClicked(int position) {
-        if (position == ROW_ENABLED) {
-            SharedSettings.audioRecorderV2Enabled.set(!MediaController.shouldUseAudioRecorderV2(currentAccount));
-            adapter.notifyDataSetChanged();
-            return;
-        }
         if (!MediaController.shouldUseAudioRecorderV2(currentAccount)) {
             return;
         }
@@ -93,7 +84,8 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
     }
 
     private void showNoiseSuppressionChoice() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        if (getParentActivity() == null) return;
+        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
         builder.setTitle(LocaleController.getString(R.string.AudioRecorderNoiseSuppression));
         builder.setItems(new CharSequence[]{
                 LocaleController.getString(R.string.AudioRecorderNoiseSuppressionOff),
@@ -104,7 +96,10 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
                     : AudioRecordingSession.NoiseSuppression.RNNOISE);
             adapter.notifyItemChanged(ROW_NOISE_SUPPRESSION);
         });
-        showDialog(builder.create());
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+        showDialog(sheet);
     }
 
     private static String noiseSuppressionLabel(
@@ -131,9 +126,6 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            if (position == ROW_ENABLED) {
-                return true;
-            }
             return MediaController.shouldUseAudioRecorderV2(currentAccount)
                     && position == ROW_NOISE_SUPPRESSION;
         }
@@ -144,8 +136,6 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
             View view;
             if (viewType == TYPE_HEADER) {
                 view = new HeaderCell(context);
-            } else if (viewType == TYPE_CHECK) {
-                view = new TextCheckCell(context);
             } else if (viewType == TYPE_VALUE) {
                 TextSettingsCell cell = new TextSettingsCell(context);
                 cell.setCanDisable(true);
@@ -164,14 +154,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             boolean enabled = MediaController.shouldUseAudioRecorderV2(currentAccount);
             if (holder.getItemViewType() == TYPE_HEADER) {
-                ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.AudioRecorderGeneral));
-            } else if (holder.getItemViewType() == TYPE_CHECK) {
-                TextCheckCell cell = (TextCheckCell) holder.itemView;
-                cell.setTextAndCheck(
-                        LocaleController.getString(R.string.AudioRecorderUseNewRecorder),
-                        enabled,
-                        false
-                );
+                ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.AudioRecorderSettings));
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 cell.setEnabled(enabled);
@@ -193,9 +176,6 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         public int getItemViewType(int position) {
             if (position == ROW_GENERAL_HEADER) {
                 return TYPE_HEADER;
-            }
-            if (position == ROW_ENABLED) {
-                return TYPE_CHECK;
             }
             if (position == ROW_NOISE_SUPPRESSION) {
                 return TYPE_VALUE;

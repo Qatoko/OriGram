@@ -421,7 +421,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
-            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities,
+            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities, this::openMosaicSounds,
             () -> presentSettingFragment(new OriGramSnowSettingsActivity()),
             () -> presentSettingFragment(new PrivacyUsersActivity()),
             () -> presentSettingFragment(new StickersActivity(MediaDataController.TYPE_EMOJIPACKS, null)),
@@ -1641,8 +1641,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private void openMosaicRecording() {
-        presentSettingFragment(new OriGramRecordingSettingsActivity());
+    private void openMosaicSounds() {
+        presentSettingFragment(new AudioRecorderSettingsActivity());
     }
 
     private void openMosaicInterface() {
@@ -2411,7 +2411,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
             if (!term.isEmpty()) {
                 addOriSearchItem(items, term, 2813, OriSettingsMosaic.reportsTitle());
-                addOriSearchItem(items, term, 2810, ogText("recording"));
+                addOriSearchItem(items, term, 2810, ogText("sounds"));
+                addOriSearchItem(items, term, 2810, getString(R.string.AudioRecorderNoiseSuppression));
                 addOriSearchItem(items, term, 26, getString(R.string.AudioRecorderSettings));
                 addOriSearchItem(items, term, 24, getString(R.string.RoundVideoSettings));
                 addOriSearchItem(items, term, 2811, OriSettingsMosaic.dividerLabels()[0]);
@@ -2572,7 +2573,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         switch (item.id) {
             case 2810:
-                openMosaicRecording();
+                openMosaicSounds();
                 break;
             case 2811:
                 if (oriSettingsMosaic != null) oriSettingsMosaic.showDividerChoices();
@@ -2663,11 +2664,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             }
             case 24: {
-                presentSettingFragment(new OriGramRecordingSettingsActivity().showVideoSettings());
+                openMosaicLogic();
                 break;
             }
             case 26: {
-                openMosaicRecording();
+                openMosaicSounds();
                 break;
             }
         }
@@ -2805,7 +2806,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openFun, Runnable openBlocked,
+                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openSounds, Runnable openFun, Runnable openBlocked,
                           Runnable openEmoji, Runnable openStickers) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2826,8 +2827,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Tile appearance = tile(personalizationTitle(), 19, 0xFF9B78D0, false);
             appearance.setOnClickListener(v -> openInterface.run());
             CornerButton sounds = cornerButton(2, 0xFFC47992, ogText("sounds"), true, false,
-                () -> showFutureSection(ogText("sounds"), ogText("sounds_description")));
-            sounds.setValue("0");
+                openSounds);
             foldersButton = cornerButton(16, 0xFF85A9D0, getString(R.string.Filters), true, false, openFolders);
             musicButton = cornerButton(22, 0xFFC47992, ogText("playlist"), true, false, openMusic);
             CornerButton albums = cornerButton(24, 0xFF5C9CD1, ogText("albums"), true, false,
