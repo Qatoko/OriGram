@@ -12246,4 +12246,10 @@
     <string name="OriGramChatTabColors">Colors</string>
     <string name="OriGramChatTabActions">Actions</string>
     <string name="OriGramPreviewReady">I\'m fully ready!</string>
+    <string name="OriGramRoundVideoKeepZoom">Keep zoom</string>
+    <string name="OriGramRoundVideoKeepZoomInfo">Keep the zoom level after releasing your fingers</string>
+    <string name="OriGramRoundVideoDoubleTap">Double tap</string>
+    <string name="OriGramRoundVideoTapNone">No action</string>
+    <string name="OriGramRoundVideoSwitchCamera">Switch camera</string>
+    <string name="OriGramRoundVideoResetZoom">Reset zoom</string>
 </resources>

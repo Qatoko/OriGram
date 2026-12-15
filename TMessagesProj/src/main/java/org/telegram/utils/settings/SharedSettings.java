@@ -26,6 +26,16 @@ public final class SharedSettings {
     public static final EnumSetting<RoundVideoSession.CameraFacing> roundVideoLastCamera =
         EnumSetting.of("round_video_last_camera", RoundVideoSession.CameraFacing.FRONT);
 
+    public enum RoundVideoDoubleTap {
+        NONE, SWITCH_CAMERA, RESET_ZOOM
+    }
+
+    public static final BooleanSetting roundVideoKeepZoom =
+        BooleanSetting.of("round_video_keep_zoom", true);
+
+    public static final EnumSetting<RoundVideoDoubleTap> roundVideoDoubleTap =
+        EnumSetting.of("round_video_double_tap", RoundVideoDoubleTap.SWITCH_CAMERA);
+
     private SharedSettings() {
     }
 }

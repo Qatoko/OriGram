@@ -22,6 +22,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -79,6 +80,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final LinearLayout buttonsLayout;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
+    private final FlashViews.ImageViewInvertable resetZoomButton;
     private final ImageView muteImageView;
     private final FlashViews flashViews;
     private final int[] screenPosition = new int[2];
@@ -101,6 +103,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private boolean sendDetached;
     private AnimatorSet visibilityAnimator;
     private ValueAnimator zoomResetAnimator;
+    private ValueAnimator zoomButtonAnimator;
+    private boolean zoomButtonShown;
     private ValueAnimator cameraFlipAnimator;
     private RLottieDrawable switchCameraDrawable;
     private RLottieDrawable flashOnDrawable;
@@ -125,6 +129,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private float panTranslationY;
     private float animationTranslationY;
     private float pinchStartDistance;
+    private float pinchStartZoom;
+    private boolean tapCandidate;
+    private float tapDownX, tapDownY, lastTapX, lastTapY;
+    private long lastTapTime = -1L;
+    private boolean keepZoom;
+    private SharedSettings.RoundVideoDoubleTap doubleTapAction = SharedSettings.RoundVideoDoubleTap.SWITCH_CAMERA;
     private float zoomProgress;
     private int zoomPointerId1 = -1;
     private int zoomPointerId2 = -1;
@@ -258,6 +268,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
         flashButton.setOnClickListener(view -> toggleFlash());
 
+        resetZoomButton = new FlashViews.ImageViewInvertable(context);
+        resetZoomButton.setScaleType(ImageView.ScaleType.CENTER);
+        resetZoomButton.setImageResource(R.drawable.msg_zoomout);
+        resetZoomButton.setContentDescription(LocaleController.getString(R.string.OriGramRoundVideoResetZoom));
+        resetZoomButton.setOnClickListener(view -> animateZoomReset());
+        resetZoomButton.setEnabled(false);
+        resetZoomButton.setAlpha(0f);
+        resetZoomButton.setVisibility(GONE);
+        buttonsLayout.addView(resetZoomButton, LayoutHelper.createLinear(0, 44));
+
         buttonIconSize = dp(isNewDesign ? 24 : 28);
         switchCameraDrawable = new RLottieDrawable(
                 R.raw.roundcamera_flip,
@@ -272,9 +292,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (!isNewDesign) {
             flashViews.add(switchCameraButton);
             flashViews.add(flashButton);
+            flashViews.add(resetZoomButton);
         } else if (resourcesProvider != null && !resourcesProvider.isDark()) {
             switchCameraButton.setInvert(0.6f);
             flashButton.setInvert(0.6f);
+            resetZoomButton.setInvert(0.6f);
         }
 
         muteImageView = new ImageView(context);
@@ -331,7 +353,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     public void destroy(boolean async) {
         setRecordingUiFrameClockActive(false);
         cancelCameraFlipAnimation();
-        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+        clearZoomInteraction();
+        updateZoomButton(false, false);
         if (session != null && isSendFinishing()) {
             // The output is still being produced: the session keeps finishing on its own and
             // the message is sent from onCompleted, so neither the session nor the upload goes.
@@ -376,6 +399,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     @Override
     public void showCamera(boolean fromPaused) {
         if (session != null) return;
+        keepZoom = SharedSettings.roundVideoKeepZoom.get();
+        doubleTapAction = SharedSettings.roundVideoDoubleTap.get();
+        clearZoomInteraction();
+        updateZoomButton(false, false);
         setVisibilityFromPause = fromPaused;
         setVisibility(VISIBLE);
         progressView.getPaint().setAlpha(255);
@@ -720,6 +747,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (previous == RoundVideoSession.State.RECORDING
                     && info.getState() != RoundVideoSession.State.RECORDING) {
                 saveLastCameraBitmap(true);
+                clearZoomInteraction();
             }
             lastVisibleDurationMs = Math.max(lastVisibleDurationMs, info.getRecordedDurationMs());
             if (info.getState() == RoundVideoSession.State.RECORDING) {
@@ -778,6 +806,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
+            clearZoomInteraction();
+            updateZoomButton(false, true);
             startCameraFlipAnimation(facing);
         }
 
@@ -997,6 +1027,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
         if (session.setCameraFacing(facing)) {
+            clearZoomInteraction();
+            updateZoomButton(false, true);
             switchCameraDrawable.setCurrentFrame(0);
             switchCameraDrawable.start();
         }
@@ -1043,6 +1075,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 && capabilities != null
                 && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
         updateFlashIcon();
+        updateZoomButton(cameraControls && keepZoom && zoomProgress > 0.001f, true);
     }
 
     private void togglePreviewMuted() {
@@ -1058,63 +1091,80 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private boolean handleZoomTouch(View view, MotionEvent event) {
-        if (session == null || stateInfo == null) {
-            return false;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+        if (session == null || stateInfo == null) return false;
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
             pinchZoomActive = false;
             zoomPointerId1 = event.getPointerId(0);
             zoomPointerId2 = -1;
+            tapCandidate = stateInfo.canControlCamera() && !cameraFlipInProgress;
+            tapDownX = event.getX();
+            tapDownY = event.getY();
             if (stateInfo.getState() == RoundVideoSession.State.PREVIEWING) {
+                lastTapTime = -1L;
                 togglePreviewMuted();
             }
             return true;
         }
-        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
-                && event.getPointerCount() == 2
-                && stateInfo.canControlCamera()) {
-            zoomPointerId1 = event.getPointerId(0);
-            zoomPointerId2 = event.getPointerId(1);
-            pinchStartDistance = pointerDistance(event, 0, 1);
-            pinchZoomActive = pinchStartDistance > 0f;
-            zoomProgress = 0f;
-            return true;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_MOVE && pinchZoomActive) {
-            int index1 = event.findPointerIndex(zoomPointerId1);
-            int index2 = event.findPointerIndex(zoomPointerId2);
-            if (index1 < 0 || index2 < 0) {
-                finishZoomGesture();
-                return true;
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            tapCandidate = false;
+            lastTapTime = -1L;
+            if (event.getPointerCount() == 2 && stateInfo.canControlCamera() && !cameraFlipInProgress) {
+                if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+                zoomPointerId1 = event.getPointerId(0);
+                zoomPointerId2 = event.getPointerId(1);
+                pinchStartDistance = pointerDistance(event, 0, 1);
+                pinchZoomActive = pinchStartDistance > 0f;
+                pinchStartZoom = zoomProgress;
             }
-            float scale = pointerDistance(event, index1, index2) / pinchStartDistance;
-            float maximumZoomRatio = capabilities == null
-                    ? 1f
-                    : capabilities.getMaximumZoomRatio();
-            float requestedZoomRatio = 1f
-                    + Math.max(0f, scale - 1f) / ZOOM_GESTURE_EFFORT;
-            zoomProgress = maximumZoomRatio <= 1f
-                    ? 0f
-                    : clamp(
-                            (requestedZoomRatio - 1f) / (maximumZoomRatio - 1f),
-                            0f,
-                            1f
-                    );
-            session.setZoom(zoomProgress);
             return true;
         }
-        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (pinchZoomActive) {
+                int index1 = event.findPointerIndex(zoomPointerId1);
+                int index2 = event.findPointerIndex(zoomPointerId2);
+                if (index1 < 0 || index2 < 0 || !stateInfo.canControlCamera() || cameraFlipInProgress) {
+                    finishZoomGesture();
+                    return true;
+                }
+                float scale = pointerDistance(event, index1, index2) / pinchStartDistance;
+                float max = capabilities == null ? 1f : capabilities.getMaximumZoomRatio();
+                float initialRatio = 1f + pinchStartZoom * (max - 1f);
+                float requestedRatio = initialRatio + initialRatio * (scale - 1f) / ZOOM_GESTURE_EFFORT;
+                if (max > 1f) applyZoom(clamp((requestedRatio - 1f) / (max - 1f), 0f, 1f));
+            } else if (tapCandidate && Math.hypot(event.getX() - tapDownX, event.getY() - tapDownY)
+                    > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                tapCandidate = false;
+                lastTapTime = -1L;
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
             int pointerId = event.getPointerId(event.getActionIndex());
-            if (pointerId == zoomPointerId1 || pointerId == zoomPointerId2) {
-                finishZoomGesture();
-            }
+            if (pointerId == zoomPointerId1 || pointerId == zoomPointerId2) finishZoomGesture();
             return true;
         }
-        if ((event.getActionMasked() == MotionEvent.ACTION_UP
-                || event.getActionMasked() == MotionEvent.ACTION_CANCEL) && pinchZoomActive) {
-            finishZoomGesture();
-            return true;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (pinchZoomActive) finishZoomGesture();
+            if (action == MotionEvent.ACTION_UP && tapCandidate && stateInfo.canControlCamera()
+                    && !cameraFlipInProgress && event.getEventTime() - event.getDownTime() <= ViewConfiguration.getTapTimeout()) {
+                final long now = event.getEventTime();
+                final float x = event.getX(), y = event.getY();
+                if (lastTapTime >= 0L && now - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
+                        && Math.hypot(x - lastTapX, y - lastTapY) <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop()) {
+                    lastTapTime = -1L;
+                    if (doubleTapAction == SharedSettings.RoundVideoDoubleTap.SWITCH_CAMERA) switchCamera();
+                    else if (doubleTapAction == SharedSettings.RoundVideoDoubleTap.RESET_ZOOM) animateZoomReset();
+                } else {
+                    lastTapTime = now;
+                    lastTapX = x;
+                    lastTapY = y;
+                }
+            } else {
+                lastTapTime = -1L;
+            }
+            tapCandidate = false;
+            zoomPointerId1 = zoomPointerId2 = -1;
         }
         return true;
     }
@@ -1131,19 +1181,65 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         pinchZoomActive = false;
         zoomPointerId1 = -1;
         zoomPointerId2 = -1;
-        animateZoomReset();
+        if (!keepZoom) animateZoomReset();
     }
 
     private void animateZoomReset() {
-        if (session == null) return;
+        if (session == null || stateInfo == null || !stateInfo.canControlCamera() || cameraFlipInProgress) return;
         if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+        if (zoomProgress <= 0f) return;
         zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
         zoomResetAnimator.setDuration(350L);
-        zoomResetAnimator.addUpdateListener(animation -> {
-            zoomProgress = (float) animation.getAnimatedValue();
-            if (session != null) session.setZoom(zoomProgress);
-        });
+        zoomResetAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        zoomResetAnimator.addUpdateListener(animation -> applyZoom((float) animation.getAnimatedValue()));
         zoomResetAnimator.start();
+    }
+
+    private void applyZoom(float progress) {
+        if (session == null || !session.setZoom(progress)) return;
+        zoomProgress = progress;
+        updateZoomButton(keepZoom && progress > 0.001f, true);
+    }
+
+    private void clearZoomInteraction() {
+        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+        zoomProgress = 0f;
+        pinchZoomActive = tapCandidate = false;
+        zoomPointerId1 = zoomPointerId2 = -1;
+        lastTapTime = -1L;
+    }
+
+    private void updateZoomButton(boolean show, boolean animated) {
+        if (zoomButtonShown == show && animated) return;
+        zoomButtonShown = show;
+        if (zoomButtonAnimator != null) zoomButtonAnimator.cancel();
+        resetZoomButton.setEnabled(show);
+        resetZoomButton.setVisibility(show || animated ? VISIBLE : GONE);
+        float start = resetZoomButton.getAlpha();
+        if (!animated || start == (show ? 1f : 0f)) {
+            setZoomButtonFactor(show ? 1f : 0f);
+            if (!show) resetZoomButton.setVisibility(GONE);
+            return;
+        }
+        zoomButtonAnimator = ValueAnimator.ofFloat(start, show ? 1f : 0f);
+        zoomButtonAnimator.setDuration(180L);
+        zoomButtonAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        zoomButtonAnimator.addUpdateListener(animation -> {
+            float factor = (float) animation.getAnimatedValue();
+            setZoomButtonFactor(factor);
+            if (!zoomButtonShown && factor <= 0f) resetZoomButton.setVisibility(GONE);
+        });
+        zoomButtonAnimator.start();
+    }
+
+    private void setZoomButtonFactor(float factor) {
+        resetZoomButton.setAlpha(factor);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) resetZoomButton.getLayoutParams();
+        int width = Math.round(dp(44) * factor);
+        if (params.width != width) {
+            params.width = width;
+            resetZoomButton.setLayoutParams(params);
+        }
     }
 
     private void setScreenFlashEnabled(boolean enabled) {

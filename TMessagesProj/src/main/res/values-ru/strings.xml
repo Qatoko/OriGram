@@ -334,4 +334,10 @@
     <string name="OriGramChatTabColors">Цвета</string>
     <string name="OriGramChatTabActions">Действия</string>
     <string name="OriGramPreviewReady">Я в полной готовности!</string>
+    <string name="OriGramRoundVideoKeepZoom">Сохранять масштаб</string>
+    <string name="OriGramRoundVideoKeepZoomInfo">Не сбрасывать приближение после отпускания пальцев</string>
+    <string name="OriGramRoundVideoDoubleTap">Двойное нажатие</string>
+    <string name="OriGramRoundVideoTapNone">Без действия</string>
+    <string name="OriGramRoundVideoSwitchCamera">Переключение камеры</string>
+    <string name="OriGramRoundVideoResetZoom">Сброс масштаба</string>
 </resources>
