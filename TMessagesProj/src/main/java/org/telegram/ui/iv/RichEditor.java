@@ -2276,6 +2276,9 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         final int keyboardContentHeight = imeInset - bars.bottom;
         final boolean wasKeyboardVisible = keyboardVisible;
         keyboardVisible = keyboardContentHeight > dp(20);
+        if (!keyboardVisible && wasKeyboardVisible && listView != null) {
+            listView.resetSelectionTouchHistory();
+        }
         if (keyboardVisible && keyboardContentHeight > dp(50) && !AndroidUtilities.isInMultiwindow && !AndroidUtilities.isTablet()) {
             if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
                 keyboardHeightLand = keyboardContentHeight;

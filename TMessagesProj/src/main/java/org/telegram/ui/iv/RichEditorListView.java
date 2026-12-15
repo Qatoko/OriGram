@@ -134,8 +134,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     private boolean clearDraggedMultiCellSelectionOnMenuDismiss;
     private TL_iv.pageTableCell cellSelectionDragAnchor;
     private TL_iv.pageTableCell cellSelectionDragEnd;
-    private long lastTapDownTime;
-    private float lastTapDownX, lastTapDownY;
+    private long lastTapUpTime;
+    private float lastTapUpX, lastTapUpY;
+    private View lastTapTarget;
+    private long pressDownTime;
 
     private boolean suppressSpansChanged;
 
@@ -2303,6 +2305,17 @@ public class RichEditorListView extends UniversalRecyclerView {
         this.emojiPadding = emojiPadding;
     }
 
+    void resetSelectionTouchHistory() {
+        lastTapUpTime = 0;
+        lastTapTarget = null;
+        if (longPressRunnable != null) {
+            removeCallbacks(longPressRunnable);
+            longPressRunnable = null;
+        }
+        pressMoved = true;
+        pressTarget = null;
+    }
+
     public boolean handleSelectionTouch(MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -2311,8 +2324,14 @@ public class RichEditorListView extends UniversalRecyclerView {
                     longPressRunnable = null;
                 }
                 pressMoved = true;
+                lastTapUpTime = 0;
+                lastTapTarget = null;
                 break;
             case MotionEvent.ACTION_DOWN: {
+                if (longPressRunnable != null) {
+                    removeCallbacks(longPressRunnable);
+                    longPressRunnable = null;
+                }
                 pressX = ev.getX();
                 pressY = ev.getY();
                 pressMoved = false;
@@ -2320,16 +2339,16 @@ public class RichEditorListView extends UniversalRecyclerView {
                 pressTarget = findCellUnder((int) pressX, (int) pressY);
 
                 final long now = ev.getEventTime();
+                pressDownTime = now;
                 final boolean doubleTap = !textSelectionHelper.isInSelectionMode()
-                    && (now - lastTapDownTime) <= ViewConfiguration.getDoubleTapTimeout()
-                    && Math.abs(pressX - lastTapDownX) <= dp(24)
-                    && Math.abs(pressY - lastTapDownY) <= dp(24);
-                lastTapDownTime = now;
-                lastTapDownX = pressX;
-                lastTapDownY = pressY;
+                    && lastTapUpTime != 0 && pressTarget != null && pressTarget == lastTapTarget
+                    && now - lastTapUpTime <= ViewConfiguration.getDoubleTapTimeout()
+                    && Math.abs(pressX - lastTapUpX) <= dp(24)
+                    && Math.abs(pressY - lastTapUpY) <= dp(24);
+                lastTapUpTime = 0;
+                lastTapTarget = null;
                 if (doubleTap && tryStartTextSelection(pressTarget, pressX, pressY)) {
                     longPressConsumed = true;
-                    lastTapDownTime = 0;
                     textSelectionHelper.finishOneTouchSelection();
                     return true;
                 }
@@ -2401,6 +2420,14 @@ public class RichEditorListView extends UniversalRecyclerView {
                     removeCallbacks(longPressRunnable);
                     longPressRunnable = null;
                 }
+                if (!pressMoved && !longPressConsumed && pressTarget != null
+                        && ev.getEventTime() - pressDownTime < ViewConfiguration.getLongPressTimeout()
+                        && !textSelectionHelper.isInSelectionMode() && activeCellSelectionTable == null) {
+                    lastTapUpTime = ev.getEventTime();
+                    lastTapUpX = ev.getX();
+                    lastTapUpY = ev.getY();
+                    lastTapTarget = pressTarget;
+                }
                 if (cellSelectionDragActive) {
                     updateCellSelectionDrag(ev.getX(), ev.getY());
                     finishCellSelectionDrag(true);
@@ -2461,6 +2488,8 @@ public class RichEditorListView extends UniversalRecyclerView {
                 break;
             }
             case MotionEvent.ACTION_CANCEL: {
+                lastTapUpTime = 0;
+                lastTapTarget = null;
                 if (longPressRunnable != null) {
                     removeCallbacks(longPressRunnable);
                     longPressRunnable = null;

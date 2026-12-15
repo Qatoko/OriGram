@@ -960,6 +960,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         // laid out for where the keyboard goes (a predicted hide gives the height back at once)
         keyboardVisible = parentAlert.isImeTargetVisible();
         if (!keyboardVisible && wasKeyboardVisible) {
+            listView.resetSelectionTouchHistory();
             if (menu != null) {
                 menu.dismiss();
                 menu = null;
@@ -1050,6 +1051,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void onKeyboardTransitionStart(boolean keyboardVisible) {
         super.onKeyboardTransitionStart(keyboardVisible);
+        if (!keyboardVisible) listView.resetSelectionTouchHistory();
         this.keyboardVisible = keyboardVisible;
         // the toolbar starts where the panels are (the keyboard's first frame may come later)
         keyboardLag = parentAlert.getKeyboardTransitionLag();
@@ -1203,6 +1205,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onKeyboardReset() {
+        listView.resetSelectionTouchHistory();
         cancelListTopMove();
         settledListTop = -1;
     }
