@@ -52,7 +52,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private android.graphics.Bitmap incomingFolder;
     private final ScrollView controlsScroll;
     private final Runnable close;
-    private final TabIcon[] icons = new TabIcon[5];
+    private final TabIcon[] icons;
+    private final boolean foldersOnly;
     private final OriGramPreviewEditor.TitleView title;
     private final OriGramPreviewEditor.ResetButton reset;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
@@ -90,7 +91,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private static String tr(boolean russian, String ru, String en) { return russian ? ru : en; }
 
     public OriGramChatListEditor(Context context, int account, Theme.ResourcesProvider provider, Runnable close) {
+        this(context, account, provider, close, false);
+    }
+
+    public OriGramChatListEditor(Context context, int account, Theme.ResourcesProvider provider, Runnable close, boolean foldersOnly) {
         super(context);
+        this.foldersOnly = foldersOnly;
+        icons = new TabIcon[foldersOnly ? 0 : 4];
         this.close = close;
         this.provider = provider;
         this.account = account;
@@ -217,7 +224,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         LayoutParams tabParams = new LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT));
         tabParams.setMargins(dp(12), 0, dp(12), dp(6));
-        panel.addView(tabs, tabParams);
+        if (!foldersOnly) panel.addView(tabs, tabParams);
 
         controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
@@ -269,7 +276,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         controlsScroll.setClipToPadding(false);
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
         panel.addView(controlsScroll, new LayoutParams(-1, -2));
-        select(0);
+        select(foldersOnly ? 4 : 0);
     }
 
     private boolean handlePreviewSwipe(RecyclerView list, MotionEvent event) {
@@ -290,7 +297,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if (Math.max(Math.abs(dx), Math.abs(dy)) <= slop) return false;
                 if (Math.abs(dx) <= Math.abs(dy)) { previewVertical = true; return false; }
-                int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
+                int action = foldersOnly ? SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
+                        : SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
                 if (action == SharedConfig.CHAT_SWIPE_NONE
                         || action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS && folderPreview == null
                         || swipeRow == null && action != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
@@ -729,7 +737,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     /** Open the gesture controls directly when a swipe demonstration was tapped. */
     public void openPreviewSection(int page) {
-        if (page == 1) return;
+        if (foldersOnly || page == 1) return;
         selected = -1;
         select(3);
     }
@@ -743,6 +751,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
         int panelChrome = OriGramPreviewLayout.panelChrome(panel.getPaddingBottom());
+        if (foldersOnly) panelChrome -= dp(OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP);
         int previewSize = OriGramPreviewLayout.fitPreview(height, previewHeight(), panelChrome,
                 controlsScroll.getPaddingBottom() + dp(44));
         int bodySize = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
@@ -888,7 +897,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void select(int tab) {
-        if (pendingTab == tab) return;
+        if (foldersOnly) {
+            if (selected != 4) {
+                selected = 4;
+                updateResetHeader();
+                buildControls();
+            }
+            return;
+        }
+        if (tab < 0 || tab >= icons.length || pendingTab == tab) return;
         tabStrip.select(tab, true);
         final float[] from = new float[icons.length];
         for (int i = 0; i < icons.length; i++) {
@@ -1165,11 +1182,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         });
         folderPreview.addTab(0, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, false);
         folderPreview.addTab(1, 1, tr("Личные", "Personal"), null, false, false, false,
-                R.drawable.msg_folders_private);
+                R.drawable.origram_filter_private);
         folderPreview.addTab(2, 2, tr("Каналы", "Channels"), null, false, false, false,
-                R.drawable.msg_folders_channels);
+                R.drawable.origram_filter_channels);
         folderPreview.addTab(3, 3, tr("Группы", "Groups"), null, false, false, false,
-                R.drawable.msg_folders_groups);
+                R.drawable.origram_filter_group);
         folderPreview.finishAddingTabs(false);
         previewCard.addView(folderPreview, 0, new LayoutParams(-1, dp(FilterTabsView.TABS_HEIGHT_DP)));
     }
@@ -1197,6 +1214,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             queueRefreshReal();
         });
         addControl(compact);
+        OriGramToggleButton remember = new OriGramToggleButton(getContext(), provider,
+                OriGramSettingsStrings.ogText("remember_folder_scroll"));
+        remember.setChecked(org.telegram.ui.DialogsActivity.isOriFolderScrollEnabled());
+        remember.setOnClickListener(v -> {
+            boolean enabled = !org.telegram.ui.DialogsActivity.isOriFolderScrollEnabled();
+            org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(enabled);
+            remember.setChecked(enabled);
+        });
+        addControl(remember);
     }
 
     private void refreshFolderPreview() {
@@ -1229,6 +1255,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 0) SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
             else if (i == 1) SharedConfig.setOriGramCompactFolders(false);
+            else if (i == 2) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
+            else return;
             queueRefreshReal();
             buildControls();
             return;
@@ -1379,8 +1407,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private void showResetOptions() {
         if (!(getParent() instanceof FrameLayout)) return;
         resetMenuOverlay.show((FrameLayout) getParent(), reset, provider,
-                new String[]{"effects_reset_tab", "effects_reset_all", "effects_reset_one"}, action -> {
-                    if (action == 2) setResetMode(true);
+                foldersOnly ? new String[]{"effects_reset_tab", "effects_reset_one"}
+                        : new String[]{"effects_reset_tab", "effects_reset_all", "effects_reset_one"}, action -> {
+                    if (action == (foldersOnly ? 1 : 2)) setResetMode(true);
                     else {
                         setResetMode(false);
                         resetSettings(action == 1);
@@ -1433,26 +1462,27 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void resetSettings(boolean all) {
-        if (all || selected == 0) {
+        if (!foldersOnly && (all || selected == 0)) {
             SharedConfig.setUseThreeLinesLayout(false);
             SharedConfig.setOriGramUnreadPriority(0);
             SharedConfig.setOriGramUnreadUnmutedOnly(false);
         }
-        if (all || selected == 1) {
+        if (!foldersOnly && (all || selected == 1)) {
             DialogCell.setOriGramAvatarRadius(28);
             DialogCell.setOriGramForumAvatarRadius(16);
             SharedConfig.setOriGramSenderAvatars(false);
             SharedConfig.setOriGramOnlineIndicator(true);
         }
-        if (all || selected == 2) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
-        if (all || selected == 3) {
+        if (!foldersOnly && (all || selected == 2)) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
+        if (!foldersOnly && (all || selected == 3)) {
             SharedConfig.updateChatListSwipeSetting(-1);
             SharedConfig.setOriGramQuickChannelSwipe(false);
             SharedConfig.setOriGramQuickTopicSwipe(false);
         }
-        if (all || selected == 4) {
+        if (foldersOnly) {
             SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
             SharedConfig.setOriGramCompactFolders(false);
+            org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
         }
         refreshPreview();
         queueRefreshReal();

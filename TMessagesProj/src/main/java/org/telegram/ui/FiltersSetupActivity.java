@@ -633,14 +633,14 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
     @Keep
     private int showTagsRow;
-    private int rememberFolderScrollRow;
+    private int folderAppearanceRow;
     private int filtersStartPosition;
     private int filtersSectionStart = -1, filtersSectionEnd = -1;
     private int folderTagsPosition;
 
     private void updateRows(boolean animated) {
         showTagsRow = -1;
-        rememberFolderScrollRow = -1;
+        folderAppearanceRow = -1;
 
         if (listView != null) {
             if (listView.forcedSections == null) {
@@ -692,8 +692,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
             presentFragment(new PremiumPreviewFragment("settings"));
         }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
-        rememberFolderScrollRow = items.size();
-        items.add(ItemInner.asCheck(org.telegram.messenger.OriGramSettingsStrings.ogText("remember_folder_scroll")));
+        folderAppearanceRow = items.size();
+        items.add(ItemInner.asButton("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
+                ? "Панель папок" : "Folder bar"));
         items.add(ItemInner.asShadow(null));
 
         if (adapter != null) {
@@ -801,10 +802,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             if (item == null) {
                 return;
             }
-            if (position == rememberFolderScrollRow) {
-                boolean enabled = !DialogsActivity.isOriFolderScrollEnabled();
-                DialogsActivity.setOriFolderScrollEnabled(enabled);
-                ((TextCheckCell) view).setChecked(enabled);
+            if (position == folderAppearanceRow) {
+                presentFragment(new OriGramFolderAppearanceActivity());
             } else if (item.viewType == VIEW_TYPE_CHECK) {
                 if (!getUserConfig().isPremium()) {
                     showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
@@ -1196,6 +1195,10 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 }
                 case VIEW_TYPE_BUTTON: {
                     TextCell textCell = (TextCell) holder.itemView;
+                    if (position == folderAppearanceRow) {
+                        textCell.setTextAndIcon(item.text + "", R.drawable.msg_folders, false);
+                        break;
+                    }
 
                     Drawable drawable1 = mContext.getResources().getDrawable(R.drawable.poll_add_circle);
                     Drawable drawable2 = mContext.getResources().getDrawable(R.drawable.poll_add_plus);
@@ -1208,9 +1211,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 }
                 case VIEW_TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    boolean rememberScroll = position == rememberFolderScrollRow;
-                    cell.setTextAndCheck(item.text, rememberScroll ? DialogsActivity.isOriFolderScrollEnabled() : getMessagesController().folderTags, divider);
-                    cell.setCheckBoxIcon(!rememberScroll && !getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
+                    cell.setTextAndCheck(item.text, getMessagesController().folderTags, divider);
+                    cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
                     break;
                 }
                 case VIEW_TYPE_FILTER_SUGGESTION: {
