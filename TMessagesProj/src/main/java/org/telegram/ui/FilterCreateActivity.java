@@ -1063,7 +1063,7 @@ public class FilterCreateActivity extends BaseFragment {
     }
 
     private String folderIconText(String ru, String en) {
-        return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo().shortName) ? ru : en;
+        return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en;
     }
 
     private String[] folderIconNames() {
@@ -1135,8 +1135,10 @@ public class FilterCreateActivity extends BaseFragment {
         });
         content.addView(picker, LayoutHelper.createFrame(-1, 340, Gravity.TOP));
         sheet.setCustomView(content);
-        sheet.setOnDismissListener((Runnable) picker::onDestroy);
-        showDialog(sheet);
+        if (showDialog(sheet, dialog -> picker.onDestroy()) == null) {
+            picker.onDestroy();
+            return;
+        }
         picker.onOpen(true, false);
     }
 
@@ -1523,6 +1525,9 @@ public class FilterCreateActivity extends BaseFragment {
                 if (!TextUtils.equals(text, other.text)) {
                     return false;
                 }
+            }
+            if (viewType == VIEW_TYPE_BUTTON) {
+                return iconResId == other.iconResId && isRed == other.isRed;
             }
             if (viewType == VIEW_TYPE_HEADER) {
                 return newSpan == other.newSpan;
