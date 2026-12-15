@@ -4841,6 +4841,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return Integer.MAX_VALUE;
         }
         View child = gridView.getChildAt(0);
+        if (parentAlert.usesUnifiedMediaSheet(this)) {
+            // The first attached child need not be row zero after a relayout.
+            // Read the actual opening row whenever it is attached.
+            final View first = layoutManager.findViewByPosition(0);
+            if (first != null && gridView.getChildAdapterPosition(first) == 0) {
+                child = first;
+            }
+        }
         RecyclerListView.Holder holder = (RecyclerListView.Holder) gridView.findContainingViewHolder(child);
         if (parentAlert.usesUnifiedMediaSheet(this)
                 && (holder == null || holder.getAdapterPosition() == RecyclerView.NO_POSITION)) {
@@ -4957,6 +4965,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
         }
         updateAlbumsDropDown();
+        if (resetGalleryOpeningOffset && !parentAlert.isShowing()) {
+            // A new picking session must not lay out the attached fullscreen
+            // holders from the last session. Recycle them after the new album
+            // snapshot is installed, keeping the same adapter and recycled pool.
+            gridView.swapAdapter(adapter, true);
+            layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
+            gridView.requestLayout();
+            requestLayout();
+        }
     }
 
     @Override
