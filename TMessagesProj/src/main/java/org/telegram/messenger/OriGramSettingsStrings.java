@@ -67,6 +67,7 @@ public final class OriGramSettingsStrings {
         register(R.string.OriGramUpdateHide, "OriGramUpdateHide", "hide");
         register(R.string.OriGramUpdateInstall, "OriGramUpdateInstall", "update");
         register(R.string.OriGramBackgroundDownloads, "OriGramBackgroundDownloads", "background_downloads");
+        register(R.string.OriGramBackgroundDownloadInfo, "OriGramBackgroundDownloadInfo", "background_download_info");
         register(R.string.OriGramBackgroundDownloadPause, "OriGramBackgroundDownloadPause", "background_download_pause");
         register(R.string.OriGramBackgroundDownloadProgress, "OriGramBackgroundDownloadProgress", "background_download_progress");
     }

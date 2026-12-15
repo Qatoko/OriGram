@@ -263,6 +263,7 @@
     "pine_purple": "Purple",
     "decor_nowhere": "Nowhere",
     "background_downloads": "Background downloads",
+    "background_download_info": "Keep manually requested downloads running when the app is minimized. Show progress in notifications while downloading. May increase battery usage.",
     "background_download_pause": "Pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -530,6 +531,7 @@
     "pine_purple": "Фиолетовая",
     "decor_nowhere": "Нигде",
     "background_downloads": "Фоновые загрузки",
+    "background_download_info": "Продолжать ручные загрузки после сворачивания приложения. Во время скачивания в уведомлениях отображается прогресс. Может увеличить расход батареи.",
     "background_download_pause": "Приостановить",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
@@ -660,6 +662,7 @@
     "pine_purple": "أرجواني",
     "decor_nowhere": "لا مكان",
     "background_downloads": "التنزيلات في الخلفية",
+    "background_download_info": "متابعة التنزيلات التي بدأت يدويًا عند تصغير التطبيق. يظهر التقدم في الإشعارات أثناء التنزيل. قد يزيد استهلاك البطارية.",
     "background_download_pause": "إيقاف مؤقت",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث"
   },
@@ -800,6 +803,7 @@
     "pine_purple": "Violett",
     "decor_nowhere": "Nirgends",
     "background_downloads": "Hintergrunddownloads",
+    "background_download_info": "Manuell gestartete Downloads auch bei minimierter App fortsetzen. Der Fortschritt wird in Benachrichtigungen angezeigt. Kann den Akkuverbrauch erhöhen.",
     "background_download_pause": "Pausieren",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -940,6 +944,7 @@
     "pine_purple": "Violeta",
     "decor_nowhere": "En ninguna parte",
     "background_downloads": "Descargas en segundo plano",
+    "background_download_info": "Continuar las descargas iniciadas manualmente al minimizar la aplicación. Mostrar el progreso en las notificaciones. Puede aumentar el consumo de batería.",
     "background_download_pause": "Pausar",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -1070,6 +1075,7 @@
     "pine_purple": "Viola",
     "decor_nowhere": "Nessun posto",
     "background_downloads": "Download in background",
+    "background_download_info": "Continuare i download avviati manualmente quando l’app è ridotta a icona. Mostrare l’avanzamento nelle notifiche. Può aumentare il consumo della batteria.",
     "background_download_pause": "Metti in pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -1200,6 +1206,7 @@
     "pine_purple": "Paars",
     "decor_nowhere": "Nergens",
     "background_downloads": "Downloads op de achtergrond",
+    "background_download_info": "Handmatig gestarte downloads voortzetten wanneer de app is geminimaliseerd. De voortgang wordt in meldingen weergegeven. Kan het batterijverbruik verhogen.",
     "background_download_pause": "Pauzeren",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -1330,6 +1337,7 @@
     "pine_purple": "Roxo",
     "decor_nowhere": "Em nenhum lugar",
     "background_downloads": "Downloads em segundo plano",
+    "background_download_info": "Continuar downloads iniciados manualmente quando o aplicativo for minimizado. Mostrar o progresso nas notificações. Pode aumentar o consumo de bateria.",
     "background_download_pause": "Pausar",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -1460,6 +1468,7 @@
     "pine_purple": "보라색",
     "decor_nowhere": "없음",
     "background_downloads": "백그라운드 다운로드",
+    "background_download_info": "앱을 최소화해도 수동으로 시작한 다운로드를 계속합니다. 다운로드 진행률은 알림에 표시됩니다. 배터리 사용량이 늘어날 수 있습니다.",
     "background_download_pause": "일시정지",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/초"
   },
@@ -1600,6 +1609,7 @@
     "pine_purple": "Фіолетова",
     "decor_nowhere": "Ніде",
     "background_downloads": "Фонові завантаження",
+    "background_download_info": "Продовжувати завантаження, розпочаті вручну, після згортання застосунку. Перебіг завантаження відображається в сповіщеннях. Може збільшити витрати заряду.",
     "background_download_pause": "Призупинити",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
@@ -1740,6 +1750,7 @@
     "pine_purple": "Violette",
     "decor_nowhere": "Nulle part",
     "background_downloads": "Téléchargements en arrière-plan",
+    "background_download_info": "Poursuivre les téléchargements lancés manuellement lorsque l’application est réduite. Afficher la progression dans les notifications. Peut augmenter la consommation de batterie.",
     "background_download_pause": "Mettre en pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -1870,6 +1881,7 @@
     "pine_purple": "Mor",
     "decor_nowhere": "Hiçbir yerde",
     "background_downloads": "Arka plan indirmeleri",
+    "background_download_info": "Uygulama küçültüldüğünde elle başlatılan indirmeleri sürdürür. İndirme ilerlemesini bildirimlerde gösterir. Pil tüketimini artırabilir.",
     "background_download_pause": "Duraklat",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/sn"
   },
@@ -2000,6 +2012,7 @@
     "pine_purple": "بنفش",
     "decor_nowhere": "هیچ‌جا",
     "background_downloads": "دانلودهای پس‌زمینه",
+    "background_download_info": "دانلودهایی که به‌صورت دستی آغاز شده‌اند پس از کوچک کردن برنامه ادامه می‌یابند. پیشرفت دانلود در اعلان‌ها نمایش داده می‌شود. ممکن است مصرف باتری افزایش یابد.",
     "background_download_pause": "توقف موقت",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث"
   },
@@ -2130,6 +2143,7 @@
     "pine_purple": "סגול",
     "decor_nowhere": "בשום מקום",
     "background_downloads": "הורדות ברקע",
+    "background_download_info": "המשך הורדות שהופעלו ידנית גם כשהיישום ממוזער. התקדמות ההורדה מוצגת בהתראות. עלול להגדיל את צריכת הסוללה.",
     "background_download_pause": "השהיה",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ש׳"
   },
@@ -2260,6 +2274,7 @@
     "pine_purple": "紫",
     "decor_nowhere": "なし",
     "background_downloads": "バックグラウンドダウンロード",
+    "background_download_info": "アプリを最小化しても手動で開始したダウンロードを続行します。進捗は通知に表示されます。バッテリー消費が増える場合があります。",
     "background_download_pause": "一時停止",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒"
   },
@@ -2390,6 +2405,7 @@
     "pine_purple": "紫色",
     "decor_nowhere": "无",
     "background_downloads": "后台下载",
+    "background_download_info": "应用最小化后继续手动启动的下载。下载进度将在通知中显示。可能增加电池消耗。",
     "background_download_pause": "暂停",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒"
   },
@@ -2520,6 +2536,7 @@
     "pine_purple": "紫色",
     "decor_nowhere": "無",
     "background_downloads": "背景下載",
+    "background_download_info": "應用程式最小化後繼續手動啟動的下載。下載進度將顯示於通知中。可能增加電池耗電量。",
     "background_download_pause": "暫停",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒"
   },
@@ -2650,6 +2667,7 @@
     "pine_purple": "Fioletowy",
     "decor_nowhere": "Nigdzie",
     "background_downloads": "Pobieranie w tle",
+    "background_download_info": "Kontynuuj ręcznie rozpoczęte pobieranie po zminimalizowaniu aplikacji. Postęp jest wyświetlany w powiadomieniach. Może zwiększyć zużycie baterii.",
     "background_download_pause": "Wstrzymaj",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -2780,6 +2798,7 @@
     "pine_purple": "Ungu",
     "decor_nowhere": "Tidak di mana pun",
     "background_downloads": "Unduhan latar belakang",
+    "background_download_info": "Lanjutkan unduhan yang dimulai secara manual saat aplikasi diminimalkan. Progres ditampilkan dalam notifikasi. Dapat meningkatkan penggunaan baterai.",
     "background_download_pause": "Jeda",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/dtk"
   },
@@ -2910,6 +2929,7 @@
     "pine_purple": "Ungu",
     "decor_nowhere": "Tiada",
     "background_downloads": "Muat turun latar belakang",
+    "background_download_info": "Teruskan muat turun yang dimulakan secara manual apabila aplikasi diminimumkan. Kemajuan dipaparkan dalam pemberitahuan. Boleh meningkatkan penggunaan bateri.",
     "background_download_pause": "Jeda",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -3040,6 +3060,7 @@
     "pine_purple": "Tím",
     "decor_nowhere": "Không đâu",
     "background_downloads": "Tải xuống trong nền",
+    "background_download_info": "Tiếp tục các lượt tải xuống được bắt đầu thủ công khi thu nhỏ ứng dụng. Tiến trình được hiển thị trong thông báo. Có thể làm tăng mức tiêu thụ pin.",
     "background_download_pause": "Tạm dừng",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/giây"
   },
@@ -3170,6 +3191,7 @@
     "pine_purple": "Violetti",
     "decor_nowhere": "Ei missään",
     "background_downloads": "Taustalataukset",
+    "background_download_info": "Jatka käsin aloitettuja latauksia, kun sovellus pienennetään. Latauksen edistyminen näkyy ilmoituksissa. Saattaa lisätä akun kulutusta.",
     "background_download_pause": "Keskeytä",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -3300,6 +3322,7 @@
     "pine_purple": "Lila",
     "decor_nowhere": "Ingenstans",
     "background_downloads": "Bakgrundsnedladdningar",
+    "background_download_info": "Fortsätt manuellt startade nedladdningar när appen minimeras. Förloppet visas i aviseringar. Kan öka batteriförbrukningen.",
     "background_download_pause": "Pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -3430,6 +3453,7 @@
     "pine_purple": "Fialová",
     "decor_nowhere": "Nikde",
     "background_downloads": "Stahování na pozadí",
+    "background_download_info": "Pokračovat v ručně zahájeném stahování po minimalizaci aplikace. Průběh se zobrazuje v oznámeních. Může zvýšit spotřebu baterie.",
     "background_download_pause": "Pozastavit",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -3560,6 +3584,7 @@
     "pine_purple": "Violetă",
     "decor_nowhere": "Nicăieri",
     "background_downloads": "Descărcări în fundal",
+    "background_download_info": "Continuă descărcările pornite manual când aplicația este minimizată. Progresul este afișat în notificări. Poate crește consumul bateriei.",
     "background_download_pause": "Pauză",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -3690,6 +3715,7 @@
     "pine_purple": "Binafsha",
     "decor_nowhere": "Hech qayerda",
     "background_downloads": "Fondagi yuklamalar",
+    "background_download_info": "Ilova minimallashtirilganda qo‘lda boshlangan yuklamalarni davom ettirish. Yuklanish jarayoni bildirishnomalarda ko‘rsatiladi. Batareya sarfini oshirishi mumkin.",
     "background_download_pause": "Pauza",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -3820,6 +3846,7 @@
     "pine_purple": "Күлгін",
     "decor_nowhere": "Еш жерде",
     "background_downloads": "Фондық жүктеулер",
+    "background_download_info": "Қолмен басталған жүктеулерді қолданба кішірейтілгенде жалғастыру. Жүктеу барысы хабарландыруларда көрсетіледі. Батарея шығынын арттыруы мүмкін.",
     "background_download_pause": "Кідірту",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
@@ -3950,6 +3977,7 @@
     "pine_purple": "Фіялетавая",
     "decor_nowhere": "Нідзе",
     "background_downloads": "Фонавыя спампоўкі",
+    "background_download_info": "Працягваць спампоўкі, пачатыя ўручную, пасля згортвання праграмы. Ход спампоўкі паказваецца ў апавяшчэннях. Можа павялічыць расход батарэі.",
     "background_download_pause": "Прыпыніць",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
@@ -4079,6 +4107,7 @@
     "pine_purple": "Violeta",
     "decor_nowhere": "Enlloc",
     "background_downloads": "Baixades en segon pla",
+    "background_download_info": "Continua les baixades iniciades manualment quan es minimitza l’aplicació. El progrés es mostra a les notificacions. Pot augmentar el consum de bateria.",
     "background_download_pause": "Posa en pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -4208,6 +4237,7 @@
     "pine_purple": "Ljubičasta",
     "decor_nowhere": "Nigdje",
     "background_downloads": "Preuzimanja u pozadini",
+    "background_download_info": "Nastavi ručno pokrenuta preuzimanja kada je aplikacija minimizirana. Napredak se prikazuje u obavijestima. Može povećati potrošnju baterije.",
     "background_download_pause": "Pauziraj",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -4337,6 +4367,7 @@
     "pine_purple": "Lila",
     "decor_nowhere": "Wala",
     "background_downloads": "Mga download sa background",
+    "background_download_info": "Ipagpatuloy ang mga download na manu-manong sinimulan kapag naka-minimize ang app. Makikita ang progreso sa mga notification. Maaaring tumaas ang konsumo ng baterya.",
     "background_download_pause": "I-pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -4462,6 +4493,7 @@
     "pine_purple": "Lila",
     "decor_nowhere": "Sehol",
     "background_downloads": "Háttérletöltések",
+    "background_download_info": "A kézzel indított letöltések folytatása az alkalmazás kis méretre állításakor. A folyamat az értesítésekben látható. Növelheti az akkumulátor fogyasztását.",
     "background_download_pause": "Szüneteltetés",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/mp"
   },
@@ -4587,6 +4619,7 @@
     "pine_purple": "Corcra",
     "decor_nowhere": "Níl áit ar bith",
     "background_downloads": "Íoslódálacha sa chúlra",
+    "background_download_info": "Lean ar aghaidh le híoslódálacha a tosaíodh de láimh nuair a íoslaghdaítear an aip. Taispeántar an dul chun cinn i bhfógraí. D’fhéadfadh sé úsáid na ceallraí a mhéadú.",
     "background_download_pause": "Cuir ar sos",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -4712,6 +4745,7 @@
     "pine_purple": "Lilla",
     "decor_nowhere": "Ingen steder",
     "background_downloads": "Bakgrunnsnedlastinger",
+    "background_download_info": "Fortsett manuelt startede nedlastinger når appen minimeres. Fremdriften vises i varsler. Kan øke batteriforbruket.",
     "background_download_pause": "Sett på pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -4837,6 +4871,7 @@
     "pine_purple": "Љубичаста",
     "decor_nowhere": "Нигде",
     "background_downloads": "Преузимања у позадини",
+    "background_download_info": "Настави ручно покренута преузимања када се апликација умањи. Напредак се приказује у обавештењима. Може повећати потрошњу батерије.",
     "background_download_pause": "Паузирај",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с"
   },
@@ -4962,6 +4997,7 @@
     "pine_purple": "Fialová",
     "decor_nowhere": "Nikde",
     "background_downloads": "Sťahovanie na pozadí",
+    "background_download_info": "Pokračovať v ručne spustených sťahovaniach po minimalizovaní aplikácie. Priebeh sa zobrazuje v oznámeniach. Môže zvýšiť spotrebu batérie.",
     "background_download_pause": "Pozastaviť",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
@@ -5088,6 +5124,7 @@
     "pine_purple": "ஊதா",
     "decor_nowhere": "எங்கும் இல்லை",
     "background_downloads": "பின்னணிப் பதிவிறக்கங்கள்",
+    "background_download_info": "செயலியைச் சிறிதாக்கிய பிறகும் கைமுறையாகத் தொடங்கிய பதிவிறக்கங்களைத் தொடரவும். முன்னேற்றம் அறிவிப்புகளில் காட்டப்படும். பேட்டரி பயன்பாடு அதிகரிக்கலாம்.",
     "background_download_pause": "இடைநிறுத்து",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/வி"
   }
