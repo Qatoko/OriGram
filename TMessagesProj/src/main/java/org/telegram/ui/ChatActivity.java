@@ -4490,7 +4490,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void drawQuickPreviewText(Canvas canvas, CharSequence text, float x, float right,
-                                              float center, int size, int color, boolean bold, float alpha) {
+                                              float center, float size, int color, boolean bold, float alpha) {
                 if (TextUtils.isEmpty(text) || right <= x) return;
                 quickPreviewPaint.setTypeface(bold ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
                 quickPreviewPaint.setTextSize(dp(size));
@@ -4515,7 +4515,8 @@ public class ChatActivity extends BaseFragment implements
                 final View title = getTitleTextView();
                 final View avatar = getAvatarImageView();
                 final float left = title.getLeft();
-                final float right = getWidth() - dp(12);
+                final float right = Math.min(getWidth() - dp(8), actionBar != null && actionBar.getOriGramHeaderContentRight() > 0
+                        ? actionBar.getOriGramHeaderContentRight() - getX() : getWidth() - dp(8));
                 if (right <= left) return;
                 save = canvas.save();
                 canvas.clipRect(0, 0, getWidth(), getHeight());
@@ -4531,10 +4532,10 @@ public class ChatActivity extends BaseFragment implements
                 final View subtitle = getSubtitleTextView();
                 final boolean twoLines = subtitle != null && subtitle.getVisibility() == View.VISIBLE && subtitle.getHeight() > 0;
                 final float subtitleCenter = twoLines ? subtitle.getY() + subtitle.getHeight() / 2f : center + dp(10);
-                drawQuickPreviewText(canvas, quickPreviewTitle, left, right, !hasSubtitle || twoLines ? center : center - dp(8),
-                        17, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle), true, p);
+                drawQuickPreviewText(canvas, quickPreviewTitle, left, right, hasSubtitle ? (twoLines ? center : center - dp(8)) : (twoLines ? center + dp(9) : center),
+                        17.5f, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle), true, p);
                 if (hasSubtitle) drawQuickPreviewText(canvas, quickPreviewSubtitle, left, right, subtitleCenter,
-                        13, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle), false, p);
+                        13.5f, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle), false, p);
                 canvas.restoreToCount(save);
             }
 
@@ -4595,7 +4596,16 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (quickClaimed) {
-                    if (action == MotionEvent.ACTION_MOVE) updateQuickPreview(dx);
+                    if (action == MotionEvent.ACTION_MOVE) {
+                        if (dx * quickDirection > Math.max(dp(12), quickSlop) && Math.abs(dx) >= 1.8f * Math.abs(dy)) {
+                            finishQuickPreview();
+                            quickDirection = -quickDirection;
+                            quickPreviewDirection = quickDirection;
+                            quickTarget = oriGramQuickNeighbor(quickDirection);
+                            prepareQuickPreview(quickTarget);
+                        }
+                        updateQuickPreview(dx);
+                    }
                     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                         boolean commit = action == MotionEvent.ACTION_UP && quickTarget != 0
                                 && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
