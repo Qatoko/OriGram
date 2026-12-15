@@ -59,7 +59,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay gestureOverlay;
-    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown, folderModeDropdown;
+    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown;
     private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
     private DialogCell swipeRow;
@@ -800,7 +800,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private int previewHeight() {
         return SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1)
-                + (folderPreview == null ? 0 : dp(FilterTabsView.TABS_HEIGHT_DP));
+                + (folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp()));
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
@@ -1020,7 +1020,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void buildControls() {
-        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderModeDropdown = null;
+        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = null;
         clearPreviewSwipe();
         if (folderPreview != null) {
             rememberedPreviewFolder = previewFolder;
@@ -1188,32 +1188,55 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         folderPreview.addTab(3, 3, tr("Группы", "Groups"), null, false, false, false,
                 R.drawable.origram_filter_group);
         folderPreview.finishAddingTabs(false);
-        previewCard.addView(folderPreview, 0, new LayoutParams(-1, dp(FilterTabsView.TABS_HEIGHT_DP)));
+        previewCard.addView(folderPreview, 0, new LayoutParams(-1, -2));
     }
 
     private void addFolderControls() {
-        ensureGestureOverlay();
-        folderModeDropdown = new OriGramDropdown(getContext(), provider,
-                tr("Оформление папок", "Folder appearance"),
-                new String[]{tr("Текст", "Text"), tr("Текст и иконки", "Text and icons"),
-                        tr("Только иконки", "Icons only")},
-                i -> SharedConfig.getOriGramFolderMode() == i, i -> {
-                    SharedConfig.setOriGramFolderMode(i);
-                    refreshFolderPreview();
-                    queueRefreshReal();
-                }, false, null);
-        folderModeDropdown.setStandaloneOverlay(gestureOverlay);
-        addControl(folderModeDropdown);
-        OriGramToggleButton compact = new OriGramToggleButton(getContext(), provider,
-                tr("Компактная панель", "Compact folder bar"));
-        compact.setChecked(SharedConfig.isOriGramCompactFolders());
-        compact.setOnClickListener(v -> {
-            SharedConfig.setOriGramCompactFolders(!SharedConfig.isOriGramCompactFolders());
-            compact.setChecked(SharedConfig.isOriGramCompactFolders());
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        OriGramToggleButton name = new OriGramToggleButton(getContext(), provider, tr("Название", "Name"));
+        OriGramToggleButton icon = new OriGramToggleButton(getContext(), provider, tr("Иконка", "Icon"));
+        OriGramToggleButton counter = new OriGramToggleButton(getContext(), provider, tr("Счётчик", "Counter"));
+        OriGramToggleButton[] buttons = {name, icon, counter};
+        for (int i = 0; i < buttons.length; i++) {
+            buttons[i].setPadding(dp(4), dp(8), dp(4), dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) lp.leftMargin = dp(4);
+            row.addView(buttons[i], lp);
+        }
+        final FolderArrangementPreview sample = new FolderArrangementPreview();
+        Runnable sync = () -> {
+            int mode = SharedConfig.getOriGramFolderMode();
+            name.setChecked(OriGramFolderLayout.hasName(mode));
+            icon.setChecked(OriGramFolderLayout.hasIcon(mode));
+            name.setEnabled(mode != OriGramFolderLayout.TEXT);
+            icon.setEnabled(mode != OriGramFolderLayout.ICONS);
+            counter.setChecked(SharedConfig.isOriGramFolderCounterVisible());
+            sample.invalidate();
+        };
+        View.OnClickListener toggle = v -> {
+            int mode = SharedConfig.getOriGramFolderMode();
+            int next = v == name ? OriGramFolderLayout.toggleName(mode)
+                    : v == icon ? OriGramFolderLayout.toggleIcon(mode) : mode;
+            if (v != counter && mode == next) return;
+            SharedConfig.setOriGramFolderArrangement(next,
+                    v == counter ? !SharedConfig.isOriGramFolderCounterVisible() : SharedConfig.isOriGramFolderCounterVisible(),
+                    SharedConfig.getOriGramFolderNamePosition(), SharedConfig.getOriGramFolderCounterPosition());
+            sync.run();
             refreshFolderPreview();
             queueRefreshReal();
-        });
-        addControl(compact);
+        };
+        for (OriGramToggleButton button : buttons) button.setOnClickListener(toggle);
+        sync.run();
+        addControl(row);
+        addControl(sample);
+        TextView hint = new TextView(getContext());
+        hint.setText(tr("Зажмите название или счётчик и перетащите на нужную сторону", "Hold and drag the name or counter to a new position"));
+        hint.setTextSize(13);
+        hint.setTextColor(color(Theme.key_dialogTextGray2));
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(8), 0, dp(8), dp(4));
+        addControl(hint);
         OriGramToggleButton remember = new OriGramToggleButton(getContext(), provider,
                 OriGramSettingsStrings.ogText("remember_folder_scroll"));
         remember.setChecked(org.telegram.ui.DialogsActivity.isOriFolderScrollEnabled());
@@ -1227,7 +1250,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void refreshFolderPreview() {
         clearPreviewSwipe();
-        if (folderPreview != null) folderPreview.refreshOriGramFolderPresentation();
+        if (folderPreview != null) {
+            folderPreview.refreshOriGramFolderPresentation();
+            folderPreview.requestLayout();
+        }
+        requestLayout();
     }
 
     private void resetGestureAt(float y) {
@@ -1253,13 +1280,206 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             View child = controls.getChildAt(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
-            if (i == 0) SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
-            else if (i == 1) SharedConfig.setOriGramCompactFolders(false);
-            else if (i == 2) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
+            if (i <= 2) SharedConfig.resetOriGramFolderArrangement();
+            else if (i == 3) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
             else return;
             queueRefreshReal();
             buildControls();
             return;
+        }
+    }
+
+    /** Enlarged version of the same geometry used by the native folder strip. */
+    private final class FolderArrangementPreview extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.drawable.Drawable icon;
+        private final String label = tr("Каналы", "Channels");
+        private final String number = "12";
+        private float scale = 2.2f;
+        private OriGramFolderLayout.Geometry layout;
+        private float originX, originY, downX, downY, fingerX, fingerY;
+        private int held, candidate, namePosition, counterPosition;
+        private boolean dragging;
+        private final Runnable hold = () -> {
+            if (held == 0) return;
+            dragging = true;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            invalidate();
+        };
+
+        FolderArrangementPreview() {
+            super(OriGramChatListEditor.this.getContext());
+            icon = getContext().getDrawable(R.drawable.origram_filter_channels).mutate();
+            setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
+            setMinimumHeight(dp(154));
+            setContentDescription(tr("Компоновка папки. Удерживайте название или счётчик для перемещения",
+                    "Folder layout. Hold the name or counter to move it"));
+        }
+
+        private OriGramFolderLayout.Geometry geometry(int np, int cp) {
+            int mode = SharedConfig.getOriGramFolderMode();
+            boolean showIcon = OriGramFolderLayout.hasIcon(mode), showName = OriGramFolderLayout.hasName(mode);
+            boolean showCounter = SharedConfig.isOriGramFolderCounterVisible();
+            boolean corner = showIcon && cp >= OriGramFolderLayout.TOP_LEFT;
+            paint.setTypeface(AndroidUtilities.bold());
+            paint.setTextSize(dp(14));
+            float nw = showName ? paint.measureText(label) : 0;
+            paint.setTextSize(dp(corner ? 10 : 12));
+            float cw = showCounter ? Math.max(dp(corner ? 13 : 17), paint.measureText(number) + dp(corner ? 5 : 10)) : 0;
+            return OriGramFolderLayout.arrange(showIcon ? dp(18) : 0, showIcon ? dp(18) : 0,
+                    nw, showName ? dp(17) : 0, cw, showCounter ? dp(corner ? 13 : 17.333f) : 0,
+                    dp(4), np, cp);
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(MeasureSpec.getSize(w), dp(154));
+        }
+
+        private void drawElement(Canvas canvas, OriGramFolderLayout.Element part, int type, float x, float y, int alpha) {
+            if (!part.visible()) return;
+            int foreground = color(Theme.key_chats_tabUnreadActiveBackground);
+            if (type == 1) {
+                paint.setTypeface(AndroidUtilities.bold());
+                paint.setTextSize(dp(14));
+                paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
+                paint.setAlpha(alpha);
+                canvas.drawText(label, x, y + part.height / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+            } else if (type == 2) {
+                paint.setColor(foreground);
+                paint.setAlpha(alpha);
+                canvas.drawRoundRect(x, y, x + part.width, y + part.height, part.height / 2f, part.height / 2f, paint);
+                paint.setTextSize(dp(part.height <= dp(13) ? 10 : 12));
+                paint.setColor(color(Theme.key_windowBackgroundWhite));
+                paint.setAlpha(alpha);
+                canvas.drawText(number, x + (part.width - paint.measureText(number)) / 2f,
+                        y + part.height / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+            } else {
+                icon.setTint(color(Theme.key_windowBackgroundWhiteBlackText));
+                icon.setAlpha(alpha);
+                icon.setBounds(Math.round(x), Math.round(y), Math.round(x + part.width), Math.round(y + part.height));
+                icon.draw(canvas);
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!dragging) {
+                namePosition = SharedConfig.getOriGramFolderNamePosition();
+                counterPosition = SharedConfig.getOriGramFolderCounterPosition();
+                layout = geometry(namePosition, counterPosition);
+                // Keep the anchor centered and reserve space on BOTH sides before a drag,
+                // even if the current label is on only one side.
+                float maxX = 1f, maxY = 1f;
+                for (int np = OriGramFolderLayout.LEFT; np <= OriGramFolderLayout.BOTTOM; np++) {
+                    for (int cp = OriGramFolderLayout.LEFT; cp <= OriGramFolderLayout.BOTTOM_RIGHT; cp++) {
+                        if (cp == OriGramFolderLayout.TOP || cp == OriGramFolderLayout.BOTTOM) continue;
+                        OriGramFolderLayout.Geometry option = geometry(np, cp);
+                        OriGramFolderLayout.Element anchor = option.icon.visible() ? option.icon : option.name;
+                        maxX = Math.max(maxX, Math.max(anchor.centerX(), option.width - anchor.centerX()));
+                        maxY = Math.max(maxY, Math.max(anchor.centerY(), option.height - anchor.centerY()));
+                    }
+                }
+                scale = Math.max(.5f, Math.min(2.2f, Math.min((getWidth() / 2f - dp(8)) / maxX,
+                        (getHeight() / 2f - dp(8)) / maxY)));
+                OriGramFolderLayout.Element anchor = layout.icon.visible() ? layout.icon : layout.name;
+                originX = getWidth() / 2f - anchor.centerX() * scale;
+                originY = getHeight() / 2f - anchor.centerY() * scale;
+            }
+            OriGramFolderLayout.Geometry shown = dragging
+                    ? geometry(held == 1 ? candidate : namePosition, held == 2 ? candidate : counterPosition) : layout;
+            float ox = originX, oy = originY;
+            if (dragging) {
+                OriGramFolderLayout.Element original = layout.icon.visible() ? layout.icon : layout.name;
+                OriGramFolderLayout.Element target = shown.icon.visible() ? shown.icon : shown.name;
+                ox += (original.centerX() - target.centerX()) * scale;
+                oy += (original.centerY() - target.centerY()) * scale;
+            }
+            canvas.save();
+            canvas.translate(ox, oy);
+            canvas.scale(scale, scale);
+            drawElement(canvas, shown.icon, 0, shown.icon.x, shown.icon.y, 255);
+            drawElement(canvas, shown.name, 1, shown.name.x, shown.name.y, dragging && held == 1 ? 80 : 255);
+            drawElement(canvas, shown.counter, 2, shown.counter.x, shown.counter.y, dragging && held == 2 ? 80 : 255);
+            if (dragging) {
+                OriGramFolderLayout.Element part = held == 1 ? shown.name : shown.counter;
+                drawElement(canvas, part, held, (fingerX - ox) / scale - part.width / 2f,
+                        (fingerY - oy) / scale - part.height / 2f, 255);
+            }
+            canvas.restore();
+        }
+
+        private boolean hit(OriGramFolderLayout.Element part, float x, float y) {
+            float px = (x - originX) / scale, py = (y - originY) / scale;
+            return part.visible() && px >= part.x - dp(3) && px <= part.x + part.width + dp(3)
+                    && py >= part.y - dp(3) && py <= part.y + part.height + dp(3);
+        }
+
+        private int target(float x, float y) {
+            OriGramFolderLayout.Element anchor = layout.icon.visible() ? layout.icon : layout.name;
+            float dx = (x - originX) / scale - anchor.centerX();
+            float dy = (y - originY) / scale - anchor.centerY();
+            if (held == 1) {
+                return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? OriGramFolderLayout.LEFT : OriGramFolderLayout.RIGHT)
+                        : (dy < 0 ? OriGramFolderLayout.TOP : OriGramFolderLayout.BOTTOM);
+            }
+            if (!layout.icon.visible() || Math.abs(dy) < dp(5) || Math.abs(dx) > dp(25) && Math.abs(dx) > Math.abs(dy) * 1.5f)
+                return dx < 0 ? OriGramFolderLayout.LEFT : OriGramFolderLayout.RIGHT;
+            return dy < 0 ? (dx < 0 ? OriGramFolderLayout.TOP_LEFT : OriGramFolderLayout.TOP_RIGHT)
+                    : (dx < 0 ? OriGramFolderLayout.BOTTOM_LEFT : OriGramFolderLayout.BOTTOM_RIGHT);
+        }
+
+        private void finish(boolean apply) {
+            removeCallbacks(hold);
+            if (dragging && apply) {
+                SharedConfig.setOriGramFolderArrangement(SharedConfig.getOriGramFolderMode(),
+                        SharedConfig.isOriGramFolderCounterVisible(),
+                        held == 1 ? candidate : namePosition, held == 2 ? candidate : counterPosition);
+                refreshFolderPreview();
+                queueRefreshReal();
+            }
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            held = 0;
+            dragging = false;
+            invalidate();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (layout == null) return false;
+                    held = hit(layout.counter, event.getX(), event.getY()) ? 2
+                            : layout.icon.visible() && hit(layout.name, event.getX(), event.getY()) ? 1 : 0;
+                    if (held == 0) return false;
+                    downX = fingerX = event.getX();
+                    downY = fingerY = event.getY();
+                    candidate = held == 1 ? namePosition : counterPosition;
+                    postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (held == 0) return false;
+                    fingerX = event.getX(); fingerY = event.getY();
+                    if (dragging) {
+                        candidate = target(fingerX, fingerY);
+                        invalidate();
+                    } else if (Math.hypot(fingerX - downX, fingerY - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                        removeCallbacks(hold);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    finish(true);
+                    return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    finish(false);
+                    return true;
+            }
+            return held != 0;
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            finish(false);
+            super.onDetachedFromWindow();
         }
     }
 
@@ -1480,8 +1700,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramQuickTopicSwipe(false);
         }
         if (foldersOnly) {
-            SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
-            SharedConfig.setOriGramCompactFolders(false);
+            SharedConfig.resetOriGramFolderArrangement();
             org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
         }
         refreshPreview();
@@ -1496,7 +1715,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (!isAttachedToWindow()) return;
             ensureGestureOverlay();
             if (priorityDropdown != null) priorityDropdown.setStandaloneOverlay(gestureOverlay);
-            if (folderModeDropdown != null) folderModeDropdown.setStandaloneOverlay(gestureOverlay);
             if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
             if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
         });

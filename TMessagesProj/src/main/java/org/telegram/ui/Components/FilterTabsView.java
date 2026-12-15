@@ -137,44 +137,84 @@ public class FilterTabsView extends FrameLayout {
         private String oriGramIconChoice = "";
         private int compactPadding;
         private int lastMeasuredContentWidth = -1;
-        private CharSequence renderedTitle, renderedSource;
+        private CharSequence renderedTitle, renderedSource, renderedIcon;
+        private String renderedIconChoice;
+        private int renderedIconRes;
         private int renderedMode = -1;
+        private OriGramFolderLayout.Geometry cachedGeometry;
+        private CharSequence geometryName, geometryIcon;
+        private int geometryMode, geometryCounter, geometryNamePosition, geometryCounterPosition;
+        private boolean geometryCounterVisible;
 
         private int iconWidth(int mode) {
             return mode == OriGramFolderLayout.TEXT ? 0
                     : dp(FOLDER_ICON_SIZE_DP) + (mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0);
         }
 
+        private CharSequence iconTitle() {
+            if (renderedIcon != null && oriGramIconChoice.equals(renderedIconChoice) && renderedIconRes == oriGramIconRes) return renderedIcon;
+            SpannableStringBuilder builder = new SpannableStringBuilder();
+            if (oriGramIconChoice.startsWith("custom:")) {
+                builder.append("\uFFFC");
+                builder.setSpan(new AnimatedEmojiSpan(folderEmojiDocumentId(oriGramIconChoice), textPaint.getFontMetricsInt()).setSize(dp(FOLDER_ICON_SIZE_DP)),
+                        0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (oriGramIconChoice.startsWith("emoji:")) {
+                builder.append(Emoji.replaceEmoji(oriGramIconChoice.substring(6), textPaint.getFontMetricsInt(), true));
+            } else {
+                builder.append("\uFFFC");
+                Drawable icon = ContextCompat.getDrawable(getContext(), folderIconResource(oriGramIconChoice, oriGramIconRes));
+                if (icon != null) builder.setSpan(new FolderIconSpan(icon.mutate(), dp(FOLDER_ICON_SIZE_DP), 0),
+                        0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            renderedIconChoice = oriGramIconChoice;
+            renderedIconRes = oriGramIconRes;
+            return renderedIcon = builder;
+        }
+
         private CharSequence displayTitle() {
             int mode = effectiveFolderMode();
             if (mode == OriGramFolderLayout.TEXT) return title;
             if (renderedTitle == null || renderedSource != title || renderedMode != mode) {
-                SpannableStringBuilder builder = new SpannableStringBuilder("\uFFFC");
-                if (oriGramIconChoice.startsWith("emoji:") || oriGramIconChoice.startsWith("custom:")) {
-                    builder.clear();
-                    if (oriGramIconChoice.startsWith("custom:")) {
-                        long documentId = folderEmojiDocumentId(oriGramIconChoice);
-                        builder.append("\uFFFC");
-                        builder.setSpan(new AnimatedEmojiSpan(documentId, textPaint.getFontMetricsInt()).setSize(dp(FOLDER_ICON_SIZE_DP)),
-                                0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    } else {
-                        builder.append(Emoji.replaceEmoji(oriGramIconChoice.substring(6), textPaint.getFontMetricsInt(), true));
-                    }
-                    if (mode == OriGramFolderLayout.TEXT_AND_ICONS) builder.append(' ');
-                } else {
-                Drawable icon = ContextCompat.getDrawable(getContext(), folderIconResource(oriGramIconChoice, oriGramIconRes));
-                if (icon != null) {
-                    builder.setSpan(new FolderIconSpan(icon.mutate(), dp(FOLDER_ICON_SIZE_DP),
-                            mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0),
-                            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-                }
-                if (mode == OriGramFolderLayout.TEXT_AND_ICONS) builder.append(title);
+                SpannableStringBuilder builder = new SpannableStringBuilder(iconTitle());
+                if (mode == OriGramFolderLayout.TEXT_AND_ICONS) builder.append(' ').append(title);
                 renderedTitle = builder;
                 renderedSource = title;
                 renderedMode = mode;
             }
             return renderedTitle;
+        }
+
+        private String badgeText() {
+            return counter > 999 && compactBadge() ? "999+" : Integer.toString(counter);
+        }
+
+        private OriGramFolderLayout.Geometry customGeometry() {
+            int mode = effectiveFolderMode();
+            boolean icon = OriGramFolderLayout.hasIcon(mode);
+            boolean name = OriGramFolderLayout.hasName(mode);
+            boolean badge = oriGramCounterVisible && counter > 0;
+            CharSequence iconText = icon ? iconTitle() : null, nameText = name ? title : null;
+            if (cachedGeometry != null && geometryName == nameText && geometryIcon == iconText
+                    && geometryMode == mode && geometryCounter == counter && geometryCounterVisible == oriGramCounterVisible
+                    && geometryNamePosition == oriGramNamePosition && geometryCounterPosition == oriGramCounterPosition) {
+                return cachedGeometry;
+            }
+            geometryName = nameText;
+            geometryIcon = iconText;
+            geometryMode = mode;
+            geometryCounter = counter;
+            geometryCounterVisible = oriGramCounterVisible;
+            geometryNamePosition = oriGramNamePosition;
+            geometryCounterPosition = oriGramCounterPosition;
+            TextPaint paint = compactBadge() ? compactCounterPaint : textCounterPaint;
+            float badgeWidth = badge ? Math.max(dp(compactBadge() ? 13 : TAB_COUNTER_HEIGHT - 10),
+                    (float) Math.ceil(paint.measureText(badgeText())) + dp(compactBadge() ? 5 : 10)) : 0f;
+            return cachedGeometry = OriGramFolderLayout.arrange(
+                    icon ? (float) Math.ceil(HintView2.measureCorrectly(iconText, textPaint)) : 0f,
+                    icon ? dp(FOLDER_ICON_SIZE_DP) : 0f,
+                    name ? (float) Math.ceil(HintView2.measureCorrectly(title, textPaint)) : 0f,
+                    name ? dp(17) : 0f, badgeWidth, badge ? dp(compactBadge() ? 13 : TAB_COUNTER_HEIGHT) : 0f,
+                    dp(4), oriGramNamePosition, oriGramCounterPosition);
         }
 
         public Tab(int i, CharSequence title, boolean noanimate) {
@@ -184,12 +224,6 @@ public class FilterTabsView extends FrameLayout {
         }
 
         public int getWidth(boolean store) {
-            int mode = effectiveFolderMode();
-            int width = titleWidth = (mode == OriGramFolderLayout.ICONS ? 0
-                    : (int) Math.ceil(HintView2.measureCorrectly(title, textPaint))) + iconWidth(mode);
-            if (mode != OriGramFolderLayout.TEXT && (oriGramIconChoice.startsWith("emoji:") || oriGramIconChoice.startsWith("custom:"))) {
-                width = titleWidth = (int) Math.ceil(HintView2.measureCorrectly(displayTitle(), textPaint));
-            }
             int c;
             if (store) {
                 c = delegate.getTabCounter(id);
@@ -203,7 +237,16 @@ public class FilterTabsView extends FrameLayout {
                 c = counter;
             }
 
-            if (usesCompactIconCounter()) return Math.max(dp(32), width);
+            if (usesCustomFolderArrangement()) {
+                titleWidth = (int) Math.ceil(customGeometry().width);
+                return Math.max(dp(16), titleWidth);
+            }
+            int mode = effectiveFolderMode();
+            int width = titleWidth = (mode == OriGramFolderLayout.ICONS ? 0
+                    : (int) Math.ceil(HintView2.measureCorrectly(title, textPaint))) + iconWidth(mode);
+            if (mode != OriGramFolderLayout.TEXT && (oriGramIconChoice.startsWith("emoji:") || oriGramIconChoice.startsWith("custom:"))) {
+                width = titleWidth = (int) Math.ceil(HintView2.measureCorrectly(displayTitle(), textPaint));
+            }
 
             final int counterResultWidth;
             if (c > 0) {
@@ -390,6 +433,9 @@ public class FilterTabsView extends FrameLayout {
         private AnimatedEmojiSpan.EmojiGroupedSpans textLayoutEmojis;
         private StaticLayout textLayout;
         private int textOffsetX;
+        private CharSequence customNameText, customIconText;
+        private StaticLayout customNameLayout, customIconLayout;
+        private AnimatedEmojiSpan.EmojiGroupedSpans customNameEmojis, customIconEmojis;
 
         public boolean animateChange;
         public float changeProgress;
@@ -445,6 +491,7 @@ public class FilterTabsView extends FrameLayout {
             requestLayout();
 
             if (currentNoanimate != (currentTab != null && currentTab.noanimate)) {
+                releaseCustomFolderLayouts();
                 AnimatedEmojiSpan.release(this, textLayoutEmojis);
                 AnimatedEmojiSpan.release(this, titleAnimateInLayoutEmojis);
                 AnimatedEmojiSpan.release(this, titleAnimateOutLayoutEmojis);
@@ -466,6 +513,7 @@ public class FilterTabsView extends FrameLayout {
         @Override
         protected void onDetachedFromWindow() {
             attached = false;
+            releaseCustomFolderLayouts();
             super.onDetachedFromWindow();
             animateChange = false;
             animateTabCounter = false;
@@ -556,6 +604,11 @@ public class FilterTabsView extends FrameLayout {
                 }
             }
             emojiColorFilter = new PorterDuffColorFilter(textPaint.getColor(), PorterDuff.Mode.SRC_IN);
+            if (usesCustomFolderArrangement()) {
+                drawCustomFolder(canvas, unreadKey, unreadOtherKey, id1, id2);
+                if (reorderEnabled && editingAnimationProgress != 0) canvas.restore();
+                return;
+            }
 
             float counterWidth;
             int countWidth;
@@ -822,6 +875,84 @@ public class FilterTabsView extends FrameLayout {
             }
         }
 
+        private void releaseCustomFolderLayouts() {
+            AnimatedEmojiSpan.release(this, customNameEmojis);
+            AnimatedEmojiSpan.release(this, customIconEmojis);
+            customNameEmojis = customIconEmojis = null;
+            customNameText = customIconText = null;
+            customNameLayout = customIconLayout = null;
+        }
+
+        private void drawCustomFolder(Canvas canvas, int unreadKey, int unreadOtherKey, int id1, int id2) {
+            OriGramFolderLayout.Geometry g = currentTab.customGeometry();
+            final float x = (getWidth() - g.width) / 2f, y = (getHeight() - g.height) / 2f;
+            int cache = currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES;
+            if (g.icon.visible()) {
+                CharSequence icon = currentTab.iconTitle();
+                if (customIconText != icon) {
+                    customIconText = icon;
+                    customIconLayout = new StaticLayout(icon, textPaint, dp(400), Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+                    customIconEmojis = AnimatedEmojiSpan.update(cache, this, customIconEmojis, customIconLayout);
+                }
+                drawFolderElement(canvas, g.icon, x, y, customIconLayout, customIconEmojis);
+            }
+            if (g.name.visible()) {
+                CharSequence name = currentTab.title;
+                if (customNameText != name) {
+                    customNameText = name;
+                    customNameLayout = new StaticLayout(name, textPaint, dp(400), Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+                    customNameEmojis = AnimatedEmojiSpan.update(cache, this, customNameEmojis, customNameLayout);
+                }
+                drawFolderElement(canvas, g.name, x, y, customNameLayout, customNameEmojis);
+            }
+            if (g.counter.visible()) {
+                int badgeColor = Theme.hasThemeKey(unreadKey) ? Theme.getColor(unreadKey, resourcesProvider) : textPaint.getColor();
+                if (Theme.hasThemeKey(unreadOtherKey) && (animatingIndicator || manualScrollingToPosition != -1)
+                        && (currentTab.id == id1 || currentTab.id == id2)) {
+                    badgeColor = ColorUtils.blendARGB(Theme.getColor(unreadOtherKey, resourcesProvider), badgeColor, animatingIndicatorProgress);
+                }
+                counterPaint.setColor(badgeColor);
+                counterPaint.setAlpha(255);
+                TextPaint paint = compactBadge() ? compactCounterPaint : textCounterPaint;
+                paint.setColor(aBackgroundColorKey < 0 ? Theme.getColor(backgroundColorKey, resourcesProvider)
+                        : ColorUtils.blendARGB(Theme.getColor(backgroundColorKey, resourcesProvider),
+                            Theme.getColor(aBackgroundColorKey, resourcesProvider), animationValue));
+                OriGramFolderLayout.Element badge = g.counter;
+                rect.set(x + badge.x, y + badge.y, x + badge.x + badge.width, y + badge.y + badge.height);
+                canvas.drawRoundRect(rect, badge.height / 2f, badge.height / 2f, counterPaint);
+                String number = currentTab.badgeText();
+                canvas.drawText(number, rect.centerX() - paint.measureText(number) / 2f,
+                        rect.centerY() - (paint.ascent() + paint.descent()) / 2f, paint);
+            }
+            tabWidth = (int) Math.ceil(g.width);
+            tabCounterVisible = g.counter.visible() ? 1f : 0f;
+            lastTabCount = currentTab.counter;
+            lastTabWidth = tabWidth;
+            lastWidth = getWidth();
+            if (currentTab.isLocked) {
+                if (lockDrawable == null) lockDrawable = ContextCompat.getDrawable(getContext(), R.drawable.other_lockedfolders);
+                if (lockDrawable != null) {
+                    lockDrawable.setColorFilter(new PorterDuffColorFilter(textPaint.getColor(), PorterDuff.Mode.MULTIPLY));
+                    int ix = (getWidth() - lockDrawable.getIntrinsicWidth()) / 2;
+                    int iy = getHeight() - dp(12);
+                    lockDrawable.setBounds(ix, iy, ix + lockDrawable.getIntrinsicWidth(), iy + lockDrawable.getIntrinsicHeight());
+                    lockDrawable.draw(canvas);
+                }
+            }
+        }
+
+        private void drawFolderElement(Canvas canvas, OriGramFolderLayout.Element element, float x, float y,
+                                       StaticLayout layout, AnimatedEmojiSpan.EmojiGroupedSpans emojis) {
+            if (layout == null) return;
+            canvas.save();
+            canvas.translate(x + element.x - layout.getLineLeft(0),
+                    y + element.y + (element.height - layout.getHeight()) / 2f);
+            layout.draw(canvas);
+            AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, emojis, 0, null,
+                    -dp(6), layout.getHeight() + dp(6), 0, 1f, emojiColorFilter);
+            canvas.restore();
+        }
+
         private boolean attached;
         @Override
         protected void onAttachedToWindow() {
@@ -834,6 +965,10 @@ public class FilterTabsView extends FrameLayout {
         }
 
         public boolean animateChange() {
+            if (usesCustomFolderArrangement()) {
+                invalidate();
+                return false;
+            }
             boolean changed = false;
             if (usesCompactIconCounter() && currentTab.counter != lastTabCount) {
                 // The badge has fixed geometry, so no native side-counter layout animation.
@@ -1048,14 +1183,31 @@ public class FilterTabsView extends FrameLayout {
     private int extraTabWidth;
     private boolean oriGramFolderPresentationEnabled, oriGramCompact, compactActive;
     private int oriGramMode;
+    private boolean oriGramCounterVisible = true;
+    private int oriGramNamePosition = OriGramFolderLayout.RIGHT, oriGramCounterPosition = OriGramFolderLayout.RIGHT;
+
+    private boolean usesCustomFolderArrangement() {
+        return oriGramFolderPresentationEnabled && !isEditing
+                && (oriGramMode != OriGramFolderLayout.TEXT || !oriGramCounterVisible
+                || oriGramCounterPosition != OriGramFolderLayout.RIGHT);
+    }
+
+    private boolean compactBadge() {
+        return oriGramMode != OriGramFolderLayout.TEXT && oriGramCounterPosition >= OriGramFolderLayout.TOP_LEFT;
+    }
+
+    public int getFolderBarHeightDp() {
+        return oriGramFolderPresentationEnabled && !isEditing && oriGramMode == OriGramFolderLayout.TEXT_AND_ICONS
+                && (oriGramNamePosition == OriGramFolderLayout.TOP || oriGramNamePosition == OriGramFolderLayout.BOTTOM)
+                ? 56 : TABS_HEIGHT_DP;
+    }
 
     private int effectiveFolderMode() {
         return oriGramFolderPresentationEnabled && !isEditing ? oriGramMode : OriGramFolderLayout.TEXT;
     }
 
     private boolean usesCompactIconCounter() {
-        return oriGramFolderPresentationEnabled && oriGramCompact && !isEditing
-                && effectiveFolderMode() != OriGramFolderLayout.TEXT;
+        return false; // Legacy counter branch; independent geometry handles all corner badges.
     }
 
     private boolean usesOriGramFolderGeometry() {
@@ -1075,10 +1227,17 @@ public class FilterTabsView extends FrameLayout {
 
     public void refreshOriGramFolderPresentation() {
         int mode = oriGramFolderPresentationEnabled ? SharedConfig.getOriGramFolderMode() : OriGramFolderLayout.TEXT;
-        boolean compact = oriGramFolderPresentationEnabled && SharedConfig.isOriGramCompactFolders();
-        if (oriGramMode == mode && oriGramCompact == compact) return;
+        boolean compact = oriGramFolderPresentationEnabled;
+        boolean counter = SharedConfig.isOriGramFolderCounterVisible();
+        int namePosition = SharedConfig.getOriGramFolderNamePosition();
+        int counterPosition = SharedConfig.getOriGramFolderCounterPosition();
+        if (oriGramMode == mode && oriGramCompact == compact && oriGramCounterVisible == counter
+                && oriGramNamePosition == namePosition && oriGramCounterPosition == counterPosition) return;
         oriGramMode = mode;
         oriGramCompact = compact;
+        oriGramCounterVisible = counter;
+        oriGramNamePosition = namePosition;
+        oriGramCounterPosition = counterPosition;
         invalidateOriGramFolderPresentation();
     }
 
@@ -1086,7 +1245,10 @@ public class FilterTabsView extends FrameLayout {
         Tab first = findDefaultTab();
         if (first != null) first.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
         allTabsWidth = 0;
-        for (Tab tab : tabs) allTabsWidth += tab.getWidth(false) + dp(TAB_PADDING_WIDTH);
+        for (Tab tab : tabs) {
+            tab.cachedGeometry = null;
+            allTabsWidth += tab.getWidth(false) + dp(TAB_PADDING_WIDTH);
+        }
         for (int i = 0; i < listView.getChildCount(); i++) {
             if (!(listView.getChildAt(i) instanceof TabView)) continue;
             TabView view = (TabView) listView.getChildAt(i);
@@ -1098,6 +1260,7 @@ public class FilterTabsView extends FrameLayout {
             view.clearTransitionParams();
             view.currentText = null;
             view.lastTitle = null;
+            view.releaseCustomFolderLayouts();
         }
         adapter.notifyDataSetChanged();
         requestLayout();
@@ -1954,8 +2117,7 @@ public class FilterTabsView extends FrameLayout {
     private float folderSelectorWidth(int position) {
         Tab tab = tabs.get(position);
         // The extra minimum touch width (32dp) is not part of the icon artwork.
-        float content = usesCompactIconCounter() ? Math.max(dp(16), tab.titleWidth)
-                : positionToWidth.get(position);
+        float content = positionToWidth.get(position);
         float padding = compactActive ? tab.compactPadding : 2f * dp(TAB_INTERNAL_PADDING) + additionalTabWidth;
         return content + padding;
     }
@@ -2009,8 +2171,9 @@ public class FilterTabsView extends FrameLayout {
         canvas.save();
         canvas.translate(listView.getTranslationX(), 0);
         canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
-        int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-        selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + dp(28));
+        int halfHeight = dp(getFolderBarHeightDp() == TABS_HEIGHT_DP ? 14 : 24);
+        int y = listView.getTop() + listView.getMeasuredHeight() / 2 - halfHeight;
+        selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + 2 * halfHeight);
         selectorDrawable.setAlpha(31);
         selectorDrawable.draw(canvas);
         canvas.restore();
@@ -2147,7 +2310,10 @@ public class FilterTabsView extends FrameLayout {
         } else {
             compactActive = false;
         }
-        final int height = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();
+        final int rowHeight = dp(getFolderBarHeightDp());
+        listView.getLayoutParams().height = rowHeight;
+        if (unreadOnlyBanner != null) ((FrameLayout.LayoutParams) unreadOnlyBanner.getLayoutParams()).topMargin = rowHeight;
+        final int height = getPaddingTop() + rowHeight + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 

@@ -318,6 +318,9 @@ public class SharedConfig {
     private static volatile boolean oriGramOnlineIndicator = true;
     private static volatile int oriGramFolderMode;
     private static volatile boolean oriGramCompactFolders;
+    private static volatile boolean oriGramFolderCounterVisible = true;
+    private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
+    private static volatile int oriGramFolderCounterPosition = OriGramFolderLayout.RIGHT;
     public enum MessageOption {
         GOOGLE_FALLBACK("google_fallback"),
         CLEAN_LINKS("clean_tracking_links"),
@@ -730,6 +733,12 @@ public class SharedConfig {
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
+            oriGramFolderCounterVisible = preferences.getBoolean("oriGramFolderCounterVisible", true);
+            oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(
+                    preferences.getInt("oriGramFolderNamePosition", OriGramFolderLayout.RIGHT));
+            oriGramFolderCounterPosition = OriGramFolderLayout.normalizeCounterPosition(
+                    preferences.getInt("oriGramFolderCounterPosition", oriGramCompactFolders && oriGramFolderMode != OriGramFolderLayout.TEXT
+                            ? OriGramFolderLayout.BOTTOM_RIGHT : OriGramFolderLayout.RIGHT));
             int legacyTranslation = preferences.getInt("oriGramTranslationProvider", TRANSLATE_SHEET);
             translationProvider = Math.max(TRANSLATE_TELEGRAM, Math.min(TRANSLATE_DEEPL,
                     preferences.getInt("oriGramTranslationEngine", legacyTranslation == TRANSLATE_ANDROID ? TRANSLATE_ANDROID : TRANSLATE_TELEGRAM)));
@@ -1580,6 +1589,26 @@ public class SharedConfig {
         oriGramFolderMode = OriGramFolderLayout.normalize(mode);
         MessagesController.getGlobalMainSettings().edit()
                 .putInt("oriGramFolderMode", oriGramFolderMode).apply();
+    }
+
+    public static boolean isOriGramFolderCounterVisible() { return oriGramFolderCounterVisible; }
+    public static int getOriGramFolderNamePosition() { return oriGramFolderNamePosition; }
+    public static int getOriGramFolderCounterPosition() { return oriGramFolderCounterPosition; }
+
+    public static void setOriGramFolderArrangement(int mode, boolean counterVisible, int namePosition, int counterPosition) {
+        oriGramFolderMode = OriGramFolderLayout.normalize(mode);
+        oriGramFolderCounterVisible = counterVisible;
+        oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(namePosition);
+        oriGramFolderCounterPosition = OriGramFolderLayout.normalizeCounterPosition(counterPosition);
+        MessagesController.getGlobalMainSettings().edit()
+                .putInt("oriGramFolderMode", oriGramFolderMode)
+                .putBoolean("oriGramFolderCounterVisible", counterVisible)
+                .putInt("oriGramFolderNamePosition", oriGramFolderNamePosition)
+                .putInt("oriGramFolderCounterPosition", oriGramFolderCounterPosition).apply();
+    }
+
+    public static void resetOriGramFolderArrangement() {
+        setOriGramFolderArrangement(OriGramFolderLayout.TEXT, true, OriGramFolderLayout.RIGHT, OriGramFolderLayout.RIGHT);
     }
 
     public static boolean isOriGramCompactFolders() {

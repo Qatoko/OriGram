@@ -6,6 +6,48 @@ import java.util.Random;
 import static org.junit.Assert.*;
 
 public class OriGramFolderLayoutTest {
+    @Test public void elementTogglesAlwaysKeepANameOrIcon() {
+        assertEquals(OriGramFolderLayout.TEXT, OriGramFolderLayout.toggleName(OriGramFolderLayout.TEXT));
+        assertEquals(OriGramFolderLayout.ICONS, OriGramFolderLayout.toggleIcon(OriGramFolderLayout.ICONS));
+        assertEquals(OriGramFolderLayout.TEXT_AND_ICONS, OriGramFolderLayout.toggleName(OriGramFolderLayout.ICONS));
+        assertEquals(OriGramFolderLayout.TEXT_AND_ICONS, OriGramFolderLayout.toggleIcon(OriGramFolderLayout.TEXT));
+        assertEquals(OriGramFolderLayout.ICONS, OriGramFolderLayout.toggleName(OriGramFolderLayout.TEXT_AND_ICONS));
+        assertEquals(OriGramFolderLayout.TEXT, OriGramFolderLayout.toggleIcon(OriGramFolderLayout.TEXT_AND_ICONS));
+    }
+
+    @Test public void allArrangementsKeepFullSizeAndFitTheirBounds() {
+        for (int mode = 0; mode <= 2; mode++) {
+            for (int name = 0; name <= 3; name++) {
+                for (int counter = 0; counter <= 7; counter++) {
+                    if (counter == 2 || counter == 3) continue;
+                    for (boolean visible : new boolean[]{true, false}) {
+                        OriGramFolderLayout.Geometry g = OriGramFolderLayout.arrange(
+                                mode == 0 ? 0 : 18, mode == 0 ? 0 : 18, mode == 2 ? 0 : 60, mode == 2 ? 0 : 17,
+                                visible ? 32 : 0, visible ? 13 : 0, 4, name, counter);
+                        assertEquals(mode == 0 ? 0 : 18, g.icon.width, .01f);
+                        assertEquals(mode == 0 ? 0 : 18, g.icon.height, .01f);
+                        for (OriGramFolderLayout.Element item : new OriGramFolderLayout.Element[]{g.icon, g.name, g.counter}) {
+                            if (!item.visible()) continue;
+                            assertTrue(item.x >= 0 && item.y >= 0);
+                            assertTrue(item.x + item.width <= g.width + .01f);
+                            assertTrue(item.y + item.height <= g.height + .01f);
+                        }
+                        if (g.icon.visible() && g.name.visible()) {
+                            assertTrue(name == 0 ? g.name.x + g.name.width <= g.icon.x
+                                    : name == 1 ? g.name.x >= g.icon.x + g.icon.width
+                                    : name == 2 ? g.name.y + g.name.height <= g.icon.y
+                                    : g.name.y >= g.icon.y + g.icon.height);
+                        }
+                        if (g.name.visible() && g.counter.visible()) {
+                            assertTrue(g.name.x + g.name.width <= g.counter.x || g.counter.x + g.counter.width <= g.name.x
+                                    || g.name.y + g.name.height <= g.counter.y || g.counter.y + g.counter.height <= g.name.y);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test public void fitsExactlyWithoutChangingSource() {
         int[] widths = {18, 30, 60, 82};
         int[] before = widths.clone();
