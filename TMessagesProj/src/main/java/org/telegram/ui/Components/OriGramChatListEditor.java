@@ -28,6 +28,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.OriGramUnreadOrder;
 import org.telegram.messenger.OriGramFolderLayout;
+import org.telegram.messenger.OriGramQuickSwipe;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -47,7 +48,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final LinearLayout panel;
     private final FrameLayout previewArea;
     private final LinearLayout previewCard;
-    private int previewFolder, folderTarget = -1;
+    private int previewFolder, rememberedPreviewFolder, folderTarget = -1;
     private android.graphics.Bitmap incomingFolder;
     private final ScrollView controlsScroll;
     private final Runnable close;
@@ -106,6 +107,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         previewCard.setOrientation(VERTICAL);
         previewCard.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
         previewCard.setClipToOutline(true);
+        previewCard.setClickable(true);
         previewArea.addView(previewCard, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
@@ -278,7 +280,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             swipeDownY = event.getY();
             View child = list.findChildViewUnder(swipeDownX, swipeDownY);
             swipeRow = child instanceof DialogCell ? (DialogCell) child : null;
-            previewSwiping = previewVertical = false;
+            previewSwiping = false;
+            previewVertical = folderPreview != null && folderPreview.isAnimatingIndicator();
             return false;
         }
         if (type == MotionEvent.ACTION_MOVE && !previewVertical) {
@@ -288,8 +291,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 if (Math.max(Math.abs(dx), Math.abs(dy)) <= slop) return false;
                 if (Math.abs(dx) <= Math.abs(dy)) { previewVertical = true; return false; }
                 int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
-                if (action == SharedConfig.CHAT_SWIPE_NONE || (swipeRow == null
-                        && action != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS)) {
+                if (action == SharedConfig.CHAT_SWIPE_NONE
+                        || action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS && folderPreview == null
+                        || swipeRow == null && action != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
                     previewVertical = true;
                     return false;
                 }
@@ -327,6 +331,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 || type == MotionEvent.ACTION_POINTER_DOWN) {
             if (!previewSwiping) { swipeRow = null; return false; }
             previewSwiping = false;
+            previewVertical = true;
             final boolean folder = folderSwipe;
             final DialogCell row = swipeRow;
             final float from = folder ? folderOffset : row == null ? 0f : row.getTranslationX();
@@ -381,7 +386,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void resetFolderDrag() {
-        if (folderPreview != null && folderTarget >= 0) folderPreview.selectTabWithId(folderTarget, 0f);
+        if (folderPreview != null && folderTarget >= 0) folderPreview.selectTabWithId(previewFolder, 0f);
         folderTarget = -1;
         folderOffset = 0f;
         incomingFolder = null;
@@ -1001,13 +1006,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderModeDropdown = null;
         clearPreviewSwipe();
         if (folderPreview != null) {
+            rememberedPreviewFolder = previewFolder;
             folderPreview.stopAnimatingIndicator();
             previewCard.removeView(folderPreview);
             folderPreview = null;
         }
         setPreviewFolder(0);
         controls.removeAllViews();
-        if (selected == 3 || selected == 4) createFolderPreview();
+        if (selected == 3 || selected == 4) {
+            createFolderPreview();
+            setPreviewFolder(rememberedPreviewFolder);
+            folderPreview.selectTabWithId(rememberedPreviewFolder, 1f);
+        }
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
                     LocaleController.getString(R.string.ChatListExpanded));
@@ -1151,7 +1161,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             @Override public boolean isTabMenuVisible() { return false; }
             @Override public void onDeletePressed(int id) {}
             @Override public void onPageReorder(int fromId, int toId) {}
-            @Override public boolean canPerformActions() { return true; }
+            @Override public boolean canPerformActions() { return !previewSwiping && previewSwipeAnimator == null; }
         });
         folderPreview.addTab(0, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, false);
         folderPreview.addTab(1, 1, tr("Личные", "Personal"), null, false, false, false,
@@ -1190,6 +1200,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void refreshFolderPreview() {
+        clearPreviewSwipe();
         if (folderPreview != null) folderPreview.refreshOriGramFolderPresentation();
     }
 
@@ -1229,7 +1240,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final boolean topic;
         private int index = 1;
         private float x, y;
-        private boolean dragging, vertical;
+        private int direction;
+        private boolean vertical;
         HeaderGesturePreview(boolean topic) {
             super(OriGramChatListEditor.this.getContext());
             this.topic = topic;
@@ -1245,7 +1257,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         void refresh() {
             String[] names = topic ? new String[]{tr("Общее", "General"), tr("Обсуждения", "Discussions"), tr("Идеи", "Ideas")}
-                    : new String[]{tr("Бумажные истории", "Paper stories"), tr("Мастерская", "Workshop"), tr("Ночные мысли", "Night thoughts")};
+                    : new String[]{tr("Бумажные истории", "Paper stories"), tr("Бумажный город", "Paper town"), tr("Ночные мысли", "Night thoughts")};
             setText(names[index] + "\n" + (topic ? tr("Тема форума", "Forum topic") : tr("Канал", "Channel")));
             setTextColor(color(enabledGesture() ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText));
         }
@@ -1256,32 +1268,37 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     animate().cancel();
                     setTranslationX(0f);
                     x = event.getRawX(); y = event.getRawY();
-                    dragging = vertical = false;
+                    direction = OriGramQuickSwipe.WAIT;
+                    vertical = false;
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = event.getRawX() - x, dy = event.getRawY() - y;
-                    if (!dragging && !vertical) {
-                        if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.max(dp(12), ViewConfiguration.get(getContext()).getScaledTouchSlop())) return true;
-                        dragging = Math.abs(dx) >= 1.8f * Math.abs(dy);
-                        vertical = !dragging;
-                        if (dragging && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    if (direction == OriGramQuickSwipe.WAIT && !vertical) {
+                        int result = OriGramQuickSwipe.classify(dx, dy,
+                                Math.max(dp(12), ViewConfiguration.get(getContext()).getScaledTouchSlop()),
+                                event.getEventTime() - event.getDownTime(), ViewConfiguration.getLongPressTimeout());
+                        if (result == OriGramQuickSwipe.REJECT) vertical = true;
+                        else if (result != OriGramQuickSwipe.WAIT) {
+                            direction = result;
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        }
                     }
-                    if (dragging) {
-                        int next = index + (dx < 0 ? 1 : -1);
-                        setTranslationX(next < 0 || next > 2 ? 0f : Math.max(-dp(24), Math.min(dp(24), dx * .35f)));
+                    if (!vertical && direction != OriGramQuickSwipe.WAIT) {
+                        int next = index + direction;
+                        setTranslationX(next < 0 || next > 2 || dx * direction >= 0 ? 0f
+                                : Math.max(-dp(24), Math.min(dp(24), dx * .35f)));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    float distance = event.getRawX() - x;
-                    if (dragging && Math.abs(distance) >= dp(48)) {
-                        int next = index + (distance < 0 ? 1 : -1);
+                    if (!vertical && OriGramQuickSwipe.shouldCommit(direction, event.getRawX() - x, event.getRawY() - y, dp(48))) {
+                        int next = index + direction;
                         if (next >= 0 && next <= 2) { index = next; refresh(); }
                     }
                     // fall through to settle
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    dragging = false; vertical = true;
+                    direction = OriGramQuickSwipe.WAIT; vertical = true;
                     animate().translationX(0f).setDuration(180).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
                     return true;
                 default: return true;
