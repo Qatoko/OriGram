@@ -469,6 +469,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private int selected, palette;
         private int rasterWidth;
         private float slide, downX, downY, dragStartSlide;
+        private final OriGramGestureFollow carouselFollow = new OriGramGestureFollow(0f, .5f, value -> {
+            slide = value;
+            invalidate();
+        });
         private boolean dragging, vertical, touching, interruptedSettle;
         private long lastFrame;
         private float scrollVelocity;
@@ -506,7 +510,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         public void setSelectedSection(int section) {
             if (section < 0 || section >= SECTION_COUNT) return;
-            if (selected == section && slide == 0f && settle == null) return;
+            if (selected == section && slide == 0f && settle == null && !dragging) return;
+            carouselFollow.stop();
             if (settle != null) settle.cancel();
             settle = null;
             slide = 0f;
@@ -534,6 +539,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             refresh();
         }
         @Override protected void onDetachedFromWindow() {
+            carouselFollow.stop();
             if (observer != null && observer.isAlive()) observer.removeOnScrollChangedListener(scrollListener);
             observer = null;
             if (settle != null) settle.cancel();
@@ -811,6 +817,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         private void settleTo(int delta, int targetSection) {
+            carouselFollow.stop();
             if (settle != null) settle.cancel();
             ValueAnimator animation = ValueAnimator.ofFloat(slide, -delta * stride());
             settle = animation;
@@ -856,6 +863,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         }
                     }
                     dragStartSlide = slide;
+                    carouselFollow.snap(slide);
                     downX = event.getX(); downY = event.getY();
                     touching = true;
                     dragging = vertical = false;
@@ -872,15 +880,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         } else vertical = true;
                     }
                     if (dragging) {
-                        slide = Math.max(-stride(), Math.min(stride(), dragStartSlide + dx));
-                        invalidate();
+                        carouselFollow.setTarget(Math.max(-stride(), Math.min(stride(), dragStartSlide + dx)));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (dragging) {
-                        float moved = slide - dragStartSlide;
-                        float threshold = interruptedSettle && (moved * slide <= 0f || Math.abs(moved) < stride() * .22f) ? .5f : .22f;
-                        settleTo(Math.abs(slide) > stride() * threshold ? (slide < 0 ? 1 : -1) : 0);
+                        float raw = Math.max(-stride(), Math.min(stride(), dragStartSlide + event.getX() - downX));
+                        float moved = raw - dragStartSlide;
+                        float threshold = interruptedSettle && (moved * raw <= 0f || Math.abs(moved) < stride() * .22f) ? .5f : .22f;
+                        settleTo(Math.abs(raw) > stride() * threshold ? (raw < 0 ? 1 : -1) : 0);
                     } else if (!vertical && dotAt(downX, downY) >= 0 && dotAt(event.getX(), event.getY()) >= 0) {
                         settleToSection(dotAt(event.getX(), event.getY()));
                     } else if (interruptedSettle) {
@@ -895,6 +903,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
                     if (dragging || interruptedSettle) settleTo(0);
                     dragging = vertical = touching = false;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);

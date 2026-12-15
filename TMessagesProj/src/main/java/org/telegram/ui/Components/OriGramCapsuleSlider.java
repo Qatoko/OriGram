@@ -49,6 +49,12 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private float downX, downY;
     private float displayed = Float.NaN, target = Float.NaN, marker = -1f, markerTarget = -1f;
     private ValueAnimator progressAnimator, markerAnimator;
+    private final OriGramGestureFollow progressFollow = new OriGramGestureFollow(0f, .0005f, this::setDisplayedProgress);
+
+    private void setDisplayedProgress(float progress) {
+        displayed = progress;
+        track.invalidate();
+    }
 
     public OriGramCapsuleSlider(Context context, Theme.ResourcesProvider provider, String title,
                                 IntFunction<CharSequence> formatter, IntConsumer listener,
@@ -166,12 +172,20 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         float fraction = max == min ? 0f : (index - min) / (float) (max - min);
         if (Float.isNaN(displayed) || !isAttachedToWindow()) {
             if (progressAnimator != null) progressAnimator.cancel();
+            progressFollow.stop();
             displayed = target = fraction;
         } else if (target != fraction) {
             if (progressAnimator != null) progressAnimator.cancel();
+            progressAnimator = null;
             target = fraction;
+            if (dragging) {
+                progressFollow.setTarget(fraction);
+                track.invalidate();
+                return;
+            }
+            progressFollow.stop();
             progressAnimator = ValueAnimator.ofFloat(displayed, fraction);
-            progressAnimator.setDuration(dragging ? 65 : 220);
+            progressAnimator.setDuration(220);
             progressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             progressAnimator.addUpdateListener(a -> {
                 displayed = (Float) a.getAnimatedValue();
@@ -223,6 +237,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     }
 
     @Override protected void onDetachedFromWindow() {
+        progressFollow.stop();
         if (progressAnimator != null) progressAnimator.cancel();
         if (markerAnimator != null) markerAnimator.cancel();
         progressAnimator = markerAnimator = null;
@@ -351,6 +366,10 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                     if (!dragging && Math.abs(event.getX() - downX) > slop
                             && Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY)) {
                         dragging = true;
+                        if (progressAnimator != null) progressAnimator.cancel();
+                        progressAnimator = null;
+                        progressFollow.snap(Float.isNaN(displayed) ? 0f : displayed);
+                        if (!Float.isNaN(target)) progressFollow.setTarget(target);
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (dragging) position(event.getX());
@@ -367,6 +386,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                     } else { index = committed; render(); }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
                     dragging = false;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     index = committed; render();

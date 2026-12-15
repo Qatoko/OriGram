@@ -341,7 +341,8 @@ public final class OriGramPreviewEditor {
         private final java.util.function.BooleanSupplier blocked;
         private final int slop;
         private boolean tracking, dragging, dismissHint, openingTransition;
-        private float x, y, lastY, offset;
+        private float x, y, lastY, offset, rawDragOffset;
+        private final OriGramGestureFollow dragFollow = new OriGramGestureFollow(0f, .5f, this::setTranslationY);
         private View scrollTarget;
         private android.view.VelocityTracker velocity;
         private ValueAnimator positionSettle;
@@ -388,11 +389,12 @@ public final class OriGramPreviewEditor {
             if (dismissHint) return 1f;
             if (!dragging) return 0f;
             float fade = Math.max(1f, dp(8));
-            return Math.max(0f, Math.min(1f, (getTranslationY()
+            return Math.max(0f, Math.min(1f, (rawDragOffset
                     - OriGramSheetMotion.dismissThreshold(getHeight()) + fade) / fade));
         }
 
         private void clearGesture() {
+            dragFollow.stop();
             tracking = dragging = false;
             scrollTarget = null;
             if (velocity != null) { velocity.recycle(); velocity = null; }
@@ -457,6 +459,8 @@ public final class OriGramPreviewEditor {
                         dragging = true;
                         cancelPositionSettle();
                         offset = Math.max(0f, getTranslationY());
+                        rawDragOffset = offset;
+                        dragFollow.snap(offset);
                         android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
                         cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
@@ -466,7 +470,9 @@ public final class OriGramPreviewEditor {
                 }
                 lastY = rawY;
                 if (dragging) {
-                    setTranslationY(Math.max(0f, offset + rawY - y));
+                    rawDragOffset = Math.max(0f, offset + rawY - y);
+                    dragFollow.setTarget(rawDragOffset);
+                    if (getChildCount() > 0) getChildAt(0).invalidate();
                     return true;
                 }
             } else if (type == android.view.MotionEvent.ACTION_UP || type == android.view.MotionEvent.ACTION_CANCEL
@@ -477,9 +483,10 @@ public final class OriGramPreviewEditor {
                     velocity.computeCurrentVelocity(1000);
                     vx = velocity.getXVelocity(); vy = velocity.getYVelocity();
                 }
+                final float releaseOffset = Math.max(0f, offset + rawY - y);
                 clearGesture();
                 if (moved && type == android.view.MotionEvent.ACTION_UP && OriGramSheetMotion.shouldDismiss(
-                        getTranslationY(), vx, vy, OriGramSheetMotion.dismissThreshold(getHeight()))) {
+                        releaseOffset, vx, vy, OriGramSheetMotion.dismissThreshold(getHeight()))) {
                     setBackDismissHint(true);
                     dismiss.run();
                 } else {
