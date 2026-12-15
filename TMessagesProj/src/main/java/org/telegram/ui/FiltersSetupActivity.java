@@ -869,10 +869,13 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     false, getResourceProvider());
             header.setHeight(34);
             header.getTextView().setIncludeFontPadding(false);
-            header.getTextView().setGravity(Gravity.CENTER);
             header.setText(russian ? "Панель папок" : "Folder bar");
+            // HeaderCell.setText restores start gravity; center it afterwards.
+            header.getTextView().setGravity(Gravity.CENTER);
             addView(header, new LinearLayout.LayoutParams(-1, dp(34)));
-            strip = OriGramChatListEditor.createFolderStripPreview(context, getResourceProvider(), russian, null, null);
+            strip = OriGramChatListEditor.createFolderStripPreview(context, getResourceProvider(), russian, null, () -> false);
+            strip.setClickable(false);
+            strip.setFocusable(false);
             addView(strip, new LinearLayout.LayoutParams(-1, -2));
             setFocusable(true);
             setOnClickListener(v -> openFolderEditor());
@@ -1134,8 +1137,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int type = holder.getItemViewType();
-            return type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_FILTER_SUGGESTION && type != VIEW_TYPE_HINT
-                    && type != VIEW_TYPE_FOLDER_PREVIEW;
+            // RecyclerListView applies this flag to the row itself; disabling
+            // the preview also disables its click listener.
+            return type != VIEW_TYPE_SHADOW && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_FILTER_SUGGESTION && type != VIEW_TYPE_HINT;
         }
 
         @Override
