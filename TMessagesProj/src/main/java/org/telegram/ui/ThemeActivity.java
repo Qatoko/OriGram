@@ -1020,6 +1020,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             message.messageOwner.flags |= 1 << 20;
             message.reactionsChanged = true;
+            // The preview mutates its existing MessageObject. ChatMessageCell
+            // only consumes reactionsChanged inside its content-rebuild branch;
+            // rebinding the same object without forceUpdate skips that branch.
+            message.forceUpdate = true;
             cell.setMessageObject(message, null, false, false, false);
             cell.requestLayout();
             cell.invalidate();
