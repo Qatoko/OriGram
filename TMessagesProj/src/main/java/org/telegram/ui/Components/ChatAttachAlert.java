@@ -10343,8 +10343,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private AttachAlertLayout sharedListBodyOwner;
     private boolean sharedListBodyStopsAtFullscreen, sharedListBodyCanResize;
 
-    // Direct header drags have an independent raw edge. Native list/body scroll
-    // remains immediate, since it consumes deltas jointly with the sheet.
+    // Header drags and exclusively captured body resizes have an independent
+    // raw edge. Native nested scrolling remains immediate while sharing deltas.
     private float rawAttachmentHeaderTop = Float.NaN;
     private AttachAlertLayout attachmentFollowOwner;
     private SharedListHeight attachmentFollowList;
@@ -10530,12 +10530,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 stopMediaHeaderFling();
                 finishOpenAnimationNow();
                 height.beginHeaderResize(sheetMetrics.sheetTop);
+                beginAttachmentFollow(location ? null : height);
                 list.requestDisallowInterceptTouchEvent(true);
             }
-            if (location) moveAttachmentHeader(-step);
-            else height.resizeHeader(sheetMetrics.sheetTop + step);
-            computeSheetMetrics();
-            containerView.invalidate();
+            if (location) {
+                moveAttachmentHeader(-step);
+            } else if (attachmentFollowOwner == owner && !Float.isNaN(rawAttachmentHeaderTop)) {
+                rawAttachmentHeaderTop = Math.max(sheetMetrics.insetTop, Math.min(rawAttachmentHeaderTop + step,
+                        Math.max(sheetMetrics.insetTop, sheetMetrics.containerHeight - dp(8))));
+                attachmentHeaderFollow.setTarget(rawAttachmentHeaderTop);
+            } else {
+                height.resizeHeader(sheetMetrics.sheetTop + step);
+                computeSheetMetrics();
+                containerView.invalidate();
+            }
             return true;
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -10562,12 +10570,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
             }
             final boolean handled = attachmentHeaderDragging;
+            final float rawTop = stopAttachmentFollow();
             // Keep the map's overshoot alive until the shared release solver has read it.
-            if (handled && location && sheetMetrics.sheetTop > clampManualTop(Float.MAX_VALUE, sheetMetrics, true)) {
+            if (handled && location && Math.max(rawTop, sheetMetrics.sheetTop) > clampManualTop(Float.MAX_VALUE, sheetMetrics, true)) {
                 galleryMinimumSnapBack = true;
             }
             releaseMediaHeaderDrag();
-            if (handled) finishListHeaderResize(height, released, velocity);
+            if (handled) finishListHeaderResize(height, released, velocity, rawTop);
             else if (list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) onOriGramAttachmentListIdle(owner, list);
             return handled;
         }
