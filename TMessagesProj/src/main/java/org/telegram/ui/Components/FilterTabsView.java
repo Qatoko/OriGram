@@ -1594,7 +1594,7 @@ public class FilterTabsView extends FrameLayout {
         animatingIndicator = false;
         AndroidUtilities.cancelRunOnUIThread(animationRunnable);
         setEnabled(true);
-        resetFolderSelectorMotion();
+        // Keep any remaining deformation for its short, continuous settle.
         invalidate();
     }
 
@@ -1947,12 +1947,13 @@ public class FilterTabsView extends FrameLayout {
         if (width <= 0f) return;
         long now = SystemClock.uptimeMillis();
         long dt = folderSelectorFrameTime == 0 ? 0 : now - folderSelectorFrameTime;
+        float limit = Math.min(dpf2(18), width * .4f);
         if (dt > 0) {
-            float limit = Math.min(dpf2(18), width * .4f);
             float target = moving && dt <= 80 ? Math.max(-limit, Math.min(limit, (center - folderSelectorCenter) * 32f / dt)) : 0f;
             float blend = 1f - (float) Math.exp(-Math.min(dt, 80) / 45f);
             folderSelectorStretch = lerp(folderSelectorStretch, target, blend);
         }
+        folderSelectorStretch = Math.max(-limit, Math.min(limit, folderSelectorStretch));
         folderSelectorCenter = center;
         folderSelectorFrameTime = now;
         if (Math.abs(folderSelectorStretch) < .25f && !moving) resetFolderSelectorMotion();
