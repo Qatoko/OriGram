@@ -27,7 +27,7 @@ public final class SharedSettings {
         EnumSetting.of("round_video_last_camera", RoundVideoSession.CameraFacing.FRONT);
 
     public enum RoundVideoDoubleTap {
-        NONE, SWITCH_CAMERA, RESET_ZOOM
+        NONE, SWITCH_CAMERA, RESET_ZOOM, ZOOM_IN, ZOOM_OUT, FLASH, PAUSE
     }
 
     public static final BooleanSetting roundVideoKeepZoom =
@@ -36,6 +36,34 @@ public final class SharedSettings {
     public static final EnumSetting<RoundVideoDoubleTap> roundVideoDoubleTap =
         EnumSetting.of("round_video_double_tap", RoundVideoDoubleTap.SWITCH_CAMERA);
 
+    // Keep the previous enum name and storage key so double-tap selections migrate unchanged.
+    public static final EnumSetting<RoundVideoDoubleTap> roundVideoSingleTap = EnumSetting.of("round_video_single_tap", RoundVideoDoubleTap.NONE);
+    public static final EnumSetting<RoundVideoDoubleTap> roundVideoSwipeUp = EnumSetting.of("round_video_swipe_up", RoundVideoDoubleTap.NONE);
+    public static final EnumSetting<RoundVideoDoubleTap> roundVideoSwipeDown = EnumSetting.of("round_video_swipe_down", RoundVideoDoubleTap.NONE);
+    public static final EnumSetting<RoundVideoDoubleTap> roundVideoSwipeLeft = EnumSetting.of("round_video_swipe_left", RoundVideoDoubleTap.NONE);
+    public static final EnumSetting<RoundVideoDoubleTap> roundVideoSwipeRight = EnumSetting.of("round_video_swipe_right", RoundVideoDoubleTap.NONE);
+
+    public enum RoundVideoInitialCamera { LAST, FRONT, BACK }
+    public enum RoundVideoControlPosition { LEFT, CENTER, RIGHT }
+    public static final EnumSetting<RoundVideoInitialCamera> roundVideoInitialCamera = EnumSetting.of("round_video_initial_camera", RoundVideoInitialCamera.LAST);
+    public static final EnumSetting<RoundVideoControlPosition> roundVideoControlPosition = EnumSetting.of("round_video_control_position", RoundVideoControlPosition.LEFT);
+    public static final BooleanSetting roundVideoShowSwitch = BooleanSetting.of("round_video_show_switch", true);
+    public static final BooleanSetting roundVideoShowFlash = BooleanSetting.of("round_video_show_flash", true);
+    public static final BooleanSetting roundVideoShowReset = BooleanSetting.of("round_video_show_reset", true);
+    public static final BooleanSetting roundVideoReverseButtons = BooleanSetting.of("round_video_reverse_buttons", false);
+    public static final BooleanSetting roundVideoRememberZoom = BooleanSetting.of("round_video_remember_zoom", false);
+    public static final IntSetting roundVideoSavedZoom = IntSetting.of("round_video_saved_zoom", 0);
+    public static final EnumSetting<RoundVideoSession.CameraFacing> roundVideoSavedZoomFacing = EnumSetting.of("round_video_saved_zoom_facing", RoundVideoSession.CameraFacing.FRONT);
+    public static final IntSetting roundVideoZoomSensitivity = IntSetting.of("round_video_zoom_sensitivity", 100);
+    public static final IntSetting roundVideoCircleSize = IntSetting.of("round_video_circle_size", 100);
+    public static final IntSetting roundVideoBackgroundDim = IntSetting.of("round_video_background_dim", 100);
+    public static final BooleanSetting roundVideoHaptics = BooleanSetting.of("round_video_haptics", false);
+
+    public static boolean roundVideoHasGesture(RoundVideoDoubleTap action) {
+        return roundVideoSingleTap.get() == action || roundVideoDoubleTap.get() == action
+            || roundVideoSwipeUp.get() == action || roundVideoSwipeDown.get() == action
+            || roundVideoSwipeLeft.get() == action || roundVideoSwipeRight.get() == action;
+    }
     private SharedSettings() {
     }
 }

@@ -49333,7 +49333,7 @@ public class ChatActivity extends BaseFragment implements
             onBottomItemsVisibilityChanged();
         } else if (id == ANIMATOR_ID_ROUND_MESSAGE_CAMERA_VISIBILITY) {
             if (roundVideoRecordBackground != null) {
-                roundVideoRecordBackground.setAlpha(factor);
+                roundVideoRecordBackground.setAlpha(factor * Math.max(0, Math.min(100, org.telegram.utils.settings.SharedSettings.roundVideoBackgroundDim.get())) / 100f);
                 roundVideoRecordBackground.setVisibility(factor > 0 ? View.VISIBLE : View.INVISIBLE);
             }
             // checkUi_BlurHeight();
