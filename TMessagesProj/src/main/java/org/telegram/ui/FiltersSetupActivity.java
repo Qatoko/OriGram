@@ -21,6 +21,7 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.Keep;
@@ -63,6 +64,9 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FolderBottomSheet;
 import org.telegram.ui.Components.FilterTabsView;
 import org.telegram.ui.Components.OriGramChatListEditor;
+import org.telegram.ui.Components.OriGramPreviewBackground;
+import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
@@ -636,6 +640,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     @Keep
     private int showTagsRow;
     private int folderAppearanceRow;
+    private OriGramChatListEditor folderEditor;
+    private OriGramPreviewBackground folderEditorBackground;
+    private boolean folderEditorClosing;
     private int filtersStartPosition;
     private int filtersSectionStart = -1, filtersSectionEnd = -1;
     private int folderTagsPosition;
@@ -694,10 +701,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
             presentFragment(new PremiumPreviewFragment("settings"));
         }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
-        items.add(new ItemInner(VIEW_TYPE_FOLDER_PREVIEW));
         folderAppearanceRow = items.size();
-        items.add(ItemInner.asButton("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
-                ? "Панель папок" : "Folder bar"));
+        items.add(new ItemInner(VIEW_TYPE_FOLDER_PREVIEW));
         items.add(ItemInner.asShadow(null));
 
         if (adapter != null) {
@@ -711,6 +716,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
     @Override
     public void onFragmentDestroy() {
+        closeFolderEditor(false);
         getNotificationCenter().removeObserver(this, NotificationCenter.dialogFiltersUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.suggestedFiltersLoaded);
         saveFiltersOrder(null);
@@ -753,7 +759,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1) {
+                if (id == -1 && FiltersSetupActivity.this.onBackPressed(true)) {
                     finishFragment();
                 }
             }
@@ -806,7 +812,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 return;
             }
             if (position == folderAppearanceRow) {
-                presentFragment(new OriGramFolderAppearanceActivity());
+                openFolderEditor();
             } else if (item.viewType == VIEW_TYPE_CHECK) {
                 if (!getUserConfig().isPremium()) {
                     showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
@@ -849,6 +855,128 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         }
 
         return fragmentView;
+    }
+
+    /** Same title + passive preview pattern as chat and message-menu settings. */
+    private final class FolderPreviewCell extends LinearLayout {
+        final FilterTabsView strip;
+
+        FolderPreviewCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            boolean russian = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language());
+            HeaderCell header = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlueHeader, 20, 0,
+                    false, getResourceProvider());
+            header.setHeight(34);
+            header.getTextView().setIncludeFontPadding(false);
+            header.getTextView().setGravity(Gravity.CENTER);
+            header.setText(russian ? "Панель папок" : "Folder bar");
+            addView(header, new LinearLayout.LayoutParams(-1, dp(34)));
+            strip = OriGramChatListEditor.createFolderStripPreview(context, getResourceProvider(), russian, null, null);
+            addView(strip, new LinearLayout.LayoutParams(-1, -2));
+            setFocusable(true);
+            setOnClickListener(v -> openFolderEditor());
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            // The settings card opens the editor; live folder selection is inside it.
+            return true;
+        }
+
+        void refresh() {
+            strip.refreshOriGramFolderPresentation();
+            strip.requestLayout();
+        }
+    }
+
+    private void refreshFolderPreview() {
+        if (listView == null || folderAppearanceRow < 0) return;
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(folderAppearanceRow);
+        if (holder != null && holder.itemView instanceof FolderPreviewCell) {
+            ((FolderPreviewCell) holder.itemView).refresh();
+        }
+    }
+
+    private void updateFolderEditorInsets() {
+        if (folderEditor == null) return;
+        int top = OriGramPreviewLayout.topInset(listView, simpleActionBar != null);
+        View decor = getParentActivity() == null ? null : getParentActivity().getWindow().getDecorView();
+        folderEditor.updateInsets(top, OriGramPreviewLayout.bottomInset(folderEditor, decor, getBottomInset()));
+    }
+
+    private void openFolderEditor() {
+        if (folderEditor != null || !(fragmentView instanceof FrameLayout) || listView == null
+                || listView.getParent() != fragmentView) return;
+        FrameLayout root = (FrameLayout) fragmentView;
+        OriGramPreviewBackground background = new OriGramPreviewBackground(root, listView, simpleActionBar, null);
+        folderEditorBackground = background;
+        folderEditorClosing = false;
+        OriGramChatListEditor editor = new OriGramChatListEditor(root.getContext(), currentAccount,
+                getResourceProvider(), () -> closeFolderEditor(true), true);
+        folderEditor = editor;
+        editor.getBackground().setAlpha(0);
+        root.addView(editor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
+        background.coverHeader(editor);
+        updateFolderEditorInsets();
+        editor.animateOpen(-1, background, () -> folderEditor == editor && !folderEditorClosing, () -> {
+            if (folderEditor == editor && !folderEditorClosing) {
+                background.hideHeader(editor);
+                background.detach();
+            }
+        });
+    }
+
+    private void closeFolderEditor(boolean animated) {
+        OriGramChatListEditor editor = folderEditor;
+        if (editor == null || folderEditorClosing && animated) return;
+        folderEditorClosing = true;
+        OriGramPreviewBackground background = folderEditorBackground;
+        if (background != null) {
+            background.cancelFade();
+            background.coverHeader(editor);
+            background.restore();
+        }
+        Runnable finish = () -> {
+            if (folderEditor != editor) return;
+            if (editor.getParent() instanceof ViewGroup) ((ViewGroup) editor.getParent()).removeView(editor);
+            folderEditor = null;
+            folderEditorClosing = false;
+            folderEditorBackground = null;
+            if (background != null) background.finish();
+            refreshFolderPreview();
+        };
+        if (!animated || !editor.isAttachedToWindow() || background == null) {
+            finish.run();
+        } else {
+            editor.animateClose(-1, background, finish);
+        }
+    }
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (folderEditor != null) {
+            if (folderEditor.handleBackOverlay(invoked)) return false;
+            if (invoked) closeFolderEditor(true);
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    @Override public boolean isSwipeBackEnabled(MotionEvent event) {
+        return folderEditor == null && super.isSwipeBackEnabled(event);
+    }
+
+    @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (hasShownSheet()) return super.createOriGramBackMotion();
+        if (folderEditor == null) return super.createOriGramBackMotion();
+        if (folderEditorClosing) return null;
+        OriGramPreviewBackground background = folderEditorBackground;
+        OriGramSheetMotion.BackMotion motion = folderEditor.createOriGramBackMotion(background, () -> closeFolderEditor(true));
+        if (motion != null && background != null) {
+            background.prepareBack(motion, background::restore, () -> {
+                if (folderEditorBackground == background && !folderEditorClosing && !background.isAnimating()) background.detach();
+            });
+        }
+        return motion;
     }
 
     @Override
@@ -1100,9 +1228,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     view = new TextCell(mContext);
                     break;
                 case VIEW_TYPE_FOLDER_PREVIEW:
-                    view = OriGramChatListEditor.createFolderStripPreview(mContext, resourceProvider,
-                            "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()), null, null);
-                    view.setPadding(0, dp(8), 0, dp(8));
+                    view = new FolderPreviewCell(mContext);
                     break;
                 case VIEW_TYPE_CHECK:
                     view = new TextCheckCell(mContext);
@@ -1205,11 +1331,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 }
                 case VIEW_TYPE_BUTTON: {
                     TextCell textCell = (TextCell) holder.itemView;
-                    if (position == folderAppearanceRow) {
-                        textCell.setTextAndIcon(item.text + "", ContextCompat.getDrawable(mContext, R.drawable.msg_folders), false);
-                        break;
-                    }
-
                     Drawable drawable1 = mContext.getResources().getDrawable(R.drawable.poll_add_circle);
                     Drawable drawable2 = mContext.getResources().getDrawable(R.drawable.poll_add_plus);
                     drawable1.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_switchTrackChecked), PorterDuff.Mode.MULTIPLY));
@@ -1220,9 +1341,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     break;
                 }
                 case VIEW_TYPE_FOLDER_PREVIEW: {
-                    FilterTabsView strip = (FilterTabsView) holder.itemView;
-                    strip.refreshOriGramFolderPresentation();
-                    strip.requestLayout();
+                    ((FolderPreviewCell) holder.itemView).refresh();
                     break;
                 }
                 case VIEW_TYPE_CHECK: {
@@ -1405,6 +1524,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
+        updateFolderEditorInsets();
         if (undoView != null) {
             undoView.setTranslationY(-bottom);
         }

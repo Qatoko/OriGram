@@ -801,7 +801,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private int previewHeight() {
-        int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp());
+        int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp())
+                + folderPreview.getPaddingTop() + folderPreview.getPaddingBottom();
         return foldersOnly ? folderHeight
                 : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
     }
@@ -1179,6 +1180,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             boolean russian, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect) {
         FilterTabsView strip = new FilterTabsView(context, provider);
         strip.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+        // Match DialogsActivity: the native rounded clip requires these insets.
+        strip.setPadding(0, dp(7), 0, dp(7));
         strip.setOriGramFolderPresentationEnabled(true);
         final int[] counts = {10130, 0, 9999, 131};
         strip.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
