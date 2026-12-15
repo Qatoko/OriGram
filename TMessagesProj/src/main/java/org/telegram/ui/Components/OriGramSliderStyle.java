@@ -2,7 +2,7 @@ package org.telegram.ui.Components;
 
 import androidx.core.graphics.ColorUtils;
 
-/** Shared fill for OriGram's capsule sliders, distinct from fully active buttons. */
+/** Shared muted theme-accent fill for OriGram settings controls. */
 public final class OriGramSliderStyle {
     private OriGramSliderStyle() {}
 

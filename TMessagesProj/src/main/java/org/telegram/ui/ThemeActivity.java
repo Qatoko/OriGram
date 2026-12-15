@@ -3491,13 +3491,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             choice.setMinimumHeight(dp(48));
             choice.setPadding(dp(8), dp(8), dp(8), dp(8));
             choice.setSelected(selected);
-            ThemeBind.textColor(choice, selected ? Theme.key_featuredStickers_buttonText
-                    : Theme.key_dialogTextBlack, getResourceProvider());
-            int normal = getThemedColor(selected ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundWhite);
-            if (!selected && normal == getThemedColor(Theme.key_dialogBackground))
-                normal = getThemedColor(Theme.key_windowBackgroundGray);
-            choice.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal,
-                    getThemedColor(selected ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector), 0xff000000));
+            ThemeBind.textColor(choice, Theme.key_dialogTextBlack, getResourceProvider());
+            int base = getThemedColor(Theme.key_windowBackgroundWhite);
+            if (base == getThemedColor(Theme.key_dialogBackground))
+                base = getThemedColor(Theme.key_windowBackgroundGray);
+            int normal = selected ? org.telegram.ui.Components.OriGramSliderStyle.fillColor(base,
+                    getThemedColor(Theme.key_featuredStickers_addButton)) : base;
+            int pressed = selected ? androidx.core.graphics.ColorUtils.blendARGB(normal, base, .14f)
+                    : getThemedColor(Theme.key_listSelector);
+            choice.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xff000000));
             content.addView(choice, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             choice.setOnClickListener(v -> {
                 sheet.dismiss();
@@ -5809,15 +5811,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             @Override public void updateColors() {
                 boolean checked = isChecked();
-                int normal = Theme.getColor(checked ? Theme.key_featuredStickers_addButton
-                        : Theme.key_windowBackgroundWhite, getResourceProvider());
-                if (!checked && normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
-                    normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+                int base = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+                if (base == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
+                    base = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
                 }
-                int pressed = Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
-                        : Theme.key_listSelector, getResourceProvider());
-                setTextColor(Theme.getColor(checked ? Theme.key_featuredStickers_buttonText
-                        : Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                int normal = checked ? org.telegram.ui.Components.OriGramSliderStyle.fillColor(base,
+                        Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider())) : base;
+                int pressed = checked ? androidx.core.graphics.ColorUtils.blendARGB(normal, base, .14f)
+                        : Theme.getColor(Theme.key_listSelector, getResourceProvider());
+                setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
                 setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xFF000000));
                 setSelected(checked);
             }

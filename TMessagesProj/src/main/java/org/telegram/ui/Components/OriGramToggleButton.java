@@ -10,11 +10,11 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.util.HashSet;
 
-/** OriGram's centered, full-accent toggle used in settings panels. */
+/** OriGram's centered toggle with muted theme-accent fill by default. */
 public class OriGramToggleButton extends OriGramPressMotion.Text implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
     private boolean checked;
-    private boolean mutedAccent;
+    private boolean mutedAccent = true;
     private android.animation.ValueAnimator colorAnimator;
     private android.graphics.drawable.GradientDrawable animatedSurface;
 

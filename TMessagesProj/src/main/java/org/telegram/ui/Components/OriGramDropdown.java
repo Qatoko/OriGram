@@ -44,7 +44,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
 
     public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) { standaloneOverlay = overlay; }
     private boolean accentForActiveAction;
-    private boolean mutedAccent;
+    private boolean mutedAccent = true;
     private boolean accentBySelectedFraction;
     private float accentProgress, accentTarget;
     private android.animation.ValueAnimator accentAnimator;
