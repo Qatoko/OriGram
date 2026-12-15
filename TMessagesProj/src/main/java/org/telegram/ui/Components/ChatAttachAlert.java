@@ -1507,7 +1507,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (frameLayout2.getTag() == null) {
                     if (!articleControlsButtons() && (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons())) {
                         buttonsRecyclerViewWrapper.setAlpha(1.0f - alpha);
-                        buttonsRecyclerViewWrapper.setTranslationY(dp(44) * alpha);
+                        // Shared sheets fade their tabs in place, above the system navigation inset.
+                        buttonsRecyclerViewWrapper.setTranslationY(usesSharedAttachmentSheet() ? 0f : dp(44) * alpha);
                     }
                     frameLayout2.setTranslationY(dp(48) * alpha);
                 } else if (currentAttachLayout == null) {
@@ -2147,8 +2148,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float bodyTop = m.headerRowTop + m.headerRowHeight;
                     if (bodyTop >= m.containerHeight - m.insetBottom) return false;
                     canvas.save();
-                    canvas.clipRect(m.columnLeft, bodyTop, m.columnRight, m.containerHeight);
+                    canvas.clipRect(m.columnLeft, bodyTop, m.columnRight, m.containerHeight - m.insetBottom);
                     boolean result = super.drawChild(canvas, child, drawingTime);
+                    canvas.restore();
+                    return result;
+                }
+                if (child == buttonsRecyclerViewWrapper && usesSharedAttachmentSheet()) {
+                    // The gallery may extend under gesture navigation; its controls must not.
+                    canvas.save();
+                    canvas.clipRect(m.columnLeft, 0, m.columnRight, m.containerHeight - m.insetBottom);
+                    final boolean result = super.drawChild(canvas, child, drawingTime);
                     canvas.restore();
                     return result;
                 }
@@ -2299,7 +2308,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (statusFill > 0f) {
                         unifiedStatusBarPaint.setColor(m.backgroundColor);
                         unifiedStatusBarPaint.setAlpha(Math.round(Color.alpha(m.backgroundColor) * statusFill));
-                        canvas.drawRect(m.columnLeft, 0, m.columnRight, m.insetTop + dp(1), unifiedStatusBarPaint);
+                        final float edge = gallerySystemBarProgress(m);
+                        final float statusBottom = edge > 0f ? (m.insetTop + dp(1)) * edge : m.insetTop + dp(1);
+                        canvas.drawRect(m.columnLeft, 0, m.columnRight, statusBottom, unifiedStatusBarPaint);
                     }
                 }
                 super.dispatchDraw(canvas);
@@ -2751,10 +2762,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // a fade is the sheet's content fading: inside its body, never over the dim
                 canvas.save();
                 canvas.translate(-getLeft(), -getTop());
-                // The native header fade follows the fullscreen gallery into
-                // the status bar rather than being clipped at the safe inset.
-                final float fadeTop = sheetMetrics.sheetTop * (1f - gallerySystemBarProgress(sheetMetrics));
-                sheetChrome.clipToBody(canvas, sheetMetrics, fadeTop);
+                // Reveal the status-bar portion of the header fade from the screen's
+                // top down. The main header retains its sheet-relative clip.
+                final AttachSheetMetrics m = sheetMetrics;
+                final float edge = gallerySystemBarProgress(m);
+                final float fadeTop = m.sheetTop * (1f - edge);
+                if (edge > 0f && edge < 1f && m.insetTop > 0) {
+                    canvas.save();
+                    canvas.clipRect(m.columnLeft, 0, m.columnRight, m.insetTop * edge);
+                    canvas.translate(getLeft(), getTop());
+                    topFadeDrawable.draw(canvas);
+                    canvas.restore();
+                    canvas.clipRect(m.columnLeft, m.insetTop, m.columnRight, m.containerHeight);
+                }
+                sheetChrome.clipToBody(canvas, m, fadeTop);
                 canvas.translate(getLeft(), getTop());
                 topFadeDrawable.draw(canvas);
                 bottomFadeDrawable.draw(canvas);
@@ -8944,7 +8965,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final int dx = fadeHost.getLeft(), dy = fadeHost.getTop();
-        final float topFadeStart = m.sheetTop * (1f - gallerySystemBarProgress(m));
+        final float topFadeStart = gallerySystemBarProgress(m) > 0f ? 0f : m.sheetTop;
         fadeBounds.set(m.columnLeft, (int) Math.max(topFadeStart, 0), m.columnRight, (int) Math.ceil(m.topFadeBottom));
         fadeBounds.offset(-dx, -dy);
         topFadeDrawable.setBounds(fadeBounds);
