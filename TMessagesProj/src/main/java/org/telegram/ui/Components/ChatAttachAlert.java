@@ -4203,6 +4203,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float oriGramChatKeyboardProgress, oriGramChatKeyboardDockTop;
     private float oriGramComposerRestInset, oriGramRestClipBottom;
     private boolean oriGramAttachmentMinimized, oriGramMinimizedChipGesture, oriGramMinimizedChipSwipe;
+    private final OriGramGestureFollow oriGramChipFollow = new OriGramGestureFollow(1f, .001f, this::drawOriGramChipProgress);
+
+    private void drawOriGramChipProgress(float progress) {
+        if (oriGramAttachmentMinimized && oriGramMinimizedChipSwipe && oriGramMinimizedInputIsland != null) {
+            oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(progress);
+            positionOriGramMinimizedChip();
+        }
+    }
     private Runnable oriGramBackCleanup;
     private float oriGramBackCloseTarget = Float.NaN;
     private boolean oriGramPredictiveDismissHint;
@@ -4541,6 +4549,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void clearOriGramMinimizedAttachment(boolean keepBump) {
+        oriGramChipFollow.stop();
         if (!oriGramAttachmentMinimized) {
             if (!keepBump) releaseOriGramMediaBump();
             return;
@@ -4570,6 +4579,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void releaseOriGramMediaBump() {
+        oriGramChipFollow.stop();
         if (oriGramComposerObserver != null && oriGramComposerObserver.isAlive()) {
             oriGramComposerObserver.removeOnPreDrawListener(oriGramComposerPreDraw);
         }
@@ -5181,6 +5191,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && !oriGramMinimizedChipSwipe && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx);
                 if (startSwipe) {
                     oriGramMinimizedChipSwipe = true;
+                    oriGramChipFollow.snap(1f);
                 }
                 if (!oriGramMinimizedChipSwipe || startSwipe) {
                     final MotionEvent local = MotionEvent.obtain(event);
@@ -5206,10 +5217,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float progress = dy < 0f
                             ? 1f + .75f * (1f - (float) Math.exp(-2f * drag / travel))
                             : 1f - Math.min(1f, drag / travel);
-                    oriGramMinimizedInputIsland.setOriGramMediaBumpDragProgress(progress);
-                    positionOriGramMinimizedChip();
+                    oriGramChipFollow.setTarget(progress);
                 }
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    oriGramChipFollow.stop();
                     final boolean wasSwipe = oriGramMinimizedChipSwipe;
                     final boolean discard = action == MotionEvent.ACTION_UP
                             && wasSwipe && dy >= dismissDistance;

@@ -2029,6 +2029,45 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private boolean draggingDown;
     private float dragY;
+    private boolean oriGramViewerFollowing;
+    private float oriGramViewerRawX, oriGramViewerRawY;
+    private final org.telegram.ui.Components.OriGramGestureFollow oriGramViewerFollowX =
+            new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, this::drawOriGramViewerX);
+    private final org.telegram.ui.Components.OriGramGestureFollow oriGramViewerFollowY =
+            new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, this::drawOriGramViewerY);
+
+    private void drawOriGramViewerX(float value) {
+        if (!oriGramViewerFollowing) return;
+        translationX = value;
+        invalidateBlur();
+        if (containerView != null) containerView.invalidate();
+    }
+
+    private void drawOriGramViewerY(float value) {
+        if (!oriGramViewerFollowing) return;
+        translationY = value;
+        invalidateBlur();
+        if (containerView != null) containerView.invalidate();
+    }
+
+    private void beginOriGramViewerFollow() {
+        oriGramViewerFollowing = true;
+        oriGramViewerRawX = translationX;
+        oriGramViewerRawY = translationY;
+        oriGramViewerFollowX.snap(translationX);
+        oriGramViewerFollowY.snap(translationY);
+    }
+
+    private void stopOriGramViewerFollow() {
+        oriGramViewerFollowing = false;
+        oriGramViewerFollowX.stop();
+        oriGramViewerFollowY.stop();
+    }
+
+    private boolean useOriGramViewerFollow() {
+        return currentEditMode == EDIT_MODE_NONE && scale == 1f
+                && sendPhotoType != SELECT_TYPE_AVATAR && sendPhotoType != SELECT_TYPE_STICKER;
+    }
     private float translationX;
     private float translationY;
     private float translateY;
@@ -15773,6 +15812,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void setImageIndex(int index, boolean init, boolean animateCaption, boolean force) {
+        stopOriGramViewerFollow();
         if (!force && currentIndex == index || placeProvider == null) {
             return;
         }
@@ -18241,6 +18281,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void closePhoto(boolean animated, boolean fromEditMode) {
+        stopOriGramViewerFollow();
         if (stickerMakerView != null) {
             stickerMakerView.isThanosInProgress = false;
             if (cutOutBtn.isCancelState()) {
@@ -18800,6 +18841,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void destroyPhotoViewer() {
+        stopOriGramViewerFollow();
         updateV94ViewedVideo(null);
         if (parentActivity == null || windowView == null) {
             return;
@@ -19197,6 +19239,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+            if (!draggingDown) stopOriGramViewerFollow();
             discardTap = false;
             if (!scroller.isFinished()) {
                 scroller.abortAnimation();
@@ -19344,6 +19387,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     hidePressedDrawables();
                     moving = false;
                     dragY = ev.getY();
+                    beginOriGramViewerFollow();
                     if (isActionBarVisible && containerView.getTag() != null) {
                         toggleActionBar(false, true);
                     } else if (pickerView.getVisibility() == View.VISIBLE) {
@@ -19353,7 +19397,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     return true;
                 } else if (draggingDown) {
-                    translationY = ev.getY() - dragY;
+                    oriGramViewerRawY = ev.getY() - dragY;
+                    if (oriGramViewerFollowing) oriGramViewerFollowY.setTarget(oriGramViewerRawY);
+                    else translationY = oriGramViewerRawY;
                     containerView.invalidate();
                 } else if (!invalidCoords && animationStartTime == 0) {
                     float moveDx = moveStartX - ev.getX();
@@ -19364,13 +19410,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             moveDy = 0;
                             moving = true;
                             canDragDown = false;
+                            if (useOriGramViewerFollow()) beginOriGramViewerFollow();
                             hidePressedDrawables();
                         }
 
                         moveStartX = ev.getX();
                         moveStartY = ev.getY();
                         updateMinMax(scale);
-                        if (translationX < minX && (currentEditMode != EDIT_MODE_NONE || !rightImage.hasImageSet()) || translationX > maxX && (currentEditMode != EDIT_MODE_NONE || !leftImage.hasImageSet())) {
+                        final float rawX = oriGramViewerFollowing ? oriGramViewerRawX : translationX;
+                        if (rawX < minX && (currentEditMode != EDIT_MODE_NONE || !rightImage.hasImageSet()) || rawX > maxX && (currentEditMode != EDIT_MODE_NONE || !leftImage.hasImageSet())) {
                             moveDx /= 3.0f;
                         }
                         if (maxY == 0 && minY == 0 && currentEditMode == EDIT_MODE_NONE && sendPhotoType != SELECT_TYPE_AVATAR && sendPhotoType != SELECT_TYPE_STICKER) {
@@ -19387,7 +19435,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             }
                         }
 
-                        translationX -= moveDx;
+                        if (oriGramViewerFollowing) {
+                            oriGramViewerRawX -= moveDx;
+                            oriGramViewerFollowX.setTarget(oriGramViewerRawX);
+                        } else {
+                            translationX -= moveDx;
+                        }
                         if (scale != 1 || currentEditMode != EDIT_MODE_NONE || sendPhotoType == SELECT_TYPE_STICKER) {
                             translationY -= moveDy;
                         }
@@ -19427,6 +19480,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             paintViewTouched = 0;
             maskPaintViewTouched = 0;
+            final float releaseX = oriGramViewerFollowing ? oriGramViewerRawX : translationX;
+            stopOriGramViewerFollow();
             if (zooming) {
                 invalidCoords = true;
                 float maxScale = sendPhotoType == SELECT_TYPE_STICKER ? 10.0f : 3.0f;
@@ -19471,7 +19526,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 zooming = false;
                 moving = false;
             } else if (draggingDown) {
-                if (Math.abs(dragY - ev.getY()) > getContainerViewHeight() / 6.0f) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(dragY - ev.getY()) > getContainerViewHeight() / 6.0f) {
                     closePhoto(true, false);
                 } else {
                     if (pickerView.getVisibility() == View.VISIBLE) {
@@ -19482,7 +19537,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 draggingDown = false;
             } else if (moving) {
-                float moveToX = translationX;
+                float moveToX = releaseX;
                 float moveToY = translationY;
                 updateMinMax(scale);
                 moving = false;
@@ -19494,19 +19549,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
 
                 if (currentEditMode == EDIT_MODE_NONE && sendPhotoType != SELECT_TYPE_AVATAR && sendPhotoType != SELECT_TYPE_STICKER) {
-                    if ((translationX < minX - getContainerViewWidth() / 3 || velocity < -dp(650)) && rightImage.hasImageSet()) {
+                    if (ev.getActionMasked() != MotionEvent.ACTION_CANCEL && (releaseX < minX - getContainerViewWidth() / 3 || velocity < -dp(650)) && rightImage.hasImageSet()) {
                         goToNext();
                         return true;
                     }
-                    if ((translationX > maxX + getContainerViewWidth() / 3 || velocity > dp(650)) && leftImage.hasImageSet()) {
+                    if (ev.getActionMasked() != MotionEvent.ACTION_CANCEL && (releaseX > maxX + getContainerViewWidth() / 3 || velocity > dp(650)) && leftImage.hasImageSet()) {
                         goToPrev();
                         return true;
                     }
                 }
 
-                if (translationX < minX) {
+                if (releaseX < minX) {
                     moveToX = minX;
-                } else if (translationX > maxX) {
+                } else if (releaseX > maxX) {
                     moveToX = maxX;
                 }
                 if (translationY < minY) {
@@ -19584,6 +19639,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void animateTo(float newScale, float newTx, float newTy, boolean isZoom, int duration) {
+        stopOriGramViewerFollow();
         if (scale == newScale && translationX == newTx && translationY == newTy) {
             return;
         }

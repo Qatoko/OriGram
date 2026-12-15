@@ -410,6 +410,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean pressed;
     private boolean maybeStartDraging;
     private boolean dragging;
+    private float oriGramCameraRawY;
+    private final OriGramGestureFollow oriGramCameraFollow = new OriGramGestureFollow(0f, .5f, this::drawOriGramCameraY);
+
+    private void drawOriGramCameraY(float value) {
+        if (dragging && cameraView != null) cameraView.setTranslationY(value);
+    }
 
     private boolean cameraPhotoRecyclerViewIgnoreLayout;
 
@@ -2854,10 +2860,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         if (Math.abs(dy) > AndroidUtilities.getPixelsInCM(0.4f, false)) {
                             maybeStartDraging = false;
                             dragging = true;
+                            oriGramCameraRawY = cameraView != null ? cameraView.getTranslationY() : 0f;
+                            oriGramCameraFollow.snap(oriGramCameraRawY);
                         }
                     } else if (dragging) {
                         if (cameraView != null) {
-                            cameraView.setTranslationY(cameraView.getTranslationY() + dy);
+                            oriGramCameraRawY += dy;
+                            oriGramCameraFollow.setTarget(oriGramCameraRawY);
                             lastY = newY;
                             zoomControlView.setTag(null);
                             if (zoomControlHideRunnable != null) {
@@ -2887,9 +2896,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (zooming) {
                     zooming = false;
                 } else if (dragging) {
+                    oriGramCameraFollow.stop();
                     dragging = false;
                     if (cameraView != null) {
-                        if (Math.abs(cameraView.getTranslationY()) > cameraView.getMeasuredHeight() / 6.0f) {
+                        if (event.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(oriGramCameraRawY) > cameraView.getMeasuredHeight() / 6.0f) {
                             closeCamera(true);
                         } else {
                             AnimatorSet animatorSet = new AnimatorSet();
@@ -3749,6 +3759,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public void hideCamera(boolean async) {
+        oriGramCameraFollow.stop();
         cancelCameraVisibilityWork();
         AndroidUtilities.cancelRunOnUIThread(expirePendingCameraOpen);
         openCameraWhenReady = false;
@@ -3920,6 +3931,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public void closeCamera(boolean animated) {
+        oriGramCameraFollow.stop();
         if (takingPhoto || cameraView == null) {
             return;
         }
@@ -4760,6 +4772,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onDestroy() {
+        oriGramCameraFollow.stop();
         clearGalleryPrefetch();
         resetGalleryScrollThumb();
         cancelCameraVisibilityWork();
