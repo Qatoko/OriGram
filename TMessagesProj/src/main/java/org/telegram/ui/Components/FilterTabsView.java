@@ -142,7 +142,7 @@ public class FilterTabsView extends FrameLayout {
 
         private int iconWidth(int mode) {
             return mode == OriGramFolderLayout.TEXT ? 0
-                    : dp(18) + (mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0);
+                    : dp(FOLDER_ICON_SIZE_DP) + (mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0);
         }
 
         private CharSequence displayTitle() {
@@ -155,7 +155,7 @@ public class FilterTabsView extends FrameLayout {
                     if (oriGramIconChoice.startsWith("custom:")) {
                         long documentId = folderEmojiDocumentId(oriGramIconChoice);
                         builder.append("\uFFFC");
-                        builder.setSpan(new AnimatedEmojiSpan(documentId, textPaint.getFontMetricsInt()).setSize(dp(18)),
+                        builder.setSpan(new AnimatedEmojiSpan(documentId, textPaint.getFontMetricsInt()).setSize(dp(FOLDER_ICON_SIZE_DP)),
                                 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     } else {
                         builder.append(Emoji.replaceEmoji(oriGramIconChoice.substring(6), textPaint.getFontMetricsInt(), true));
@@ -164,7 +164,7 @@ public class FilterTabsView extends FrameLayout {
                 } else {
                 Drawable icon = ContextCompat.getDrawable(getContext(), folderIconResource(oriGramIconChoice, oriGramIconRes));
                 if (icon != null) {
-                    builder.setSpan(new FolderIconSpan(icon.mutate(), dp(18),
+                    builder.setSpan(new FolderIconSpan(icon.mutate(), dp(FOLDER_ICON_SIZE_DP),
                             mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0),
                             0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
@@ -371,6 +371,8 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private static final float TAB_PADDING_WIDTH = 24;
+    // Compact fitting changes padding and counters, never the icon artwork.
+    private static final int FOLDER_ICON_SIZE_DP = 18;
     private static final float TAB_INTERNAL_PADDING = 12.5f;
     private static final float TAB_COUNTER_HEIGHT = 17.333f;
 
@@ -670,10 +672,12 @@ public class FilterTabsView extends FrameLayout {
                         final float badgeWidth = Math.max(dp(13), compactCounterPaint.measureText(badge) + dp(5));
                         final float badgeHeight = dp(13);
                         final float iconEdge = LocaleController.isRTL
-                                ? textX + currentTab.titleWidth - dp(18) : textX + dp(18);
-                        final float anchor = iconEdge + (LocaleController.isRTL ? -dp(1) : dp(1));
+                                ? textX + currentTab.titleWidth - dp(FOLDER_ICON_SIZE_DP) : textX + dp(FOLDER_ICON_SIZE_DP);
+                        // Anchor at the lower outside corner instead of covering the upper half
+                        // of the full-size icon. Keep the badge inside the compact touch target.
+                        final float anchor = iconEdge + (LocaleController.isRTL ? -dp(5) : dp(5));
                         final float left = Math.max(dp(1), Math.min(getMeasuredWidth() - badgeWidth - dp(1), anchor - badgeWidth / 2f));
-                        final float top = Math.max(dp(1), (getMeasuredHeight() - dp(18)) / 2f - dp(7));
+                        final float top = Math.max(dp(1), getMeasuredHeight() - badgeHeight - dp(1));
                         rect.set(left, top, left + badgeWidth, top + badgeHeight);
                         counterPaint.setAlpha(255);
                         canvas.drawRoundRect(rect, badgeHeight / 2f, badgeHeight / 2f, counterPaint);
