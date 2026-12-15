@@ -121,7 +121,10 @@ public final class OriGramControlMorph {
         }
         // Capture text independently for both the named controls and other
         // composite capsules. Never split a native viewport or a custom text row.
-        boolean menuAction = view.getTag() instanceof String
+        // Section transitions capture a complete centered row. Separating its
+        // glyphs and icon creates independent fades and stale text snapshots
+        // when a new tab is selected before the previous motion finishes.
+        boolean menuAction = !wholeMenuRow && view.getTag() instanceof String
                 && ((String) view.getTag()).startsWith("morph:action:");
         android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
@@ -592,16 +595,6 @@ public final class OriGramControlMorph {
             return false;
         }
 
-        private boolean compatibleMenuRows(Tile a, Tile b) {
-            return a.capsule == b.capsule && a.nativeViewport == b.nativeViewport
-                    && a.shaped == b.shaped && a.key != null && b.key != null
-                    && a.key.startsWith("morph:action:") && b.key.startsWith("morph:action:");
-        }
-
-        private boolean canReplaceMenuRow(Tile a, Tile b) {
-            return compatibleMenuRows(a, b) && !containsRow(to, a) && !containsRow(from, b);
-        }
-
         private void matchMenuSlot(Tile a, Tile b, boolean replacement) {
             menuSlots.add(new MenuSlot(a, b, a.bounds, b.bounds, replacement));
             addPair(a, b);
@@ -659,10 +652,6 @@ public final class OriGramControlMorph {
                 if (a != null && b != null && sameRow(a, b)) {
                     matchMenuSlot(a, b, false);
                     i++; j++;
-                } else if (a != null && b != null && lcs[i + 1][j + 1] == lcs[i][j]
-                        && canReplaceMenuRow(a, b)) {
-                    matchMenuSlot(a, b, true);
-                    i++; j++;
                 } else if (a != null && (b == null || lcs[i + 1][j] >= lcs[i][j + 1])) {
                     menuSlots.add(new MenuSlot(a, null, a.bounds, collapsedCell(next, j), containsRow(to, a)));
                     i++;
@@ -690,10 +679,6 @@ public final class OriGramControlMorph {
                 int shared = a != null && b != null ? sharedBandActions(a, b) : 0;
                 if (shared > 0 && score[i][j] == shared + score[i + 1][j + 1]) {
                     matchBandCells(a, b);
-                    i++; j++;
-                } else if (a != null && b != null && a.size() == 1 && b.size() == 1
-                        && score[i + 1][j + 1] == score[i][j] && canReplaceMenuRow(a.get(0), b.get(0))) {
-                    matchMenuSlot(a.get(0), b.get(0), true);
                     i++; j++;
                 } else if (a != null && (b == null || score[i + 1][j] >= score[i][j + 1])) {
                     for (Tile tile : a)
@@ -725,12 +710,6 @@ public final class OriGramControlMorph {
                 Tile a = i < n ? from.get(i) : null, b = j < k ? to.get(j) : null;
                 if (a != null && b != null && sameRow(a, b)) {
                     matchMenuSlot(a, b, false);
-                    i++; j++;
-                } else if (a != null && b != null && lcs[i + 1][j + 1] == lcs[i][j]
-                        && canReplaceMenuRow(a, b)) {
-                    // A removed action and a new action in the same gap can
-                    // share a continuous surface without sharing artwork.
-                    matchMenuSlot(a, b, true);
                     i++; j++;
                 } else if (a != null && (b == null || lcs[i + 1][j] >= lcs[i][j + 1])) {
                     menuSlots.add(new MenuSlot(a, null, a.bounds, collapsed(to, j, a), containsRow(to, a)));
@@ -780,9 +759,9 @@ public final class OriGramControlMorph {
             // frame: their old instance disappears before the new one appears.
             if (slot.sequential)
                 return slot.old != null ? ease(1f - 2f * t) : ease(2f * t - 1f);
-            // Fade early on exit and late on entry, before a narrow slot
-            // would clip the natural-size icon and title.
-            return slot.old != null ? ease(1f - t / .60f) : ease((t - .40f) / .60f);
+            // Independent insertion/removal slots open and close together.
+            // Avoid an empty middle phase, even when every action changes.
+            return slot.old != null ? 1f - t : t;
         }
 
         private float surfaceAlpha(Tile tile) {
@@ -816,15 +795,12 @@ public final class OriGramControlMorph {
 
         private void drawMenuSingleArtwork(Canvas canvas, Tile tile, RectF bounds, float opacity) {
             if (opacity <= 0f || bounds.isEmpty()) return;
-            // Keep the content at natural size. Only a modest scale change
-            // is allowed; the opacity hides it before the slot closes.
-            float fit = Math.min(1f, Math.min(bounds.width() / tile.bounds.width(),
-                    bounds.height() / tile.bounds.height()));
-            float scale = Math.max(.95f, fit);
-            // Do not reveal clipped labels in a row that has not opened far
-            // enough to hold them. Keep the card surface moving independently.
-            float visible = opacity * ease((fit - .72f) / .23f);
-            if (visible <= 0f) return;
+            // The center artwork occupies about half the row height. Keep
+            // its natural size until necessary, then shrink it as one piece
+            // with its icon and controls rather than clipping the caption.
+            float scale = Math.min(1f, Math.min(bounds.width() / tile.bounds.width(),
+                    2f * bounds.height() / tile.bounds.height()));
+            float visible = opacity;
             int layer = canvas.save();
             canvas.clipRect(bounds);
             canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
@@ -891,31 +867,19 @@ public final class OriGramControlMorph {
                     // markers). Never switch the whole raster at the midpoint.
                     int layer = canvas.save();
                     canvas.clipRect(bounds);
-                    if (a.menuSurfaceAlpha >= 0f || b.menuSurfaceAlpha >= 0f) {
-                        // The interrupted raster includes its text and icon.
-                        // Blending it with independent glyphs at a different
-                        // position produces ghost captions. Hand off only one
-                        // complete artwork at a time; the surface still morphs.
-                        if (unchangedArtwork.get(a) == b && a.labels == null && b.labels == null) {
-                            image(canvas, a, bounds, 1f);
-                        } else if (t < .5f) {
-                            drawMenuSingleArtwork(canvas, a, bounds, ease(1f - 2f * t));
-                        } else {
-                            drawMenuSingleArtwork(canvas, b, bounds, ease(2f * t - 1f));
-                        }
+                    // Interrupted snapshots already contain the visible row
+                    // artwork. Blend from that frame, never through zero.
+                    if (unchangedArtwork.get(a) == b) {
+                        image(canvas, a, bounds, 1f);
                     } else {
-                        if (unchangedArtwork.get(a) == b) {
-                            image(canvas, a, bounds, 1f);
-                        } else {
-                            int blend = canvas.saveLayer(bounds, null);
-                            image(canvas, a, bounds, 1f - t);
-                            paint.setXfermode(additive);
-                            image(canvas, b, bounds, t);
-                            paint.setXfermode(null);
-                            canvas.restoreToCount(blend);
-                        }
-                        drawMatchedMenuLabels(canvas, a, b, bounds, t);
+                        int blend = canvas.saveLayer(bounds, null);
+                        image(canvas, a, bounds, 1f - t);
+                        paint.setXfermode(additive);
+                        image(canvas, b, bounds, t);
+                        paint.setXfermode(null);
+                        canvas.restoreToCount(blend);
                     }
+                    drawMatchedMenuLabels(canvas, a, b, bounds, t);
                     canvas.restoreToCount(layer);
                 } else {
                     // Different actions/layouts never paint two titles or
