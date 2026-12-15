@@ -33,6 +33,7 @@ public class MessageCustomParamsHelper {
             !message.premiumEffectWasPlayed &&
             message.originalLanguage == null &&
             message.translatedToLanguage == null &&
+            message.oriGramTranslationKey == null &&
             message.translatedPoll == null &&
             message.translatedText == null &&
             message.translatedRichMessage == null &&
@@ -53,6 +54,7 @@ public class MessageCustomParamsHelper {
         toMessage.premiumEffectWasPlayed = fromMessage.premiumEffectWasPlayed;
         toMessage.originalLanguage = fromMessage.originalLanguage;
         toMessage.translatedToLanguage = fromMessage.translatedToLanguage;
+        toMessage.oriGramTranslationKey = fromMessage.oriGramTranslationKey;
         toMessage.translatedPoll = fromMessage.translatedPoll;
         toMessage.translatedText = fromMessage.translatedText;
         toMessage.translatedRichMessage = fromMessage.translatedRichMessage;
@@ -127,6 +129,7 @@ public class MessageCustomParamsHelper {
             flags = setFlag(flags, FLAG_14, isCommentEncryptionPreparing(message));
             flags = setFlag(flags, FLAG_15, message.voiceTranscriptionLocal);
             flags = setFlag(flags, FLAG_16, message.voiceTranscriptionWords != null);
+            flags = setFlag(flags, 1 << 17, message.oriGramTranslationKey != null);
         }
 
         @Override
@@ -185,6 +188,7 @@ public class MessageCustomParamsHelper {
                     stream.writeInt32(w);
                 }
             }
+            if (hasFlag(flags, 1 << 17)) stream.writeString(message.oriGramTranslationKey);
         }
 
         @Override
@@ -250,6 +254,7 @@ public class MessageCustomParamsHelper {
             } else {
                 message.voiceTranscriptionWords = null;
             }
+            message.oriGramTranslationKey = hasFlag(flags, 1 << 17) ? stream.readString(exception) : null;
         }
 
     }

@@ -59947,7 +59947,8 @@ public class TLRPC {
         public int[] voiceTranscriptionWords; //custom: [DICTATION] per word: char start, char end, start ms, end ms
         public boolean premiumEffectWasPlayed; //custom
         public String originalLanguage; //custom
-        public String translatedToLanguage; //custom
+        public String translatedToLanguage;
+        public String oriGramTranslationKey; // local custom params only, never sent over MTProto //custom
         public TL_textWithEntities translatedText; //custom
         public TL_iv.RichMessage translatedRichMessage; //custom
         public TL_textWithEntities translatedVoiceTranscription; //custom

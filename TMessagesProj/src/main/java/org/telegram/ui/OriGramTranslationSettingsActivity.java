@@ -36,6 +36,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private FrameLayout previewHost;
     private TextSettingsCell providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell;
     private TextInfoPrivacyCell previewInfo;
+    private TextCheckCell externalChatCell;
     private int sourceIndex, generation;
     private CancellationSignal signal;
     private Runnable timeout;
@@ -153,6 +154,22 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
         });
         content.addView(fallback, LayoutHelper.createLinear(-1, -2));
+        externalChatCell = new TextCheckCell(context, 16, false, resourceProvider);
+        externalChatCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider));
+        externalChatCell.setOnClickListener(v -> {
+            if (SharedConfig.translationExternalChat()) {
+                setExternalChat(false);
+                return;
+            }
+            AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+            confirm.setTitle(tr("Перевод чатов", "Chat translation"));
+            confirm.setMessage(tr("При включении перевода чата обычные сообщения без форматирования будут автоматически передаваться выбранному поставщику. Это может расходовать лимит API. Защищённые сообщения не отправляются.",
+                    "When chat translation is enabled, ordinary plain-text messages will automatically be sent to the selected provider. API quotas may apply. Protected messages are not sent."));
+            confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+            confirm.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> setExternalChat(true));
+            showDialog(confirm.create());
+        });
+        content.addView(externalChatCell, LayoutHelper.createLinear(-1, -2));
         if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
         requestPreview();
         return scroll;
@@ -170,6 +187,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (previewHost == null) return;
         sourceCell.setTextAndValue(tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
         int provider = SharedConfig.translationProvider();
+        externalChatCell.setVisibility(provider == SharedConfig.TRANSLATE_TELEGRAM ? View.GONE : View.VISIBLE);
+        externalChatCell.setTextAndValueAndCheck(tr("Перевод чатов", "Chat translation"),
+                tr("Использовать выбранный движок для обычных сообщений", "Use the selected engine for ordinary messages"),
+                SharedConfig.translationExternalChat(), true, false);
         providerCell.setTextAndValue(og("translator"), engineName(provider), true);
         credentialsCell.setVisibility(OriGramTranslationEngine.requiresKey(provider) ? View.VISIBLE : View.GONE);
         credentialsCell.setTextAndValue(tr("Настройка API", "API setup"), OriGramTranslationEngine.configured(provider)
@@ -234,8 +255,25 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         showDialog(builder.create());
     }
 
+    private void notifyChatTranslationChanged() {
+        for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (org.telegram.messenger.UserConfig.getInstance(account).isClientActivated()) {
+                org.telegram.messenger.MessagesController.getInstance(account).getTranslateController().oriGramTranslationSettingsChanged();
+            }
+        }
+    }
+
+    private void setExternalChat(boolean value) {
+        SharedConfig.setTranslationExternalChat(value);
+        externalChatCell.setChecked(value);
+        notifyChatTranslationChanged();
+    }
+
     private void selectProvider(int provider) {
+        // Require a separate opt-in for automatic transmission after switching services.
+        SharedConfig.setTranslationExternalChat(false);
         SharedConfig.setTranslationOption(true, provider);
+        notifyChatTranslationChanged();
         requestPreview();
         if (OriGramTranslationEngine.requiresKey(provider) && !OriGramTranslationEngine.configured(provider)) chooseCredentials();
     }

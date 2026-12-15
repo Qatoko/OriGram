@@ -90,8 +90,155 @@ public class TranslateController extends BaseController {
         AndroidUtilities.runOnUIThread(this::loadTranslatingDialogsCached, 150);
     }
 
+    private boolean oriGramExternalChatEnabled() {
+        return SharedConfig.translationExternalChat() && SharedConfig.translationProvider() != SharedConfig.TRANSLATE_TELEGRAM;
+    }
+
+    private boolean oriGramSafeText(MessageObject m) {
+        return m != null && m.messageOwner != null && m.getId() > 0
+                && !m.isSecret() && !m.isSecretMedia() && !m.isEphemeral()
+                && !DialogObject.isEncryptedDialog(m.getDialogId()) && !m.messageOwner.noforwards
+                && !m.isRestrictedMessage && !m.isSponsored() && !m.isPaidSuggestedPostProtected()
+                && !m.isStoryMedia() && !getMessagesController().isPeerNoForwards(m.getDialogId());
+    }
+
+    private boolean oriGramExternalText(MessageObject m) {
+        return oriGramExternalChatEnabled() && oriGramSafeText(m)
+                && m.type != MessageObject.TYPE_ARTICLE && m.type != MessageObject.TYPE_POLL
+                && !m.messageOwner.voiceTranscriptionOpen && !m.messageOwner.summarizedOpen
+                && m.messageOwner.rich_message == null && !TextUtils.isEmpty(m.messageOwner.message)
+                && (m.messageOwner.entities == null || m.messageOwner.entities.isEmpty());
+    }
+
+    private String oriGramKey(MessageObject m, String language) {
+        if (!oriGramExternalText(m)) return null;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(m.messageOwner.message.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return SharedConfig.translationProvider() + ":" + normalizeLanguage(language) + ":"
+                    + android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return null;
+        }
+    }
+
+    /** Native cached results have no external marker. External results must match the exact engine, target and source. */
+    public boolean isOriGramTranslationValid(MessageObject message) {
+        if (message == null || message.messageOwner == null) return false;
+        return TextUtils.equals(message.messageOwner.oriGramTranslationKey, oriGramKey(message, getDialogTranslateTo(message.getDialogId())));
+    }
+
+    private static final class OriGramPending {
+        final android.os.CancellationSignal signal = new android.os.CancellationSignal();
+        final String key;
+        final long dialogId;
+        Runnable timeout;
+        OriGramPending(String key, long dialogId) { this.key = key; this.dialogId = dialogId; }
+        void cancel() {
+            if (timeout != null) AndroidUtilities.cancelRunOnUIThread(timeout);
+            signal.cancel();
+        }
+    }
+
+    private final HashMap<String, OriGramPending> oriGramPending = new HashMap<>();
+    private final android.util.LruCache<String, Long> oriGramFailures = new android.util.LruCache<>(256);
+
+    private String oriGramMessageId(MessageObject message) {
+        return message.getDialogId() + ":" + message.getId();
+    }
+
+    private void cancelOriGramTranslations(Long dialogId) {
+        synchronized (this) {
+            java.util.Iterator<OriGramPending> it = oriGramPending.values().iterator();
+            while (it.hasNext()) {
+                OriGramPending pending = it.next();
+                if (dialogId == null || pending.dialogId == dialogId) {
+                    it.remove();
+                    pending.cancel();
+                }
+            }
+            oriGramFailures.evictAll();
+        }
+    }
+
+    public void oriGramTranslationSettingsChanged() {
+        cancelOriGramTranslations(null);
+        for (int i = 0; i < translatingDialogs.size(); i++) {
+            long dialogId = translatingDialogs.keyAt(i);
+            if (Boolean.TRUE.equals(translatingDialogs.valueAt(i))) {
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, isTranslatingDialog(dialogId));
+            }
+        }
+    }
+
+    private void checkOriGramTranslation(MessageObject message, String language, boolean onScreen, boolean keepReply) {
+        String key = oriGramKey(message, language);
+        if (key == null) return;
+        if (key.equals(message.messageOwner.oriGramTranslationKey) && message.messageOwner.translatedText != null
+                && TextUtils.equals(language, message.messageOwner.translatedToLanguage)) {
+            if (keepReply) keepReplyMessage(message);
+            return;
+        }
+        if (!onScreen) return;
+        String id = oriGramMessageId(message);
+        String failureKey = id + ":" + key;
+        Long failedAt = oriGramFailures.get(failureKey);
+        if (failedAt != null && android.os.SystemClock.elapsedRealtime() - failedAt < 30000) return;
+        final OriGramPending pending = new OriGramPending(key, message.getDialogId());
+        synchronized (this) {
+            OriGramPending previous = oriGramPending.get(id);
+            if (previous != null) {
+                if (previous.key.equals(key)) return;
+                previous.cancel();
+            }
+            oriGramPending.put(id, pending);
+        }
+        int provider = SharedConfig.translationProvider();
+        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslating, message);
+        Utilities.Callback<String> done = value -> {
+            synchronized (TranslateController.this) {
+                if (oriGramPending.get(id) != pending) return;
+                oriGramPending.remove(id);
+            }
+            pending.cancel();
+            if (!key.equals(oriGramKey(message, getDialogTranslateTo(message.getDialogId())))
+                    || !isTranslatingDialog(message.getDialogId()) || isTranslateDialogHidden(message.getDialogId())) return;
+            if (TextUtils.isEmpty(value)) {
+                oriGramFailures.put(failureKey, android.os.SystemClock.elapsedRealtime());
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, message);
+                return;
+            }
+            TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
+            result.text = value;
+            message.messageOwner.oriGramTranslationKey = key;
+            message.messageOwner.translatedToLanguage = language;
+            message.messageOwner.translatedText = result;
+            message.messageOwner.translatedPoll = null;
+            if (keepReply) keepReplyMessage(message);
+            getMessagesStorage().updateMessageCustomParams(message.getDialogId(), message.messageOwner);
+            message.updateTranslation(true);
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, message);
+            ArrayList<MessageObject> dialogMessages = messagesController.dialogMessage.get(message.getDialogId());
+            if (dialogMessages != null) {
+                for (MessageObject copy : dialogMessages) {
+                    if (copy != null && copy.getId() == message.getId() && key.equals(oriGramKey(copy, language))) {
+                        copy.messageOwner.oriGramTranslationKey = key;
+                        copy.messageOwner.translatedToLanguage = language;
+                        copy.messageOwner.translatedText = result;
+                        if (copy.updateTranslation(true)) NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
+                        break;
+                    }
+                }
+            }
+        };
+        pending.timeout = () -> done.run(null);
+        AndroidUtilities.runOnUIThread(pending.timeout, 25000);
+        org.telegram.ui.Components.OriGramTranslationEngine.translate(currentAccount, provider,
+                message.messageOwner.message, message.messageOwner.originalLanguage, normalizeLanguage(language), pending.signal, done);
+    }
+
     public boolean isFeatureAvailable() {
-        return isChatTranslateEnabled() && UserConfig.getInstance(currentAccount).isPremium();
+        return isChatTranslateEnabled() && (UserConfig.getInstance(currentAccount).isPremium() || oriGramExternalChatEnabled());
     }
 
     public boolean isFeatureAvailable(long dialogId) {
@@ -101,6 +248,7 @@ public class TranslateController extends BaseController {
         final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
         return (
             UserConfig.getInstance(currentAccount).isPremium() ||
+            oriGramExternalChatEnabled() && !DialogObject.isEncryptedDialog(dialogId) && !getMessagesController().isPeerNoForwards(dialogId) ||
             chat != null && chat.autotranslation
         );
     }
@@ -109,7 +257,7 @@ public class TranslateController extends BaseController {
     private Boolean contextTranslateEnabled;
 
     public boolean isChatTranslateEnabled() {
-        if (!getMessagesController().isTranslationsAutoEnabled()) {
+        if (!getMessagesController().isTranslationsAutoEnabled() && !oriGramExternalChatEnabled()) {
             return false;
         }
         if (chatTranslateEnabled == null) {
@@ -311,7 +459,7 @@ public class TranslateController extends BaseController {
      * translated into the same language, kept with the message; whether it took it. Any thread.
      */
     public boolean applyNewsTranslation(TLRPC.Message m) {
-        if (m == null || m.id <= 0) return false;
+        if (m == null || m.id <= 0 || oriGramExternalChatEnabled()) return false;
         final NewsTranslation t;
         synchronized (newsTranslations) {
             if (newsTranslations.isEmpty()) return false;
@@ -706,13 +854,25 @@ public class TranslateController extends BaseController {
         }
 
         final String language = getDialogTranslateTo(dialogId);
+        if (oriGramExternalText(messageObject)) {
+            checkOriGramTranslation(messageObject, language, onScreen, keepReply);
+            return;
+        }
+        if (messageObject.messageOwner.oriGramTranslationKey != null) {
+            messageObject.messageOwner.oriGramTranslationKey = null;
+            messageObject.messageOwner.translatedText = null;
+            messageObject.messageOwner.translatedToLanguage = null;
+        }
+        // External access does not unlock native-only message types for non-premium accounts.
+        TLRPC.Chat nativeChat = getMessagesController().getChat(-dialogId);
+        if (oriGramExternalChatEnabled() && !getUserConfig().isPremium() && (nativeChat == null || !nativeChat.autotranslation)) return;
         MessageObject potentialReplyMessageObject;
         if (!keepReply && messageObject.type != MessageObject.TYPE_ARTICLE && (
                 (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal ? messageObject.messageOwner.translatedVoiceTranscription : messageObject.messageOwner.translatedText) == null && messageObject.messageOwner.translatedPoll == null ||
                 messageObject.messageOwner.translatedPoll != null && !PollText.isFullyTranslated(messageObject, messageObject.messageOwner.translatedPoll) ||
                 !language.equals(messageObject.messageOwner.translatedToLanguage)
             ) &&
-            (potentialReplyMessageObject = findReplyMessageObject(dialogId, messageObject.getId())) != null
+            (potentialReplyMessageObject = findReplyMessageObject(dialogId, messageObject.getId())) != null && potentialReplyMessageObject.messageOwner.oriGramTranslationKey == null
         ) {
             messageObject.messageOwner.translatedToLanguage = potentialReplyMessageObject.messageOwner.translatedToLanguage;
             messageObject.messageOwner.translatedText = potentialReplyMessageObject.messageOwner.translatedText;
@@ -1116,6 +1276,7 @@ public class TranslateController extends BaseController {
         int symbolsCount;
 
         int reqId = -1;
+        boolean allowExternalFallback = true;
     }
 
     private void pushToTranslate(
@@ -1184,6 +1345,7 @@ public class TranslateController extends BaseController {
             pendingTranslation.messageIds.add(message.getId());
             FileLog.d("pending translation +" + message.getId() + " message");
             pendingTranslation.messageTexts.add(source);
+            pendingTranslation.allowExternalFallback &= oriGramSafeText(message) && (source.entities == null || source.entities.isEmpty());
             pendingTranslation.callbacks.add(callback);
             pendingTranslation.language = language;
             pendingTranslation.symbolsCount += messageSymbolsCount;
@@ -1200,7 +1362,7 @@ public class TranslateController extends BaseController {
                 }
 
                 final String method = getMessagesController().config.translationsAutoEnabled.get();
-                if (("alternative".equals(method) || "system".equals(method))
+                if (pendingTranslation1.allowExternalFallback && ("alternative".equals(method) || "system".equals(method))
                         && SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
                     final String toLanguage = pendingTranslation1.language;
                     for (int i = 0; i < pendingTranslation1.messageIds.size(); ++i) {
@@ -1267,7 +1429,7 @@ public class TranslateController extends BaseController {
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(isTranscription, ids.get(i), TranslateAlert2.preprocess(texts.get(i), translated.get(i)), toLanguage);
                         }
-                    } else if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)
+                    } else if (pendingTranslation1.allowExternalFallback && err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)
                             && SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
                         for (int i = 0; i < ids.size(); ++i) {
                             final int id = ids.get(i);
@@ -1719,12 +1881,12 @@ public class TranslateController extends BaseController {
         }
         final boolean isTranscription = messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal;
         synchronized (this) {
-            if ((isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(messageObject.getId())) {
+            if (oriGramPending.containsKey(oriGramMessageId(messageObject)) || (isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(messageObject.getId())) {
                 return true;
             }
             if (group != null) {
                 for (MessageObject message : group.messages) {
-                    if ((isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(message.getId())) {
+                    if (oriGramPending.containsKey(oriGramMessageId(message)) || (isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(message.getId())) {
                         return true;
                     }
                 }
@@ -1734,6 +1896,7 @@ public class TranslateController extends BaseController {
     }
 
     public void cancelAllTranslations() {
+        cancelOriGramTranslations(null);
         synchronized (this) {
             for (ArrayList<PendingTranslation> translations : pendingTranslations.values()) {
                 if (translations != null) {
@@ -1791,6 +1954,7 @@ public class TranslateController extends BaseController {
     }
 
     public void cancelTranslations(long dialogId) {
+        cancelOriGramTranslations(dialogId);
         synchronized (this) {
             ArrayList<PendingTranslation> translations = pendingTranslations.get(dialogId);
             if (translations != null) {

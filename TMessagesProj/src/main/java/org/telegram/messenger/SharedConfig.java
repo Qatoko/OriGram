@@ -354,10 +354,16 @@ public class SharedConfig {
             TRANSLATE_GOOGLE = 3, TRANSLATE_YANDEX = 4, TRANSLATE_MICROSOFT = 5;
     public static final int TRANSLATE_BELOW = 0, TRANSLATE_ABOVE = 1, TRANSLATE_REPLACE = 2;
     private static volatile int translationProvider = TRANSLATE_TELEGRAM, translationPosition;
-    private static volatile boolean translationInline;
+    private static volatile boolean translationInline, translationExternalChat;
     public static int translationProvider() { return translationProvider; }
     public static int translationPosition() { return translationPosition; }
     public static boolean translationInline() { return translationInline; }
+    public static boolean translationExternalChat() { return translationExternalChat; }
+
+    public static void setTranslationExternalChat(boolean value) {
+        translationExternalChat = value;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramTranslationExternalChat", value).apply();
+    }
 
     public static void setTranslationInline(boolean value) {
         translationInline = value;
@@ -719,6 +725,7 @@ public class SharedConfig {
             translationProvider = Math.max(TRANSLATE_TELEGRAM, Math.min(TRANSLATE_MICROSOFT,
                     preferences.getInt("oriGramTranslationEngine", legacyTranslation == TRANSLATE_ANDROID ? TRANSLATE_ANDROID : TRANSLATE_TELEGRAM)));
             translationInline = preferences.getBoolean("oriGramTranslationInline", legacyTranslation != TRANSLATE_SHEET);
+            translationExternalChat = preferences.getBoolean("oriGramTranslationExternalChat", false);
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, false);
