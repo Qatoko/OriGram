@@ -89,6 +89,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private int emojiTargetSelection;
     private static final int TOOLBAR_BOTTOM_INSET = 8 + 44 + 8;
     private ItemOptions menu;
+    private AlertDialog discardPrompt;
 
     private int currentItemTop;
     private int lockedItemTop = -1, automaticEdge = -1;
@@ -218,7 +219,8 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     private void updateToolbarTopOffset() {
         if (toolbar == null) return;
-        if (usesSharedArticleSheet() && controlsAttachButtons() && parentAlert.getSheetMetrics().generation > 0) {
+        if (usesSharedArticleSheet() && (parentAlert.getCurrentAttachLayout() == this
+                || parentAlert.getNextAttachLayout() == this) && parentAlert.getSheetMetrics().generation > 0) {
             final AttachSheetMetrics m = parentAlert.getSheetMetrics();
             final int minTop = m.insetTop + (m.headerRowHeight - dp(44)) / 2;
             toolbar.setTopButtonsOffset(minTop);
@@ -326,7 +328,8 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private boolean checkDiscard() {
         if (listView == null) return true;
         if (listView.hasAnyText()) {
-            new AlertDialog.Builder(getContext(), resourcesProvider)
+            if (discardPrompt != null && discardPrompt.isShowing()) return false;
+            discardPrompt = new AlertDialog.Builder(getContext(), resourcesProvider)
                 .setTitle(getString(R.string.ArticleSaveDraftTitle))
                 .setMessage(getString(R.string.ArticleSaveDraftMessage))
                 .setNegativeButton(getString(R.string.Delete), (di, w) -> {
@@ -700,11 +703,16 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public boolean hasLocalBackAction() {
         return emojiSearchOpened || emojiViewVisible || listView.hasEditorSelection()
-                || listView.hasAnyText();
+                || menu != null && menu.isShown() || listView.hasAnyText();
     }
 
     @Override
     public boolean onBackPressed() {
+        if (menu != null && menu.isShown()) {
+            menu.dismiss();
+            menu = null;
+            return true;
+        }
         if (emojiSearchOpened) {
             closeEmojiSearch();
             return true;
@@ -1644,6 +1652,10 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onDestroy() {
+        if (discardPrompt != null) {
+            if (discardPrompt.isShowing()) discardPrompt.dismiss();
+            discardPrompt = null;
+        }
         if (messageSendPreview != null) {
             messageSendPreview.dismissInstant();
             messageSendPreview = null;
