@@ -264,16 +264,32 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
-    // Store stable symbolic choices rather than build-dependent Android resource IDs.
-    private static final String[] FOLDER_ICON_KEYS = {"folder", "personal", "groups", "channels", "bots", "unread", "all",
-            "work", "home", "favorite", "music", "art", "love", "ideas", "unmuted"};
-    private static final String[] FOLDER_EMOTICONS = {"📁", "👤", "👥", "📢", "🤖", "✅", "💬",
-            "💼", "🏠", "⭐", "🎵", "🎨", "❤", "💡", "🔔"};
-    private static final int[] FOLDER_ICON_RES = {R.drawable.msg_folders, R.drawable.msg_folders_private,
-            R.drawable.msg_folders_groups, R.drawable.msg_folders_channels, R.drawable.msg_folders_bots,
-            R.drawable.msg_folders_read, R.drawable.msg_message,
-            R.drawable.msg_work, R.drawable.msg_home, R.drawable.msg_fave, R.drawable.msg_filled_data_music,
-            R.drawable.msg_palette, R.drawable.media_like, R.drawable.menu_lightbulb, R.drawable.msg_unmute};
+    // Telegram folder emoticons shared by exteraGram and Nagram X.
+    // Keep existing symbolic keys stable for local preferences.
+    private static final String[] FOLDER_ICON_KEYS = {"cat", "book", "money", "game", "ideas", "like", "music", "art", "travel", "sport", "favorite", "study", "airplane", "personal", "groups", "all", "unread", "bots", "crown", "flower", "home", "love", "mask", "party", "trade", "work", "unmuted", "channels", "folder", "setup"};
+    private static final String[] FOLDER_EMOTICONS = {"🐱", "📕", "💰", "🎮", "💡", "👌", "🎵", "🎨", "✈", "⚽", "⭐", "🎓", "🛫", "👤", "👥", "💬", "✅", "🤖", "👑", "🌹", "🏠", "❤", "🎭", "🍸", "📈", "💼", "🔔", "📣", "📁", "📋"};
+    private static final int[] FOLDER_ICON_RES = {R.drawable.origram_filter_cat, R.drawable.origram_filter_book, R.drawable.origram_filter_money, R.drawable.origram_filter_game, R.drawable.origram_filter_light, R.drawable.origram_filter_like, R.drawable.origram_filter_note, R.drawable.origram_filter_palette, R.drawable.origram_filter_travel, R.drawable.origram_filter_sport, R.drawable.origram_filter_favorite, R.drawable.origram_filter_study, R.drawable.origram_filter_airplane, R.drawable.origram_filter_private, R.drawable.origram_filter_group, R.drawable.origram_filter_all, R.drawable.origram_filter_unread, R.drawable.origram_filter_bots, R.drawable.origram_filter_crown, R.drawable.origram_filter_flower, R.drawable.origram_filter_home, R.drawable.origram_filter_love, R.drawable.origram_filter_mask, R.drawable.origram_filter_party, R.drawable.origram_filter_trade, R.drawable.origram_filter_work, R.drawable.origram_filter_unmuted, R.drawable.origram_filter_channels, R.drawable.origram_filter_custom, R.drawable.origram_filter_setup};
+    private static final String[] FOLDER_ICON_NAMES_RU = {"Кот", "Книга", "Деньги", "Игры", "Идеи", "Одобрение", "Музыка", "Искусство", "Путешествия", "Спорт", "Избранное", "Учёба", "Самолёт", "Личные", "Группы", "Все чаты", "Непрочитанные", "Боты", "Корона", "Цветок", "Дом", "Любовь", "Маска", "Бокал", "Торговля", "Работа", "Со звуком", "Каналы", "Папка", "Список"};
+    private static final String[] FOLDER_ICON_NAMES_EN = {"Cat", "Book", "Money", "Games", "Ideas", "Like", "Music", "Art", "Travel", "Sport", "Favorites", "Study", "Airplane", "Personal", "Groups", "All chats", "Unread", "Bots", "Crown", "Flower", "Home", "Love", "Mask", "Party", "Trade", "Work", "Unmuted", "Channels", "Folder", "Checklist"};
+
+    public static int nativeFolderIconCount() {
+        return FOLDER_ICON_KEYS.length;
+    }
+
+    public static String nativeFolderIconName(int index, boolean russian) {
+        return (russian ? FOLDER_ICON_NAMES_RU : FOLDER_ICON_NAMES_EN)[index];
+    }
+
+    private static String nativeChoiceForEmoticon(String emoticon) {
+        if (emoticon == null || emoticon.isEmpty()) return "";
+        String normalized = emoticon.replace("\uFE0F", "").replace("\uFE0E", "");
+        // Older OriGram releases used the loudspeaker rather than the megaphone.
+        if ("📢".equals(normalized)) normalized = "📣";
+        for (int i = 0; i < FOLDER_EMOTICONS.length; i++) {
+            if (FOLDER_EMOTICONS[i].equals(normalized)) return nativeFolderIconChoice(i);
+        }
+        return "";
+    }
 
     public static String nativeFolderIconChoice(int index) {
         return index >= 0 && index < FOLDER_ICON_KEYS.length ? "native:" + FOLDER_ICON_KEYS[index] : "";
@@ -300,6 +316,8 @@ public class FilterTabsView extends FrameLayout {
         if (folderEmojiDocumentId(choice) > 0) return choice;
         if (choice.startsWith("emoji:")) {
             String emoji = choice.substring(6);
+            String nativeChoice = nativeChoiceForEmoticon(emoji);
+            if (!nativeChoice.isEmpty()) return nativeChoice;
             if (!emoji.isEmpty() && Emoji.fullyConsistsOfEmojis(emoji) && Emoji.parseEmojis(emoji).size() == 1) return choice;
         }
         return "";
@@ -311,17 +329,17 @@ public class FilterTabsView extends FrameLayout {
 
     public static String getFolderIconChoice(int account, int filterId) {
         String local = validFolderIconChoice(MessagesController.getMainSettings(account).getString(folderIconKey(filterId), ""));
-        if (!local.isEmpty()) return local;
+        // A synchronized standard icon takes precedence over stale local choices.
         String remote = MessagesController.getInstance(account).folderEmoticon(filterId);
-        if (remote.isEmpty()) return "";
-        String normalized = remote.replace("\uFE0F", "");
-        for (int i = 0; i < FOLDER_EMOTICONS.length; i++) {
-            if (FOLDER_EMOTICONS[i].equals(normalized)) return nativeFolderIconChoice(i);
-        }
+        if (local.startsWith("custom:")) return local; // Legacy local-only custom emoji.
+        if (remote.isEmpty()) return local;
+        String nativeChoice = nativeChoiceForEmoticon(remote);
+        if (!nativeChoice.isEmpty()) return nativeChoice;
         return validFolderIconChoice("emoji:" + remote);
     }
 
     public static String folderEmoticon(String choice, String previous) {
+        choice = validFolderIconChoice(choice);
         if (choice.startsWith("custom:")) return previous;
         if (choice.startsWith("emoji:")) return choice.substring(6);
         for (int i = 0; i < FOLDER_ICON_KEYS.length; i++) {
@@ -340,15 +358,16 @@ public class FilterTabsView extends FrameLayout {
 
     /** Infer a native category icon from filter rules, not from its localized name. */
     public static int oriGramFolderIcon(int flags, boolean isDefault) {
-        if (isDefault) return R.drawable.msg_message;
+        if (isDefault) return R.drawable.origram_filter_all;
         int types = flags & MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS;
-        if (types == MessagesController.DIALOG_FILTER_FLAG_GROUPS) return R.drawable.msg_folders_groups;
-        if (types == MessagesController.DIALOG_FILTER_FLAG_CHANNELS) return R.drawable.msg_folders_channels;
-        if (types == MessagesController.DIALOG_FILTER_FLAG_BOTS) return R.drawable.msg_folders_bots;
+        if (types == MessagesController.DIALOG_FILTER_FLAG_GROUPS) return R.drawable.origram_filter_group;
+        if (types == MessagesController.DIALOG_FILTER_FLAG_CHANNELS) return R.drawable.origram_filter_channels;
+        if (types == MessagesController.DIALOG_FILTER_FLAG_BOTS) return R.drawable.origram_filter_bots;
         int people = MessagesController.DIALOG_FILTER_FLAG_CONTACTS | MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-        if (types != 0 && (types & ~people) == 0) return R.drawable.msg_folders_private;
-        if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) return R.drawable.msg_folders_read;
-        return R.drawable.msg_folders;
+        if (types != 0 && (types & ~people) == 0) return R.drawable.origram_filter_private;
+        if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) return R.drawable.origram_filter_unread;
+        if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0) return R.drawable.origram_filter_unmuted;
+        return R.drawable.origram_filter_custom;
     }
 
     private static final float TAB_PADDING_WIDTH = 24;
@@ -1746,8 +1765,8 @@ public class FilterTabsView extends FrameLayout {
         }
 
         Tab tab = new Tab(id, text(text, entities), noanimate);
-        tab.oriGramIconRes = iconRes;
-        tab.oriGramIconChoice = validFolderIconChoice(iconChoice);
+        tab.oriGramIconRes = isDefault ? R.drawable.origram_filter_all : iconRes;
+        tab.oriGramIconChoice = isDefault ? "" : validFolderIconChoice(iconChoice);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
         allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);

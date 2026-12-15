@@ -1066,27 +1066,8 @@ public class FilterCreateActivity extends BaseFragment {
         return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en;
     }
 
-    private String[] folderIconNames() {
-        return new String[]{folderIconText("Папка", "Folder"), folderIconText("Личные", "Personal"),
-                folderIconText("Группы", "Groups"), folderIconText("Каналы", "Channels"),
-                folderIconText("Боты", "Bots"), folderIconText("Непрочитанные", "Unread"),
-                folderIconText("Все чаты", "All chats"), folderIconText("Работа", "Work"),
-                folderIconText("Дом", "Home"), folderIconText("Избранное", "Favorites"),
-                folderIconText("Музыка", "Music"), folderIconText("Искусство", "Art"),
-                folderIconText("Любовь", "Love"), folderIconText("Идеи", "Ideas"),
-                folderIconText("Со звуком", "Unmuted")};
-    }
-
     private CharSequence folderIconLabel() {
-        String prefix = folderIconText("Иконка папки: ", "Folder icon: ");
-        if (newFolderIcon.isEmpty()) return prefix + folderIconText("Автоматически", "Automatic");
-        if (newFolderIcon.startsWith("emoji:")) return prefix + newFolderIcon.substring(6);
-        if (newFolderIcon.startsWith("custom:")) return prefix + folderIconText("Кастомный эмодзи", "Custom emoji");
-        String[] names = folderIconNames();
-        for (int i = 0; i < names.length; i++) {
-            if (FilterTabsView.nativeFolderIconChoice(i).equals(newFolderIcon)) return prefix + names[i];
-        }
-        return prefix + folderIconText("Автоматически", "Automatic");
+        return folderIconText("Иконка папки", "Folder icon");
     }
 
     private void setFolderIcon(String choice) {
@@ -1098,52 +1079,54 @@ public class FilterCreateActivity extends BaseFragment {
 
     private void chooseFolderIcon() {
         if (getParentActivity() == null) return;
-        String[] names = folderIconNames();
-        CharSequence[] options = new CharSequence[names.length + 2];
-        int[] icons = new int[options.length];
-        options[0] = folderIconText("Автоматически", "Automatic");
-        icons[0] = FilterTabsView.oriGramFolderIcon(newFilterFlags, false);
-        for (int i = 0; i < names.length; i++) {
-            options[i + 1] = names[i];
-            icons[i + 1] = FilterTabsView.folderIconResource(FilterTabsView.nativeFolderIconChoice(i), R.drawable.msg_folders);
-        }
-        options[options.length - 1] = folderIconText("Эмодзи и кастомные эмодзи", "Emoji and custom emoji");
-        icons[icons.length - 1] = R.drawable.msg_folders;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(folderIconText("Иконка папки", "Folder icon"));
-        builder.setItems(options, icons, (dialog, which) -> {
-            if (which == 0) setFolderIcon("");
-            else if (which == options.length - 1) AndroidUtilities.runOnUIThread(this::chooseFolderEmoji);
-            else setFolderIcon(FilterTabsView.nativeFolderIconChoice(which - 1));
-        });
-        showDialog(builder.create());
-    }
-
-    private void chooseFolderEmoji() {
-        if (getParentActivity() == null || currentAccount != org.telegram.messenger.UserConfig.selectedAccount) return;
-        BottomSheet sheet = new BottomSheet(getParentActivity(), true, resourceProvider);
-        FrameLayout content = new FrameLayout(getParentActivity());
-        EmojiView picker = new EmojiView(this, true, false, false, getParentActivity(), true,
-                null, content, false, resourceProvider, false);
-        picker.setDelegate(new EmojiView.EmojiViewDelegate() {
-            @Override public void onEmojiSelected(String emoji) {
-                if (emoji == null || !Emoji.fullyConsistsOfEmojis(emoji) || Emoji.parseEmojis(emoji).size() != 1) return;
-                setFolderIcon("emoji:" + emoji);
-                sheet.dismiss();
+        Context context = getParentActivity();
+        BottomSheet sheet = new BottomSheet(context, true, resourceProvider);
+        android.widget.LinearLayout grid = new android.widget.LinearLayout(context);
+        grid.setOrientation(android.widget.LinearLayout.VERTICAL);
+        grid.setPadding(dp(12), dp(12), dp(12), dp(12));
+        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourceProvider);
+        int normal = Theme.getColor(Theme.key_dialogTextBlack, resourceProvider);
+        boolean russian = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language());
+        final int columns = 6;
+        final int count = FilterTabsView.nativeFolderIconCount() + 1;
+        android.widget.LinearLayout row = null;
+        for (int i = 0; i < ((count + columns - 1) / columns) * columns; i++) {
+            if (i % columns == 0) {
+                row = new android.widget.LinearLayout(context);
+                row.setGravity(Gravity.CENTER);
+                grid.addView(row, new android.widget.LinearLayout.LayoutParams(-1, dp(48)));
             }
-            @Override public void onCustomEmojiSelected(long documentId, TLRPC.Document document, String emoticon, boolean isRecent) {
-                if (documentId <= 0) return;
-                setFolderIcon("custom:" + documentId);
-                sheet.dismiss();
+            if (i >= count) {
+                row.addView(new View(context), new android.widget.LinearLayout.LayoutParams(0, -1, 1));
+                continue;
             }
-        });
-        content.addView(picker, LayoutHelper.createFrame(-1, 340, Gravity.TOP));
-        sheet.setCustomView(content);
-        if (showDialog(sheet, dialog -> picker.onDestroy()) == null) {
-            picker.onDestroy();
-            return;
+            final String choice = i == 0 ? "" : FilterTabsView.nativeFolderIconChoice(i - 1);
+            final boolean selected = TextUtils.equals(newFolderIcon, choice);
+            FrameLayout cell = new FrameLayout(context);
+            row.addView(cell, new android.widget.LinearLayout.LayoutParams(0, -1, 1));
+            ImageView image = new ImageView(context);
+            image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            image.setPadding(dp(11), dp(11), dp(11), dp(11));
+            image.setImageResource(i == 0 ? R.drawable.msg_folders
+                    : FilterTabsView.folderIconResource(choice, R.drawable.origram_filter_custom));
+            image.setColorFilter(selected ? accent : normal, PorterDuff.Mode.SRC_IN);
+            if (selected) {
+                image.setBackground(Theme.createRoundRectDrawable(dp(18), (accent & 0x00ffffff) | 0x26000000));
+            } else {
+                image.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourceProvider)));
+            }
+            cell.addView(image, LayoutHelper.createFrame(46, 44, Gravity.CENTER));
+            cell.setContentDescription(i == 0 ? folderIconText("Автоматически", "Automatic")
+                    : FilterTabsView.nativeFolderIconName(i - 1, russian));
+            cell.setSelected(selected);
+            cell.setFocusable(true);
+            cell.setOnClickListener(v -> {
+                setFolderIcon(choice);
+                sheet.dismiss();
+            });
         }
-        picker.onOpen(true, false);
+        sheet.setCustomView(grid);
+        showDialog(sheet);
     }
 
     private void persistFolderIcon() {
