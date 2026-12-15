@@ -36004,8 +36004,9 @@ public class ChatActivity extends BaseFragment implements
         if (added) {
             cell = findMessageCell(finalMessageIdForCell, true);
             showMultipleReactionsPromo(cell, visibleReaction, currentChosenReactions);
-            if (!fromDoubleTap) {
-                ReactionsEffectOverlay.show(ChatActivity.this, reactionsLayout, cell, fromView, x, y, visibleReaction, currentAccount, reactionsLayout != null ? (bigEmoji ? ReactionsEffectOverlay.LONG_ANIMATION : ReactionsEffectOverlay.ONLY_MOVE_ANIMATION) : ReactionsEffectOverlay.SHORT_ANIMATION);
+            if (!fromDoubleTap && !withoutAnimation) {
+                int nativeType = reactionsLayout != null ? (bigEmoji ? ReactionsEffectOverlay.LONG_ANIMATION : ReactionsEffectOverlay.ONLY_MOVE_ANIMATION) : ReactionsEffectOverlay.SHORT_ANIMATION;
+                ReactionsEffectOverlay.show(ChatActivity.this, reactionsLayout, cell, fromView, x, y, visibleReaction, currentAccount, ReactionsEffectOverlay.ownReactionAnimation(nativeType));
             }
         }
         if (added && visibleReaction != null && visibleReaction.emojicon != null) {
@@ -36026,7 +36027,7 @@ public class ChatActivity extends BaseFragment implements
                             AndroidUtilities.runOnUIThread(() -> {
                                 BaseCell cell = findMessageCell(finalMessageIdForCell, true);
                                 if (added) {
-                                    ReactionsEffectOverlay.show(ChatActivity.this, reactionsLayout, cell, null, x, y, visibleReaction, currentAccount, ReactionsEffectOverlay.SHORT_ANIMATION);
+                                    ReactionsEffectOverlay.show(ChatActivity.this, reactionsLayout, cell, null, x, y, visibleReaction, currentAccount, ReactionsEffectOverlay.ownReactionAnimation(ReactionsEffectOverlay.SHORT_ANIMATION));
                                     ReactionsEffectOverlay.startAnimation();
                                 }
                             }, 50);

@@ -330,6 +330,7 @@ public class SharedConfig {
         DISMISS_KEYBOARD("keyboard_on_scroll"),
         NO_TAILS("no_bubble_tails"),
         FORWARD_DATE("original_forward_date"),
+        LARGE_REACTION_EFFECTS("large_reaction_effects"),
         POLL_RESULTS("available_poll_results"),
         EXACT_COUNTS("exact_counts"),
         RELATIVE_SEEN("relative_last_seen");

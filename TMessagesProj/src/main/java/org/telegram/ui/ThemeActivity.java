@@ -1056,7 +1056,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (added && cell.isAttachedToWindow()) {
                 ReactionsEffectOverlay.show(ThemeActivity.this, null, cell, null,
                         cell.getWidth() / 2f, cell.getHeight() / 2f, visible, account,
-                        ReactionsEffectOverlay.LONG_ANIMATION);
+                        ReactionsEffectOverlay.ownReactionAnimation(ReactionsEffectOverlay.SHORT_ANIMATION));
                 ReactionsEffectOverlay.startAnimation();
             }
             cell.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
@@ -1940,7 +1940,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
-        final TextCheckCell tails, forwardDate;
+        final TextCheckCell tails, forwardDate, largeReactionEffects;
         private TextCheckCell appearanceSwitch(Context context, MessageOption option) {
             TextCheckCell cell = new TextCheckCell(context, 16, false, getResourceProvider());
             cell.setTextAndCheck(ogText(option.key), option.enabled(), false);
@@ -2192,6 +2192,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             forwardDate = appearanceSwitch(context, MessageOption.FORWARD_DATE);
             content.addView(tails, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             content.addView(forwardDate, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            largeReactionEffects = appearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS);
+            content.addView(largeReactionEffects, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
             quickReactionEditor.setParentLayout(parentLayout);
@@ -2234,7 +2236,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int findResetControl(float x, float y) {
-            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate};
+            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -2251,6 +2253,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 1) setBubbleRadius(17, true);
             if (which == -1 || which == 3) MessageOption.NO_TAILS.set(false);
             if (which == -1 || which == 4) MessageOption.FORWARD_DATE.set(false);
+            if (which == -1 || which == 5) MessageOption.LARGE_REACTION_EFFECTS.set(false);
             if ((which == -1 || which == 2) && SharedConfig.oriGramChatSeconds) {
                 SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
@@ -2576,8 +2579,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
             tails.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
             forwardDate.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
+            largeReactionEffects.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
             tails.setChecked(MessageOption.NO_TAILS.enabled());
             forwardDate.setChecked(MessageOption.FORWARD_DATE.enabled());
+            largeReactionEffects.setChecked(MessageOption.LARGE_REACTION_EFFECTS.enabled());
             updateSecondsButton();
             updateTabColors();
 

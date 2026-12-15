@@ -750,6 +750,14 @@ public class ReactionsEffectOverlay {
         }
     }
 
+    /** Local effect only: preserve explicit native long presses and never
+     * upgrade received reactions or change the outgoing protocol's big flag. */
+    public static int ownReactionAnimation(int nativeType) {
+        return SharedConfig.MessageOption.LARGE_REACTION_EFFECTS.enabled()
+                && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)
+                ? LONG_ANIMATION : nativeType;
+    }
+
     public static void show(BaseFragment baseFragment, ReactionsContainerLayout reactionsLayout, View cell, View fromAnimationView, float x, float y, ReactionsLayoutInBubble.VisibleReaction visibleReaction, int currentAccount, int animationType) {
         if (cell == null || visibleReaction == null || baseFragment == null || baseFragment.getParentActivity() == null) {
             return;
