@@ -186,6 +186,8 @@ public class FilterTabsView extends FrameLayout {
                 c = counter;
             }
 
+            if (usesCompactIconCounter()) return Math.max(dp(32), width);
+
             final int counterResultWidth;
             if (c > 0) {
                 String counterText = String.format("%d", c);
@@ -471,7 +473,8 @@ public class FilterTabsView extends FrameLayout {
             }
 
             tabCounterVisible = (countWidth != 0 && !animateCounterRemove) ? (counterText != null ? 1.0f : editingStartAnimationProgress) : 0;
-            tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove)
+            final boolean badgeCounter = usesCompactIconCounter();
+            tabWidth = currentTab.titleWidth + ((!badgeCounter && countWidth != 0 && !animateCounterRemove)
                     ? countWidth + dp((usesOriGramFolderGeometry() ? 5 : -2)
                     * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             float textX = (getMeasuredWidth() - tabWidth) / 2f;
@@ -550,6 +553,24 @@ public class FilterTabsView extends FrameLayout {
                     counterPaint.setColor(textPaint.getColor());
                 }
 
+                if (badgeCounter) {
+                    if (currentTab.counter > 0) {
+                        final String badge = currentTab.counter > 999 ? "999+" : Integer.toString(currentTab.counter);
+                        compactCounterPaint.setColor(textCounterPaint.getColor());
+                        final float badgeWidth = Math.max(dp(13), compactCounterPaint.measureText(badge) + dp(5));
+                        final float badgeHeight = dp(13);
+                        final float iconEdge = LocaleController.isRTL
+                                ? textX + currentTab.titleWidth - dp(18) : textX + dp(18);
+                        final float anchor = iconEdge + (LocaleController.isRTL ? -dp(1) : dp(1));
+                        final float left = Math.max(dp(1), Math.min(getMeasuredWidth() - badgeWidth - dp(1), anchor - badgeWidth / 2f));
+                        final float top = Math.max(dp(1), (getMeasuredHeight() - dp(18)) / 2f - dp(7));
+                        rect.set(left, top, left + badgeWidth, top + badgeHeight);
+                        counterPaint.setAlpha(255);
+                        canvas.drawRoundRect(rect, badgeHeight / 2f, badgeHeight / 2f, counterPaint);
+                        canvas.drawText(badge, rect.centerX() - compactCounterPaint.measureText(badge) / 2f,
+                                rect.centerY() - (compactCounterPaint.ascent() + compactCounterPaint.descent()) / 2f, compactCounterPaint);
+                    }
+                } else {
                 float x;
                 float titleWidth = currentTab.titleWidth;
                 if (animateTextChange) {
@@ -638,6 +659,7 @@ public class FilterTabsView extends FrameLayout {
                     canvas.drawLine(rect.centerX() - side, rect.centerY() - side, rect.centerX() + side, rect.centerY() + side, deletePaint);
                     canvas.drawLine(rect.centerX() - side, rect.centerY() + side, rect.centerX() + side, rect.centerY() - side, deletePaint);
                 }
+                }
             }
             if (reorderEnabled && editingAnimationProgress != 0) {
                 canvas.restore();
@@ -699,7 +721,10 @@ public class FilterTabsView extends FrameLayout {
 
         public boolean animateChange() {
             boolean changed = false;
-            if (currentTab.counter != lastTabCount) {
+            if (usesCompactIconCounter() && currentTab.counter != lastTabCount) {
+                // The badge has fixed geometry, so no native side-counter layout animation.
+                invalidate();
+            } else if (currentTab.counter != lastTabCount) {
                 animateTabCounter = true;
                 animateFromTabCount = lastTabCount;
                 animateFromCountWidth = lastCountWidth;
@@ -744,7 +769,7 @@ public class FilterTabsView extends FrameLayout {
             } else {
                 countWidth = 0;
             }
-            int tabWidth = currentTab.titleWidth + (countWidth != 0
+            int tabWidth = currentTab.titleWidth + (!usesCompactIconCounter() && countWidth != 0
                     ? countWidth + dp((usesOriGramFolderGeometry() ? 5 : 6)
                     * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             int textX = (getMeasuredWidth() - tabWidth) / 2;
@@ -875,6 +900,7 @@ public class FilterTabsView extends FrameLayout {
 
     public final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint textCounterPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint compactCounterPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint deletePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint counterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ColorFilter emojiColorFilter = new PorterDuffColorFilter(0, PorterDuff.Mode.SRC_IN);
@@ -911,6 +937,11 @@ public class FilterTabsView extends FrameLayout {
 
     private int effectiveFolderMode() {
         return oriGramFolderPresentationEnabled && !isEditing ? oriGramMode : OriGramFolderLayout.TEXT;
+    }
+
+    private boolean usesCompactIconCounter() {
+        return oriGramFolderPresentationEnabled && oriGramCompact && !isEditing
+                && effectiveFolderMode() != OriGramFolderLayout.TEXT;
     }
 
     private boolean usesOriGramFolderGeometry() {
@@ -1116,6 +1147,8 @@ public class FilterTabsView extends FrameLayout {
         this.resourcesProvider = resourcesProvider;
         textCounterPaint.setTextSize(dpf2(11f));
         textCounterPaint.setTypeface(AndroidUtilities.bold());
+        compactCounterPaint.setTextSize(dpf2(10f));
+        compactCounterPaint.setTypeface(AndroidUtilities.bold());
         textPaint.setTextSize(dpf2(14f));
         textPaint.setTypeface(AndroidUtilities.bold());
         deletePaint.setStyle(Paint.Style.STROKE);
