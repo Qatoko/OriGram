@@ -527,6 +527,10 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     public static void alternativeTranslate(String text, String fromLng, String toLng, Utilities.Callback2<String, Boolean> done) {
         if (done == null) return;
+        if (!org.telegram.messenger.SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
+            AndroidUtilities.runOnUIThread(() -> done.run(null, false));
+            return;
+        }
         if (fromLng == null) {
             LanguageDetector.detectLanguage(text, lng -> {
                 alternativeTranslate(text, lng, toLng, done);

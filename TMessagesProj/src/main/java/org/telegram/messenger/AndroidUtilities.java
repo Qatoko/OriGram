@@ -3732,6 +3732,12 @@ public class AndroidUtilities {
 
     public static boolean addToClipboard(CharSequence str) {
         try {
+            if (SharedConfig.MessageOption.CLEAN_LINKS.enabled() && str != null && str.length() <= 16384
+                    && str.length() > 8 && (str.charAt(0) == 'h' || str.charAt(0) == 'H')) {
+                String raw = str.toString();
+                String clean = OriGramTextTools.cleanUrl(raw);
+                if (!raw.equals(clean)) str = clean;
+            }
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
 
             String html = str instanceof Spanned ? CustomHtml.toHtml((Spanned) str) : null;

@@ -252,6 +252,39 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int raiseToListenRow;
     private int nextMediaTapRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
+    private int toolsHeaderRow, providerRow, targetLanguageRow, translationSectionRow, textToolsHeaderRow, textToolsSectionRow;
+
+    private String[] translationLabels(boolean provider) {
+        if (!provider) return new String[]{ogText("translation_below"), ogText("translation_above"), ogText("translation_replace")};
+        if (android.os.Build.VERSION.SDK_INT < 31) return new String[]{ogText("translator_sheet"), ogText("telegram_inline")};
+        return new String[]{ogText("translator_sheet"), ogText("telegram_inline"), ogText("translator_android")};
+    }
+
+    private void chooseTranslationMode(boolean provider, Runnable refresh) {
+        if (getParentActivity() == null) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(ogText(provider ? "translator" : "translation_position"));
+        builder.setItems(translationLabels(provider), (dialog, index) -> {
+            SharedConfig.setTranslationOption(provider, index);
+            refresh.run();
+        });
+        showDialog(builder.create());
+    }
+
+    private void chooseTranslationLanguage() {
+        if (getParentActivity() == null) return;
+        ArrayList<org.telegram.messenger.TranslateController.Language> languages = org.telegram.messenger.TranslateController.getLanguages();
+        String[] labels = new String[languages.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = languages.get(i).displayName;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(getString(R.string.TranslateTo));
+        builder.setItems(labels, (dialog, index) -> {
+            org.telegram.ui.Components.TranslateAlert2.setToLanguage(languages.get(index).code);
+            listAdapter.notifyItemChanged(targetLanguageRow);
+        });
+        showDialog(builder.create());
+    }
+
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
     private int messagesHeaderRow, messagesSectionRow, commentAfterForwardRow;
     private int sendByEnterRow;
@@ -653,6 +686,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int lastFontSize = SharedConfig.fontSize;
         private int lastRadius = SharedConfig.bubbleRadius;
         private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
+        private int lastTranslationPosition = SharedConfig.translationPosition();
         private boolean lastTail = MessageOption.NO_TAILS.enabled();
         private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
         private boolean lastCompact = SharedConfig.compactMode;
@@ -676,6 +710,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int accent = theme == null ? -1 : theme.currentAccentId;
             boolean changed = lastFontSize != SharedConfig.fontSize
                     || lastRadius != SharedConfig.bubbleRadius
+                    || lastTranslationPosition != SharedConfig.translationPosition()
                     || lastTail != MessageOption.NO_TAILS.enabled()
                     || lastForwardDate != MessageOption.FORWARD_DATE.enabled()
                     || lastSeconds != SharedConfig.oriGramChatSeconds
@@ -685,6 +720,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (changed) {
                 lastFontSize = SharedConfig.fontSize;
                 lastRadius = SharedConfig.bubbleRadius;
+                lastTranslationPosition = SharedConfig.translationPosition();
                 lastTail = MessageOption.NO_TAILS.enabled();
                 lastForwardDate = MessageOption.FORWARD_DATE.enabled();
                 lastSeconds = SharedConfig.oriGramChatSeconds;
@@ -1196,6 +1232,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
         final TextCheckCell tails, forwardDate;
+        final TextSettingsCell translationPosition;
+
+        private void refreshTranslationPosition() {
+            translationPosition.setTextAndValue(ogText("translation_position"),
+                    translationLabels(false)[SharedConfig.translationPosition()], false);
+        }
 
         private TextCheckCell appearanceSwitch(Context context, MessageOption option) {
             TextCheckCell cell = new TextCheckCell(context, 16, false, getResourceProvider());
@@ -1458,6 +1500,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             forwardDate = appearanceSwitch(context, MessageOption.FORWARD_DATE);
             content.addView(tails, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             content.addView(forwardDate, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            translationPosition = new TextSettingsCell(context, 16, getResourceProvider());
+            translationPosition.setOnClickListener(v -> chooseTranslationMode(false, () -> {
+                refreshTranslationPosition();
+                refreshChatAppearancePreview();
+            }));
+            content.addView(translationPosition, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
 
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
@@ -1502,7 +1550,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int findResetControl(float x, float y) {
-            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate};
+            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate, translationPosition};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -1519,6 +1567,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 1) setBubbleRadius(17, true);
             if (which == -1 || which == 3) MessageOption.NO_TAILS.set(false);
             if (which == -1 || which == 4) MessageOption.FORWARD_DATE.set(false);
+            if (which == -1 || which == 5) SharedConfig.setTranslationOption(false, SharedConfig.TRANSLATE_BELOW);
             if ((which == -1 || which == 2) && SharedConfig.oriGramChatSeconds) {
                 SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
@@ -1596,7 +1645,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return OriGramControlMorph.captureScroll(settingsScroll, editorContent, surface, view -> {
                 if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
                         || view == quickReactionCell
-                        || view == seconds || view == tails || view == forwardDate)
+                        || view == seconds || view == tails || view == forwardDate || view == translationPosition)
                     return OriGramControlMorph.CAPSULE;
                 return view instanceof ViewGroup && !(view instanceof TextCheckCell)
                         ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
@@ -1844,6 +1893,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
             tails.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
             forwardDate.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
+            translationPosition.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
+            refreshTranslationPosition();
             tails.setChecked(MessageOption.NO_TAILS.enabled());
             forwardDate.setChecked(MessageOption.FORWARD_DATE.enabled());
             updateSecondsButton();
@@ -1937,6 +1988,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         rowCount = 0;
         messageOptions.clear();
+        toolsHeaderRow = providerRow = targetLanguageRow = translationSectionRow = textToolsHeaderRow = textToolsSectionRow = -1;
         displayHeaderRow = displaySectionRow = pollsHeaderRow = pollsSectionRow = -1;
         contactsReimportRow = -1;
         contactsSortRow = -1;
@@ -2129,6 +2181,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             browserRow = rowCount++;
             lastShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_UTILITIES) {
+            toolsHeaderRow = rowCount++;
+            providerRow = rowCount++;
+            targetLanguageRow = rowCount++;
+            messageOptions.put(rowCount++, MessageOption.GOOGLE_FALLBACK);
+            translationSectionRow = rowCount++;
+            textToolsHeaderRow = rowCount++;
+            messageOptions.put(rowCount++, MessageOption.CLEAN_LINKS);
+            messageOptions.put(rowCount++, MessageOption.ZALGO);
+            textToolsSectionRow = rowCount++;
             pollsHeaderRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.POLL_RESULTS);
             pollsSectionRow = rowCount++;
@@ -2575,6 +2636,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
+            } else if (position == providerRow) {
+                chooseTranslationMode(true, () -> listAdapter.notifyItemChanged(providerRow));
+            } else if (position == targetLanguageRow) {
+                chooseTranslationLanguage();
             } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
                 showIconPackChoices();
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
@@ -2635,7 +2700,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 MessageOption option = messageOptions.get(position);
                 option.set(!option.enabled());
                 if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(option.enabled());
-                if (option == MessageOption.EXACT_COUNTS || option == MessageOption.RELATIVE_SEEN) {
+                if (option == MessageOption.ZALGO) {
+                    listAdapter.notifyItemChanged(position);
+                }
+                if (option == MessageOption.EXACT_COUNTS || option == MessageOption.RELATIVE_SEEN || option == MessageOption.ZALGO) {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                     for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
                         if (UserConfig.getInstance(account).isClientActivated()) {
@@ -4410,7 +4478,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
+                    if (position == providerRow) {
+                        String[] labels = translationLabels(true);
+                        cell.setTextAndValue(ogText("translator"), labels[Math.min(labels.length - 1, SharedConfig.translationProvider())], true);
+                    } else if (position == targetLanguageRow) {
+                        String code = org.telegram.ui.Components.TranslateAlert2.getToLanguage();
+                        cell.setTextAndValue(getString(R.string.TranslateTo), org.telegram.ui.Components.TranslateAlert2.languageNameCapital(code), true);
+                    } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
                         int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
                         String value = iconPackName(requested);
                         if (requested != org.telegram.messenger.OriGramIconPacks.getSelectedPack()) {
@@ -4532,6 +4606,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         headerCell.getTextView().setGravity(Gravity.CENTER);
                     } else if (position == displayHeaderRow) {
                         headerCell.setText(ogText("message_display"));
+                    } else if (position == toolsHeaderRow) {
+                        headerCell.setText(ogText("translation_tools"));
+                    } else if (position == textToolsHeaderRow) {
+                        headerCell.setText(ogText("text_tools"));
                     } else if (position == pollsHeaderRow) {
                         headerCell.setText(ogText("poll_settings"));
                     } else if (position == messagesHeaderRow) {
@@ -4568,7 +4646,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         textCheckCell.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramChatSeconds, true);
                     } else if (messageOptions.get(position) != null) {
                         MessageOption option = messageOptions.get(position);
-                        if (option == MessageOption.POLL_RESULTS || option == MessageOption.KEEP_POSITION
+                        if (option == MessageOption.ZALGO) {
+                            textCheckCell.setTextAndValueAndCheck(ogText(option.key), "OriGram", option.enabled(), true, false);
+                            textCheckCell.getValueTextView().setText(org.telegram.messenger.OriGramDisplayText.filter(
+                                    "O\u0305\u0302\u0301\u0304\u031c\u0330riG\u0302\u0301\u0304\u031c\u0330ram  ·  café  ·  👩‍💻"));
+                        } else if (option == MessageOption.GOOGLE_FALLBACK || option == MessageOption.CLEAN_LINKS || option == MessageOption.POLL_RESULTS || option == MessageOption.KEEP_POSITION
                                 || option == MessageOption.RELATIVE_SEEN || option == MessageOption.DISMISS_KEYBOARD) {
                             textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText(option.key + "_info"),
                                     option.enabled(), true, messageOptions.get(position + 1) != null);
@@ -4737,7 +4819,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public int getItemViewType(int position) {
-            if (position == scheduleFromRow || position == distanceRow ||
+            if (position == providerRow || position == targetLanguageRow || position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||
                     position == bluetoothScoRow || position == searchEngineRow) {
@@ -4747,6 +4829,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
                     position == settings2Row || position == newThemeInfoRow || position == messageMenuInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
                     position == saveToGallerySectionRow || position == appIconShadowRow || position == lastShadowRow || position == stickersSectionRow ||
+                    position == translationSectionRow || position == textToolsSectionRow ||
                     position == displaySectionRow || position == pollsSectionRow ||
                     position == messagesSectionRow || position == mediaSoundSectionRow || position == otherSectionRow || position == headerShapeShadowRow) {
                 return TYPE_SHADOW;
@@ -4756,6 +4839,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == settingsRow || position == themeHeaderRow || position == textSizeHeaderRow ||
                     position == chatListHeaderRow || position == bubbleRadiusHeaderRow || position == swipeGestureHeaderRow ||
                     position == selectThemeHeaderRow || position == appIconHeaderRow || position == mediaSoundHeaderRow ||
+                    position == toolsHeaderRow || position == textToolsHeaderRow ||
                     position == displayHeaderRow || position == pollsHeaderRow ||
                     position == messagesHeaderRow || position == otherHeaderRow || position == headerColorRow || position == headerShapeRow) {
                 return TYPE_HEADER;

@@ -1,0 +1,224 @@
+package org.telegram.ui.Components;
+
+import static org.telegram.messenger.LocaleController.getString;
+import static org.telegram.messenger.OriGramSettingsStrings.ogText;
+
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.text.TextUtils;
+import android.util.LruCache;
+import android.view.translation.TranslationContext;
+import android.view.translation.TranslationManager;
+import android.view.translation.TranslationRequest;
+import android.view.translation.TranslationRequestValue;
+import android.view.translation.TranslationResponse;
+import android.view.translation.TranslationResponseValue;
+import android.view.translation.TranslationSpec;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.LanguageDetector;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.TranslateController;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ChatActivity;
+
+import java.util.Collections;
+import java.util.concurrent.Executor;
+
+/** Manual, single-message translations. Cache and outstanding request belong to one chat. */
+public final class OriGramInlineTranslation {
+    private final ChatActivity chat;
+    private final int account;
+    private final LruCache<String, String> cache = new LruCache<>(24);
+    private final Utilities.Callback<MessageObject> redraw;
+    private int generation, requestId;
+    private Runnable timeout;
+    private AlertDialog progress;
+    private CancellationSignal signal;
+
+    public OriGramInlineTranslation(ChatActivity chat, Utilities.Callback<MessageObject> redraw) {
+        this.chat = chat;
+        this.redraw = redraw;
+        account = chat.getCurrentAccount();
+    }
+
+    public static boolean supported(MessageObject m) {
+        if (m == null || m.messageOwner == null || m.getId() <= 0 || m.isEphemeral() || m.isSecret()
+                || m.isSecretMedia() || DialogObject.isEncryptedDialog(m.getDialogId()) || m.isSponsored()
+                || m.messageOwner.noforwards || m.isRestrictedMessage || m.scheduled || m.translated || m.summarized
+                || m.isVoiceTranscriptionOpen() || m.hasValidGroupId() || m.messageOwner.action != null && !(m.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                || m.type == MessageObject.TYPE_PAID_MEDIA || m.type == MessageObject.TYPE_ARTICLE
+                || m.isStoryMedia() || m.isPaidSuggestedPostProtected() || m.getDialogId() == org.telegram.messenger.UserObject.VERIFY
+                || m.type != MessageObject.TYPE_TEXT && TextUtils.isEmpty(m.caption)
+                || TextUtils.isEmpty(m.messageOwner.message) || m.messageOwner.message.length() > 8192) return false;
+        for (TLRPC.MessageEntity entity : m.messageOwner.entities) {
+            if (entity instanceof TLRPC.TL_messageEntitySpoiler) return false;
+        }
+        return !MessagesController.getInstance(m.currentAccount).isPeerNoForwards(m.getDialogId());
+    }
+
+    public void toggle(MessageObject m) {
+        cancel();
+        if (m.hasInlineTranslation()) {
+            m.setInlineTranslation(null);
+            redraw.run(m);
+            return;
+        }
+        if (!supported(m) || chat.getParentActivity() == null) return;
+        final int provider = SharedConfig.translationProvider();
+        final String source = m.messageOwner.message;
+        final String target = TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage());
+        final String key = provider + ":" + target + ":" + source;
+        String cached = cache.get(key);
+        if (cached != null) {
+            m.setInlineTranslation(cached);
+            redraw.run(m);
+            return;
+        }
+        int id = generation;
+        if (provider == SharedConfig.TRANSLATE_ANDROID) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(chat.getParentActivity(), chat.getResourceProvider());
+            builder.setTitle(ogText("translator_android"));
+            builder.setMessage(ogText("android_translation_consent"));
+            builder.setNegativeButton(getString(R.string.Cancel), null);
+            builder.setPositiveButton(getString(R.string.TranslateMessage), (dialog, which) -> {
+                if (id == generation && supported(m) && source.equals(m.messageOwner.message)
+                        && provider == SharedConfig.translationProvider()) {
+                    start(id, m, source, target, key, provider);
+                }
+            });
+            chat.showDialog(builder.create());
+        } else if (provider == SharedConfig.TRANSLATE_TELEGRAM) {
+            start(id, m, source, target, key, provider);
+        }
+    }
+
+    private void start(int id, MessageObject m, String source, String target, String key, int provider) {
+        Utilities.Callback<String> done = value -> {
+            if (generation != id) return;
+            cancel();
+            if (chat.isFinished || chat.getParentActivity() == null || provider != SharedConfig.translationProvider()
+                    || !target.equals(TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage()))
+                    || !supported(m) || !source.equals(m.messageOwner.message)) return;
+            if (TextUtils.isEmpty(value) || value.length() > 16384) {
+                BulletinFactory.of(chat).createErrorBulletin(provider == SharedConfig.TRANSLATE_ANDROID
+                        ? ogText("android_translation_error") : getString(R.string.TranslationFailedAlert1)).show();
+                return;
+            }
+            cache.put(key, value);
+            m.setInlineTranslation(value);
+            redraw.run(m);
+        };
+        progress = new AlertDialog(chat.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+        progress.setOnCancelListener(dialog -> { if (id == generation) cancel(); });
+        progress.showDelayed(350);
+        timeout = () -> done.run(null);
+        AndroidUtilities.runOnUIThread(timeout, 20000);
+        if (provider == SharedConfig.TRANSLATE_TELEGRAM) {
+            TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            req.flags = 1;
+            req.peer = MessagesController.getInstance(account).getInputPeer(m.getDialogId());
+            req.id.add(m.getId());
+            req.to_lang = target;
+            requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+                String result = null;
+                if (response instanceof TLRPC.TL_messages_translateResult) {
+                    var items = ((TLRPC.TL_messages_translateResult) response).result;
+                    if (!items.isEmpty() && items.get(0) != null) result = items.get(0).text;
+                }
+                String value = result;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (generation == id) requestId = 0;
+                    done.run(value);
+                });
+            });
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            signal = new CancellationSignal();
+            final CancellationSignal pending = signal;
+            Utilities.Callback<String> translate = from -> {
+                if (pending.isCanceled()) return;
+                if (TextUtils.isEmpty(from) || "und".equals(from) || target.equalsIgnoreCase(from)) {
+                    done.run(null);
+                } else {
+                    SystemTranslator.translate(source, from, target, pending, done);
+                }
+            };
+            String language = m.messageOwner.originalLanguage;
+            if (!TextUtils.isEmpty(language) && !"und".equals(language)) translate.run(language);
+            else if (LanguageDetector.hasSupport()) LanguageDetector.detectLanguage(source,
+                    lang -> AndroidUtilities.runOnUIThread(() -> translate.run(lang)),
+                    error -> AndroidUtilities.runOnUIThread(() -> done.run(null)));
+            else done.run(null);
+        } else done.run(null);
+    }
+
+    private void cancel() {
+        generation++;
+        if (progress != null) {
+            progress.dismiss();
+            progress = null;
+        }
+        if (timeout != null) AndroidUtilities.cancelRunOnUIThread(timeout);
+        timeout = null;
+        if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
+        requestId = 0;
+        if (signal != null) signal.cancel();
+        signal = null;
+    }
+
+    public void destroy() {
+        cancel();
+        cache.evictAll();
+    }
+
+    @android.annotation.TargetApi(31)
+    private static final class SystemTranslator {
+        private static TranslationSpec spec(String language) {
+            return new TranslationSpec(android.icu.util.ULocale.forLanguageTag(language), TranslationSpec.DATA_FORMAT_TEXT);
+        }
+
+        static void translate(String text, String from, String to, CancellationSignal signal, Utilities.Callback<String> done) {
+            try {
+                TranslationManager manager = ApplicationLoader.applicationContext.getSystemService(TranslationManager.class);
+                if (manager == null) {
+                    done.run(null);
+                    return;
+                }
+                Executor main = ApplicationLoader.applicationContext.getMainExecutor();
+                manager.createOnDeviceTranslator(new TranslationContext.Builder(spec(from), spec(to)).build(), main, translator -> {
+                    if (translator == null) {
+                        done.run(null);
+                        return;
+                    }
+                    signal.setOnCancelListener(() -> {
+                        try { translator.destroy(); } catch (RuntimeException ignored) {}
+                    });
+                    if (signal.isCanceled()) return;
+                    try {
+                        TranslationRequest request = new TranslationRequest.Builder()
+                                .setTranslationRequestValues(Collections.singletonList(TranslationRequestValue.forText(text))).build();
+                        translator.translate(request, signal, main, response -> {
+                            if (signal.isCanceled()) return;
+                            TranslationResponseValue value = response != null && response.getTranslationStatus() == TranslationResponse.TRANSLATION_STATUS_SUCCESS
+                                    ? response.getTranslationResponseValues().get(0) : null;
+                            done.run(value != null && value.getStatusCode() == TranslationResponseValue.STATUS_SUCCESS
+                                    && value.getText() != null ? value.getText().toString() : null);
+                        });
+                    } catch (RuntimeException unavailable) {
+                        done.run(null);
+                    }
+                });
+            } catch (RuntimeException unavailable) {
+                done.run(null);
+            }
+        }
+    }
+}

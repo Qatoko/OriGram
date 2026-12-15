@@ -3005,6 +3005,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
             }
+            messageString = org.telegram.messenger.OriGramDisplayText.filter(messageString);
             if (!isForumCell() && !oriGramSenderUsed) {
                 messageString = prependOriGramSender(messageString, oriGramSenderPeer, messageWidth - dp(12));
             }

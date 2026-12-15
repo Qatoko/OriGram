@@ -2237,7 +2237,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         final CharSequence text = !TextUtils.isEmpty(currentMessageObject.caption) ?
-            currentMessageObject.caption : currentMessageObject.messageText;
+            currentMessageObject.caption : currentMessageObject.displayText();
         if (TextUtils.isEmpty(text)) {
             return;
         }
@@ -2393,7 +2393,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean checkTextBlockMotionEvent(MotionEvent event) {
-        if (!(currentMessageObject.type == MessageObject.TYPE_TEXT || currentMessageObject.type == MessageObject.TYPE_EMOJIS || currentMessageObject.type == MessageObject.TYPE_STORY_MENTION) || currentMessageObject.textLayoutBlocks == null || currentMessageObject.textLayoutBlocks.isEmpty() || !(currentMessageObject.messageText instanceof Spannable)) {
+        if (!(currentMessageObject.type == MessageObject.TYPE_TEXT || currentMessageObject.type == MessageObject.TYPE_EMOJIS || currentMessageObject.type == MessageObject.TYPE_STORY_MENTION) || currentMessageObject.textLayoutBlocks == null || currentMessageObject.textLayoutBlocks.isEmpty() || !(currentMessageObject.displayText() instanceof Spannable)) {
             return false;
         }
         if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_UP && (pressedLinkType == 1 || pressedCopyCode != null)) {
@@ -2448,7 +2448,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                     final float left = block.textLayout.getLineLeft(line);
                     if (left <= x && left + block.textLayout.getLineWidth(line) >= x) {
-                        Spannable buffer = (Spannable) currentMessageObject.messageText;
+                        Spannable buffer = (Spannable) currentMessageObject.displayText();
                         CharacterStyle[] link = buffer.getSpans(off, off, ClickableSpan.class);
                         boolean isMono = false;
                         if (link == null || link.length == 0) {
@@ -6284,7 +6284,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 messageObject.translated != lastTranslated;
         int options = (SharedConfig.MessageOption.FORWARD_DATE.enabled() ? 1 : 0)
                 | (SharedConfig.MessageOption.EXACT_COUNTS.enabled() ? 2 : 0)
-                | (SharedConfig.MessageOption.POLL_RESULTS.enabled() ? 4 : 0);
+                | (SharedConfig.MessageOption.POLL_RESULTS.enabled() ? 4 : 0)
+                | (SharedConfig.MessageOption.ZALGO.enabled() ? 8 : 0)
+                | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
         messageDisplayOptions = options;
         boolean groupChanged = groupedMessages != currentMessagesGroup;
@@ -8542,7 +8544,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 int widthForCaption = backgroundWidth - dp(20);
                 int additionHeight = 0;
 
-                currentCaption = messageObject.caption;
+                currentCaption = messageObject.displayCaption();
                 if (currentCaption != null) {
                     try {
                         captionFullWidth = widthForCaption;
@@ -8703,7 +8705,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     int maxWidth = backgroundWidth - dp(86 + (currentPosition == null ? 0 : 52));
                     if (currentPosition == null) {
                         captionFullWidth = backgroundWidth - getExtraTextX() * 2;
-                        currentCaption = messageObject.caption;
+                        currentCaption = messageObject.displayCaption();
                         if (!TextUtils.isEmpty(currentCaption)) {
                             try {
                                 captionLayout = new MessageObject.TextLayoutBlocks(getPrimaryMessageObject(), currentCaption, Theme.chat_msgTextPaint, captionFullWidth);
@@ -9489,7 +9491,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                             currentCaption = null;
                                             checkCaption = false;
                                         } else {
-                                            currentCaption = m.caption;
+                                            currentCaption = m.displayCaption();
                                         }
                                     }
                                 }
@@ -9503,7 +9505,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } else {
                         photoHeight = h;
                         photoWidth = w;
-                        currentCaption = messageObject.caption;
+                        currentCaption = messageObject.displayCaption();
 
                         int minCaptionWidth = currentMessageObject.getMaxMessageTextWidth();
                         if (!messageObject.needDrawBluredPreview() && (currentCaption != null || (!reactionsLayoutInBubble.isEmpty && !reactionsLayoutInBubble.isSmall)) && photoWidth < minCaptionWidth) {
@@ -9964,7 +9966,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     widthForCaption = getCompactContentWidth() - getCompactSideButtonColumn();
                 }
                 if (!messageObject.isRestrictedMessage && captionLayout == null && (messageObject.caption != null || messageObject.isVoiceTranscriptionOpen())) {
-                    currentCaption = messageObject.isVoiceTranscriptionOpen() ? messageObject.getVoiceTranscription() : messageObject.caption;
+                    currentCaption = messageObject.isVoiceTranscriptionOpen() ? messageObject.getVoiceTranscription() : messageObject.displayCaption();
                     if (currentCaption != null && !TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription) && currentMessageObject.isVoiceTranscriptionOpen() && !currentMessageObject.messageOwner.voiceTranscriptionFinal) {
                         int trimEnd = currentCaption.length();
                         while (trimEnd > 0) {
@@ -11831,8 +11833,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
         }
-        if (messageObject.messageText instanceof Spanned && messageObject.textLayoutBlocks != null) {
-            Spanned spanned = (Spanned) messageObject.messageText;
+        if (messageObject.displayText() instanceof Spanned && messageObject.textLayoutBlocks != null) {
+            Spanned spanned = (Spanned) messageObject.displayText();
             int start = -1, end = -1;
             CharacterStyle[] spans = spanned.getSpans(0, spanned.length(), CharacterStyle.class);
             if (spans != null && spans.length > 0) {
@@ -14344,7 +14346,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public AnimatedEmojiSpan[] getAnimatedEmojiSpans() {
-        AnimatedEmojiSpan[] messageTextSpans = currentMessageObject != null && currentMessageObject.messageText instanceof Spanned ? ((Spanned) currentMessageObject.messageText).getSpans(0, currentMessageObject.messageText.length(), AnimatedEmojiSpan.class) : null;
+        AnimatedEmojiSpan[] messageTextSpans = currentMessageObject != null && currentMessageObject.displayText() instanceof Spanned ? ((Spanned) currentMessageObject.displayText()).getSpans(0, currentMessageObject.displayText().length(), AnimatedEmojiSpan.class) : null;
         AnimatedEmojiSpan[] captionTextSpans = currentMessageObject != null && currentMessageObject.caption instanceof Spanned ? ((Spanned) currentMessageObject.caption).getSpans(0, currentMessageObject.caption.length(), AnimatedEmojiSpan.class) : null;
         if ((messageTextSpans == null || messageTextSpans.length == 0) && (captionTextSpans == null || captionTextSpans.length == 0)) {
             return null;
@@ -15618,8 +15620,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public void onProvideStructure(ViewStructure structure) {
         super.onProvideStructure(structure);
         if (allowAssistant && Build.VERSION.SDK_INT >= 23) {
-            if (currentMessageObject != null && currentMessageObject.messageText != null && currentMessageObject.messageText.length() > 0) {
-                structure.setText(currentMessageObject.messageText);
+            if (currentMessageObject != null && currentMessageObject.displayText() != null && currentMessageObject.displayText().length() > 0) {
+                structure.setText(currentMessageObject.displayText());
             } else if (currentMessageObject != null && currentMessageObject.caption != null && currentMessageObject.caption.length() > 0) {
                 structure.setText(currentMessageObject.caption);
             }

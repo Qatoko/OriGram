@@ -647,6 +647,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             if (messageObject == null) {
                 continue;
             }
+            if (oriGramAppearance && a == 2) {
+                // Both strings are local examples. The preview never invokes a translator.
+                messageObject.setInlineTranslation(org.telegram.messenger.OriGramSettingsStrings.ogText("translation_sample"));
+            }
             cells[a].setMessageObject(messageObject, null, false, false, false);
             LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
             if (type == TYPE_ORIGRAM_WEATHER) {

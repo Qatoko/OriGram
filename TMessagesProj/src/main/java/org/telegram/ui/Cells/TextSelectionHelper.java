@@ -2274,7 +2274,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             if (cell.hasCaptionLayout()) {
                 return cell.getCaptionLayout().text;
             }
-            return cell.getMessageObject().messageText;
+            return cell.getMessageObject().displayText();
         }
 
         @Override

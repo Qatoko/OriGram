@@ -7082,7 +7082,65 @@ public class MessageObject {
         }
     }
 
+    // Only the rendered layout contains an inline translation. Editing, forwarding and
+    // serialization continue to use messageOwner and the original entity offsets.
+    private String inlineSource, inlineTranslation, inlineLanguage;
+    private int inlineProvider;
+    private CharSequence displayLayoutText;
+    private boolean layoutFiltered;
+    private int layoutPosition;
+
+    public boolean hasInlineTranslation() {
+        return inlineTranslation != null && messageOwner != null && !translated && !summarized
+                && !isRestrictedMessage && inlineSource.equals(messageOwner.message);
+    }
+
+    public void setInlineTranslation(String result) {
+        inlineProvider = SharedConfig.translationProvider();
+        inlineLanguage = result == null ? null : org.telegram.ui.Components.TranslateAlert2.getToLanguage();
+        inlineSource = result == null ? null : messageOwner.message;
+        inlineTranslation = result;
+        displayLayoutText = null;
+        resetLayout();
+        forceUpdate = true;
+    }
+
+    public CharSequence displayText() {
+        return displayLayoutText == null ? messageText : displayLayoutText;
+    }
+
+    public CharSequence displayCaption() {
+        return renderMessageText(caption);
+    }
+
+    private CharSequence renderMessageText(CharSequence original) {
+        if (original == null) return null;
+        if (hasInlineTranslation()) {
+            CharSequence result = Emoji.replaceEmoji(inlineTranslation, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
+            SpannableStringBuilder combined = new SpannableStringBuilder();
+            int position = SharedConfig.translationPosition();
+            if (position == SharedConfig.TRANSLATE_BELOW) combined.append(original).append("\n\n");
+            int label = combined.length();
+            combined.append(org.telegram.messenger.OriGramSettingsStrings.ogText("inline_translation_label"));
+            combined.setSpan(new android.text.style.RelativeSizeSpan(.85f), label, combined.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            combined.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), label, combined.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            combined.append('\n').append(result);
+            if (position == SharedConfig.TRANSLATE_ABOVE) combined.append("\n\n").append(original);
+            original = combined;
+        }
+        return OriGramDisplayText.filter(original);
+    }
+
     public boolean checkLayout() {
+        if (inlineTranslation != null && (!hasInlineTranslation() || eventId == 0
+                && (inlineProvider != SharedConfig.translationProvider()
+                || !TextUtils.equals(inlineLanguage, org.telegram.ui.Components.TranslateAlert2.getToLanguage())))) {
+            setInlineTranslation(null);
+        }
+        if (layoutFiltered != SharedConfig.MessageOption.ZALGO.enabled()
+                || inlineTranslation != null && layoutPosition != SharedConfig.translationPosition()) {
+            layoutCreated = false;
+        }
         if (type != TYPE_TEXT && type != TYPE_EMOJIS && type != TYPE_ARTICLE || messageOwner.peer_id == null || messageText == null || messageText.length() == 0 && !isBotPendingDraft) {
             return false;
         }
@@ -9010,6 +9068,9 @@ public class MessageObject {
     }
 
     public void generateLayout(TLRPC.User fromUser) {
+        displayLayoutText = null;
+        layoutFiltered = SharedConfig.MessageOption.ZALGO.enabled();
+        layoutPosition = SharedConfig.translationPosition();
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();
             if (richLayout == null || messageOwner != null && richLayout.needsUpdate(getDisplayRichMessage(), maxWidth)) {
@@ -9075,7 +9136,8 @@ public class MessageObject {
             paint = Theme.chat_msgTextPaint;
         }
 
-        CharSequence text = messageText;
+        CharSequence text = renderMessageText(messageText);
+        if (text != messageText) displayLayoutText = text;
         try {
             textLayoutOriginalWidth = maxWidth;
             textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);

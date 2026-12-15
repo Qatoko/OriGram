@@ -374,6 +374,11 @@ public class Browser {
         final int currentAccount = UserConfig.selectedAccount;
         boolean[] forceBrowser = new boolean[]{false};
         boolean internalUri = isInternalUri(uri, forceBrowser);
+        if (!internalUri && !keepWebAuthTokens && org.telegram.messenger.SharedConfig.MessageOption.CLEAN_LINKS.enabled()) {
+            String raw = uri.toString();
+            String clean = org.telegram.messenger.OriGramTextTools.cleanUrl(raw);
+            if (!raw.equals(clean)) uri = Uri.parse(clean);
+        }
         String browserPackage = getBrowserPackageName(browser);
         if (browserPackage != null) {
             tryTelegraph = false;

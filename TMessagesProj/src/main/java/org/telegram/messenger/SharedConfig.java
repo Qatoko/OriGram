@@ -319,6 +319,9 @@ public class SharedConfig {
     private static volatile int oriGramFolderMode;
     private static volatile boolean oriGramCompactFolders;
     public enum MessageOption {
+        GOOGLE_FALLBACK("google_fallback"),
+        CLEAN_LINKS("clean_tracking_links"),
+        ZALGO("hide_zalgo"),
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),
@@ -344,6 +347,20 @@ public class SharedConfig {
             enabled = value;
             MessagesController.getGlobalMainSettings().edit().putBoolean("oriGram_" + key, value).apply();
         }
+    }
+
+    public static final int TRANSLATE_SHEET = 0, TRANSLATE_TELEGRAM = 1, TRANSLATE_ANDROID = 2;
+    public static final int TRANSLATE_BELOW = 0, TRANSLATE_ABOVE = 1, TRANSLATE_REPLACE = 2;
+    private static volatile int translationProvider, translationPosition;
+    public static int translationProvider() { return translationProvider; }
+    public static int translationPosition() { return translationPosition; }
+
+    public static void setTranslationOption(boolean provider, int value) {
+        if (value < 0 || value > 2) return;
+        if (provider) translationProvider = value;
+        else translationPosition = value;
+        MessagesController.getGlobalMainSettings().edit()
+                .putInt(provider ? "oriGramTranslationProvider" : "oriGramTranslationPosition", value).apply();
     }
 
     private static volatile boolean commentAfterForward;
@@ -689,6 +706,8 @@ public class SharedConfig {
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
+            translationProvider = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationProvider", 0)));
+            translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, false);
             }

@@ -1420,6 +1420,15 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_STOP_POLL_OR_QUIZ = 26;
     public final static int OPTION_VIEW_REPLIES_OR_THREAD = 27;
     public final static int OPTION_STATISTICS = 28;
+    private OriGramInlineTranslation inlineTranslations;
+
+    private void toggleInlineTranslation(MessageObject message) {
+        if (inlineTranslations == null) {
+            inlineTranslations = new OriGramInlineTranslation(this, item -> updateMessageAnimatedInternal(item, false));
+        }
+        inlineTranslations.toggle(message);
+    }
+
     public final static int OPTION_TRANSLATE = 29;
     public final static int OPTION_TRANSCRIBE = 30;
     public final static int OPTION_HIDE_SPONSORED_MESSAGE = 31;
@@ -3558,6 +3567,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        if (inlineTranslations != null) {
+            inlineTranslations.destroy();
+            inlineTranslations = null;
+        }
         if (!saveOriGramChatMediaDraft() && chatAttachAlert != null && chatAttachAlert.isShowing()
                 && !chatAttachAlert.isDismissed()) {
             chatAttachAlert.dismissForHostRecreation();
@@ -3704,6 +3717,8 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         protected boolean canShowQuote() {
+            if (selectedView != null && selectedView.getMessageObject() != null
+                    && selectedView.getMessageObject().hasInlineTranslation()) return false;
             if (chatActivity != null && chatActivity.getDialogId() == UserObject.VERIFY) {
                 return false;
             }
@@ -34448,7 +34463,21 @@ public class ChatActivity extends BaseFragment implements
                         }
                         processSelectedOption(options.get(i));
                     });
-                    if (option == OPTION_TRANSLATE) {
+                    if (option == OPTION_TRANSLATE && selectedObject != null && !noforwardsOrPaidMedia
+                            && (selectedObject.hasInlineTranslation() || SharedConfig.translationProvider() != SharedConfig.TRANSLATE_SHEET
+                            && OriGramInlineTranslation.supported(selectedObject))) {
+                        final MessageObject targetMessage = selectedObject;
+                        cell.setVisibility(View.VISIBLE);
+                        if (targetMessage.hasInlineTranslation()) cell.setText(getString(R.string.ShowOriginalButton));
+                        cell.setOnClickListener(clicked -> {
+                            if (getParentActivity() == null || selectedObject != targetMessage) return;
+                            closeMenu();
+                            toggleInlineTranslation(targetMessage);
+                        });
+                    } else if (option == OPTION_TRANSLATE) {
+                        if (SharedConfig.translationProvider() != SharedConfig.TRANSLATE_SHEET) {
+                            cell.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("translate_sheet_action"));
+                        }
                         final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
                         String toLangDefault = LocaleController.getInstance().getCurrentLocale().getLanguage();
                         String toLang = TranslateAlert2.getToLanguage();
@@ -35804,9 +35833,9 @@ public class ChatActivity extends BaseFragment implements
         if (!TextUtils.isEmpty(restrictionReason)) {
             str.append(restrictionReason);
         } else if (messageObject.caption != null) {
-            str.append(messageObject.caption);
+            str.append(messageObject.hasInlineTranslation() ? messageObject.displayCaption() : messageObject.caption);
         } else {
-            str.append(messageObject.messageText);
+            str.append(messageObject.displayText());
         }
         return str;
     }
@@ -36003,7 +36032,7 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     CharSequence caption = getMessageCaption(selectedObject, selectedObjectGroup);
                     if (caption != null) {
-                        AndroidUtilities.addToClipboard(caption);
+                        AndroidUtilities.addToClipboard(selectedObject.hasInlineTranslation() ? selectedObject.displayCaption() : caption);
                     } else {
                         AndroidUtilities.addToClipboard(getMessageContent(selectedObject, 0, false));
                     }
