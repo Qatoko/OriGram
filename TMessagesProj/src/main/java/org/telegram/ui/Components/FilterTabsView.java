@@ -2692,6 +2692,14 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public class TouchHelperCallback extends ItemTouchHelper.Callback {
+        private final OriGramReorderFollow reorderFollow = new OriGramReorderFollow();
+
+        @Override
+        public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
+                float dx, float dy, int state, boolean active) {
+            super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
+            reorderFollow.draw(recycler, holder, dx, dy, state, active);
+        }
 
         @Override
         public boolean isLongPressDragEnabled() {
@@ -2752,6 +2760,7 @@ public class FilterTabsView extends FrameLayout {
 
         @Override
         public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+            reorderFollow.clear(viewHolder);
             super.clearView(recyclerView, viewHolder);
             viewHolder.itemView.setPressed(false);
             viewHolder.itemView.setBackground(null);

@@ -2516,6 +2516,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private class SwipeController extends ItemTouchHelper.Callback {
+        private final org.telegram.ui.Components.OriGramReorderFollow reorderFollow = new org.telegram.ui.Components.OriGramReorderFollow();
+
+        @Override
+        public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
+                float dx, float dy, int state, boolean active) {
+            super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
+            reorderFollow.draw(recycler, holder, dx, dy, state, active);
+        }
+
+        @Override
+        public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+            reorderFollow.clear(holder);
+            super.clearView(recycler, holder);
+        }
 
         private RectF buttonInstance;
         private RecyclerView.ViewHolder currentItemViewHolder;

@@ -1167,6 +1167,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         preview.setAdapter(adapter);
         drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
                 ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
+            private final OriGramReorderFollow reorderFollow = new OriGramReorderFollow();
+
+            @Override public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
+                    float dx, float dy, int state, boolean active) {
+                super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
+                reorderFollow.draw(recycler, holder, dx, dy, state, active);
+            }
+
             @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
                 super.onSelectedChanged(holder, state);
                 if (state == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
@@ -1187,6 +1195,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
 
             @Override public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
+                reorderFollow.clear(holder);
                 super.clearView(recycler, holder);
                 ((PreviewRow) holder.itemView).setLifted(false, true);
                 if (groupingDrag != holder) return;

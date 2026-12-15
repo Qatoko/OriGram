@@ -1410,6 +1410,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     }
 
     public class TouchHelperCallback extends ItemTouchHelper.Callback {
+        private final org.telegram.ui.Components.OriGramReorderFollow reorderFollow = new org.telegram.ui.Components.OriGramReorderFollow();
 
         @Override
         public boolean isLongPressDragEnabled() {
@@ -1439,6 +1440,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         @Override
         public void onChildDraw(Canvas c, RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder, float dX, float dY, int actionState, boolean isCurrentlyActive) {
             super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+            reorderFollow.draw(recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
         }
 
         private final Runnable onReorderDone = () -> {
@@ -1486,6 +1488,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
         @Override
         public void clearView(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder) {
+            reorderFollow.clear(viewHolder);
             super.clearView(recyclerView, viewHolder);
             viewHolder.itemView.setPressed(false);
             viewHolder.itemView.setTag(R.id.dragging, null);

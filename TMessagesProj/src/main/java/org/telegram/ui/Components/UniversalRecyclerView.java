@@ -326,6 +326,8 @@ public class UniversalRecyclerView extends RecyclerListView {
     }
 
     private class TouchHelperCallback extends ItemTouchHelper.Callback {
+        private final OriGramReorderFollow reorderFollow = new OriGramReorderFollow();
+
         @Override
         public boolean isLongPressDragEnabled() {
             return reorderingAllowed && reorderingLongPressEnabled;
@@ -405,12 +407,15 @@ public class UniversalRecyclerView extends RecyclerListView {
             }
             super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
             if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && isCurrentlyActive) {
+                // Keep trash hit testing on the native unsmoothed position.
                 onReorderMoved(viewHolder);
             }
+            reorderFollow.draw(recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
         }
 
         @Override
         public void clearView(@NonNull RecyclerView recyclerView, @NonNull ViewHolder viewHolder) {
+            reorderFollow.clear(viewHolder);
             super.clearView(recyclerView, viewHolder);
             viewHolder.itemView.setPressed(false);
             if (viewHolder.itemView.getBackground() instanceof RichEditor.DraggingDrawable) {
