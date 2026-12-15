@@ -1298,10 +1298,28 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private OriGramFolderLayout.Geometry layout;
         private float originX, originY, downX, downY, fingerX, fingerY;
         private int held, candidate, namePosition, counterPosition;
-        private boolean dragging;
+        private boolean dragging, settling;
+        private float grabX, grabY, lift, releaseProgress;
+        private ValueAnimator slotAnimator, floatAnimator;
+        // Coordinates in unscaled preview space, relative to the card center.
+        private final android.graphics.RectF[] slots = rects(), fromSlots = rects(), toSlots = rects();
+        private final android.graphics.RectF floating = new android.graphics.RectF();
+        private final android.graphics.RectF releaseFrom = new android.graphics.RectF();
         private final Runnable hold = () -> {
             if (held == 0) return;
             dragging = true;
+            android.graphics.RectF part = slots[held];
+            grabX = part.centerX() - (fingerX - getWidth() / 2f) / scale;
+            grabY = part.centerY() - (fingerY - getHeight() / 2f) / scale;
+            lift = 0f;
+            floatAnimator = ValueAnimator.ofFloat(0f, 1f);
+            floatAnimator.setDuration(180);
+            floatAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            floatAnimator.addUpdateListener(a -> {
+                lift = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            floatAnimator.start();
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             invalidate();
@@ -1335,35 +1353,83 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             setMeasuredDimension(MeasureSpec.getSize(w), dp(154));
         }
 
-        private void drawElement(Canvas canvas, OriGramFolderLayout.Element part, int type, float x, float y, int alpha) {
-            if (!part.visible()) return;
+        private android.graphics.RectF[] rects() {
+            return new android.graphics.RectF[] {new android.graphics.RectF(), new android.graphics.RectF(), new android.graphics.RectF()};
+        }
+
+        private void fillSlots(OriGramFolderLayout.Geometry g, android.graphics.RectF[] out) {
+            setSlot(out[0], g.icon, g);
+            setSlot(out[1], g.name, g);
+            setSlot(out[2], g.counter, g);
+        }
+
+        private void setSlot(android.graphics.RectF r, OriGramFolderLayout.Element part, OriGramFolderLayout.Geometry g) {
+            float x = part.x - g.width / 2f, y = part.y - g.height / 2f;
+            r.set(x, y, x + part.width, y + part.height);
+        }
+
+        private void mixRect(android.graphics.RectF out, android.graphics.RectF a, android.graphics.RectF b, float t) {
+            out.set(a.left + (b.left - a.left) * t, a.top + (b.top - a.top) * t,
+                    a.right + (b.right - a.right) * t, a.bottom + (b.bottom - a.bottom) * t);
+        }
+
+        private void animateSlots(OriGramFolderLayout.Geometry target) {
+            if (slotAnimator != null) slotAnimator.cancel();
+            for (int i = 0; i < slots.length; i++) fromSlots[i].set(slots[i]);
+            fillSlots(target, toSlots);
+            slotAnimator = ValueAnimator.ofFloat(0f, 1f);
+            slotAnimator.setDuration(200);
+            slotAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            slotAnimator.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                for (int i = 0; i < slots.length; i++) mixRect(slots[i], fromSlots[i], toSlots[i], t);
+                invalidate();
+            });
+            slotAnimator.start();
+        }
+
+        private void updateFloating() {
+            android.graphics.RectF part = slots[held];
+            float hw = part.width() / 2f, hh = part.height() / 2f;
+            float cx = (fingerX - getWidth() / 2f) / scale + grabX;
+            float cy = (fingerY - getHeight() / 2f) / scale + grabY - dp(44) / scale * lift;
+            float maxX = Math.max(0, (getWidth() / 2f - dp(4)) / scale - hw);
+            float maxY = Math.max(0, (getHeight() / 2f - dp(4)) / scale - hh);
+            cx = Math.max(-maxX, Math.min(maxX, cx));
+            cy = Math.max(-maxY, Math.min(maxY, cy));
+            floating.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        }
+
+        private void drawElement(Canvas canvas, android.graphics.RectF part, int type, int alpha) {
+            if (part.isEmpty() || alpha <= 0) return;
+            float x = part.left, y = part.top, width = part.width(), height = part.height();
             int foreground = color(Theme.key_chats_tabUnreadActiveBackground);
             if (type == 1) {
                 paint.setTypeface(AndroidUtilities.bold());
                 paint.setTextSize(dp(14));
                 paint.setColor(color(Theme.key_windowBackgroundWhiteBlackText));
                 paint.setAlpha(alpha);
-                canvas.drawText(label, x, y + part.height / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+                canvas.drawText(label, x, y + height / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
             } else if (type == 2) {
                 paint.setColor(foreground);
                 paint.setAlpha(alpha);
-                canvas.drawRoundRect(x, y, x + part.width, y + part.height, part.height / 2f, part.height / 2f, paint);
-                paint.setTextSize(dp(part.height <= dp(13) ? 10 : 12));
+                canvas.drawRoundRect(x, y, x + width, y + height, height / 2f, height / 2f, paint);
+                paint.setTextSize(dp(10) + (dp(12) - dp(10)) * Math.max(0f, Math.min(1f, (height - dp(13)) / Math.max(1f, dp(17.333f) - dp(13)))));
                 paint.setColor(color(Theme.key_windowBackgroundWhite));
                 paint.setAlpha(alpha);
-                canvas.drawText(number, x + (part.width - paint.measureText(number)) / 2f,
-                        y + part.height / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+                canvas.drawText(number, x + (width - paint.measureText(number)) / 2f,
+                        y + height / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
             } else {
                 icon.setTint(color(Theme.key_windowBackgroundWhiteBlackText));
                 icon.setAlpha(alpha);
-                icon.setBounds(Math.round(x), Math.round(y), Math.round(x + part.width), Math.round(y + part.height));
+                icon.setBounds(Math.round(x), Math.round(y), Math.round(x + width), Math.round(y + height));
                 icon.draw(canvas);
             }
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (!dragging) {
+            if (!dragging && !settling) {
                 namePosition = SharedConfig.getOriGramFolderNamePosition();
                 counterPosition = SharedConfig.getOriGramFolderCounterPosition();
                 layout = geometry(namePosition, counterPosition);
@@ -1382,23 +1448,19 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         (getHeight() - dp(16)) / maxHeight)));
                 originX = (getWidth() - layout.width * scale) / 2f;
                 originY = (getHeight() - layout.height * scale) / 2f;
+                fillSlots(layout, slots);
             }
-            OriGramFolderLayout.Geometry shown = dragging
-                    ? geometry(held == 1 ? candidate : namePosition, held == 2 ? candidate : counterPosition) : layout;
-            // Center the candidate as well. Keep originX/Y and layout frozen
-            // during the gesture so its drop sectors do not chase the moving icon.
-            float ox = (getWidth() - shown.width * scale) / 2f;
-            float oy = (getHeight() - shown.height * scale) / 2f;
             canvas.save();
-            canvas.translate(ox, oy);
+            canvas.translate(getWidth() / 2f, getHeight() / 2f);
             canvas.scale(scale, scale);
-            drawElement(canvas, shown.icon, 0, shown.icon.x, shown.icon.y, 255);
-            drawElement(canvas, shown.name, 1, shown.name.x, shown.name.y, dragging && held == 1 ? 80 : 255);
-            drawElement(canvas, shown.counter, 2, shown.counter.x, shown.counter.y, dragging && held == 2 ? 80 : 255);
-            if (dragging) {
-                OriGramFolderLayout.Element part = held == 1 ? shown.name : shown.counter;
-                drawElement(canvas, part, held, (fingerX - ox) / scale - part.width / 2f,
-                        (fingerY - oy) / scale - part.height / 2f, 255);
+            for (int i = 0; i < slots.length; i++) {
+                int alpha = (dragging || settling) && held == i ? (settling ? Math.round(70 * (1f - releaseProgress)) : 70) : 255;
+                drawElement(canvas, slots[i], i, alpha);
+            }
+            if (dragging || settling) {
+                if (dragging) updateFloating();
+                else mixRect(floating, releaseFrom, slots[held], releaseProgress);
+                drawElement(canvas, floating, held, 255);
             }
             canvas.restore();
         }
@@ -1423,24 +1485,53 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     : (dx < 0 ? OriGramFolderLayout.BOTTOM_LEFT : OriGramFolderLayout.BOTTOM_RIGHT);
         }
 
+        private void stopFloatAnimation() {
+            if (floatAnimator != null) {
+                floatAnimator.removeAllListeners();
+                floatAnimator.cancel();
+                floatAnimator = null;
+            }
+        }
+
         private void finish(boolean apply) {
             removeCallbacks(hold);
-            if (dragging && apply) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            if (!dragging) {
+                if (!settling) held = 0;
+                return;
+            }
+            updateFloating();
+            releaseFrom.set(floating);
+            stopFloatAnimation();
+            dragging = false;
+            settling = true;
+            releaseProgress = 0f;
+            if (apply && candidate != (held == 1 ? namePosition : counterPosition)) {
                 SharedConfig.setOriGramFolderArrangement(SharedConfig.getOriGramFolderMode(),
                         SharedConfig.isOriGramFolderCounterVisible(),
                         held == 1 ? candidate : namePosition, held == 2 ? candidate : counterPosition);
                 refreshFolderPreview();
                 queueRefreshReal();
             }
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-            held = 0;
-            dragging = false;
-            invalidate();
+            animateSlots(geometry(SharedConfig.getOriGramFolderNamePosition(), SharedConfig.getOriGramFolderCounterPosition()));
+            floatAnimator = ValueAnimator.ofFloat(0f, 1f);
+            floatAnimator.setDuration(220);
+            floatAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            floatAnimator.addUpdateListener(a -> {
+                releaseProgress = (float) a.getAnimatedValue();
+                if (releaseProgress >= 1f) {
+                    settling = false;
+                    held = 0;
+                }
+                invalidate();
+            });
+            floatAnimator.start();
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    if (settling) return false;
                     if (layout == null) return false;
                     held = hit(layout.counter, event.getX(), event.getY()) ? 2
                             : layout.icon.visible() && hit(layout.name, event.getX(), event.getY()) ? 1 : 0;
@@ -1454,7 +1545,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     if (held == 0) return false;
                     fingerX = event.getX(); fingerY = event.getY();
                     if (dragging) {
-                        candidate = target(fingerX, fingerY);
+                        int next = target(fingerX, fingerY);
+                        float margin = dp(6);
+                        // Only cross a sector once the pointer is clearly inside it.
+                        if (next != candidate && Math.hypot(fingerX - downX, fingerY - downY) > margin
+                                && target(fingerX - margin, fingerY) == next
+                                && target(fingerX + margin, fingerY) == next
+                                && target(fingerX, fingerY - margin) == next
+                                && target(fingerX, fingerY + margin) == next) {
+                            candidate = next;
+                            animateSlots(geometry(held == 1 ? candidate : namePosition,
+                                    held == 2 ? candidate : counterPosition));
+                        }
                         invalidate();
                     } else if (Math.hypot(fingerX - downX, fingerY - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
                         removeCallbacks(hold);
@@ -1472,7 +1574,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
 
         @Override protected void onDetachedFromWindow() {
-            finish(false);
+            removeCallbacks(hold);
+            stopFloatAnimation();
+            if (slotAnimator != null) {
+                slotAnimator.cancel();
+                slotAnimator = null;
+            }
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            dragging = settling = false;
+            held = 0;
             super.onDetachedFromWindow();
         }
     }
